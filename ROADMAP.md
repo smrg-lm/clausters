@@ -244,17 +244,8 @@ its plan; the plan is where its acceptance is read.
   custom_element.rs`, the smallest proof a third party can do it) are clear
   whichever way it goes; only their home is not.
 
-- ⬜ **`C44` — the inverse direction: a widget inside a def**
-  *(`clients/python/PLAN.md`, the API reform track)*. Recorded as an analysis with
-  a reservation rather than as work.
-  **The decision:** whether to do it at all. It inverts the dependency (`defs`
-  would import `gui`, where the arrangement's `gui → form` rule is the precedent
-  running the other way) and it autogenerates the control's name, which is the one
-  thing `/node_set` addresses by. If it is ever done, the coercion runs in one
-  direction only and `name=` is mandatory.
-
 - ⬜ **`C18` — cross-platform precise MIDI timing via in-band MIDI 2.0**
-  *(`clients/python/PLAN.md`)*. **The decision is already taken, with the user,
+  *(`docs/history/plans/python.md`, "Future milestones")*. **The decision is already taken, with the user,
   and it is to defer:** live OS MIDI output stays best-effort, and the
   UMP-over-our-own-transport direction has no date. It is listed so that
   "unscheduled" reads as a decision rather than an oversight.
