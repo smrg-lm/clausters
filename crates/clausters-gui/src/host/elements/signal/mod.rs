@@ -56,6 +56,8 @@ mod element;
 mod freq;
 mod live;
 mod slot;
+pub use crate::host::graphics::signal::layers::Presentation;
+pub use crate::host::graphics::signal::loudness::{LoudnessFrame, LoudnessLayer, LoudnessSummary};
 pub(crate) use element::build;
 pub use layers::{Domain, Layer, Paint, Stack, Vertical};
 pub use live::LiveState;
@@ -64,55 +66,6 @@ pub use trace::{Measure, Measures};
 /// The default peak-pyramid bucket of an element whose props name none: one
 /// level-0 summary per 256 source samples.
 pub const DEFAULT_BASE_BUCKET: usize = 256;
-
-/// **What a loudness layer is drawn against**, and what it has measured.
-///
-/// The curve is the one layer whose vertical is not the picture's: peak, level
-/// and reconstruction are amplitudes and share the view's axis, while a
-/// loudness reading is in LUFS and needs a scale of its own. So the scale
-/// travels with the measure, on the element, beside `fft_size` and the rest --
-/// the same rule the track states for a measure's own parameters.
-///
-/// The scale is EBU Tech 3341's, named by its top: the **`+9`** scale runs from
-/// 18 LU under the target to 9 over it (-41 to -14 LUFS at R 128's -23), the
-/// **`+18`** one from 36 under to 18 over. The document makes `+9` the default
-/// and this does too.
-#[derive(Debug, Clone)]
-pub struct LoudnessLayer {
-    /// The target loudness, in LUFS: the line the curve is read against, and
-    /// the zero of the LU scale. EBU R 128's -23 by default.
-    pub target: f64,
-    /// How far over the target the scale reaches, in LU -- 9 or 18, the two
-    /// scales Tech 3341 specifies. The bottom is twice that under it.
-    pub scale: f64,
-    /// Whether the layer draws its own LU ruler, on the right of the body --
-    /// the left strip being the picture's own axis.
-    pub ruler: bool,
-    /// Whether the numbers are written beside the curve: the integrated
-    /// loudness, the range, the true peak and the ratio between the last two.
-    pub stats: bool,
-    /// The measured curve, or `None` until there is something to measure it
-    /// from -- no loudness measure asked for, no samples, or no sample rate
-    /// stated (a 400 ms window means nothing without one).
-    pub profile: Option<Arc<clausters_core::loudness::Profile>>,
-    /// The aggregates over the span the read-out names, kept with the span
-    /// they were measured over so a selection that has not moved is not
-    /// measured again.
-    pub summary: Option<LoudnessSummary>,
-}
-
-impl Default for LoudnessLayer {
-    fn default() -> Self {
-        LoudnessLayer {
-            target: -23.0,
-            scale: 9.0,
-            ruler: true,
-            stats: true,
-            profile: None,
-            summary: None,
-        }
-    }
-}
 
 impl LoudnessLayer {
     /// What the frame draws this layer from.
@@ -135,59 +88,6 @@ impl LoudnessLayer {
             (self.target + self.scale) as f32,
         )
     }
-}
-
-/// **What a span of a take measures**, as the read-out names it: the numbers a
-/// delivery specification asks for, over the selection or over the whole take.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LoudnessSummary {
-    /// The span measured, in frames -- kept so the same one is not measured
-    /// twice, and so a stale figure can never be drawn as a current one.
-    pub span: (u64, u64),
-    /// The gated integrated loudness, the range and the two maxima.
-    pub loudness: clausters_core::loudness::Loudness,
-    /// The true peak of the span, in dBTP -- the other half of R 128, and what
-    /// makes the peak-to-loudness ratio beside it.
-    pub true_peak_db: f32,
-}
-
-/// **What the frame needs to draw a loudness layer**, copied out of the element
-/// with the rest of the picture it states.
-///
-/// It rides the slot frame for the reason the measures and the domain do: the
-/// frame draws what the element *stated*, so the curve, the picture under it
-/// and the chrome around them agree -- and the profile is an `Arc`, so stating
-/// it costs a pointer rather than the take.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct LoudnessFrame {
-    /// The measured curve, when the element has one.
-    pub profile: Option<Arc<clausters_core::loudness::Profile>>,
-    /// The scale's bounds in LUFS, bottom first.
-    pub domain: (f32, f32),
-    /// The target line, in LUFS.
-    pub target: f64,
-    /// Whether the layer draws its own LU ruler.
-    pub ruler: bool,
-    /// Whether the numbers are written beside the curve.
-    pub stats: bool,
-    /// The aggregates over the span the read-out names.
-    pub summary: Option<LoudnessSummary>,
-}
-
-/// What a signal element draws.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Presentation {
-    /// Value against time -- the trace, whether navigable (the heavy waveform),
-    /// static (a plot) or a triggered live window (a scope).
-    #[default]
-    Signal,
-    /// Magnitude against frequency, in dB -- one analysis of a stored signal, or
-    /// one per frame of a live one.
-    Spectrum,
-    /// Magnitude against time *and* frequency -- the STFT, drawn as a texture.
-    TimeFrequency,
-    /// The phase relationship of a stereo pair (the rotated Lissajous figure).
-    Phase,
 }
 
 impl Presentation {
@@ -1350,3 +1250,6 @@ mod tests {
         assert_eq!(moving.value, ValueRange::new(-1.0, 1.0));
     }
 }
+
+#[cfg(test)]
+mod loudness_tests;

@@ -12,7 +12,7 @@
 //! drawing.
 
 use super::Tick;
-use crate::host::widget::RulerDir;
+use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::rect::Rect;

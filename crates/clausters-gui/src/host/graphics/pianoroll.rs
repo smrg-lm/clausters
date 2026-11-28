@@ -554,7 +554,7 @@ fn hz_ruler(axis: Pitches) -> (crate::host::ruler::Ruler<'static>, (f64, f64)) {
             scale: crate::spectrogram::FreqScale::Log,
             f_lo: scale::midi_to_hz(HZ_FLOOR) / nyquist,
         },
-        crate::host::widget::RulerDir::Right,
+        crate::host::values::RulerDir::Right,
     );
     (ruler, ((bottom - HZ_FLOOR) / span, (top - bottom) / span))
 }

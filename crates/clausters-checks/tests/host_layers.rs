@@ -25,13 +25,6 @@ use clausters_checks::modules::{clean, declared, files, module_of, read, referen
 /// the test, so an exception cannot outlive the reference it excuses; a new
 /// one is not added, the code moves to the layer that joins the two instead.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    ("host::columns", "host::widget"),
-    ("host::graphics", "host::elements"),
-    ("host::graphics", "host::guidef"),
-    ("host::graphics", "host::live"),
-    ("host::graphics", "host::widget"),
-    ("host::layers", "host::widget"),
-    ("host::ruler", "host::widget"),
     ("host::widget", "host::elements"),
     ("host::widget", "host::menu"),
 ];

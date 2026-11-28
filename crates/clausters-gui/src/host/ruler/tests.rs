@@ -1,7 +1,7 @@
 use super::draw::label_tops;
 use super::scale::*;
 use super::*;
-use crate::host::widget::RulerY;
+use crate::host::values::RulerY;
 use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
 use clausters_core::tempomap::TempoMap;

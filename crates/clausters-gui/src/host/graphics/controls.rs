@@ -10,10 +10,10 @@
 //! front, which calls these.
 
 use super::textedit;
-use crate::host::widget::size;
-use crate::host::widget::{Align, Range};
+use crate::host::values::{Align, Range};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
+use clausters_gui_draw::metrics;
 use clausters_gui_draw::metrics::{Elevation, Metrics};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
@@ -268,8 +268,8 @@ pub fn knob_disc_d(r: &Range, m: &Metrics) -> f32 {
 pub fn knob_labelled(r: &Range, rect_h: f32, size: f32, m: &Metrics) -> bool {
     r.label.is_some()
         && rect_h + 0.5
-            >= size::label_strip(true, size, m)
-                + size::body_inset(m)
+            >= metrics::label_strip(true, size, m)
+                + metrics::body_inset(m)
                 + knob_disc_d(r, m)
                 + readout_h(size, m)
 }
@@ -727,12 +727,12 @@ pub fn as_lone_symbol(caption: String, size: f32) -> Option<(String, f32)> {
 
 /// **The narrowest a button's caption is given**: a lone symbol at its
 /// smallest size ([`symbol_floor_size`]), any other caption cut to an
-/// ellipsis (`size::caption_floor`). No padding: a squeezed control gives
+/// ellipsis (`metrics::caption_floor`). No padding: a squeezed control gives
 /// that up first.
 pub fn caption_floor(caption: &str, size: f32, m: &Metrics) -> f32 {
     match lone_symbol(caption) {
         Some(_) => font::width(caption, symbol_floor_size(size, m)),
-        None => size::caption_floor(caption, size),
+        None => metrics::caption_floor(caption, size),
     }
 }
 
@@ -1529,14 +1529,16 @@ pub(crate) fn fmt(v: f32) -> String {
 /// control floats in dead space. Unlabelled, there is nothing to give and this
 /// is zero.
 pub fn label_give(r: &Range, m: &Metrics, scale: f32) -> f32 {
-    size::label_strip(r.label.is_some(), r.text_size * scale, m)
+    metrics::label_strip(r.label.is_some(), r.text_size * scale, m)
 }
 
 /// A labelled field's height: its label strip, its body inset and one control
 /// line (the read-out row).
 pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
     let size = r.text_size * scale;
-    size::label_strip(r.label.is_some(), size, m) + size::body_inset(m) + size::control_box(size, m)
+    metrics::label_strip(r.label.is_some(), size, m)
+        + metrics::body_inset(m)
+        + metrics::control_box(size, m)
 }
 
 /// A horizontal slider's thickness: the label strip, the body inset, the
@@ -1546,8 +1548,8 @@ pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
 pub fn slider_thick(r: &Range, readout: bool, m: &Metrics, scale: f32) -> f32 {
     let size = r.text_size * scale;
     let strip = if readout { readout_h(size, m) } else { 0.0 };
-    size::label_strip(r.label.is_some(), size, m)
-        + size::body_inset(m)
+    metrics::label_strip(r.label.is_some(), size, m)
+        + metrics::body_inset(m)
         + m.handle_grip.max(m.handle_thick)
         + strip
 }
@@ -1567,15 +1569,15 @@ pub fn slider_travel(m: &Metrics) -> f32 {
 /// The value read-out shares that width and ellipsizes -- a number's own length
 /// is data, and no size here may follow it.
 pub fn slider_across(m: &Metrics) -> f32 {
-    size::body_inset(m) + m.handle_grip.max(m.box_side)
+    metrics::body_inset(m) + m.handle_grip.max(m.box_side)
 }
 
 /// A knob's height: the label strip, the body inset, the disc and the read-out
 /// strip the drawing reserves under it.
 pub fn knob_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
     let size = r.text_size * scale;
-    size::label_strip(r.label.is_some(), size, m)
-        + size::body_inset(m)
+    metrics::label_strip(r.label.is_some(), size, m)
+        + metrics::body_inset(m)
         + knob_disc_d(r, m)
         + readout_h(size, m)
 }

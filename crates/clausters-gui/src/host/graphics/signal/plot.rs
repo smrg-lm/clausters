@@ -36,7 +36,7 @@ use crate::host::bands::{channel_at, channel_rect};
 use crate::host::graphics::controls::body_rect;
 use crate::host::graphics::meters::{self, fraction};
 use crate::host::ruler::{self, TimeUnit};
-use crate::host::widget::{Ruler, RulerDir};
+use crate::host::values::{Ruler, RulerDir};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;

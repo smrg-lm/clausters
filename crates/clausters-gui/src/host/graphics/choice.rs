@@ -9,10 +9,10 @@
 //! function the drawing and the press both read. A part is hit where it is
 //! drawn because there is no second derivation of where it is.
 
-use crate::host::widget::size::{control_box, text_box};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family, symbol};
 use clausters_gui_draw::metrics::{Elevation, Metrics};
+use clausters_gui_draw::metrics::{control_box, text_box};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Theme;
@@ -229,7 +229,7 @@ pub fn body_air(view: View, m: &Metrics) -> f32 {
     if matches!(view, View::Combo | View::Tabs) {
         0.0
     } else {
-        crate::host::widget::size::body_inset(m)
+        clausters_gui_draw::metrics::body_inset(m)
     }
 }
 

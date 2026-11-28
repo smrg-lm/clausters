@@ -14,6 +14,7 @@ use std::sync::Mutex;
 
 use clausters_core::transport_pass::{TransportPass, TransportReading};
 
+pub use super::graphics::meters::TapWindow;
 use super::seams::BusSource;
 use super::timeline::{TimelineGroups, group_key};
 use super::widget::Widget;
@@ -22,25 +23,6 @@ use super::widget::Widget;
 /// the animation tick runs at, so every frame paints a fresh snapshot.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // browser-front only
 pub(crate) const STREAM_PERIOD_MS: i32 = 33;
-
-/// One tap consumer's per-tick display window: `channels` interleaved
-/// channels of samples (frame-major, like every interleaved buffer in the
-/// system), plus whether the oscilloscope's trigger locked this tick (always
-/// `false` for a phasescope -- it has no trigger). Stored per widget id by the
-/// tick; the render draws it verbatim.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub struct TapWindow {
-    pub samples: Vec<f32>,
-    pub channels: usize,
-    pub locked: bool,
-}
-
-impl TapWindow {
-    /// Frames per channel in this window.
-    pub fn frames(&self) -> usize {
-        self.samples.len() / self.channels.max(1)
-    }
-}
 
 /// The distinct, sorted tap indices a tree reads live each frame -- every
 /// audio-rate scope, spectrum and phasescope (two taps each). The browser front

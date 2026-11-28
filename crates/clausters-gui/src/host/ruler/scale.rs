@@ -40,7 +40,7 @@ use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
 
 use super::Along;
-use crate::host::widget::RulerY;
+use crate::host::values::RulerY;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 

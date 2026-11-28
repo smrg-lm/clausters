@@ -21,7 +21,7 @@ use super::meters::{self, fraction};
 use super::signal::layers::Stack;
 use super::signal::trace::{self, Trace, TraceStyle};
 use crate::host::timeline;
-use crate::host::widget::{SourceWindow, WidgetKind};
+use crate::host::values::SourceWindow;
 use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -558,7 +558,7 @@ pub fn draw(
 
 /// Draws one clip's own box into the rectangle the layout placed it at: its
 /// fill, its edge and its `label`. Its **bodies** are children, drawn after it
-/// from their own placements ([`draw_body_widget`]), so they land over it.
+/// from their own placements (each by its own `draw_body`), so they land over it.
 ///
 /// A **selected** clip is drawn in the selection's own roles, the same two a
 /// selected note is drawn in (`pianoroll::draw_notes`): one hand holding
@@ -823,30 +823,6 @@ pub fn draw_clip_label(d: &mut Draw, cr: Rect, label: &str) {
         scale,
         color,
     );
-}
-
-/// Draws one clip **body** -- a child element of a clip -- into the clip's
-/// rectangle, against the clip's own axis. This is the whole of what "a clip is
-/// a container" comes to: the element says what it is, the container says where it
-/// is, and neither knows about the track, the group's window or the clip's
-/// offset on it.
-///
-/// The bodies **layer**, back to front, because that is the order the layout
-/// placed them in: the take, the events over it, the envelope over both -- an
-/// automation drawn on top of the contents it shapes is one clip, not two, and
-/// each body keeps its own value axis.
-pub fn draw_body_widget(
-    d: &mut Draw,
-    kind: &WidgetKind,
-    cr: Rect,
-    time: &crate::host::widget::element::TimeSpace,
-) {
-    let (mesh, m, theme) = d.parts();
-    // Every leaf answers for itself; a widget that fills no body role draws
-    // nothing here.
-    if let WidgetKind::Custom(el) = kind {
-        el.draw_body(&mut Draw::new(mesh, m, theme), cr, time);
-    }
 }
 
 /// The **source** sample position an x pixel of a clip's body falls on: the

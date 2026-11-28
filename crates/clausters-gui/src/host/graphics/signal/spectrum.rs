@@ -25,7 +25,7 @@ use crate::spectrogram::FreqScale;
 use crate::host::graphics::controls::body_rect;
 use crate::host::graphics::meters::{self, fraction};
 use crate::host::ruler;
-use crate::host::widget::RulerDir;
+use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;

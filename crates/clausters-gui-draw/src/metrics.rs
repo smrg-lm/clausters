@@ -746,6 +746,64 @@ fn usable(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
 
+/// The height of one line of *content*: a row of text and its padding -- what
+/// a line of content needs.
+///
+/// **A line is a cell, and text is written in it.** The text an ordinary
+/// widget draws is three quarters of the cell high, which is the proportion a
+/// line of print has, so the line a text needs is the cell's and not its own
+/// capitals': a label is as high as the control beside it, and a table's rows
+/// keep their pitch, whatever the face and at any size up to the cell's.
+/// Text larger than the cell takes the room it needs.
+pub fn line_box(size: f32, m: &Metrics) -> f32 {
+    let cell = m.control_h - 2.0 * m.pad;
+    font::height(size).max(cell) + 2.0 * m.pad
+}
+
+/// The height of one line of *control*: a row of text and its padding, never
+/// under the shared `control_h`, so a button, a number field and a menu line up
+/// in a row unaided.
+pub fn control_box(size: f32, m: &Metrics) -> f32 {
+    line_box(size, m).max(m.control_h)
+}
+
+/// The strip a labelled control reserves above its body (zero when unlabelled)
+/// -- the host's `controls::body_rect_at`'s own reservation.
+pub fn label_strip(has_label: bool, size: f32, m: &Metrics) -> f32 {
+    if has_label {
+        font::height(size) + font::descent(size) + m.pad
+    } else {
+        0.0
+    }
+}
+
+/// The width a run of text needs in a **cell** it is drawn into with the
+/// ordinary padding on both sides -- a label's line, a button's caption.
+pub fn text_box(text: &str, size: f32, m: &Metrics) -> f32 {
+    font::width(text, size) + 2.0 * m.pad
+}
+
+/// The vertical inset a control's body takes inside its cell (top and bottom).
+pub fn body_inset(m: &Metrics) -> f32 {
+    2.0 * m.pad
+}
+
+/// **The narrowest a line of text is ever given**: the ellipsis alone. Text
+/// sets no minimum width of its own -- a line that does not fit is cut and
+/// ends in an ellipsis -- and its cell's padding is the first thing a
+/// squeezed control gives up, as a labelled one gives up its label strip.
+/// So this is the floor of every caption, label and field that writes one.
+pub fn ellipsis_w(size: f32) -> f32 {
+    font::width("\u{2026}", size)
+}
+
+/// **The floor of a caption**: the text itself where it is narrower than the
+/// ellipsis (a tool's one symbol), the ellipsis otherwise -- with no padding,
+/// which a squeezed control gives up first.
+pub fn caption_floor(text: &str, size: f32) -> f32 {
+    font::width(text, size).min(ellipsis_w(size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -118,6 +118,7 @@ pub mod layout;
 pub mod ruler;
 pub mod scroll;
 pub mod timeline;
+pub mod values;
 
 // The passes over that tree, and the read-only facts a frame hands them.
 pub mod frame;

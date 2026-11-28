@@ -32,7 +32,7 @@ pub(crate) use scale::{
     scale_tag, tuning_of,
 };
 
-use crate::host::widget::RulerDir;
+use crate::host::values::RulerDir;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;

@@ -14,9 +14,8 @@ use clausters_core::measure;
 use super::controls::body_rect;
 use super::signal::{layers, trace};
 use crate::host::bands::channel_rect;
-use crate::host::live::TapWindow;
 use crate::host::ruler::{self, Shared};
-use crate::host::widget::RulerDir;
+use crate::host::values::RulerDir;
 use crate::viewport::{Axis, Unit};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -757,6 +756,25 @@ fn fmt(v: f32) -> String {
     }
 }
 
+/// One tap consumer's per-tick display window: `channels` interleaved
+/// channels of samples (frame-major, like every interleaved buffer in the
+/// system), plus whether the oscilloscope's trigger locked this tick (always
+/// `false` for a phasescope -- it has no trigger). Stored per widget id by the
+/// tick; the render draws it verbatim.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct TapWindow {
+    pub samples: Vec<f32>,
+    pub channels: usize,
+    pub locked: bool,
+}
+
+impl TapWindow {
+    /// Frames per channel in this window.
+    pub fn frames(&self) -> usize {
+        self.samples.len() / self.channels.max(1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// **Overlaid traces share the whole lane, not its top half.** The rows a
@@ -768,7 +786,6 @@ mod tests {
     #[test]
     fn an_overlaid_live_trace_fills_its_lane() {
         use super::*;
-        use crate::host::live::TapWindow;
         use clausters_gui_draw::metrics::Metrics;
         use clausters_gui_draw::paint::Mesh;
         use clausters_gui_draw::theme::Theme;
