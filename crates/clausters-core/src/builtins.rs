@@ -11,11 +11,13 @@
 //! `faust::signals`) with the same formula; they are *not* guaranteed
 //! bit-identical to Faust's LLVM codegen -- that is the documented tolerance.
 //!
-//! Slice broadcasting matches the server's [`at`] rule: a length-1 input is a
-//! constant broadcast over the block, any other length is indexed per frame.
+//! Slice broadcasting is [`at`]'s rule, which the server's UGens read their
+//! inputs with: a length-1 input is a constant broadcast over the block, any
+//! other length is indexed per frame.
 
 /// Reads input `i` from a block or a single-sample (constant) slice -- the
-/// server's `dsp::at`, kept in lockstep so slice ops broadcast identically.
+/// one rule, which the server's UGens read their inputs with (`dsp::at`), so
+/// slice ops broadcast identically on both sides.
 #[inline(always)]
 pub fn at(input: &[f32], i: usize) -> f32 {
     if input.len() == 1 { input[0] } else { input[i] }

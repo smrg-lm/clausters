@@ -83,6 +83,8 @@ pub mod harmonic;
 #[cfg(feature = "synth")]
 pub mod impulse;
 #[cfg(feature = "synth")]
+pub(crate) mod interp;
+#[cfg(feature = "synth")]
 pub mod io;
 #[cfg(all(
     feature = "synth",
@@ -1604,11 +1606,9 @@ pub fn ugen_cmd_selector(name: &str) -> u32 {
     hash
 }
 
-/// Reads input `i` from a block or a single-sample slice.
-#[inline(always)]
-pub fn at(input: &[f32], i: usize) -> f32 {
-    if input.len() == 1 { input[0] } else { input[i] }
-}
+/// Reads input `i` from a block or a single-sample slice: the core's, which
+/// the client's value functions broadcast a slice with too.
+pub use clausters_core::builtins::at;
 
 /// scsynth's interpolation of a **control-rate parameter** across an audio
 /// slice: where a UGen derives something from a control (a gain from a pan

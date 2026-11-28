@@ -37,6 +37,7 @@
 //! what the user asked for.
 
 use crate::dsp::buffer::Buffer;
+use crate::dsp::interp::cubic;
 use crate::dsp::{ProcessCtx, UGen, at};
 
 /// How a fractional delay is read between two stored samples.
@@ -65,18 +66,6 @@ pub enum Feedback {
     /// response is exactly flat and only the phase is shaped. The building
     /// block of a reverb's diffusion stage.
     Allpass,
-}
-
-/// Four-point Catmull-Rom, evaluated in `f64`.
-///
-/// `y1` and `y2` bracket the point; `x` is the fraction between them.
-#[inline]
-pub(crate) fn cubic(x: f64, y0: f64, y1: f64, y2: f64, y3: f64) -> f64 {
-    let c0 = y1;
-    let c1 = 0.5 * (y2 - y0);
-    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-    ((c3 * x + c2) * x + c1) * x + c0
 }
 
 /// The feedback gain that decays by 60 dB... by 1/1000, rather: scsynth's

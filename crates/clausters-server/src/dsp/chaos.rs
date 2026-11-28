@@ -2,7 +2,7 @@
 //! `ChaosUGens.cpp`: iterated functions sampled at a rate, whose output is
 //! deterministic from its initial state and sensitive to it.
 
-use crate::dsp::{ProcessCtx, UGen, at};
+use crate::dsp::{ProcessCtx, UGen, at, interp};
 
 /// `Logistic(chaos_param, freq, init)`: the logistic map `y = r y (1 - y)`,
 /// iterated `freq` times a second and held between. `r` near 3.57 and above
@@ -319,12 +319,7 @@ impl Chaos {
     /// The cubic through the history, between its second and third values.
     fn coefficients(&mut self) {
         let [y0, y1, y2, y3] = self.h;
-        self.coef = [
-            y1,
-            0.5 * (y2 - y0),
-            y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3,
-            0.5 * (y3 - y0) + 1.5 * (y1 - y2),
-        ];
+        self.coef = interp::coefficients(y0, y1, y2, y3);
     }
 
     /// The map from its initial conditions. At the start the history is the
@@ -396,11 +391,7 @@ impl UGen for Chaos {
             *s = match self.interp {
                 ChaosInterp::Hold => h[3],
                 ChaosInterp::Linear => h[2] + (h[3] - h[2]) * self.frac,
-                ChaosInterp::Cubic => {
-                    let f = self.frac as f32 as f64;
-                    let [c0, c1, c2, c3] = self.coef;
-                    ((c3 * f + c2) * f + c1) * f + c0
-                }
+                ChaosInterp::Cubic => interp::at(self.coef, self.frac as f32 as f64),
             } as f32;
             self.frac += slope;
         }

@@ -75,7 +75,6 @@ const ALLOWED: &[(&str, &str)] = &[
 /// Where the copies are joined: the plan and the track that hold each case.
 const SMALLER_RULES: &str =
     "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
-const KERNELS: &str = "the server's plan, R track: the DSP's kernels once";
 const OSC: &str = "the server's plan, R track: one OSC codec and one OSC score file";
 
 /// **The copies there are today**, as `(name and parameters' types, where
@@ -88,7 +87,6 @@ const CASES: &[(&str, &str)] = &[
     ("alloc_node(&mutIdSpaces)", SMALLER_RULES),
     ("channel_of(&Map<String,Value>)", SMALLER_RULES),
     ("with_alpha(Color,f32)", SMALLER_RULES),
-    ("at(&[f32],usize)", KERNELS),
     ("unix_to_ntp(f64)", OSC),
 ];
 

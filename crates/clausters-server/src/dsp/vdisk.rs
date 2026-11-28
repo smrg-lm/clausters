@@ -9,7 +9,7 @@
 //! reader under them is whichever the platform has.
 
 use crate::dsp::disk::DiskIn;
-use crate::dsp::noise::cubic32;
+use crate::dsp::interp::cubic;
 use crate::dsp::registry::{BuildCtx, UGenConfig};
 use crate::dsp::{BLOCK_SIZE, ProcessCtx, Ramp, UGen};
 
@@ -112,7 +112,7 @@ impl UGen for VDiskIn {
         }
         for (i, s) in output.iter_mut().enumerate() {
             let w = &self.window;
-            *s = cubic32(self.frac as f32, w[0], w[1], w[2], w[3]);
+            *s = cubic(self.frac as f32, w[0], w[1], w[2], w[3]);
             self.frac += rate_at(i);
             while self.frac >= 1.0 {
                 self.frac -= 1.0;

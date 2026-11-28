@@ -28,6 +28,7 @@
 //! - **Impulsive and chaotic** -- `Dust`/`Dust2` (random impulses at a mean
 //!   density) and `Crackle` (a chaotic map from a random start).
 
+use crate::dsp::interp::cubic;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
 
@@ -646,18 +647,8 @@ impl UGen for LfdNoise {
             *s = match self.shape {
                 LfdShape::Step | LfdShape::Clip => v[0],
                 LfdShape::Linear => v[1] + self.phase * (v[0] - v[1]),
-                LfdShape::Cubic => cubic32(1.0 - self.phase, v[0], v[1], v[2], v[3]),
+                LfdShape::Cubic => cubic(1.0 - self.phase, v[0], v[1], v[2], v[3]),
             };
         }
     }
-}
-
-/// scsynth's `cubicinterp`, in `f32` as its is: the four-point Hermite.
-#[inline]
-pub(crate) fn cubic32(x: f32, y0: f32, y1: f32, y2: f32, y3: f32) -> f32 {
-    let c0 = y1;
-    let c1 = 0.5 * (y2 - y0);
-    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-    ((c3 * x + c2) * x + c1) * x + c0
 }

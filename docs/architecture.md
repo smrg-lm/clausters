@@ -179,8 +179,8 @@ third column is empty is a concept with one implementation.
 | A component bundle | `clausters_core::bundle` reads and validates it | written by `clausters.bundle` and the web client's `bundle-writer.ts` |
 | The command line | none yet | the server's `main.rs` and the GUI host's `bin/clausters-gui.rs` |
 | A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |
-| The four-point cubic | none yet | `dsp::delay`, `dsp::noise`, `dsp::chaos` |
-| A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | `dsp::at`, `dsp::gendy`'s `fold` |
+| The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
+| A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | |
 | A PNG | the `png` crate (decoding) | the host's `png.rs` (its own encoder) |
 | A menu bar and a toolbar of an application | `clausters_apps::chrome` | the score editor's `score/menu.rs` (Edit and View by hand) |
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |

@@ -1350,7 +1350,7 @@ wrong).*
   file's reader and writer go to `clausters-core`, bound to both
   clients. The vectors prove the bytes did not move.
 
-- ⬜ **R16 — The DSP's kernels, once.** Found: the four-point cubic is
+- ✅ **R16 — The DSP's kernels, once.** Found: the four-point cubic is
   written in `dsp::delay` (`cubic`, in `f64`), in `dsp::noise`
   (`cubic32`, in `f32`, as scsynth's) and inline in `dsp::chaos`. One
   kernel, generic over the precision each caller keeps; the golden renders
@@ -1361,6 +1361,29 @@ wrong).*
   two give one sample is decided, and a difference is a bug fix named as
   one). (The grains' Hann by
   recurrence is scsynth's own algorithm and not a case.)
+
+  *Done 2026-11-28*, in three commits:
+  - **A bug fix, named**: the two folds did not give one sample. Gendy's
+    reflected by a remainder over twice the range, and for about one
+    value in seven outside it the round trip landed a step from the exact
+    reflection the core's computes directly (-0.7159143 into `[0, 1]`
+    came back as 0.71591425); through a walk the step is kept and through
+    Gendy2's Lehmer map it grows. The walks call the core's `fold`, with
+    a test that fails on the old one.
+  - **The cubic maps' coefficient written as the others'**: `dsp::chaos`
+    summed `y2 + y2` where the rest write `2 y2`, which in `f64` may
+    differ in the last bit. No sample moved: the five cubic maps at five
+    rates, a million samples each, render bit-identical.
+  - **The join**: the cubic is `dsp::interp`, generic over the precision
+    a caller keeps (`cubic`, and `coefficients` with `at` for the maps,
+    which read one curve for a whole period); `dsp::at` is the core's,
+    re-exported. A delay, a noise and a map render bit-identical before
+    and after, at the same cost (two million samples each, best of
+    seven), and the bench's gated rows did not move.
+
+  The offline suite, the scsynth reference vectors and the server's
+  suites with the default features and with none pass with no test
+  edited; the wasm gate builds; `at` and `fold` leave the names check.
 
 - ⬜ **R17 — The command line, parsed once.** Found: the server
   (`main.rs`, some 90 flags) and the GUI host (`bin/clausters-gui.rs`,

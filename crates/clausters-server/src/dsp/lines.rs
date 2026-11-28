@@ -8,7 +8,7 @@
 //! first pass through a line guards every read against memory not yet
 //! written, and a zeroed line reads the same without the guard.
 
-use crate::dsp::noise::cubic32;
+use crate::dsp::interp::cubic;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, Ramp, UGen, at};
 
@@ -161,7 +161,7 @@ impl UGen for Pluck {
             } else {
                 0.0
             };
-            let value = cubic32(frac, d0, d1, d2, d3);
+            let value = cubic(frac, d0, d1, d2, d3);
             let c = if coef_in.len() > 1 {
                 coef_in[i]
             } else {
@@ -438,7 +438,7 @@ impl UGen for DelTapRd {
                 }
                 4 => {
                     let a = get(if ip == 0 { len - 1 } else { ip - 1 });
-                    cubic32(frac, a, get(ip), get(ip + 1), get(ip + 2))
+                    cubic(frac, a, get(ip), get(ip + 1), get(ip + 2))
                 }
                 _ => get(ip),
             };

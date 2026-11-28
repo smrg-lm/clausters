@@ -23,7 +23,8 @@
 //! scsynth's holds one fewer.
 
 use crate::dsp::buffer::Buffer;
-use crate::dsp::noise::{cubic32, sc_wrap};
+use crate::dsp::interp::cubic;
+use crate::dsp::noise::sc_wrap;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -187,7 +188,7 @@ fn read(buf: &Buffer, chans: usize, chan: usize, phase: f64, interp: i32) -> f32
     let s = |f: usize| buf.at((f % frames) * chans + chan);
     let frac = (phase - i as f64) as f32;
     if interp >= 4 {
-        cubic32(frac, s(i + frames - 1), s(i), s(i + 1), s(i + 2))
+        cubic(frac, s(i + frames - 1), s(i), s(i + 1), s(i + 2))
     } else if interp >= 2 {
         let (b, c) = (s(i), s(i + 1));
         b + frac * (c - b)

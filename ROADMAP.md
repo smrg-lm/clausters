@@ -138,9 +138,8 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-7. **The server's small kernels.** `R16`, the DSP's kernels once
+8. **OSC.** `R15`, one OSC codec and one OSC score file
    *(`crates/clausters-server/PLAN.md`, R track)*.
-8. **OSC.** `R15`, one OSC codec and one OSC score file *(same)*.
 9. **The command line.** `R17`, parsed once *(same)*.
 10. **What the core answers the clients.** `C75`, the server's replies
     parsed once, and `C78`, a bundle written once

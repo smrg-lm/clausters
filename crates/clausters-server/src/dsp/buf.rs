@@ -27,7 +27,7 @@
 //! carry the mutability.
 
 use crate::dsp::buffer::{Buffer, Run};
-use crate::dsp::delay::cubic;
+use crate::dsp::interp::cubic;
 use crate::dsp::{DoneAction, ProcessCtx, UGen, at};
 
 /// **A reader's place in a buffer**: the buffer, and the contiguous run it is
