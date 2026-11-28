@@ -92,7 +92,7 @@ export class Fade {
 
     write(): Extra {
         const out: Extra = { length: this.length };
-        if (this.shape !== "wel") out.shape = this.shape;
+        if (this.shape !== "wel" && FADE_SHAPES.includes(this.shape)) out.shape = this.shape;
         if (this.curve !== 0) out.curve = this.curve;
         if (this.crossfade) out.crossfade = true;
         return out;

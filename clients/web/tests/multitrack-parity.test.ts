@@ -638,3 +638,10 @@ test("a document value is read as the crate reads it", async () => {
     assert.equal(content.window, undefined);
     assert.deepEqual(content.write(), broken);
 });
+
+test("a fade writes the shape the crate reads", () => {
+    // A shape the crate has no name for is equal power there, so it is
+    // written as equal power is: not at all.
+    assert.deepEqual(new Fade(1, "linear").write(), { length: 1 });
+    assert.deepEqual(new Fade(1, "lin").write(), { length: 1, shape: "lin" });
+});

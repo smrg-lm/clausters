@@ -37,7 +37,7 @@ class Fade:
 
     def write(self) -> dict:
         out: dict = {"length": self.length}
-        if self.shape != "wel":
+        if self.shape != "wel" and self.shape in _FADE_SHAPES:
             out["shape"] = self.shape
         if self.curve:
             out["curve"] = self.curve

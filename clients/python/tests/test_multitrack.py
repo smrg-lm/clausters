@@ -592,3 +592,10 @@ def test_a_document_value_is_read_as_the_crate_reads_it():
     broken = {"fill": "window", "window": {"source": {"source": 1}}}
     content = Content.read(broken)
     assert content.window is None and content.write() == broken
+
+
+def test_a_fade_writes_the_shape_the_crate_reads():
+    """A shape the crate has no name for is equal power there, so it is
+    written as equal power is: not at all."""
+    assert Fade(1.0, shape="linear").write() == {"length": 1.0}
+    assert Fade(1.0, shape="lin").write() == {"length": 1.0, "shape": "lin"}
