@@ -33,3 +33,20 @@ pub mod plot;
 pub mod spectrum;
 pub mod trace;
 pub mod waterfall;
+
+/// What the view lets the user do. Capabilities are a property of the element,
+/// not of its source: a plot *is* a signal element over random-access data with
+/// all three off, which is what it always was.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Caps {
+    /// Zooms and pans its axes, and joins the window's navigation group.
+    pub navigable: bool,
+    /// Carries a selection (and a playhead over it).
+    pub selectable: bool,
+    /// Edits its data back to whoever owns it.
+    pub editable: bool,
+}
+
+/// The default peak-pyramid bucket of an element whose props name none: one
+/// level-0 summary per 256 source samples.
+pub const DEFAULT_BASE_BUCKET: usize = 256;

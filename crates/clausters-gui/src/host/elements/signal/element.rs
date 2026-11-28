@@ -44,7 +44,9 @@ pub(crate) fn build(
     props: &Map<String, Value>,
     blobs: &[Vec<u8>],
 ) -> Result<Box<dyn Element>, String> {
-    Ok(Box::new(crate::host::widget::signal_element(props, blobs)?))
+    Ok(Box::new(crate::host::elements::build::signal_element(
+        props, blobs,
+    )?))
 }
 
 impl SignalElement {

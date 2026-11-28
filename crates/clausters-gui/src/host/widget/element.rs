@@ -12,7 +12,7 @@
 //!
 //! | The pass a built-in spells as an arm | The element spells as |
 //! |---|---|
-//! | [`build`](super::build) | the registered [`Constructor`] |
+//! | [`build`](crate::host::elements::build) | the registered [`Constructor`] |
 //! | [`apply`](super::apply) | [`Element::set`] |
 //! | [`size`](super::size) | [`Element::natural`] |
 //! | the frame's flat draw | [`Element::draw`] |
@@ -909,7 +909,7 @@ pub enum SlotFrame {
         lanes: crate::host::bands::Lanes,
         /// **The loudness layer**: the measured curve, its own scale and what
         /// a span of it measures. Empty where no layer asks for one.
-        loudness: crate::host::elements::signal::LoudnessFrame,
+        loudness: crate::host::graphics::signal::loudness::LoudnessFrame,
         /// How a texture layer is coloured and scaled. Meaningless where the
         /// stack has none, and cheap enough to state anyway.
         look: TextureLook,
@@ -2959,7 +2959,7 @@ pub trait Samples {
     /// The finest bucket this view summarizes at -- the level its summary is
     /// never asked finer than.
     fn summary_base(&self) -> usize {
-        crate::host::elements::signal::DEFAULT_BASE_BUCKET
+        crate::host::graphics::signal::DEFAULT_BASE_BUCKET
     }
 
     /// How wide this view's picture was last drawn, in physical pixels.
@@ -3201,7 +3201,7 @@ impl Clone for Box<dyn Element> {
 }
 
 /// Builds one element from the wire's props and the `/gui_def` message's
-/// trailing blobs -- the registered counterpart of a [`build`](super::build)
+/// trailing blobs -- the registered counterpart of a [`build`](crate::host::elements::build)
 /// arm. An `Err` is a malformed node and is reported the way a built-in's is.
 pub type Constructor = fn(&Map<String, Value>, &[Vec<u8>]) -> Result<Box<dyn Element>, String>;
 
@@ -3228,7 +3228,7 @@ pub fn unregister(name: &str) -> bool {
 /// Builds the element registered under `name`, or `None` when nothing is --
 /// a registry miss, which the caller turns into
 /// [`WidgetKind::Unknown`](super::WidgetKind::Unknown).
-pub(super) fn build_registered(
+pub(crate) fn build_registered(
     name: &str,
     props: &Map<String, Value>,
     blobs: &[Vec<u8>],

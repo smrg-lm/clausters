@@ -58,14 +58,11 @@ mod live;
 mod slot;
 pub use crate::host::graphics::signal::layers::Presentation;
 pub use crate::host::graphics::signal::loudness::{LoudnessFrame, LoudnessLayer, LoudnessSummary};
+pub use crate::host::graphics::signal::{Caps, DEFAULT_BASE_BUCKET};
 pub(crate) use element::build;
 pub use layers::{Domain, Layer, Paint, Stack, Vertical};
 pub use live::LiveState;
 pub use trace::{Measure, Measures};
-
-/// The default peak-pyramid bucket of an element whose props name none: one
-/// level-0 summary per 256 source samples.
-pub const DEFAULT_BASE_BUCKET: usize = 256;
 
 impl LoudnessLayer {
     /// What the frame draws this layer from.
@@ -248,19 +245,6 @@ impl Source {
             Source::Data(_) => None,
         }
     }
-}
-
-/// What the view lets the user do. Capabilities are a property of the element,
-/// not of its source: a plot *is* a signal element over random-access data with
-/// all three off, which is what it always was.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Caps {
-    /// Zooms and pans its axes, and joins the window's navigation group.
-    pub navigable: bool,
-    /// Carries a selection (and a playhead over it).
-    pub selectable: bool,
-    /// Edits its data back to whoever owns it.
-    pub editable: bool,
 }
 
 /// The value axis of the presentations that measure one. Either side omitted
@@ -1118,6 +1102,46 @@ pub fn point(view: Presentation, live: bool, navigable: bool) -> Preset {
             value: ValueRange::auto(),
             ..base
         },
+    }
+}
+
+/// **The tree's questions about a signal element**: written beside it, so
+/// the tree names no element.
+impl crate::host::widget::Widget {
+    /// The signal element this widget is, if it is one -- through the trait's
+    /// downcast door ([`Element::as_any`](crate::host::widget::Element::as_any)).
+    ///
+    /// **Nothing in the passes calls this.** Every question a pass asks has a
+    /// door of its own, which is the whole point of the seam; what is left is
+    /// the element's own tests, which own the model they assert on.
+    pub fn signal(&self) -> Option<&SignalElement> {
+        self.kind.signal()
+    }
+
+    /// Whether this is a navigable signal element **on the time axis** -- the
+    /// view that zooms, pans, selects and shows a playhead over its own
+    /// samples. A navigable *spectrum* is not one: it navigates frequency, on
+    /// a window of its own ([`WidgetKind::navigates_freq`](crate::host::widget::WidgetKind::navigates_freq)).
+    pub fn is_nav_signal(&self) -> bool {
+        self.signal().is_some_and(SignalElement::navigates_time)
+    }
+
+    /// The signal element this widget draws with.
+    ///
+    /// A test accessor like [`Widget::signal`](crate::host::widget::Widget::signal): what a *pass* wants of a
+    /// widget's samples it asks through a door ([`Widget::bulk_target`](crate::host::widget::Widget::bulk_target)).
+    pub fn signal_target(&self) -> Option<&SignalElement> {
+        self.kind
+            .signal()
+            .or_else(|| self.children.iter().find_map(|c| c.kind.signal()))
+    }
+}
+
+impl crate::host::widget::WidgetKind {
+    /// The signal element this kind is, if it is one -- see
+    /// [`Widget::signal`](crate::host::widget::Widget::signal) for why this is a downcast and not a match.
+    pub fn signal(&self) -> Option<&SignalElement> {
+        self.as_element()?.as_any()?.downcast_ref::<SignalElement>()
     }
 }
 

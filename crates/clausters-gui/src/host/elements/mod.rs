@@ -43,6 +43,7 @@ pub(crate) fn switch_value(v: f32) -> clausters_core::osc::OscType {
     }
 }
 
+pub(crate) mod build;
 mod button;
 mod canvas;
 mod choice;

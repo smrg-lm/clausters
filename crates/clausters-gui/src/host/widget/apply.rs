@@ -1,6 +1,6 @@
 //! Applying a `/gui_set` key/value to a live [`WidgetKind`] -- the incremental
 //! wire-to-schema update, one arm per widget type. Split out of the schema
-//! ([`super`]) alongside [`super::build`] so the enum reads separately from the
+//! ([`super`]) alongside [`crate::host::elements::build`] so the enum reads separately from the
 //! two long wire matches; the shared setter helpers live in [`super::parse`].
 
 use serde_json::Value;
@@ -36,7 +36,7 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
         }
         WidgetKind::Window { progress, .. } if key == "progress" => {
             let label = progress.take().map(|(_, label)| label);
-            *progress = super::build::progress_of(Some(v), label.map(Value::String).as_ref());
+            *progress = super::parse::progress_of(Some(v), label.map(Value::String).as_ref());
             true
         }
         WidgetKind::Window { progress, .. } if key == "progress_label" => {
@@ -46,11 +46,11 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
             true
         }
         WidgetKind::Window { main, .. } if key == "main" => {
-            *main = super::build::main_of(Some(v));
+            *main = super::parse::main_of(Some(v));
             true
         }
         WidgetKind::Window { keys, .. } if key == "keys" => {
-            *keys = super::build::scopes(v);
+            *keys = super::parse::scopes(v);
             true
         }
         // what its owner says of the work it holds (an unsaved mark), and

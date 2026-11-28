@@ -40,13 +40,13 @@ pub enum Layout {
 impl Layout {
     /// Parses the `flow` property; defaults to `Col`. (`flow`, not `layout`:
     /// the model spends that word on the container type itself.)
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Layout {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Layout {
         flow(props)
             .and_then(Layout::from_str)
             .unwrap_or(Layout::Col)
     }
 
-    pub(super) fn from_str(s: &str) -> Option<Layout> {
+    pub(crate) fn from_str(s: &str) -> Option<Layout> {
         match s {
             "row" => Some(Layout::Row),
             "col" => Some(Layout::Col),
@@ -78,7 +78,7 @@ impl Align {
 }
 
 impl Ruler {
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Ruler {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Ruler {
         Self::parse_with(props, Ruler::Time)
     }
 
@@ -102,7 +102,7 @@ impl Ruler {
         }
     }
 
-    pub(super) fn set(&mut self, v: &Value) -> bool {
+    pub(crate) fn set(&mut self, v: &Value) -> bool {
         match v.as_str() {
             Some("samples") => *self = Ruler::Samples,
             Some("beats") => *self = Ruler::Beats,
@@ -182,7 +182,7 @@ pub struct ParkedY {
 }
 
 impl RulerY {
-    pub(super) fn parse(props: &serde_json::Map<String, Value>, default: RulerY) -> RulerY {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>, default: RulerY) -> RulerY {
         match props.get("ruler_y") {
             None => default,
             Some(v) => match v.as_str() {
@@ -197,7 +197,7 @@ impl RulerY {
         }
     }
 
-    pub(super) fn from_str(s: &str) -> Option<RulerY> {
+    pub(crate) fn from_str(s: &str) -> Option<RulerY> {
         Some(match s {
             "off" | "none" => RulerY::Off,
             "norm" | "amp" => RulerY::Norm,
@@ -210,7 +210,7 @@ impl RulerY {
         })
     }
 
-    pub(super) fn set(&mut self, v: &Value) -> bool {
+    pub(crate) fn set(&mut self, v: &Value) -> bool {
         match v.as_str().and_then(Self::from_str) {
             Some(u) => {
                 *self = u;
@@ -864,7 +864,7 @@ pub struct Group {
 }
 
 impl Group {
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Group {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Group {
         Group {
             title: props
                 .get("title")
@@ -966,7 +966,7 @@ impl Flow {
         }
     }
 
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Flow {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Flow {
         let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         Flow {
             margin: f("margin"),
@@ -1029,7 +1029,7 @@ impl Axis {
         }
     }
 
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Axis {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Axis {
         props
             .get("axis")
             .and_then(Value::as_str)
@@ -1037,7 +1037,7 @@ impl Axis {
             .unwrap_or(Axis::Both)
     }
 
-    pub(super) fn from_str(s: &str) -> Option<Axis> {
+    pub(crate) fn from_str(s: &str) -> Option<Axis> {
         match s {
             "both" | "xy" => Some(Axis::Both),
             "x" => Some(Axis::X),
@@ -1146,7 +1146,7 @@ pub enum GestureStep {
 }
 
 impl GestureStep {
-    pub(super) fn from_str(s: &str) -> Option<GestureStep> {
+    pub(crate) fn from_str(s: &str) -> Option<GestureStep> {
         Some(match s {
             "element" => GestureStep::Element,
             "pan" => GestureStep::Pan,
@@ -1182,7 +1182,7 @@ impl GesturePlan {
     }
 
     /// A plan from its steps (a longer list is truncated).
-    pub(super) fn of(steps: &[GestureStep]) -> GesturePlan {
+    pub(crate) fn of(steps: &[GestureStep]) -> GesturePlan {
         let mut plan = GesturePlan::default();
         for (slot, step) in plan.0.iter_mut().zip(steps) {
             *slot = Some(*step);
@@ -1194,7 +1194,7 @@ impl GesturePlan {
     /// whitespace or commas (`"element locate"`). `"none"` (or an empty
     /// string) is the plan that does nothing, so a container's default can be
     /// switched off. An unknown name makes the whole value invalid.
-    pub(super) fn parse(s: &str) -> Option<GesturePlan> {
+    pub(crate) fn parse(s: &str) -> Option<GesturePlan> {
         let mut plan = GesturePlan::default();
         let mut slots = plan.0.iter_mut();
         for name in s.split([' ', ',', '\t']).filter(|t| !t.is_empty()) {
@@ -1314,7 +1314,7 @@ impl GestureMap {
     /// A bare string sets the plain drag alone. Returns whether the value was
     /// usable at all; an unreadable modifier is warned about and skipped, so one
     /// typo does not drop the rest of the table.
-    pub(super) fn overlay(&mut self, v: &Value) -> bool {
+    pub(crate) fn overlay(&mut self, v: &Value) -> bool {
         // A string is either a bare plan for the plain drag or the **scalar
         // carrier** of the table (the `theme`/`points` convention, which is how
         // a `/gui_set` sends an object).
@@ -1434,7 +1434,7 @@ impl ScrollView {
         super::super::scroll::clamp_zoom(self.view_zoom.unwrap_or(m.ui_scale as f64))
     }
 
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> ScrollView {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> ScrollView {
         let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         ScrollView {
             axis: Axis::parse(props),
@@ -1456,7 +1456,7 @@ impl ScrollView {
     }
 
     /// Applies one `/gui_set` key. `true` if the key is a scroll-view prop.
-    pub(super) fn apply(&mut self, key: &str, v: &Value) -> bool {
+    pub(crate) fn apply(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "axis" => v
                 .as_str()
@@ -1534,7 +1534,7 @@ pub struct Place {
 }
 
 impl Place {
-    pub(super) fn parse(props: &serde_json::Map<String, Value>) -> Place {
+    pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Place {
         let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         Place {
             w: f("w"),

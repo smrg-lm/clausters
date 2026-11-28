@@ -18,7 +18,6 @@
 use clausters_core::osc::OscType;
 use serde_json::Value;
 
-use super::super::elements::signal::SignalElement;
 use super::element::BodyRole;
 use super::element::{Element, Measured, OnAxis, Samples, Slotted};
 use super::{EditorProps, GestureMap, Widget, WidgetKind};
@@ -30,24 +29,6 @@ impl Widget {
     pub fn gesture_map(&self) -> GestureMap {
         self.gestures
             .unwrap_or_else(|| GestureMap::of_kind(&self.kind))
-    }
-
-    /// The signal element this widget is, if it is one -- through the trait's
-    /// downcast door ([`Element::as_any`]).
-    ///
-    /// **Nothing in the passes calls this.** Every question a pass asks has a
-    /// door of its own, which is the whole point of the seam; what is left is
-    /// the element's own tests, which own the model they assert on.
-    pub fn signal(&self) -> Option<&SignalElement> {
-        self.kind.signal()
-    }
-
-    /// Whether this is a navigable signal element **on the time axis** -- the
-    /// view that zooms, pans, selects and shows a playhead over its own
-    /// samples. A navigable *spectrum* is not one: it navigates frequency, on
-    /// a window of its own ([`WidgetKind::navigates_freq`]).
-    pub fn is_nav_signal(&self) -> bool {
-        self.signal().is_some_and(SignalElement::navigates_time)
     }
 
     /// Whether this widget navigates the window's shared time axis: an element
@@ -511,12 +492,6 @@ impl WidgetKind {
         self.as_element()?.measured()
     }
 
-    /// The signal element this kind is, if it is one -- see
-    /// [`Widget::signal`] for why this is a downcast and not a match.
-    pub fn signal(&self) -> Option<&SignalElement> {
-        self.as_element()?.as_any()?.downcast_ref::<SignalElement>()
-    }
-
     /// **One tick** of whatever this widget accumulates from a live source.
     ///
     /// A built-in answers from its variant, an element for itself
@@ -592,16 +567,6 @@ impl WidgetKind {
 }
 
 impl Widget {
-    /// The signal element this widget draws with.
-    ///
-    /// A test accessor like [`Widget::signal`]: what a *pass* wants of a
-    /// widget's samples it asks through a door ([`Widget::bulk_target`]).
-    pub fn signal_target(&self) -> Option<&SignalElement> {
-        self.kind
-            .signal()
-            .or_else(|| self.children.iter().find_map(|c| c.kind.signal()))
-    }
-
     /// **Who a bulk load is really for**: this widget, or the body of it that
     /// declared the want -- a clip's take carries no id, so the fetch was keyed
     /// by the container's.

@@ -5,9 +5,10 @@
 
 use clausters_core::osc::OscType;
 
-use super::super::elements::signal::Presentation;
+use super::super::graphics::signal::layers::Presentation;
 use super::element::SlotKind;
 use super::*;
+use crate::host::graphics::signal;
 use crate::spectrogram::FreqScale;
 
 fn node(json: &str) -> GuiNode {

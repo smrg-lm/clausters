@@ -1,13 +1,18 @@
 //! Constructing a typed [`WidgetKind`] from a generic GuiDef node -- the
-//! wire-to-schema pass, one arm per widget type. Split out of the schema
-//! ([`super`]) so the enum and the (long) construction match read separately;
-//! the shared prop-reading helpers live in [`super::parse`], visible here as a
-//! sibling of the `widget` module tree.
+//! wire-to-schema pass, one arm per widget type. The schema is the tree's
+//! (`host::widget`); building it reads the elements' table, so it is written
+//! here, in the elements' layer, and the shared prop-reading helpers are
+//! the tree's (`widget::parse`).
 
 use serde_json::{Map, Value};
 
-use super::super::elements::signal::Presentation;
-use super::*;
+use crate::host::elements::signal;
+use crate::host::graphics::signal::DEFAULT_BASE_BUCKET;
+use crate::host::graphics::signal::layers::Presentation;
+use crate::host::guidef::GuiNode;
+use crate::host::widget::parse::*;
+use crate::host::widget::*;
+use std::path::PathBuf;
 
 /// Whether a container carries the `hug` prop: its size follows its content
 /// rather than its container's. Off unless the wire says otherwise, so no
@@ -53,7 +58,7 @@ pub(super) fn build_kind(
             dock_edge: props
                 .get("dock_edge")
                 .and_then(Value::as_str)
-                .and_then(super::DockEdge::parse),
+                .and_then(DockEdge::parse),
             dock_tab: props.get("dock_tab").and_then(truthy).unwrap_or(false),
             dock_fold: props.get("dock_fold").and_then(truthy).unwrap_or(false),
             menu_shown: Default::default(),
@@ -100,7 +105,7 @@ pub(super) fn build_kind(
         // `Unknown`, because the wire name it shares is still a real widget.
         #[cfg(feature = "patcher")]
         "plane" if props.contains_key("boxes") || props.contains_key("cords") => {
-            WidgetKind::Custom(super::super::elements::patch::build(props, blobs)?)
+            WidgetKind::Custom(crate::host::elements::patch::build(props, blobs)?)
         }
         "plane" => WidgetKind::Scroll {
             // The workspace's natural arrangement is free placement (the
@@ -124,7 +129,7 @@ pub(super) fn build_kind(
         // A `field` naming a view is that view's **value ruler**: the same
         // free-standing ruler, on the other axis.
         "field" if props.contains_key("rules") => {
-            WidgetKind::Custom(super::super::elements::value_ruler::build(props, blobs)?)
+            WidgetKind::Custom(crate::host::elements::value_ruler::build(props, blobs)?)
         }
         "field" => WidgetKind::TimeRuler {
             editor: EditorProps::parse_ruler(props),
@@ -136,7 +141,7 @@ pub(super) fn build_kind(
         // shadow one or change what a shipped def means; and a miss on both is
         // what an unrecognized type has always been.
         other => {
-            let built = super::super::elements::builtin(other)
+            let built = crate::host::elements::builtin(other)
                 .map(|ctor| ctor(props, blobs))
                 .or_else(|| element::build_registered(other, props, blobs));
             match built {
@@ -367,37 +372,127 @@ pub(crate) fn signal_element(
     Ok(el)
 }
 
-/// A window's `keys`: the scope names it lists -- as a list, or as the JSON
-/// string a scalar wire carries one in -- one name alone, or none.
-pub(super) fn scopes(v: &Value) -> Vec<String> {
-    match v {
-        Value::String(s) if s.starts_with('[') => serde_json::from_str::<Value>(s)
-            .map(|list| scopes(&list))
-            .unwrap_or_default(),
-        Value::String(s) if !s.is_empty() => vec![s.clone()],
-        Value::Array(items) => items
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect(),
-        _ => Vec::new(),
+/// **The typed tree, built from the generic one** by the elements' table:
+/// written beside the table it reads, so the tree's layer names no element.
+impl Widget {
+    /// Interprets a generic [`GuiNode`] (and the blobs carried beside it in the
+    /// `/gui_def` message) into a typed widget tree. `root_id` is the def id from
+    /// the OSC argument, used for the root whose JSON carries no `id`.
+    pub fn from_node(root_id: i32, node: &GuiNode, blobs: &[Vec<u8>]) -> Result<Widget, String> {
+        let mut widget = Self::build(Some(root_id), node, blobs)?;
+        Self::link_lanes(&mut widget, root_id);
+        Ok(widget)
     }
-}
 
-/// A window's `main`: the id of the element its commands address.
-pub(super) fn main_of(v: Option<&Value>) -> Option<i32> {
-    v.and_then(Value::as_i64)
-        .and_then(|id| i32::try_from(id).ok())
-}
+    /// Links every un-linked free-standing `timeruler` of a window into one
+    /// navigation group keyed by the window root.
+    ///
+    /// A free-standing ruler exists to rule what is beside it, so one dropped
+    /// into a window with nothing said is asking for that window's axis. Every
+    /// other timeline view stays out -- a `waveform` beside a multitrack is
+    /// showing its own buffer, and joining it to the multitrack's axis would
+    /// be a guess; a `multitrack` owns its own stack, so its lanes share an
+    /// axis by construction rather than by being linked one to another.
+    pub(crate) fn link_lanes(widget: &mut Widget, root_id: i32) {
+        if let WidgetKind::TimeRuler { editor } = &mut widget.kind
+            && editor.link.is_none()
+        {
+            editor.link = Some(root_id);
+        }
+        for child in &mut widget.children {
+            Self::link_lanes(child, root_id);
+        }
+    }
 
-/// A window's `progress` and `progress_label`: a fraction in `0..1`, or none
-/// when the value is negative or not a number -- which is how a set takes it
-/// away, OSC having no null.
-pub(super) fn progress_of(value: Option<&Value>, label: Option<&Value>) -> Option<(f32, String)> {
-    let fraction = value.and_then(Value::as_f64).filter(|f| *f >= 0.0)?;
-    let label = label
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    Some((fraction.clamp(0.0, 1.0) as f32, label))
+    pub(crate) fn build(
+        id: Option<i32>,
+        node: &GuiNode,
+        blobs: &[Vec<u8>],
+    ) -> Result<Widget, String> {
+        let id = id.or(node.id);
+        let props = &node.props;
+        let kind = build_kind(node.kind.as_str(), props, !node.children.is_empty(), blobs)?;
+        // A window's `glyphs` are the outlines of characters its text uses,
+        // taken before anything in it is measured or drawn.
+        if let (WidgetKind::Window { .. }, Some(glyphs)) =
+            (&kind, props.get("glyphs").and_then(Value::as_object))
+        {
+            clausters_gui_draw::font::outline::set(glyphs);
+        }
+        // Only containers carry children into the typed tree; a leaf's children
+        // (if any) are ignored.
+        let children = match kind {
+            WidgetKind::Window { .. }
+            | WidgetKind::Panel { .. }
+            | WidgetKind::Scroll { .. }
+            | WidgetKind::Stack { .. }
+            | WidgetKind::Pane { .. } => node
+                .children
+                .iter()
+                .map(|c| Self::build(None, c, blobs))
+                .collect::<Result<Vec<_>, _>>()?,
+            _ => Vec::new(),
+        };
+        let gestures = props.get("gestures").and_then(|v| {
+            let mut map = GestureMap::of_kind(&kind);
+            map.overlay(v).then_some(map)
+        });
+        let mut widget = Widget {
+            id,
+            kind,
+            place: Place::parse(props),
+            gestures,
+            theme_over: props.get("theme").and_then(Value::as_object).cloned(),
+            color: props
+                .get("color")
+                .and_then(Value::as_str)
+                .and_then(clausters_gui_draw::theme::parse_hex),
+            opacity: props.get("opacity").and_then(opacity_value),
+            radius: props.get("radius").and_then(radius_value),
+            theme: None,
+            alpha: 1.0,
+            visible: true,
+            span: parse::span(props),
+            window: SourceWindow::declared(props),
+            layer: crate::host::layers::Layer::Placement,
+            selected: false,
+            menu: props.get("menu").map(crate::host::menu::parse),
+            actions: props
+                .get("actions")
+                .and_then(actions_of)
+                .unwrap_or_default(),
+            context: props.get("context").map(crate::host::menu::parse),
+            enabled: props.get("enabled").and_then(truthy).unwrap_or(true),
+            live: true,
+            tip: props
+                .get("tip")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .map(str::to_string),
+            shortcut: props
+                .get("shortcut")
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string),
+            children,
+        };
+        widget.bind_pane();
+        // The active **edit layer**, last: it is named by what the container
+        // holds, so it can only be resolved once the bodies are built. A name
+        // nothing answers to leaves the placement active, the way an unknown
+        // prop leaves the widget as it was.
+        if let Some(mut sel) = crate::host::layers::Selection::of(&mut widget) {
+            if let Some(names) = props.get("hidden").and_then(Value::as_str) {
+                sel.set_hidden(names);
+            }
+            if let Some(layer) = props
+                .get("layer")
+                .and_then(Value::as_str)
+                .and_then(|name| sel.parse(name))
+            {
+                sel.set(layer);
+            }
+        }
+        Ok(widget)
+    }
 }

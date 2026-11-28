@@ -367,7 +367,7 @@ impl SignalElement {
 
 #[cfg(test)]
 mod data_tests {
-    use crate::host::widget::signal_element;
+    use crate::host::elements::build::signal_element;
 
     fn el(json: &str) -> crate::host::elements::signal::SignalElement {
         signal_element(

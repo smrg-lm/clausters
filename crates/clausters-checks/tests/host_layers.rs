@@ -24,10 +24,7 @@ use clausters_checks::modules::{clean, declared, files, module_of, read, referen
 /// **This list only shrinks.** An entry no reference matches any more fails
 /// the test, so an exception cannot outlive the reference it excuses; a new
 /// one is not added, the code moves to the layer that joins the two instead.
-const EXCEPTIONS: &[(&str, &str)] = &[
-    ("host::widget", "host::elements"),
-    ("host::widget", "host::menu"),
-];
+const EXCEPTIONS: &[(&str, &str)] = &[];
 
 fn src() -> PathBuf {
     clausters_checks::root().join("crates/clausters-gui/src")

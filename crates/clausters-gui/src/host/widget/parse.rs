@@ -72,7 +72,7 @@ pub(crate) fn voice_args(props: &serde_json::Map<String, Value>) -> Vec<(String,
 
 /// The `freq_scale` property (`"linear"`/`"log"`/`"mel"`/`"bark"`), falling
 /// back to the legacy `log_freq` boolean (default: log).
-pub(super) fn parse_freq_scale(props: &serde_json::Map<String, Value>) -> FreqScale {
+pub(crate) fn parse_freq_scale(props: &serde_json::Map<String, Value>) -> FreqScale {
     if let Some(s) = props
         .get("freq_scale")
         .and_then(Value::as_str)
@@ -102,7 +102,7 @@ pub(crate) fn freq_scale_from_str(s: &str) -> Option<FreqScale> {
 /// A window's dimension property, defaulted when absent. A zero is a size
 /// nobody chose -- a holder that passes along a size it was never given -- so
 /// it is the default too, not a window of one pixel.
-pub(super) fn dimension(props: &serde_json::Map<String, Value>, key: &str, default: u32) -> u32 {
+pub(crate) fn dimension(props: &serde_json::Map<String, Value>, key: &str, default: u32) -> u32 {
     props
         .get(key)
         .and_then(Value::as_u64)
@@ -240,7 +240,7 @@ pub(crate) fn options(props: &serde_json::Map<String, Value>) -> Vec<String> {
 /// A container's arrangement, as the wire names it. The model spends the word
 /// `layout` on the container type itself, so the arrangement is `flow` -- on
 /// every container that has one, a `window` and a `plane` included.
-pub(super) fn flow(props: &serde_json::Map<String, Value>) -> Option<&str> {
+pub(crate) fn flow(props: &serde_json::Map<String, Value>) -> Option<&str> {
     props.get("flow").and_then(Value::as_str)
 }
 
@@ -332,7 +332,7 @@ pub(crate) fn keeps_bulk(props: &serde_json::Map<String, Value>) -> bool {
 /// is not in this message, and the widget is built empty for the reconcile to
 /// fill. A build that never reaches a reconcile -- a widget that is new -- is
 /// therefore empty, which is the honest answer to a keep with nothing to keep.
-pub(super) fn inline_samples(
+pub(crate) fn inline_samples(
     kind: &str,
     id: Option<i32>,
     props: &serde_json::Map<String, Value>,
@@ -394,4 +394,39 @@ pub(crate) fn parse_bars(v: &Value) -> Vec<[f64; 3]> {
         .map(|a| a.iter().filter_map(Value::as_f64).collect())
         .unwrap_or_default();
     flat.as_chunks::<3>().0.to_vec()
+}
+
+/// A window's `keys`: the scope names it lists -- as a list, or as the JSON
+/// string a scalar wire carries one in -- one name alone, or none.
+pub(crate) fn scopes(v: &Value) -> Vec<String> {
+    match v {
+        Value::String(s) if s.starts_with('[') => serde_json::from_str::<Value>(s)
+            .map(|list| scopes(&list))
+            .unwrap_or_default(),
+        Value::String(s) if !s.is_empty() => vec![s.clone()],
+        Value::Array(items) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A window's `main`: the id of the element its commands address.
+pub(crate) fn main_of(v: Option<&Value>) -> Option<i32> {
+    v.and_then(Value::as_i64)
+        .and_then(|id| i32::try_from(id).ok())
+}
+
+/// A window's `progress` and `progress_label`: a fraction in `0..1`, or none
+/// when the value is negative or not a number -- which is how a set takes it
+/// away, OSC having no null.
+pub(crate) fn progress_of(value: Option<&Value>, label: Option<&Value>) -> Option<(f32, String)> {
+    let fraction = value.and_then(Value::as_f64).filter(|f| *f >= 0.0)?;
+    let label = label
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    Some((fraction.clamp(0.0, 1.0) as f32, label))
 }

@@ -35,11 +35,12 @@ pub(super) fn take_body(bufnum: i32, view: Presentation) -> SignalElement {
     let mut props = Map::new();
     props.insert("buffer".into(), Value::from(bufnum));
     props.insert("view".into(), Value::from(view.name()));
-    crate::host::widget::signal_element(&props, &[]).unwrap_or_else(|_| {
+    crate::host::elements::build::signal_element(&props, &[]).unwrap_or_else(|_| {
         // The props above are this function's own and cannot be refused; the
         // fallback exists so a constructor that grows a rule does not take the
         // whole picture down with it.
-        crate::host::widget::signal_element(&Map::new(), &[]).expect("a bare signal element")
+        crate::host::elements::build::signal_element(&Map::new(), &[])
+            .expect("a bare signal element")
     })
 }
 
@@ -51,7 +52,7 @@ pub(super) fn take_list_body(list: &Value, view: Presentation) -> Option<SignalE
     let mut props = Map::new();
     props.insert("segments".into(), list.clone());
     props.insert("view".into(), Value::from(view.name()));
-    crate::host::widget::signal_element(&props, &[]).ok()
+    crate::host::elements::build::signal_element(&props, &[]).ok()
 }
 
 /// The `lists` prop: each source's list, by the number its boxes name it by.
