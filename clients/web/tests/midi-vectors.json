@@ -129,12 +129,7 @@
     144,
     60
    ],
-   "parsed": {
-    "type": "note_on",
-    "channel": 0,
-    "note": 60,
-    "velocity": 0
-   }
+   "parsed": null
   },
   {
    "bytes": [

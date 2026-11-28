@@ -62,7 +62,7 @@ def parse_cases():
         [0xE0, 0x00, 0x40],        # pitch wheel, centre
         [0xE0, 0x7F, 0x7F],        # pitch wheel, top
         [0xEF, 0x01, 0x00],        # pitch wheel, channel 15, one step up
-        [0x90, 60],                # truncated: data2 reads 0
+        [0x90, 60],                # cut short: no message
         [0xF8],                    # clock: not channel-voice
         [0xFF],                    # reset: not channel-voice
         [60, 100],                 # no status byte at all

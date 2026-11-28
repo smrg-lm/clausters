@@ -41,7 +41,8 @@ def parse_midi(message) -> dict | None:
     'channel', ...}``), or ``None`` for a non-channel-voice / malformed message.
 
     ``pitchwheel`` combines the two 7-bit data bytes into a single 14-bit
-    ``pitch`` (0..16383, centre 8192); every other field is a raw 7-bit value.
+    ``pitch`` (0..16383, centre 8192); every other field is a 7-bit value, a
+    data byte read as its seven bits. A message cut short is ``None``.
     """
     b = bytes(message)
     if not b or b[0] < 0x80:
@@ -50,11 +51,16 @@ def parse_midi(message) -> dict | None:
     if kind is None:
         return None
     name, fields = kind
-    d1 = b[1] if len(b) > 1 else 0
-    d2 = b[2] if len(b) > 2 else 0
+    # A program change and channel pressure carry one data byte, the rest
+    # two; a message cut short is none, and a data byte is its seven bits.
+    need = 1 if b[0] & 0xF0 in (0xC0, 0xD0) else 2
+    if len(b) < 1 + need:
+        return None
+    d1 = b[1] & 0x7F
+    d2 = b[2] & 0x7F if need == 2 else 0
     msg = {"type": name, "channel": b[0] & 0x0F}
     if name == "pitchwheel":
-        msg["pitch"] = (d1 & 0x7F) | ((d2 & 0x7F) << 7)
+        msg["pitch"] = d1 | (d2 << 7)
     elif len(fields) == 1:
         msg[fields[0]] = d1
     else:

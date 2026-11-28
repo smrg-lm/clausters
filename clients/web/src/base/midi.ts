@@ -82,18 +82,24 @@ const CV_TYPES: Record<number, [string, string[]]> = {
  * or `null` for a non-channel-voice / malformed message.
  *
  * `pitchwheel` combines the two 7-bit data bytes into a single 14-bit `pitch`
- * (0..16383, centre 8192); every other field is a raw 7-bit value.
+ * (0..16383, centre 8192); every other field is a 7-bit value, a data byte
+ * read as its seven bits. A message cut short is `null`.
  */
 export function parseMidi(message: ArrayLike<number>): MidiMessage | null {
     if (message.length === 0 || message[0] < 0x80) return null;
     const kind = CV_TYPES[message[0] & 0xf0];
     if (kind === undefined) return null;
     const [name, fields] = kind;
-    const d1 = message.length > 1 ? message[1] : 0;
-    const d2 = message.length > 2 ? message[2] : 0;
+    // A program change and channel pressure carry one data byte, the rest
+    // two; a message cut short is none, and a data byte is its seven bits.
+    const status = message[0] & 0xf0;
+    const need = status === 0xc0 || status === 0xd0 ? 1 : 2;
+    if (message.length < 1 + need) return null;
+    const d1 = message[1] & 0x7f;
+    const d2 = need === 2 ? message[2] & 0x7f : 0;
     const msg: MidiMessage = { type: name, channel: message[0] & 0x0f };
     if (name === "pitchwheel") {
-        msg.pitch = (d1 & 0x7f) | ((d2 & 0x7f) << 7);
+        msg.pitch = d1 | (d2 << 7);
     } else if (fields.length === 1) {
         msg[fields[0]] = d1;
     } else {

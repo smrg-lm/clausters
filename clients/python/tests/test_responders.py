@@ -216,3 +216,15 @@ def test_midifunc_one_shot_and_decorator():
     recv.feed(b"\x90\x3c\x64")
     recv.feed(b"\x90\x3e\x64")
     assert got == [60]
+
+
+def test_parse_midi_refuses_a_message_cut_short_and_reads_seven_bits():
+    # A status byte without the data bytes it carries is no message, and a
+    # data byte is its seven bits -- as the core's reader takes it apart.
+    assert parse_midi(b"\x90\x3c") is None
+    assert parse_midi(b"\xc0") is None
+    assert parse_midi(b"\xe0\x00") is None
+    assert parse_midi(b"\x90\xbc\xe4") == {
+        "type": "note_on", "channel": 0, "note": 60, "velocity": 100
+    }
+    assert parse_midi(b"\xc3\x85") == {"type": "program_change", "channel": 3, "program": 5}

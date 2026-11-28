@@ -446,3 +446,14 @@ test("a MidiItem renders through a MidiServer and refuses an OSC one", async () 
     const osc = new Server({ connection: new OscNrtInterface() });
     assert.throws(() => MidiItem([0x90, 60, 1]).play(osc), /plays on a MIDI destination/);
 });
+
+test("parseMidi refuses a message cut short and reads a data byte's seven bits", () => {
+    // As the core's reader takes a message apart.
+    assert.equal(parseMidi([0x90, 0x3c]), null);
+    assert.equal(parseMidi([0xc0]), null);
+    assert.equal(parseMidi([0xe0, 0x00]), null);
+    assert.deepEqual(parseMidi([0x90, 0xbc, 0xe4]), {
+        type: "note_on", channel: 0, note: 60, velocity: 100,
+    });
+    assert.deepEqual(parseMidi([0xc3, 0x85]), { type: "program_change", channel: 3, program: 5 });
+});
