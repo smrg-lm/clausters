@@ -358,6 +358,7 @@ fn edit_pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, id
             },
             clipboard,
             cursor: None,
+            now_ms: ctx.now_ms,
         };
         let Some((events, selected)) = element::with(host, ctx, at, |el, _| {
             (el.key(&key, &mut input), el.selected_text())

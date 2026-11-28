@@ -1154,6 +1154,7 @@ fn a_paste_starts_at_the_selected_track_and_never_above_it() {
                 mods: ctrl,
                 clipboard: &mut clipboard,
                 cursor,
+                now_ms: 0.0,
             },
         )
     };
@@ -1204,6 +1205,7 @@ fn a_paste_that_runs_past_the_last_track_says_so() {
                 mods: ctrl,
                 clipboard: &mut clipboard,
                 cursor,
+                now_ms: 0.0,
             },
         )
     };
@@ -1448,6 +1450,7 @@ fn a_drag_meets_the_box_beside_it_and_j_joins_the_two() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                now_ms: 0.0,
             },
         )),
         vec!["a".to_string(), "b".to_string()],
@@ -1579,6 +1582,7 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                now_ms: 0.0,
             },
         )
         .expect("a track in hand is what Delete acts on");
@@ -1797,6 +1801,7 @@ fn the_key_verbs_act_on_the_held_set_and_report_the_multitrack() {
             mods: Mods::default(),
             clipboard: clip,
             cursor: None,
+            now_ms: 0.0,
         }
     }
 
@@ -1836,6 +1841,7 @@ fn a_clip_splits_at_the_cursor_and_joins_back() {
             mods: Mods::default(),
             clipboard: clip,
             cursor,
+            now_ms: 0.0,
         }
     }
     mt.selected = vec![0];
@@ -1914,6 +1920,7 @@ fn a_split_survives_the_correction_that_renames_its_half_and_joins() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: Some(200.0),
+            now_ms: 0.0,
         },
     )
     .expect("it cut");
@@ -1943,6 +1950,7 @@ fn a_split_survives_the_correction_that_renames_its_half_and_joins() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            now_ms: 0.0,
         },
     ));
     named.sort();
@@ -1969,6 +1977,7 @@ fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: Some(200.0),
+                now_ms: 0.0,
             },
         ))
     };
@@ -2013,6 +2022,7 @@ fn a_half_left_by_a_split_still_changes_tracks() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: Some(200.0),
+            now_ms: 0.0,
         },
     )
     .expect("it cut");
@@ -2081,6 +2091,7 @@ fn a_block_is_cut_and_pasted_at_the_cursor_with_its_shape() {
                 mods: ctrl,
                 clipboard: &mut clipboard,
                 cursor: None,
+                now_ms: 0.0,
             },
         )
         .expect("they left");
@@ -2094,6 +2105,7 @@ fn a_block_is_cut_and_pasted_at_the_cursor_with_its_shape() {
                 mods: ctrl,
                 clipboard: &mut clipboard,
                 cursor: Some(100.0),
+                now_ms: 0.0,
             },
         )
         .expect("they came back");

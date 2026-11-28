@@ -123,9 +123,8 @@ pub struct Stack {
     pub max_rows: Option<usize>,
     pub text_size: f32,
     pub levels: Vec<Level>,
-    /// What has been typed to find an entry by its name, and when the last
-    /// letter came: letters a second apart start a new search.
-    pub typed: (String, f64),
+    /// What has been typed to find an entry by its name.
+    pub typed: super::type_ahead::TypeAhead,
 }
 
 impl Stack {
@@ -138,7 +137,7 @@ impl Stack {
             max_rows: None,
             text_size,
             levels: vec![Level::new(Vec::new(), entries)],
-            typed: (String::new(), f64::NEG_INFINITY),
+            typed: super::type_ahead::TypeAhead::default(),
         }
     }
 
@@ -213,45 +212,22 @@ impl Stack {
     }
 }
 
-/// How long letters typed to find an entry keep adding to one search, in
-/// milliseconds.
-const TYPED_MS: f64 = 1000.0;
-
 /// How long the pointer may cross other rows on its way to an open submenu
 /// before they take it, in milliseconds.
 pub const AIM_MS: f64 = 300.0;
 
 impl Stack {
     /// **A letter typed on the deepest list**: the hover goes to the next
-    /// entry whose label starts with what was typed in the last second.
-    /// One letter typed again steps through the entries starting with it.
+    /// entry whose label starts with what was typed
+    /// ([`TypeAhead`](super::type_ahead::TypeAhead)).
     /// Answers whether the hover moved.
     pub fn type_ahead(&mut self, c: char, now_ms: f64) -> bool {
-        if now_ms - self.typed.1 > TYPED_MS {
-            self.typed.0.clear();
-        }
-        self.typed.1 = now_ms;
-        self.typed.0.extend(c.to_lowercase());
-        let first = self.typed.0.chars().next().unwrap_or(c);
-        let same = self.typed.0.chars().all(|x| x == first);
-        let needle = if same {
-            first.to_string()
-        } else {
-            self.typed.0.clone()
-        };
         let top = self.levels.len() - 1;
         let level = &mut self.levels[top];
-        let n = level.entries.len();
-        // a new letter starts the search after the hover; a word goes on
-        // from it, so the row it already found stays found
-        let start = match level.hover {
-            Some(h) if same => h + 1,
-            Some(h) => h,
-            None => 0,
-        };
-        let found = (0..n).map(|k| (start + k) % n).find(|&i| {
-            let e = &level.entries[i];
-            e.pickable() && e.label.to_lowercase().starts_with(&needle)
+        let entries = &level.entries;
+        let found = self.typed.find(c, now_ms, level.hover, entries.len(), |i| {
+            let e = &entries[i];
+            e.pickable().then_some(e.label.as_str())
         });
         if let Some(i) = found {
             level.hover = Some(i);

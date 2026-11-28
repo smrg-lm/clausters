@@ -4645,6 +4645,147 @@ hooks do. Builds on the WS track's quit, "quitting as one act".)*
   roll's page, a close with nothing to lose ending the program); the
   page's e2e in Chrome and Firefox.
 
+## G47–G50 — The file dialog: one element, its presentation behind a seam
+
+*(Opened 2026-11-26 with the user. It continues `G41` — "An option: rows of
+data, and choosing a file", archived in
+[`docs/history/plans/gui.md`](gui.md) — whose `files`
+chooser it builds on.)*
+
+**Why.** Choosing a file has three implementations: the applications' file
+forms (`clausters_apps::forms::Chooser` and `forms::Dialogs`, which keep the
+folder, the selection, the typed name, the kind and the storage's tools in
+each application), the code editor's desktop dialog for its documentation
+folder (`rfd`, `Platform::choose`), and the clients' `file_dialog()` /
+`fileDialog()`, which compose a chooser of their own. And the dialog the host
+draws lacks what a window manager's dialog has, first of all **where you
+are**: nothing shows the path, so the hand loses its place in the storage.
+
+**What stays decided.** The dialog is the host's, in a window and in a page
+alike (`docs/decisions/gui.md`, "A file chooser is the host's, and the host
+lists the directory"): the platforms' own dialogs would be three
+implementations to write and keep (a portal, Win32, AppKit) for what one
+drawn dialog does everywhere, and a page needs the drawn one anyway, for its
+uploads and downloads. What changes is that **the request is separated from
+its presentation**, so a system dialog can be added later, per platform,
+without any application, client or wire changing.
+
+**The design.**
+
+- **The request is an element, `file_dialog`**, declared in a tree like any
+  dialog and opened by a prop: `mode` (`open`, `save`, `folder`), `kinds`
+  (each a name and its extensions), `all_files`, `multiple`, `path` (where it
+  opens; for a save, the file it writes), `title`, `accept`, `open`. It
+  reports `"chosen" kind path...` and `"cancel"`, and nothing else reaches the
+  owner. **A request says only what a system dialog can say** -- the kinds,
+  one file or several, a folder, where to start, a name -- which is what
+  keeps the door open: anything more is not the dialog's.
+- **Its presentation is behind a seam in the host** (a presenter): the one
+  there is draws it, in both fronts, as a modal of the widgets the host
+  already has (the chooser, a field, a choice, the buttons), its ids the
+  host's own and its events answered by the host. A system presenter is a
+  second one a native front may pick (a "Future directions" entry), answering
+  the same `"chosen"`.
+- **The dialog chooses where and which kind; a kind's parameters are asked
+  after**, in the application's own form, as many applications do: a text, a
+  session, a roll's sequence or a score's MEI is written with nothing more to
+  ask, a WAV asks its bit depth, a multitrack's render will ask its many
+  options. **A save never converts**: it offers the kinds that write the
+  same contents (the code editor's languages and every file; a WAV; a
+  session); writing a roll's sequence or a score as another format is an
+  Export or a conversion, a verb of its own, whose dialog offers that
+  format's kinds and whose options form comes after (the roll's "Write as
+  notation" is already that form).
+
+- ✅ **G47 — One element: `file_dialog`, drawn by the host's presenter.**
+  *(Done 2026-11-26. Decided with the code: the presenter seam is a trait
+  (`host::file_dialog::Presenter`) whose drawn side stands in the tree as a
+  stack of its own widgets, numbered from a block of the host's ids, and
+  keeps the element's id so a set, a query and a free reach it; the host
+  answers its widgets in `deliver` and sends the report as the element's
+  event (`HostEffect::Emit`); a def that opens one gives the keys to its
+  first stop after the window settles (the chooser for an open, the name
+  for a save). The storage's tools moved into the host with it; the
+  applications' copy goes with their forms in `G49`. The bug the code
+  editor's e2e found was the chooser's filter, not its path: fixed apart.)*
+  The
+  element, its props and its two reports; the presenter seam with the drawn
+  presenter, which holds what `forms::Dialogs` holds for a file form today
+  (the folder, the selection, the typed name, the kind, the storage's tools
+  and the line they speak in) and answers the chooser, the field, the kind
+  and the tools itself; `"chosen"` named as the kind chosen (a save's
+  extension added, every file's name as typed). Acceptance: a host test opens one of each mode,
+  walks it by key and by report, and reads one `"chosen"`; the protocol's
+  reference and both clients' builders (`file_dialog()` / `fileDialog()`,
+  the same signature) name it.
+- ✅ **G48 — Where you are: the path bar, and the save that asks first.**
+  *(Done 2026-11-26. Decided with the code: the bar is an element of its
+  own, `path_bar`, which owns its room (it cuts from the left behind a
+  `...`) and only reports `"go"` and `"edit"` (a double click on it);
+  `Ctrl+L` is its `chord`, a prop a button has too, a dialog's own keys,
+  pressed while the dialog is up ahead of the window's key table. The
+  dialog is `large`, a new dialog prop: as large as the window lets it, its
+  chooser taking the height left, never a fixed size a small window cuts; the field's selection is `text`'s new `select`,
+  carried out once. The presenter hears its chooser's listings (a new
+  `Presenter::listed`), which give the folder as it resolved and the names
+  a save asks about; a save to a folder not shown goes there first and is
+  decided once it is listed. Enter in the path field goes, through the
+  default button the dialog already had.)*
+  Over
+  the chooser, the folder shown as a button per segment (a press goes
+  there), cut from the left so the current one always shows; `Ctrl+L`, or a
+  double click on it, turns it into a field holding the path, where
+  Enter goes and Escape gives the buttons back; back, forward and up beside
+  it. A save over a file that exists asks before it replaces it, and opens
+  with the name's stem selected, so what is typed replaces it (the `text`
+  field gains a selection it can be given). In a page the root is the
+  page's storage.
+- ✅ **G49 — Every application asks through it.** *(Done 2026-11-26.
+  Decided with the code: a form that chooses a file says so with
+  `Spec::file`, a `forms::FileRequest` (open, save or folder; its kinds;
+  several or one), and is the element alone, numbered by its prefix: the
+  file dialogs stand on the forms' stack's page 0, which takes no room, a
+  form up opens its own with a correction, its `"chosen"` reads as `OK`
+  (`Open::paths`) and a refused answer takes the form down with the
+  dialog (`Dialogs::refused`). The host routes an application's
+  correction of a `file_dialog` to its presenter as it does a client's
+  `/gui_set`. The code editor keeps a small `filedialog` module that
+  declares its three requests and their ids, and holds them in its bar
+  from the start, so each dialog keeps where the hand last went.)* The audio, multitrack,
+  notes and score editors and the code editor declare their file requests and
+  read one report; `clausters_apps::forms` keeps the forms of values (a new
+  file, notation, the close form) and loses the chooser, its state and
+  `forms::storage`. The audio editor's bit depth moves to a form after the
+  dialog; the score's Export and the roll's conversion offer their format's
+  kinds and then their options. The code editor's own dialog module, its
+  `Platform::choose` and its desktop dialog (`rfd`) go, the documentation
+  folder becoming a `folder` request (its third-party notices regenerated);
+  its Preferences and Environments dialogs are built from the forms' parts
+  (a field with its caption and its help line, a row of buttons, a footer of
+  one button), which `forms` gains, instead of helpers of its own.
+  `docs/app-behavior.md` says the rule (the dialog chooses where and which
+  kind; a kind's parameters come after; a save never converts).
+- ✅ **G50 — The rest of a window manager's dialog.** *(Done 2026-11-27.
+  Decided with the code: the places are a `table` beside the chooser; the
+  folders used recently are the host's, one list every dialog of it shares
+  (`file_dialog::Recent`), a folder used when something is chosen in it,
+  kept for as long as the host runs. The listing keeps the hidden entries
+  and the chooser leaves them out unless `show_hidden`, which the dialog's
+  eye or `Ctrl+H` turns on; a listing follows links, so a link to a folder
+  is a folder. The chooser orders its own entries (`files::Order`), the
+  directories first whatever the order, a size and a date largest and
+  newest first on the first press, and reports `"sort"` so the dialog keeps
+  the order, with the hidden files, from one opening to the next. The date
+  is written in local time as desktop dialogs write it (`host::dates`: the
+  time today, then Yesterday, the weekday, the day and month, the year),
+  the offset asked of the C library natively and of the page's clock in a
+  tab. The name typed over a list is one search, `host::type_ahead`, which
+  the popup layer's letters moved onto and every `table` answers, so
+  `KeyInput` carries when a key came.)* Places (the root, the
+  user's folder natively, the folders used recently); the size and the date
+  of each file as columns, ordered by a press on a header; hidden files on
+  asking; a name typed over the list goes to the first that starts with it.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

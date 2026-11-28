@@ -25,17 +25,27 @@
 //! Escape gives the buttons back. A save over a file the folder holds asks
 //! before it replaces it, and a save opens with the name's stem selected,
 //! so what is typed replaces it.
+//!
+//! **Beside the chooser are the places** ([`places`]): the root, the
+//! user's folder natively, and the folders the host's dialogs chose in
+//! lately. The chooser's columns are the name, the size and the date, and a
+//! press on a header orders by one; the hidden files show on asking (its
+//! eye, or `Ctrl+H`); a name typed over the list selects the first that
+//! starts with it. What the hand chose of these -- the order, the hidden
+//! files shown -- is kept from one opening to the next, as the folder is.
 
 mod hosting;
+mod places;
 mod storage;
 
 pub(crate) use hosting::Presented;
+pub(crate) use places::Recent;
 
 use clausters_core::osc::OscType;
 use serde_json::{Map, Value, json};
 
 use crate::host::elements::path_bar::{EDIT, GO};
-use crate::host::files::{self, Listing};
+use crate::host::files::{self, Listing, Order};
 use storage::{Storage, Tool};
 
 /// The element's type.
@@ -309,6 +319,13 @@ const UP: i32 = 14;
 const BAR: i32 = 15;
 const PATH: i32 = 16;
 const PLACE: i32 = 17;
+/// The places beside the chooser, and the switch of the hidden files.
+const PLACES: i32 = 18;
+const HIDDEN: i32 = 19;
+/// The chord that shows or hides the hidden files.
+const HIDDEN_CHORD: &str = "Ctrl+H";
+/// How wide the places are, in logical pixels.
+const PLACES_W: f64 = 140.0;
 /// The chord that gives the path to the field, as a double click on the
 /// bar does.
 const TYPE_PATH_CHORD: &str = "Ctrl+L";
@@ -384,13 +401,19 @@ pub struct Drawn {
     /// The folder the hand last went into, kept from one opening to the
     /// next.
     last: Option<String>,
+    /// The folders the host's dialogs chose in lately.
+    recent: Recent,
+    /// What the chooser is ordered by, and whether it shows the hidden
+    /// files: the hand's, kept from one opening to the next.
+    order: Order,
+    show_hidden: bool,
 }
 
 impl Drawn {
     /// The dialog for `request`, element `id`, its widgets numbered from
-    /// `base`.
+    /// `base`, offering the folders `recent` holds.
     #[must_use]
-    pub fn new(id: i32, base: i32, request: Request) -> Drawn {
+    pub fn new(id: i32, base: i32, request: Request, recent: Recent) -> Drawn {
         Drawn {
             id,
             base,
@@ -410,7 +433,41 @@ impl Drawn {
             kind: 0,
             storage: Storage::default(),
             last: None,
+            recent,
+            order: Order::default(),
+            show_hidden: false,
         }
+    }
+
+    /// The places as the table lists them, and which is the folder shown.
+    fn places(&self) -> Value {
+        let places = places::places(&self.recent);
+        let rows: Vec<Value> = places.iter().map(|p| json!([p.name])).collect();
+        let selected: Vec<usize> = places
+            .iter()
+            .position(|p| p.path == self.dir)
+            .into_iter()
+            .collect();
+        json!({"rows": rows, "selected": selected})
+    }
+
+    /// The switch of the hidden files, as it reads now.
+    fn hidden_switch(&self) -> Value {
+        let (icon, tip) = if self.show_hidden {
+            ("eye", "Hide hidden files")
+        } else {
+            ("eye-off", "Show hidden files")
+        };
+        json!({"icon": icon, "tip": tip})
+    }
+
+    /// **Shows the hidden files, or leaves them out**: the chooser told,
+    /// and the switch says which.
+    fn toggle_hidden(&mut self) -> Answer {
+        self.show_hidden = !self.show_hidden;
+        let mut answer = Answer::set(self.at(FILES), json!({"show_hidden": self.show_hidden}));
+        answer.push(self.at(HIDDEN), self.hidden_switch());
+        answer
     }
 
     fn at(&self, offset: i32) -> i32 {
@@ -506,6 +563,10 @@ impl Drawn {
         self.selected.clear();
         self.disarm(answer);
         answer.push(self.at(BAR), json!({"path": to}));
+        answer.push(
+            self.at(PLACES),
+            json!({"selected": self.places()["selected"]}),
+        );
         self.ways(answer);
     }
 
@@ -664,13 +725,21 @@ impl Drawn {
         }
     }
 
-    /// **Chosen**: the dialog goes, and the caller hears the kind and the
-    /// paths.
+    /// **Chosen**: the dialog goes, the folder chosen in is used, and the
+    /// caller hears the kind and the paths.
     fn chosen(&mut self, paths: Vec<String>) -> Answer {
         let kind = match self.request.mode {
             Mode::Folder => String::new(),
             _ => self.offer().name,
         };
+        let folder = match (self.request.mode, paths.first()) {
+            (Mode::Folder, Some(path)) => Some(path.clone()),
+            (_, Some(path)) => Some(split(path).0).filter(|d| !d.is_empty()),
+            (_, None) => None,
+        };
+        if let Some(folder) = folder {
+            places::used(&self.recent, &folder);
+        }
         let mut answer = self.close();
         answer.report = Some(
             [OscType::String("chosen".into()), OscType::String(kind)]
@@ -740,6 +809,13 @@ impl Drawn {
                 field,
             ]}),
         ];
+        let mut hidden = icon(self.at(HIDDEN), "", "", true);
+        if let (Some(node), Value::Object(switch)) = (hidden.as_object_mut(), self.hidden_switch())
+        {
+            node.extend(switch);
+            node.insert("chord".into(), json!(HIDDEN_CHORD));
+        }
+        children.push(hidden);
         children.extend(
             Tool::ALL
                 .into_iter()
@@ -787,11 +863,19 @@ impl Drawn {
     fn dialog(&self) -> Value {
         let files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
             "filter": self.filter(), "multiple": self.request.multiple, "weight": 1,
-            "parent": false, "min_h": CHOOSER_MIN_H,
+            "parent": false, "min_h": CHOOSER_MIN_H, "sort": self.order.to_value(),
+            "show_hidden": self.show_hidden,
             "bind": ["widget", self.at(NAME), "value"]});
+        let mut places = json!({"type": "table", "id": self.at(PLACES), "w": PLACES_W,
+            "columns": ["places"]});
+        if let (Some(node), Value::Object(listed)) = (places.as_object_mut(), self.places()) {
+            node.extend(listed);
+        }
+        let body = json!({"type": "layout", "flow": "row", "weight": 1, "margin": 0,
+            "gap": FIELD_GAP, "children": [places, files]});
         let rows = vec![
             self.nav(),
-            files,
+            body,
             self.fields(),
             json!({"type": "label", "id": self.at(SAYS), "text": self.storage.says,
             "wrap": 1, "muted": 1, "shown": !self.storage.says.is_empty()}),
@@ -929,6 +1013,7 @@ impl Presenter for Drawn {
             self.at(FILES),
             json!({"path": self.dir, "filter": self.filter()}),
         );
+        answer.push(self.at(PLACES), self.places());
         answer.push(self.at(PLACE), json!({"index": 0}));
         answer.push(self.at(BAR), json!({"path": self.dir}));
         self.ways(&mut answer);
@@ -991,6 +1076,16 @@ impl Presenter for Drawn {
                 (EDIT, _) => self.edit(true),
                 _ => Answer::default(),
             },
+            PLACES if tag == "select" => {
+                let mut answer = Answer::default();
+                let place = index_of("", args)
+                    .and_then(|i| places::places(&self.recent).into_iter().nth(i));
+                if let Some(place) = place {
+                    self.go(place.path, &mut answer);
+                }
+                answer
+            }
+            HIDDEN if tag == "click" => self.toggle_hidden(),
             PATH if args.is_empty() && tag != "focus" => {
                 self.typed_dir = tag.to_string();
                 Answer::default()
@@ -1042,6 +1137,14 @@ impl Presenter for Drawn {
                         answer.push(self.at(NAME), json!({"value": ""}));
                     }
                     answer
+                }
+                "sort" => {
+                    let column = index_of("", args).unwrap_or(0);
+                    let way = paths(args).into_iter().next().unwrap_or_default();
+                    if let Some(order) = Order::read(&json!([column, way])) {
+                        self.order = order;
+                    }
+                    Answer::default()
                 }
                 "changed" => {
                     let why = paths(args).into_iter().next().unwrap_or_default();

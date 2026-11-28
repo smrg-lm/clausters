@@ -12,7 +12,7 @@ fn s(text: &str) -> OscType {
 }
 
 fn drawn(props: Value) -> Drawn {
-    let mut d = Drawn::new(20, 1000, request(props));
+    let mut d = Drawn::new(20, 1000, request(props), Recent::default());
     d.open();
     d
 }
@@ -23,6 +23,7 @@ fn listing(path: &str, names: &[&str]) -> Listing {
         name: name.into(),
         dir,
         size: 0,
+        modified: None,
     };
     Listing::ordered(
         path.into(),
@@ -290,6 +291,7 @@ fn a_save_opens_with_the_stem_selected() {
         20,
         1000,
         request(json!({"mode": "save", "path": "/t/take.2.wav"})),
+        Recent::default(),
     );
     let opened = d.open();
     assert_eq!(set_on(&opened, 1002)["select"], json!([0, 6]));
@@ -343,6 +345,67 @@ fn a_path_typed_goes_with_enter_and_escape_gives_the_bar_back() {
         json!(1),
         "the keys back to the files"
     );
+}
+
+/// **The places go where they say**: the root first, and a folder an
+/// open chose in offered by every dialog of the host, the next one
+/// included, and marked while it is the folder shown.
+#[test]
+fn the_places_go_where_they_say_and_the_folders_used_are_shared() {
+    let recent = Recent::default();
+    let mut open = Drawn::new(20, 1000, request(json!({"path": "/takes"})), recent.clone());
+    let mut save = Drawn::new(30, 2000, request(json!({"mode": "save"})), recent.clone());
+    open.open();
+    let to_root = open.event(1000 + PLACES, "select", &[OscType::Int(0)]);
+    assert_eq!(open.dir, "/");
+    assert_eq!(set_on(&to_root, 1000 + FILES)["path"], json!("/"));
+    assert_eq!(set_on(&to_root, 1000 + PLACES)["selected"], json!([0]));
+    assert_eq!(
+        set_on(
+            &open.event(1001, "path", &[s("/takes/drums")]),
+            1000 + PLACES
+        )["selected"],
+        json!([])
+    );
+    open.event(1001, "pick", &[s("/takes/drums/kick.wav")]);
+    let opened = save.open();
+    let rows = set_on(&opened, 2000 + PLACES)["rows"].clone();
+    let last = rows.as_array().and_then(|r| r.last()).cloned();
+    assert_eq!(last, Some(json!(["drums"])), "the folder the open chose in");
+    let n = rows.as_array().map_or(0, Vec::len) as i32;
+    save.event(2000 + PLACES, "select", &[OscType::Int(n - 1)]);
+    assert_eq!(save.dir, "/takes/drums");
+    assert!(save.stand_in().to_string().contains("places"));
+}
+
+/// **The hidden files show on asking**, by the eye or its chord, and the
+/// chooser's order and what it shows are kept for the next opening.
+#[test]
+fn the_hidden_files_and_the_order_are_kept_between_openings() {
+    let mut d = drawn(json!({"path": "/takes"}));
+    let tree = d.stand_in().to_string();
+    assert!(tree.contains(HIDDEN_CHORD) && tree.contains("Show hidden files"));
+    let shown = d.event(1000 + HIDDEN, "click", &[]);
+    assert_eq!(set_on(&shown, 1001)["show_hidden"], json!(true));
+    assert_eq!(set_on(&shown, 1000 + HIDDEN)["icon"], json!("eye"));
+    d.event(1001, "sort", &[OscType::Int(2), s("down")]);
+    d.event(1005, "click", &[]);
+    d.open();
+    let tree = d.stand_in();
+    let files = find(&tree, 1001).expect("the chooser");
+    assert_eq!(files["show_hidden"], json!(true));
+    assert_eq!(files["sort"], json!([2, "down"]));
+}
+
+/// Node `id` of a stand-in.
+fn find(tree: &Value, id: i32) -> Option<Value> {
+    if tree["id"] == json!(id) {
+        return Some(tree.clone());
+    }
+    tree["children"]
+        .as_array()?
+        .iter()
+        .find_map(|c| find(c, id))
 }
 
 fn from() -> ClientId {

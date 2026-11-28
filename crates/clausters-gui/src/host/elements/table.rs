@@ -7,7 +7,9 @@
 //! unfolds, `"sort"` when a column's header is pressed. Ordering the rows is the
 //! owner's -- the host holds no document -- so a header press moves the mark
 //! and asks; folding a branch is drawn at once and reported, like a check in a
-//! menu, because which branches are open is a prop.
+//! menu, because which branches are open is a prop. A name typed over the
+//! rows selects the first whose first cell starts with it, as an open
+//! list's letters find an entry (`host::type_ahead`).
 //!
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too.
@@ -20,6 +22,7 @@ use clausters_core::osc::OscType;
 
 use crate::host::graphics::controls;
 use crate::host::graphics::table::{self, Column, Geometry, Look, Row};
+use crate::host::type_ahead::TypeAhead;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods,
 };
@@ -77,6 +80,9 @@ pub(crate) struct Rows {
     anchor: Option<usize>,
     /// The scroll bar's thumb a press holds.
     thumb: Option<controls::ThumbGrip>,
+    /// A name typed over the rows, which finds the first whose first cell
+    /// starts with it.
+    typed: TypeAhead,
 }
 
 /// A column off the wire: a title, or `{"title", "w"}`.
@@ -357,9 +363,10 @@ impl Rows {
         }
     }
 
-    /// A key, while the list holds the focus. `None` is a key it does not
-    /// answer.
-    pub(crate) fn key(&mut self, key: &Key, mods: Mods) -> Option<Changed> {
+    /// A key, while the list holds the focus, at `now_ms`. `None` is a key
+    /// it does not answer. A letter is a name typed over the rows: the
+    /// first row whose first cell starts with it is selected.
+    pub(crate) fn key(&mut self, key: &Key, mods: Mods, now_ms: f64) -> Option<Changed> {
         let shown = self.shown.clone();
         if shown.is_empty() {
             return None;
@@ -368,6 +375,21 @@ impl Rows {
             .selected
             .last()
             .and_then(|s| shown.iter().position(|v| v == s));
+        if let Key::Char(c) = key
+            && !c.is_whitespace()
+            && !mods.ctrl
+            && !mods.alt
+        {
+            let rows = &self.rows;
+            let found = self.typed.find(*c, now_ms, current, shown.len(), |k| {
+                rows[shown[k]].cells.first().map(String::as_str)
+            });
+            let Some(k) = found else {
+                return Some(Changed::default());
+            };
+            self.reveal.set(Some(shown[k]));
+            return Some(self.click(shown[k], Mods::default(), 1));
+        }
         let to = |k: usize| shown[k.min(shown.len() - 1)];
         let target = match key {
             Key::Down => to(current.map_or(0, |k| k + 1)),
@@ -642,7 +664,7 @@ impl Element for Table {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        let changed = self.rows.key(key, input.mods)?;
+        let changed = self.rows.key(key, input.mods, input.now_ms)?;
         Some(self.rows.events(&changed))
     }
 
@@ -855,20 +877,51 @@ mod tests {
     fn the_keys_walk_the_visible_rows_and_fold_and_unfold() {
         let mut t = table(TREE);
         let none = Mods::default();
-        t.rows.key(&Key::Down, none);
+        t.rows.key(&Key::Down, none, 0.0);
         assert_eq!(t.rows.selected, vec![0]);
-        t.rows.key(&Key::Down, none);
-        t.rows.key(&Key::Down, none);
+        t.rows.key(&Key::Down, none, 0.0);
+        t.rows.key(&Key::Down, none, 0.0);
         assert_eq!(t.rows.selected, vec![2], "the folded branch");
-        let opened = t.rows.key(&Key::Right, none).unwrap();
+        let opened = t.rows.key(&Key::Right, none, 0.0).unwrap();
         assert_eq!(opened.open, Some((2, true)));
-        t.rows.key(&Key::Down, none);
+        t.rows.key(&Key::Down, none, 0.0);
         assert_eq!(t.rows.selected, vec![3], "into it");
-        t.rows.key(&Key::Left, none);
+        t.rows.key(&Key::Left, none, 0.0);
         assert_eq!(t.rows.selected, vec![2], "Left goes to the branch");
-        assert_eq!(t.rows.key(&Key::Enter, none).unwrap().activate, Some(2));
-        t.rows.key(&Key::End, none);
+        assert_eq!(
+            t.rows.key(&Key::Enter, none, 0.0).unwrap().activate,
+            Some(2)
+        );
+        t.rows.key(&Key::End, none, 0.0);
         assert_eq!(t.rows.selected, vec![4]);
+    }
+
+    /// **A name typed over the rows selects the row it starts**, among the
+    /// rows showing: a folded branch's are not found, and a letter that
+    /// starts none leaves the selection where it was.
+    #[test]
+    fn a_name_typed_selects_the_first_visible_row_it_starts() {
+        let mut t = table(TREE);
+        let none = Mods::default();
+        let found = t.rows.key(&Key::Char('n'), none, 0.0).unwrap();
+        assert!(found.selection);
+        assert_eq!(t.rows.selected, vec![4], "notes.txt");
+        t.rows.key(&Key::Char('L'), none, 2000.0);
+        assert_eq!(t.rows.selected, vec![2], "loops, in any case");
+        t.rows.key(&Key::Char('a'), none, 4000.0);
+        assert_eq!(t.rows.selected, vec![2], "a.wav is folded away");
+        assert_eq!(
+            t.rows
+                .key(&Key::Char('k'), none, 6000.0)
+                .map(|c| c.selection),
+            Some(true)
+        );
+        assert_eq!(t.rows.selected, vec![1]);
+        let ctrl = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
+        assert_eq!(t.rows.key(&Key::Char('n'), ctrl, 8000.0), None, "a chord");
     }
 
     #[test]

@@ -557,6 +557,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clip,
             cursor: None,
+            now_ms: 0.0,
         };
         assert_eq!(c.key(&Key::Left, &mut keys), Some(Events::none()));
         assert_eq!(

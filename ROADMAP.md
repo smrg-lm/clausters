@@ -123,6 +123,11 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.
 
+- ⬜ **A date in a file dialog is in UTC on Windows**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The local offset is
+  wired on a Unix and in a page; Windows needs its own call, checked on a
+  Windows build.
+
 ## 2. Tests and reviews pending
 
 Nothing here is a change to the tree. Each is somebody running something and
@@ -259,11 +264,6 @@ its plan; the plan is where its acceptance is read.
   notes editor's recording (`X3.10`) waits on both and is skipped for now.
 
 ### The near work
-
-- ⬜ **`G50` — the rest of a window manager's file dialog**
-  *(`crates/clausters-gui/PLAN.md`, "G47–G50 — The file dialog")*. Every
-  application asks through the element now; what is left is places,
-  columns and hidden files.
 
 - ⬜ **`G51`: one implementation of each thing, an audit of the tree**
   *(`crates/clausters-gui/PLAN.md`, "G51 — One implementation of each

@@ -28,6 +28,7 @@ fn press(v: &mut CodeView, clip: &mut Clip, mods: Mods, keys: &[Key]) -> Option<
             mods,
             clipboard: &mut *clip,
             cursor: None,
+            now_ms: 0.0,
         };
         last = v.key(k, &mut input);
     }
@@ -418,6 +419,7 @@ fn the_bar_replaces() {
         mods: none,
         clipboard: &mut clip,
         cursor: None,
+        now_ms: 0.0,
     };
     v.command("replace_all", &mut input);
     assert_eq!(v.code.text(), "b1 b2 b3");

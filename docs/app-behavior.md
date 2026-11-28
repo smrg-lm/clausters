@@ -745,7 +745,12 @@ code that keeps it lives.
   draws: the form says what it chooses (a file to open, or several, the
   file to write, a folder) and the kinds of file (`forms::FileType`), and
   hears one report, the kind chosen and the paths, or a cancel. The dialog
-  shows where it is (the path bar, back, forward and up), the file's name
+  shows where it is (the path bar, back, forward and up), the places beside
+  the files (the root, the user's folder, the folders any dialog of the host
+  chose in lately), the files with their size and date, ordered by the
+  header pressed and the hidden ones shown on asking (`Ctrl+H`), both kept
+  for the next opening, a name typed over the list selecting the file it
+  starts, the file's name
   in a field under the files, which a file selected fills, and **the file
   type under the name**, as file dialogs have had it for decades: a save
   offers the kinds it writes and adds the chosen kind's extension to a name

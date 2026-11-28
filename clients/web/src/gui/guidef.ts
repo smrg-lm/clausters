@@ -2515,7 +2515,9 @@ export type ColumnSpec = string | { title: string; w?: number };
  * `"activate" i` on a double click or Enter; `"open" i 1|0` when a branch
  * folds or unfolds, which it draws at once; and `"sort" column "up"|"down"`
  * when a header is pressed. **Ordering the rows is yours** -- the host moves the
- * mark and asks; send the rows back in the new order.
+ * mark and asks; send the rows back in the new order. With the focus, the
+ * arrows walk the rows, Left and Right fold and unfold, Enter activates, and
+ * a name typed selects the first row whose first cell starts with it.
  */
 export function table(
     options: WidgetOptions & {
@@ -2561,6 +2563,13 @@ export function table(
  * `"pick" ...paths` accepts the files selected; directories are excluded.
  * The value remains the last path.
  *
+ * Its columns are the name, the size and the date each entry was last
+ * changed, in local time. A press on a header orders the entries by it,
+ * directories first, and reports `"sort" column "up"|"down"`; `sort`
+ * (`[column, "up"|"down"]`, the columns counted from the name) sets the
+ * order. The hidden entries are left out unless `showHidden`, and a name
+ * typed over the rows selects the entry it starts.
+ *
  * **It changes the storage it lists**: setting `change` to
  * `{ op: "make_folder", path }`, `{ op: "rename", path, to }` or
  * `{ op: "remove", path }` -- and in a page `{ op: "upload", path: folder }`
@@ -2576,15 +2585,19 @@ export function files(
         textSize?: number;
         multiple?: boolean;
         parent?: boolean;
+        sort?: readonly [number, "up" | "down"];
+        showHidden?: boolean;
     } = {},
 ): View {
-    const { filter, textSize, multiple, parent, ...rest } = options;
+    const { filter, textSize, multiple, parent, sort, showHidden, ...rest } = options;
     return node("files", {
         ...rest,
         ...drop([
             ["path", path],
             ["multiple", flag(multiple)],
             ["parent", flag(parent)],
+            ["sort", sort === undefined ? undefined : [...sort]],
+            ["show_hidden", flag(showHidden)],
             ["filter", filter === undefined ? undefined : [...filter]],
             ["text_size", textSize],
         ]),
@@ -2639,7 +2652,10 @@ export function pathBar(
  * or `"cancel"`; either takes it down. `Ctrl+L` gives the path to a field,
  * where Enter goes and Escape gives the folders back. A save opens with the
  * name's stem selected, and one over a file the folder holds asks before it
- * replaces it.
+ * replaces it. Beside the chooser are the places: the root, the user's
+ * folder natively, and the folders the host's dialogs chose in lately. The
+ * chooser orders by the header pressed, shows the hidden files on asking
+ * (its eye, or `Ctrl+H`), and keeps both for the next opening.
  */
 export function fileDialog(
     path = ".",

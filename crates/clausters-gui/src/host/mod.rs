@@ -128,12 +128,14 @@ pub mod status;
 pub mod world;
 // What opens over a window's tree, and the tree of entries a menu is.
 pub mod chrome;
+pub mod dates;
 pub mod file_dialog;
 pub mod files;
 pub mod header;
 pub mod menu;
 pub mod menubar;
 pub mod popup;
+pub mod type_ahead;
 // A window's picture as a file, for `/gui_capture`.
 pub mod png;
 
@@ -1326,6 +1328,9 @@ pub struct Host {
     /// **The file dialogs this host presents**, by their element's id
     /// ([`file_dialog`]).
     file_dialogs: std::collections::BTreeMap<i32, file_dialog::Presented>,
+    /// The folders the file dialogs chose in lately, which every one of
+    /// them offers.
+    recent_folders: file_dialog::Recent,
     /// **A script's steps on each window an application holds**, released
     /// one at a time as the application answers ([`scripted`]).
     // never read in a build with no applications, which queues nothing
@@ -1438,6 +1443,7 @@ impl Host {
             focus_visible: false,
             pending_effects: Vec::new(),
             file_dialogs: Default::default(),
+            recent_folders: Default::default(),
             scripted: Default::default(),
             activity: Default::default(),
         }

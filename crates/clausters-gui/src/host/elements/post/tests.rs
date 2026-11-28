@@ -153,6 +153,7 @@ fn a_drag_selects_and_a_copy_is_exactly_what_was_selected() {
         },
         clipboard: &mut clip,
         cursor: None,
+        now_ms: 0.0,
     };
     v.key(&Key::Char('c'), &mut keys).unwrap();
     assert_eq!(clip.text(), "beta\ngamma de");
@@ -222,6 +223,7 @@ fn clear_and_keep() {
         mods: Mods::default(),
         clipboard: &mut clip,
         cursor: None,
+        now_ms: 0.0,
     };
     v.command("clear", &mut keys).unwrap();
     assert!(v.post.is_empty());

@@ -1800,6 +1800,7 @@ fn a_listing_reaches_only_the_chooser_that_asked() {
                 name: "a.wav".into(),
                 dir: false,
                 size: 4,
+                modified: None,
             }],
         ))
     };

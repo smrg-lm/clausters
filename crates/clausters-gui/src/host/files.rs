@@ -55,11 +55,14 @@ pub struct DirEntry {
     pub dir: bool,
     /// The size in bytes (`0` for a directory).
     pub size: u64,
+    /// When it was last changed, in seconds since the epoch, where the
+    /// storage says.
+    pub modified: Option<i64>,
 }
 
 /// A directory's listing: the path it was resolved to -- absolute on the disk,
-/// rooted at `/` in a page -- and what is in it, directories first, then by
-/// name.
+/// rooted at `/` in a page -- and everything in it, the hidden entries too,
+/// directories first, then by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
     pub path: String,
@@ -174,22 +177,132 @@ pub fn change_disk(change: &Change) -> Result<(), String> {
 }
 
 impl Listing {
-    /// Puts the entries in the order a chooser shows them: directories first,
-    /// then by name, ignoring case; and leaves out the hidden ones (a name
-    /// starting with a dot).
+    /// Puts the entries in the order a chooser shows them first:
+    /// directories first, then by name, ignoring case. The hidden ones stay,
+    /// for a chooser asked to show them ([`Chooser::set_show_hidden`]).
     pub fn ordered(path: String, mut entries: Vec<DirEntry>) -> Listing {
-        entries.retain(|e| !e.name.starts_with('.'));
-        entries.sort_by(|a, b| {
-            b.dir
-                .cmp(&a.dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
+        Order::default().sort(&mut entries);
         Listing {
             path,
             entries,
             usage: None,
         }
     }
+}
+
+/// **What a chooser's entries are ordered by**: a column, and which way.
+/// Directories come first whatever the order, as every file dialog keeps
+/// them, and entries alike in the column go by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Order {
+    pub by: By,
+    /// Smallest first: A to Z, the smallest, the oldest.
+    pub up: bool,
+}
+
+/// **A column a chooser orders by.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    Name,
+    Size,
+    Modified,
+}
+
+impl Default for Order {
+    fn default() -> Self {
+        Order {
+            by: By::Name,
+            up: true,
+        }
+    }
+}
+
+impl Order {
+    /// **An order off the wire**: `[column, "up"|"down"]`, the column
+    /// counted as the chooser's are (the name, the size, the date), as a
+    /// `table`'s `sort` is.
+    #[must_use]
+    pub fn read(v: &Value) -> Option<Order> {
+        let carried;
+        let v = match v {
+            Value::String(json) => {
+                carried = serde_json::from_str::<Value>(json).ok()?;
+                &carried
+            }
+            v => v,
+        };
+        let a = v.as_array()?;
+        let by = match a.first()?.as_u64()? {
+            0 => By::Name,
+            1 => By::Size,
+            2 => By::Modified,
+            _ => return None,
+        };
+        let up = a.get(1).and_then(Value::as_str) != Some("down");
+        Some(Order { by, up })
+    }
+
+    /// The column it orders by, counted as on the wire.
+    #[must_use]
+    pub fn column(self) -> usize {
+        match self.by {
+            By::Name => 0,
+            By::Size => 1,
+            By::Modified => 2,
+        }
+    }
+
+    /// **The order a press on column `column`'s header gives**: the other
+    /// way on the column ordered by, else that column the way it reads
+    /// first -- a name A to Z, a size and a date the largest and newest
+    /// first, as a reader looking for the big or the recent one expects.
+    #[must_use]
+    pub fn pressed(self, column: usize) -> Option<Order> {
+        let by = match column {
+            0 => By::Name,
+            1 => By::Size,
+            2 => By::Modified,
+            _ => return None,
+        };
+        Some(if by == self.by {
+            Order { by, up: !self.up }
+        } else {
+            Order {
+                by,
+                up: by == By::Name,
+            }
+        })
+    }
+
+    /// Wire form: `[column, "up"|"down"]`.
+    #[must_use]
+    pub fn to_value(self) -> Value {
+        Value::from(vec![
+            Value::from(self.column()),
+            Value::from(if self.up { "up" } else { "down" }),
+        ])
+    }
+
+    /// Puts `entries` in this order.
+    pub fn sort(self, entries: &mut [DirEntry]) {
+        entries.sort_by(|a, b| {
+            let name = || a.name.to_lowercase().cmp(&b.name.to_lowercase());
+            let column = match self.by {
+                By::Name => name(),
+                By::Size => a.size.cmp(&b.size).then_with(name),
+                By::Modified => a.modified.cmp(&b.modified).then_with(name),
+            };
+            b.dir
+                .cmp(&a.dir)
+                .then(if self.up { column } else { column.reverse() })
+        });
+    }
+}
+
+/// **Whether an entry is hidden**: its name starts with a dot.
+#[must_use]
+pub fn hidden(name: &str) -> bool {
+    name.starts_with('.')
 }
 
 /// **A directory asked to be listed**: which, and the ticket its answer must
@@ -242,6 +355,10 @@ pub struct Chooser {
     change: Option<ChangeAsk>,
     /// The ticket of the change being carried out.
     changing: Option<u64>,
+    /// Whether the hidden entries are shown.
+    show_hidden: bool,
+    /// What the entries are ordered by.
+    order: Order,
 }
 
 impl Chooser {
@@ -257,6 +374,8 @@ impl Chooser {
             usage: None,
             change: None,
             changing: None,
+            show_hidden: false,
+            order: Order::default(),
         }
     }
 
@@ -306,6 +425,27 @@ impl Chooser {
         &self.status
     }
 
+    /// Shows the hidden entries, or leaves them out, from now on.
+    pub fn set_show_hidden(&mut self, on: bool) {
+        self.show_hidden = on;
+    }
+
+    /// Whether the hidden entries are shown.
+    pub fn shows_hidden(&self) -> bool {
+        self.show_hidden
+    }
+
+    /// **Orders the entries by `order`**, from now on.
+    pub fn set_order(&mut self, order: Order) {
+        self.order = order;
+        order.sort(&mut self.entries);
+    }
+
+    /// What the entries are ordered by.
+    pub fn order(&self) -> Order {
+        self.order
+    }
+
     /// Lets through the files whose extension is in `filter`, from now on.
     pub fn set_filter(&mut self, filter: Vec<String>) {
         self.filter = normal_filter(filter);
@@ -347,6 +487,7 @@ impl Chooser {
             }) => {
                 self.path = path;
                 self.entries = entries;
+                self.order.sort(&mut self.entries);
                 self.usage = usage;
                 self.status = Status::Listed;
             }
@@ -364,11 +505,12 @@ impl Chooser {
         parent(&self.path)
     }
 
-    /// The entries shown: every directory, and the files the filter lets
-    /// through.
+    /// The entries shown, in its order: every directory, and the files the
+    /// filter lets through; the hidden ones only when it shows them.
     pub fn shown(&self) -> Vec<&DirEntry> {
         self.entries
             .iter()
+            .filter(|e| self.show_hidden || !hidden(&e.name))
             .filter(|e| {
                 e.dir
                     || self.filter.is_empty()
@@ -432,11 +574,18 @@ pub fn list_dir(path: &str) -> Result<Listing, String> {
     let entries = read
         .filter_map(Result::ok)
         .filter_map(|e| {
-            let meta = e.metadata().ok()?;
+            // the entry a link names, as a dialog shows it: a link to a
+            // folder is a folder to go into
+            let meta = std::fs::metadata(e.path()).or_else(|_| e.metadata()).ok()?;
             Some(DirEntry {
                 name: e.file_name().to_string_lossy().into_owned(),
                 dir: meta.is_dir(),
                 size: if meta.is_dir() { 0 } else { meta.len() },
+                modified: meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .and_then(|d| i64::try_from(d.as_secs()).ok()),
             })
         })
         .collect();
@@ -545,11 +694,12 @@ mod tests {
             name: name.into(),
             dir,
             size: 0,
+            modified: None,
         }
     }
 
     #[test]
-    fn a_listing_puts_directories_first_and_leaves_hidden_entries_out() {
+    fn a_listing_puts_directories_first_and_keeps_the_hidden_entries() {
         let l = Listing::ordered(
             "/x".into(),
             vec![
@@ -561,7 +711,75 @@ mod tests {
             ],
         );
         let names: Vec<&str> = l.entries.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, vec!["alpha", "Zeta", "a.wav", "b.wav"]);
+        assert_eq!(names, vec![".git", "alpha", "Zeta", "a.wav", "b.wav"]);
+    }
+
+    fn dated(name: &str, size: u64, modified: i64) -> DirEntry {
+        DirEntry {
+            name: name.into(),
+            dir: false,
+            size,
+            modified: Some(modified),
+        }
+    }
+
+    /// **A chooser shows the hidden entries only when asked**, and orders
+    /// what it shows by a column either way, its directories first.
+    #[test]
+    fn a_chooser_orders_by_a_column_and_shows_hidden_entries_when_asked() {
+        let mut c = Chooser::new("/takes", Vec::new());
+        let ask = c.ask().unwrap();
+        let listing = Listing::ordered(
+            "/takes".into(),
+            vec![
+                dated("b.wav", 30, 300),
+                dated("a.wav", 10, 200),
+                dated(".hum.wav", 20, 100),
+                entry("old", true),
+                entry(".cache", true),
+            ],
+        );
+        assert!(c.listed(ask.ticket, Ok(listing)));
+        let names =
+            |c: &Chooser| -> Vec<String> { c.shown().iter().map(|e| e.name.clone()).collect() };
+        assert_eq!(names(&c), ["old", "a.wav", "b.wav"]);
+        c.set_show_hidden(true);
+        assert_eq!(names(&c), [".cache", "old", ".hum.wav", "a.wav", "b.wav"]);
+        let biggest = Order::default().pressed(1).unwrap();
+        assert_eq!(
+            biggest,
+            Order {
+                by: By::Size,
+                up: false
+            },
+            "largest first"
+        );
+        c.set_order(biggest);
+        assert_eq!(names(&c), ["old", ".cache", "b.wav", ".hum.wav", "a.wav"]);
+        c.set_order(biggest.pressed(1).unwrap());
+        assert_eq!(names(&c), [".cache", "old", "a.wav", ".hum.wav", "b.wav"]);
+        c.set_order(Order::read(&Value::from(r#"[2,"up"]"#)).unwrap());
+        assert_eq!(
+            names(&c),
+            [".cache", "old", ".hum.wav", "a.wav", "b.wav"],
+            "oldest first"
+        );
+        // a listing that comes after is put in the order chosen
+        c.go("/takes");
+        let ask = c.ask().unwrap();
+        c.listed(
+            ask.ticket,
+            Ok(Listing::ordered(
+                "/takes".into(),
+                vec![dated("z.wav", 1, 1), dated("y.wav", 1, 9)],
+            )),
+        );
+        assert_eq!(names(&c), ["z.wav", "y.wav"]);
+        assert_eq!(
+            Order::read(&serde_json::json!([3, "up"])),
+            None,
+            "no fourth column"
+        );
     }
 
     #[test]
@@ -663,8 +881,13 @@ mod tests {
         std::fs::write(dir.join("take.wav"), [0u8; 12]).unwrap();
         let l = list_dir(dir.to_str().unwrap()).unwrap();
         assert!(l.path.starts_with('/') || l.path.contains(':'));
-        assert_eq!(l.entries[0], entry("sub", true));
+        assert_eq!(
+            (l.entries[0].name.as_str(), l.entries[0].dir),
+            ("sub", true)
+        );
         assert_eq!(l.entries[1].size, 12);
+        let changed = l.entries[1].modified.expect("the disk says when");
+        assert!((changed - crate::host::dates::now()).abs() < 3600);
         assert!(list_dir(dir.join("nothing").to_str().unwrap()).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }

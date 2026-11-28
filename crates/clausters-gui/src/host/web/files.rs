@@ -336,19 +336,19 @@ pub(super) async fn list_opfs(path: &str) -> Result<Listing, String> {
         let handle = field(&step, "value");
         let name = field(&handle, "name").as_string().unwrap_or_default();
         let is_dir = field(&handle, "kind").as_string().as_deref() == Some("directory");
-        let size = if is_dir {
-            0
+        // a file says its size and when it was last changed, in
+        // milliseconds; a directory of the storage says neither
+        let file = if is_dir {
+            None
         } else {
-            call(&handle, "getFile", &[])
-                .await
-                .ok()
-                .and_then(|file| field(&file, "size").as_f64())
-                .map_or(0, |s| s as u64)
+            call(&handle, "getFile", &[]).await.ok()
         };
+        let number = |key: &str| file.as_ref().and_then(|f| field(f, key).as_f64());
         entries.push(DirEntry {
             name,
             dir: is_dir,
-            size,
+            size: number("size").map_or(0, |s| s as u64),
+            modified: number("lastModified").map(|ms| (ms / 1000.0).floor() as i64),
         });
     }
     let mut listing = Listing::ordered(format!("/{}", segments.join("/")), entries);

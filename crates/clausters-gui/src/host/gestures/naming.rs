@@ -122,6 +122,7 @@ pub(super) fn key(
                 },
                 clipboard,
                 cursor: None,
+                now_ms: ctx.now_ms,
             };
             crate::host::elements::edit_key(
                 &mut naming.text,

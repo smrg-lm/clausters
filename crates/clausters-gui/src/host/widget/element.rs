@@ -1147,6 +1147,11 @@ pub struct KeyInput<'a> {
     /// from. It is read once, where it is known, rather than looked up by every
     /// element that has an anchored key.
     pub cursor: Option<f64>,
+    /// **When the key came**, in the front's milliseconds: what tells the
+    /// letters of one typed name from a new one ([`TypeAhead`]).
+    ///
+    /// [`TypeAhead`]: crate::host::type_ahead::TypeAhead
+    pub now_ms: f64,
 }
 
 /// The `/gui_event` messages an element asks to be sent for it: each entry is
@@ -3471,6 +3476,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            now_ms: 0.0,
         };
         assert_eq!(
             el.key(&Key::Up, &mut input),

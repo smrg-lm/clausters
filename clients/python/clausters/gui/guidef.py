@@ -1890,7 +1890,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     the host moves the mark and asks; send the rows back in the new order.
     ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
     and which column carries the mark. With the focus, the arrows walk the
-    rows, Left and Right fold and unfold, Enter activates."""
+    rows, Left and Right fold and unfold, Enter activates, and a name typed
+    selects the first row whose first cell starts with it."""
     extra = _drop_none(rows=None if rows is None else list(rows),
                        columns=None if columns is None else list(columns),
                        selected=None if selected is None else list(selected),
@@ -1902,6 +1903,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
 
 
 def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool | None = None,
+          sort=None, show_hidden: bool | None = None,
           text_size: float | None = None, color: str | None = None, id: int | None = None,
           **props) -> View:
     """A **file chooser**: the entries of directory ``path``, drawn by the host.
@@ -1922,6 +1924,13 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     and ``("pick", *paths)`` accepts the files selected; directories are
     excluded. The value remains the last path.
 
+    Its columns are the name, the size and the date each entry was last
+    changed, in local time. A press on a header orders the entries by it,
+    directories first, and reports ``("sort", column, "up"|"down")``;
+    ``sort`` (``[column, "up"|"down"]``, the columns counted from the name)
+    sets the order. The hidden entries are left out unless ``show_hidden``,
+    and a name typed over the rows selects the entry it starts.
+
     **It changes the storage it lists**: setting ``change`` to
     ``{"op": "make_folder", "path": ...}``, ``{"op": "rename", "path": ...,
     "to": ...}`` or ``{"op": "remove", "path": ...}`` -- and in a page
@@ -1933,6 +1942,8 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     extra = _drop_none(path=path, filter=None if filter is None else list(filter),
                        multiple=1 if multiple else None,
                        parent=None if parent is None else int(parent),
+                       sort=None if sort is None else list(sort),
+                       show_hidden=None if show_hidden is None else int(show_hidden),
                        text_size=text_size, color=color)
     return node("files", id=id, **extra, **props)
 
@@ -1978,7 +1989,11 @@ def file_dialog(path: str = ".", *, mode: str = "open", kinds=None,
     extension, or ``("cancel",)``; either takes it down. ``Ctrl+L`` gives the
     path to a field, where Enter goes and Escape gives the folders back. A
     save opens with the name's stem selected, and one over a file the folder
-    holds asks before it replaces it."""
+    holds asks before it replaces it. Beside the chooser are the places: the
+    root, the user's folder natively, and the folders the host's dialogs
+    chose in lately. The chooser orders by the header pressed, shows the
+    hidden files on asking (its eye, or ``Ctrl+H``), and keeps both for the
+    next opening."""
     extra = _drop_none(
         path=path, mode=mode,
         kinds=None if kinds is None else [[name, list(exts)] for name, exts in kinds],

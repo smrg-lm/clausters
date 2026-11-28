@@ -19,6 +19,15 @@
 //! as `"path" <directory>`. Those two are what the hand did, so they reach the
 //! script whether or not the value is bound elsewhere.
 //!
+//! Its columns are the name, the size and the date each entry was last
+//! changed, in local time ([`crate::host::dates`]). A press on a header
+//! orders the entries by that column, the other way on the one it is
+//! ordered by, directories first whatever the order, and reports
+//! `"sort" <column> <"up"|"down">`; its `sort` prop gives the order, as a
+//! `table`'s does. The hidden entries (a name starting with a dot) are left
+//! out unless its `show_hidden` prop is on, and a name typed over the rows
+//! selects the first that starts with it.
+//!
 //! **It changes the storage it lists**, as its owner asks (its `change`
 //! prop, a [`Change`]): the front carries the change out, the chooser
 //! reports `"changed" <why>` (empty when it went well) and lists its
@@ -29,7 +38,8 @@ use serde_json::{Map, Value};
 
 use clausters_core::osc::OscType;
 
-use crate::host::files::{self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Usage};
+use crate::host::dates;
+use crate::host::files::{self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Usage};
 use crate::host::graphics::table::{Column, Row};
 use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput};
 use crate::host::widget::size::Natural;
@@ -39,9 +49,9 @@ use clausters_gui_draw::rect::Rect;
 
 use super::table::{Hit, Rows};
 
-/// The room around the size column's text, in logical pixels: the pad on
+/// The room around a sized column's text, in logical pixels: the pad on
 /// either side of a cell and the hairline between columns.
-const SIZE_PAD: f32 = 16.0;
+const CELL_PAD: f32 = 16.0;
 
 /// A file chooser: what it is doing ([`Chooser`]) and the rows it is drawn as.
 #[derive(Debug, Clone)]
@@ -73,7 +83,18 @@ fn from_props(props: &Map<String, Value>) -> Files {
         // at -- a fixed number cut "70.2 kB" short at the default size.
         Column {
             title: "size".into(),
-            w: Some(clausters_gui_draw::font::width("000.0 kB", rows.text_size) + SIZE_PAD),
+            w: Some(clausters_gui_draw::font::width("000.0 kB", rows.text_size) + CELL_PAD),
+        },
+        // and the widest date
+        Column {
+            title: "modified".into(),
+            w: Some(
+                dates::WIDEST
+                    .iter()
+                    .map(|d| clausters_gui_draw::font::width(d, rows.text_size))
+                    .fold(0.0, f32::max)
+                    + CELL_PAD,
+            ),
         },
     ];
     let mut files = Files {
@@ -88,6 +109,13 @@ fn from_props(props: &Map<String, Value>) -> Files {
         up: false,
         rows,
     };
+    if let Some(on) = props
+        .get("show_hidden")
+        .and_then(crate::host::widget::parse::truthy)
+    {
+        files.chooser.set_show_hidden(on);
+    }
+    files.order(props.get("sort").and_then(Order::read).unwrap_or_default());
     files.refill();
     files
 }
@@ -155,21 +183,33 @@ impl Files {
         }
     }
 
+    /// **Orders the entries by `order`**, its column's header marked.
+    fn order(&mut self, order: Order) {
+        self.chooser.set_order(order);
+        self.rows.sort = Some((order.column(), order.up));
+    }
+
     /// Rebuilds the rows from what the chooser shows; nothing stays selected.
     fn refill(&mut self) {
         self.up = self.parent && self.chooser.up().is_some();
+        let now = dates::now();
+        let date = |e: &DirEntry| {
+            e.modified
+                .map(|t| dates::text(t, now, dates::local_offset))
+                .unwrap_or_default()
+        };
         let mut rows = Vec::new();
         if self.up {
             rows.push(Row {
-                cells: vec!["..".into(), String::new()],
+                cells: vec!["..".into(), String::new(), String::new()],
                 ..Row::default()
             });
         }
         rows.extend(self.chooser.shown().iter().map(|e| Row {
             cells: if e.dir {
-                vec![format!("{}/", e.name), String::new()]
+                vec![format!("{}/", e.name), String::new(), date(e)]
             } else {
-                vec![e.name.clone(), size_text(e.size)]
+                vec![e.name.clone(), size_text(e.size), date(e)]
             },
             ..Row::default()
         }));
@@ -199,6 +239,43 @@ impl Files {
             .filter(|e| !e.dir)
             .map(|e| OscType::String(files::join(self.chooser.path(), &e.name)))
             .collect()
+    }
+
+    /// **`change` made, and the rows refilled with the entries selected
+    /// kept**: what a new order or the hidden entries shown or left out
+    /// moves, the hand's selection staying on the same files.
+    fn keeping(&mut self, change: impl FnOnce(&mut Self)) {
+        let kept: Vec<String> = self
+            .rows
+            .selected
+            .iter()
+            .filter_map(|&i| self.entry(i))
+            .map(|e| e.name)
+            .collect();
+        change(self);
+        self.refill();
+        let up = usize::from(self.up);
+        let shown = self.chooser.shown();
+        self.rows.selected = shown
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| kept.contains(&e.name))
+            .map(|(k, _)| k + up)
+            .collect();
+    }
+
+    /// **A press on column `column`'s header**: the entries ordered by it,
+    /// and the order reported for an owner that keeps it.
+    fn sort_by(&mut self, column: usize) -> Events {
+        let Some(order) = self.chooser.order().pressed(column) else {
+            return Events::none();
+        };
+        self.keeping(|f| f.order(order));
+        Events::none().and_interface(vec![
+            OscType::String("sort".into()),
+            OscType::Int(order.column() as i32),
+            OscType::String(if order.up { "up" } else { "down" }.into()),
+        ])
     }
 
     /// Goes into directory `to`, which is asked for and reported.
@@ -279,6 +356,20 @@ impl Element for Files {
                     false
                 }
             },
+            "sort" => match Order::read(v) {
+                Some(order) => {
+                    self.keeping(|f| f.order(order));
+                    true
+                }
+                None => false,
+            },
+            "show_hidden" => match crate::host::widget::parse::truthy(v) {
+                Some(on) => {
+                    self.keeping(|f| f.chooser.set_show_hidden(on));
+                    true
+                }
+                None => false,
+            },
             "parent" => match crate::host::widget::parse::truthy(v) {
                 Some(on) => {
                     self.parent = on;
@@ -327,7 +418,14 @@ impl Element for Files {
     }
 
     fn info(&self) -> Vec<(String, Value)> {
-        let mut out = vec![("path".into(), Value::from(self.chooser.path()))];
+        let mut out = vec![
+            ("path".into(), Value::from(self.chooser.path())),
+            ("sort".into(), self.chooser.order().to_value()),
+            (
+                "show_hidden".into(),
+                Value::from(self.chooser.shows_hidden()),
+            ),
+        ];
         if let Some(file) = self.selected_file() {
             out.push(("selected".into(), Value::from(file)));
         }
@@ -363,6 +461,7 @@ impl Element for Files {
                     Events::none()
                 })
             }
+            Some(Hit::Header(c)) => Claim::events(self.sort_by(c)),
             _ => Claim::take(),
         }
     }
@@ -383,7 +482,7 @@ impl Element for Files {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        let changed = self.rows.key(key, input.mods)?;
+        let changed = self.rows.key(key, input.mods, input.now_ms)?;
         if let Some(i) = changed.activate {
             return Some(self.open(i));
         }
@@ -466,16 +565,19 @@ mod tests {
                     name: "old".into(),
                     dir: true,
                     size: 0,
+                    modified: None,
                 },
                 DirEntry {
                     name: "kick.wav".into(),
                     dir: false,
                     size: 2048,
+                    modified: None,
                 },
                 DirEntry {
                     name: "notes.txt".into(),
                     dir: false,
                     size: 10,
+                    modified: None,
                 },
             ],
         )
@@ -543,6 +645,7 @@ mod tests {
                 name: format!("take{i:02}.wav"),
                 dir: false,
                 size: 10,
+                modified: None,
             })
             .collect();
         let mut f = chooser(r#"{"path":"takes"}"#);
@@ -696,6 +799,105 @@ mod tests {
         assert!(answer(&mut f, Err("/nowhere: not found".into())));
         assert_eq!(f.chooser.placeholder(), Some("/nowhere: not found"));
         assert_eq!(f.rows.rows()[0].cells[0], "..", "the way up is still there");
+    }
+
+    /// **A press on a header orders the entries by its column**, the
+    /// other way on a second press, the selection kept on its file and the
+    /// order reported; a `sort` set gives the order too.
+    #[test]
+    fn a_header_press_orders_the_entries_and_reports_the_order() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"takes","parent":false}"#);
+        answer(&mut f, Ok(listing()));
+        let names = |f: &Files| -> Vec<String> {
+            f.rows.rows().iter().map(|r| r.cells[0].clone()).collect()
+        };
+        assert_eq!(names(&f), ["old/", "kick.wav", "notes.txt"]);
+        assert_eq!(f.rows.sort, Some((0, true)), "the name's header marked");
+        f.rows.click(2, Mods::default(), 1);
+        let g = f.rows.geometry(input(&m).rect, 1.0, &m);
+        let (x, w) = g.columns[1];
+        let at = (
+            f64::from(x + w * 0.5),
+            f64::from(g.header.y + g.header.h * 0.5),
+        );
+        let Claim::Take(mut take) = f.press(at, &input(&m)) else {
+            panic!("taken");
+        };
+        assert_eq!(
+            take.events.take_interface(),
+            vec![vec![
+                OscType::String("sort".into()),
+                OscType::Int(1),
+                OscType::String("down".into())
+            ]]
+        );
+        assert_eq!(
+            names(&f),
+            ["old/", "kick.wav", "notes.txt"],
+            "the largest first"
+        );
+        assert_eq!(
+            f.value(),
+            Some(OscType::String("/takes/notes.txt".into())),
+            "kept"
+        );
+        f.press(at, &input(&m));
+        assert_eq!(names(&f), ["old/", "notes.txt", "kick.wav"]);
+        assert_eq!(f.value(), Some(OscType::String("/takes/notes.txt".into())));
+        assert!(f.set("sort", &Value::from(r#"[0,"down"]"#)));
+        assert_eq!(names(&f), ["old/", "notes.txt", "kick.wav"]);
+        assert_eq!(f.rows.sort, Some((0, false)));
+    }
+
+    /// **The hidden entries are shown on asking**, and a date is written
+    /// for every entry the storage dated.
+    #[test]
+    fn hidden_entries_show_on_asking_and_each_entry_has_its_date() {
+        let mut f = chooser(r#"{"path":"takes","parent":false}"#);
+        let mut l = listing();
+        l.entries.push(DirEntry {
+            name: ".hum.wav".into(),
+            dir: false,
+            size: 1,
+            modified: Some(crate::host::dates::now() - 60),
+        });
+        answer(&mut f, Ok(Listing::ordered(l.path, l.entries)));
+        assert_eq!(f.rows.rows().len(), 3, "left out");
+        assert!(f.set("show_hidden", &Value::from(true)));
+        let hum = &f.rows.rows()[1];
+        assert_eq!(hum.cells[0], ".hum.wav");
+        assert_eq!(
+            hum.cells[2].len(),
+            5,
+            "today, as a time: {:?}",
+            hum.cells[2]
+        );
+        assert_eq!(f.rows.rows()[2].cells[2], "", "an entry with no date");
+        let shown = chooser(r#"{"path":"takes","show_hidden":true}"#);
+        assert!(shown.chooser.shows_hidden());
+    }
+
+    /// **A name typed over the chooser selects the entry it starts**, and
+    /// reports it as a click does.
+    #[test]
+    fn a_name_typed_selects_the_entry_it_starts() {
+        let mut f = chooser(r#"{"path":"takes","parent":false}"#);
+        answer(&mut f, Ok(listing()));
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let mut keys = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        let e = f.key(&Key::Char('n'), &mut keys).expect("answered");
+        let notes = OscType::String("/takes/notes.txt".into());
+        assert_eq!(
+            e,
+            Events::value(notes.clone())
+                .and_interface(vec![OscType::String("select".into()), notes])
+        );
     }
 
     #[test]

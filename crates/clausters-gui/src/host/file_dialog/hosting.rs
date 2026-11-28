@@ -54,7 +54,12 @@ impl Host {
                 else {
                     return diag::warn!("{KIND} {id}: the host's widget ids are spent");
                 };
-                let presenter = Box::new(Drawn::new(id, base, request.clone()));
+                let presenter = Box::new(Drawn::new(
+                    id,
+                    base,
+                    request.clone(),
+                    self.recent_folders.clone(),
+                ));
                 self.file_dialogs.insert(
                     id,
                     Presented {

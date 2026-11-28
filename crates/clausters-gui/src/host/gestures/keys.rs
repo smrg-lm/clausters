@@ -135,6 +135,7 @@ impl Gestures {
             },
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            now_ms: ctx.now_ms,
         };
         let at = element::At::widget(id, rect, scale, indent);
         // The element's own arm first; then, for Space and Enter, the
@@ -487,6 +488,7 @@ impl Gestures {
             mods: Mods::default(),
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            now_ms: ctx.now_ms,
         };
         let events =
             element::with(host, ctx, at, |el, _| el.command(name, &mut input)).flatten()?;
@@ -557,6 +559,7 @@ impl Gestures {
             },
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            now_ms: ctx.now_ms,
         };
         let events = element::with(host, ctx, at, |el, _| el.verb(verb, &mut input)).flatten()?;
         let mut out = Vec::new();

@@ -717,6 +717,7 @@ mod tests {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                now_ms: 0.0,
             };
             last = score.key(key, &mut input);
         }
