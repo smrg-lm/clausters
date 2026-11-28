@@ -14,54 +14,31 @@ over both:
    current working directory (like Cargo finding ``Cargo.toml``).
 
 The client reads the ``[client]`` section (connection defaults) and the
-``[server]`` section (the `ServerOptions` defaults). It mirrors the resolution
-the Rust server and GUI use, so all three agree on the same files. Parsing uses
+``[server]`` section (the `ServerOptions` defaults). The user file is found by
+the core, the rule the Rust server and GUI follow, so all three agree on the
+same files. Parsing uses
 the standard-library ``tomllib``, which is why the package requires Python 3.11.
 """
 
-import os
 import sys
 import tomllib
 from pathlib import Path
 
-#: Env var pointing straight at the user config file (highest priority).
-_CONFIG_ENV = "CLAUSTERS_CONFIG"
+from . import _native
+
 #: The file name searched for the project layer, walking up from the CWD.
 _PROJECT_FILE = "clausters.toml"
 
 _cache: "dict | None" = None
 
 
-def _config_folder() -> "Path | None":
-    """The platform's configuration folder, as the Rust side's
-    ``clausters_core::folders::config`` names it (the ``dirs`` crate's rule):
-    ``%APPDATA%`` on Windows, ``~/Library/Application Support`` on macOS, and
-    elsewhere ``$XDG_CONFIG_HOME`` when it is an absolute path, else
-    ``~/.config``."""
-    if os.name == "nt":
-        appdata = os.environ.get("APPDATA")
-        return Path(appdata) if appdata else None
-    try:
-        home = Path.home()
-    except RuntimeError:  # no home the platform can name
-        home = None
-    if sys.platform == "darwin":
-        return home / "Library" / "Application Support" if home else None
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg and os.path.isabs(xdg):
-        return Path(xdg)
-    return home / ".config" if home else None
-
-
 def user_config_path() -> "Path | None":
-    """The user config file path, by the same precedence the Rust side uses:
+    """The user config file path, by the rule the server and the GUI host
+    follow, which the core holds (`clausters._native.config_user_path`):
     ``$CLAUSTERS_CONFIG``, then ``clausters/config.toml`` in the platform's
     configuration folder. ``None`` if the platform names none."""
-    env = os.environ.get(_CONFIG_ENV)
-    if env:
-        return Path(env)
-    folder = _config_folder()
-    return folder / "clausters" / "config.toml" if folder else None
+    path = _native.config_user_path()
+    return Path(path) if path is not None else None
 
 
 def find_project_config(start: "Path | None" = None) -> "Path | None":

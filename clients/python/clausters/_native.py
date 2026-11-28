@@ -502,6 +502,10 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
                        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
+    # The user's configuration file (ABI v100): size-then-fill out.
+    lib.clausters_core_config_user_path.restype = ctypes.c_size_t
+    lib.clausters_core_config_user_path.argtypes = [
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
     # The notation keys (ABI v82): no request, size-then-fill out.
     lib.clausters_core_event_notation_keys.restype = ctypes.c_size_t
     lib.clausters_core_event_notation_keys.argtypes = [
@@ -3242,6 +3246,19 @@ def event_of_midi(message: bytes) -> dict:
     """MIDI bytes as the keys of the event that plays them back."""
     return _json_call(lib().clausters_core_event_of_midi, {"bytes": list(message)},
                       "event of midi")
+
+
+def config_user_path() -> "str | None":
+    """The user's configuration file, by the one rule the server and the GUI
+    host follow (`clausters_core::config::user_config_path`):
+    ``$CLAUSTERS_CONFIG``, else ``clausters/config.toml`` in the platform's
+    configuration folder. ``None`` when the platform names none."""
+    fn = lib().clausters_core_config_user_path
+    need = fn(None, 0)
+    if need == 0:
+        return None
+    out = (ctypes.c_ubyte * need)()
+    return os.fsdecode(ctypes.string_at(out, fn(out, need)))
 
 
 def _spelled(arg):

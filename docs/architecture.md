@@ -163,7 +163,7 @@ third column is empty is a concept with one implementation.
 | A MIDI 1.0 message taken apart | `clausters_core::midi::Message` (`parse`, and `played` for a note-on of velocity 0) | the clients' MIDI responders (`base/_midiinterface.py`, `base/midi.ts`) |
 | OSC encoded and decoded | `clausters_core::osc` (`decode_packet`, the encoders and `bundle_of`; the C ABI's typed flat doors and the wasm ones over them) | |
 | An OSC score file | `clausters_core::osc::score` (`read`, `write`, and `frame` for bundles already encoded) | |
-| The platform's folders (configuration, data, cache, home) | `clausters_core::folders` (over `dirs`) | the Python client's `config.py`, by hand |
+| The platform's folders (configuration, data, cache, home) | `clausters_core::folders` (over `dirs`; the Python client asks for its configuration file through `clausters_core_config_user_path`) | |
 | A named def kept on disk | `server::defstore`, over `clausters_core::records` (a record's file, its write, its directory read back) | |
 | A prop read as a flag | `clausters_editing::intake::truthy` | |
 | A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |

@@ -612,4 +612,7 @@ core's, as the web client's already were. Additive.
 **v100 the server's replies are read once.** `clausters_core_reply_read`: a
 reply's kind (`node`, `tree`, `def`, `buffers`, `ugen`) and its arguments as
 JSON in, its record out (`clausters_core::replies`), the reader the GUI host
-calls and both clients' records are built over. Additive.
+calls and both clients' records are built over. And
+`clausters_core_config_user_path`, the user's configuration file by the
+rule the server and the GUI host follow, which the Python client asks
+rather than resolving the platform's folders again. Additive.

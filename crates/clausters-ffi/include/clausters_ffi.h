@@ -309,6 +309,8 @@ double clausters_clocksync_slope(struct SampleClockModel *h);
 
 double clausters_clocksync_intercept(struct SampleClockModel *h);
 
+size_t clausters_core_config_user_path(uint8_t *out, size_t out_cap);
+
 struct FfiDocument *clausters_document_open(const uint8_t *json, size_t len);
 
 void clausters_document_free(struct FfiDocument *h);

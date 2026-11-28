@@ -573,6 +573,18 @@ JavaScript spelling (`"NaN"`, `"Infinity"`, `"-Infinity"`), both ways.
 |---|---|---|
 | `clausters_core_reply_read` | `reply_read` | `idiom` — C sizes and fills a buffer from a JSON request; wasm takes the request's JSON string and returns the answer's |
 
+## The configuration file
+
+Where the user's configuration file is -- `$CLAUSTERS_CONFIG`, else
+`clausters/config.toml` in the platform's configuration folder -- is the
+core's rule (`clausters_core::config::user_config_path`, over
+`clausters_core::folders`), which the server and the GUI host follow; the
+Python client asks it rather than knowing the platforms itself.
+
+| C ABI | wasm | Note |
+|---|---|---|
+| `clausters_core_config_user_path` | — | `n/a` — a page reads no configuration file; C sizes and fills the path's bytes, `0` when the platform names no configuration folder |
+
 ## Notation
 
 The engraver used to be the one part of the core a browser could not have, and
