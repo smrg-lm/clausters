@@ -1132,48 +1132,24 @@ pub fn probe_audio_bytes(bytes: Vec<u8>, ext: &str, label: &str) -> Result<Sound
 /// The header of a non-WAV file, and `decode` for the one case it cannot
 /// answer alone: a container that states no frame count.
 fn probe_symphonia(
-    stream: symphonia::core::io::MediaSourceStream,
+    stream: symphonia::core::io::MediaSourceStream<'static>,
     ext: &str,
     label: &str,
     decode: impl FnOnce() -> Result<Buffer, String>,
 ) -> Result<SoundInfo, String> {
-    use symphonia::core::codecs::CodecParameters;
-    use symphonia::core::formats::probe::Hint;
-    use symphonia::core::formats::{FormatOptions, TrackType};
-    use symphonia::core::meta::MetadataOptions;
-
-    let err = |e: String| format!("{label}: {e}");
-    let mut hint = Hint::new();
-    if !ext.is_empty() {
-        hint.with_extension(ext);
-    }
-    let format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|e| err(e.to_string()))?;
-    let codec = format.format_info().short_name.to_string();
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| err("no audio track".into()))?;
-    let Some(CodecParameters::Audio(params)) = track.codec_params.as_ref() else {
-        return Err(err("default track is not audio".into()));
-    };
-    let channels = params.channels.as_ref().map_or(0, |c| c.count());
-    let sample_rate = params.sample_rate.unwrap_or(0);
-    let sample_format = stored_format(params);
-    if let (Some(frames), true, true) = (track.num_frames, channels > 0, sample_rate > 0) {
+    let probed = crate::dsp::decode::Probed::open(stream, ext, label)?;
+    let (channels, sample_rate) = (probed.channels(), probed.sample_rate());
+    let sample_format = stored_format(&probed.params);
+    if let (Some(frames), true, true) = (probed.frames, channels > 0, sample_rate > 0) {
         return Ok(SoundInfo {
             frames,
             channels,
             sample_rate: f64::from(sample_rate),
-            codec,
+            codec: probed.codec,
             sample_format,
         });
     }
+    let codec = probed.codec;
     let buffer = decode()?;
     Ok(SoundInfo {
         frames: buffer.frames() as u64,
@@ -1232,90 +1208,25 @@ fn read_symphonia(path: &str, file_start: usize, num_frames: i64) -> Result<Buff
 }
 
 /// The symphonia decode itself, over whatever media source was opened -- a file
-/// natively, a cursor over bytes where there is no filesystem (see
-/// [`read_audio_bytes`]). `ext` is the probe hint and `label` only names the
-/// source in error messages.
+/// natively, a cursor over bytes (see [`read_audio_bytes`]) -- through the one
+/// door a stream decodes through too (`dsp::decode`). `ext` is the probe hint
+/// and `label` only names the source in error messages.
 fn read_symphonia_stream(
-    stream: symphonia::core::io::MediaSourceStream,
+    stream: symphonia::core::io::MediaSourceStream<'static>,
     ext: &str,
     label: &str,
     file_start: usize,
     num_frames: i64,
 ) -> Result<Buffer, String> {
-    use symphonia::core::codecs::CodecParameters;
-    use symphonia::core::codecs::audio::AudioDecoderOptions;
-    use symphonia::core::errors::Error as SymError;
-    use symphonia::core::formats::probe::Hint;
-    use symphonia::core::formats::{FormatOptions, TrackType};
-    use symphonia::core::meta::MetadataOptions;
-
-    let path = label;
-    let err = |e: String| format!("{path}: {e}");
-    let mut hint = Hint::new();
-    if !ext.is_empty() {
-        hint.with_extension(ext);
-    }
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|e| err(e.to_string()))?;
-
-    // Pick the default audio track and build its decoder. This borrow of
-    // `format` ends before the decode loop, which needs `format` mutably.
-    let (track_id, mut channels, mut sample_rate, mut decoder) = {
-        let track = format
-            .default_track(TrackType::Audio)
-            .ok_or_else(|| err("no audio track".into()))?;
-        let params = match track.codec_params.as_ref() {
-            Some(CodecParameters::Audio(params)) => params,
-            _ => return Err(err("default track is not audio".into())),
-        };
-        let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(params, &AudioDecoderOptions::default())
-            .map_err(|e| err(e.to_string()))?;
-        (
-            track.id,
-            params.channels.as_ref().map_or(0, |c| c.count()),
-            params.sample_rate.unwrap_or(0),
-            decoder,
-        )
-    };
-
+    let mut decoded = crate::dsp::decode::Decoded::probe(stream, ext, label)?;
     let mut data: Vec<f32> = Vec::new();
-    let mut packet_buf: Vec<f32> = Vec::new();
-    loop {
-        // `next_packet` returns `Ok(None)` at clean end of stream.
-        let packet = match format.next_packet() {
-            Ok(Some(packet)) => packet,
-            Ok(None) => break,
-            Err(e) => return Err(err(e.to_string())),
-        };
-        if packet.track_id != track_id {
-            continue;
-        }
-        match decoder.decode(&packet) {
-            Ok(decoded) => {
-                let spec = decoded.spec();
-                if channels == 0 {
-                    channels = spec.channels().count();
-                }
-                if sample_rate == 0 {
-                    sample_rate = spec.rate();
-                }
-                decoded.copy_to_vec_interleaved(&mut packet_buf);
-                data.extend_from_slice(&packet_buf);
-            }
-            // A recoverable decode error skips one packet; keep going.
-            Err(SymError::DecodeError(_)) => continue,
-            Err(e) => return Err(err(e.to_string())),
-        }
+    let mut packet: Vec<f32> = Vec::new();
+    while decoded.next(&mut packet)? {
+        data.extend_from_slice(&packet);
     }
+    let channels = decoded.channels;
     if channels == 0 {
-        return Err(err("could not determine channel count".into()));
+        return Err(format!("{label}: could not determine channel count"));
     }
 
     let total = data.len() / channels;
@@ -1326,7 +1237,12 @@ fn read_symphonia_stream(
         (num_frames as usize).min(total - start)
     };
     let slice = data[start * channels..(start + frames) * channels].to_vec();
-    Ok(Buffer::new(slice, channels, frames, sample_rate as f64))
+    Ok(Buffer::new(
+        slice,
+        channels,
+        frames,
+        f64::from(decoded.sample_rate),
+    ))
 }
 
 /// A WAV header for `data_bytes` of sample data, as long as an RF64's and an
