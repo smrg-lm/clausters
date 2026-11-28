@@ -71,15 +71,14 @@ fn entry(
 
 /// The palettes, in the order the window shows them.
 fn groups() -> Vec<Group> {
-    let artic = |name: &'static str, text: &'static str, code: &'static str, tip: &'static str| {
-        entry(
-            name,
-            text,
-            Some(code),
-            tip,
-            json!({"action": "articulation", "name": name}),
-        )
+    // A mark of the table (`crate::marks`): its text, its symbol and its tip
+    // are the mark's, and the palette names the verb a press asks for.
+    let of = |name: &'static str, action: Value| {
+        let mark = crate::marks::get(name).expect("a mark of the table");
+        entry(name, mark.text, Some(mark.code), mark.tip, action)
     };
+    let artic = |name: &'static str| of(name, json!({"action": "articulation", "name": name}));
+    let named = |name: &'static str, action: Value| of(name, action);
     let accid = |name: &'static str, text: &'static str, code: &'static str, alter: i32, tip| {
         entry(
             name,
@@ -89,24 +88,8 @@ fn groups() -> Vec<Group> {
             json!({"action": "accidental", "alter": alter}),
         )
     };
-    let ornament = |name: &'static str, text: &'static str, code: &'static str, tip| {
-        entry(
-            name,
-            text,
-            Some(code),
-            tip,
-            json!({"action": "ornament", "name": name}),
-        )
-    };
-    let dynamic = |name: &'static str, code: &'static str, tip| {
-        entry(
-            name,
-            name,
-            Some(code),
-            tip,
-            json!({"action": "dynamic", "name": name}),
-        )
-    };
+    let ornament = |name: &'static str| of(name, json!({"action": "ornament", "name": name}));
+    let dynamic = |name: &'static str| of(name, json!({"action": "dynamic", "name": name}));
     let barline = |name: &'static str, text: &'static str, code: Option<&'static str>, tip| {
         entry(
             name,
@@ -127,6 +110,12 @@ fn groups() -> Vec<Group> {
             text,
             code,
             tip,
+            json!({"action": "mark", "mark": field, "value": value}),
+        )
+    };
+    let mark_of = |name: &'static str, field: &'static str, value: Value| {
+        of(
+            name,
             json!({"action": "mark", "mark": field, "value": value}),
         )
     };
@@ -284,69 +273,19 @@ fn groups() -> Vec<Group> {
             title: "Articulations",
             folded: false,
             entries: vec![
-                artic(
-                    "stacc",
-                    ".",
-                    "E4A2",
-                    "Staccato: short, detached from the next note",
-                ),
-                artic(
-                    "stacciss",
-                    "'",
-                    "E4A6",
-                    "Staccatissimo: as short as it can be played",
-                ),
-                artic(
-                    "spicc",
-                    "v",
-                    "E4A8",
-                    "Spiccato: the bow bounced off the string",
-                ),
-                artic("acc", ">", "E4A0", "Accent: a stronger attack"),
-                artic("marc", "^", "E4AC", "Marcato: a heavy, marked attack"),
-                artic("ten", "-", "E4A4", "Tenuto: held for its whole value"),
-                artic(
-                    "stress",
-                    "/",
-                    "E4B6",
-                    "Stress: a metrical weight on the note",
-                ),
-                artic(
-                    "upbow",
-                    "V",
-                    "E612",
-                    "Up-bow: the stroke that starts at the tip",
-                ),
-                artic(
-                    "dnbow",
-                    "n",
-                    "E610",
-                    "Down-bow: the stroke that starts at the frog",
-                ),
-                artic(
-                    "harm",
-                    "o",
-                    "E614",
-                    "Harmonic: the string touched, not stopped",
-                ),
-                artic(
-                    "snap",
-                    "(|)",
-                    "E631",
-                    "Snap pizzicato: the string let go against the fingerboard",
-                ),
-                artic(
-                    "open",
-                    "o",
-                    "E5E7",
-                    "Open: an open string, or an unstopped horn",
-                ),
-                artic(
-                    "stop",
-                    "+",
-                    "E5E5",
-                    "Stopped: a hand-stopped horn, or a left-hand pizzicato",
-                ),
+                artic("stacc"),
+                artic("stacciss"),
+                artic("spicc"),
+                artic("acc"),
+                artic("marc"),
+                artic("ten"),
+                artic("stress"),
+                artic("upbow"),
+                artic("dnbow"),
+                artic("harm"),
+                artic("snap"),
+                artic("open"),
+                artic("stop"),
             ],
         },
         Group {
@@ -354,37 +293,16 @@ fn groups() -> Vec<Group> {
             title: "Ornaments",
             folded: false,
             entries: vec![
-                ornament(
-                    "trill",
-                    "tr",
-                    "E566",
-                    "Trill: a rapid alternation with the note above",
-                ),
-                ornament(
-                    "mordent",
-                    "m",
-                    "E56C",
-                    "Mordent: one quick alternation with a neighbour note",
-                ),
-                ornament(
-                    "turn",
-                    "~",
-                    "E567",
-                    "Turn: the four-note figure around the note",
-                ),
-                ornament("fermata", "U", "E4C0", "Fermata: a hold of no fixed length"),
-                entry(
+                ornament("trill"),
+                ornament("mordent"),
+                ornament("turn"),
+                ornament("fermata"),
+                named(
                     "schleifer",
-                    "schl",
-                    Some("E587"),
-                    "Schleifer: a slide up to the note from below",
                     json!({"action": "ornament", "name": "ornamentSchleifer"}),
                 ),
-                entry(
+                named(
                     "haydn",
-                    "haydn",
-                    Some("E56F"),
-                    "Haydn ornament: a turn or a trill, as the period read it",
                     json!({"action": "ornament", "name": "ornamentHaydn"}),
                 ),
                 mark(
@@ -410,22 +328,8 @@ fn groups() -> Vec<Group> {
                     "Glissando: a slide from the first selected note to the last",
                     json!({"action": "spanner", "kind": "gliss"}),
                 ),
-                mark(
-                    "breath",
-                    ",",
-                    Some("E4CE"),
-                    "Breath: the note let go a little early",
-                    "breath",
-                    json!("breath"),
-                ),
-                mark(
-                    "caesura",
-                    "//",
-                    Some("E4D1"),
-                    "Caesura: a full stop of the line",
-                    "breath",
-                    json!("caesura"),
-                ),
+                mark_of("breath", "breath", json!("breath")),
+                mark_of("caesura", "breath", json!("caesura")),
                 entry(
                     "none",
                     "-",
@@ -574,14 +478,14 @@ fn groups() -> Vec<Group> {
             title: "Dynamics",
             folded: false,
             entries: vec![
-                dynamic("pp", "E52B", "Pianissimo: very soft"),
-                dynamic("p", "E520", "Piano: soft"),
-                dynamic("mp", "E52C", "Mezzo piano: moderately soft"),
-                dynamic("mf", "E52D", "Mezzo forte: moderately loud"),
-                dynamic("f", "E522", "Forte: loud"),
-                dynamic("ff", "E52F", "Fortissimo: very loud"),
-                dynamic("sf", "E536", "Sforzando: a sudden strong accent"),
-                dynamic("fp", "E534", "Fortepiano: loud, then at once soft"),
+                dynamic("pp"),
+                dynamic("p"),
+                dynamic("mp"),
+                dynamic("mf"),
+                dynamic("f"),
+                dynamic("ff"),
+                dynamic("sf"),
+                dynamic("fp"),
                 entry(
                     "none",
                     "-",
@@ -870,20 +774,6 @@ pub fn codes() -> Vec<&'static str> {
         .iter()
         .flat_map(|group| group.entries.iter().filter_map(|entry| entry.code))
         .collect()
-}
-
-/// **The symbol a mark is written with, by its name** -- an articulation's
-/// MEI name, a breath's or a dynamic's -- as the palettes offer it: its SMuFL
-/// codepoint and the text it reads as where no outline is held. A roll draws
-/// a note's marks with these, so the page and the roll write one symbol.
-#[must_use]
-pub fn symbol(name: &str) -> Option<(&'static str, &'static str)> {
-    groups()
-        .into_iter()
-        .filter(|group| matches!(group.name, "articulations" | "ornaments" | "dynamics"))
-        .flat_map(|group| group.entries)
-        .find(|entry| entry.name == name && entry.name != "none")
-        .and_then(|entry| Some((entry.code?, entry.text)))
 }
 
 /// How wide the column of palettes is.

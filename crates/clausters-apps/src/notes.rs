@@ -75,7 +75,7 @@ pub const MARK_NAMES: &[&str] = &[
 /// **The symbols a roll draws a note's marks with**: the engraver's outlines,
 /// asked for once and only when the roll first shows a page's marks, since
 /// asking loads the engraver -- the score editor's own symbols, so a roll and
-/// a page write one accent (`score::palettes::symbol`). Without
+/// a page write one accent (`crate::marks`). Without
 /// them a mark is written as the text the palette labels it with.
 #[derive(Clone, Default)]
 pub struct Symbols {
@@ -138,13 +138,13 @@ impl Symbols {
 /// The SMuFL codepoint the mark `name` is written with.
 #[cfg(feature = "notation")]
 fn code_of(name: &str) -> Option<&'static str> {
-    crate::score::palettes::symbol(name).map(|(code, _)| code)
+    crate::marks::symbol(name).map(|(code, _)| code)
 }
 
 /// The text the mark `name` reads as without its symbol.
 #[cfg(feature = "notation")]
 fn text_of(name: &str) -> Option<&'static str> {
-    crate::score::palettes::symbol(name).map(|(_, text)| text)
+    crate::marks::symbol(name).map(|(_, text)| text)
 }
 
 #[cfg(not(feature = "notation"))]

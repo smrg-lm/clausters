@@ -4069,3 +4069,21 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   Checked by `a_script_s_locate_and_span_are_drawn_by_the_window` (the
   coordinator) and `a_script_s_locate_and_span_move_the_window_s_cursor_and_band`
   (the host, the group's cursor and the paste's addressee).
+
+- ✅ **A roll reads its marks' symbols from the score's palettes** *(found
+  2026-11-12, measuring the crate's modules by reference)*.
+  `notes::Symbols` asks `score::palettes::symbol` for the codepoint and the
+  text of an articulation, an ornament or a dynamic, so the notes editor,
+  which the score editor is opened over, names the score. It is the one
+  exception of `crates/clausters-checks/tests/apps_layers.rs`. The table of
+  marks belongs below both, and the palettes would read it from there.
+
+  *Fixed 2026-11-28 (`G59`).* The table of marks is `crate::marks`, in
+  the components' layer: each mark's name, the text it reads as, its SMuFL
+  codepoint and its tip. The palettes keep their order and their own
+  entries (an arpeggio, a glissando, a "none") and read every mark's text,
+  symbol and tip from the table by name; a roll's `Symbols` reads
+  `marks::symbol`. The palettes' column, names and codes were compared
+  before and after and are the same; `symbol` no longer answers for the
+  arpeggio and glissando entries, which are palette entries and not marks,
+  and which a roll never draws. The layers check lists no exception.

@@ -21,11 +21,7 @@ use clausters_checks::modules::{declared, files, module_of, read, references};
 /// **This list only shrinks.** An entry no reference matches any more fails
 /// the test, so an exception cannot outlive the reference it excuses; a new
 /// one is not added, the code moves to the layer that joins the two instead.
-const EXCEPTIONS: &[(&str, &str)] = &[
-    // A roll writes a note's marks with the symbols the score's palettes
-    // offer (`score::palettes::symbol`), so the page and the roll write one.
-    ("notes", "score"),
-];
+const EXCEPTIONS: &[(&str, &str)] = &[];
 
 fn src() -> PathBuf {
     clausters_checks::root().join("crates/clausters-apps/src")

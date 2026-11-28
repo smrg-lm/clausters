@@ -39,6 +39,8 @@ pub mod editing;
 pub mod file;
 pub mod forms;
 pub mod kinds;
+#[cfg(feature = "notation")]
+pub mod marks;
 pub mod multitrack;
 pub mod notes;
 pub mod panels;

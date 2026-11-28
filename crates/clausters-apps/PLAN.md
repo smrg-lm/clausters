@@ -3488,14 +3488,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A roll reads its marks' symbols from the score's palettes** *(found
-  2026-11-12, measuring the crate's modules by reference)*.
-  `notes::Symbols` asks `score::palettes::symbol` for the codepoint and the
-  text of an articulation, an ornament or a dynamic, so the notes editor,
-  which the score editor is opened over, names the score. It is the one
-  exception of `crates/clausters-checks/tests/apps_layers.rs`. The table of
-  marks belongs below both, and the palettes would read it from there.
-
 - ⬜ **A wrap on a block's edge can play a block of silence nobody counts**
   *(found 2026-10-28, closing the playback tests' entry)*. With every core
   busy, `a_loop_moved_while_it_plays_is_crossfaded` once heard the take
