@@ -217,7 +217,7 @@ impl Host {
                 is_timeline = widget.is_timeline();
                 span_before = widget.kind.content_span();
                 for (k, v) in &props {
-                    if !(is_timeline && navigation::is_timeline_key(k)) {
+                    if !(is_timeline && concerns::is_timeline_key(k)) {
                         live &= matches!(
                             &widget.kind,
                             widget::WidgetKind::Custom(el) if el.live_prop(k)

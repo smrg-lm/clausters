@@ -115,7 +115,6 @@ pub mod keymap;
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
 pub mod layout;
-mod navigation;
 pub mod ruler;
 pub mod scroll;
 pub mod timeline;
@@ -158,9 +157,11 @@ pub mod pointer;
 
 // The host's own concerns, one module each: the counters a playhead reads, the
 // protocol as it arrives, a definition and a free, a set, the answer to a
-// gesture, and the takes the pictures draw.
+// gesture, and the takes the pictures draw -- and its methods over each model
+// the layers below hold (`concerns`).
 mod answer;
 mod apps;
+mod concerns;
 mod picture;
 mod quit;
 pub use quit::DockClose;

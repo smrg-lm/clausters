@@ -1,16 +1,16 @@
 //! **The host's navigation groups**: which widgets share a time axis
-//! ([`super::timeline`], the model), the window, selection and playhead each
-//! group holds, and how a window follows what is written. What the host does
-//! with the model when a tree is defined, a prop set, a take written or a
-//! window freed.
+//! ([`crate::host::timeline`], the model), the window, selection and
+//! playhead each group holds, and how a window follows what is written.
+//! What the host does with the model when a tree is defined, a prop set, a
+//! take written or a window freed.
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::timeline::*;
-use super::widget::Widget;
-use super::{Host, HostEffect};
+use crate::host::timeline::*;
+use crate::host::widget::Widget;
+use crate::host::{Host, HostEffect};
 use crate::viewport::View;
 
 impl Host {
@@ -137,7 +137,7 @@ impl Host {
     /// one member asking to be left alone leaves the whole axis alone: a reader
     /// who pinned a view pinned the axis it shares, and a linked lane refitting
     /// it from the side would be the same defect by another door.
-    pub(super) fn group_autofit(&self, key: GroupKey) -> bool {
+    pub(crate) fn group_autofit(&self, key: GroupKey) -> bool {
         self.timeline_members()
             .iter()
             .filter(|m| m.key == key)
@@ -260,11 +260,13 @@ impl Host {
     /// A **rolling** extent goes through the live setter: a retained axis
     /// slides, so it follows the newest column until someone navigates it and
     /// then holds where they left it.
-    pub(crate) fn apply_extents(&mut self, extents: Vec<(i32, super::frame::Extent)>) {
+    pub(crate) fn apply_extents(&mut self, extents: Vec<(i32, crate::host::frame::Extent)>) {
         for (id, extent) in extents {
             match extent {
-                super::frame::Extent::Stored(total) => self.set_take_total(id, total),
-                super::frame::Extent::Rolling(total) => self.set_live_timeline_total(id, total),
+                crate::host::frame::Extent::Stored(total) => self.set_take_total(id, total),
+                crate::host::frame::Extent::Rolling(total) => {
+                    self.set_live_timeline_total(id, total)
+                }
             }
         }
     }
@@ -418,7 +420,7 @@ impl Host {
     /// "data" is its clips, so this is the lane's answer to the data extent the
     /// fronts register for a loaded waveform, and it must be re-run whenever a
     /// clip moves or resizes (a `/gui_def`, a `/gui_set`, or a drag).
-    pub(super) fn sync_track_totals(&mut self) {
+    pub(crate) fn sync_track_totals(&mut self) {
         self.sync_track_totals_inner(true);
     }
 
@@ -427,14 +429,14 @@ impl Host {
     /// out from under the cursor (see [`set_timeline_total_keeping_view`]).
     ///
     /// [`set_timeline_total_keeping_view`]: Host::set_timeline_total_keeping_view
-    pub(super) fn sync_track_totals_keeping_view(&mut self) {
+    pub(crate) fn sync_track_totals_keeping_view(&mut self) {
         self.sync_track_totals_inner(false);
     }
 
     fn sync_track_totals_inner(&mut self, refit: bool) {
         /// A surface's own extent in samples: an element that holds its own
         /// content says how far it reaches
-        /// ([`OnAxis::content_span`](super::widget::Element::content_span)).
+        /// ([`OnAxis::content_span`](crate::host::widget::Element::content_span)).
         fn extent(widget: &Widget) -> Option<(i32, usize)> {
             let span = widget.kind.content_span()?;
             Some((widget.id?, span.ceil().max(0.0) as usize))
@@ -821,7 +823,7 @@ impl Host {
     /// windows survives and the redefined members adopt it. Data extents are
     /// kept (the fronts re-register them as the new data loads, and the prune
     /// below drops the ones whose widgets are gone).
-    pub(super) fn sync_timeline_groups(&mut self, redefined: Option<i32>) {
+    pub(crate) fn sync_timeline_groups(&mut self, redefined: Option<i32>) {
         let members = self.timeline_members();
         // **What the axis was showing survives a redefine.** A redefine is how a
         // *content* change reaches a window -- a clip split, a lane rebuilt, a
@@ -953,7 +955,7 @@ impl Host {
     /// Drops group states and data extents whose widgets no longer exist (after
     /// a `/gui_free` or a redefining `/gui_def`) -- the timeline's part of
     /// `Host::forget_gone`, and run by a group sync on its own.
-    pub(super) fn prune_timeline_groups(&mut self) {
+    pub(crate) fn prune_timeline_groups(&mut self) {
         let members = self.timeline_members();
         self.timelines
             .states
@@ -968,7 +970,7 @@ impl Host {
     /// `sel_len`, `playhead_at`, `cursor`, the `playhead_loop_*` pair and `link` (a
     /// negative link unlinks) apply group-wide; every other key is applied to
     /// the widget itself by the caller. Pushes a redraw effect per affected window.
-    pub(super) fn set_timeline_props(
+    pub(crate) fn set_timeline_props(
         &mut self,
         id: i32,
         props: &[(String, Value)],
@@ -1054,7 +1056,7 @@ impl Host {
     /// moves the window -- content arriving past the edge here, a cursor
     /// standing at it there -- and in the step, a whole window here so what
     /// is written holds still, a pace there so a hand can stop.
-    pub(super) fn follow_timeline_end(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
+    pub(crate) fn follow_timeline_end(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
         let Some(key) = self.timeline_key(id) else {
             return;
         };
@@ -1080,7 +1082,7 @@ impl Host {
 
 /// Whether a `/gui_set` key is one of the shared timeline keys the group model
 /// owns (routed through [`Host::set_timeline_props`] instead of the widget).
-pub(super) fn is_timeline_key(key: &str) -> bool {
+pub(crate) fn is_timeline_key(key: &str) -> bool {
     matches!(
         key,
         "view_start"
@@ -1100,11 +1102,11 @@ pub(super) fn is_timeline_key(key: &str) -> bool {
 mod tests {
     use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
-    use super::super::widget::EditorProps;
+    use crate::host::widget::EditorProps;
 
-    use super::super::HostEffect;
-    use super::super::protocol::{ClientId, GUI_DEF, GUI_FREE, GUI_SET};
     use super::*;
+    use crate::host::HostEffect;
+    use crate::host::protocol::{ClientId, GUI_DEF, GUI_FREE, GUI_SET};
 
     /// **The two axes round their sweeps by what their data is.** Time is
     /// discrete, so a sweep takes the samples it passed over and one that has
@@ -1282,7 +1284,7 @@ mod tests {
     fn the_animation_demand_follows_the_group_not_the_seed() {
         let mut host = linked_host();
         let still = host.window_def(1).unwrap();
-        assert!(!super::super::live::tree_has_playhead(
+        assert!(!crate::host::live::tree_has_playhead(
             still,
             host.timelines()
         ));
@@ -1290,7 +1292,7 @@ mod tests {
         host.handle_packet(set_msg(11, &[("playhead_at", OscType::Float(0.0))]), from());
         assert_eq!(editor_of(&host, 11).playhead_at, -1.0, "the seed stands");
         let running = host.window_def(1).unwrap();
-        assert!(super::super::live::tree_has_playhead(
+        assert!(crate::host::live::tree_has_playhead(
             running,
             host.timelines()
         ));
