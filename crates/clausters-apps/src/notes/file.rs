@@ -149,6 +149,22 @@ mod tests {
     use clausters_document::events::Event;
     use serde_json::json;
 
+    /// **A roll offers the MusicXML it reads**: a score's text, as the
+    /// score editor does. A compressed file (`.mxl`) is a zip, which no
+    /// reader here takes, so its extension is in no kind a roll opens.
+    #[test]
+    fn a_roll_offers_no_compressed_musicxml() {
+        let reader: ScoreReader = Arc::new(|_| Ok(EventSequence::new(Vec::new())));
+        assert!(read(b"PK\x03\x04\x14\x00\x00\x00\xff\xfe", Some(&reader)).is_err());
+        for kind in crate::kinds::ROLLS {
+            assert!(
+                !kind.extensions.contains(&"mxl"),
+                "{} offers mxl",
+                kind.name
+            );
+        }
+    }
+
     fn two_notes(midi: Option<MidiSpec>) -> EventSequence {
         let mut sequence = EventSequence::new(vec![
             Event::new(0.0, json!({"midinote": 60, "dur": 1.0})),

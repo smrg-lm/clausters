@@ -39,16 +39,14 @@ pub const SMF: FileType = FileType::new("MIDI file", &["mid", "midi", "smf"]);
 pub const CLIP: FileType = FileType::new("MIDI 2.0 clip", &["midi2"]);
 /// An MEI file: what a page and a score are written as.
 pub const MEI: FileType = FileType::new("MEI", &["mei"]);
-/// A MusicXML file, as the score editor reads it.
+/// A MusicXML file: its text, which is what the engraver is handed. A
+/// compressed one (`.mxl`) is a zip, which no reader here takes.
 pub const MUSICXML: FileType = FileType::new("MusicXML", &["musicxml", "xml"]);
-/// A MusicXML file as a roll reads it: the score editor's kind, with the
-/// compressed extension beside.
-pub const ROLL_MUSICXML: FileType = FileType::new("MusicXML", &["musicxml", "xml", "mxl"]);
 /// An ABC file, read as a score.
 pub const ABC: FileType = FileType::new("ABC", &["abc"]);
 
 /// **The kinds of file a roll opens**, a MIDI file and a score.
-pub const ROLLS: &[FileType] = &[SMF, CLIP, MEI, ROLL_MUSICXML, ABC];
+pub const ROLLS: &[FileType] = &[SMF, CLIP, MEI, MUSICXML, ABC];
 
 /// **The kinds of file a score editor opens**: what it reads as text --
 /// MEI, MusicXML and ABC.
