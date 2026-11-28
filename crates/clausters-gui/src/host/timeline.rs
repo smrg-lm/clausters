@@ -317,7 +317,7 @@ pub struct TimelineGroups {
     pub(crate) totals: HashMap<i32, usize>,
     /// **The view whose selection was written last**, whatever wrote it -- the
     /// addressee a block operation falls back to when the pointer is over
-    /// nothing (see [`Host::selection_addressee`]). Last selection wins,
+    /// nothing (see [`Host::selection_addressee`](crate::host::Host::selection_addressee)). Last selection wins,
     /// because it is the only ordering a window has over its views.
     pub(crate) last_selected: Option<i32>,
 }

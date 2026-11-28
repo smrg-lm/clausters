@@ -251,7 +251,7 @@ pub(crate) struct Activities {
     pub(crate) windows: HashMap<i32, Activity>,
     pub(crate) transports: HashMap<usize, TransportSeen>,
     /// Until when each window over an application's engine keeps its
-    /// playheads' tick ([`Host::settle_window`]).
+    /// playheads' tick ([`Host::settle_window`](crate::host::Host::settle_window)).
     pub(crate) settling: HashMap<i32, web_time::Instant>,
 }
 

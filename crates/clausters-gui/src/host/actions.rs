@@ -25,7 +25,7 @@
 //!   pointer, and the same holds for an action: while one is up, a verb is
 //!   performed only by the element holding the focus inside it (a field's
 //!   undo, its paste), and every reading of the window behind it is refused
-//!   ([`Host::dialog`]). That holds in every window, with readings or none.
+//!   ([`Host::dialog`](crate::host::Host::dialog)). That holds in every window, with readings or none.
 //!
 //! A verb with no reading is not an action this window's owner describes, and
 //! is performed as it always was.

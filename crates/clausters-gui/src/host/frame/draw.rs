@@ -34,7 +34,7 @@ fn draw_time_line(d: &mut Draw, body: Rect, nav: &View, pos: Option<f64>, color:
 /// when a vertical ruler indents the body). `empty` is an axis bounded by a
 /// take of no samples: **a file is finite, so a ruler never shows a
 /// duration it does not have**, and that one shows its start alone
-/// ([`ruler::origin_ticks`]).
+/// (`origin_ticks`, in [`ruler`]).
 pub(crate) fn draw_time_ruler(
     d: &mut Draw,
     rect: Rect,

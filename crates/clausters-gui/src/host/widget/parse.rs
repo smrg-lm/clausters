@@ -1,6 +1,6 @@
 //! Reading typed widget props out of a GuiDef node's generic JSON: the shared
 //! wire-parsing helpers behind the schema ([`super`]) and its two long wire
-//! matches ([`super::build`] and [`super::apply`]). Split out of the schema so
+//! matches ([`elements::build`](crate::host::elements::build) and [`super::apply`]). Split out of the schema so
 //! the enum and the construction/update matches read on their own. A helper
 //! stays `pub(super)` -- the `widget` module tree and nowhere else -- until a
 //! leaf that moved behind [`Element`](super::Element) needs it, since an
