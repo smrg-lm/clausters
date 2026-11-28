@@ -87,7 +87,6 @@ const OSC: &str = "the server's plan, R track: one OSC codec and one OSC score f
 /// a new copy is not added here, the second crate calls the first instead.
 const CASES: &[(&str, &str)] = &[
     ("resolve_data_dir(Option<&str>)", SHARED_LEAVES),
-    ("atomic_write(&Path,&[u8])", SHARED_LEAVES),
     ("truthy(&Value)", SHARED_LEAVES),
     ("number(&Value)", SHARED_LEAVES),
     ("text(&Value)", SHARED_LEAVES),

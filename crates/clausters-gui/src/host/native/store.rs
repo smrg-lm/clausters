@@ -16,7 +16,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use clausters_core::records::read_json_files;
+use clausters_core::records::{atomic_write, read_json_files};
 
 /// The record and the file name, kept in the store every platform shares.
 pub use super::super::guistore::{SavedGuiDef, sanitize_name};
@@ -138,14 +138,6 @@ impl super::super::DefStore for GuiStore {
 /// re-exported so the native standalone path keeps its `store::` spelling.
 pub use super::super::bundle::boot_messages;
 
-/// Writes `bytes` to `path` atomically (temp file + rename), so a crash mid-write
-/// cannot leave a torn file.
-fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +148,19 @@ mod tests {
         p.push(format!("clausters_gui_store_{}", std::process::id()));
         p.push(format!("{:?}", std::time::Instant::now()));
         p
+    }
+
+    /// A save writes through a temporary of its own, as the server's store
+    /// does: a fixed `<name>.tmp` was the same file for two hosts sharing a
+    /// data directory, so whatever stood there (another host's half-written
+    /// temporary, or a folder of that name) made the save fail.
+    #[test]
+    fn a_save_does_not_write_through_a_fixed_temporary() {
+        let dir = temp_dir();
+        let store = GuiStore::open(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("defs/guidefs/inst.tmp")).unwrap();
+        store.save("inst", 7, br#"{"type":"window"}"#).unwrap();
+        assert_eq!(store.load("inst").unwrap().0, 7);
     }
 
     #[test]
