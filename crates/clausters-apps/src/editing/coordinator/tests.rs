@@ -592,6 +592,53 @@ fn a_script_reads_the_span_and_the_loop_switch_it_set() {
     assert_eq!(state["looping"], true);
 }
 
+/// **A script's cursor and span are the window's**, as a click's are: the
+/// take's view is told the cursor and the band the editor now holds, so
+/// what it draws is where a keyboard paste lands.
+#[test]
+fn a_script_s_locate_and_span_are_drawn_by_the_window() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let drawn = |client: &mut Client| {
+        let set = client
+            .effects
+            .iter()
+            .rev()
+            .find(|e| e["kind"] == "set" && e["widget"] == 12)
+            .unwrap_or_else(|| panic!("the take's view is told: {:?}", client.effects))
+            .clone();
+        client.effects.clear();
+        set["props"].clone()
+    };
+    client.effects.clear();
+    client.run(
+        &mut editing,
+        member,
+        json!({"verb": "locate", "at": 0.0005}),
+    );
+    assert_eq!(
+        drawn(&mut client),
+        json!({"cursor": 24, "sel_start": 24, "sel_len": 0})
+    );
+    client.run(
+        &mut editing,
+        member,
+        json!({"verb": "span", "span": [0.0002, 0.0008]}),
+    );
+    assert_eq!(
+        drawn(&mut client),
+        json!({"cursor": 24, "sel_start": 10, "sel_len": 28}),
+        "the band, and the cursor where it was"
+    );
+    client.run(&mut editing, member, json!({"verb": "span", "span": null}));
+    assert_eq!(
+        drawn(&mut client),
+        json!({"cursor": 24, "sel_start": 24, "sel_len": 0}),
+        "no span, no band"
+    );
+}
+
 /// **The loop switch and the span are the file's**, one state a script,
 /// a hand and the window's menu all read: a script's switch is the menu's
 /// check, and a file brought back into focus brings back its own.

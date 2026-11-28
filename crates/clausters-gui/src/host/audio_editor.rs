@@ -1116,15 +1116,6 @@ impl Host {
                         self.set_head_clock_of(def_id, clock);
                     }
                 }
-                "band" => {
-                    for widget in self.audio_takes(def_id) {
-                        let props = vec![
-                            ("sel_start".to_string(), effect["sel_start"].clone()),
-                            ("sel_len".to_string(), effect["sel_len"].clone()),
-                        ];
-                        self.set_props(widget, props, &mut fx);
-                    }
-                }
                 "looping" => {
                     if let Some(widget) = self.audio_takes(def_id).first() {
                         let on = i32::from(effect["on"] == true);

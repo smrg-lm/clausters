@@ -1139,6 +1139,49 @@ fn a_copy_is_pasted_from_where_the_application_keeps_it() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **A script's cursor and span are the window's**: `locate` puts the
+/// window's position cursor where it puts the editor's, so a paste from
+/// the keyboard lands there, and `span` draws its band, as a hand's would.
+#[test]
+fn a_script_s_locate_and_span_move_the_window_s_cursor_and_band() {
+    let path = take("script-cursor", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let widget = widget_of(&host, def_id);
+    let group = |host: &Host| {
+        let key = host
+            .timeline_key(widget)
+            .expect("the take is on a timeline");
+        host.timelines.state(key).expect("its group")
+    };
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "locate", "at": 12_000.0 / 48_000.0}}),
+    );
+    host.take_effects();
+    let state = group(&host);
+    assert_eq!(
+        state.cursor, 12_000.0,
+        "the window's cursor is the editor's"
+    );
+    assert_eq!(
+        host.paste_addressee(def_id),
+        Some(widget),
+        "a paste goes there"
+    );
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "span", "span": [0.0625, 0.125]}}),
+    );
+    host.take_effects();
+    let state = group(&host);
+    assert_eq!((state.sel_start, state.sel_len), (3_000.0, 3_000.0));
+    assert_eq!(state.cursor, 12_000.0, "the cursor stays where it was put");
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **An undo puts the cursor back where the edit found it**, and a redo
 /// where the edit left it: two pastes at the cursor walked back put it
 /// at each paste's position in turn, never further back each time. The

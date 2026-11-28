@@ -1422,6 +1422,7 @@ impl Host {
         let mut roots: Vec<i32> = Vec::new();
         let (mut view, mut sel): (Span, Span) = ((None, None), (None, None));
         let mut loop_span: Span = (None, None);
+        let mut cursor = None;
         for (k, v) in props {
             match k.as_str() {
                 "view_start" => view.0 = v.as_f64(),
@@ -1440,11 +1441,7 @@ impl Host {
                         roots.extend(self.park_timeline_head(id, pos));
                     }
                 }
-                "cursor" => {
-                    if let Some(pos) = v.as_f64() {
-                        roots.extend(self.set_timeline_cursor(id, pos));
-                    }
-                }
+                "cursor" => cursor = v.as_f64(),
                 "link" => {
                     if let Some(n) = v.as_i64() {
                         let link = (n >= 0).then_some(n as i32);
@@ -1467,6 +1464,12 @@ impl Host {
         }
         if loop_span != (None, None) {
             roots.extend(self.set_timeline_playhead_loop(id, loop_span.0, loop_span.1));
+        }
+        // **After the selection**: a cursor put down with no selection beside
+        // it is where a paste goes, and the empty selection that came with it
+        // in the same set would otherwise give that up again.
+        if let Some(pos) = cursor {
+            roots.extend(self.set_timeline_cursor(id, pos));
         }
         roots.dedup();
         let mut seen: Vec<i32> = Vec::new();

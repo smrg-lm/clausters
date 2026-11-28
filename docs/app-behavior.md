@@ -312,6 +312,10 @@ code that keeps it lives.
   runs past what the view shows, the view opens out until the pasted span is
   inside, and a paste inside the view moves nothing of it. A paste asked past
   the end goes in at the end, and the view is opened from there.
+- **A script's cursor and span are the window's.** A client's `locate` and
+  `span` leave the window drawing the cursor and the selection the editor
+  holds, as a click and a sweep do, so a paste from the keyboard lands where
+  the script put the cursor.
 - **A history step keeps the cursor on the take.** An undo or a redo that
   shortens the take under the position cursor or a selection puts them at its
   new end, and the window is told so with the restored list.

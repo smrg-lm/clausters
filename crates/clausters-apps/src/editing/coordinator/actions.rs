@@ -178,17 +178,14 @@ impl Session {
             }
             AudioAction::Locate { at } => self.script_locate(editing, member, at),
             AudioAction::Span { span, show } => {
-                let band = editing
-                    .audio_mut(member)
-                    .map(|editor| editor.set_span(span))
-                    .unwrap_or_default();
-                let mut tasks = Vec::new();
-                if show {
-                    tasks.push(effect(
-                        "band",
-                        json!({"sel_start": band.0, "sel_len": band.1}),
-                    ));
+                if let Some(editor) = editing.audio_mut(member) {
+                    editor.set_span(span);
                 }
+                let mut tasks = if show {
+                    band(editing, member)
+                } else {
+                    Vec::new()
+                };
                 tasks.extend(self.follow(editing, member));
                 tasks
             }
@@ -281,10 +278,9 @@ impl Session {
         let frame = editing
             .audio_mut(member)
             .map_or(0, |editor| editor.set_cursor(at));
-        vec![
-            effect("cursor", json!({"at": at})),
-            Task::Rolling(Rolled::Locate(frame)),
-        ]
+        let mut tasks = band(editing, member);
+        tasks.push(Task::Rolling(Rolled::Locate(frame)));
+        tasks
     }
 
     /// A pass in progress ends as the span and the switch now say.
@@ -430,4 +426,17 @@ pub(super) fn answer_reason(outcome: &Outcome) -> Option<String> {
         Some(Told::Ack { reason, .. } | Told::Push { reason, .. }) => reason.clone(),
         _ => None,
     }
+}
+
+/// **The window draws the cursor and the selection the editor holds**, as a
+/// click leaves them: every view of the take is told both, so a call that
+/// placed one is where a keyboard paste lands and what the window shows.
+fn band(editing: &mut Editing, member: MemberId) -> Vec<Task> {
+    editing
+        .audio_mut(member)
+        .map(|editor| editor.band_corrections())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| effect("set", json!({"widget": c.widget, "props": c.props})))
+        .collect()
 }

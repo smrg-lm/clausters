@@ -4047,3 +4047,25 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   `a_chooser_carries_a_change_out_says_how_it_went_and_lists_again`, the
   code editor's dialog tests and the editor page's e2e in Chrome and
   Firefox (upload and download in Chrome).
+
+- ✅ **A client's `locate` moves the audio editor's cursor but not its
+  window's** *(found 2026-11-26, measuring a paste in the page)*.
+  `AudioTransport.locate` (both clients) reaches the door's `locate`, which
+  sets the file's position cursor and answers the frame, and tells the window
+  nothing: the window keeps drawing the cursor where it was, and a paste from
+  the keyboard goes in there, while the editor's binding names the new
+  position. The door's `span` sets the selection the same way. Either call
+  should leave the window drawing what the editor holds, as a click does.
+
+  *Fixed 2026-11-27.* The coordinator's `locate` sent the window a
+  `cursor` effect the host had no case for, and its `span` a `band` that
+  set the selection alone, so the window drew neither. Both now send the
+  editor's own band corrections (the cursor and the selection, to every
+  view of the take), the ones a history step already sends; the host's
+  `band` case is gone. Checking it showed a second fault under it: a
+  `/gui_set` carrying the cursor and an empty selection applied the
+  cursor first, and the empty selection then gave up the view a keyboard
+  paste is addressed to. The cursor is applied after the selection now.
+  Checked by `a_script_s_locate_and_span_are_drawn_by_the_window` (the
+  coordinator) and `a_script_s_locate_and_span_move_the_window_s_cursor_and_band`
+  (the host, the group's cursor and the paste's addressee).
