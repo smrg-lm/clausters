@@ -1521,30 +1521,296 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
-## G51 — One implementation of each thing: an audit of the tree
+## G51, G53–G62: One implementation of each thing, the audit and the refactoring
 
 *(Opened 2026-11-26 with the user, after `G47` landed the `file_dialog`
 element beside the applications' file forms and left its callers for
 `G49`: two dialogs, and every application drawing the old one. The rule it
 broke is in `AGENTS.md`, "What is built is adapted, never written again",
 and the clause written that day, "A replacement replaces, in the same
-change".)*
+change". Reshaped 2026-11-27 with the user: the audit comes first and its
+answer is this track, the rules and their checks before any refactoring,
+so that the work after it does not make the same mistakes. `G52` is taken
+by "One quit, asked by the host", so the track goes on from `G53`.)*
 
-- ⬜ **G51 — Find every thing written twice, and keep one.** A pass over
-  the whole repository -- the host, the shared crates, the applications,
-  the code editor, both clients and their pages -- for an element, a
-  view, a gesture, a dialog, a rule or a computation that exists in two
-  places: a replacement whose old version still has callers, a second
-  version written beside one that could have been extended, a client
-  doing what the host or the core already does. Read with the git
-  history: a commit that adds a module similar to an existing one, a plan
-  milestone that says "the callers move in a later milestone", a
-  function with the same name in two crates. Each case found is
-  resolved, by moving the callers and deleting the loser, in a commit of
-  its own; one too large for the pass becomes an entry in the "Found by
-  use" list of the plan that owns it, never left as is. Acceptance: the
-  list of what was looked at and what was found, in this milestone's
-  record, and no case left without its fix or its entry.
+**What the audit taught, and why the track starts with checks.** The rule
+was already written, in prose, in a long file, and it was broken anyway.
+What held each time was a check: `host_layers` stopped a commit of `G50`
+for two modules without a row. So every rule this track makes explicit
+that a script can read becomes a check, at a baseline of zero or with a
+list of exceptions that only shrinks (`apps_layers`' shape), and the
+milestones after `G53` are the ones that shrink those lists.
+
+**No behaviour changes, but for a bug fix or a design error.** A
+refactoring here moves callers and deletes copies, and what a hand, a
+client or a file sees stays as it was: the existing suites pass with no
+test edited (the server's R track's invariant, "behaviour is preserved,
+and the existing suites are the proof"), and a change that touches the
+audio thread or the command path closes with a before/after bench. Where
+the copies disagree (the four `truthy`, the platform's folders on Windows),
+which one is right is decided, and the change is a bug fix or a design
+error **named as one**: in a commit of its own, with a test that fails on
+the old behaviour, and said in the milestone's record. A copy with thin
+coverage gets the tests that pin what it does before it moves.
+
+**The work in other plans.** The server's cases are the R track's
+`R13`-`R17` (`crates/clausters-server/PLAN.md`), the clients' are
+`C75`-`C78` (`clients/python/PLAN.md`, landing in both clients), the
+audit harness's is in
+`audit/PLAN.md`, and the applications' layer exception is
+`crates/clausters-apps/PLAN.md`'s. `ROADMAP.md` gives the one sequence
+over all of them.
+
+- ✅ **G51: Find every thing written twice.** A pass over the whole
+  repository for an element, a view, a gesture, a dialog, a rule, a
+  computation or a tool that exists in two places. *Done 2026-11-27.*
+  What was looked at, and how:
+  - **Clones**: every tracked `.rs`, `.py`, `.ts`, `.js` and `.mjs` (the
+    generated ones excepted) read as windows of 10 and of 5 significant
+    lines, whitespace and comments set aside, and every window found in
+    two files listed by pair.
+  - **Names**: every free function defined in two crates or more (680
+    names), filtered to the ones that state a rule (paths, time, props,
+    histories, stores, scales).
+  - **Concepts**: where each is implemented: the recent files and
+    folders, the platform's folders, the stores of defs and preferences,
+    reading a prop, the histories, a text field's editing, a window
+    following what is written, the GPU pipelines, the two windowed
+    fronts, the file dialogs and forms, the menus and the chrome, the
+    time conversions, the clients' numeric rules.
+  - **Plans and code**: the open plans for a deferral ("for now", "a
+    later milestone", "the callers move"), the code for a part that calls
+    itself a "twin", and the archive for an item left open inside a
+    closed track.
+  - **Tools**: `scripts/`, the crates' check scripts, the feature-matrix
+    runner, `.github/workflows/`, `.githooks/`, `.agents/hooks/`,
+    `audit/` and `clausters-checks`.
+  - **Rules**: `AGENTS.md`, the skills and `docs/architecture.md`, for a
+    rule or a procedure with two homes, or one home that went stale.
+  - **The server and the crates under the host**, in a second pass by
+    concept: reading and writing sound files, interpolation, windows, the
+    FFT, the random generators, MIDI messages, the OSC codec and the OSC
+    score file, the stream carriers, the shared memory, the plugin
+    adapters, the meters and the command lines.
+  - **The clients**, in a third pass: what of each module is value or
+    time written in both languages rather than bound from the core (the
+    replies' parsers, the transport, the timeline's plan, the document's
+    format, the bundle, the patterns, the clock, the editing handlers),
+    against the seam's principle (`clients/python/PLAN.md`, "Guiding
+    principle of the seam").
+  - **What the first passes left at their mechanical half**, in a
+    fourth: the applications against each other (their menus, their
+    playbacks, the mediums an instance's ops run on), the host's elements
+    against each other (scrolling, selection, snapping, cursors, rulers),
+    the drawing base, the notation and its engraver, the code editor and
+    its page, the web engine's worklet and workers, the Faust compilers,
+    the helpers of the examples in all three directories, the three
+    books, and the scripts of `third_party/`.
+
+  What was found is the milestones below, each case named in the one that
+  removes it. What looked alike and is not a case, because the two would
+  change apart: the conformance of elements to one trait (`knob` and
+  `slider`, every `Converse`, every `UGen`), the re-export lists of a
+  package's `__init__`, the wasm wrappers of `clausters-core-web` (bindings,
+  held by `bindings.rs`), the two clients' parallel surfaces (held by
+  `bindings.rs` and `scripts/audit-example-pairs.py`), the web client's
+  `Synth.new` (decided, `docs/decisions/clients.md`), repetition inside
+  one test file, the grains' Hann by recurrence (scsynth's algorithm), and
+  the patterns and the clock's driver (the language's control flow, per
+  the seam), the editing handlers (one call to the application per verb),
+  snapping (one rule, `structures::boxes::snap`, over the tempo map's), the
+  playbacks' passes (one `Passes`), the two mediums an instance's ops run
+  on (a seam, `apply::Medium`), the native and page Faust compilers (one
+  shape, two backends), the code editor's two session drivers (one per
+  language), the examples' page scaffolding (a log, a button), and
+  `tools/`, which git ignores; what is already one: the FFT, the random generator, the stream carriers
+  (`clausters-net`), the shared memory's reader. The editor's file dialogs were already the host's
+  (`G49`).
+
+- ⬜ **G53: The rules, written once, and the checks that hold them.** A
+  section of `docs/architecture.md`, "One implementation of each thing",
+  that `AGENTS.md` states in a paragraph and points to, with:
+  - **One owner per concept**: a table of each concept and the module
+    that owns it, seeded with this audit's (the platform's folders, the
+    stores, reading a prop, what was used recently, the histories,
+    following what is written, the pipelines, the fronts, a sound file, a
+    MIDI message, the OSC codec and score file, the command line, a
+    server's reply, the transport's arithmetic, the document's format, a
+    bundle, a scrolled view, a key signature) and
+    grown by
+    every change that adds a concept. It is what is read before writing.
+  - **Knowledge, not text**: what would change together is one thing;
+    code that looks alike and would change apart is not a duplicate, and
+    joining it is the wrong abstraction.
+  - **Dependencies point down**: between crates, a table of the edges
+    allowed; inside a crate, the layers there are now.
+  - **Search before writing**: a new module, element, public function or
+    script names, in its commit, the existing one that was considered and
+    why it was not extended.
+  - **A platform difference goes through a trait** (the host's
+    `Transport`, the editor's `Platform`), never as a copy per platform.
+  - **A rule a script can read is a check**, at zero or with a list of
+    exceptions that only shrinks.
+
+  The checks, in `clausters-checks`: the crate graph against its table;
+  a free function of one name in two crates, beside a list of the ones
+  allowed with their reason; a window of shared lines between two
+  non-test files, over a length, beside a list that only shrinks; an open
+  plan that defers a replacement's callers; an item marked open (`⬜`, "**Open**") under `docs/history/plans/`; a tool script nothing names. Acceptance:
+  the section and the table, and every check green with its lists holding
+  exactly the cases the milestones below remove.
+
+- ⬜ **G54: Skills and development notes, one home for each rule.** Found:
+  the placement of new compute is stated in both the `clausters-gui` and
+  `gui-widgets` skills, and so is the sizing model; `gui-widgets` says
+  text scales by whole numbers because the face is a bitmap, while
+  `clausters-gui` says `text_size` is continuous with a face; skills carry
+  progress records ("Done so far", the FFI versions each step took), which
+  are history; closing a milestone is stated in `AGENTS.md`, in the
+  `documentation` skill and in `clausters-python`'s "Closing a feature",
+  and the sandbox rule for an E2E in `AGENTS.md` and `clausters-python`;
+  `AGENTS.md` is 665 lines. The work: each rule in one home (`AGENTS.md`
+  the standing rules, a skill a procedure, `docs/architecture.md` the
+  structure, `docs/decisions/` the why) and the others link to it; a skill
+  states no history; every name a skill cites checked against the code;
+  The client books show one block twice (`clients/docs/src/
+  timing-models.md` and `transport.md`, the next bar's sample).
+  `G53`'s search before writing added to the closing steps of the
+  `documentation` and `gui-apps` skills. Taken with `K16`, which moves the
+  extension recipe out of the `gui-widgets` skill.
+
+- ⬜ **G55: One entry for each check.** Found: two wasm gates
+  (`scripts/check-wasm.sh`, `crates/clausters-gui/check-wasm.sh`), which CI
+  runs as two steps; the feature-matrix runner calls the host's
+  `check-features.sh` and not `crates/clausters-apps/check-features.sh`,
+  which CI calls by itself; CI writes out commands its scripts also run
+  (`cargo clippy -p clausters-gui`, the test rows), so the gate a commit
+  meets locally and the one CI applies can differ; the check scripts each
+  define their own `run` and `clippy` helpers; the test fixtures of a
+  multitrack session are written in both `clausters-document` and
+  `clausters-apps`, and three web tests set up the same server. The work:
+  one script per gate, CI calling the scripts, the helpers sourced from
+  one file, the fixtures in one test-support module per family. The
+  benchmark's JSON, read by both `scripts/bench-gate.py` and the audit
+  harness, is `audit/PLAN.md`'s ("Found by use"), taken here. And two
+  more: the native and wasm builds of the engraver
+  (`third_party/build-verovio.sh`, `build-verovio-wasm.sh`) each write the
+  pin's check, the fetch and the list of formats compiled out, which is
+  how a page's engraver and a window's could come to read different
+  files; and the code editor's page builds with vite while the web client
+  decided on `tsc` alone (`docs/decisions/web.md`), two toolchains for one
+  language's packages: kept with a reason written, or one.
+
+- ⬜ **G56: The platform's folders, the stores and a prop, each read
+  once.** Found: five resolvers of the platform's folders:
+  `clausters_core::config` (the configuration, with `%APPDATA%`),
+  `clausters_core::workspace` (the cache, with its Windows and macOS
+  branches), `resolve_data_dir` written twice, in the server's `defstore`
+  and the host's `native::store` (the data, with neither branch), the
+  editor's `native::paths` (the `dirs` crate) and the file dialog's
+  `places::home`; `sanitize_name` and `read_json_files` written in both
+  the server's `defstore` and the host's stores; `truthy` written four
+  times (the applications' `view::layers`, the host's `menu`,
+  `widget::parse` and `file_dialog`), the file dialog's alone taking a
+  string. The work: one module of the platform's folders over `dirs`, in
+  the lowest crate they all reach, and one store and one reader of a prop
+  with one meaning; every caller moves and the copies go.
+
+- ⬜ **G57: What was used recently, one list kept across runs.** *(From
+  "The folders used recently, kept across runs", 2026-11-27, with
+  `G50`.)* Found: the code editor's recent files
+  (`settings::add_recent`, kept in its settings) and the file dialog's
+  recent folders (`places::used`, lasting one run of the host) are one
+  rule written twice; the shared chrome titles its Open Recent entries,
+  so the editor patches the menu it got back (`App::file_menu`). The work:
+  decide whose the list is (the host's, which every application chooses
+  files through, or the applications' crate) and how a path that is gone
+  leaves it; keep it in `G56`'s folder natively and in the page's storage;
+  the editor's files and the dialog's folders read it; every application
+  that opens a file has its Open Recent from it, named as the files are.
+
+- ⬜ **G58: The smaller rules written twice.** Found:
+  - **A window follows what is written** in three places (the paging of
+    `follow_timeline_end`, the edge auto-scroll of a held clip, the
+    notation cursor's follow), an item left "Open" inside an archived
+    track (`docs/history/plans/gui.md`, the paging of a take written past
+    the edge) and noted in `host/timeline.rs`.
+  - **A render pipeline is built three times** (`painter`,
+    `spectrogram`, `canvas`), the same state each time.
+  - **A text's undo is two piles**: the text field's `History`
+    (`elements/text.rs`) and the code element's steps (`graphics/code`),
+    with the same rule for a run of typing and the caret.
+  - **The symbolic score keeps its own undo stack**
+    (`clausters_notation::Score::undo`, `clausters_score_undo`,
+    `JsScore.undo`) beside the editing context's pile, for a caller with
+    no context, while `clausters_document::history` makes one structure
+    alone a history of one: retired, or its reason written.
+  - **The views that want a take are resolved twice**: the native
+    front's `place_mapped_buffer_data` and the shared `place_samples`.
+  - **A PNG is written by hand** (`host/png.rs`, stored blocks and a
+    reader for its own tests) while the host links the `png` crate to
+    decode pictures (`host/picture.rs`).
+  - **The shared core's C ABI reads an intent and what it is checked
+    against twice** (`clausters_document_apply`,
+    `clausters_history_apply`).
+  - **The score editor's menu bar is written beside the chrome's**: its
+    Edit and View menus are built by hand with literal labels
+    (`clausters-apps`, `score/menu.rs`), where the chrome names an entry
+    by its verb and titles it once (`chrome.rs`, which lists the audio,
+    multitrack, notes and points editors and not the score's).
+  - **A key signature is four tables**: the tonic of a signature in
+    `clausters-notation` (`read.rs`), the signature of a tonic again
+    (`mei.rs`), the flat keys in `clausters-editing`
+    (`notes/notation.rs`), beside the core's own (`clausters_core::event::
+    notation::TONICS` and `fifths_of`).
+  - **A playback's transport is taken and given back twice**
+    (`alloc_transport` and its release, in both `audio_playback` and
+    `notes_playback` of `clausters-editing`), and each medium an
+    instance's ops run on keeps its own table of what the handles became
+    (`apply.rs` and `clausters-app-engine`).
+  - **The clients**: the web client wraps `secsToSamples` and
+    `samplesToSecs` in both `base/time.ts` and `base/timebase.ts`; the
+    Python client lists its UGens' names by hand in `defs/__init__.py`
+    and `defs/ugens/__init__.py` beside the generated `__all__` lists.
+
+- ⬜ **G59: The host's layers, with no exception.** `host_layers` carries
+  55 references that break the layers (a lower module naming `host` or a
+  higher one), so the layer table describes the host as it should be and
+  not as it is. Each family of them is moved to the layer that joins the
+  two, and the list ends empty. The applications' one exception is
+  `crates/clausters-apps/PLAN.md`'s ("A roll reads its marks' symbols from
+  the score's palettes"). May split by family.
+
+- ⬜ **G60: The two windowed fronts, one front.** The native front
+  (`host/gui/`) and the page's (`host/web/`) are twins over winit, and say
+  so in their own comments: the dispatch of a `HostEffect` (`gui/app.rs`,
+  `web/mod.rs`), the routing of a window event to a pane or to the dock's
+  chrome (the two `dock.rs`), the input (the two `input.rs`), the server
+  leg (the two `serverleg.rs`) and a window's state (`gui/windows.rs`,
+  `web/canvas.rs`). The gesture machine is already one. Design first:
+  what is the platform's (the surface, the clock, the event loop's
+  ownership, the canvas) behind a trait, and one front over it; then the
+  move, module by module, each twin deleted in the commit that moves it.
+  May split.
+
+- ⬜ **G61: Scrolling, one model.** Found: what scrolls is written six
+  times: the `scroll` container's view (`interact/edit.rs`), the post
+  window's rows, the code element's offset, the documentation page's
+  lines (with its own sideways scroll over a wide code block), a table's
+  rows (`elements/table.rs`, which `files` and `places` take) and a
+  popup's list. Each decides for itself how far a notch of the wheel goes
+  (three rows in two of them, a factor of the line in another), that
+  Ctrl and the wheel is the window's zoom and not a scroll, that Shift
+  turns it sideways, how the offset is clamped and how a row is brought
+  into view; only the bar's drawing is shared (`controls::ScrollBar`).
+  One model of a scrolled view (its offset on each axis, the clamp, the
+  wheel's step, the modifiers, a reveal, the bar), each element giving it
+  its content's extent and its unit; where the six differ today, which is
+  right is decided as a design error and named.
+
+- ⬜ **G62: The closing sweep.** The audit run again over what the track
+  and the work beside it landed, the checks' lists empty or each entry
+  with its reason, and the record of what was found.
 
 ## Definition of done (per milestone)
 
@@ -1569,15 +1835,6 @@ holds what is open.
   filters, the filter chosen reported back, one file or several, a folder,
   a starting place and a name. Not taken now: three implementations for what
   the drawn dialog does in every front.
-
-- ⬜ **The folders used recently, kept across runs** *(2026-11-27, with
-  `G50`)*. A file dialog's places list the folders its host's dialogs
-  chose in lately, and the list lasts as long as the host does. A desktop
-  keeps them across sessions; the host would keep them as it keeps its
-  GuiDefs, in its data directory natively and in the page's storage in a
-  tab, behind the same kind of store, read when it starts and written
-  through. What it needs deciding: whether the list is the host's or each
-  application's, and how a folder that is gone leaves it.
 
 - ⬜ **Subpixel (LCD) antialiasing of text, where the desktop asks for
   it** *(found 2026-11-17, in `ST2`)*. The webview editor's text is drawn

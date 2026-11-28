@@ -16,6 +16,7 @@ The resources are ready when the validator and harness contract tests pass, prer
 
 ## Found by use
 
+- ⬜ The benchmark's JSON is read twice: `scripts/bench-gate.py` compares two `bench --json` runs with its own thresholds, and the harness's `bench` parser (`scripts/audit.py`) reads the same rows into metrics that `scripts/baseline.py` compares with a tolerance. One reader of the format, and one comparison where the two answer the same question. Found by the repository's audit of things written twice (`crates/clausters-gui/PLAN.md`, `G51`), and taken with its `G55`.
 - ⬜ Characterize the occasional DSP-block spikes at 150 ten-sine load synths in campaign `2026-10-17_e9f513e9_03`: 7 late 64-frame blocks and 1 stream xrun across three one-minute captures, with no complete 128-frame callback overrun. The existing counters do not isolate their cause; the selected 60-node comparison load is not a capacity limit.
 - ✅ The paired-summary reader expected dense histogram arrays, while the real timing producer emits sparse `[index, count]` pairs. Decode the producer's format, retain the fixed overflow bucket and exercise the Python reader against JSON emitted by the compiled Rust template.
 - ✅ The integrated device trial read the global synth count immediately after `/server_sync`, which waits for async jobs, not the RT command drain. Poll the RT tree for the trial's owned node ids with a deadline; do not require unrelated host nodes to disappear.

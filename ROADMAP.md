@@ -85,7 +85,8 @@ nobody took. That is written down, as an open item, and the bug is not. Closing
 a checkbox that was **already** open is the other case and stays right: that
 entry was pending, and it keeps the record of what was wrong.
 
-The three sections, and the line between them:
+Section 0 is the one sequence taken first. The three sections after it,
+and the line between them:
 
 1. **Fixes** — something is wrong, missing or duplicated, and what to do about
    it is already known. No decision stands in front of the work.
@@ -94,6 +95,90 @@ The three sections, and the line between them:
    one kind of work nothing in CI does and nothing in a plan's checkbox implies.
 3. **Milestones left hanging** — numbered milestones in a plan whose track is
    otherwise closed, split by whether a decision comes first.
+
+## 0. Before anything else: one implementation of each thing
+
+*Decided 2026-11-27 with the user: this sequence, whole, is taken before
+any other entry of this file.* The audit (`crates/clausters-gui/PLAN.md`,
+`G51`) found the same thing written twice across the host, the shared
+crates, the server, the clients and the tools, and the milestones that
+remove it are spread over several plans; this is their one order. Each
+keeps what a hand, a client or a file sees as it was, but for a bug fix
+or a design error named as one. The rules and their checks come first, so
+the rest is done under them; then the notes and the tools; then the cases,
+from the lowest layer up; the two windowed fronts, the largest, last.
+
+**Taken in stages, one at a time.** The nineteen milestones are grouped
+below into stages, each one a piece of work that fits a working session:
+a large milestone is a stage of its own, or two, and small ones that touch
+the same layer share one. **How a stage is worked:**
+
+1. **Start** by reading the stage's entries in their plans and checking
+   that each case still stands as written (the tree moves; a case already
+   gone is said so in the record, not redone).
+2. **Do** the work under `G53`'s rules once they exist: callers moved and
+   copies deleted in the same commit, the existing suites passing with no
+   test edited, a bench before and after where the audio thread or the
+   command path is touched, a bug fix or a design error in a commit of
+   its own and named as one.
+3. **Close** each milestone the stage finishes as every milestone closes:
+   its checkbox ticked with the record in its plan, the docs it touches,
+   fmt, clippy, the checks and the suites the change reaches, committed.
+4. **Drop the stage from this list** in the closing commit, so what is
+   left here is only what is open, and say in the next stage's lines
+   anything the work found that changes it.
+5. **Summarize, then compact.** The stage ends with a summary in the
+   conversation of what is left: the next stage, its milestones, and any
+   decision or case the work turned up. Then the conversation is
+   compacted (`/compact`, the user's), and the next stage starts from
+   this list and that summary, never from memory of the last one.
+
+**The stages:**
+
+1. **The rules, written.** `G53`, first half: the section "One
+   implementation of each thing" in `docs/architecture.md`, the table of
+   each concept's owner, `AGENTS.md`'s paragraph, and the checks over the
+   crate graph, a plan deferring a replacement's callers, an item left
+   open in the archive and a tool script nothing names
+   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*.
+2. **The rules, checked.** `G53`, second half: the checks of a function
+   named alike in two crates and of lines shared by two files, each with
+   the list of today's cases that only shrinks; `G53` closes *(same)*.
+3. **The notes.** `G54`, skills and development notes with one home for
+   each rule *(same)*.
+4. **The tools.** `G55`, one entry for each check *(same)*, with "The
+   benchmark's JSON is read twice" *(`audit/PLAN.md`, Found by use)*.
+5. **The shared leaves.** `G56`, the platform's folders, the stores and a
+   prop, each read once *(`crates/clausters-gui/PLAN.md`)*.
+6. **Sound files.** `R13`, a sound file is read one way
+   *(`crates/clausters-server/PLAN.md`, R track)*.
+7. **The server's small kernels.** `R14`, a MIDI message parsed once, and
+   `R16`, the DSP's kernels once *(same)*.
+8. **OSC.** `R15`, one OSC codec and one OSC score file *(same)*.
+9. **The command line.** `R17`, parsed once *(same)*.
+10. **What the core answers the clients.** `C75`, the server's replies
+    parsed once, and `C78`, a bundle written once
+    *(`clients/python/PLAN.md`, "C75–C78", landing in both clients)*.
+11. **The clients' transport.** `C76`, the transport's arithmetic once
+    *(same)*.
+12. **The document's format.** `C77`, the document's types read and
+    written once *(same)*.
+13. **What was used recently.** `G57`, one list kept across runs
+    *(`crates/clausters-gui/PLAN.md`)*.
+14. **The smaller rules.** `G58`, the smaller rules written twice
+    *(same)*.
+15. **The host's layers.** `G59`, the host's layers with no exception
+    *(same)*, with "A roll reads its marks' symbols from the score's
+    palettes" *(`crates/clausters-apps/PLAN.md`, Found by use)*; split by
+    family of exceptions if one session does not hold it.
+16. **Scrolling.** `G61`, one model *(`crates/clausters-gui/PLAN.md`)*.
+17. **The two fronts, designed.** `G60`, first half: what is the
+    platform's behind a trait, the one front over it, and the first
+    twins moved (the effects' dispatch, the input) *(same)*.
+18. **The two fronts, joined.** `G60`, second half: the dock, the server
+    leg and a window's state moved, every twin deleted; `G60` closes
+    *(same)*.
+19. **The closing sweep.** `G62` *(same)*.
 
 ## 1. Fixes
 
@@ -265,16 +350,8 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **`G51`: one implementation of each thing, an audit of the tree**
-  *(`crates/clausters-gui/PLAN.md`, "G51 — One implementation of each
-  thing")*. Next: `G49` removed the duplication that found it.
-
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
-
-- ⬜ **A roll reads its marks' symbols from the score's palettes**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The one exception of
-  the applications' layers; taken with the next visit to the palettes.
 
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,

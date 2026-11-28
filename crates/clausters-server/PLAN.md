@@ -1236,6 +1236,79 @@ near.
     failure stops anything, and those are different claims. A gate only ever
     observed passing is indistinguishable from no gate.
 
+**R13–R17: what the repository's audit of things written twice found
+here** *(2026-11-27, `crates/clausters-gui/PLAN.md`, "G51, G53–G62: One
+implementation of each thing"; they are taken in the sequence
+`ROADMAP.md` gives that work, under this track's invariant: behaviour
+preserved and no test edited, but for a bug fix or a design error named
+as one, in a commit of its own, with the test that shows what was
+wrong).*
+
+- ⬜ **R13 — A sound file is read one way.** Found: four readers. hound
+  reads a WAV into a buffer (`server::nrt::read_wav`, and `wav_info` for
+  its shape); `clausters_core::pcm` reads every PCM container (the
+  streams, the GUI host, an RF64 or a W64, and the WAV hound refused);
+  symphonia decodes the rest twice, once for a buffer
+  (`server::nrt::read_symphonia`) and once for a stream (`dsp::decode`);
+  and the web engine parses a WAV's chunks again in TypeScript
+  (`clients/web/src/engine/wav.ts`) to frame a span. And a page decodes
+  with the browser's own decoder too, `decodeAudioData`, where a file
+  comes by URL (`Buffer.load`, `data/samples.ts`) and where a bundle
+  mounts its samples (`bundle.ts`), though the page's NRT worker says
+  why that is the wrong answer (the same file becomes other samples in a
+  tab and in a window), and `data/samples.ts` still says a page has no
+  filesystem. The work: a PCM
+  container is `clausters_core::pcm`'s alone, the decoding of the rest is
+  one door over symphonia that both a buffer and a stream read, and the
+  page frames its spans with the core's parser through the wasm module
+  and decodes what it fetches with the server's decoder, the browser's
+  left as a design error;
+  hound leaves the server's reading (the tests that write their fixtures
+  with it may keep it as a dev-dependency). The golden renders and the
+  buffer suites prove the samples did not move.
+
+- ⬜ **R14 — A MIDI message is parsed once.** Found: a MIDI 1.0
+  channel-voice message is taken apart in six places: `clausters-midi`
+  (`data_len` and the note events of a file), its `mpe` decoder,
+  `midi::parse_midi1` here, the plugin node's note events
+  (`plugin.rs`), the VST3 adapter (`clausters-plugin-host`, `vst3.rs`)
+  and the document's MIDI file reading (`clausters-document`,
+  `events/midi.rs`). The work: one parser of a message in the lowest crate
+  every caller reaches (`clausters-midi` is pure and builds for wasm),
+  and every caller on it.
+
+- ⬜ **R15 — One OSC codec, and one OSC score file.** Found: the Python
+  client encodes and decodes OSC in Python (`clausters.base._osclib`, a
+  decided exception: `docs/bindings.md`, "the Python client encodes OSC in
+  Python"), while the web client calls the core's codec through wasm, and
+  the two are held together only by a frozen vector file; the server's
+  examples carry a third copy (`examples/json_client.py`). An OSC score
+  file (each bundle after its byte count) is read by
+  `server::render::OscScore` and framed by hand by the applications'
+  renders (`clausters-apps`, `audio/renders.rs`), by `_osclib` and by
+  tests. Under "the logic is in Rust, and there is one of it" the
+  exception is decided again: a door of the C ABI onto the core's codec,
+  whose arguments cross as a typed flat buffer, and the Python client
+  on it, or the exception kept with its reason re-checked. The score
+  file's reader and writer go to `clausters-core`, bound to both
+  clients. The vectors prove the bytes did not move.
+
+- ⬜ **R16 — The DSP's kernels, once.** Found: the four-point cubic is
+  written in `dsp::delay` (`cubic`, in `f64`), in `dsp::noise`
+  (`cubic32`, in `f32`, as scsynth's) and inline in `dsp::chaos`. One
+  kernel, generic over the precision each caller keeps; the golden renders
+  prove the samples, and the bench the cost. (The grains' Hann by
+  recurrence is scsynth's own algorithm and not a case.)
+
+- ⬜ **R17 — The command line, parsed once.** Found: the server
+  (`main.rs`, some 90 flags) and the GUI host (`bin/clausters-gui.rs`,
+  some 76) parse their command lines by hand and share flags (the ports,
+  the carriers, the data and configuration paths), with `bind_flag`
+  written in both, while the code editor uses `clap`. The work: the
+  shared flags declared once, beside `clausters_core::config` that their
+  values feed, and one parser for both binaries; every flag keeps its
+  spelling and its meaning.
+
 **Not in this track (it is new work, not restructuring).** The review also found
 a real parity gap: `defs/ugens.py` exposes 151 builders against
 `clients/web/src/defs/ugens.ts`'s 116, and the 40 missing ones are five whole

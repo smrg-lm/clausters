@@ -173,6 +173,58 @@ by their headings:
 - The client API reform: the GUI element as an object (client arc, phased)
 - The notebook client (`clausters-jupyter`) — moved to the `jupyter` branch
 
+## C75–C78: One implementation of each thing, the clients' cases
+
+*(2026-11-27, from the repository's audit of things written twice:
+`crates/clausters-gui/PLAN.md`, "G51, G53–G62: One implementation of each
+thing", whose rules hold here, and `ROADMAP.md`, which gives the one
+sequence over that work. Behaviour is preserved, and the existing suites
+and parity vectors pass with no test edited, but for a bug fix or a
+design error named as one, in a commit of its own. Each milestone is
+written for this client, the reference, and lands in the web client in
+the same commit.)* The seam's principle says it: what is value or time
+transformation lives in Rust, and what is the language's control flow
+lives in each language. These are value and time written in both.
+
+- ⬜ **C75 — The server's replies, parsed once.** Found: the node tree's
+  reply is taken apart three times, by the GUI host (`host/node_trees.rs`),
+  by this client (`clausters.defs.info.parse_query_tree`) and by the web
+  client (`defs/info.ts`); the other records (a def's, a UGen's, the
+  buffer list, a node's) are parsed in both clients. One parser of each
+  reply in `clausters-core`, answering flat data through the C ABI and the
+  wasm module, the host and both clients reading it, the records built
+  over what it answers.
+
+- ⬜ **C76 — The transport's arithmetic, once.** Found: `PlayheadSync` (the
+  anchor on the sample clock, the correction for the server's latency, the
+  position a pause leaves, the loop) and the `Timeline`'s plan (items kept
+  by beat, `index_at`, `range`, a locate, a loop's wrap) are written in
+  this client and again in the web client (`gui/playhead-sync.ts`,
+  `seq/timeline.ts`), beside the applications' transport in Rust
+  (`clausters-apps`, `transport.rs`, and the editing crate's playback).
+  The decision that made `PlayheadSync` one transport per client
+  (`docs/decisions/apps.md`) says "the arithmetic is small, but its being
+  in one place is the point", and it is in two. The arithmetic moves to
+  the core, the timers and the callables stay in each language; and it is
+  decided whether a client's transport is the applications' one.
+
+- ⬜ **C77 — The document's types, read and written once.** Found: this
+  client reads and writes the document's value types by hand
+  (`document/_multitrack.py`, `_timeline.py`, `_session_file.py`: 22
+  readers and writers, with the defaults an omitted field takes), and the
+  web client the same (`document/multitrack.ts`, `timeline.ts`,
+  `session-file.ts`), beside `clausters-document`'s own: a format with
+  three writers, held equal by tests. Decided here: the shapes declared
+  once and generated for both clients (as the server's `R7` did for a
+  widget's props), or read and written through the core. A file written
+  before reads the same after.
+
+- ⬜ **C78 — A bundle, written once.** Found: `clausters.bundle` and the
+  web client's `bundle-writer.ts` each compose a bundle's manifest and its
+  template's holes, while `clausters_core::bundle` holds the format and
+  validates what they wrote. The writing goes to the core, beside the
+  reading; a bundle written before mounts the same after.
+
 ## Organization conventions
 
 - Native crates under `crates/`; per-language clients under `clients/<lang>/`. The **core C-ABI is the only contract** between Rust and each language, with an explicit ABI version (as `embed.rs` / `clausters.py` already do).
