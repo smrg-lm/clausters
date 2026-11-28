@@ -9,6 +9,27 @@ use crate::application::{
 use crate::multitrack::operations::{Command, Commit, Request};
 
 impl Editing {
+    /// **A walk that was pending, taken now** if the history is still where
+    /// it was when the walk was prepared: what every kind of member's walk
+    /// confirms with, whatever its plans were.
+    pub(super) fn confirm_pending_walk<C>(
+        &mut self,
+        walk: &PendingWalk<C>,
+    ) -> Result<Stepped, String> {
+        self.services.histories.select(walk.scope);
+        if self.services.histories.peek_walk(walk.direction).as_ref() != Some(&walk.expected) {
+            return Err("the editing order changed while the step was pending".into());
+        }
+        let stepped = self.step_now(walk.direction);
+        if stepped.stepped {
+            Ok(stepped)
+        } else {
+            Err(stepped
+                .reason
+                .unwrap_or_else(|| "the history step was refused".into()))
+        }
+    }
+
     pub(super) fn prepare_multitrack_walk(&mut self, direction: Direction) -> Option<Stepped> {
         let expected = self.services.histories.peek_walk(direction)?;
         let scope = self.services.histories.selected();
@@ -134,18 +155,7 @@ impl WalkHost<Commit> for Editing {
     type Stepped = Stepped;
     type Outcome = multitrack::Outcome;
     fn confirm_walk(&mut self, walk: &PendingWalk<Commit>) -> Result<Stepped, String> {
-        self.services.histories.select(walk.scope);
-        if self.services.histories.peek_walk(walk.direction).as_ref() != Some(&walk.expected) {
-            return Err("the editing order changed while the step was pending".into());
-        }
-        let stepped = self.step_now(walk.direction);
-        if stepped.stepped {
-            Ok(stepped)
-        } else {
-            Err(stepped
-                .reason
-                .unwrap_or_else(|| "the history step was refused".into()))
-        }
+        self.confirm_pending_walk(walk)
     }
     fn abort_walk(
         &mut self,

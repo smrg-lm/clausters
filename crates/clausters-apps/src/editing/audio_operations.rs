@@ -653,18 +653,7 @@ impl crate::application::walks::WalkHost<audio::operations::Commit> for Editing 
         &mut self,
         walk: &PendingWalk<audio::operations::Commit>,
     ) -> Result<Stepped, String> {
-        self.services.histories.select(walk.scope);
-        if self.services.histories.peek_walk(walk.direction).as_ref() != Some(&walk.expected) {
-            return Err("the editing order changed while the step was pending".into());
-        }
-        let stepped = self.step_now(walk.direction);
-        if stepped.stepped {
-            Ok(stepped)
-        } else {
-            Err(stepped
-                .reason
-                .unwrap_or_else(|| "the history step was refused".into()))
-        }
+        self.confirm_pending_walk(walk)
     }
     fn abort_walk(
         &mut self,

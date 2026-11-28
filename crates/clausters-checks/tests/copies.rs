@@ -84,11 +84,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         FAUST_APIS,
     ),
     (
-        "crates/clausters-apps/src/editing/audio_operations.rs",
-        "crates/clausters-apps/src/editing/multitrack_walks.rs",
-        SMALLER_RULES,
-    ),
-    (
         "crates/clausters-apps/src/notes/editor.rs",
         "crates/clausters-apps/src/score/editor.rs",
         CONFORMANCE,
