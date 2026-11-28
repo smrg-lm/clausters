@@ -568,6 +568,12 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "--pin" => {
                 return Err("--pin needs a build with the `rtprio` feature (see BUILD.md)".into());
             }
+            // Wherever it stands on the line, as the offline render's and the
+            // GUI host's take it: asking for the usage is not a mistake.
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return Ok(());
+            }
             other => return Err(format!("unknown argument: {other}\n{USAGE}").into()),
         }
     }
@@ -830,5 +836,14 @@ mod tests {
     #[test]
     fn help_after_the_paths_prints_the_usage_and_renders_nothing() {
         nrt_main(&args(&["no-such-score.osc", "out.wav", "--help"])).unwrap();
+    }
+
+    /// The live server reads `--help` after another flag as the usage, not as
+    /// an argument it does not know.
+    #[cfg(feature = "realtime")]
+    #[test]
+    fn help_after_a_flag_prints_the_usage_and_boots_nothing() {
+        super::realtime_main(&args(&["--port", "57999", "--help"])).unwrap();
+        super::realtime_main(&args(&["--no-tcp", "-h"])).unwrap();
     }
 }
