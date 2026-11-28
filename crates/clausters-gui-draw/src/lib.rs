@@ -34,4 +34,5 @@ pub mod paint;
 #[cfg(feature = "path")]
 pub mod path;
 pub mod rect;
+pub mod sheet;
 pub mod theme;

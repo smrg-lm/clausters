@@ -69,11 +69,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         CONFORMANCE,
     ),
     (
-        "crates/clausters-gui-draw/src/font/atlas.rs",
-        "crates/clausters-gui-draw/src/image.rs",
-        SMALLER_RULES,
-    ),
-    (
         "crates/clausters-gui/src/canvas.rs",
         "crates/clausters-gui/src/painter.rs",
         SMALLER_RULES,

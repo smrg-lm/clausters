@@ -189,22 +189,8 @@ struct SheetSource<'a> {
     epoch: u64,
 }
 
-#[cfg(feature = "font-atlas")]
-impl<'a> From<&'a clausters_gui_draw::font::atlas::Atlas> for SheetSource<'a> {
-    fn from(a: &'a clausters_gui_draw::font::atlas::Atlas) -> Self {
-        Self {
-            pixels: a.pixels(),
-            rows: a.rows(),
-            used_rows: a.used_rows(),
-            shelf_top: a.shelf_top(),
-            version: a.version(),
-            epoch: a.epoch(),
-        }
-    }
-}
-
-impl<'a> From<&'a clausters_gui_draw::image::ImageAtlas> for SheetSource<'a> {
-    fn from(a: &'a clausters_gui_draw::image::ImageAtlas) -> Self {
+impl<'a> From<&'a clausters_gui_draw::sheet::Sheet> for SheetSource<'a> {
+    fn from(a: &'a clausters_gui_draw::sheet::Sheet) -> Self {
         Self {
             pixels: a.pixels(),
             rows: a.rows(),
@@ -628,7 +614,7 @@ impl Painter {
             self.sheet
                 .borrow_mut()
                 .get_or_insert_with(|| Sheet::new(device, SheetKind::Glyphs, target, atlas.rows()))
-                .sync(device, queue, SheetSource::from(&*atlas))
+                .sync(device, queue, SheetSource::from(&**atlas))
         });
     }
 
@@ -655,7 +641,7 @@ impl Painter {
             .upload(device, queue, verts, origin, fw, fh);
         let target = self.target;
         clausters_gui_draw::image::with(|atlas| {
-            let source: SheetSource<'_> = (&*atlas).into();
+            let source = SheetSource::from(&**atlas);
             self.picture_sheet
                 .borrow_mut()
                 .get_or_insert_with(|| Sheet::new(device, SheetKind::Images, target, source.rows))

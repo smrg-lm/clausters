@@ -10,21 +10,19 @@
 //! tell apart, and a documentation page shows nothing wider than itself.
 //!
 //! The sheet grows by doubling its rows, and when it is full at its
-//! largest it is emptied and packed again; the [`epoch`](ImageAtlas::epoch)
+//! largest it is emptied and packed again; the [`epoch`](crate::sheet::Sheet::epoch)
 //! says so, so a picture kept from before is drawn again.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+
+use crate::sheet::{PAD, Sheet};
 
 /// The width of the sheet, in texels, and the most rows it grows to.
 pub const SIDE: u32 = 2048;
 
 /// The rows a sheet starts with.
 const FIRST_ROWS: u32 = 256;
-
-/// A texel of empty margin around each picture, so a filtered sample at a
-/// quad's edge never reaches a neighbour.
-const PAD: u32 = 1;
 
 /// Bytes per texel: red, green, blue and alpha.
 pub const TEXEL: u32 = 4;
@@ -38,26 +36,18 @@ pub struct Placed {
     pub height: u32,
 }
 
-/// The sheet: RGBA texels, a shelf packer over them, and where each picture
-/// landed.
-#[derive(Default)]
+/// The sheet: RGBA texels packed by shelves ([`Sheet`]), and where each
+/// picture landed.
 pub struct ImageAtlas {
-    pixels: Vec<u8>,
-    rows: u32,
-    pen_x: u32,
-    shelf_y: u32,
-    shelf_h: u32,
+    sheet: Sheet,
     map: HashMap<u64, Placed>,
-    version: u64,
-    epoch: u64,
 }
 
 impl ImageAtlas {
     fn new() -> Self {
         Self {
-            pen_x: PAD,
-            shelf_y: PAD,
-            ..Self::default()
+            sheet: Sheet::new(SIDE, FIRST_ROWS, TEXEL),
+            map: HashMap::new(),
         }
     }
 
@@ -86,15 +76,9 @@ impl ImageAtlas {
             (w, h) = (width, height);
             rgba
         };
-        let (ox, oy) = self.fit(w, h);
-        let row = (SIDE * TEXEL) as usize;
-        for y in 0..h {
-            let src = (y * w * TEXEL) as usize;
-            let dst = (oy + y) as usize * row + (ox * TEXEL) as usize;
-            self.pixels[dst..dst + (w * TEXEL) as usize]
-                .copy_from_slice(&pixels[src..src + (w * TEXEL) as usize]);
-        }
-        self.version += 1;
+        // shrunk to fit, so the sheet always has room for it
+        let (ox, oy) = self.fit(w, h)?;
+        self.sheet.write((ox, oy), w, h, pixels);
         let placed = Placed {
             uv: [ox as f32, oy as f32, (ox + w) as f32, (oy + h) as f32],
             width: w,
@@ -104,74 +88,24 @@ impl ImageAtlas {
         Some(placed)
     }
 
-    /// Reserves a box on the current shelf, opening the next one where it
-    /// does not fit, growing the sheet, or emptying it once it is full at
-    /// its largest.
-    fn fit(&mut self, w: u32, h: u32) -> (u32, u32) {
-        if self.pen_x + w + PAD > SIDE {
-            self.pen_x = PAD;
-            self.shelf_y += self.shelf_h + PAD;
-            self.shelf_h = 0;
+    /// Reserves a box on the sheet; the pictures it named go when packing
+    /// it again empties it.
+    fn fit(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
+        let epoch = self.sheet.epoch();
+        let at = self.sheet.fit(w, h);
+        if self.sheet.epoch() != epoch {
+            self.map.clear();
         }
-        if self.shelf_y + h + PAD > SIDE {
-            self.reset();
-        }
-        let needed = self.shelf_y + h + PAD;
-        if needed > self.rows {
-            let mut rows = self.rows.max(FIRST_ROWS);
-            while rows < needed {
-                rows *= 2;
-            }
-            self.rows = rows.min(SIDE);
-            self.pixels.resize((SIDE * TEXEL * self.rows) as usize, 0);
-        }
-        let at = (self.pen_x, self.shelf_y);
-        self.pen_x += w + PAD;
-        self.shelf_h = self.shelf_h.max(h);
         at
     }
+}
 
-    /// Empties the sheet: every picture is packed again when it is next
-    /// asked for.
-    fn reset(&mut self) {
-        self.map.clear();
-        self.pixels.clear();
-        self.rows = 0;
-        self.pen_x = PAD;
-        self.shelf_y = PAD;
-        self.shelf_h = 0;
-        self.version += 1;
-        self.epoch += 1;
-    }
+impl std::ops::Deref for ImageAtlas {
+    type Target = Sheet;
 
-    /// Bumped whenever the texels change.
-    pub fn version(&self) -> u64 {
-        self.version
-    }
-
-    /// Bumped whenever the sheet was emptied and packed again.
-    pub fn epoch(&self) -> u64 {
-        self.epoch
-    }
-
-    /// The texels, [`SIDE`] times [`TEXEL`] bytes a row.
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
-
-    /// How many rows the sheet has.
-    pub fn rows(&self) -> u32 {
-        self.rows
-    }
-
-    /// The top of the shelf being filled: every row above it is finished.
-    pub fn shelf_top(&self) -> u32 {
-        self.shelf_y
-    }
-
-    /// One past the last row that holds a picture.
-    pub fn used_rows(&self) -> u32 {
-        (self.shelf_y + self.shelf_h + PAD).min(self.rows)
+    /// The sheet the boxes are packed in: its texels and its counters.
+    fn deref(&self) -> &Sheet {
+        &self.sheet
     }
 }
 

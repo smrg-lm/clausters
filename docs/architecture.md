@@ -172,6 +172,7 @@ third column is empty is a concept with one implementation.
 | A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |
 | A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
 | A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |
+| A sheet packed by shelves (glyphs, pictures) | `clausters_gui_draw::sheet` | |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
 | A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_core::timeline` for both clients' `Timeline` (its items' order by beat, a pass's next onset, its loop's wrap) and `PlayheadSync` (the line's anchor, its tail, a pass's end); `clausters_apps::transport` and `clausters_editing::pass` for an application, which plays on a server transport | |

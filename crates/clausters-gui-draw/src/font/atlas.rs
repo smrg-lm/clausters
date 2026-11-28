@@ -21,7 +21,7 @@
 //! face is the opposite: a build points at one, every window draws with it, and
 //! the alternative is threading it through every draw function in the crate to
 //! say the same thing at each of them. The texture, in turn, *is* per window --
-//! [`Atlas::version`] tells a painter when its copy is stale.
+//! [`Sheet::version`] tells a painter when its copy is stale.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -35,6 +35,7 @@ use skrifa::outline::{
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use super::Family;
+use crate::sheet::Sheet;
 
 use super::GLYPH_H;
 
@@ -49,10 +50,6 @@ pub const SIDE: u32 = 1024;
 /// megabyte held a megabyte for them, in every window. It doubles as it
 /// fills ([`Atlas::fit`]), up to [`SIDE`].
 const FIRST_ROWS: u32 = 64;
-
-/// A texel of empty margin around each glyph, so the sampler can never pick up
-/// a neighbour's coverage at a quad edge.
-const PAD: u32 = 1;
 
 /// The nominal pixel size the face's ratios are measured at. Outline metrics
 /// scale linearly, so one measurement answers every size.
@@ -362,18 +359,12 @@ impl Face {
 /// and the map from `(face, glyph id, pixel size)` to where it landed.
 pub struct Atlas {
     face: Option<Face>,
-    /// The sheet: [`SIDE`] texels wide and [`rows`](Self::rows) high.
-    pixels: Vec<u8>,
-    rows: u32,
-    /// Shelf packing state: the pen on the current shelf, its top and height.
-    pen_x: u32,
-    shelf_y: u32,
-    shelf_h: u32,
+    /// The sheet: [`SIDE`] texels wide and [`rows`](Sheet::rows) high, a
+    /// coverage byte each, packed by shelves.
+    sheet: Sheet,
     /// By face, glyph, size key ([`size_key`]) and the quarter of a pixel
     /// its pen stands at ([`SUBPIXEL`]).
     map: HashMap<(u8, u16, u32, u8), Glyph>,
-    version: u64,
-    epoch: u64,
     /// The faces code is drawn with when another was handed over for it
     /// ([`set_family_face`](Self::set_family_face)): its regular weight and
     /// its bold, each in place of the one the host carries.
@@ -385,14 +376,8 @@ impl Atlas {
         Self {
             code: [None, None],
             face: None,
-            pixels: Vec::new(),
-            rows: 0,
-            pen_x: PAD,
-            shelf_y: PAD,
-            shelf_h: 0,
+            sheet: Sheet::new(SIDE, FIRST_ROWS, 1),
             map: HashMap::new(),
-            version: 0,
-            epoch: 0,
         }
     }
 
@@ -497,13 +482,7 @@ impl Atlas {
     /// has drawn now names texels that hold something else.
     fn reset(&mut self) {
         self.map.clear();
-        self.pixels.clear();
-        self.rows = 0;
-        self.pen_x = PAD;
-        self.shelf_y = PAD;
-        self.shelf_h = 0;
-        self.version += 1;
-        self.epoch += 1;
+        self.sheet.reset();
     }
 
     /// The pixel size `scale` rasterizes at: the size whose cap height is the
@@ -699,13 +678,7 @@ impl Atlas {
             Some((left, top, w, h, coverage)) => {
                 let (ox, oy) = self.fit(w, h)?;
                 // Rows arrive top-first, one coverage byte per texel.
-                for row in 0..h {
-                    let src = (row * w) as usize;
-                    let dst = ((oy + row) * SIDE + ox) as usize;
-                    self.pixels[dst..dst + w as usize]
-                        .copy_from_slice(&coverage[src..src + w as usize]);
-                }
-                self.version += 1;
+                self.sheet.write((ox, oy), w, h, &coverage);
                 Glyph {
                     dx: left as f32,
                     dy: top as f32,
@@ -720,81 +693,30 @@ impl Atlas {
         Some(glyph)
     }
 
-    /// Reserves a `w` x `h` box on the current shelf, opening the next one
-    /// when it does not fit -- and, where that runs past the sheet, **growing
-    /// the sheet** by doubling its rows, or once it is at [`SIDE`] of them,
-    /// repacking from scratch. `None` for a glyph larger than the whole sheet.
+    /// Reserves a `w` x `h` box on the sheet ([`Sheet::fit`]): one that does
+    /// not fit opens the next shelf, or grows the sheet, or once it is at
+    /// [`SIDE`] rows empties it and the glyphs it named go. Emptying loses
+    /// the glyphs a mesh being built right now already placed, so that frame
+    /// may sample the wrong texels once; the epoch says so, and a window
+    /// that kept a picture from before it draws a whole one again. A
+    /// document with more glyphs than a megabyte of coverage holds is what
+    /// this costs. `None` for a glyph larger than the whole sheet.
     fn fit(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        if w + 2 * PAD > SIDE || h + 2 * PAD > SIDE {
-            return None;
+        let epoch = self.sheet.epoch();
+        let at = self.sheet.fit(w, h);
+        if self.sheet.epoch() != epoch {
+            self.map.clear();
         }
-        if self.pen_x + w + PAD > SIDE {
-            self.pen_x = PAD;
-            self.shelf_y += self.shelf_h + PAD;
-            self.shelf_h = 0;
-        }
-        if self.shelf_y + h + PAD > SIDE {
-            // The sheet is full at its largest. Repacking loses the glyphs a
-            // mesh being built right now already placed, so that frame may
-            // sample the wrong texels once; the epoch says so, and a window
-            // that kept a picture from before it draws a whole one again. A
-            // document with more glyphs than a megabyte of coverage holds is
-            // what this costs.
-            self.reset();
-        }
-        // Rows for this box: what the sheet has, doubled until it fits. The
-        // texels already written stay where they are, so nothing drawn from
-        // them moves.
-        let needed = self.shelf_y + h + PAD;
-        if needed > self.rows {
-            let mut rows = self.rows.max(FIRST_ROWS);
-            while rows < needed {
-                rows *= 2;
-            }
-            self.rows = rows.min(SIDE);
-            self.pixels.resize((SIDE * self.rows) as usize, 0);
-        }
-        let at = (self.pen_x, self.shelf_y);
-        self.pen_x += w + PAD;
-        self.shelf_h = self.shelf_h.max(h);
-        Some(at)
+        at
     }
+}
 
-    /// Bumped whenever the texture's contents change: a painter compares it
-    /// with the version its own texture holds and re-uploads only then.
-    pub fn version(&self) -> u64 {
-        self.version
-    }
+impl std::ops::Deref for Atlas {
+    type Target = Sheet;
 
-    /// Bumped whenever the sheet was **emptied and packed again** -- a new
-    /// face, or more glyphs than it holds at its largest. Every glyph drawn
-    /// before it names texels that now hold something else, so a picture kept
-    /// from an earlier epoch is drawn again rather than shown.
-    pub fn epoch(&self) -> u64 {
-        self.epoch
-    }
-
-    /// The coverage sheet, [`SIDE`] bytes a row and [`rows`](Self::rows) of
-    /// them -- empty until a glyph has been rasterized.
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
-
-    /// How many rows the sheet has: none before the first glyph, then
-    /// a power of two that doubles as it fills.
-    pub fn rows(&self) -> u32 {
-        self.rows
-    }
-
-    /// The top of the shelf being filled. Everything above it is finished: a
-    /// copy of the sheet that has those rows needs only the ones from here.
-    pub fn shelf_top(&self) -> u32 {
-        self.shelf_y
-    }
-
-    /// One past the last row that holds a glyph.
-    pub fn used_rows(&self) -> u32 {
-        (self.shelf_y + self.shelf_h + PAD).min(self.rows)
+    /// The sheet the boxes are packed in: its texels and its counters.
+    fn deref(&self) -> &Sheet {
+        &self.sheet
     }
 }
 
@@ -810,7 +732,7 @@ pub fn with<R>(f: impl FnOnce(&mut Atlas) -> R) -> R {
     ATLAS.with(|a| f(&mut a.borrow_mut()))
 }
 
-/// The process's atlas epoch ([`Atlas::epoch`]).
+/// The process's atlas epoch ([`Sheet::epoch`]).
 pub fn epoch() -> u64 {
     with(|a| a.epoch())
 }
