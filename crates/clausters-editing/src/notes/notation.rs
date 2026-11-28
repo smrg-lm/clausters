@@ -230,7 +230,7 @@ mod gated {
                     .map(str::to_owned)
             })
             .unwrap_or_else(|| "C".into());
-        matches!(key.as_str(), "F" | "Bb" | "Eb" | "Ab" | "Db" | "Gb" | "Cb")
+        clausters_core::event::notation::fifths_of(&key) < 0
     }
 
     /// The channel the voice `[staff, voice]` plays on: a note of it says,

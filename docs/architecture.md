@@ -178,7 +178,7 @@ third column is empty is a concept with one implementation.
 | The document's value types as JSON | `clausters-document` (serde): read whole and written through `clausters_document::value`, and a multitrack's structures read whole through its handle's `"whole": true`, so both clients' `document` modules name their fields and default none; a multitrack session's views and its end through `clausters_apps::values`, the same door |
 | A component bundle | `clausters_core::bundle` reads, validates and writes it (`bundle::write`, which both clients' `Bundle` hand their declarations to) | |
 | The command line | `clausters_core::config::cli` (the shared flags and the one parse, over `clap`) | |
-| A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |
+| A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`, `key_of`); its MEI spelling `clausters_notation::mei::key_sig` | |
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | |
 | A PNG | the `png` crate (`host::picture` reads one, `host::png` writes one) | |

@@ -28,6 +28,7 @@
 use serde::Deserialize;
 
 use super::model::{Grid, Header, Item, Marks, Pitch, Sheet, Staff, Step, Voice};
+use clausters_core::event::notation::fifths_of;
 use clausters_core::ratio::Ratio;
 
 // 32nd-note resolution: every duration is an integer number of these, so
@@ -48,26 +49,21 @@ const VALUES: [(i32, i32); 6] = [
 /// The keys a signature names, by their tonic.
 pub use clausters_core::event::notation::TONICS as KEYS;
 
-/// A key name -> (MEI `key.sig`, prefer flats when spelling chromatic notes).
-/// Anything unrecognized falls back to C major (`"0"`, sharps).
-fn key_signature(key: &str) -> (&'static str, bool) {
-    match key {
-        "C" => ("0", false),
-        "G" => ("1s", false),
-        "D" => ("2s", false),
-        "A" => ("3s", false),
-        "E" => ("4s", false),
-        "B" => ("5s", false),
-        "F#" => ("6s", false),
-        "C#" => ("7s", false),
-        "F" => ("1f", true),
-        "Bb" => ("2f", true),
-        "Eb" => ("3f", true),
-        "Ab" => ("4f", true),
-        "Db" => ("5f", true),
-        "Gb" => ("6f", true),
-        "Cb" => ("7f", true),
-        _ => ("0", false),
+/// A key name -> (MEI `key.sig`, prefer flats when spelling chromatic notes),
+/// by the core's reading of a tonic ([`fifths_of`]). Anything unrecognized
+/// is C major (`"0"`, sharps).
+fn key_signature(key: &str) -> (String, bool) {
+    let fifths = fifths_of(key);
+    (key_sig(fifths), fifths < 0)
+}
+
+/// **A signature of `fifths` as MEI writes it** (`key.sig`): `"0"`, or the
+/// count of sharps (`"3s"`) or flats (`"2f"`).
+pub(crate) fn key_sig(fifths: i32) -> String {
+    match fifths {
+        0 => "0".into(),
+        n if n > 0 => format!("{n}s"),
+        n => format!("{}f", -n),
     }
 }
 
@@ -1970,7 +1966,7 @@ fn items_between(sheet: &Sheet, from: u64, to: u64) -> Vec<u64> {
 /// engraver and the model already agree on.
 pub fn key_alteration(key: &str, step: Step) -> i32 {
     let (keysig, _) = key_signature(key);
-    key_alterations(keysig)[step.index() as usize]
+    key_alterations(&keysig)[step.index() as usize]
 }
 
 /// Which steps a key signature alters, indexed by step (`C` = 0 ... `B` = 6).
@@ -2025,7 +2021,7 @@ fn layout(
     std::collections::HashSet<(u64, usize)>,
     std::collections::HashMap<u64, (usize, usize)>,
 ) {
-    let armature_at = |measure: usize| key_alterations(key_signature(sheet.key_at(measure)).0);
+    let armature_at = |measure: usize| key_alterations(&key_signature(sheet.key_at(measure)).0);
     let mut out = std::collections::HashSet::new();
     let mut where_ = std::collections::HashMap::new();
 

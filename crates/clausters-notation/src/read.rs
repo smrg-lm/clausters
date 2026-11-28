@@ -34,6 +34,7 @@ use roxmltree::{Document, Node};
 
 use super::key_alteration;
 use super::model::{Grid, Header, Item, Marks, Meter, Pitch, Sheet, Spanner, Staff, Step, Voice};
+use clausters_core::event::notation::key_of;
 use clausters_core::ratio::Ratio;
 
 /// Read a normalized MEI document into the score model.
@@ -656,28 +657,12 @@ fn read_key(score_def: Node) -> String {
         .or_else(|| stated(score_def, "keysig"))
         .or_else(|| find(score_def, "keySig")?.attribute("sig"))
         .unwrap_or("0");
-    const NAMES: [(&str, &str); 15] = [
-        ("0", "C"),
-        ("1s", "G"),
-        ("2s", "D"),
-        ("3s", "A"),
-        ("4s", "E"),
-        ("5s", "B"),
-        ("6s", "F#"),
-        ("7s", "C#"),
-        ("1f", "F"),
-        ("2f", "Bb"),
-        ("3f", "Eb"),
-        ("4f", "Ab"),
-        ("5f", "Db"),
-        ("6f", "Gb"),
-        ("7f", "Cb"),
-    ];
-    NAMES
-        .iter()
-        .find(|(s, _)| *s == sig)
-        .map(|(_, name)| (*name).to_string())
-        .unwrap_or_else(|| "C".to_string())
+    // the signatures MEI writes, from seven flats to seven sharps, each the
+    // tonic the core names it by
+    (-7..=7)
+        .find(|&fifths| super::mei::key_sig(fifths) == sig)
+        .map_or("C", key_of)
+        .to_string()
 }
 
 /// The page setup this `scoreDef` states, if it states a page: its size, the
