@@ -1503,8 +1503,9 @@ pub fn layout(stack: &Stack, owner: Option<Rect>, work: Rect, m: &Metrics) -> Ve
         };
         let strip = (strip_h > 0.0).then(|| Rect::new(rect.x, rect.y, rect.w, strip_h.min(rect.h)));
         let seen = (rect.h - strip_h).max(0.0);
-        let max_scroll = (h - seen).max(0.0);
-        let mut scroll = level.scroll.clamp(0.0, max_scroll);
+        let axis = crate::host::scroll::Span::new(h, seen);
+        let max_scroll = axis.most();
+        let mut scroll = axis.clamp(level.scroll);
         if level.reveal
             && let Some(row) = level.hover
         {
@@ -1513,13 +1514,7 @@ pub fn layout(stack: &Stack, owner: Option<Rect>, work: Rect, m: &Metrics) -> Ve
                     .iter()
                     .map(|e| entry_h(e, size, m))
                     .sum::<f32>();
-            let bottom = top + entry_h(&level.entries[row], size, m);
-            if top < scroll {
-                scroll = top;
-            } else if bottom > scroll + seen {
-                scroll = bottom - seen;
-            }
-            scroll = scroll.clamp(0.0, max_scroll);
+            scroll = axis.reveal(scroll, top, entry_h(&level.entries[row], size, m), 0.0);
         }
         // the rows inside the list's inset
         let mut y = rect.y + strip_h + m.menu_inset - scroll;

@@ -170,7 +170,7 @@ third column is empty is a concept with one implementation.
 | What was used recently | `host::recent` | |
 | An undo pile | `clausters_document::history` | `host::graphics::textedit::Steps`, a text's own while it is typed in (the field's and the code element's) |
 | A window following what is written | `Host::pan_timeline` (`host::concerns::timeline`), the paging and the edge scroll both | |
-| A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
+| A scrolled view | `host::scroll` (an axis is a `Span`: its clamp, a notch, a reveal; `notch` reads the modifiers), the bar `controls::ScrollBar` | |
 | A render pipeline built | `view::Target::pipeline` | |
 | A sheet packed by shelves (glyphs, pictures) | `clausters_gui_draw::sheet` | |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
