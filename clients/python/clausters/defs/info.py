@@ -327,19 +327,26 @@ def parse_def_info(args) -> DefInfo:
     and the target tuples after it."""
     name, family, count = str(args[0]), str(args[1]), int(args[2])
     controls, i = [], 3
+
+    # A control may end after its step, where a server that knew fewer of a
+    # control's fields stops: what the reply did not reach is absent.
+    def tail(k, absent):
+        return args[k] if k < len(args) else absent
+
     for _ in range(count):
         lo, hi, step = float(args[i + 3]), float(args[i + 4]), float(args[i + 5])
-        labels = int(args[i + 11])
+        labels = int(tail(i + 11, 0))
         c = ControlInfo(name=str(args[i]), default=float(args[i + 1]),
                         rate=str(args[i + 2]),
                         min=None if lo == hi else lo, max=None if lo == hi else hi,
-                        step=step or None, warp=str(args[i + 6]) or None,
-                        unit=str(args[i + 7]) or None, label=str(args[i + 8]) or None,
-                        group=str(args[i + 9]), flags=int(args[i + 10]),
+                        step=step or None, warp=str(tail(i + 6, "")) or None,
+                        unit=str(tail(i + 7, "")) or None,
+                        label=str(tail(i + 8, "")) or None,
+                        group=str(tail(i + 9, "")), flags=int(tail(i + 10, 0)),
                         labels=tuple(str(a) for a in args[i + 12:i + 12 + labels]))
         i += 12 + labels
         if family == "graph":
-            n_targets = int(args[i])
+            n_targets = int(tail(i, 0))
             i += 1
             targets = []
             for _ in range(n_targets):

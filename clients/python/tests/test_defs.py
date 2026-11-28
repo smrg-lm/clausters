@@ -1365,3 +1365,20 @@ def test_a_malformed_packet_is_refused_as_the_core_refuses_it():
     bundle = (osc._string("#bundle") + bytes(8) + struct.pack(">i", 40)
               + osc._string("/x") + osc._string(","))
     assert osc.decode_packet(bundle) == []
+
+
+def test_a_short_def_reply_reads_what_it_did_not_reach_as_absent():
+    """A def's control may end after its step, where a server that knew fewer
+    of a control's fields stops; any other short reply is refused."""
+    from clausters.defs.info import parse_def_info, parse_n_info, parse_query_tree
+    info = parse_def_info(["p", "plugin", 1, "gain", 0.5, "kr", 0.0, 1.0, 0.0])
+    gain = info.controls[0]
+    assert gain.range == (0.0, 1.0)
+    assert (gain.warp, gain.unit, gain.label) == (None, None, None)
+    assert (gain.group, gain.flags, gain.labels) == ("", 0, ())
+    graph = parse_def_info(["g", "graph", 1, "amp", 0.1, "kr", 0.0, 0.0, 0.0])
+    assert graph.controls[0].targets == ()
+    with pytest.raises((IndexError, ValueError)):
+        parse_query_tree([0, 0, 1, ""])
+    with pytest.raises((IndexError, ValueError)):
+        parse_n_info([1000, 0, -1, -1, 0, "sine", 2, "freq", 440.0])

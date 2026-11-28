@@ -10,6 +10,7 @@ import test from "node:test";
 import {
     formatNodeInfo,
     parseBufferList,
+    parseDefInfo,
     parseNodeInfo,
     parseQueryTree,
     Tree,
@@ -290,4 +291,18 @@ test("a status with no clock has no CPU figures", async () => {
         formatServerStatus(await server.status()).split("\n").pop(),
         "  cpu     1.5% avg, 4.1% peak, 2 late",
     );
+});
+
+test("a short def reply reads what it did not reach as absent, any other is refused", () => {
+    // A def's control may end after its step, where a server that knew fewer
+    // of a control's fields stops; a reply that ends anywhere else is
+    // malformed, and is refused rather than read as records of NaN.
+    const [gain] = parseDefInfo(["p", "plugin", 1, "gain", 0.5, "kr", 0, 1, 0]).controls;
+    assert.deepEqual([gain!.min, gain!.max], [0, 1]);
+    assert.deepEqual([gain!.warp, gain!.unit, gain!.label], [undefined, undefined, undefined]);
+    assert.deepEqual([gain!.group, gain!.flags, gain!.labels], ["", 0, []]);
+    const [amp] = parseDefInfo(["g", "graph", 1, "amp", 0.1, "kr", 0, 0, 0]).controls;
+    assert.deepEqual(amp!.targets, []);
+    assert.throws(() => parseQueryTree([0, 0, 1, ""]));
+    assert.throws(() => parseNodeInfo([1000, 0, -1, -1, 0, "sine", 2, "freq", 440]));
 });
