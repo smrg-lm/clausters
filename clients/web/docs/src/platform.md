@@ -154,7 +154,9 @@ leaves that host with no client leg for now.
 
 `loadCore()` is the one call that has to know where it is: in a browser it
 fetches the module next to the glue, and under node it reads it off disk. Both
-are the same call with no argument — the environment decides, not the caller.
+are the same call with no argument — the environment decides, not the caller. Under node the first call that needs the core reads it at once if nothing
+loaded it yet, so a node program may leave the `await` out; a page cannot,
+since its module has to be fetched.
 
 ## Two chapters of the Python book this one has not
 

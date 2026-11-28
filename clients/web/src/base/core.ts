@@ -4,8 +4,10 @@
 // (`base/osc.ts`), the id registry the allocators are built on, and the clock
 // arithmetic a later milestone adds -- comes out of the same wasm instance, so
 // the load belongs here rather than in whichever module happens to need it
-// first. `await loadCore()` is idempotent; every core-backed call needs one
-// prior await.
+// first. `await loadCore()` is idempotent; in a browser every core-backed
+// call needs one prior await, since the module has to be fetched. Under node
+// the file is at hand, so the first call that needs the core reads it off
+// disk at once (`requireCore`) and the await is only what a page also writes.
 //
 // In the browser the default locates the `.wasm` next to the glue. Under node
 // the same call reads it off disk instead (node's `fetch` does not open a
@@ -15,6 +17,7 @@
 // with its own copy -- a bundler's asset, a test -- does.
 
 import initCore, {
+    initSync,
     IdSpaces,
     MpeAssigner,
     Registry,
@@ -68,14 +71,44 @@ export function coreLoaded(): boolean {
  * broken example once; this is what it says instead.
  */
 export function requireCore(what: string): void {
-    if (!ready) {
-        throw new Error(
-            `clausters: ${what} is computed by the shared core, which is not `
-            + "loaded yet -- `await loadCore()` before the first call. (The core "
-            + "is wasm here and has to be fetched; the Python client's is "
-            + "already in the process, which is why a script has no such line.)",
-        );
+    if (ready || loadHereNow()) return;
+    throw new Error(
+        `clausters: ${what} is computed by the shared core, which is not `
+        + "loaded yet -- `await loadCore()` before the first call. (The core "
+        + "is wasm here and has to be fetched; the Python client's is "
+        + "already in the process, which is why a script has no such line.)",
+    );
+}
+
+/**
+ * **Under node, the core read off disk at once**: what lets the first call
+ * that needs it go without an `await loadCore()`, as a pure function such as
+ * a reply's reader is called. `false` where it cannot be -- in a browser,
+ * which has to fetch the module, and on a node too old to hand its file
+ * system over synchronously.
+ */
+function loadHereNow(): boolean {
+    const proc = (globalThis as {
+        process?: { getBuiltinModule?: (name: string) => unknown };
+    }).process;
+    const fs = underNode()
+        ? (proc?.getBuiltinModule?.("node:fs") as
+              | { readFileSync(url: URL): Uint8Array }
+              | undefined)
+        : undefined;
+    if (!fs) return false;
+    for (const url of wasmOnDisk()) {
+        try {
+            initSync({ module: fs.readFileSync(url) });
+        } catch (error) {
+            if ((error as { code?: string }).code === "ENOENT") continue;
+            throw error;
+        }
+        ready = true;
+        loaded ??= Promise.resolve();
+        return true;
     }
+    return false;
 }
 
 /**
@@ -115,10 +148,7 @@ function underNode(): boolean {
 async function initHere(): Promise<unknown> {
     if (!underNode()) return initCore();
     const { readFile } = await import("node:fs/promises");
-    const candidates = [
-        new URL("../core/clausters_core_web_bg.wasm", import.meta.url),
-        new URL("../../dist/core/clausters_core_web_bg.wasm", import.meta.url),
-    ];
+    const candidates = wasmOnDisk();
     for (const url of candidates) {
         try {
             return await initCore({ module_or_path: await readFile(url) });
@@ -130,6 +160,14 @@ async function initHere(): Promise<unknown> {
         "loadCore: the core wasm is not staged -- run clients/web/build.sh " +
             `(looked in ${candidates.map((u) => u.pathname).join(", ")})`,
     );
+}
+
+/** Where the wasm is on disk under node, in the order it is looked for. */
+function wasmOnDisk(): URL[] {
+    return [
+        new URL("../core/clausters_core_web_bg.wasm", import.meta.url),
+        new URL("../../dist/core/clausters_core_web_bg.wasm", import.meta.url),
+    ];
 }
 
 /**
