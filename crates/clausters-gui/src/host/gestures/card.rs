@@ -262,6 +262,11 @@ impl Gestures {
         let (owner, _, place) = host
             .card_place(ctx.def_id, ctx.fb_w, ctx.fb_h)
             .filter(|(_, _, place)| place.rect.contains(x, y))?;
+        // Ctrl and the wheel is no scroll; the card still keeps it from what
+        // it covers.
+        if ctx.ctrl {
+            return Some(Vec::new());
+        }
         let card = host.card_mut(ctx.def_id, owner);
         let from = card.scroll.min(place.max_scroll());
         if ctx.shift

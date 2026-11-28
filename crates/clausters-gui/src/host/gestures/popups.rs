@@ -681,6 +681,11 @@ impl Gestures {
         steps: f64,
     ) -> Option<Vec<GestureEffect>> {
         let (spot, _, list) = own_list(host, ctx, |_, list| list.rect.contains(cx, cy))?;
+        // Ctrl and the wheel is no scroll; the list still keeps it from what
+        // is under it.
+        if ctx.ctrl {
+            return Some(Vec::new());
+        }
         let row = list.rows.first().map_or(1.0, |r| r.h);
         let to = list.span().wheeled(list.scroll, steps, row);
         let moved = element::with(host, ctx, spot, |el, _| el.scroll_own(to)).unwrap_or(false);
@@ -701,6 +706,11 @@ impl Gestures {
     ) -> Option<Vec<GestureEffect>> {
         let def_id = ctx.def_id;
         host.popup(def_id)?;
+        // Ctrl and the wheel is no scroll; the open list still keeps it from
+        // what is under it.
+        if ctx.ctrl {
+            return Some(Vec::new());
+        }
         let placed = host
             .popup_placed(def_id, ctx.fb_w, ctx.fb_h)
             .unwrap_or_default();

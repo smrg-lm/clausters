@@ -164,7 +164,8 @@ impl Gestures {
             && let Some(band) = host.status_bar_rect(def_id, ctx.fb_w, ctx.fb_h)
             && band.contains(cx, cy)
         {
-            if host.scroll_status(def_id, ctx.fb_w, ctx.fb_h, steps) {
+            // Ctrl and the wheel is no scroll, here as in every list.
+            if !ctx.ctrl && host.scroll_status(def_id, ctx.fb_w, ctx.fb_h, steps) {
                 out.push(GestureEffect::Redraw(def_id));
             }
             return out;

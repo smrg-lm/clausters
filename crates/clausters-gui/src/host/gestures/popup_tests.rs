@@ -287,6 +287,29 @@ fn a_notch_scrolls_a_long_list_three_rows() {
     );
 }
 
+/// **Ctrl and the wheel over an open list is no scroll**: the list keeps
+/// the wheel from what is under it, and does not move.
+#[test]
+fn ctrl_and_the_wheel_leaves_an_open_list_where_it_is() {
+    let options: Vec<String> = (0..60).map(|i| format!("\"option {i}\"")).collect();
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"flow":"col","children":[
+            {{"id":7,"type":"choice","w":200,"h":32,"options":[{}]}}]}}"#,
+        options.join(",")
+    ));
+    let mut g = Gestures::default();
+    let mut ctx = ctx();
+    let at = mid(rect_of(&host, &ctx, 7));
+    click(&mut g, &mut host, &ctx, at);
+    let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let (x, y) = mid(placed[0].rect);
+    ctx.ctrl = true;
+    g.wheel(&mut host, &ctx, x, y, -1.0);
+    let after = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    assert_eq!(after[0].scroll, placed[0].scroll);
+    assert!(host.popup(1).is_some(), "and it stays open");
+}
+
 const BAR: &str = r#"{"type":"window","margin":0,"flow":"col",
     "menu":[
         {"label":"File","menu":[

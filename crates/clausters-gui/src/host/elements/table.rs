@@ -14,6 +14,7 @@
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too.
 
+use crate::host::scroll::{self, Notch};
 use std::cell::Cell;
 
 use serde_json::{Map, Value};
@@ -674,7 +675,12 @@ impl Element for Table {
         if !self.rows.scrolls(&placed) {
             return None;
         }
-        self.rows.wheel(delta.1, &placed);
+        // Ctrl and the wheel is the window's text size, never a scroll.
+        let Notch::Down(steps) = scroll::notch(delta, input.mods.ctrl, input.mods.shift, false)
+        else {
+            return None;
+        };
+        self.rows.wheel(steps, &placed);
         Some(Events::none())
     }
 
@@ -936,5 +942,23 @@ mod tests {
         assert!(many.rows.wheel(-1.0, &input(&m)));
         assert!(!many.rows.wheel(10_000.0, &input(&m)) || many.rows.scroll.get() == 0.0);
         assert_eq!(many.natural(&m, 1.0), (None, None), "data never sizes it");
+    }
+
+    /// **Ctrl and the wheel is never a scroll**: the table declines it, as
+    /// every scrolled view does, and the window's text size takes it.
+    #[test]
+    fn a_table_declines_ctrl_and_the_wheel() {
+        let m = Metrics::default();
+        let rows: Vec<String> = (0..200).map(|i| format!("[\"{i}\"]")).collect();
+        let mut many = table(&format!(r#"{{"rows":[{}]}}"#, rows.join(",")));
+        let ctrl = Input {
+            mods: Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            ..input(&m)
+        };
+        assert!(many.wheel((10.0, 10.0), (0.0, -1.0), &ctrl).is_none());
+        assert_eq!(many.rows.scroll.get(), 0.0, "it did not move");
     }
 }

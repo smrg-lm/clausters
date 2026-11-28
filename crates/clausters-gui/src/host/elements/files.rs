@@ -34,6 +34,7 @@
 //! directory again. In a page it also says, under its rows, how much of the
 //! storage is used of what the browser gives the page.
 
+use crate::host::scroll::{self, Notch};
 use serde_json::{Map, Value};
 
 use clausters_core::osc::OscType;
@@ -498,7 +499,12 @@ impl Element for Files {
         if !self.rows.scrolls(input) {
             return None;
         }
-        self.rows.wheel(delta.1, input);
+        // Ctrl and the wheel is the window's text size, never a scroll.
+        let Notch::Down(steps) = scroll::notch(delta, input.mods.ctrl, input.mods.shift, false)
+        else {
+            return None;
+        };
+        self.rows.wheel(steps, input);
         Some(Events::none())
     }
 
