@@ -381,26 +381,7 @@ pub(crate) trait Front {
             if !self.window_open(want.def_id) {
                 continue;
             }
-            let Some(slot) = self
-                .host()
-                .window_def(want.def_id)
-                .and_then(|t| t.find(want.widget_id))
-                .and_then(|w| {
-                    let target = w.bulk_target();
-                    let n = target.kind.needs();
-                    if let Some(signal) = target.signal()
-                        && signal.source_buffer() != Some(bufnum)
-                        && !n.takes.contains(&bufnum)
-                    {
-                        return None;
-                    }
-                    Some(if n.takes.contains(&bufnum) {
-                        None
-                    } else {
-                        n.slot
-                    })
-                })
-            else {
+            let Some(slot) = self.wanted_slot(want, bufnum) else {
                 continue;
             };
             match slot {
@@ -1156,6 +1137,28 @@ pub(crate) trait Front {
                 self.to_server(msg);
             }
         }
+    }
+
+    /// **What a view that asked for take `bufnum` wants of it**, once the take
+    /// is here, whichever way it came: `None` when the view does not want it
+    /// any more (its window or widget gone, or it draws another buffer now),
+    /// `Some(None)` when the element takes the samples itself (one of the
+    /// takes it asked for, a clip's), and otherwise the slot it declared --
+    /// read off the declaration, never the widget's kind.
+    fn wanted_slot(&self, want: WaveWant, bufnum: i32) -> Option<Option<SlotKind>> {
+        let w = self.host().window_def(want.def_id)?.find(want.widget_id)?;
+        let target = w.bulk_target();
+        let n = target.kind.needs();
+        if n.takes.contains(&bufnum) {
+            return Some(None);
+        }
+        if target
+            .signal()
+            .is_some_and(|signal| signal.source_buffer() != Some(bufnum))
+        {
+            return None;
+        }
+        Some(n.slot)
     }
 
     /// The widgets of `def_id` drawing server buffer `bufnum` -- whose GPU

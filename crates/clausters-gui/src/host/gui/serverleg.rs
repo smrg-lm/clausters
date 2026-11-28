@@ -99,26 +99,7 @@ impl App {
         let (_, frames, _) = take.shape();
         let mut shared: Option<Arc<WaveformData>> = None;
         for want in wants {
-            let Some(slot) = self
-                .host
-                .window_def(want.def_id)
-                .and_then(|t| t.find(want.widget_id))
-                .and_then(|w| {
-                    let target = w.bulk_target();
-                    let n = target.kind.needs();
-                    if let Some(signal) = target.signal()
-                        && signal.source_buffer() != Some(bufnum)
-                        && !n.takes.contains(&bufnum)
-                    {
-                        return None;
-                    }
-                    Some(if n.takes.contains(&bufnum) {
-                        None
-                    } else {
-                        n.slot
-                    })
-                })
-            else {
+            let Some(slot) = self.wanted_slot(want, bufnum) else {
                 continue;
             };
             let Some(ws) = self.windows.get_mut(&want.def_id) else {
