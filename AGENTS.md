@@ -640,8 +640,11 @@ a 146 MB pair; `third_party/build-faust.sh` explains what that link takes. It
 must stay `DT_RPATH` (not `RUNPATH`): only that one is inherited by transitive
 deps, and it is libfaust that needs to find libz and libzstd.
 
-The faust suites run in the **ordinary parallel harness** — every compilation
-FFI call goes through `faust::ffi_lock()`, which serializes libfaust in-process.
+The faust suites run in the **ordinary parallel harness** — every libfaust
+call that touches its global state (a compile, an instance made or freed, a
+factory freed) goes through `faust::ffi_lock()`, which serializes libfaust
+in-process; the network thread waits for it in one case only (`faust::lock`
+says which).
 (They historically needed `--test-threads=1`; that is obsolete. A SIGSEGV in a
 `faust_*` suite means an FFI path skipped the lock — look there first.)
 

@@ -22,12 +22,29 @@ entry's title.
   compilation path behind it, the faust suites now run in the ordinary parallel
   harness; the historical `--test-threads=1` rule is retired (a SIGSEGV there
   would mean a path skipped the lock).
-- **Instantiation does *not* take the lock.** Creating instances from an
-  already-compiled factory is independent of the compiler's global state (JIT
-  code + malloc; FaustLive does it concurrently with compilations). The lock
-  stays only for compiling. (Open caveat: `deleteDSPFactory` may touch the global
-  factory table and can flake under parallel test load — non-blocking for a real
-  single-compiler server.)
+- **An instance made or freed takes the lock too, and the network thread
+  does not wait for it** *(revised 2026-11-27; it read "instantiation does
+  not take the lock")*. libfaust keeps every factory, and the list of each
+  factory's instances, in one global table that nothing guards unless the
+  host calls `startMTDSPFactories()` -- and that lock, once on, is held for a
+  whole compile. An instance made or freed writes its factory's list; a
+  compile writes the table, and **a source compiled again is handed the
+  factory it already made** (keyed by its name, its source and its options),
+  whose probe adds an instance to the very list the playing synths are in. So
+  re-sending a def that plays corrupted the table: a SIGSEGV in
+  `llvm_dsp::~llvm_dsp` or a `free()` of a pointer that is not one, in every
+  run of a stress case that compiles the playing def while another thread
+  makes and frees its instances, and in none once fixed. Every call that
+  touches the table now runs under `ffi_lock()`, and the network thread,
+  which a compile of seconds must not hold up, gets around it three ways
+  (`faust::lock`, `faust::synth`): it takes the lock only when it is free; a
+  def keeps a few **idle instances** (the probe's, and up to eight that freed
+  synths gave back), from which a synth is built with no libfaust call, `init`
+  making one as good as new; and what it frees -- an instance past those, a
+  factory -- is **left for the lock's next holder**, which does it, in order,
+  as it takes the lock and as it lets it go. A def left with no idle instance
+  is given one again the same way. What still waits is the one case nothing
+  can serve: a def with none idle, while a compile holds the lock.
 - **Upstream bug — `boxFmod()` returns `abs`.** `boxFmod()` in
   `compiler/box_signal_api.cpp` returns the abs primitive (a copy-paste bug,
   present through master-dev). Workaround: build `fmod` from a

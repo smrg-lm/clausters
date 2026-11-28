@@ -11,7 +11,7 @@ use crate::osc::ClientId;
 use crate::osc::wake::Waker;
 use std::ffi::{CStr, CString, c_char};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -135,18 +135,8 @@ impl Drop for CompilerThread {
     }
 }
 
-/// libfaust keeps global compiler state: concurrent compilations in one
-/// process SIGSEGV (verified empirically -- parallel test runs crashed). One
-/// server has one compiler thread, but tests and embedders may hold several,
-/// so the actual FFI call is serialized process-wide.
-static COMPILE_LOCK: Mutex<()> = Mutex::new(());
-
-/// Serializes any direct libfaust FFI use (box construction, factory
-/// creation) against in-flight compilations. Hold it for the whole
-/// `createLibContext`..`destroyLibContext` bracket.
-pub fn ffi_lock() -> std::sync::MutexGuard<'static, ()> {
-    COMPILE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
+// The lock every libfaust call runs under, and what waits for it.
+pub use crate::faust::lock::{FfiGuard, ffi_lock, try_ffi_lock};
 
 /// The LLVM target the factory JITs for, as a Faust `triple:mcpu` string.
 ///
@@ -164,7 +154,7 @@ pub(crate) fn host_target() -> CString {
 /// destroys the context (before releasing the lock). Boxes built inside are
 /// arena pointers that die with the context -- only the factory survives.
 struct LibContext {
-    _lock: std::sync::MutexGuard<'static, ()>,
+    _lock: FfiGuard,
 }
 
 impl LibContext {

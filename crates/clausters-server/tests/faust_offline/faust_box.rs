@@ -36,7 +36,7 @@ const BLOCK: usize = 64;
 /// Boxes are arena pointers that die with the context; only the factory
 /// survives it.
 struct LibCtx {
-    _lock: std::sync::MutexGuard<'static, ()>,
+    _lock: compiler::FfiGuard,
 }
 
 impl LibCtx {

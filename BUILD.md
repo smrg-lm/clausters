@@ -450,7 +450,8 @@ are gated on the `synth` feature: the featureless run is thin by design, and
 default build.
 
 The Faust suites run in the default parallel harness like any other: every
-compilation FFI call goes through `faust::compiler::ffi_lock()`, which
+libfaust call that touches its global state -- a compile, an instance made or
+freed, a factory freed -- goes through `faust::compiler::ffi_lock()`, which
 serializes libfaust within the process. (Historically they had to run with
 `--test-threads=1` because concurrent compilation SIGSEGVed; that is no longer
 needed. If a segfault ever reappears in a `faust_*` suite, reach for

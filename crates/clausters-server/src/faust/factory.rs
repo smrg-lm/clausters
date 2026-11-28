@@ -39,10 +39,29 @@ impl FaustFactory {
 impl Drop for FaustFactory {
     /// Must run on a non-RT thread (it frees memory). With the factory table
     /// on the network thread and instances refcounting through `Arc`, the
-    /// last drop always happens there or on the compiler thread.
+    /// last drop always happens there or on the compiler thread. Freeing it
+    /// writes libfaust's table, so it runs under the libfaust lock: now if
+    /// the lock is free, else when a compile lets it go
+    /// ([`crate::faust::lock`]).
     fn drop(&mut self) {
-        unsafe {
-            ffi::deleteCDSPFactory(self.ptr.as_ptr());
-        }
+        let factory = Freed(self.ptr);
+        crate::faust::lock::later(move || {
+            factory.free();
+            None
+        });
+    }
+}
+
+/// A factory on its way out, sent to whichever thread frees it.
+struct Freed(NonNull<ffi::llvm_dsp_factory>);
+
+// SAFETY: nothing else holds the factory once its wrapper is dropped; it
+// is freed once, under the libfaust lock.
+unsafe impl Send for Freed {}
+
+impl Freed {
+    /// Frees it. The caller holds the libfaust lock.
+    fn free(self) {
+        unsafe { ffi::deleteCDSPFactory(self.0.as_ptr()) };
     }
 }

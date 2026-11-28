@@ -537,39 +537,46 @@ mod osc {
 /// **A reset instance sounds as a fresh one does** -- what a `Voices` node
 /// asks of a Faust voice it hands to a new note: `instanceClear` brings the
 /// recursions back to zero and leaves the controls as they were set.
-#[test]
-fn a_reset_instance_sounds_as_a_fresh_one() {
-    use clausters::dsp::{Buses, ControlBuses, ProcessCtx};
-    // The sine's phasor and a resonance after it: two recursions.
-    let src = SINE_SRC.replacen(
+/// The sine's phasor and a resonance after it: two recursions, which carry
+/// on from whatever an instance last played.
+fn resonant_src() -> String {
+    SINE_SRC.replacen(
         "process = sin(6.283185307179586 * phasor) * amp;",
         "process = sin(6.283185307179586 * phasor) * amp : + ~ *(0.9);",
         1,
-    );
-    let def = compile_def("reset", &src);
+    )
+}
+
+/// Twenty blocks of `synth` alone, its first output.
+fn render_alone(synth: &mut FaustSynth) -> Vec<f32> {
+    use clausters::dsp::{Buses, ControlBuses, ProcessCtx};
+    let mut out = Vec::new();
+    for _ in 0..20 {
+        let buses = Buses::new(ControlBuses::new(4), 4);
+        let mut ctx = ProcessCtx {
+            sample_rate: SR,
+            full_sample_rate: SR,
+            buses: &buses,
+            buffers: &[],
+            local_buffers: &[],
+            offset: 0,
+            frames: BLOCK_SIZE,
+            transport: Default::default(),
+            server: clausters::dsp::ServerFacts::default(),
+        };
+        synth.process(&mut ctx);
+        out.extend_from_slice(&buses.audio(0)[..]);
+    }
+    out
+}
+
+#[test]
+fn a_reset_instance_sounds_as_a_fresh_one() {
+    let def = compile_def("reset", &resonant_src());
     let mut synth = FaustSynth::new(Arc::clone(&def), SR, &clausters::dsp::buffer::empty_pool())
         .expect("instantiation");
     synth.set_control(def.control_index("freq").unwrap(), 330.0);
-    let render = |synth: &mut FaustSynth| {
-        let mut out = Vec::new();
-        for _ in 0..20 {
-            let buses = Buses::new(ControlBuses::new(4), 4);
-            let mut ctx = ProcessCtx {
-                sample_rate: SR,
-                full_sample_rate: SR,
-                buses: &buses,
-                buffers: &[],
-                local_buffers: &[],
-                offset: 0,
-                frames: BLOCK_SIZE,
-                transport: Default::default(),
-                server: clausters::dsp::ServerFacts::default(),
-            };
-            synth.process(&mut ctx);
-            out.extend_from_slice(&buses.audio(0)[..]);
-        }
-        out
-    };
+    let render = render_alone;
     let first = render(&mut synth);
     assert!(first.iter().any(|v| *v != 0.0));
     assert_ne!(
@@ -583,6 +590,62 @@ fn a_reset_instance_sounds_as_a_fresh_one() {
         render(&mut synth),
         "a reset instance must restart as a fresh one"
     );
+}
+
+/// **A synth built from an idle instance sounds as one built from a new
+/// one**: the instance a freed synth gave back, retuned and carrying its
+/// resonance, starts the next synth at the def's defaults and in silence.
+#[test]
+fn a_synth_from_an_idle_instance_sounds_as_a_new_one() {
+    let pool = clausters::dsp::buffer::empty_pool();
+    let def = compile_def("idle", &resonant_src());
+    let mut played = FaustSynth::new(Arc::clone(&def), SR, &pool).expect("the probe's");
+    played.set_control(def.control_index("freq").unwrap(), 330.0);
+    played.set_control(def.control_index("amp").unwrap(), 0.9);
+    render_alone(&mut played);
+    drop(played);
+    // the instance it gave back is the one taken next
+    let mut again = FaustSynth::new(Arc::clone(&def), SR, &pool).expect("an idle one");
+    let fresh_def = compile_def("idle_fresh", &resonant_src());
+    let mut fresh = FaustSynth::new(fresh_def, SR, &pool).expect("a new one");
+    assert_eq!(render_alone(&mut again), render_alone(&mut fresh));
+}
+
+/// **The network thread does not wait for a compile**: while one holds the
+/// libfaust lock, a synth is built from the def's idle instance, given back,
+/// and a def is freed; what needs the lock -- the def's idle instance made
+/// again, the freed def's instance and factory -- is done as it is let go.
+#[test]
+fn a_synth_and_a_def_while_a_compile_holds_libfaust_do_not_wait_for_it() {
+    use clausters::faust::lock;
+    use std::sync::mpsc;
+    let def = compile_def("waits", SINE_SRC);
+    let freed = compile_def("waits_freed", GAIN_SRC);
+    let compiling = clausters::faust::compiler::ffi_lock();
+    let (said, heard) = mpsc::channel();
+    let network = {
+        let def = Arc::clone(&def);
+        std::thread::spawn(move || {
+            let pool = clausters::dsp::buffer::empty_pool();
+            let synth = FaustSynth::new(Arc::clone(&def), SR, &pool).expect("the probe's");
+            said.send(def.idle()).unwrap();
+            drop(freed);
+            said.send(def.idle()).unwrap();
+            synth
+        })
+    };
+    let wait = Duration::from_secs(10);
+    assert_eq!(heard.recv_timeout(wait), Ok(0), "built from the idle one");
+    assert_eq!(heard.recv_timeout(wait), Ok(0), "and a def freed, unwaited");
+    let synth = network.join().expect("the network thread");
+    assert!(
+        lock::waiting() >= 2,
+        "the def's idle instance and the freed def wait for the lock"
+    );
+    drop(compiling);
+    assert_eq!(def.idle(), 1, "made again as the compile let go");
+    drop(synth);
+    assert_eq!(def.idle(), 2, "and the synth's given back");
 }
 
 /// **A FaustDef plays as a `Voices` node**: each note a voice, its `amp` the
@@ -651,4 +714,75 @@ fn a_faust_def_plays_as_a_voices_node() {
     }
     engine.process_block(&mut out);
     assert!((out[(BLOCK_SIZE - 1) * CHANNELS] - 0.5).abs() < 1e-6);
+}
+
+/// **Instances and defs made and freed beside a compile**, as the network
+/// thread makes and frees them while the compiler thread compiles. libfaust
+/// keeps every factory, and the list of its instances, in one global table;
+/// a source compiled again is handed the factory it already made, so a
+/// compile of the def that is playing writes the list the playing synths
+/// are in. That was the crash in `llvm_dsp::~llvm_dsp`. Each round makes
+/// more instances than a def keeps idle, and frees defs the compile made,
+/// so the table is written from both threads.
+#[test]
+fn instances_and_defs_freed_beside_a_compile_do_not_race_it() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    let def = compile_def("stress", SINE_SRC);
+    let pool = clausters::dsp::buffer::empty_pool();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (defs, compiled) = mpsc::channel();
+    let compiling = {
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            let mut n = 0u32;
+            while !stop.load(Ordering::Relaxed) {
+                // mostly the playing def again (a factory is shared by its
+                // name and its source), now and then one of its own
+                let (name, source) = if !n.is_multiple_of(8) {
+                    ("stress".to_string(), SINE_SRC.to_string())
+                } else {
+                    (
+                        format!("stress{n}"),
+                        format!("process = _ * {n}.0 * 0.0001;"),
+                    )
+                };
+                let def =
+                    clausters::faust::compiler::compile(&name, &CompilePayload::Source(source))
+                        .expect("compiles");
+                // freed where the network thread frees a def, not here
+                if defs.send(def).is_err() {
+                    break;
+                }
+                n += 1;
+            }
+            n
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let (mut made, mut held) = (0, Vec::new());
+    while Instant::now() < deadline {
+        let synths: Vec<FaustSynth> = (0..24)
+            .map(|_| FaustSynth::new(Arc::clone(&def), SR, &pool).expect("an instance"))
+            .collect();
+        made += synths.len();
+        drop(synths);
+        for def in compiled.try_iter() {
+            let def = Arc::new(def);
+            let synth = FaustSynth::new(Arc::clone(&def), SR, &pool).expect("an instance");
+            held.push((def, synth));
+        }
+        if held.len() > 16 {
+            held.drain(..8);
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    drop(compiled);
+    let compiles = compiling.join().expect("the compiler thread");
+    assert!(
+        made > 0 && compiles > 0,
+        "{made} instances, {compiles} compiles"
+    );
 }

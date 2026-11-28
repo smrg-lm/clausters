@@ -3924,3 +3924,33 @@ should confirm before the fix.
   generator in the engine's table like every random UGen, so two renders from
   one seed give the same value and two engines in one process draw from
   tables of their own (`tests/offline/seeds.rs`).
+
+- ✅ **A Faust synth's instance is made and freed outside the libfaust
+  lock** *(found 2026-10-22, accepting the audio editor; the cause
+  2026-11-23, in CI)*. The Faust suites crashed now and then (`faust_compiler`
+  once in a workspace run; `faust_synth` with a SIGSEGV in
+  `llvm_dsp::~llvm_dsp` in CI). On two cores with CI's Faust target it
+  reproduced in 24 runs of 150: the def's probe instance was made and freed
+  with no lock while another thread compiled, and holding
+  `faust::compiler::ffi_lock()` around the probe took it to 0 of 150. The
+  same calls remain unlocked in `FaustSynth::new` and its `Drop`, on the
+  network thread, which a compile on the compiler thread can overlap in a
+  running server. Taking the lock there would hold every OSC command behind
+  a compile, which can take seconds; what is open is the shape that keeps
+  both -- instances made off the network thread, or a lock libfaust's own
+  instance calls do not need, once a stress case shows which call races.
+
+  *Fixed 2026-11-27.* The stress case showed which call races: libfaust
+  lists every factory, and each one's instances, in one global table, and
+  a source compiled again is handed the factory it already made, whose
+  probe writes the list the playing synths are in. A test compiling the
+  playing def while another thread made and freed its instances crashed
+  in 40 runs of 40 (`llvm_dsp::~llvm_dsp`, or `free(): invalid pointer`),
+  and in none of 90 after. Every call that touches the table runs under
+  the lock now (`faust::lock`), and the network thread does not wait for
+  a compile: it takes the lock only when it is free, builds a synth from
+  one of its def's idle instances (the probe's, and up to eight given
+  back by freed synths), and leaves what it frees to the lock's next
+  holder. The one wait left is a def with no idle instance while a
+  compile holds the lock. Recorded in `docs/decisions/faust.md`, "Faust
+  embedding: decisions and upstream bugs".

@@ -49,6 +49,8 @@ pub mod wasm_module;
 pub mod cache;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod factory;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod lock;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod compiler;

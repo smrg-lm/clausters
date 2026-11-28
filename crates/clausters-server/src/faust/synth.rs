@@ -7,6 +7,19 @@
 //! audio thread (`compute` is the only RT-safe libfaust call) and dropped on
 //! the network thread via the garbage FIFO.
 //!
+//! # Idle instances
+//!
+//! Making an instance and freeing one write libfaust's global table, which
+//! a compile writes too, so both run under the libfaust lock
+//! ([`crate::faust::lock`]) -- and the network thread does not wait for a
+//! compile to take it. So a def keeps a few **idle instances**: the probe's,
+//! and those of the synths freed (up to [`IDLE`]). A synth is built from an
+//! idle one when there is one, which touches no table, and `init` makes it
+//! as good as new; a def left with none is given one again by the lock's
+//! next holder. Only a def with none idle, while a compile holds the lock,
+//! waits for it. An instance freed past [`IDLE`] is freed under the lock,
+//! by the next holder if a compile holds it.
+//!
 //! # Controls
 //!
 //! Control indices `0..params.len()` are the def's UI parameters in
@@ -27,12 +40,13 @@
 
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::NonNull;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::dsp::buffer::BufferPool;
 use crate::dsp::{NUM_AUDIO_BUSES, ProcessCtx};
 use crate::faust::factory::FaustFactory;
 use crate::faust::ffi;
+use crate::faust::lock::{self, Leftover, ffi_lock, try_ffi_lock};
 use crate::faust::node::FaustBody;
 use crate::faust::soundfile::SoundfileData;
 use crate::node::SynthNode;
@@ -45,11 +59,50 @@ pub use crate::faust::ParamSpec;
 /// delete the factory under them (`deleteCDSPFactory` with live instances is
 /// UB).
 pub struct FaustDef {
+    // Freed after the idle instances (`Drop`): freeing a factory frees what
+    // libfaust's table still lists of it.
     factory: FaustFactory,
     pub params: Vec<ParamSpec>,
     pub num_inputs: usize,
     pub num_outputs: usize,
+    /// Instances nobody plays, the next synths' (see the module docs).
+    idle: Mutex<Vec<Idle>>,
 }
+
+/// How many idle instances a def keeps: what a phrase of notes frees and
+/// the next one takes again, never more than were playing at once.
+pub const IDLE: usize = 8;
+
+/// **An instance nobody plays**: made of its def's factory, and so listed in
+/// libfaust's table, with the memory its `soundfile` zones last pointed at.
+/// It is never computed until `init` and the UI walk make it a synth's.
+struct Idle {
+    dsp: NonNull<ffi::llvm_dsp>,
+    soundfiles: Vec<SoundfileData>,
+}
+
+// SAFETY: owned by one def or one synth at a time; only its owner's thread
+// touches it, and the def's mutex hands it over.
+unsafe impl Send for Idle {}
+
+impl Idle {
+    /// Frees it, and leaves its soundfiles' memory to drop after: the
+    /// instance goes first. The caller holds the libfaust lock.
+    fn free(self) -> Leftover {
+        unsafe { ffi::deleteCDSPInstance(self.dsp.as_ptr()) };
+        Some(Box::new(Memory {
+            _soundfiles: self.soundfiles,
+        }))
+    }
+}
+
+/// Soundfile memory an instance no longer points at, on its way out.
+struct Memory {
+    _soundfiles: Vec<SoundfileData>,
+}
+
+// SAFETY: nothing points into it any more; it is only dropped.
+unsafe impl Send for Memory {}
 
 impl FaustDef {
     /// Probes a throwaway instance to discover parameters and I/O arity.
@@ -58,8 +111,9 @@ impl FaustDef {
     pub fn probe(factory: FaustFactory) -> Result<Self, String> {
         // The probe's instance is libfaust's too, and its teardown raced a
         // compile on another thread (a SIGSEGV in `llvm_dsp::~llvm_dsp`), so
-        // it is made and freed under the lock every compile holds.
-        let guard = crate::faust::compiler::ffi_lock();
+        // it is made under the lock every compile holds -- and kept, as the
+        // def's first idle instance, rather than freed.
+        let guard = ffi_lock();
         let dsp = unsafe { ffi::createCDSPInstance(factory.as_ptr()) };
         let Some(dsp) = NonNull::new(dsp) else {
             return Err("probe instance creation failed".into());
@@ -68,24 +122,101 @@ impl FaustDef {
         // one will do for the probe.
         unsafe { ffi::initCDSPInstance(dsp.as_ptr(), 48_000) };
         // No buffers during the probe: any `soundfile` zone gets a silent
-        // placeholder. The probe never `compute`s, so it would be safe either
-        // way; this keeps one UI-collection path.
+        // placeholder, kept with the idle instance its zones point into.
         let ui = collect_ui(dsp.as_ptr(), None);
         let num_inputs = unsafe { ffi::getNumInputsCDSPInstance(dsp.as_ptr()) } as usize;
         let num_outputs = unsafe { ffi::getNumOutputsCDSPInstance(dsp.as_ptr()) } as usize;
-        unsafe { ffi::deleteCDSPInstance(dsp.as_ptr()) };
-        drop(guard);
+        let probed = Idle {
+            dsp,
+            soundfiles: ui.soundfiles,
+        };
         if num_inputs > NUM_AUDIO_BUSES || num_outputs > NUM_AUDIO_BUSES {
+            drop(probed.free());
+            drop(guard);
             return Err(format!(
                 "def has {num_inputs} inputs / {num_outputs} outputs, more than the {NUM_AUDIO_BUSES} audio buses"
             ));
         }
+        drop(guard);
         Ok(Self {
             factory,
             params: ui.specs,
             num_inputs,
             num_outputs,
+            idle: Mutex::new(vec![probed]),
         })
+    }
+
+    /// **An instance for a new synth**: an idle one if the def has one,
+    /// and a def left with none is given one again by the lock's next
+    /// holder. Else one made under the libfaust lock, waited for only here,
+    /// while a compile holds it.
+    fn instance(self: &Arc<Self>) -> Result<Idle, String> {
+        let (taken, emptied) = {
+            let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+            let taken = idle.pop();
+            (taken, idle.is_empty())
+        };
+        if let Some(idle) = taken {
+            if emptied {
+                self.refill();
+            }
+            return Ok(idle);
+        }
+        let guard = try_ffi_lock().unwrap_or_else(ffi_lock);
+        let made = self.make();
+        drop(guard);
+        made
+    }
+
+    /// A new instance. The caller holds the libfaust lock.
+    fn make(&self) -> Result<Idle, String> {
+        let dsp = unsafe { ffi::createCDSPInstance(self.factory.as_ptr()) };
+        NonNull::new(dsp)
+            .map(|dsp| Idle {
+                dsp,
+                soundfiles: Vec::new(),
+            })
+            .ok_or_else(|| "Faust instance creation failed".into())
+    }
+
+    /// **One idle instance again**, made by the lock's next holder, for a
+    /// def that still has synths to come and none idle.
+    fn refill(self: &Arc<Self>) {
+        let def = Arc::clone(self);
+        lock::later(move || {
+            let wanted = Arc::strong_count(&def) > 1
+                && def
+                    .idle
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_empty();
+            if wanted && let Ok(idle) = def.make() {
+                def.idle
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(idle);
+            }
+            // the def may go with this, which frees under the lock again
+            Some(Box::new(def))
+        });
+    }
+
+    /// **A synth's instance, given back**: kept idle while the def keeps
+    /// fewer than [`IDLE`], else freed under the libfaust lock.
+    fn give_back(&self, instance: Idle) {
+        let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+        if idle.len() < IDLE {
+            idle.push(instance);
+            return;
+        }
+        drop(idle);
+        lock::later(move || instance.free());
+    }
+
+    /// How many idle instances the def keeps now.
+    pub fn idle(&self) -> usize {
+        self.idle.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
     /// Control reference for `/synth_new`/`/node_set` by name: Faust parameters
@@ -106,6 +237,21 @@ impl FaustDef {
     }
 }
 
+impl Drop for FaustDef {
+    /// The idle instances are freed under the libfaust lock, before the
+    /// factory (the field, dropped after this) is: either both now, or both
+    /// by the lock's next holder, in that order.
+    fn drop(&mut self) {
+        let idle = std::mem::take(self.idle.get_mut().unwrap_or_else(|e| e.into_inner()));
+        if !idle.is_empty() {
+            lock::later(move || {
+                let memory: Vec<Leftover> = idle.into_iter().map(Idle::free).collect();
+                Some(Box::new(memory))
+            });
+        }
+    }
+}
+
 /// A live instance in the node tree. See the module docs for the threading
 /// and control conventions.
 pub struct FaustSynth {
@@ -116,7 +262,9 @@ pub struct FaustSynth {
     body: FaustBody,
     /// Backing memory for the instance's `soundfile` zones (one per declared
     /// `soundfile`). Kept alive for the instance's lifetime; the DSP holds raw
-    /// pointers into it. Dropped after `deleteCDSPInstance` (see `Drop`).
+    /// pointers into it. Goes back with the instance (see `Drop`), and is
+    /// dropped after `deleteCDSPInstance` or once an idle instance's zones
+    /// point elsewhere.
     _soundfiles: Vec<SoundfileData>,
 }
 
@@ -131,14 +279,18 @@ impl FaustSynth {
     /// Instantiates the def at the engine's sample rate (frozen by `init`;
     /// see PLAN.md on hot SR changes). Allocates: network thread only.
     pub fn new(def: Arc<FaustDef>, sample_rate: f32, buffers: &BufferPool) -> Result<Self, String> {
-        let dsp = unsafe { ffi::createCDSPInstance(def.factory().as_ptr()) };
-        let Some(dsp) = NonNull::new(dsp) else {
-            return Err("Faust instance creation failed".into());
-        };
+        // `init` makes an idle instance as good as a new one: the sample
+        // rate's constants, the controls at their defaults, the state cleared.
+        let Idle {
+            dsp,
+            soundfiles: stale,
+        } = def.instance()?;
         unsafe { ffi::initCDSPInstance(dsp.as_ptr(), sample_rate as i32) };
         // `soundfile` zones, if any, are filled here from the server buffer the
-        // def's `soundfile("<bufnum>", n)` names -- before any `compute`.
+        // def's `soundfile("<bufnum>", n)` names -- before any `compute`; what
+        // an idle instance's zones pointed at goes once they point elsewhere.
         let ui = collect_ui(dsp.as_ptr(), Some(buffers));
+        drop(stale);
         debug_assert_eq!(
             ui.zones.len(),
             def.params.len(),
@@ -185,11 +337,15 @@ impl SynthNode for FaustSynth {
 }
 
 impl Drop for FaustSynth {
-    /// Frees the instance: must run off the audio thread. Freed nodes always
-    /// leave through the garbage FIFO and drop on the network thread; the
-    /// `def` Arc (and with it the factory) outlives this call by definition.
+    /// Gives the instance back to its def, idle or freed: must run off the
+    /// audio thread. Freed nodes always leave through the garbage FIFO and
+    /// drop on the network thread; the `def` Arc (and with it the factory)
+    /// outlives this call by definition.
     fn drop(&mut self) {
-        unsafe { ffi::deleteCDSPInstance(self.dsp.as_ptr()) };
+        self._def.give_back(Idle {
+            dsp: self.dsp,
+            soundfiles: std::mem::take(&mut self._soundfiles),
+        });
     }
 }
 

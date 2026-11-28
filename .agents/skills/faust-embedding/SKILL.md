@@ -28,20 +28,29 @@ createLibContext()                      compiler thread, per compilation
               name, box, argc, argv, "", err, -1)
 destroyLibContext()                     compiler thread
 
-dsp = createCDSPInstance(factory)       network/compiler thread (allocates!)
+dsp = createCDSPInstance(factory)       network/compiler thread (allocates! under the lock)
 initCDSPInstance(dsp, sample_rate)      network/compiler thread (allocates, fixes SR)
 buildUserInterfaceCDSPInstance(dsp,&ui) network/compiler thread (collect param zones)
 
 computeCDSPInstance(dsp, 64, ins, outs) audio thread (RT-safe after init)
 
-deleteCDSPInstance(dsp)                 non-RT thread, via garbage FIFO
-deleteCDSPFactory(factory)              non-RT thread, ONLY when no instances remain
+deleteCDSPInstance(dsp)                 non-RT thread, via garbage FIFO, under the lock
+deleteCDSPFactory(factory)              non-RT thread, ONLY when no instances remain, under the lock
 ```
 
 Hard rules:
 
 - **The lib context is global and not thread-safe**: one compilation at a time.
   A single dedicated compiler thread serializes everything naturally.
+- **So is the factory table, and instances are in it.** libfaust lists every
+  factory and each one's instances in one global table, unguarded unless the
+  host turns its own lock on (which a compile then holds throughout).
+  `createCDSPInstance`, `deleteCDSPInstance` and `deleteCDSPFactory` write it,
+  and a source compiled again is handed the factory it already made -- so an
+  instance made or freed on one thread races a compile on another. Every one
+  of them runs under `ffi_lock()`; the network thread takes it only if free,
+  builds from a def's idle instances otherwise and leaves what it frees to the
+  lock's next holder (`faust::lock`, `faust::synth`).
 - **`compute()` is the only call allowed on the audio thread.** Everything else
   allocates or locks.
 - **Destroying a factory while its instances live is UB.** Refcount factories

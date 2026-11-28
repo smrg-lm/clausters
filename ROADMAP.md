@@ -102,11 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **A Faust synth's instance is made and freed outside the libfaust
-  lock** *(`crates/clausters-server/PLAN.md`, Found by use)*. The probe's,
-  which crashed the Faust suites, is locked now; the network thread's are
-  not, and locking them would hold OSC behind a compile.
-
 - ⬜ **The `worklet` smoke timed out once in CI** *(`clients/web/PLAN.md`,
   Found by use)*. Intermittent, passes locally and on a rerun. The case now
   reports the step it stopped at and the page's console; what is open is the
