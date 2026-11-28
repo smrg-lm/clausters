@@ -649,7 +649,11 @@ def demo_fft(client: Client):
 def score_bundle(seconds: float, *packets: bytes) -> bytes:
     """An OSC bundle for an NRT score: the timetag counts seconds from the
     start of the render, not wall-clock time."""
-    tag = struct.pack(">II", int(seconds), int((seconds % 1.0) * 2**32))
+    # The fraction rounds to the nearest 1/2^32, the packing every client
+    # shares, so a score written here stamps the instants a client's would.
+    whole = math.floor(seconds)
+    fraction = min(math.floor((seconds - whole) * 2**32 + 0.5), 2**32 - 1)
+    tag = struct.pack(">II", whole, fraction)
     body = b"".join(struct.pack(">i", len(p)) + p for p in packets)
     return _string("#bundle") + tag + body
 
