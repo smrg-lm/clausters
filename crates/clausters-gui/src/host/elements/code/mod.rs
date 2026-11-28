@@ -51,10 +51,11 @@ use bar::{Bar, Field, Mode, Part};
 use help::{Completing, Help, call_head};
 
 use clausters_core::osc::OscType;
-use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb as ActionVerb};
+use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use serde_json::{Map, Value};
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::text::{Has, text_state};
 use crate::host::graphics::code::find::is_word;
 use crate::host::graphics::code::regions::{Block, is_cell_marker};
 use crate::host::graphics::code::syntax::Kind;
@@ -1461,20 +1462,12 @@ impl Element for CodeView {
         target: ActionTarget,
         clipboard: &crate::host::clipboard::Clip,
     ) -> Option<ActionState> {
-        if !verbs::text_action(verb.name) {
-            return None;
-        }
-        let mut state = ActionState::new(verb, target);
-        match verb.name {
-            "undo" if !self.code.can_undo() => state.refuse("there is nothing to undo"),
-            "redo" if !self.code.can_redo() => state.refuse("there is nothing to redo"),
-            "cut" | "copy" | "delete" if self.code.selected().is_none() => {
-                state.refuse("no text is selected");
-            }
-            "paste" if clipboard.is_empty() => state.refuse("the clipboard is empty"),
-            _ => {}
-        }
-        Some(state)
+        let has = Has {
+            undo: self.code.can_undo(),
+            redo: self.code.can_redo(),
+            selection: self.code.selected().is_some(),
+        };
+        text_state(verb, target, clipboard, has, None)
     }
 
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {

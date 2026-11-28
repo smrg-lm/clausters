@@ -42,7 +42,7 @@ use std::cell::RefCell;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::textedit::{self, Caret, Unit};
+use super::textedit::{self, Caret, Steps, Unit};
 
 pub mod find;
 pub mod regions;
@@ -221,11 +221,7 @@ pub struct Code {
     caret: Caret,
     /// The byte each line starts at; the first is 0.
     starts: Vec<usize>,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
-    /// Whether the last change was a character typed: a run of them is one
-    /// step.
-    typing: bool,
+    history: Steps<Step>,
     /// The revision the text is at, the next one to give, and the one last
     /// marked saved.
     rev: u64,
@@ -255,9 +251,7 @@ impl Code {
             text: String::new(),
             caret: Caret::default(),
             starts: vec![0],
-            undo: Vec::new(),
-            redo: Vec::new(),
-            typing: false,
+            history: Steps::default(),
             rev: 0,
             next_rev: 1,
             saved: 0,
@@ -276,9 +270,7 @@ impl Code {
         self.text = text.replace("\r\n", "\n");
         textedit::clamp(&self.text, &mut self.caret);
         self.caret.anchor = None;
-        self.undo.clear();
-        self.redo.clear();
-        self.typing = false;
+        self.history.clear();
         self.rev = self.next_rev;
         self.next_rev += 1;
         self.saved = self.rev;
@@ -338,7 +330,7 @@ impl Code {
     pub fn set_caret(&mut self, caret: Caret) {
         self.caret = caret;
         textedit::clamp(&self.text, &mut self.caret);
-        self.typing = false;
+        self.history.end_run();
         self.keep_closers();
     }
 
@@ -409,11 +401,11 @@ impl Code {
 
     /// Whether there is a step to undo, and one to redo.
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+        self.history.can_undo()
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+        self.history.can_redo()
     }
 
     fn reindex(&mut self) {
@@ -436,7 +428,7 @@ impl Code {
         let before_text = self.text.clone();
         let before = self.caret;
         if !f(&mut self.text, &mut self.caret) || self.text == before_text {
-            self.typing = false;
+            self.history.end_run();
             return false;
         }
         let (at, removed, inserted) = diff(&before_text, &self.text);
@@ -462,19 +454,15 @@ impl Code {
         };
         let rev = self.next_rev;
         self.next_rev += 1;
-        match self.undo.last_mut() {
-            Some(step) if typed && self.typing => {
-                step.changes.push(change);
-                step.rev = rev;
-            }
-            _ => self.undo.push(Step {
-                changes: vec![change],
-                rev,
-            }),
-        }
+        let step = Step {
+            changes: vec![change],
+            rev,
+        };
+        self.history.record(step, typed, |run, step| {
+            run.changes.extend(step.changes);
+            run.rev = step.rev;
+        });
         self.rev = rev;
-        self.redo.clear();
-        self.typing = typed;
         self.reindex();
         self.keep_closers();
         true
@@ -483,11 +471,7 @@ impl Code {
     /// **One step back**, or forward with `redo`: the text and the caret
     /// as they were. Answers whether there was one.
     pub fn step(&mut self, redo: bool) -> bool {
-        let Some(step) = (if redo {
-            self.redo.pop()
-        } else {
-            self.undo.pop()
-        }) else {
+        let Some(step) = self.history.take(redo) else {
             return false;
         };
         if redo {
@@ -500,7 +484,7 @@ impl Code {
             }
             self.caret = step.changes.last().map_or(self.caret, |c| c.after);
             self.rev = step.rev;
-            self.undo.push(step);
+            self.history.put(step, true);
         } else {
             for c in step.changes.iter().rev() {
                 self.syntax
@@ -510,10 +494,9 @@ impl Code {
                     .replace_range(c.at..c.at + c.inserted.len(), &c.removed);
             }
             self.caret = step.changes.first().map_or(self.caret, |c| c.before);
-            self.rev = self.undo.last().map_or(self.base, |s| s.rev);
-            self.redo.push(step);
+            self.rev = self.history.last().map_or(self.base, |s| s.rev);
+            self.history.put(step, false);
         }
-        self.typing = false;
         self.closers.clear();
         self.reindex();
         true
@@ -1165,7 +1148,7 @@ impl Code {
     /// A motion over the text, as the field makes it ([`textedit`]).
     pub fn motion(&mut self, f: impl FnOnce(&str, &mut Caret)) {
         f(&self.text, &mut self.caret);
-        self.typing = false;
+        self.history.end_run();
     }
 
     /// **Home**: the first character of the line that is not indentation,
@@ -1221,7 +1204,7 @@ impl Code {
     /// A selection grown from what a press held to `at`, by `unit`.
     pub fn extend(&mut self, held: (usize, usize), at: usize, unit: Unit) {
         self.caret = textedit::extend_by(&self.text, held, at, unit);
-        self.typing = false;
+        self.history.end_run();
     }
 
     pub fn select_all(&mut self) {

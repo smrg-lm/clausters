@@ -168,7 +168,7 @@ third column is empty is a concept with one implementation.
 | A prop read as a flag | `clausters_editing::intake::truthy` | |
 | A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |
 | What was used recently | `host::recent` | |
-| An undo pile | `clausters_document::history` | `clausters_notation::Score`'s own stack; the text field's `History`; the code element's steps |
+| An undo pile | `clausters_document::history` | `clausters_notation::Score`'s own stack; `host::graphics::textedit::Steps`, a text's own while it is typed in (the field's and the code element's) |
 | A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |
 | A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
 | A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |

@@ -512,6 +512,91 @@ pub fn h_scroll(caret_col: usize, cols: usize) -> usize {
     }
 }
 
+/// **A text's undo and redo**, the one pile every editable text keeps: a
+/// field's of the values it held, the code element's of the changes made
+/// to it. What a step is belongs to the text; the rules are these: a run
+/// of characters typed one after another is one step, any other change
+/// starts one and drops what was undone, and anything that is not typing
+/// (a step walked, the caret moved) ends the run.
+#[derive(Clone, Debug)]
+pub struct Steps<S> {
+    undo: Vec<S>,
+    redo: Vec<S>,
+    /// Whether the last change was a character typed.
+    typing: bool,
+}
+
+impl<S> Default for Steps<S> {
+    fn default() -> Self {
+        Self {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            typing: false,
+        }
+    }
+}
+
+impl<S> Steps<S> {
+    /// **A change made**, as `step`: `typed` for a character typed, which
+    /// `join`s the step a run of typing is making rather than starting one.
+    pub fn record(&mut self, step: S, typed: bool, join: impl FnOnce(&mut S, S)) {
+        match self.undo.last_mut() {
+            Some(last) if typed && self.typing => join(last, step),
+            _ => self.undo.push(step),
+        }
+        self.typing = typed;
+        self.redo.clear();
+    }
+
+    /// The run of typing is over: the next character starts a step.
+    pub fn end_run(&mut self) {
+        self.typing = false;
+    }
+
+    /// **The step to walk back** (or forward, with `redo`), taken off its
+    /// pile, the run of typing ended; `None` with nothing to walk. What the
+    /// walk leaves is [`put`](Self::put) on the other pile.
+    pub fn take(&mut self, redo: bool) -> Option<S> {
+        let step = if redo {
+            self.redo.pop()
+        } else {
+            self.undo.pop()
+        }?;
+        self.typing = false;
+        Some(step)
+    }
+
+    /// What walks a step taken back again: onto the undo pile after a redo
+    /// (`redone`), onto the redo pile after an undo.
+    pub fn put(&mut self, step: S, redone: bool) {
+        if redone {
+            self.undo.push(step);
+        } else {
+            self.redo.push(step);
+        }
+    }
+
+    /// The step an undo would walk back, if any.
+    pub fn last(&self) -> Option<&S> {
+        self.undo.last()
+    }
+
+    /// Whether there is a step to undo.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Whether there is a step to redo.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Nothing to undo or redo, as for a text set anew.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
 #[cfg(test)]
 mod tests {
 

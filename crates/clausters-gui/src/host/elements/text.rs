@@ -35,7 +35,7 @@ use clausters_core::osc::OscType;
 use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb as ActionVerb};
 
 use crate::host::graphics::controls;
-use crate::host::graphics::textedit::{self, Caret, Unit};
+use crate::host::graphics::textedit::{self, Caret, Steps, Unit};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Verb,
@@ -75,44 +75,54 @@ pub struct Text {
     /// **The field's own history**: what it held before each change, and
     /// what an undo took back, for a redo. View state like the caret: a
     /// `/gui_set` of the value starts it over.
-    history: History,
+    history: Steps<Held>,
 }
 
-/// A text field's undo and redo, over whole values: a field's text is short,
-/// so a step is the string it was, with the caret where it stood.
-#[derive(Debug, Clone, Default)]
-struct History {
-    undo: Vec<(String, Caret)>,
-    redo: Vec<(String, Caret)>,
-    /// Whether the last change was a typed character: a run of them is one
-    /// step, as in every text field.
-    typing: bool,
+/// A step of a text field's history: a field's text is short, so a step is
+/// the whole value it held, with the caret where it stood.
+type Held = (String, Caret);
+
+/// What a field's history records of a change: the value before it, which a
+/// run of typing keeps from its first character.
+fn change(history: &mut Steps<Held>, before: Held, typed: bool) {
+    history.record(before, typed, |_, _| {});
 }
 
-impl History {
-    /// A change is about to be made over `before`; `typed` continues a run of
-    /// typing rather than starting a step.
-    fn change(&mut self, before: (String, Caret), typed: bool) {
-        if !(typed && self.typing) {
-            self.undo.push(before);
-        }
-        self.typing = typed;
-        self.redo.clear();
-    }
+/// What an editable text holds that its editing verbs ask for.
+pub(super) struct Has {
+    pub undo: bool,
+    pub redo: bool,
+    pub selection: bool,
+}
 
-    /// One step back (or, with `redo`, forward) from `now`: what the field
-    /// holds after it, or `None` with nothing to step over.
-    fn step(&mut self, now: (String, Caret), redo: bool) -> Option<(String, Caret)> {
-        let (from, to) = if redo {
-            (&mut self.redo, &mut self.undo)
-        } else {
-            (&mut self.undo, &mut self.redo)
-        };
-        let next = from.pop()?;
-        to.push(now);
-        self.typing = false;
-        Some(next)
+/// **What an editable text answers of the editing verbs**, the field's and
+/// the code element's alike: undo and redo walk its own history, a cut, a
+/// copy and a delete need selected text, a paste something on the
+/// clipboard; any other verb is not the text's. A refusal to walk names
+/// `holder` (`"the field"`), or says only that there is nothing.
+pub(super) fn text_state(
+    verb: &ActionVerb,
+    target: ActionTarget,
+    clipboard: &crate::host::clipboard::Clip,
+    has: Has,
+    holder: Option<&str>,
+) -> Option<ActionState> {
+    if !verbs::text_action(verb.name) {
+        return None;
     }
+    let nothing = |what: &str| match holder {
+        Some(holder) => format!("{holder} has nothing to {what}"),
+        None => format!("there is nothing to {what}"),
+    };
+    let mut state = ActionState::new(verb, target);
+    match verb.name {
+        "undo" if !has.undo => state.refuse(&nothing("undo")),
+        "redo" if !has.redo => state.refuse(&nothing("redo")),
+        "cut" | "copy" | "delete" if !has.selection => state.refuse("no text is selected"),
+        "paste" if clipboard.is_empty() => state.refuse("the clipboard is empty"),
+        _ => {}
+    }
+    Some(state)
 }
 
 pub(super) fn build(
@@ -146,7 +156,7 @@ fn from_props(props: &Map<String, Value>) -> Text {
             .map(str::to_string),
         caret: Caret::default(),
         held: None,
-        history: History::default(),
+        history: Steps::default(),
     };
     if let Some(v) = props.get("select") {
         text.select(v);
@@ -207,15 +217,13 @@ impl Text {
     /// One step of the field's history, delivered as any change of its value
     /// is; nothing when there is nothing to step over.
     fn step(&mut self, redo: bool) -> Events {
-        let now = (self.value.clone(), self.caret);
-        match self.history.step(now, redo) {
-            Some((value, caret)) => {
-                self.value = value;
-                self.caret = caret;
-                self.events()
-            }
-            None => Events::none(),
-        }
+        let Some((value, caret)) = self.history.take(redo) else {
+            return Events::none();
+        };
+        let now = (std::mem::replace(&mut self.value, value), self.caret);
+        self.history.put(now, redo);
+        self.caret = caret;
+        self.events()
     }
 
     fn events(&self) -> Events {
@@ -317,7 +325,7 @@ impl Element for Text {
                 .as_str()
                 .map(|s| {
                     self.value = s.to_string();
-                    self.history = History::default();
+                    self.history.clear();
                     // The caret/selection may now point past the new string or
                     // off a char boundary -- re-land it.
                     textedit::clamp(&self.value, &mut self.caret);
@@ -474,7 +482,7 @@ impl Element for Text {
         let before = (self.value.clone(), self.caret);
         Some(
             if textedit::insert(&mut self.value, &mut self.caret, &text) {
-                self.history.change(before, false);
+                change(&mut self.history, before, false);
                 self.events()
             } else {
                 Events::none()
@@ -509,10 +517,10 @@ impl Element for Text {
         let changed = edit_key(&mut self.value, &mut self.caret, self.multiline, key, input)?;
         let typed = matches!(key, Key::Char(_)) && !input.mods.ctrl;
         if changed {
-            self.history.change(before, typed);
+            change(&mut self.history, before, typed);
         } else if !typed {
             // a caret moved: the next character starts a step of its own
-            self.history.typing = false;
+            self.history.end_run();
         }
         // Consumed either way -- the caret moved, which is a repaint -- and a
         // content change also delivers the new value, ungated.
@@ -533,20 +541,12 @@ impl Element for Text {
         target: ActionTarget,
         clipboard: &crate::host::clipboard::Clip,
     ) -> Option<ActionState> {
-        if !verbs::text_action(verb.name) {
-            return None;
-        }
-        let mut state = ActionState::new(verb, target);
-        match verb.name {
-            "undo" if self.history.undo.is_empty() => state.refuse("the field has nothing to undo"),
-            "redo" if self.history.redo.is_empty() => state.refuse("the field has nothing to redo"),
-            "cut" | "copy" | "delete" if self.selected_text().is_none() => {
-                state.refuse("no text is selected");
-            }
-            "paste" if clipboard.is_empty() => state.refuse("the clipboard is empty"),
-            _ => {}
-        }
-        Some(state)
+        let has = Has {
+            undo: self.history.can_undo(),
+            redo: self.history.can_redo(),
+            selection: self.selected_text().is_some(),
+        };
+        text_state(verb, target, clipboard, has, Some("the field"))
     }
 
     /// The window's clipboard verbs, performed as the chords that mean them
