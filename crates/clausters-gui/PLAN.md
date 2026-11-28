@@ -1621,13 +1621,14 @@ over all of them.
   snapping (one rule, `structures::boxes::snap`, over the tempo map's), the
   playbacks' passes (one `Passes`), the two mediums an instance's ops run
   on (a seam, `apply::Medium`), the native and page Faust compilers (one
-  shape, two backends), the code editor's two session drivers (one per
+  shape, two backends, though the types of a request and a result are
+  written in both, which `G53`'s check found and `G58` takes), the code editor's two session drivers (one per
   language), the examples' page scaffolding (a log, a button), and
   `tools/`, which git ignores; what is already one: the FFT, the random generator, the stream carriers
   (`clausters-net`), the shared memory's reader. The editor's file dialogs were already the host's
   (`G49`).
 
-- ⬜ **G53: The rules, written once, and the checks that hold them.** A
+- ✅ **G53: The rules, written once, and the checks that hold them.** A
   section of `docs/architecture.md`, "One implementation of each thing",
   that `AGENTS.md` states in a paragraph and points to, with:
   - **One owner per concept**: a table of each concept and the module
@@ -1659,6 +1660,41 @@ over all of them.
   plan that defers a replacement's callers; an item marked open (`⬜`, "**Open**") under `docs/history/plans/`; a tool script nothing names. Acceptance:
   the section and the table, and every check green with its lists holding
   exactly the cases the milestones below remove.
+
+  *Done 2026-11-28.* The section, its table of 36 owners and `AGENTS.md`'s
+  paragraph ("Before writing, find the owner"); four checks beside
+  `levels`:
+  - **`plans`**: the deferral phrases over the open plans and `ROADMAP.md`
+    (a quotation is not read), and the archive's open items, 11 today,
+    each with where it was taken. The 43 places the archive says
+    something stayed open were read one by one: one was open and unfiled
+    (the follow rules, now `G58`'s), the rest answered later or held by an
+    open plan.
+  - **`tools`**: a tracked script nothing names; it found
+    `scripts/render-all.sh`, now named by the `audio-testing` skill.
+  - **`names`**: a free function (written at the start of a line in a
+    crate's `src/`, a binary's, a test's and the binding crates' set
+    aside) of one name **and one list of parameter types** in two crates.
+    By name alone there were 238, nearly all the domain's words (`build`,
+    `draw`, `apply`); with the parameters, 29, of which 16 are allowed
+    with why (a binary's `main`, serde's one-line predicates and
+    defaults, a wrapper that delegates) and 13 are cases: `G56`'s
+    `resolve_data_dir`, `sanitize_name`, `read_json_files`,
+    `atomic_write`, `truthy`, `number` and `text`; `G58`'s `alloc_node`,
+    `channel_of` and `with_alpha`; `R16`'s `at` and `fold`; `R15`'s
+    `unix_to_ntp`.
+  - **`copies`**: two files sharing a run of ten lines that say something
+    (blank lines, lone brackets, comments, imports and attributes not
+    counted), over the tracked Rust, Python, TypeScript and JavaScript but
+    tests, examples, benchmarks, generated files and a Rust file's test
+    module. 32 pairs: 9 allowed (re-export lists, the Faust box and signal
+    APIs mirroring libfaust's own, elements and UGens answering one
+    trait through shared helpers) and 23 cases, each named in `G55`,
+    `G56`, `G58` or `G60`.
+
+  The cases the two new checks found that the audit had not are written
+  into the milestones that take them. Both checks were seen to fail on a
+  case taken out of their list.
 
 - ⬜ **G54: Skills and development notes, one home for each rule.** Found:
   the placement of new compute is stated in both the `clausters-gui` and
@@ -1699,7 +1735,9 @@ over all of them.
   how a page's engraver and a window's could come to read different
   files; and the code editor's page builds with vite while the web client
   decided on `tsc` alone (`docs/decisions/web.md`), two toolchains for one
-  language's packages: kept with a reason written, or one.
+  language's packages: kept with a reason written, or one. And the two
+  wheels (`clients/python/setup.py`, `crates/clausters-editor/wheel/
+  setup.py`) each write the platform-tagged wheel's class.
 
 - ⬜ **G56: The platform's folders, the stores and a prop, each read
   once.** Found: five resolvers of the platform's folders:
@@ -1708,11 +1746,14 @@ over all of them.
   branches), `resolve_data_dir` written twice, in the server's `defstore`
   and the host's `native::store` (the data, with neither branch), the
   editor's `native::paths` (the `dirs` crate) and the file dialog's
-  `places::home`; `sanitize_name` and `read_json_files` written in both
-  the server's `defstore` and the host's stores; `truthy` written four
-  times (the applications' `view::layers`, the host's `menu`,
-  `widget::parse` and `file_dialog`), the file dialog's alone taking a
-  string. The work: one module of the platform's folders over `dirs`, in
+  `places::home`; `sanitize_name`, `read_json_files` and `atomic_write`
+  written in both the server's `defstore` and the host's stores; `truthy`
+  written four times (the applications' `view::layers`, the host's
+  `menu`, `widget::parse` and `file_dialog`), the file dialog's alone
+  taking a string; and a wire value read as a number or a text twice
+  (`number` and `text` in `clausters-editing`'s `intake` and the
+  applications' `turn`), the applications' not reading a number spelled
+  as a string. The work: one module of the platform's folders over `dirs`, in
   the lowest crate they all reach, and one store and one reader of a prop
   with one meaning; every caller moves and the copies go.
 
@@ -1735,11 +1776,14 @@ over all of them.
     notation cursor's follow), an item left "Open" inside an archived
     track (`docs/history/plans/gui.md`, the paging of a take written past
     the edge) and noted in `host/timeline.rs`.
-  - **A render pipeline is built three times** (`painter`,
-    `spectrogram`, `canvas`), the same state each time.
+  - **A render pipeline is built four times** (`painter`,
+    `spectrogram`, `canvas`, the frame's `underlay`), the same state each
+    time. And the drawing base packs a sheet by shelves twice (the font's
+    `atlas` and `image`).
   - **A text's undo is two piles**: the text field's `History`
     (`elements/text.rs`) and the code element's steps (`graphics/code`),
-    with the same rule for a run of typing and the caret.
+    with the same rule for a run of typing and the caret; the two
+    elements' `action_state` (undo, cut, copy, paste) is written in each.
   - **The symbolic score keeps its own undo stack**
     (`clausters_notation::Score::undo`, `clausters_score_undo`,
     `JsScore.undo`) beside the editing context's pile, for a caller with
@@ -1767,11 +1811,27 @@ over all of them.
     (`alloc_transport` and its release, in both `audio_playback` and
     `notes_playback` of `clausters-editing`), and each medium an
     instance's ops run on keeps its own table of what the handles became
-    (`apply.rs` and `clausters-app-engine`).
+    (`apply.rs` and `clausters-app-engine`, with `alloc_node` in both).
+    The def that reads a take on the transport is written twice in the
+    core (`audio_editor::reader_def`, `mixer::feed_def`). A history walk's
+    step is checked against what was expected twice in the applications'
+    editing (`audio_operations`, `multitrack_walks`).
+  - **Small reads written in two crates**: an event's channel
+    (`channel_of` in `clausters-document`'s `events::rows` and in
+    `clausters-editing`'s `notes`, the second alone clamping to 15), a
+    color at a share of its alpha (`with_alpha`, the drawing base's and
+    the host's `controls`), a tempo segment's flat form in both bindings
+    (`clausters-core-web` and `clausters-ffi`'s `tempomap`), the page's
+    storage walked to a directory twice (the host's `web/disk.rs` and
+    `web/files.rs`), and the types of a Faust compile's request and result
+    written for each backend (`faust::compiler`, `compiler_web`).
   - **The clients**: the web client wraps `secsToSamples` and
     `samplesToSecs` in both `base/time.ts` and `base/timebase.ts`; the
     Python client lists its UGens' names by hand in `defs/__init__.py`
-    and `defs/ugens/__init__.py` beside the generated `__all__` lists.
+    and `defs/ugens/__init__.py` beside the generated `__all__` lists,
+    and the web client again in `defs/ugens/index.ts`; the Python
+    client's plot and scope windows each write a window's handle
+    (`on_closed`, `closed`, in `plot.py` and `scope.py`).
 
 - ⬜ **G59: The host's layers, with no exception.** `host_layers` carries
   55 references that break the layers (a lower module naming `host` or a
@@ -1786,7 +1846,8 @@ over all of them.
   so in their own comments: the dispatch of a `HostEffect` (`gui/app.rs`,
   `web/mod.rs`), the routing of a window event to a pane or to the dock's
   chrome (the two `dock.rs`), the input (the two `input.rs`), the server
-  leg (the two `serverleg.rs`) and a window's state (`gui/windows.rs`,
+  leg (the two `serverleg.rs`, the native one repeating the shared
+  `replies.rs`) and a window's state (`gui/windows.rs`,
   `web/canvas.rs`). The gesture machine is already one. Design first:
   what is the platform's (the surface, the clock, the event loop's
   ownership, the canvas) behind a trait, and one front over it; then the

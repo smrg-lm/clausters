@@ -1286,7 +1286,8 @@ wrong).*
   file (each bundle after its byte count) is read by
   `server::render::OscScore` and framed by hand by the applications'
   renders (`clausters-apps`, `audio/renders.rs`), by `_osclib` and by
-  tests. Under "the logic is in Rust, and there is one of it" the
+  tests. The server writes its own `unix_to_ntp` (`osc::server`) beside
+  the core's. Under "the logic is in Rust, and there is one of it" the
   exception is decided again: a door of the C ABI onto the core's codec,
   whose arguments cross as a typed flat buffer, and the Python client
   on it, or the exception kept with its reason re-checked. The score
@@ -1297,7 +1298,12 @@ wrong).*
   written in `dsp::delay` (`cubic`, in `f64`), in `dsp::noise`
   (`cubic32`, in `f32`, as scsynth's) and inline in `dsp::chaos`. One
   kernel, generic over the precision each caller keeps; the golden renders
-  prove the samples, and the bench the cost. (The grains' Hann by
+  prove the samples, and the bench the cost. Two more, in two crates: a
+  slice's input read (`at`, in `clausters_core::builtins` "kept in
+  lockstep" with `dsp::at`), and the reflection into a range (`fold`, the
+  core's scsynth branches and `dsp::gendy`'s by remainder: whether the
+  two give one sample is decided, and a difference is a bug fix named as
+  one). (The grains' Hann by
   recurrence is scsynth's own algorithm and not a case.)
 
 - ⬜ **R17 — The command line, parsed once.** Found: the server

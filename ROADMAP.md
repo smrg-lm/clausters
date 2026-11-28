@@ -108,19 +108,21 @@ or a design error named as one. The rules and their checks come first, so
 the rest is done under them; then the notes and the tools; then the cases,
 from the lowest layer up; the two windowed fronts, the largest, last.
 
-**Taken in stages, one at a time.** The nineteen milestones are grouped
-below into stages, each one a piece of work that fits a working session:
-a large milestone is a stage of its own, or two, and small ones that touch
+**Taken in stages, one at a time.** The milestones are grouped below
+into stages, each one a piece of work that fits a working session: a
+large milestone is a stage of its own, or two, and small ones that touch
 the same layer share one. **How a stage is worked:**
 
 1. **Start** by reading the stage's entries in their plans and checking
    that each case still stands as written (the tree moves; a case already
    gone is said so in the record, not redone).
-2. **Do** the work under `G53`'s rules once they exist: callers moved and
-   copies deleted in the same commit, the existing suites passing with no
-   test edited, a bench before and after where the audio thread or the
-   command path is touched, a bug fix or a design error in a commit of
-   its own and named as one.
+2. **Do** the work under `G53`'s rules: callers moved and copies deleted
+   in the same commit, the existing suites passing with no test edited, a
+   bench before and after where the audio thread or the command path is
+   touched, a bug fix or a design error in a commit of its own and named
+   as one. A case joined leaves the list of `clausters-checks`' `names` or
+   `copies` that held it, in the same commit (the check fails until it
+   does).
 3. **Close** each milestone the stage finishes as every milestone closes:
    its checkbox ticked with the record in its plan, the docs it touches,
    fmt, clippy, the checks and the suites the change reaches, committed.
@@ -135,15 +137,8 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-2. **The rules, checked.** `G53`, second half: the checks of a function
-   named alike in two crates and of lines shared by two files, each with
-   the list of today's cases that only shrinks; `G53` closes
-   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*. The first half
-   landed: the section "One implementation of each thing" in
-   `docs/architecture.md` with its table of owners, `AGENTS.md`'s
-   paragraph, and the `plans` and `tools` checks.
 3. **The notes.** `G54`, skills and development notes with one home for
-   each rule *(same)*.
+   each rule *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*.
 4. **The tools.** `G55`, one entry for each check *(same)*, with "The
    benchmark's JSON is read twice" *(`audit/PLAN.md`, Found by use)*.
 5. **The shared leaves.** `G56`, the platform's folders, the stores and a

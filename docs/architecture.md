@@ -166,11 +166,12 @@ third column is empty is a concept with one implementation.
 | The platform's folders (configuration, data, cache, home) | none yet | `clausters_core::config`, `clausters_core::workspace`, `server::defstore`, the host's `native::store`, the code editor's `native::paths`, the file dialog's `places` |
 | A named def kept on disk | `server::defstore` | the host's `guistore` and `native::store` |
 | A prop read as a flag | `host::widget::parse::truthy` | `clausters_apps::view::layers`, `host::menu`, `host::file_dialog` |
+| A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | `clausters_apps::turn` |
 | What was used recently | none yet | the code editor's `settings`, the file dialog's `places` |
 | An undo pile | `clausters_document::history` | `clausters_notation::Score`'s own stack; the text field's `History`; the code element's steps |
 | A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |
 | A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
-| A render pipeline built | none yet | `painter`, `spectrogram`, `canvas` |
+| A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
 | A server's reply parsed (a node tree, a def, a buffer) | none yet | `host::node_trees`; the Python client's `defs/info.py`; the web client's `defs/info.ts` |
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
@@ -179,6 +180,7 @@ third column is empty is a concept with one implementation.
 | The command line | none yet | the server's `main.rs` and the GUI host's `bin/clausters-gui.rs` |
 | A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |
 | The four-point cubic | none yet | `dsp::delay`, `dsp::noise`, `dsp::chaos` |
+| A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | `dsp::at`, `dsp::gendy`'s `fold` |
 | A PNG | the `png` crate (decoding) | the host's `png.rs` (its own encoder) |
 | A menu bar and a toolbar of an application | `clausters_apps::chrome` | the score editor's `score/menu.rs` (Edit and View by hand) |
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
@@ -197,8 +199,13 @@ third column is empty is a concept with one implementation.
 two crates' layers (above and in their sections); that an open plan never
 leaves a replacement's callers for later (`plans`); that the archive of
 closed plans holds no item left open beyond the ones it already holds, each
-with where it was taken (`plans`); and that every tracked script is named by
-something, a document, a workflow, another script or an import (`tools`).
+with where it was taken (`plans`); that every tracked script is named by
+something, a document, a workflow, another script or an import (`tools`);
+that no two crates define a free function of one name and one list of
+parameter types (`names`); and that no two sources share a run of ten lines
+that say something (`copies`). The last two read a list beside them: what
+is alike and is not a copy, with why, and the copies there are today, each
+with where it is joined, a list that only shrinks.
 
 ## Memory lifecycle
 

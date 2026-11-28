@@ -15,6 +15,8 @@
 //!   and the archive of closed plans holds no item left open but the ones it
 //!   already holds, each with where it was taken.
 //! - `tools` -- every tracked script is named by something.
+//! - `names` -- no two crates define a free function alike.
+//! - `copies` -- no two sources share a run of lines.
 //!
 //! Run them with `cargo test -p clausters-checks`. They link nothing of the
 //! project, so they need no audio library, no libfaust and no feature.
