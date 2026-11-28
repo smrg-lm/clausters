@@ -18,8 +18,9 @@
 //! what a full node info carries (maps, inferred bus lists), which this view
 //! does not draw and skips, and at that level a group carries the two modes it
 //! runs under between its name and its children, skipped the same way; the host
-//! asks for 1. Parsing tolerates a short or
-//! malformed reply by returning `None` rather than panicking.
+//! asks for 1. The reply is read by the core's one reader of it
+//! (`clausters_core::replies::query_tree`), the one both clients read it
+//! with; a short or malformed reply is `None`, never a panic.
 
 use clausters_core::osc::OscType;
 
@@ -76,19 +77,12 @@ impl NodeTree {
     /// Parses a `/group_queryTree.reply` argument list into a tree, or `None` if the
     /// reply is short or malformed (a corrupt reply must not panic the host).
     pub fn parse(args: &[OscType]) -> Option<NodeTree> {
-        let mut it = args.iter();
-        let detail = next_int(&mut it)?;
-        let group = next_int(&mut it)?;
-        let count = next_int(&mut it)?.max(0) as usize;
-        let name = next_string(&mut it)?;
-        // The queried group is a group like any other: its two modes follow its
-        // name at detail 2, before the first child.
-        if detail >= 2 {
-            next_int(&mut it)?;
-            next_int(&mut it)?;
-        }
-        let root = parse_children(&mut it, count, detail)?;
-        Some(NodeTree { group, name, root })
+        let tree = clausters_core::replies::query_tree(args).ok()?;
+        Some(NodeTree {
+            group: tree.info.id,
+            name: tree.info.name,
+            root: tree.children.into_iter().map(entry).collect(),
+        })
     }
 
     /// The flattened display lines (depth + text), header group first. When
@@ -105,57 +99,33 @@ impl NodeTree {
     }
 }
 
-fn parse_children<'a>(
-    it: &mut impl Iterator<Item = &'a OscType>,
-    count: usize,
-    detail: i32,
-) -> Option<Vec<NodeEntry>> {
-    let mut out = Vec::with_capacity(count);
-    for _ in 0..count {
-        let id = next_int(it)?;
-        let child_count = next_int(it)?;
-        // Every node names itself here, group or synth; a group's name is empty
-        // when it has none. Reading it for both is what keeps the walk aligned.
-        let name = next_string(it)?;
-        let body = if child_count < 0 {
-            // A synth: the name was its def, then its controls from detail 1.
-            let def_name = name;
-            let mut controls = Vec::new();
-            if detail >= 1 {
-                let n = next_int(it)?.max(0) as usize;
-                for _ in 0..n {
-                    let name = next_control_name(it)?;
-                    let value = next_float(it)?;
-                    controls.push((name, value));
-                }
-            }
-            if detail >= 2 {
-                // The full-record tail this view does not draw: the maps as
-                // (control, bus, audio) triples, then reads/writes.
-                let n = next_int(it)?.max(0) as usize;
-                for _ in 0..n * 3 {
-                    next_int(it)?;
-                }
-                next_string(it)?;
-                next_string(it)?;
-            }
-            NodeBody::Synth { def_name, controls }
-        } else {
-            // A group at detail 2 carries the two modes it runs under (sort
-            // mode, parallel) between its name and its children. This view does
-            // not draw them, but it has to step over them or the walk desyncs.
-            if detail >= 2 {
-                next_int(it)?;
-                next_int(it)?;
-            }
-            NodeBody::Group {
-                name,
-                children: parse_children(it, child_count as usize, detail)?,
-            }
-        };
-        out.push(NodeEntry { id, body });
-    }
-    Some(out)
+/// One entry of the core's tree as this view draws it: a control the server
+/// has no name for is shown by its index, `#<index>`.
+fn entry(tree: clausters_core::replies::Tree) -> NodeEntry {
+    use clausters_core::replies::ControlKey;
+    let info = tree.info;
+    let body = if info.is_group {
+        NodeBody::Group {
+            name: info.name,
+            children: tree.children.into_iter().map(entry).collect(),
+        }
+    } else {
+        NodeBody::Synth {
+            def_name: info.defname,
+            controls: info
+                .controls
+                .into_iter()
+                .map(|(key, value)| {
+                    let name = match key {
+                        ControlKey::Name(name) => name,
+                        ControlKey::Index(n) => format!("#{n}"),
+                    };
+                    (name, value as f32)
+                })
+                .collect(),
+        }
+    };
+    NodeEntry { id: info.id, body }
 }
 
 /// The header line for the queried group: its id, and its name when it has one.
@@ -259,40 +229,6 @@ pub fn draw(
 /// A dim centered note for the empty states.
 fn placeholder(mesh: &mut Mesh, body: Rect, text: &str, m: &Metrics, theme: &Theme) {
     font::text_centered(mesh, text, body, m.text_scale, theme.text_dim);
-}
-
-fn next_int<'a>(it: &mut impl Iterator<Item = &'a OscType>) -> Option<i32> {
-    match it.next()? {
-        OscType::Int(n) => Some(*n),
-        OscType::Long(n) => Some(*n as i32),
-        _ => None,
-    }
-}
-
-fn next_float<'a>(it: &mut impl Iterator<Item = &'a OscType>) -> Option<f32> {
-    match it.next()? {
-        OscType::Float(x) => Some(*x),
-        OscType::Double(x) => Some(*x as f32),
-        OscType::Int(n) => Some(*n as f32),
-        _ => None,
-    }
-}
-
-fn next_string<'a>(it: &mut impl Iterator<Item = &'a OscType>) -> Option<String> {
-    match it.next()? {
-        OscType::String(s) => Some(s.clone()),
-        _ => None,
-    }
-}
-
-/// A control identifier: a name string, or an integer index when the server has
-/// no name for it (it sends the index instead). Rendered as `#<index>`.
-fn next_control_name<'a>(it: &mut impl Iterator<Item = &'a OscType>) -> Option<String> {
-    match it.next()? {
-        OscType::String(s) => Some(s.clone()),
-        OscType::Int(n) => Some(format!("#{n}")),
-        _ => None,
-    }
 }
 
 /// Formats a control value compactly (drops trailing zeros within 3 decimals).

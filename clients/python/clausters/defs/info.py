@@ -28,11 +28,7 @@ its `NodeInfo`, so the two can never disagree.
 
 from dataclasses import dataclass, field
 
-
-def _control_key(key):
-    """A control identifier in a reply is a name string, or an int index when
-    the server could not resolve a name."""
-    return key if isinstance(key, str) else int(key)
+from .. import _native
 
 
 @dataclass
@@ -319,101 +315,52 @@ class Tree:
         return [pad + str(info)]
 
 
+def _maybe(value):
+    return None if value is None else float(value)
+
+
+def _control(record: dict) -> ControlInfo:
+    return ControlInfo(
+        name=record["name"], default=float(record["default"]), rate=record["rate"],
+        min=_maybe(record["min"]), max=_maybe(record["max"]), step=_maybe(record["step"]),
+        warp=record["warp"], unit=record["unit"], label=record["label"],
+        group=record["group"], flags=record["flags"], labels=tuple(record["labels"]),
+        targets=tuple((t["member"], t["control"], float(t["mul"]), float(t["add"]))
+                      for t in record["targets"]))
+
+
 def parse_def_info(args) -> DefInfo:
     """One ``/def_query.reply`` reply: ``name, family, numControls`` then per control
     ``name, default, rate, min, max, step, warp, unit, label, group, flags,
     numLabels, label...`` -- ``min`` equal to ``max`` where no range is declared,
     an empty string where a text is not -- and for a graph port ``numTargets``
-    and the target tuples after it."""
-    name, family, count = str(args[0]), str(args[1]), int(args[2])
-    controls, i = [], 3
-
-    # A control may end after its step, where a server that knew fewer of a
-    # control's fields stops: what the reply did not reach is absent.
-    def tail(k, absent):
-        return args[k] if k < len(args) else absent
-
-    for _ in range(count):
-        lo, hi, step = float(args[i + 3]), float(args[i + 4]), float(args[i + 5])
-        labels = int(tail(i + 11, 0))
-        c = ControlInfo(name=str(args[i]), default=float(args[i + 1]),
-                        rate=str(args[i + 2]),
-                        min=None if lo == hi else lo, max=None if lo == hi else hi,
-                        step=step or None, warp=str(tail(i + 6, "")) or None,
-                        unit=str(tail(i + 7, "")) or None,
-                        label=str(tail(i + 8, "")) or None,
-                        group=str(tail(i + 9, "")), flags=int(tail(i + 10, 0)),
-                        labels=tuple(str(a) for a in args[i + 12:i + 12 + labels]))
-        i += 12 + labels
-        if family == "graph":
-            n_targets = int(tail(i, 0))
-            i += 1
-            targets = []
-            for _ in range(n_targets):
-                targets.append((int(args[i]), str(args[i + 1]),
-                                float(args[i + 2]), float(args[i + 3])))
-                i += 4
-            c.targets = tuple(targets)
-        controls.append(c)
-    return DefInfo(name=name, family=family, controls=controls,
-                   exists=bool(family))
+    and the target tuples after it. Read by the core (`clausters._native`)."""
+    record = _native.reply_read("def", args)
+    return DefInfo(name=record["name"], family=record["family"],
+                   controls=[_control(c) for c in record["controls"]],
+                   exists=record["exists"])
 
 
 def parse_ugen_info(args) -> UgenInfo:
     """One ``/ugen_query.reply`` reply: ten fixed fields then ``(name, default)`` per
-    named input."""
-    count = int(args[9])
-    inputs = [UgenInput(name=str(args[10 + 2 * k]), default=float(args[11 + 2 * k]))
-              for k in range(count)]
-    rates = str(args[3])
+    named input. Read by the core."""
+    record = _native.reply_read("ugen", args)
     return UgenInfo(
-        name=str(args[0]),
-        arity=int(args[1]),
-        default_rate=str(args[2]),
-        rates=tuple(r for r in rates.split(",") if r),
-        exec=str(args[4]),
-        bus=str(args[5]),
-        needs_path=bool(int(args[6])),
-        op_family=str(args[7]),
-        spectral=str(args[8]),
-        inputs=inputs,
-    )
+        name=record["name"], arity=record["arity"],
+        default_rate=record["default_rate"], rates=tuple(record["rates"]),
+        exec=record["exec"], bus=record["bus"], needs_path=record["needs_path"],
+        op_family=record["op_family"], spectral=record["spectral"],
+        inputs=[UgenInput(name=i["name"], default=float(i["default"]))
+                for i in record["inputs"]])
 
 
 def parse_buffer_list(args) -> "list[BufferInfo]":
     """A ``/buffer_query.reply`` reply, four args per buffer. ``frames`` -1 marks a slot
-    with nothing in it (the argument-less listing form never reports one)."""
-    out = []
-    for i in range(0, len(args) - 3, 4):
-        frames = int(args[i + 1])
-        out.append(BufferInfo(bufnum=int(args[i]), frames=max(frames, 0),
-                              channels=int(args[i + 2]),
-                              sample_rate=float(args[i + 3]),
-                              exists=frames >= 0))
-    return out
-
-
-def _parse_controls(args, i):
-    """``numControls`` then (name|index, value) pairs -> (dict, next index)."""
-    count = int(args[i])
-    i += 1
-    controls = {}
-    for _ in range(count):
-        controls[_control_key(args[i])] = float(args[i + 1])
-        i += 2
-    return controls, i
-
-
-def _parse_maps(args, i):
-    """``numMaps`` then (control, bus, audio) triples -> (list, next index)."""
-    count = int(args[i])
-    i += 1
-    maps = []
-    for _ in range(count):
-        maps.append(NodeMap(control=int(args[i]), bus=int(args[i + 1]),
-                            audio=bool(args[i + 2])))
-        i += 3
-    return maps, i
+    with nothing in it (the argument-less listing form never reports one). Read
+    by the core."""
+    return [BufferInfo(bufnum=b["bufnum"], frames=b["frames"], channels=b["channels"],
+                       sample_rate=float(b["sample_rate"]), exists=b["exists"])
+            for b in _native.reply_read("buffers", args)]
 
 
 def _group_modes(info) -> str:
@@ -426,83 +373,31 @@ def _group_modes(info) -> str:
     return f" ({', '.join(modes)})" if modes else ""
 
 
+def _node(record: dict) -> NodeInfo:
+    """A node's record as the core reads it. A control the server has no name
+    for is keyed by its index."""
+    fields = dict(record)
+    fields["controls"] = {key: float(value) for key, value in record["controls"]}
+    fields["maps"] = [NodeMap(**m) for m in record["maps"]]
+    return NodeInfo(**fields)
+
+
 def parse_n_info(args) -> NodeInfo:
     """``/node_query.reply`` -> one `NodeInfo` (see ``CmdTranslator::node_info``).
-    ``is_group`` -1 is how the server says the node is not there."""
-    id_, parent = int(args[0]), int(args[1])
-    prev, next_, kind = int(args[2]), int(args[3]), int(args[4])
-    if kind < 0:
-        return NodeInfo(id=id_, exists=False)
-    if kind == 1:
-        return NodeInfo(id=id_, parent=parent, prev=prev, next=next_,
-                        is_group=True, head=int(args[5]), tail=int(args[6]),
-                        name=str(args[7]), auto_order=bool(int(args[8])),
-                        parallel=bool(int(args[9])))
-    info = NodeInfo(id=id_, parent=parent, prev=prev, next=next_,
-                    defname=str(args[5]))
-    info.controls, i = _parse_controls(args, 6)
-    info.maps, i = _parse_maps(args, i)
-    info.reads, info.writes = str(args[i]), str(args[i + 1])
-    return info
+    ``is_group`` -1 is how the server says the node is not there. Read by the
+    core."""
+    return _node(_native.reply_read("node", args))
 
 
-def _parse_tree_nodes(args, i, count, detail, parent):
-    """Recursively parse `count` entries of a ``/group_queryTree.reply`` starting
-    at index `i`; returns (subtrees, next_index). A synth has child-count -1.
-    Every entry is ``id, childCount, name`` -- the group's `/group_name` or the
-    synth's def name.
-
-    The wire gives the nesting; the siblings and a group's head/tail follow
-    from it, so each entry comes out as complete as `Node.info` would."""
-    out = []
-    for _ in range(count):
-        node_id, child_count = int(args[i]), int(args[i + 1])
-        i += 2
-        if child_count == -1:
-            info = NodeInfo(id=node_id, parent=parent, defname=str(args[i]))
-            i += 1
-            if detail >= 1:
-                info.controls, i = _parse_controls(args, i)
-            if detail >= 2:
-                info.maps, i = _parse_maps(args, i)
-                info.reads, info.writes = str(args[i]), str(args[i + 1])
-                i += 2
-            out.append(Tree(info=info))
-        else:
-            name = str(args[i])
-            i += 1
-            # The group's two modes ride at detail 2, where this reply stops
-            # being scsynth's.
-            modes = (False, False)
-            if detail >= 2:
-                modes = (bool(int(args[i])), bool(int(args[i + 1])))
-                i += 2
-            children, i = _parse_tree_nodes(args, i, child_count, detail, node_id)
-            info = NodeInfo(id=node_id, parent=parent, is_group=True, name=name,
-                            auto_order=modes[0], parallel=modes[1],
-                            head=children[0].info.id if children else -1,
-                            tail=children[-1].info.id if children else -1)
-            out.append(Tree(info=info, children=children))
-    for pos, sub in enumerate(out):
-        sub.info.prev = out[pos - 1].info.id if pos else -1
-        sub.info.next = out[pos + 1].info.id if pos + 1 < len(out) else -1
-    return out, i
+def _tree(record: dict) -> Tree:
+    return Tree(info=_node(record["info"]),
+                children=[_tree(child) for child in record["children"]])
 
 
 def parse_query_tree(args) -> Tree:
-    """``/group_queryTree.reply`` -> a `Tree` of `NodeInfo`. A standalone function
-    so it can be unit-tested without a server."""
-    detail = int(args[0])
-    root_id = int(args[1])
-    count = int(args[2])
-    root_name = str(args[3])
-    # The queried group is a group like any other: at detail 2 its own two
-    # modes follow its name, before the first child.
-    modes = (bool(int(args[4])), bool(int(args[5]))) if detail >= 2 else (False, False)
-    first = 6 if detail >= 2 else 4
-    children, _ = _parse_tree_nodes(args, first, count, detail, root_id)
-    root = NodeInfo(id=root_id, is_group=True, name=root_name,
-                    auto_order=modes[0], parallel=modes[1],
-                    head=children[0].info.id if children else -1,
-                    tail=children[-1].info.id if children else -1)
-    return Tree(info=root, children=children)
+    """``/group_queryTree.reply`` -> a `Tree` of `NodeInfo`: every entry is
+    ``id, childCount, name`` (a child count of -1 is a synth), and the nesting
+    gives each its parent, its siblings and a group's head and tail. Read by
+    the core; a standalone function so it can be unit-tested without a
+    server."""
+    return _tree(_native.reply_read("tree", args))

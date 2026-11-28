@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 99
+#define CORE_ABI_VERSION 100
 
 #define SHM_INVALID -1
 
@@ -881,6 +881,8 @@ int32_t clausters_ids_share_of(int64_t base,
                                uint32_t index,
                                uint32_t of,
                                int64_t *out);
+
+size_t clausters_core_reply_read(const uint8_t *request, size_t len, uint8_t *out, size_t out_cap);
 
 uint64_t clausters_rng_seed(uint64_t seed);
 

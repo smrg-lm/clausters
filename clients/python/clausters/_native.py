@@ -17,14 +17,16 @@ package) never fails just because the cdylib has not been built yet.
 
 import ctypes
 import json
+import math
 import os
 import threading as _threading
+from typing import Any
 from array import array
 from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 99
+CORE_ABI_VERSION = 100
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -494,7 +496,8 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_core_event_sustain.argtypes = [ctypes.c_double] * 4
     # Rendering an event (ABI v72): JSON in, size-then-fill out.
     for name in ("event_synth", "event_node_note", "event_midi", "event_of_midi",
-                 "plugin_catalog", "plugin_search", "plugin_reference", "node_editor"):
+                 "plugin_catalog", "plugin_search", "plugin_reference", "node_editor",
+                 "reply_read"):
         fn = getattr(lib, f"clausters_core_{name}")
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
@@ -3239,6 +3242,25 @@ def event_of_midi(message: bytes) -> dict:
     """MIDI bytes as the keys of the event that plays them back."""
     return _json_call(lib().clausters_core_event_of_midi, {"bytes": list(message)},
                       "event of midi")
+
+
+def _spelled(arg):
+    # The numbers JSON cannot write cross the reply door as JavaScript spells
+    # them, both ways.
+    if isinstance(arg, float) and not math.isfinite(arg):
+        return "NaN" if arg != arg else ("Infinity" if arg > 0 else "-Infinity")
+    return arg
+
+
+def reply_read(reply: str, args) -> Any:
+    """A server reply's arguments read into its record by the core
+    (`clausters_core::replies`): ``reply`` is ``"node"``, ``"tree"``,
+    ``"def"``, ``"buffers"`` or ``"ugen"``. The record is plain data, its
+    numbers that JSON cannot write spelled ``"NaN"``, ``"Infinity"`` or
+    ``"-Infinity"`` (``float`` reads each). Raises `ValueError` on a reply
+    the core refuses."""
+    payload = {"reply": reply, "args": [_spelled(a) for a in args]}
+    return _json_call(lib().clausters_core_reply_read, payload, "reply")
 
 
 def event_notation_keys() -> list:

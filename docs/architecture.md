@@ -173,7 +173,7 @@ third column is empty is a concept with one implementation.
 | A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
 | A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
-| A server's reply parsed (a node tree, a def, a buffer) | none yet | `host::node_trees`; the Python client's `defs/info.py`; the web client's `defs/info.ts` |
+| A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
 | The document's value types as JSON | `clausters-document` (serde) | the clients' `document` modules, by hand, in both languages |
 | A component bundle | `clausters_core::bundle` reads and validates it | written by `clausters.bundle` and the web client's `bundle-writer.ts` |

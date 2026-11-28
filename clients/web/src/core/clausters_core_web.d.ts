@@ -1606,6 +1606,13 @@ export function pointsProps(points: Float64Array, kept_lo?: number | null, kept_
 export function quant_delay(pos: number, quant: number): number;
 
 /**
+ * JS face: a server reply read into its record. `{"reply", "args"}` as JSON
+ * in, the record (or `{"error"}`) as JSON out; the numbers JSON cannot write
+ * are spelled `"NaN"`, `"Infinity"` and `"-Infinity"` both ways.
+ */
+export function reply_read(request: string): string;
+
+/**
  * Runs when the module is instantiated: a panic is written to the console
  * with its message and location before the module traps. A panic in wasm
  * aborts and the module is dead after it, so nothing can be answered then;

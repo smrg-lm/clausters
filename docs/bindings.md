@@ -559,6 +559,20 @@ packer writes and reads (`clausters.base._osclib` over `struct`).
 | — | `osc_encode_score_bundle` | `n/a` — as above; the NRT score's epoch (seconds from the render's start) |
 | `clausters_core_osc_score` | `osc_score` | an OSC score file of bundles already encoded, each after its byte count, in the order of their times (`clausters_core::osc::score::frame`). C sizes and fills a buffer; wasm returns the bytes |
 
+## The server's replies
+
+What the server answers about its resources -- a node's record, the node
+tree, a def's control surface, a UGen kind, the buffer list -- is read once,
+by `clausters_core::replies`, which the GUI host calls typed and both clients
+reach through one JSON door: the reply's kind and its arguments in, the
+record out. The records each client keeps (`defs/info.py`, `defs/info.ts`)
+are built over that answer. A number JSON cannot write crosses as its
+JavaScript spelling (`"NaN"`, `"Infinity"`, `"-Infinity"`), both ways.
+
+| C ABI | wasm | Note |
+|---|---|---|
+| `clausters_core_reply_read` | `reply_read` | `idiom` — C sizes and fills a buffer from a JSON request; wasm takes the request's JSON string and returns the answer's |
+
 ## Notation
 
 The engraver used to be the one part of the core a browser could not have, and

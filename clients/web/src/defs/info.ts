@@ -20,17 +20,12 @@
 // model one (its index and width are the client allocator's invention), which
 // is why there is no `BusInfo`.
 
+import { requireCore } from "../base/core.ts";
 import { formatGeneral } from "../base/format.ts";
+import { reply_read } from "../core/clausters_core_web.js";
 
 /** Any decoded OSC argument -- what a reply parser walks. */
 export type ReplyArgs = readonly (number | string | boolean | null | Uint8Array)[];
-
-/**
- * A control identifier in a reply is a name string, or an int index when the
- * server could not resolve a name.
- */
-const controlKey = (key: ReplyArgs[number]): string =>
-    typeof key === "string" ? key : String(Number(key));
 
 /** One inner target of a graph def's surface port, as `/def_query.reply` reports it. */
 export interface PortTargetInfo {
@@ -345,61 +340,53 @@ export function formatNumber(value: number): string {
     return formatGeneral(value);
 }
 
-/** An empty record, which the parsers fill in. */
-function emptyNode(id: number): NodeInfo {
-    return {
-        id,
-        parent: -1,
-        prev: -1,
-        next: -1,
-        isGroup: false,
-        exists: true,
-        head: -1,
-        tail: -1,
-        name: "",
-        autoOrder: false,
-        parallel: false,
-        defname: "",
-        controls: {},
-        maps: [],
-        reads: "-",
-        writes: "-",
-    };
-}
+/** A reply's record as the core writes it: plain data, field by field. */
+type Fields = Record<string, unknown>;
 
 /**
- * The argument at `i`, or a refusal where the reply ended before it: a short
- * reply is malformed, never a record of what it did not say.
+ * **A server reply read by the core** (`clausters_core::replies`), the one
+ * reader the GUI host and the Python client read it with too: `reply` names
+ * which (`"node"`, `"tree"`, `"def"`, `"buffers"`, `"ugen"`). A number JSON
+ * cannot write crosses as `"NaN"`, `"Infinity"` or `"-Infinity"`, both ways,
+ * which `Number` reads back. Throws on a reply the core refuses.
  */
-function at(args: ReplyArgs, i: number): ReplyArgs[number] {
-    if (i >= args.length) {
-        throw new RangeError(`the reply ended before argument ${i}`);
+function readReply(reply: string, args: ReplyArgs): unknown {
+    requireCore("reading a server reply");
+    const spelled = args.map((a) =>
+        typeof a === "number" && !Number.isFinite(a) ? String(a) : a,
+    );
+    const answer: unknown = JSON.parse(reply_read(JSON.stringify({ reply, args: spelled })));
+    if (answer !== null && typeof answer === "object" && "error" in answer) {
+        throw new Error(`a ${reply} reply: ${String((answer as Fields).error)}`);
     }
-    return args[i]!;
+    return answer;
 }
 
-/** `numControls` then (name|index, value) pairs. */
-function parseControls(args: ReplyArgs, i: number): [Record<string, number>, number] {
-    const count = Number(at(args, i++));
-    const controls: Record<string, number> = {};
-    for (let c = 0; c < count; c++) {
-        controls[controlKey(at(args, i++))] = Number(at(args, i++));
-    }
-    return [controls, i];
-}
-
-/** `numMaps` then (control, bus, audio) triples. */
-function parseMaps(args: ReplyArgs, i: number): [NodeMap[], number] {
-    const count = Number(at(args, i++));
-    const maps: NodeMap[] = [];
-    for (let m = 0; m < count; m++) {
-        maps.push({
-            control: Number(at(args, i++)),
-            bus: Number(at(args, i++)),
-            audio: Number(at(args, i++)) !== 0,
-        });
-    }
-    return [maps, i];
+/** A node's record as the core reads it. */
+function nodeOf(r: Fields): NodeInfo {
+    return {
+        id: r.id as number,
+        parent: r.parent as number,
+        prev: r.prev as number,
+        next: r.next as number,
+        isGroup: r.is_group as boolean,
+        exists: r.exists as boolean,
+        head: r.head as number,
+        tail: r.tail as number,
+        name: r.name as string,
+        autoOrder: r.auto_order as boolean,
+        parallel: r.parallel as boolean,
+        defname: r.defname as string,
+        controls: Object.fromEntries(
+            (r.controls as [string | number, unknown][]).map(([key, value]) => [
+                String(key),
+                Number(value),
+            ]),
+        ),
+        maps: r.maps as NodeMap[],
+        reads: r.reads as string,
+        writes: r.writes as string,
+    };
 }
 
 /**
@@ -407,109 +394,23 @@ function parseMaps(args: ReplyArgs, i: number): [NodeMap[], number] {
  * there.
  */
 export function parseNodeInfo(args: ReplyArgs): NodeInfo {
-    const info = emptyNode(Number(at(args, 0)));
-    const kind = Number(at(args, 4));
-    if (kind < 0) {
-        info.exists = false;
-        return info;
-    }
-    info.parent = Number(at(args, 1));
-    info.prev = Number(at(args, 2));
-    info.next = Number(at(args, 3));
-    if (kind === 1) {
-        info.isGroup = true;
-        info.head = Number(at(args, 5));
-        info.tail = Number(at(args, 6));
-        info.name = String(at(args, 7));
-        info.autoOrder = Number(at(args, 8)) !== 0;
-        info.parallel = Number(at(args, 9)) !== 0;
-        return info;
-    }
-    info.defname = String(at(args, 5));
-    let i: number;
-    [info.controls, i] = parseControls(args, 6);
-    [info.maps, i] = parseMaps(args, i);
-    info.reads = String(at(args, i));
-    info.writes = String(at(args, i + 1));
-    return info;
+    return nodeOf(readReply("node", args) as Fields);
+}
+
+function treeOf(r: Fields): Tree {
+    return new Tree(
+        nodeOf(r.info as Fields),
+        (r.children as Fields[]).map(treeOf),
+    );
 }
 
 /**
- * Recursively parses `count` entries of a `/group_queryTree.reply` starting at
- * `i`; returns the subtrees and the next index. A synth has child-count -1.
- * Every entry is `id, childCount, name` -- the group's `/group_name` or the
- * synth's def name.
- *
- * The wire gives the nesting; the siblings and a group's head/tail follow from
- * it, so each entry comes out as complete as `Node.info` would.
+ * `/group_queryTree.reply` -> a `Tree` of `NodeInfo`: every entry is `id,
+ * childCount, name` (a child count of -1 is a synth), and the nesting gives
+ * each its parent, its siblings and a group's head and tail.
  */
-function parseTreeNodes(
-    args: ReplyArgs,
-    i: number,
-    count: number,
-    detail: number,
-    parent: number,
-): [Tree[], number] {
-    const out: Tree[] = [];
-    for (let n = 0; n < count; n++) {
-        const id = Number(at(args, i++));
-        const childCount = Number(at(args, i++));
-        if (childCount === -1) {
-            const info = emptyNode(id);
-            info.parent = parent;
-            info.defname = String(at(args, i++));
-            if (detail >= 1) [info.controls, i] = parseControls(args, i);
-            if (detail >= 2) {
-                [info.maps, i] = parseMaps(args, i);
-                info.reads = String(at(args, i++));
-                info.writes = String(at(args, i++));
-            }
-            out.push(new Tree(info));
-        } else {
-            const name = String(at(args, i++));
-            // The group's two modes ride at detail 2, where this reply stops
-            // being scsynth's.
-            let modes: [boolean, boolean] = [false, false];
-            if (detail >= 2) {
-                modes = [Number(at(args, i++)) !== 0, Number(at(args, i++)) !== 0];
-            }
-            const [kids, next] = parseTreeNodes(args, i, childCount, detail, id);
-            i = next;
-            const info = emptyNode(id);
-            info.parent = parent;
-            info.isGroup = true;
-            info.name = name;
-            [info.autoOrder, info.parallel] = modes;
-            info.head = kids.length ? kids[0]!.info.id : -1;
-            info.tail = kids.length ? kids[kids.length - 1]!.info.id : -1;
-            out.push(new Tree(info, kids));
-        }
-    }
-    out.forEach((sub, pos) => {
-        sub.info.prev = pos ? out[pos - 1]!.info.id : -1;
-        sub.info.next = pos + 1 < out.length ? out[pos + 1]!.info.id : -1;
-    });
-    return [out, i];
-}
-
-/** `/group_queryTree.reply` -> a `Tree` of `NodeInfo`. */
 export function parseQueryTree(args: ReplyArgs): Tree {
-    const detail = Number(at(args, 0));
-    const rootId = Number(at(args, 1));
-    // The queried group is a group like any other: at detail 2 its own two
-    // modes follow its name, before the first child.
-    const first = detail >= 2 ? 6 : 4;
-    const [children] = parseTreeNodes(args, first, Number(at(args, 2)), detail, rootId);
-    const root = emptyNode(rootId);
-    root.isGroup = true;
-    root.name = String(at(args, 3));
-    if (detail >= 2) {
-        root.autoOrder = Number(at(args, 4)) !== 0;
-        root.parallel = Number(at(args, 5)) !== 0;
-    }
-    root.head = children.length ? children[0]!.info.id : -1;
-    root.tail = children.length ? children[children.length - 1]!.info.id : -1;
-    return new Tree(root, children);
+    return treeOf(readReply("tree", args) as Fields);
 }
 
 /**
@@ -520,49 +421,34 @@ export function parseQueryTree(args: ReplyArgs): Tree {
  * target tuples after it.
  */
 export function parseDefInfo(args: ReplyArgs): DefInfo {
-    const name = String(at(args, 0));
-    const family = String(at(args, 1));
-    const count = Number(at(args, 2));
-    const controls: ControlInfo[] = [];
-    let i = 3;
-    for (let c = 0; c < count; c++) {
-        const [min, max, step] = [Number(at(args, i + 3)), Number(at(args, i + 4)), Number(at(args, i + 5))];
-        // A control may end after its step, where a server that knew fewer of
-        // a control's fields stops: what the reply did not reach is absent.
-        const tail = (k: number, absent: number | string) => (k < args.length ? args[k] : absent);
-        const text = (k: number) => String(tail(k, "")) || undefined;
-        const labels = Number(tail(i + 11, 0));
+    const r = readReply("def", args) as Fields;
+    const family = r.family as string;
+    const controls = (r.controls as Fields[]).map((c): ControlInfo => {
+        const has = (key: string) => c[key] !== null;
         const info: ControlInfo = {
-            name: String(at(args, i)),
-            default: Number(at(args, i + 1)),
-            rate: String(at(args, i + 2)),
-            ...(min === max ? {} : { min, max }),
-            ...(step ? { step } : {}),
-            ...(text(i + 6) ? { warp: text(i + 6) } : {}),
-            ...(text(i + 7) ? { unit: text(i + 7) } : {}),
-            ...(text(i + 8) ? { label: text(i + 8) } : {}),
-            group: String(tail(i + 9, "")),
-            flags: Number(tail(i + 10, 0)),
-            labels: args.slice(i + 12, i + 12 + labels).map(String),
+            name: c.name as string,
+            default: Number(c.default),
+            rate: c.rate as string,
+            ...(has("min") ? { min: Number(c.min), max: Number(c.max) } : {}),
+            ...(has("step") ? { step: Number(c.step) } : {}),
+            ...(has("warp") ? { warp: c.warp as string } : {}),
+            ...(has("unit") ? { unit: c.unit as string } : {}),
+            ...(has("label") ? { label: c.label as string } : {}),
+            group: c.group as string,
+            flags: c.flags as number,
+            labels: c.labels as string[],
         };
-        i += 12 + labels;
         if (family === "graph") {
-            const numTargets = Number(tail(i++, 0));
-            const targets: PortTargetInfo[] = [];
-            for (let t = 0; t < numTargets; t++) {
-                targets.push({
-                    member: Number(at(args, i)),
-                    control: String(at(args, i + 1)),
-                    mul: Number(at(args, i + 2)),
-                    add: Number(at(args, i + 3)),
-                });
-                i += 4;
-            }
-            info.targets = targets;
+            info.targets = (c.targets as Fields[]).map((t) => ({
+                member: t.member as number,
+                control: t.control as string,
+                mul: Number(t.mul),
+                add: Number(t.add),
+            }));
         }
-        controls.push(info);
-    }
-    return { name, family, controls, exists: family !== "" };
+        return info;
+    });
+    return { name: r.name as string, family, controls, exists: r.exists as boolean };
 }
 
 /**
@@ -570,18 +456,13 @@ export function parseDefInfo(args: ReplyArgs): DefInfo {
  * nothing in it (the argument-less listing form never reports one).
  */
 export function parseBufferList(args: ReplyArgs): BufferInfo[] {
-    const out: BufferInfo[] = [];
-    for (let i = 0; i + 3 < args.length; i += 4) {
-        const frames = Number(args[i + 1]);
-        out.push({
-            bufnum: Number(args[i]),
-            frames: Math.max(frames, 0),
-            channels: Number(args[i + 2]),
-            sampleRate: Number(args[i + 3]),
-            exists: frames >= 0,
-        });
-    }
-    return out;
+    return (readReply("buffers", args) as Fields[]).map((b) => ({
+        bufnum: b.bufnum as number,
+        frames: b.frames as number,
+        channels: b.channels as number,
+        sampleRate: Number(b.sample_rate),
+        exists: b.exists as boolean,
+    }));
 }
 
 /**
@@ -589,24 +470,20 @@ export function parseBufferList(args: ReplyArgs): BufferInfo[] {
  * input.
  */
 export function parseUgenInfo(args: ReplyArgs): UgenInfo {
-    const count = Number(at(args, 9));
-    const inputs: UgenInput[] = [];
-    for (let k = 0; k < count; k++) {
-        inputs.push({
-            name: String(at(args, 10 + 2 * k)),
-            default: Number(at(args, 11 + 2 * k)),
-        });
-    }
+    const r = readReply("ugen", args) as Fields;
     return {
-        name: String(at(args, 0)),
-        arity: Number(at(args, 1)),
-        defaultRate: String(at(args, 2)),
-        rates: String(at(args, 3)).split(",").filter((r) => r),
-        exec: String(at(args, 4)),
-        bus: String(at(args, 5)),
-        needsPath: Number(at(args, 6)) !== 0,
-        opFamily: String(at(args, 7)),
-        spectral: String(at(args, 8)),
-        inputs,
+        name: r.name as string,
+        arity: r.arity as number,
+        defaultRate: r.default_rate as string,
+        rates: r.rates as string[],
+        exec: r.exec as string,
+        bus: r.bus as string,
+        needsPath: r.needs_path as boolean,
+        opFamily: r.op_family as string,
+        spectral: r.spectral as string,
+        inputs: (r.inputs as Fields[]).map((i) => ({
+            name: i.name as string,
+            default: Number(i.default),
+        })),
     };
 }

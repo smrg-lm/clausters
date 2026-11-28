@@ -608,3 +608,8 @@ packet with the time of the bundle that held it, in the same flat form) and
 `clausters_core_osc_score` (an OSC score file of encoded bundles, in the
 order of their times): the Python client's codec and score writer are the
 core's, as the web client's already were. Additive.
+
+**v100 the server's replies are read once.** `clausters_core_reply_read`: a
+reply's kind (`node`, `tree`, `def`, `buffers`, `ugen`) and its arguments as
+JSON in, its record out (`clausters_core::replies`), the reader the GUI host
+calls and both clients' records are built over. Additive.

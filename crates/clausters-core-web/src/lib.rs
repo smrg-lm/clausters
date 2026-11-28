@@ -41,6 +41,7 @@ pub mod osc;
 mod patch;
 mod plugin;
 mod registry;
+mod replies;
 mod rng;
 mod scale;
 mod sched;
