@@ -1484,6 +1484,7 @@
   "./plot": [
     "PatchWindow",
     "PlotWindow",
+    "ViewWindow",
     "plot"
   ],
   "./render": [

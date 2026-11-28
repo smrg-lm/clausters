@@ -1925,7 +1925,7 @@ over all of them.
   The decision is in `docs/decisions/apps.md`, "What was used recently is
   the host's, and a menu lists it by the kinds of file".
 
-- ⬜ **G58: The smaller rules written twice.** Found:
+- ✅ **G58: The smaller rules written twice.** Found:
   - **A window follows what is written** in three places (the paging of
     `follow_timeline_end`, the edge auto-scroll of a held clip, the
     notation cursor's follow), an item left "Open" inside an archived
@@ -1991,6 +1991,47 @@ over all of them.
     and the web client again in `defs/ugens/index.ts`; the Python
     client's plot and scope windows each write a window's handle
     (`on_closed`, `closed`, in `plot.py` and `scope.py`).
+
+  *Done 2026-11-28*, in 25 commits, every case joined where it stood
+  and the copies check's `SMALLER_RULES` pairs gone with them:
+  - **The host's writes and reads**: a capture is written by the `png`
+    crate the host decodes with; a view's want of a take is
+    `replies::Front::wanted_slot`, both fronts' reading; a pipeline into
+    a target is `view::Target::pipeline`, the five builders' one; a sheet
+    packed by shelves is `clausters_gui_draw::sheet::Sheet`, which the
+    glyph and picture caches hold and read as; a window follows what is
+    written through `Host::pan_timeline`, the paging and the edge scroll
+    alike. The notation cursor's follow moves no window (the cursor
+    sweeps the page), so two places were left of three, and the paging
+    left open in the archived track (`docs/history/plans/gui.md`) is
+    this one.
+  - **A text's undo** is `graphics::textedit::Steps`, the field's and
+    the code element's pile, and their action state is one reader.
+  - **Two design errors**: the symbolic score's own undo stack is
+    retired (the core ABI's v101; "A symbolic score keeps no history of
+    its own" in `docs/decisions/notation.md`), and a roll no longer
+    offers a compressed MusicXML file it cannot read (the roll's kind
+    went, a test fails on it). And **a bug fix** the retirement caused:
+    the Python binding still declared the four retired symbols, in the
+    block that decides whether the engraver is there, so it read as
+    absent; the check that would have caught it is open in
+    `clients/python/PLAN.md` ("A stale declaration in an optional block
+    reads as a missing feature").
+  - **The applications and the shared crates**: the score's menu words
+    its verbs through the chrome's tables; a key signature is the core's
+    table, read four ways; a playback's transport is `pass::Held`, and
+    what an instance's handles became is `apply::Handles`, the engine
+    medium's too; the def that reads a take is `mixer::take_reader`; a
+    history walk is confirmed by `Editing::confirm_pending_walk`; the C
+    ABI reads and applies an edit in place once; an event's channel is
+    `events::channel_of`; a color at a share of its alpha is the drawing
+    base's; a tempo segment's flat form is the core's; the page's
+    storage is walked by one function; a Faust compile's types are one
+    on both backends.
+  - **The clients**: the web's time wrappers are `base/time.ts`'s; the
+    UGen packages read each family's generated list; a window opened for
+    one view is `ViewWindow`, the plot, patch and scope windows' base, in
+    both clients.
 
 - ⬜ **G59: The host's layers, with no exception.** `host_layers` carries
   55 references that break the layers (a lower module naming `host` or a

@@ -138,9 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-14. **The smaller rules.** `G58`, the smaller rules written twice
-    *(`crates/clausters-gui/PLAN.md`)*, one case more since its list was
-    written: a MusicXML file is two kinds.
 15. **The host's layers.** `G59`, the host's layers with no exception
     *(same)*, with "A roll reads its marks' symbols from the score's
     palettes" *(`crates/clausters-apps/PLAN.md`, Found by use)*; split by
@@ -160,6 +157,14 @@ Each is small, owned by its plan, and blocked by nothing.
 
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
+
+- ⬜ **A stale declaration in an optional block reads as a missing
+  feature** *(`clients/python/PLAN.md`, Found by use)*. A check that every
+  name the binding's optional blocks declare is in the crate.
+
+- ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
+  *(`clients/web/PLAN.md`, Found by use)*. Passes alone; what is open is
+  which of the two is late under load.
 
 - ⬜ **The `worklet` smoke timed out once in CI** *(`clients/web/PLAN.md`,
   Found by use)*. Intermittent, passes locally and on a rerun. The case now
