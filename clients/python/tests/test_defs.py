@@ -1347,3 +1347,21 @@ def test_a_boolean_and_the_types_no_reply_carries_keep_their_places():
         "/gui_event", [3, "selection", True, None, False, None, None, None, 7])
     with pytest.raises(ValueError):
         osc.decode(osc._string("/x") + osc._string(",z"))
+
+
+def test_a_malformed_packet_is_refused_as_the_core_refuses_it():
+    # Read in part, these handed a responder a blob, a string or an address
+    # the sender never wrote; the core's decoder, the one every other reader
+    # of the wire goes through, refuses each.
+    for packet in (
+        osc._string("/x") + osc._string(",b") + struct.pack(">i", 12) + b"\x01\x02\x03\x04",
+        osc._string("/x") + osc._string(",b") + struct.pack(">i", -4) + b"\x01\x02\x03\x04",
+        osc._string("/x") + osc._string(",s") + b"ab\x00",
+        osc._string("x") + osc._string(","),
+    ):
+        with pytest.raises(ValueError):
+            osc.decode_packet(packet)
+    # A bundle's element that runs past the end ends the bundle there.
+    bundle = (osc._string("#bundle") + bytes(8) + struct.pack(">i", 40)
+              + osc._string("/x") + osc._string(","))
+    assert osc.decode_packet(bundle) == []

@@ -132,6 +132,8 @@ def score(*bundles: bytes) -> bytes:
 def _read_string(data: bytes) -> tuple[str, bytes]:
     end = data.index(b"\x00")
     n = (end + 4) // 4 * 4
+    if n > len(data):
+        raise ValueError("an OSC string runs past the packet")
     return data[:end].decode(), data[n:]
 
 
@@ -144,6 +146,8 @@ def decode(packet: bytes) -> tuple[str, list]:
     carries (`I`, `c`, `r`, `m`), is one `None`, as the web client reads them;
     a tag OSC does not define refuses the packet."""
     addr, rest = _read_string(packet)
+    if not addr.startswith("/"):
+        raise ValueError(f"not an OSC address: {addr!r}")
     tags, rest = _read_string(rest)
     args = []
     arrays = []  # the arguments outside each array being read
@@ -165,6 +169,8 @@ def decode(packet: bytes) -> tuple[str, list]:
             args.append(None)
         elif t == "b":
             size = struct.unpack(">i", rest[:4])[0]
+            if size < 0 or 4 + (size + 3) // 4 * 4 > len(rest):
+                raise ValueError("an OSC blob runs past the packet")
             args.append(rest[4:4 + size]); rest = rest[4 + (size + 3) // 4 * 4:]
         elif t in "TF":  # a boolean is its tag, and carries no bytes
             args.append(t == "T")
@@ -196,6 +202,8 @@ def decode_packet(packet: bytes, time=None) -> list:
         rest = packet[16:]
         while len(rest) >= 4:
             size = struct.unpack(">i", rest[:4])[0]
+            if size < 0 or 4 + size > len(rest):
+                break  # an element past the end ends the bundle, as in the core
             out += decode_packet(rest[4:4 + size], btime)
             rest = rest[4 + size:]
         return out
