@@ -35,15 +35,13 @@ package, never the wire.
 4. **At `1.0.0`** the semantics become the standard post-1.0 ones (major breaks,
    minor adds, patch fixes); the ABI counters keep their role unchanged.
 5. **"Published" means *tagged*, everywhere in this document — and the two
-   kinds of number do opposite things with that.** This rule used to say a
-   counter "states the distance from the last published boundary" and told you
-   to **amend** an unshipped bump rather than move past it. That was wrong for
-   the ABI counters, it contradicted the release procedure below (step 2 asks
-   only whether a counter *moved* since the last tag, never whether it moved by
-   one), and its ambiguity is what made it unenforceable: read "published" as
-   "in the tree" and every bump is legal, read it as "tagged" and every bump is
-   a violation, so whichever reading suited the moment was always available.
-   The split now, with the reason each way:
+   kinds of number do opposite things with that.** A counter is not a
+   distance from the last tag, and an unshipped bump is never amended: the
+   release procedure below (step 2) asks only whether a counter *moved* since
+   the last tag, never by how much. "Published" read as "in the tree" would
+   make every bump legal and read as "tagged" every bump a violation, so it
+   means tagged, and the two kinds of number go this way, with the reason
+   each way:
 
    - **The ABI counters bump whenever their boundary changes — per commit is
      correct, and gaps are free.** Both are compared by **equality and nothing
@@ -57,16 +55,13 @@ package, never the wire.
      Under the amend rule both sides would read the same number all cycle and
      that failure would surface as a missing symbol.
    - **The SemVer tier may move more than once per unreleased cycle, and gaps
-     are free here too.** This half used to say the opposite — once per cycle,
-     a further breaking change riding the bump already there — on the grounds
-     that moving it twice "invents a release that never existed". It does not:
-     an invented release would be two *tags*, and the number in the tree is the
+     are free here too.** Moving it twice in a cycle invents no release: an
+     invented release would be two *tags*, and the number in the tree is the
      **development version**, the one a tag would publish if it were cut today.
      A number never tagged was never resolved, installed or depended on by
      anyone, so it is not a release skipped — it is a number that never
-     existed. `0.9.0` and `0.10.0` are exactly that, and `0.11.0` (2026-09-19)
-     is the development version after them, moved for the volume of change
-     accumulated since `v0.8.1` rather than for any boundary.
+     existed: a development version may move for the volume of change since
+     the last tag rather than for any boundary.
 
      What must hold is only this: the sequence is **monotonically increasing**
      and **never reuses a number already tagged**. Rule 1 says when the tier

@@ -112,28 +112,7 @@ With each client's clock also made on the master's sample clock, the shared bar 
 
 ### Trying it
 
-The {{alt `transport/sync.py` || `transport/sync.html`}} example (see [Examples](examples.md)) sets a transport, has two independent clients join it on the sample clock, and shows them landing on the same bar. The check is that both compute the *same* next-bar sample — using only public state, so any client on the same transport gets the same number:
-
-```python
-import math
-
-def next_bar_sample(server, clock, quant=4):
-    origin, tempo = server.transport()
-    rate = clock.timebase.sample_rate
-    target = math.ceil(clock.grid_beat() / quant) * quant
-    return round(origin + target * rate / tempo)
-```
-
-```ts
-async function nextBarSample(server: Server, clock: TempoClock, quant = 4): Promise<number> {
-    const { originSample, tempo } = (await server.transport())!;
-    const rate = (clock.timebase as SampleClockTimebase).sampleRate;
-    const target = Math.ceil(clock.gridBeat() / quant) * quant;
-    return Math.round(originSample + target * rate / tempo);
-}
-```
-
-Run it for two clients sampled back-to-back and the two values match to the sample.
+The {{alt `transport/sync.py` || `transport/sync.html`}} example (see [Examples](examples.md)) sets a transport, has two independent clients join it on the sample clock, and shows them landing on the same bar. The check it makes, the same next-bar sample computed by both from public state alone, is the worked example of [Transport](transport.md#a-worked-example-two-clients-one-bar).
 
 ## Reference is independent of destination
 

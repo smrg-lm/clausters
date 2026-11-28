@@ -394,7 +394,7 @@ Part B".*
 
   Seventeen configurations clean, 686 tests pass. `docs/architecture.md` gains the `voices.rs` row and the `keys` row says whose the voices are.
 
-- ⬜ **K16 — The host's own documentation.** With Part A done the extension recipe stops being lore in the `gui-widgets` skill and `docs/architecture.md` and becomes a **public API** — which is more than the chapter this milestone originally named. Today the host's documentation does not live anywhere as a whole: the wire is a page of the *server*'s book (`docs/gui-protocol.md`, `docs/gui-props.md`), how a script drives one is a chapter of the *Python* book, the component is a chapter of the *web* book, and how the host itself is built is `docs/architecture.md`, a development doc. A reader who wants to *write an element* has no book to open, and after K13 a program that merely links the crate is a supported user with no entry point at all.
+- ⬜ **K16 — The host's own documentation.** With Part A done the extension recipe stops being lore in `docs/architecture.md` (its one home since `G54`, which the `gui-widgets` skill links to) and becomes a **public API** — which is more than the chapter this milestone originally named. Today the host's documentation does not live anywhere as a whole: the wire is a page of the *server*'s book (`docs/gui-protocol.md`, `docs/gui-props.md`), how a script drives one is a chapter of the *Python* book, the component is a chapter of the *web* book, and how the host itself is built is `docs/architecture.md`, a development doc. A reader who wants to *write an element* has no book to open, and after K13 a program that merely links the crate is a supported user with no entry point at all.
   So the milestone is split, and **the first part is the planning**, because the rest of the split follows from its answer and cannot be decided before it.
 
   - ⬜ **K16a — Decide whether the GUI host earns a book of its own, and what is in it.** The project rule today is **three mdBooks, one per platform** (server/workspace, Python client, web client), stated in `CLAUDE.md` and in the `documentation` skill; a fourth is a structural change to both, not a file. Four questions it has to answer, and none of them is obvious:
@@ -1696,7 +1696,7 @@ over all of them.
   into the milestones that take them. Both checks were seen to fail on a
   case taken out of their list.
 
-- ⬜ **G54: Skills and development notes, one home for each rule.** Found:
+- ✅ **G54: Skills and development notes, one home for each rule.** Found:
   the placement of new compute is stated in both the `clausters-gui` and
   `gui-widgets` skills, and so is the sizing model; `gui-widgets` says
   text scales by whole numbers because the face is a bitmap, while
@@ -1714,6 +1714,51 @@ over all of them.
   `G53`'s search before writing added to the closing steps of the
   `documentation` and `gui-apps` skills. Taken with `K16`, which moves the
   extension recipe out of the `gui-widgets` skill.
+
+  *Done 2026-11-28.* The homes are written in `AGENTS.md` (each rule one
+  home, the others link to it), and a fifth check holds the part a script
+  can read: `skills`, every path `AGENTS.md` and a skill cite from the root
+  is in the tree or ignored by git, and a skill writes no milestone label
+  and no date. What moved:
+  - **Placement of new compute**: `clausters-gui`'s "Where new logic goes"
+    is the home (with the tap rings' deferred export); `gui-widgets` says
+    what stays display-side and links to it, its "Done so far" list gone.
+  - **Sizing**: the crate's model in `clausters-gui`, an element's rules in
+    `gui-widgets`, each linking the other. The contradiction is settled by
+    the code: the table's text roles sit on half-steps, a typeface draws at
+    any size, and the bitmap face at whole pixels (`font::bitmap_pixel`).
+  - **The extension recipe**: `docs/architecture.md`, "Adding a widget",
+    is its home; the skill keeps what is easy to get wrong (`needs`, the
+    three kinds of drag) and links to it. `K16` keeps the guide and the
+    book's question; its text names the new home.
+  - **Closing a milestone and the E2E rule**: `AGENTS.md` only; the
+    `clausters-python`, `documentation`, `clausters-gui`, `gui-widgets` and
+    `gui-apps` skills keep what is their own and link to it.
+    `documentation` and `gui-apps` now find the owner before writing (the
+    table of `docs/architecture.md`), and `gui-apps` closes with
+    `clausters-checks`.
+  - **`AGENTS.md`**: the launcher's procedure moved to `clausters-python`
+    ("Testing through the launcher"), the libfaust paragraphs that
+    restated `BUILD.md`, `docs/decisions/faust.md` and the architecture
+    page became the rules and the pointers, and the OSC door one sentence:
+    674 lines to 657.
+  - **History out of the skills**: the "used to say" passages of
+    `release-versioning`, `feature-matrix`, `audio-testing` and `examples`
+    written as the rules they are; the labels of `realtime-audio`,
+    `examples`, `clausters-gui` and `gui-widgets` and a date gone; the
+    false claim that the repository's Markdown is never hard-wrapped
+    removed.
+  - **Names checked against the code**: `gui-widgets` cited eight that no
+    longer exist (`live::update_tap_windows`, `frame::stft_lanes`,
+    `EDGE_EXACT_COLUMNS`, `RULER_H`, `RULER_W`, `ruler::RULER_SCALE`,
+    `host/metrics.rs`, the multichannel oscilloscope as future); the
+    `audio-testing` integration example called a harness that does not
+    exist (`tick_blocks`), now the real one in `tests/osc.rs`;
+    `clausters-gui` and `host::widget`'s module doc said a widget is a
+    `WidgetKind` variant; `docs/architecture.md` still sent a new element
+    kind to the removed form editor.
+  - **The client books**: the next bar's sample is written once, in the
+    transport chapter's worked example, and the timing chapter links it.
 
 - ⬜ **G55: One entry for each check.** Found: two wasm gates
   (`scripts/check-wasm.sh`, `crates/clausters-gui/check-wasm.sh`), which CI

@@ -296,14 +296,16 @@ how to run each family).
 
 ## Closing a milestone (documentation side)
 
-When a feature is user-facing, "done" includes, where applicable:
+What closing includes is `AGENTS.md`'s "Closing a milestone". On the
+documentation side:
 
-- dev docs (`architecture.md`, module / rustdoc comments);
-- the right Diataxis page(s) in `docs/` — and the Python book if it touches the
-  client;
-- a commented, explained entry in `examples/`;
-- the `PLAN.md` roadmap checkbox updated;
-- a `docs/decisions.md` entry only for a non-obvious choice.
-
-Then run `scripts/check-docs.sh` to build all three books, or select the
-affected books with its `server`/`python`/`web` arguments.
+- **Find the page before writing one.** A concept has one page, as code has
+  one owner (`docs/architecture.md`, "One implementation of each thing"):
+  search the book's `SUMMARY.md` and the other two books for the page that
+  already explains it, and extend that one. A new page says in its commit
+  which existing one was considered and why it was not extended; a
+  development concept new to the project adds its row to that table.
+- The right Diataxis page in each book the feature reaches, the three books
+  renaming together.
+- Then `scripts/check-docs.sh` builds all three books, or the affected ones
+  with its `server`/`python`/`web` arguments.

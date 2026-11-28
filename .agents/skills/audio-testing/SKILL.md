@@ -142,7 +142,7 @@ read it:
 
 - `crates/clausters-server/tests/common/bench.rs` (`#[path = "common/bench.rs"] mod bench;`) assembles a
   subject into a def and renders it. `render`/`render_split`/`render_with_input`
-  replace the private copies each suite used to carry; `assert_split_agrees`
+  are the one render every suite calls, never a private copy; `assert_split_agrees`
   (rule 5), `assert_long_run_is_bounded` (rule 4) and `assert_renders_finite`
   drive the generic rules. `crates/clausters-server/tests/offline/subjects.rs` runs them over the whole table
   and contrasts every entry against `registry::all()`, so a renamed row or a
@@ -202,22 +202,27 @@ Note: `assert_no_alloc` needs its global allocator (`#[global_allocator]` with
 
 ## OSC integration
 
+`crates/clausters-server/tests/osc.rs` holds the harness: a `TestServer` binds
+an `OscServer` on `127.0.0.1:0` (an ephemeral port, so suites run in
+parallel) over an engine the **test** keeps, and nothing plays it in real
+time: the test advances the audio by calling `process_block` itself.
+
 ```rust
 #[test]
-fn s_new_and_status() {
-    let server = TestServer::spawn(); // port 0 → ephemeral, offline mode with manual clock
-    server.send(msg("/synth_new", &["default", 1000, 0, 0]));
-    server.tick_blocks(10);
-    let reply = server.request(msg("/server_status", &[]));
-    assert_eq!(reply.synth_count(), 1);
+fn status_reply_format() {
+    let server = TestServer::spawn();
+    server.send("/server_status", vec![]);
+    let reply = server.recv();
+    assert_eq!(reply.addr, "/server_status.reply");
+    server.quit();
 }
 ```
 
-- Ephemeral port (bind to `127.0.0.1:0`) so tests run in parallel.
-- The test server advances the "audio" with a manual clock (`tick_blocks`), not in
-  real time — bundle scheduling tests set exact timetags and verify at which
-  sample the event happened (scene: Out of a DC=1 scheduled → find the first
-  non-zero sample).
+- `send`/`recv`/`recv_until` talk to it, `sync` is the `/server_sync`
+  barrier, and `tick_until(addr)` runs blocks until a reply arrives.
+- A scheduling test sets exact timetags and verifies at which sample the
+  event happened (an `Out` of a DC of 1 scheduled, then the first non-zero
+  sample found).
 
 ## By hand (when listening is needed)
 

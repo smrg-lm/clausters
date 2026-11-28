@@ -91,9 +91,8 @@ same file:
   is up, and the cell is finished when it returns — the next cell edits the
   window that is there. There is nothing to give the prompt back *from*.
 
-So the `seconds` argument that used to exist for the cell run mostly goes away
-with the loop it bounded; keep one only where a cell genuinely wants a bounded
-hold. Work that used to ride in the drain loop — an animation, a periodic
+So a cell takes no `seconds` argument, but where it genuinely wants a bounded
+hold. Work that repeats in time — an animation, a periodic
 read-out, a timed sequence of `set` calls — goes on the **application clock**
 (`gui.clock.sched`, which reschedules a function by the number it returns), not
 into a `while` loop with a stopwatch in it. `views/linked.py` and `panels/text.py`
@@ -186,9 +185,8 @@ reference stops being checked at all.
 
 ### The audit reads the pair for you
 
-Reading the two files against each other by hand is what used to catch a
-divergence, and it caught them by accident. `scripts/audit-example-pairs.py`
-reads both instead: it extracts each file's **ordered sequence of calls on the
+Reading the two files against each other by hand catches a divergence only by
+accident. `scripts/audit-example-pairs.py` reads both instead: it extracts each file's **ordered sequence of calls on the
 client surface** — every call whose name one of the clients declares, in source
 order, with a named callback inlined where it is handed over — and diffs the
 two. Everything else (`mkdir`, `getElementById`, `toFixed`, a local helper)
@@ -313,7 +311,7 @@ These are what a generated example gets wrong, every time.
    The temptation lives here more than anywhere else — a page has a `<canvas>`
    in reach and a notebook has matplotlib — and it is how a scaffold becomes a
    norm: the web client once grew a whole pixel-column surface because one
-   example needed it (`clients/web/PLAN.md`, W26). If the view you want cannot
+   example needed it (`clients/web/PLAN.md` keeps the record). If the view you want cannot
    be named, that is a missing widget, decided on its own merits and in both
    clients — not something an example invents.
 

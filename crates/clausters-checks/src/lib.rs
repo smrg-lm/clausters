@@ -17,6 +17,7 @@
 //! - `tools` -- every tracked script is named by something.
 //! - `names` -- no two crates define a free function alike.
 //! - `copies` -- no two sources share a run of lines.
+//! - `skills` -- the agents' notes cite what exists and state no history.
 //!
 //! Run them with `cargo test -p clausters-checks`. They link nothing of the
 //! project, so they need no audio library, no libfaust and no feature.

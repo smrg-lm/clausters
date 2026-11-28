@@ -4,28 +4,24 @@
 //! children}`), kept deliberately open so the protocol never changes when a
 //! widget type is added. This module is the other half of that principle: the
 //! *renderer* turns a `GuiNode` into a **typed** [`Widget`] it knows how to lay
-//! out and draw. Adding a widget type is a new [`WidgetKind`] variant plus a
-//! handler here and in the renderer -- not a protocol change. An unrecognized
-//! type is not an error: it becomes [`WidgetKind::Unknown`], laid out (it
-//! reserves its space) but not painted, so a host built today renders the parts
-//! of a newer GuiDef it understands and ignores the rest.
-//!
-//! The standardized widgets at this milestone are `window` + `panel`/layout
-//! (`row`/`col`/`grid`/`free`) + `label`, plus the heavy `waveform` view, fed
-//! its samples either inline (`"data": [f32...]`) or -- for bulk -- from an OSC blob
-//! carried alongside the JSON in the same `/gui_def` message (`"blob": <index>`).
-//! Both keep the int/float distinction and the "flat primitives at the boundary"
-//! rule; a server buffer reference (`"buffer"`) is recognized but deferred to the
-//! milestone where the host attaches to the audio server.
+//! out and draw. [`WidgetKind`] is the **containers** (what arranges and
+//! defines a coordinate system the layout pass places into) and nothing else:
+//! a leaf is an object implementing `element::Element`, built by a row of
+//! `elements::builtin` or a registration, and held as [`WidgetKind::Custom`].
+//! Adding a widget is that object, not a variant and not a protocol change
+//! (`docs/architecture.md`, "Adding a widget"). An unrecognized type is not an
+//! error: it becomes [`WidgetKind::Unknown`], laid out (it reserves its space)
+//! but not painted, so a host built today renders the parts of a newer GuiDef
+//! it understands and ignores the rest.
 //!
 //! **Module layout.** This file is the *schema* and nothing else: the
-//! [`WidgetKind`] enum (the closed sum type the whole renderer matches on), the
+//! [`WidgetKind`] enum (the closed sum type of the containers), the
 //! [`Widget`] node around it and the tree walk over both. That is where a
 //! reader looking for the model should land, so everything that is *about* the
 //! model rather than *part of* it is a child module.
 //!
-//! Four of them are one arm per widget type, which is the shape this schema
-//! keeps producing: [`build`] turns a `GuiNode` into a `WidgetKind`
+//! Four of them are one arm per container, beside what each asks of an
+//! element: [`build`] turns a `GuiNode` into a `WidgetKind`
 //! (construction), [`apply`] applies a `/gui_set` key to a live one (mutation),
 //! [`size`] says how big a kind wants to be ([`WidgetKind::natural_size`]) --
 //! the same pass in the other direction -- and [`query`] answers what a widget

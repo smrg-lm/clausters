@@ -88,12 +88,12 @@ calls `collector.collect()`.
   freeing on the RT thread — a bounded leak (`mem::forget`). In this project
   the complete table (capacity + failure mode of every structure) lives in
   `docs/architecture.md`, and `crates/clausters-server/tests/offline/capacity.rs` overflows each one on
-  purpose (M10).
+  purpose.
 
 ### Alignment
 
 Signal blocks should not straddle cache lines: this project wraps them in
-`#[repr(C, align(64))] struct Block([f32; 64])` (M10) — one block = exactly
+`#[repr(C, align(64))] struct Block([f32; 64])` — one block = exactly
 four 64-byte lines, no padding added, autovectorization stays stable. Wires,
 audio buses and the Faust staging buffers all use it. Measured neutral on the
 dev machine (within run-to-run noise); kept for the stability argument.
@@ -145,7 +145,7 @@ Filters with tails decaying to zero produce denormal numbers that can be 100x
 slower. **Implemented in this project** as `dsp::denormals::flush_to_zero()`
 (inline asm: MXCSR FTZ+DAZ on x86-64, FPCR.FZ on aarch64 — the `_mm_setcsr`
 intrinsic is deprecated), re-armed in the cpal callback, armed in `render()`
-and in every M13 DSP worker — all modes, so renders stay sample-identical.
+and in every parallel DSP worker — all modes, so renders stay sample-identical.
 Faust factories additionally compile with `-ftz 2`. Guarded by
 `crates/clausters-server/tests/denormals.rs` and the Faust tail test in `crates/clausters-server/tests/offline/golden.rs`; do not add
 new processing threads without arming it. (The classic alternative — a tiny

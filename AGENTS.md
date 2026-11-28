@@ -124,7 +124,12 @@ written in Rust and controlled over OSC (UDP, default port 57110).
   Skills live in `.agents/skills/` and hooks in `.agents/hooks/`, one copy
   each; `docs/contributing.md` ("Coding-agent instructions, skills, hooks and
   settings") says how each agent is wired to them. A rule goes here or in a
-  skill, never in an agent-specific file.
+  skill, never in an agent-specific file, and **each rule has one home**,
+  which the others link to rather than restate: this file the standing
+  rules, a skill a procedure, `docs/architecture.md` the structure,
+  `docs/decisions/` the why. A skill states no history (no milestone, no
+  date, no "used to"; that is the plans' and git's) and cites only what
+  exists: `crates/clausters-checks/tests/skills.rs` checks both.
 
 - **Either agent can continue and finish the other's work**, without a formal
   handoff or access to its private memory. Before resuming, read the relevant
@@ -582,25 +587,13 @@ when each counter moves, the one-way linkage between them — are in the
 
 ## Testing via the Python launcher: refresh the bundled binaries first
 
-`Session.gui()`, the `clausters` console script and the FFI loaders resolve
-their native artifacts with precedence **env override → bundled copy inside
-the package (`clients/python/clausters/_bin/`, `_libs/`) → workspace
-`target/`**. The *bundled* copy wins and goes stale the moment a crate is
-rebuilt — a manual test can silently exercise pre-change binaries. **First
-check how the client is installed**: `scripts/install-venv.sh` makes a full
-install by default (a copy in site-packages, with binaries of its own), and
-`--editable` an editable one; `.venv/bin/python -c "import clausters;
-print(clausters.__file__)"` says which. A copy is refreshed whole with
-`scripts/install-venv.sh --refresh`, or switched to editable with
-`scripts/install-venv.sh --editable`. With an editable client, before any
-manual or visual test launched through Python, refresh the bundled copy — one
-command:
-`scripts/refresh-bin.sh` (wraps `clients/python/build_native.py`: rebuilds
-server + FFI + GUI host in release and stages everything into `_bin`/`_libs`;
-`scripts/refresh-bin.sh shell` also runs that example with the `.venv`
-Python, `--skip` skips the rebuild) — or point the override env vars
-(`CLAUSTERS_GUI_BIN`, `CLAUSTERS_BIN`, `CLAUSTERS_LIB`, `CLAUSTERS_FFI_LIB`)
-at the workspace build.
+The client launches its native artifacts with precedence **env override →
+bundled copy inside the package (`_bin/`, `_libs/`) → workspace `target/`**,
+so the bundled copy wins and goes stale the moment a crate is rebuilt: a
+manual test can silently exercise pre-change binaries. Before any manual or
+visual test launched through Python, check how the client is installed and
+refresh what it launches, or point the overrides at the workspace build; the
+procedure is the `clausters-python` skill, "Testing through the launcher".
 
 ## E2E testing rule
 
@@ -616,10 +609,10 @@ silently lost. Always run server and client in the **same** Bash invocation
 
 ## OSC decoding
 
-All incoming OSC bytes — UDP datagrams and IPC ring contents alike — decode
-through `osc::decode_packet`, the single entry point (a thin wrapper over
-rosc's `decoder::decode_udp`). Keep that one door so decoding and any future
-hardening stay in one place.
+All incoming OSC bytes, on the server and in every client, decode through
+`clausters_core::osc::decode_packet`, the one door (`docs/architecture.md`,
+"One implementation of each thing"), so decoding and any hardening stay in one
+place.
 
 ## The def-family features: `synth` and `faust`, both default
 
@@ -633,29 +626,19 @@ keeps the families symmetrical — feature-gate new work accordingly.
 ## The `faust` feature and libfaust
 
 Because `faust` is default, a plain `cargo build` / `cargo test` needs libfaust
-built **with the LLVM backend** — Ubuntu's `libfaust2t64` ships without it and
-without headers, so it is built from source and installed under `~/.local` (see
-`BUILD.md`, "Building libfaust from source", for the reproducible recipe).
-`build.rs` locates it through `FAUST_PREFIX`, falling back to `~/.local`, then
-`/usr/local`. The core must still **build and test without the feature and
-without libfaust installed** (`--no-default-features`); keep that path green.
+built **with the LLVM backend**, from source under `~/.local` (`BUILD.md`,
+"Building libfaust from source"; `build.rs` looks in `FAUST_PREFIX`, then
+`~/.local`, then `/usr/local`). The core must still **build and test without
+the feature and without libfaust installed** (`--no-default-features`); keep
+that path green. The artifacts carry a `DT_RPATH`, never a `RUNPATH`, so that
+an installed package finds the libfaust it bundles (`BUILD.md`, "Relocatable
+artifacts"; `docs/decisions/faust.md`).
 
-`build.rs` writes a `DT_RPATH` of `$ORIGIN`, `$ORIGIN/../_libs` and the build
-prefix, which keeps the artifacts relocatable: the Python wheel bundles
-`libfaust.so` in `clausters/_libs/` (staged by `clients/python/build_native.py`),
-so an installed package compiles FaustDefs with nothing else on the machine.
-LLVM is linked *into* libfaust rather than bundled beside it — one library, not
-a 146 MB pair; `third_party/build-faust.sh` explains what that link takes. It
-must stay `DT_RPATH` (not `RUNPATH`): only that one is inherited by transitive
-deps, and it is libfaust that needs to find libz and libzstd.
-
-The faust suites run in the **ordinary parallel harness** — every libfaust
-call that touches its global state (a compile, an instance made or freed, a
-factory freed) goes through `faust::ffi_lock()`, which serializes libfaust
-in-process; the network thread waits for it in one case only (`faust::lock`
-says which).
-(They historically needed `--test-threads=1`; that is obsolete. A SIGSEGV in a
-`faust_*` suite means an FFI path skipped the lock — look there first.)
+Every libfaust call that touches its global state (a compile, an instance made
+or freed, a factory freed) goes through `faust::ffi_lock()`, so the faust
+suites run in the ordinary parallel harness. A SIGSEGV in a `faust_*` suite
+means an FFI path skipped the lock: look there first (`docs/architecture.md`,
+the Faust compiler thread; the `faust-embedding` skill).
 
 ## RT-safety (non-negotiable)
 

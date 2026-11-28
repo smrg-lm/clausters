@@ -167,34 +167,47 @@ convert. Driving:
   matching builtin). Notably `LibraryFeatureError` = the cdylib was built
   without a feature; `CommandError` = a `/fail` reply; `ReplyTimeout`.
 
-## Build & run (and the E2E sandbox rule)
+## Build & run
 
 - Live server with Faust: `cargo run --release --features faust`.
 - NRT render / embed needs the cdylib **with features**:
   `cargo build --release --features embed,realtime,faust`. A plain `cargo build`
   overwrites `libclausters.so` without the FFI symbols → `LibraryFeatureError`
   (rebuild with the features).
-- **E2E rule:** the bash sandbox isolates the network between invocations — run
-  server and client in the **same** invocation (server in background, then the
-  client, then kill):
+- A server and its client run in **one** Bash invocation (`AGENTS.md`, "E2E
+  testing rule"); a manual test through the launcher first checks which
+  binaries it resolves ("Testing through the launcher", below).
 
-  ```sh
-  (./target/release/clausters & SRV=$!; sleep 1.5; \
-   PYTHONPATH=clients/python python3 your_client.py; kill $SRV 2>/dev/null)
-  ```
+## Testing through the launcher
+
+`Session.gui()`, the `clausters` console script and the FFI loaders resolve
+their native artifacts with precedence **env override → bundled copy inside
+the package (`clients/python/clausters/_bin/`, `_libs/`) → workspace
+`target/`**, and the bundled copy goes stale the moment a crate is rebuilt
+(`AGENTS.md` states the rule). Before a manual or visual test:
+
+1. **Check how the client is installed.** `scripts/install-venv.sh` makes a
+   full install by default (a copy in site-packages, with binaries of its
+   own) and `--editable` an editable one; `.venv/bin/python -c "import
+   clausters; print(clausters.__file__)"` says which. A copy is refreshed
+   whole with `scripts/install-venv.sh --refresh`, or switched to editable
+   with `--editable`.
+2. **With an editable client, refresh the bundled copy**:
+   `scripts/refresh-bin.sh` (wraps `clients/python/build_native.py`: rebuilds
+   server + FFI + GUI host in release and stages everything into
+   `_bin`/`_libs`; `scripts/refresh-bin.sh shell` also runs that example with
+   the `.venv` Python, `--skip` skips the rebuild).
+3. **Or point the overrides at the workspace build** (`CLAUSTERS_GUI_BIN`,
+   `CLAUSTERS_BIN`, `CLAUSTERS_LIB`, `CLAUSTERS_FFI_LIB`), which is what a
+   check by script does with one debug binary ([[clausters-gui]], "Checking
+   what the host does, with nobody at the screen").
 
 ## Closing a feature
 
-When a client feature lands, update (where applicable): docstrings (the docs
-source), `docs/` for user-facing wire formats, the `clients/python/PLAN.md` roadmap
-checkbox, and a commented `examples/*.py` -- also the manual-test
-surface, where new human-audible/visual behavior gets checked; a
-`docs/decisions.md` note only for a non-obvious choice. The record of what shipped is the commit message,
-not a per-milestone log. Keep code, the `PLAN.md` roadmaps and `docs/decisions.md`
-English, the conversation Spanish; commit messages English/ASCII.
-In docstrings and docs, name API actions by the API's own verbs — a node or
-widget is **freed** (`/node_free`, `/gui_free`, `node.free()`), a def is
-**sent**/**loaded**, a server is **booted**, an element is **rendered** — never
-everyday synonyms ("destroyed", "deleted", "killed", "realized"); verbs from
-other domains keep their own APIs' words (`subprocess.terminate()`, shell
-`kill`).
+Closing is `AGENTS.md`'s "Closing a milestone", and its language rules are
+`AGENTS.md`'s "Language conventions" (the API's own verbs among them). What is
+the client's: the docstrings are the Python book's source, so a feature's user
+reference is written there; the port to the web client is in the same change
+or named in `clients/web/PLAN.md` ("The packages move together"); after a
+signature change, `npx pyright` in `clients/python`. Verbs from other domains
+keep their own APIs' words (`subprocess.terminate()`, shell `kill`).

@@ -45,8 +45,7 @@ is for:
   was never run, nothing is being checked at commit time at all.
 - `.github/workflows/release.yml` runs this script **in full** in its `verify`
   job, and nothing publishes until it passes (nor until `cargo test` passes on
-  the default set and on `+embed`). A tag used to go straight to building and
-  publishing, so a red commit reached PyPI and npm; it no longer can.
+  the default set and on `+embed`), so a red commit cannot reach PyPI or npm.
 
 The release gate does not make the by-hand run redundant, because of *when* the
 two fire. The release one is the last line of defence, and it defends the wrong
@@ -113,8 +112,8 @@ than something to scroll past.
 **The `In CI?` column is about `ci.yml`** — the per-push run, which is what
 decides whether a warning can land on `main`. Five rows say yes; the ten that
 say no are exactly what `--fast` runs, and what a release's `verify` job now
-runs on the tagged commit. So a `no` no longer means "watched by nobody", but it
-still means "not watched until it is too late to be cheap".
+runs on the tagged commit. So a `no` means "not watched until it is too late to
+be cheap", not "watched by nobody".
 
 Configuration 4 is also the build that must stay green **without libfaust
 installed at all** — the core has to compile and test with no LLVM-backed

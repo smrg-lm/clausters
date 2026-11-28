@@ -129,17 +129,17 @@ the same layer share one. **How a stage is worked:**
 4. **Drop the stage from this list** in the closing commit, so what is
    left here is only what is open, and say in the next stage's lines
    anything the work found that changes it.
-5. **Summarize, then compact.** The stage ends with a summary in the
+5. **Summarize, and go on.** The stage ends with a summary in the
    conversation of what is left: the next stage, its milestones, and any
-   decision or case the work turned up. Then the conversation is
-   compacted (`/compact`, the user's), and the next stage starts from
-   this list and that summary, never from memory of the last one.
+   decision or case the work turned up; then the next stage starts. The
+   conversation is compacted (`/compact`, the user's) only once it has
+   grown past half its room, and the stage after that starts from this
+   list and the last summary, never from memory of the one before.
 
 **The stages:**
 
-3. **The notes.** `G54`, skills and development notes with one home for
-   each rule *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*.
-4. **The tools.** `G55`, one entry for each check *(same)*, with "The
+4. **The tools.** `G55`, one entry for each check
+   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*, with "The
    benchmark's JSON is read twice" *(`audit/PLAN.md`, Found by use)*.
 5. **The shared leaves.** `G56`, the platform's folders, the stores and a
    prop, each read once *(`crates/clausters-gui/PLAN.md`)*.

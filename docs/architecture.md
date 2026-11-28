@@ -202,8 +202,9 @@ closed plans holds no item left open beyond the ones it already holds, each
 with where it was taken (`plans`); that every tracked script is named by
 something, a document, a workflow, another script or an import (`tools`);
 that no two crates define a free function of one name and one list of
-parameter types (`names`); and that no two sources share a run of ten lines
-that say something (`copies`). The last two read a list beside them: what
+parameter types (`names`); that no two sources share a run of ten lines
+that say something (`copies`); and that `AGENTS.md` and the skills cite only
+paths that exist, and the skills no milestone and no date (`skills`). The last two read a list beside them: what
 is alike and is not a copy, with why, and the copies there are today, each
 with where it is joined, a list that only shrinks.
 
@@ -2516,8 +2517,10 @@ below are for a leaf that is genuinely something else.
    `clients/python/tests/test_gui_props.py` reads all three surfaces and fails
    on a divergence nobody declared.
 8. **Tests and an example** — pure tests for the model, the hit-test and the
-   edit, and a `clients/python/examples/gui_*.py` when the widget is
-   user-facing.
+   edit; what it draws checked by script (the `gui-widgets` skill, "Seeing a
+   widget work, by script"); and an example in `clients/python/examples/`
+   and its pair in `clients/web/examples/` when the widget is user-facing
+   (the `examples` skill).
 9. **The maps** — a row in [the widget map](#the-widget-map) above and one in
    the [widget catalog](gui-protocol.md#the-widget-catalog), in the same change.
 
@@ -2550,15 +2553,6 @@ the prop that sets it, and a non-scalar reported as the JSON string its own
 **Building the tree from Rust.** The same program needs a way to *instantiate* what it registered, and the host's only door was `handle_packet` — OSC framing around JSON — so an embedder had to serialize a document against itself and parse it back. `src/tree.rs` builds a node from Rust values and `Host::define(id, root)` takes it, doing everything `/gui_def` does from the point where the JSON has already been parsed. The two entrances meet at `GuiNode`, the generic wire node, so there is one definition path and a tree built in Rust is recorded, rendered, bound and persisted by the same steps as one that arrived as JSON — the derived document is still what persistence and `/gui_query` read. A pair of parity tests holds the two doors to the same result.
 
 The builder **does not mirror the widget catalog**, and that is the decision rather than an omission: a leaf is `node("knob").prop(…)`. Every widget's props are already declared in three surfaces a test holds together (`docs/gui-props.md` against the host, the Python builder and the web builder); a typed Rust twin would be a fourth to keep in step. A registered element has props no catalog in this crate can know, so the open door must exist regardless — and once it does, a typed twin checks spelling, not safety.
-
-A **new element kind** (a new primitive of the arrangement) is the client's
-business, not the host's: it lands in `clients/python/clausters/form/` **and in
-`clients/web/src/form/`**, which are one layer in two languages, and it reaches
-the screen through the editor driver (`clausters/gui/editing/formeditor.py` and
-`clients/web/src/gui/editing/formeditor.ts`, one driver in two languages
-likewise), which is
-the only module that knows both the arrangement and the widget tree. Its user
-documentation is the document chapter of each client's book.
 
 ## Extending the server: the plugin question
 
