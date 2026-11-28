@@ -2,7 +2,7 @@
 //! and the session to open -- two forms of the shared mechanism
 //! ([`crate::forms`]), the audio editor's Save as and Open for a session.
 
-use crate::forms::{self, FileRequest, FileType, Spec};
+use crate::forms::{self, FileRequest, Spec};
 
 /// **One of the forms.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,9 +50,8 @@ impl Spec for Form {
     }
 }
 
-/// **The kind of file a multitrack opens and saves**: a session, written
-/// as JSON.
-pub const SESSIONS: &[FileType] = &[FileType::new("Multitrack session", &["json"])];
+/// The kind of file a multitrack opens and saves ([`crate::kinds`]).
+pub use crate::kinds::SESSIONS;
 
 /// The forms the window holds, in the order of their pages.
 const FORMS: [Form; 2] = [Form::SaveAs, Form::Open];

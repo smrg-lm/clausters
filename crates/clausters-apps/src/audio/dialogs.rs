@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::forms::{self, FileRequest, FileType, Spec};
+use crate::forms::{self, FileRequest, Spec};
 
 /// **One of the forms.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,23 +92,9 @@ impl Spec for Form {
     }
 }
 
-/// **The kinds of file an audio editor opens**: what a `SoundFile` reads
-/// -- WAV, FLAC, Ogg Vorbis, MP3, MP4/AAC (and ALAC in it), AIFF and CAF.
-pub const AUDIO: &[FileType] = &[
-    WAV,
-    FileType::new("FLAC", &["flac"]),
-    FileType::new("Ogg Vorbis", &["ogg", "oga"]),
-    FileType::new("MP3", &["mp3"]),
-    FileType::new("MP4 audio", &["m4a", "mp4", "aac"]),
-    FileType::new("AIFF", &["aif", "aiff", "aifc"]),
-    FileType::new("CAF", &["caf"]),
-];
-
-/// A WAV file: what a take is written as.
-pub const WAV: FileType = FileType::new("WAV", &["wav", "wave"]);
-
-/// **The kinds of file an audio editor writes**: a take is saved as WAV.
-pub const WRITES: &[FileType] = &[WAV];
+/// The kinds of file an audio editor opens and writes, and the one it
+/// writes a take as ([`crate::kinds`]).
+pub use crate::kinds::{AUDIO, AUDIO_WRITES as WRITES, WAV};
 
 /// **The bit depths a file is written in**: what the bit-depth field
 /// shows, and the sample format a save writes -- every depth a file is

@@ -36,20 +36,10 @@ impl std::fmt::Debug for Scores {
 /// and `to_smf` write at.
 const PPQ: u16 = 480;
 
-/// **The kinds of file a roll opens**, a MIDI file and a score.
-pub const OPENS: &[FileType] = &[SMF, CLIP, MEI, MUSICXML, ABC];
-
-/// A Standard MIDI File: what MIDI 1.0, MPE and a sequence for the server
-/// are written as.
-const SMF: FileType = FileType::new("MIDI file", &["mid", "midi", "smf"]);
-/// A MIDI 2.0 Clip File: what MIDI 2.0 is written as.
-const CLIP: FileType = FileType::new("MIDI 2.0 clip", &["midi2"]);
-/// An MEI file: what a page is written as.
-const MEI: FileType = FileType::new("MEI", &["mei"]);
-/// A MusicXML file, read as a score.
-const MUSICXML: FileType = FileType::new("MusicXML", &["musicxml", "xml", "mxl"]);
-/// An ABC file, read as a score.
-const ABC: FileType = FileType::new("ABC", &["abc"]);
+/// The kinds of file a roll opens, and the ones it writes
+/// ([`crate::kinds`]).
+pub use crate::kinds::ROLLS as OPENS;
+use crate::kinds::{CLIP, MEI, SMF};
 
 /// **The kind of file a sequence of `format` is saved as**: the one its
 /// format is written in ([`extension`]).

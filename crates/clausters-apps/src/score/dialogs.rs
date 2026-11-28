@@ -231,20 +231,9 @@ const FORMS: [Form; 6] = [
     Form::File(File::Open),
 ];
 
-/// **The kinds of file a score editor opens**: what it reads as text --
-/// MEI, MusicXML and ABC.
-pub const SCORES: &[forms::FileType] = &[MEI, MUSICXML, ABC];
-
-/// An MEI file: what a score is saved as.
-pub const MEI: forms::FileType = forms::FileType::new("MEI", &["mei"]);
-/// A MusicXML file, read.
-pub const MUSICXML: forms::FileType = forms::FileType::new("MusicXML", &["musicxml", "xml"]);
-/// An ABC file, read.
-pub const ABC: forms::FileType = forms::FileType::new("ABC", &["abc"]);
-/// A Standard MIDI File: what a score is exported as for MIDI 1.0.
-pub const SMF: forms::FileType = forms::FileType::new("MIDI file", &["mid", "midi", "smf"]);
-/// A MIDI 2.0 Clip File: what a score is exported as for MIDI 2.0.
-pub const CLIP: forms::FileType = forms::FileType::new("MIDI 2.0 clip", &["midi2"]);
+/// The kinds of file a score editor opens, writes and exports
+/// ([`crate::kinds`]).
+pub use crate::kinds::{ABC, CLIP, MEI, MUSICXML, SCORES, SMF};
 
 /// What the close form asks.
 pub const UNSAVED: &str = "The score has changes that are not saved.";

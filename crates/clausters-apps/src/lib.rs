@@ -38,6 +38,7 @@ pub mod closing;
 pub mod editing;
 pub mod file;
 pub mod forms;
+pub mod kinds;
 pub mod multitrack;
 pub mod notes;
 pub mod panels;
