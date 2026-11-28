@@ -1033,3 +1033,20 @@ the measure's right one, and a measure may hold both. A document that writes
 the start repeat on the right of the measure before is read as opening the
 next one, which is what it draws. Found opening a score exported by a notation
 program, whose opening repeat was missing.
+
+## A symbolic score keeps no history of its own (2026-11-28)
+
+The editable score (`clausters_notation::Score`) kept a stack of MEI
+snapshots, one per edit, with an undo and a redo over it, bound as
+`clausters_score_undo` and `JsScore.undo`. The editing context had already
+become the one undo order of a page: both clients record a score's edit as
+the MEI it produced and put a previous one back through `load`, so a page
+and a roll are walked in one order. The stack stayed for "a caller with no
+such context", a standalone host holding a page and nothing else, and no
+such caller was ever written: nothing read the stack, while every edit
+still copied the page onto it.
+
+So it is gone, with its four symbols. A caller that wants a history over a
+score makes it the way every structure has one, as
+`clausters_document::history` does for a structure alone: the MEI before
+an edit is the step back, and `load` takes it.

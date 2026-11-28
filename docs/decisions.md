@@ -344,6 +344,7 @@ quoted title lands here, on the link to the entry.
 - [Verovio is followed, not adapted (2026-11-09)](decisions/notation.md#verovio-is-followed-not-adapted-2026-11-09)
 - [A page's notes are the model's reading (2026-11-09)](decisions/notation.md#a-pages-notes-are-the-models-reading-2026-11-09)
 - [A start repeat is the left barline of the measure it opens (2026-11-09)](decisions/notation.md#a-start-repeat-is-the-left-barline-of-the-measure-it-opens-2026-11-09)
+- [A symbolic score keeps no history of its own (2026-11-28)](decisions/notation.md#a-symbolic-score-keeps-no-history-of-its-own-2026-11-28)
 
 ## [Build, release and the project's conventions](decisions/project.md)
 

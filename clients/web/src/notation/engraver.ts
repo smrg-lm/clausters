@@ -4,7 +4,8 @@
 // resolution-independent display list the host's `score` widget consumes. Both
 // steps are the shared core's: the walk is `clausters_notation`, and the
 // stateful, editable document is `clausters_notation::Score` -- the order
-// an edit is made in, the reload that keeps the timemap honest, the undo stack.
+// an edit is made in, the reload that keeps the timemap honest, the MEI an
+// edit leaves.
 // What is here is the shell: idiomatic names, plain objects, and the handle's
 // lifetime.
 //
@@ -81,10 +82,9 @@ export interface EngraveOptions {
  * order: before this, an engraved page had a real history of its own and Ctrl+Z
  * meant one of two different things depending on what the pointer was over.
  *
- * The shared layer's own snapshot stack is still there and is what a caller with
- * no such context uses -- a standalone host holding a page and nothing else. From
- * here it is not read: {@link Score.undo} and {@link Score.redo} walk the
- * context's pile and put a state back through the crate's `load`.
+ * The shared layer keeps no history of its own, so the context's is the only
+ * one: {@link Score.undo} and {@link Score.redo} walk the context's pile and put
+ * a state back through the crate's `load`.
  *
  * **Opening is asynchronous where the Python client's is not**, and only because
  * of where verovio is: a page loads the engraver module the first time one is

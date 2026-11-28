@@ -9,7 +9,7 @@
 //!
 //! **Why this lives in the core and not beside the engraver.** Everything here
 //! is *logic*: which calls an edit is made of and in what order, when the
-//! document has to be reloaded, what an undo step is and where the stack lives.
+//! document has to be reloaded, and what an edit leaves to be recorded.
 //! There is one of each of those, and both clients drive it -- a native caller
 //! over libverovio, a page over the same engraver compiled to wasm. The part
 //! that genuinely differs is only *how a call reaches verovio*, and that is the
@@ -34,9 +34,6 @@ use super::{
 /// one diatonic step along the staff.
 const KEY_UP: i32 = 38;
 const KEY_DOWN: i32 = 40;
-
-/// Snapshots the undo stack keeps. An MEI page is small, but not free.
-const UNDO_LIMIT: usize = 64;
 
 /// What a [`Score`] needs from an engraver, and the whole of what differs
 /// between a native caller and a page.
@@ -169,11 +166,13 @@ pub struct NoteEvent {
 /// is *not* invalidated by an edit, so without it a transposed note keeps
 /// sounding at its old pitch.
 ///
-/// Undo is ours, not verovio's -- a stack of MEI snapshots. Reloading the document
-/// to refresh those caches resets the editor's own undo stack, so its stack could
-/// not survive the cycle anyway; and its `canUndo`/`canRedo` are unreliable (a
-/// successful edit can leave `canUndo` false) while `undo` on an empty stack
-/// crashes the process. Owning the stack sidesteps all three.
+/// **Undo is neither verovio's nor this score's**: it is the editing
+/// context's, which records an edit as the MEI it produced and puts a
+/// previous one back through [`Score::load`], so a page joins the one order
+/// every other structure is walked in. verovio's own stack could not serve
+/// anyway: reloading the document to refresh those caches resets it, its
+/// `canUndo`/`canRedo` are unreliable (a successful edit can leave `canUndo`
+/// false) and `undo` on an empty stack crashes the process.
 pub struct Score<E: Engraver> {
     engraver: E,
     /// The document as the **model**, read at open and kept in step with it.
@@ -183,8 +182,6 @@ pub struct Score<E: Engraver> {
     /// the model's verbs are unavailable on it. A caller learns which it has
     /// from [`Score::sheet`].
     sheet: Option<Sheet>,
-    undo: Vec<String>,
-    redo: Vec<String>,
     /// Whether the page has been drawn since the last load. Editing a document
     /// that was loaded but never rendered **segfaults** natively (the editor
     /// reaches through drawing state the load does not build), and since every
@@ -215,8 +212,6 @@ impl<E: Engraver> Score<E> {
         Some(Self {
             engraver,
             sheet,
-            undo: Vec::new(),
-            redo: Vec::new(),
             drawn: false,
             options: None,
         })
@@ -380,8 +375,8 @@ impl<E: Engraver> Score<E> {
         self.load_locked(&mei)
     }
 
-    /// The score as MEI, ids and all -- the format to persist, and what the undo
-    /// stack is made of.
+    /// The score as MEI, ids and all -- the format to persist, and what an
+    /// editing context records a step of the score as.
     pub fn mei(&self) -> String {
         let _guard = self.engraver.lock();
         self.mei_locked()
@@ -389,60 +384,14 @@ impl<E: Engraver> Score<E> {
 
     /// Replace the document with `mei` -- **a state, not a step**.
     ///
-    /// The door for an owner that keeps the order somewhere else: a client
-    /// whose editing context holds one history over several structures records
-    /// a score's edit as the MEI it produced, and puts a previous one back
+    /// The door of the editing context, which keeps the order: it records a
+    /// score's edit as the MEI it produced, and puts a previous one back
     /// through here. That is the same shape every other editable structure has
     /// -- an absolute payload, idempotent, carrying no direction -- and it is why
-    /// a score can join an undo order that also holds curves, samples and
-    /// notes.
-    ///
-    /// **It clears this score's own stack**, in both directions, because that
-    /// stack described a document this one is not. Two histories over one score
-    /// is the thing this call exists to stop, so it does not quietly leave half
-    /// of one behind.
+    /// a score joins an undo order that also holds curves, samples and notes.
     pub fn load(&mut self, mei: &str) -> bool {
         let _guard = self.engraver.lock();
         let ok = self.load_locked(mei);
-        self.resync_locked();
-        self.undo.clear();
-        self.redo.clear();
-        ok
-    }
-
-    /// Whether there is an edit to step back over.
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
-    /// Whether there is an undone edit to step forward into.
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
-    }
-
-    /// Step back one edit. `false` (never a crash) when there is nothing to undo.
-    pub fn undo(&mut self) -> bool {
-        let _guard = self.engraver.lock();
-        let Some(previous) = self.undo.pop() else {
-            return false;
-        };
-        let current = self.mei_locked();
-        self.redo.push(current);
-        let ok = self.load_locked(&previous);
-        self.resync_locked();
-        ok
-    }
-
-    /// Step forward again after [`Score::undo`]; `false` when there is nothing to
-    /// redo.
-    pub fn redo(&mut self) -> bool {
-        let _guard = self.engraver.lock();
-        let Some(next) = self.redo.pop() else {
-            return false;
-        };
-        let current = self.mei_locked();
-        self.undo.push(current);
-        let ok = self.load_locked(&next);
         self.resync_locked();
         ok
     }
@@ -457,7 +406,7 @@ impl<E: Engraver> Score<E> {
         self.sheet.as_ref()
     }
 
-    /// Apply one **model** operation as a single undo step, and re-engrave.
+    /// Apply one **model** operation, and re-engrave.
     ///
     /// This is the edit path, and the reason it is not verovio's editor: there
     /// is one implementation of what an edit to a score means, it is the
@@ -486,11 +435,6 @@ impl<E: Engraver> Score<E> {
             self.load_locked(&before);
             return false;
         }
-        self.undo.push(before);
-        if self.undo.len() > UNDO_LIMIT {
-            self.undo.drain(..self.undo.len() - UNDO_LIMIT);
-        }
-        self.redo.clear();
         // Re-read rather than trusting `edited`: what the engraver holds is
         // what the page draws and what the next edit starts from, and the two
         // must not be allowed to differ.
@@ -499,7 +443,7 @@ impl<E: Engraver> Score<E> {
     }
 
     /// Move the note `element_id` by `steps` **diatonic** steps along the staff --
-    /// up when positive -- as one undo step.
+    /// up when positive -- as one edit.
     ///
     /// It is the **model's** move where the page named a model item -- the note
     /// takes the key signature's alteration for the letter it lands on, which
@@ -545,7 +489,7 @@ impl<E: Engraver> Score<E> {
 
     /// Move the note `element_id` **to** the diatonic staff position
     /// `position` on `page` -- whole steps from its staff's top line, positive
-    /// upward -- as one undo step.
+    /// upward -- as one edit.
     ///
     /// This is the pitch edit as it **travels**: absolute, so applying it twice
     /// leaves the note where it is and a page re-engraved under the gesture
@@ -582,8 +526,8 @@ impl<E: Engraver> Score<E> {
         })
     }
 
-    /// Apply one raw verovio editor action (`set`, `insert`, `delete`, ...) as a
-    /// single undo step -- the escape hatch for what [`Score::transpose`] does not
+    /// Apply one raw verovio editor action (`set`, `insert`, `delete`, ...) as
+    /// one edit -- the escape hatch for what [`Score::transpose`] does not
     /// cover. `param` is the action's parameter object as a JSON string (`"{}"`
     /// for none). Returns whether verovio accepted it; a rejected action leaves
     /// the score untouched.
@@ -596,7 +540,7 @@ impl<E: Engraver> Score<E> {
 
     // -- internals: every one of these assumes the engraver's lock is held ----
 
-    /// Run `actions` as one undo step, then make every derived structure agree
+    /// Run `actions` as one edit, then make every derived structure agree
     /// with the result. Rolls back if verovio rejects any of them, so a failed
     /// edit is not a half-edited score.
     fn apply_locked(&mut self, actions: &[String]) -> bool {
@@ -612,11 +556,6 @@ impl<E: Engraver> Score<E> {
             self.load_locked(&before);
             return false;
         }
-        self.undo.push(before);
-        if self.undo.len() > UNDO_LIMIT {
-            self.undo.drain(..self.undo.len() - UNDO_LIMIT);
-        }
-        self.redo.clear();
         // Reload our own edited MEI: the layout is fresh after `commit`, but the
         // MIDI/timemap cache is not, and `notes` is read from it.
         let edited = self.mei_locked();
@@ -633,7 +572,7 @@ impl<E: Engraver> Score<E> {
     /// Read the model back out of whatever the engraver now holds.
     ///
     /// Called after every path that changes the document without going through
-    /// [`Score::apply`] -- an undo, a redo, a raw editor action -- because a
+    /// [`Score::apply`] -- a raw editor action -- because a
     /// model that had drifted from the page would apply the next operation to a
     /// score nobody is looking at.
     fn resync_locked(&mut self) {
@@ -869,7 +808,7 @@ mod tests {
     ///
     /// It exists because the *state machine* is what this module owns, and none
     /// of it is about verovio: that a rejected action leaves the document as it
-    /// was, that an undo step is the MEI before it, that the document is drawn
+    /// was, that the document is drawn
     /// before an edit reaches it. The real engraver's own tests live beside the
     /// binding (`clausters-verovio`), where there is a C++ library to be right
     /// about.
@@ -948,42 +887,21 @@ mod tests {
         assert!(Score::open(&fake, "").is_none());
     }
 
+    /// **An edit is walked back by what an editing context records of it**:
+    /// the MEI before it, loaded again, and forward by the MEI it made.
     #[test]
-    fn an_edit_is_one_undo_step_and_comes_back() {
+    fn an_edit_comes_back_by_loading_the_document_before_it() {
         let fake = Fake::with("<mei/>");
         let mut score = Score::open(&fake, "<mei/>").expect("opens");
-        assert!(!score.can_undo());
-
+        let before = score.mei();
         assert!(score.edit("set", "{}"));
-        assert!(score.can_undo());
-        assert_eq!(score.mei(), "<mei/>!");
+        let after = score.mei();
+        assert_eq!(after, "<mei/>!");
 
-        assert!(score.undo());
+        assert!(score.load(&before));
         assert_eq!(score.mei(), "<mei/>");
-        assert!(!score.can_undo());
-        assert!(score.can_redo());
-
-        assert!(score.redo());
+        assert!(score.load(&after));
         assert_eq!(score.mei(), "<mei/>!");
-    }
-
-    #[test]
-    fn undo_and_redo_on_an_empty_stack_are_false_not_a_crash() {
-        let fake = Fake::with("<mei/>");
-        let mut score = Score::open(&fake, "<mei/>").expect("opens");
-        assert!(!score.undo());
-        assert!(!score.redo());
-    }
-
-    #[test]
-    fn a_new_edit_drops_the_redo_branch() {
-        let fake = Fake::with("<mei/>");
-        let mut score = Score::open(&fake, "<mei/>").expect("opens");
-        score.edit("set", "{}");
-        score.undo();
-        assert!(score.can_redo());
-        score.edit("set", "{}");
-        assert!(!score.can_redo());
     }
 
     #[test]
@@ -993,7 +911,6 @@ mod tests {
         *fake.refuse.borrow_mut() = true;
         assert!(!score.edit("set", "{}"));
         assert_eq!(score.mei(), "<mei/>");
-        assert!(!score.can_undo());
     }
 
     #[test]
@@ -1026,7 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn a_transpose_is_one_key_press_per_step_in_one_undo_step() {
+    fn a_transpose_is_one_key_press_per_step_and_one_commit() {
         let fake = Fake::with("<mei/>");
         let mut score = Score::open(&fake, "<mei/>").expect("opens");
         assert!(score.transpose("note-1", 3));
@@ -1036,9 +953,6 @@ mod tests {
             actions.iter().filter(|a| a.contains("\"key\":38")).count(),
             3
         );
-        assert!(score.can_undo());
-        assert!(score.undo());
-        assert!(!score.can_undo(), "the three presses are one step");
 
         assert!(score.transpose("note-1", -1));
         assert!(fake.actions().last().unwrap().contains("commit"));
@@ -1057,7 +971,6 @@ mod tests {
         let mut score = Score::open(&fake, "<mei/>").expect("opens");
         assert!(!score.transpose("note-1", 0));
         assert!(fake.actions().is_empty());
-        assert!(!score.can_undo());
     }
 }
 
@@ -1096,9 +1009,10 @@ mod model_tests {
     }
 
     #[test]
-    fn an_operation_is_applied_re_engraved_and_undone_as_one_step() {
+    fn an_operation_is_applied_re_engraved_and_put_back_by_a_load() {
         let fake = Fake::with(&mei_of(4));
         let mut score = Score::open(&fake, &mei_of(4)).unwrap();
+        let before = score.mei();
         assert!(score.apply(&Op::Transpose {
             semitones: 12,
             steps: None,
@@ -1106,8 +1020,8 @@ mod model_tests {
         }));
         let up = score.sheet().unwrap().staves[0].voices[0].items[0].pitches()[0];
         assert_eq!(up.octave, 5);
-        assert!(score.undo());
-        // Undo puts the model back too, not only the page: the next edit starts
+        assert!(score.load(&before));
+        // A load puts the model back too, not only the page: the next edit starts
         // from what is drawn.
         let back = score.sheet().unwrap().staves[0].voices[0].items[0].pitches()[0];
         assert_eq!(back.octave, 4);
@@ -1120,7 +1034,6 @@ mod model_tests {
         let before = score.mei();
         assert!(!score.apply(&Op::MoveSteps { id: 99, steps: 1 }));
         assert_eq!(score.mei(), before);
-        assert!(!score.can_undo(), "a refusal is not an undo step");
     }
 
     #[test]

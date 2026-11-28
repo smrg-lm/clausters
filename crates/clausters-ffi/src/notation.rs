@@ -624,7 +624,7 @@ pub unsafe extern "C" fn clausters_score_mei(
 }
 
 /// Move the note `element_id` by `steps` **diatonic** steps along the staff --
-/// up when positive -- as one undo step. Returns `1` when the edit was
+/// up when positive -- as one edit. Returns `1` when the edit was
 /// applied, `0` when it was rejected (and rolled back) or the handle is null.
 ///
 /// # Safety
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn clausters_score_transpose(
 }
 
 /// Move a note **to** the diatonic staff position `position` on `page` -- whole
-/// steps from its staff's top line, positive upward -- as one undo step.
+/// steps from its staff's top line, positive upward -- as one edit.
 ///
 /// The absolute form, and the one an edit travels in: applying it twice leaves
 /// the note where it is, and a page re-engraved under the gesture needs no
@@ -675,7 +675,7 @@ pub unsafe extern "C" fn clausters_score_transpose_to(
     unsafe { held(h) }.transpose_to(&id, position, page) as i32
 }
 
-/// Apply one **model** operation to an open score as a single undo step, and
+/// Apply one **model** operation to an open score as one edit, and
 /// re-engrave. `op` is the operation as JSON, the same payload
 /// [`clausters_core_sheet_apply`] takes. Returns `1` when it was applied, `0`
 /// when the document has no model behind it, the operation was refused, or a
@@ -740,8 +740,8 @@ pub unsafe extern "C" fn clausters_score_sheet(
     unsafe { fill(json.as_bytes(), out, out_cap) }
 }
 
-/// Apply one raw editor action (`set`, `insert`, `delete`, ...) as a single
-/// undo step -- the escape hatch for what [`clausters_score_transpose`] does
+/// Apply one raw editor action (`set`, `insert`, `delete`, ...) as one edit
+/// -- the escape hatch for what [`clausters_score_transpose`] does
 /// not cover. `param` is the action's parameter object as JSON. Returns `1`
 /// when the edit was applied, `0` when it was rejected or a pointer is null.
 ///
@@ -774,8 +774,7 @@ pub unsafe extern "C" fn clausters_score_edit(
 ///
 /// The door for a client whose editing context holds one history over several
 /// structures: a score's edit is recorded there as the MEI it produced, and a
-/// previous one is put back through here. It clears the score's own stack, so
-/// there is only ever one history over one score.
+/// previous one is put back through here.
 ///
 /// # Safety
 /// `h` must be a live score handle; `mei`/`mei_len` a valid UTF-8 range.
@@ -795,58 +794,6 @@ pub unsafe extern "C" fn clausters_score_load(
     };
     // SAFETY: caller guarantees a live handle.
     unsafe { held(h) }.load(&mei) as i32
-}
-
-/// Step back one edit. Returns `1` on success, `0` when there is nothing to
-/// undo (never a crash).
-///
-/// # Safety
-/// `h` must be a live score handle.
-#[cfg(feature = "verovio")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clausters_score_undo(h: *mut ScoreHandle) -> i32 {
-    if h.is_null() {
-        return 0;
-    }
-    // SAFETY: caller guarantees a live handle.
-    unsafe { held(h) }.undo() as i32
-}
-
-/// Step forward again after [`clausters_score_undo`]. Returns `1` on success,
-/// `0` when there is nothing to redo.
-///
-/// # Safety
-/// `h` must be a live score handle.
-#[cfg(feature = "verovio")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clausters_score_redo(h: *mut ScoreHandle) -> i32 {
-    if h.is_null() {
-        return 0;
-    }
-    // SAFETY: caller guarantees a live handle.
-    unsafe { held(h) }.redo() as i32
-}
-
-/// Whether there is an edit to step back over (`1`/`0`).
-///
-/// # Safety
-/// `h` must be a live score handle.
-#[cfg(feature = "verovio")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clausters_score_can_undo(h: *mut ScoreHandle) -> i32 {
-    // SAFETY: caller guarantees a live handle.
-    (!h.is_null() && unsafe { held(h) }.can_undo()) as i32
-}
-
-/// Whether there is an undone edit to step forward into (`1`/`0`).
-///
-/// # Safety
-/// `h` must be a live score handle.
-#[cfg(feature = "verovio")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn clausters_score_can_redo(h: *mut ScoreHandle) -> i32 {
-    // SAFETY: caller guarantees a live handle.
-    (!h.is_null() && unsafe { held(h) }.can_redo()) as i32
 }
 
 #[cfg(test)]
@@ -942,7 +889,7 @@ mod tests {
         }
 
         #[test]
-        fn a_handle_edits_undoes_and_frees() {
+        fn a_handle_edits_loads_and_frees() {
             let data = mei();
             let h = unsafe {
                 clausters_score_open(data.as_ptr(), data.len(), 40, 2100, std::ptr::null(), 0)
@@ -954,19 +901,22 @@ mod tests {
             let page: serde_json::Value = serde_json::from_str(&json).expect("JSON");
             let id = page["notes"][0]["id"].as_str().expect("an id").to_owned();
 
-            assert_eq!(unsafe { clausters_score_can_undo(h) }, 0);
+            let before = round_trip(|out, cap| unsafe { clausters_score_mei(h, out, cap) });
             assert_eq!(
                 unsafe { clausters_score_transpose(h, id.as_ptr(), id.len(), 1) },
                 1
             );
-            assert_eq!(unsafe { clausters_score_can_undo(h) }, 1);
 
             let mei = round_trip(|out, cap| unsafe { clausters_score_mei(h, out, cap) });
             assert!(mei.contains("<music"), "MEI came back");
+            assert_ne!(mei, before, "the edit moved the document");
 
-            assert_eq!(unsafe { clausters_score_undo(h) }, 1);
-            assert_eq!(unsafe { clausters_score_can_redo(h) }, 1);
-            assert_eq!(unsafe { clausters_score_redo(h) }, 1);
+            assert_eq!(
+                unsafe { clausters_score_load(h, before.as_ptr(), before.len()) },
+                1
+            );
+            let back = round_trip(|out, cap| unsafe { clausters_score_mei(h, out, cap) });
+            assert_eq!(back, before, "the load put the document back");
             unsafe { clausters_score_free(h) };
         }
 
@@ -1011,10 +961,6 @@ mod tests {
                 unsafe { clausters_score_transpose(h, c"x".to_bytes().as_ptr(), 1, 1) },
                 0
             );
-            assert_eq!(unsafe { clausters_score_undo(h) }, 0);
-            assert_eq!(unsafe { clausters_score_redo(h) }, 0);
-            assert_eq!(unsafe { clausters_score_can_undo(h) }, 0);
-            assert_eq!(unsafe { clausters_score_can_redo(h) }, 0);
             unsafe { clausters_score_free(h) };
         }
 

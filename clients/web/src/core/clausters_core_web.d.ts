@@ -672,7 +672,7 @@ export class Score {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Apply one **model** operation as a single undo step, and re-engrave.
+     * Apply one **model** operation, and re-engrave.
      *
      * This is the edit path, and the reason it is not the engraver's editor:
      * there is one implementation of what an edit to a score means, and it is
@@ -686,8 +686,8 @@ export class Score {
      */
     displayList(page: number): string;
     /**
-     * One raw editor action (`set`, `insert`, `delete`, ...) as a single undo
-     * step, `param` being its parameter object as JSON.
+     * One raw editor action (`set`, `insert`, `delete`, ...) as one edit,
+     * `param` being its parameter object as JSON.
      */
     edit(action: string, param: string): boolean;
     /**
@@ -695,13 +695,12 @@ export class Score {
      *
      * The door for a page whose editing context holds one history over several
      * structures: a score's edit is recorded there as the MEI it produced, and
-     * a previous one is put back through here. It clears the score's own
-     * stack, so there is only ever one history over one score.
+     * a previous one is put back through here.
      */
     load(mei: string): boolean;
     /**
-     * The score as MEI, ids and all -- what to persist, and what an undo step
-     * is made of.
+     * The score as MEI, ids and all -- what to persist, and what an editing
+     * context records a step of the score as.
      */
     mei(): string;
     /**
@@ -714,10 +713,6 @@ export class Score {
      */
     constructor(engraver: object, data: string);
     /**
-     * Step forward again after an undo; `false` when there is nothing to redo.
-     */
-    redo(): boolean;
-    /**
      * The open score as the **model**.
      *
      * Throws when the document could not be read into one -- a state and not a
@@ -726,27 +721,15 @@ export class Score {
      */
     sheet(): string;
     /**
-     * Move a note by `steps` diatonic steps along the staff, as one undo step.
+     * Move a note by `steps` diatonic steps along the staff, as one edit.
      * The relative form: reach for it only when the delta is what you have.
      */
     transpose(element_id: string, steps: number): boolean;
     /**
-     * Move a note **to** a diatonic staff position, as one undo step -- the
+     * Move a note **to** a diatonic staff position, as one edit -- the
      * shape an edit travels in, so a resend cannot move the note twice.
      */
     transposeTo(element_id: string, position: number, page: number): boolean;
-    /**
-     * Step back one edit; `false` when there is nothing to undo.
-     */
-    undo(): boolean;
-    /**
-     * Whether there is an undone edit to step forward into.
-     */
-    readonly canRedo: boolean;
-    /**
-     * Whether there is an edit to step back over.
-     */
-    readonly canUndo: boolean;
 }
 
 /**

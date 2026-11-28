@@ -2,7 +2,7 @@
 //! natively.
 //!
 //! The score model itself -- the order an edit is made in, when the layout is
-//! re-run and reloaded, the undo stack of MEI snapshots -- is
+//! re-run and reloaded -- is
 //! [`clausters_notation::Score`], because all of it is logic and both
 //! clients run it. What is here is the crossing: [`Toolkit`] implements the
 //! [`Engraver`] port over libverovio's C wrapper, and [`open`] builds one with
@@ -1065,48 +1065,32 @@ mod tests {
         assert!(!sc.transpose_to("no-such-id", 0, 1));
     }
 
+    /// **An edit comes back the way an editing context walks it**: the MEI
+    /// before it loaded again, and the MEI it made loaded forward.
     #[test]
-    fn an_edit_is_one_undo_step_and_comes_back() {
+    fn an_edit_comes_back_by_loading_the_document_before_it() {
         let mut sc = score();
         let ids = note_ids(&sc.display_list(1));
-        assert!(!sc.can_undo(), "a fresh score has nothing to undo");
+        let before = sc.mei();
         sc.transpose(&ids[0], 2);
-        assert!(sc.can_undo() && !sc.can_redo());
+        let after = sc.mei();
 
-        assert!(sc.undo(), "steps back");
+        assert!(sc.load(&before), "steps back");
         let pitches: Vec<i32> = sc.display_list(1).notes.iter().map(|n| n.pitch).collect();
         assert_eq!(pitches[0], 60, "back to the original pitch");
-        assert!(!sc.can_undo() && sc.can_redo());
 
-        assert!(sc.redo(), "steps forward again");
+        assert!(sc.load(&after), "steps forward again");
         let pitches: Vec<i32> = sc.display_list(1).notes.iter().map(|n| n.pitch).collect();
         assert_eq!(pitches[0], 64, "two diatonic steps up from C is E");
-    }
-
-    #[test]
-    fn undo_and_redo_on_an_empty_stack_are_false_not_a_crash() {
-        let mut sc = score();
-        assert!(!sc.undo());
-        assert!(!sc.redo());
-    }
-
-    #[test]
-    fn a_new_edit_drops_the_redo_branch() {
-        let mut sc = score();
-        let ids = note_ids(&sc.display_list(1));
-        sc.transpose(&ids[0], 1);
-        sc.undo();
-        assert!(sc.can_redo());
-        sc.transpose(&ids[0], -1);
-        assert!(!sc.can_redo(), "the undone branch is gone");
     }
 
     #[test]
     fn transposing_by_zero_steps_is_not_an_edit() {
         let mut sc = score();
         let ids = note_ids(&sc.display_list(1));
+        let before = sc.mei();
         assert!(!sc.transpose(&ids[0], 0));
-        assert!(!sc.can_undo(), "nothing was pushed");
+        assert_eq!(sc.mei(), before, "nothing changed");
     }
 
     #[test]
@@ -1117,7 +1101,6 @@ mod tests {
             !sc.transpose("no-such-element", 1),
             "verovio rejects an unknown id"
         );
-        assert!(!sc.can_undo(), "a rejected edit is not an undo step");
         assert_eq!(sc.mei(), before, "rolled back to the snapshot");
     }
 

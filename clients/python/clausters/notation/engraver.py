@@ -68,10 +68,9 @@ class Score:
     had a real history of its own and Ctrl+Z meant one of two different things
     depending on what the pointer was over.
 
-    The shared layer's own snapshot stack is still there and is what a caller
-    with no such context uses -- a standalone host holding a page and nothing
-    else. From here it is not read: `undo` and `redo` walk the context's pile
-    and put a state back through the crate's `load`.
+    The shared layer keeps no history of its own, so the context's is the
+    only one: `undo` and `redo` walk the context's pile and put a state back
+    through the crate's `load`.
 
     **While a window of the GUI host's has the score it is the window's**
     (`clausters.gui.editing.ScoreEditor`): the application holds the document

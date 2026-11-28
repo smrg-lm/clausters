@@ -214,7 +214,7 @@ impl Toolkit {
     }
 
     /// The loaded document as MEI, ids and all -- the format to persist, and what
-    /// an undo snapshot is made of. `options` is a JSON object string.
+    /// an editing context records a step of a score as. `options` is a JSON object string.
     pub fn mei(&self, options: &str) -> Result<String, EngraveError> {
         let c = CString::new(options).map_err(|_| EngraveError::NulByte)?;
         // SAFETY: live toolkit, valid C string; the result is copied at once.

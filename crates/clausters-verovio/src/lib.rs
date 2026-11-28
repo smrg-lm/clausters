@@ -25,8 +25,8 @@
 //! That stateful model is **not** this crate's: `Score` is
 //! `clausters_notation::Score` over the `clausters_notation::Engraver`
 //! port, which `Toolkit` implements here. The
-//! order an edit is made in, the reload that keeps the timemap honest and the
-//! undo stack of MEI snapshots are logic, and both clients run the same one --
+//! order an edit is made in and the reload that keeps the timemap honest are
+//! logic, and both clients run the same one --
 //! this crate is what that logic calls when the engraver is a C++ library
 //! rather than a wasm module in a page.
 

@@ -2,7 +2,7 @@
 //!
 //! The engraving logic is the core's and there is one of it: the SVG walk, the
 //! MEI encoder, and the editable `Score` -- the order an edit is made in, the
-//! reload that keeps the timemap honest, the undo stack of MEI snapshots. What
+//! reload that keeps the timemap honest, the MEI an edit leaves. What
 //! differs in a page is only *where verovio is*: not a linked C++ library but a
 //! module the page loads, so the engraver arrives as a JS object and this door
 //! makes it look like the port the core drives.
@@ -154,13 +154,13 @@ impl JsScore {
             .map_err(|e| JsError::new(&e.to_string()))
     }
 
-    /// The score as MEI, ids and all -- what to persist, and what an undo step
-    /// is made of.
+    /// The score as MEI, ids and all -- what to persist, and what an editing
+    /// context records a step of the score as.
     pub fn mei(&self) -> String {
         self.held().mei()
     }
 
-    /// Apply one **model** operation as a single undo step, and re-engrave.
+    /// Apply one **model** operation, and re-engrave.
     ///
     /// This is the edit path, and the reason it is not the engraver's editor:
     /// there is one implementation of what an edit to a score means, and it is
@@ -193,49 +193,26 @@ impl JsScore {
     ///
     /// The door for a page whose editing context holds one history over several
     /// structures: a score's edit is recorded there as the MEI it produced, and
-    /// a previous one is put back through here. It clears the score's own
-    /// stack, so there is only ever one history over one score.
+    /// a previous one is put back through here.
     pub fn load(&mut self, mei: &str) -> bool {
         self.held().load(mei)
     }
 
-    /// Whether there is an edit to step back over.
-    #[wasm_bindgen(getter, js_name = canUndo)]
-    pub fn can_undo(&self) -> bool {
-        self.held().can_undo()
-    }
-
-    /// Whether there is an undone edit to step forward into.
-    #[wasm_bindgen(getter, js_name = canRedo)]
-    pub fn can_redo(&self) -> bool {
-        self.held().can_redo()
-    }
-
-    /// Step back one edit; `false` when there is nothing to undo.
-    pub fn undo(&mut self) -> bool {
-        self.held().undo()
-    }
-
-    /// Step forward again after an undo; `false` when there is nothing to redo.
-    pub fn redo(&mut self) -> bool {
-        self.held().redo()
-    }
-
-    /// Move a note by `steps` diatonic steps along the staff, as one undo step.
+    /// Move a note by `steps` diatonic steps along the staff, as one edit.
     /// The relative form: reach for it only when the delta is what you have.
     pub fn transpose(&mut self, element_id: &str, steps: i32) -> bool {
         self.held().transpose(element_id, steps)
     }
 
-    /// Move a note **to** a diatonic staff position, as one undo step -- the
+    /// Move a note **to** a diatonic staff position, as one edit -- the
     /// shape an edit travels in, so a resend cannot move the note twice.
     #[wasm_bindgen(js_name = transposeTo)]
     pub fn transpose_to(&mut self, element_id: &str, position: i32, page: i32) -> bool {
         self.held().transpose_to(element_id, position, page)
     }
 
-    /// One raw editor action (`set`, `insert`, `delete`, ...) as a single undo
-    /// step, `param` being its parameter object as JSON.
+    /// One raw editor action (`set`, `insert`, `delete`, ...) as one edit,
+    /// `param` being its parameter object as JSON.
     pub fn edit(&mut self, action: &str, param: &str) -> bool {
         self.held().edit(action, param)
     }

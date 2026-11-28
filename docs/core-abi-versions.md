@@ -630,3 +630,10 @@ addition to a request the call already carried. And the
 `clausters_core_timeline_*` handle, a timeline's items kept by beat with the
 pass a timeline plays by, and `clausters_core_playhead_anchor`, `_tail` and
 `_end`, the line both clients' `PlayheadSync` draws. Additive.
+
+**v101 a score has one history.** `clausters_score_undo`,
+`clausters_score_redo`, `clausters_score_can_undo` and
+`clausters_score_can_redo` are removed, with the stack of MEI snapshots
+they walked: no client read it, since both walk the editing context's
+pile and put a state back through `clausters_score_load`, and every edit
+still kept a copy of the page on it. Breaking: four symbols gone.
