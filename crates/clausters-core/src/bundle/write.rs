@@ -258,7 +258,7 @@ fn integral(value: &Value) -> Option<i64> {
 }
 
 /// **`value` as canonical JSON**: keys sorted, numbers spelled as
-/// JavaScript spells them ([`number`]), no space between tokens, or `indent`
+/// JavaScript spells them ([`ecmascript_number`]), no space between tokens, or `indent`
 /// spaces a level with `": "` after a key.
 pub fn canonical(value: &Value, indent: Option<usize>) -> String {
     let mut out = String::new();
@@ -273,7 +273,7 @@ fn write(value: &Value, indent: Option<usize>, depth: usize, out: &mut String) {
         Value::Number(n) => match (n.as_i64(), n.as_u64()) {
             (Some(i), _) => out.push_str(&i.to_string()),
             (None, Some(u)) => out.push_str(&u.to_string()),
-            _ => out.push_str(&number(n.as_f64().unwrap_or(f64::NAN))),
+            _ => out.push_str(&ecmascript_number(n.as_f64().unwrap_or(f64::NAN))),
         },
         Value::String(s) => out.push_str(&Value::String(s.clone()).to_string()),
         Value::Array(items) => {
@@ -333,7 +333,7 @@ fn join(
 /// `JSON.stringify` writes): the shortest digits that read back, plain from
 /// 1e-6 up to 1e21 and in exponent notation outside it; `null` for a value
 /// JSON has no word for.
-pub fn number(value: f64) -> String {
+pub fn ecmascript_number(value: f64) -> String {
     if !value.is_finite() {
         return "null".into();
     }
@@ -407,7 +407,7 @@ mod tests {
             (f64::NAN, "null"),
         ];
         for (x, text) in cases {
-            assert_eq!(number(x), text, "{x:e}");
+            assert_eq!(ecmascript_number(x), text, "{x:e}");
         }
     }
 
