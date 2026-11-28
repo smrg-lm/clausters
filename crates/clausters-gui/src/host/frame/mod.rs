@@ -28,7 +28,7 @@
 
 mod dialog_layer;
 pub(crate) mod draw;
-mod items;
+pub(crate) mod items;
 mod owed;
 mod slots;
 mod underlay;
@@ -306,11 +306,11 @@ pub(crate) struct Batches {
     pub(crate) top: Painter,
     kept: Kept,
     /// What lies under the live layers, kept on the card ([`Underlay`]).
-    underlay: Underlay,
+    pub(crate) underlay: Underlay,
     /// Every frame drawn in one pass, for a test to compare the kept
     /// picture's frames with.
     #[cfg(test)]
-    one_pass: bool,
+    pub(crate) one_pass: bool,
     asked: Asked,
     /// What the last frame cost, phase by phase ([`FrameCost`]).
     cost: FrameCost,
@@ -509,19 +509,19 @@ fn atlas_epoch() -> u64 {
 /// **How far a live layer has to move to be drawn again**, in device pixels.
 /// A quarter: with four samples to the pixel that is the step a line's edge
 /// can show, and without them a pixel is, so nothing under it is visible.
-const LIVE_SLACK: f32 = 0.25;
+pub(crate) const LIVE_SLACK: f32 = 0.25;
 
 /// One element's placement, kept without the tree it was laid out from: the
 /// way down to its widget, and what a [`Ctx`] is made of.
-struct LivePlace {
+pub(crate) struct LivePlace {
     /// The index of each child on the way from the root to the widget.
-    path: Vec<usize>,
-    rect: Rect,
-    clip: Option<Rect>,
-    scale: f32,
-    metrics: Metrics,
-    indent: f32,
-    ink: Ink,
+    pub(crate) path: Vec<usize>,
+    pub(crate) rect: Rect,
+    pub(crate) clip: Option<Rect>,
+    pub(crate) scale: f32,
+    pub(crate) metrics: Metrics,
+    pub(crate) indent: f32,
+    pub(crate) ink: Ink,
 }
 
 /// The placements of `placed[range]` that have a live layer, or `None` when
@@ -568,7 +568,7 @@ fn live_places(
 /// **The live layers of the elements in `places`**, into `mesh`: each element
 /// found again in `tree` and handed the placement it was laid out in, with
 /// the world as it is now.
-fn draw_live_places(
+pub(crate) fn draw_live_places(
     mesh: &mut Mesh,
     tree: &Widget,
     places: &[LivePlace],
@@ -1273,34 +1273,34 @@ fn draw_whole(
 }
 
 /// A whole frame as triangles and snapshots, before any of it reaches a card.
-struct Picture {
-    base: Mesh,
-    over: Mesh,
-    live: Mesh,
-    top: Mesh,
+pub(crate) struct Picture {
+    pub(crate) base: Mesh,
+    pub(crate) over: Mesh,
+    pub(crate) live: Mesh,
+    pub(crate) top: Mesh,
     /// What floats over a dock ([`FrameInputs::float`], [`FLOAT_LAYERS`]).
-    float: [Mesh; FLOAT_LAYERS],
+    pub(crate) float: [Mesh; FLOAT_LAYERS],
     /// The heavy views of the window and, with a dialog up, of the dialog.
-    collected: Collected,
-    inside: Option<Collected>,
+    pub(crate) collected: Collected,
+    pub(crate) inside: Option<Collected>,
     /// The card of a pane's dialog, in the pane's pixels: it floats over
     /// the dock.
-    dialog_card: Option<Rect>,
+    pub(crate) dialog_card: Option<Rect>,
     /// Where each element with a live layer was placed.
-    places: Vec<LivePlace>,
+    pub(crate) places: Vec<LivePlace>,
     /// Whether the frames after this one may keep it: the live batch is where
     /// the live layers belong, and every one of them can be found again.
-    kept: bool,
+    pub(crate) kept: bool,
     /// How long placing the tree took, and how many widgets it placed.
-    layout: std::time::Duration,
-    placed: u64,
+    pub(crate) layout: std::time::Duration,
+    pub(crate) placed: u64,
 }
 
 /// **The picture of `tree` in a framebuffer of `fb`**: laid out, and drawn
 /// into the four meshes of a frame. No card is touched, so it is what a test
 /// reads -- and what says, mesh against mesh, that nothing but the live layer
 /// follows the clock.
-fn picture(
+pub(crate) fn picture(
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,

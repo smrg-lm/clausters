@@ -917,7 +917,7 @@ fn empty_axes(
 ///
 /// The one thing a timeline view draws from the clock, and the whole of what
 /// a tick draws of it: the picture under it is the window's, kept.
-pub(super) fn draw_timeline_heads(
+pub(crate) fn draw_timeline_heads(
     mesh: &mut Mesh,
     collected: &Collected,
     waveforms: &HashMap<SlotAt, WaveformSlot>,

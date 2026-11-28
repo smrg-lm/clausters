@@ -303,7 +303,7 @@ impl Underlay {
     }
 
     /// Whether it holds the picture for a target of `size`.
-    pub(super) fn holds(&self, size: (u32, u32)) -> bool {
+    pub(crate) fn holds(&self, size: (u32, u32)) -> bool {
         self.fresh && self.held.as_ref().is_some_and(|h| h.size == size)
     }
 

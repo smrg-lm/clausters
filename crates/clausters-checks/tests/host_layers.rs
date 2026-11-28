@@ -26,7 +26,6 @@ use clausters_checks::modules::{clean, declared, files, module_of, read, referen
 /// one is not added, the code moves to the layer that joins the two instead.
 const EXCEPTIONS: &[(&str, &str)] = &[
     ("host::columns", "host::widget"),
-    ("host::frame", "host"),
     ("host::graphics", "host::elements"),
     ("host::graphics", "host::guidef"),
     ("host::graphics", "host::live"),

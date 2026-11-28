@@ -2045,6 +2045,8 @@ fn the_dock_close_is_asked_of_the_client_that_quits() {
 
 /// **A bundle mounted by the host** draws its ids from the host's own
 /// tables (`host::bundle`, the mount).
+mod frame;
+
 mod bundle_mount {
     use clausters_core::osc::OscType;
     use serde_json::Value;

@@ -120,7 +120,7 @@ pub(super) struct CanvasFrame {
 /// The data-driven widgets copied out of the host tree by [`collect_widgets`],
 /// grouped by kind. Each group is drawn in its own pass once the tree borrow is
 /// released, so the meshes and GPU uploads never touch the host tree.
-pub(super) struct Collected {
+pub(crate) struct Collected {
     pub(super) timeline_items: Vec<TimelineItem>,
     pub(super) ruler_items: Vec<RulerItem>,
     pub(super) canvas_frames: Vec<CanvasFrame>,
