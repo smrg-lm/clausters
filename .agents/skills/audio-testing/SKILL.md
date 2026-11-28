@@ -151,6 +151,9 @@ read it:
   it: `python3 crates/clausters-server/examples/audition.py saw`, `... U2 --wav /tmp/u2.wav` (offline, no
   hardware), `... rlpf --sweep freq 100 8000`. Its sources are the UGen
   equivalents of the test's sample arrays — same character, different samples.
+  `scripts/render-all.sh` renders every row to a WAV of its own, named by
+  the subject's handle, through the same script: the form for comparing two
+  rows or dropping a few into an editor.
 
 One thing the def path cannot do: a **stochastic** subject's split test. Each
 noise instance seeds from a shared counter and the wire has no seed input, so

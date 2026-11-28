@@ -109,6 +109,97 @@ A new crate takes the lowest level its dependencies allow, and its row is added 
 
 The test keeps a list of the edges that break the rule today. It may only shrink: an entry that no longer matches a manifest fails the test too, so the list cannot outlive what it excuses.
 
+## One implementation of each thing
+
+A rule, a format, a view, a gesture or a tool exists once, and every place
+that needs it calls that one. Two implementations of one thing are how the same
+data comes to look or sound different in two places, and no compiler finds
+them. This section is the working form of `AGENTS.md`'s rules on it ("What is
+built is adapted, never written again", "A replacement replaces, in the same
+change"), and it is the page to read **before writing** anything new.
+
+**The rules:**
+
+- **One owner per concept.** Each concept the project has is implemented by
+  one module, the one the table below names. A change that needs it calls that
+  module; where the module does not fit, it is extended (a parameter, a window
+  onto it, a hook). A change that adds a concept adds its row.
+- **Knowledge, not text.** What would change together is one thing, however
+  differently it is spelled. Code that looks alike and would change apart is
+  not a duplicate (the elements' conformance to one trait, a function's wasm
+  and C ABI wrappers, a re-export list), and joining it is the wrong
+  abstraction.
+- **Dependencies point down.** Between crates, the levels above; inside the
+  GUI host and the applications' crate, the layers of their own tables
+  ("The host's modules and their layers", "The applications' modules and their
+  layers").
+- **Search before writing.** A new module, element, public function or script
+  says in its commit which existing one was considered and why it was not
+  extended. The table below is the first place searched, the code the second.
+- **A replacement replaces.** The callers of what is written anew move to it
+  and the old one is deleted in the same commit; a plan never leaves the
+  callers for later.
+- **A platform's difference goes through a trait.** What differs between a
+  desktop and a page, or between two operating systems, sits behind a seam
+  (the host's `Transport` and `DefStore`, the code editor's `Platform`), never
+  in a copy of the code per platform.
+- **A refactoring keeps behaviour.** Moving callers and deleting copies
+  changes nothing a hand, a client or a file sees, and the existing suites
+  prove it with no test edited. Where two copies disagree, which one is right
+  is decided, and the change is a bug fix or a design error named as one, in
+  a commit of its own, with a test that fails on the old behaviour.
+- **A rule a script can read is a check.** It runs at zero, or with a list of
+  the cases that break it today that only shrinks: an entry nothing matches
+  any more fails too, so the list cannot outlive what it excuses.
+
+**Who owns what.** The third column names the copies that still exist; the
+plans' track "One implementation of each thing" removes them, and a row whose
+third column is empty is a concept with one implementation.
+
+| Concept | Its one implementation | Written again today in |
+|---|---|---|
+| A PCM sound file (WAV, RF64, W64) read and written | `clausters_core::pcm` | hound in `server::nrt`; `clients/web/src/engine/wav.ts` |
+| A compressed sound file decoded | the server's symphonia reading | `server::nrt::read_symphonia` and `dsp::decode`, twice; the page's `decodeAudioData` |
+| A MIDI 1.0 message taken apart | `clausters-midi` | its `mpe` decoder, `midi::parse_midi1`, the plugin node, the VST3 adapter, `clausters_document::events::midi` |
+| OSC encoded and decoded | `clausters_core::osc` (`decode_packet` and the encoders) | the Python client's `base/_osclib.py` |
+| An OSC score file | `server::render::OscScore` reads it | framed by hand in `clausters-apps` (`audio/renders.rs`) and `_osclib.py` |
+| The platform's folders (configuration, data, cache, home) | none yet | `clausters_core::config`, `clausters_core::workspace`, `server::defstore`, the host's `native::store`, the code editor's `native::paths`, the file dialog's `places` |
+| A named def kept on disk | `server::defstore` | the host's `guistore` and `native::store` |
+| A prop read as a flag | `host::widget::parse::truthy` | `clausters_apps::view::layers`, `host::menu`, `host::file_dialog` |
+| What was used recently | none yet | the code editor's `settings`, the file dialog's `places` |
+| An undo pile | `clausters_document::history` | `clausters_notation::Score`'s own stack; the text field's `History`; the code element's steps |
+| A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |
+| A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
+| A render pipeline built | none yet | `painter`, `spectrogram`, `canvas` |
+| A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
+| A server's reply parsed (a node tree, a def, a buffer) | none yet | `host::node_trees`; the Python client's `defs/info.py`; the web client's `defs/info.ts` |
+| A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
+| The document's value types as JSON | `clausters-document` (serde) | the clients' `document` modules, by hand, in both languages |
+| A component bundle | `clausters_core::bundle` reads and validates it | written by `clausters.bundle` and the web client's `bundle-writer.ts` |
+| The command line | none yet | the server's `main.rs` and the GUI host's `bin/clausters-gui.rs` |
+| A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |
+| The four-point cubic | none yet | `dsp::delay`, `dsp::noise`, `dsp::chaos` |
+| A PNG | the `png` crate (decoding) | the host's `png.rs` (its own encoder) |
+| A menu bar and a toolbar of an application | `clausters_apps::chrome` | the score editor's `score/menu.rs` (Edit and View by hand) |
+| Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
+| A forward FFT, an analysis window | `clausters_core::fft`, `clausters_core::window` | |
+| A random stream | `clausters_core::rng` | |
+| A peak pyramid | `clausters_core::peaks` | |
+| OSC over TCP and WebSocket | `clausters-net` | |
+| Seconds and samples | `clausters_core::tempoclock` | |
+| A file dialog | `host::file_dialog` | |
+| Type-ahead over a list | `host::type_ahead` | |
+| A date written for a reader | `host::dates` | |
+| An application's dialogs, closing and quitting | `clausters_apps::forms`, `closing`, `quitting` | |
+| A gesture | `host::gestures` | |
+
+**What is checked** (`crates/clausters-checks`): the crates' levels and the
+two crates' layers (above and in their sections); that an open plan never
+leaves a replacement's callers for later (`plans`); that the archive of
+closed plans holds no item left open beyond the ones it already holds, each
+with where it was taken (`plans`); and that every tracked script is named by
+something, a document, a workflow, another script or an import (`tools`).
+
 ## Memory lifecycle
 
 The rule behind everything: **memory is allocated on the network (or NRT / compiler) thread, used on the audio thread, and freed back on the network thread.** The audio thread only moves pointers.

@@ -232,6 +232,15 @@ is here because of that:
   `file_dialog` element landed beside the applications' file forms, its
   callers left for a later milestone, and every application went on
   drawing the old dialog.)*
+- **Before writing, find the owner.** `docs/architecture.md`, "One
+  implementation of each thing", holds these rules in working form and a
+  table of each concept and the one module that implements it. Read it
+  before adding a module, an element, a public function or a script; the
+  commit that adds one says which existing one was considered and why it
+  was not extended, and a new concept adds its row. A refactoring that
+  joins copies keeps behaviour: the suites pass with no test edited, and a
+  difference between the copies is settled as a bug fix or a design error
+  named as one, in a commit of its own.
 
 ### The packages move together
 

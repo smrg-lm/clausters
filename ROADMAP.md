@@ -135,15 +135,13 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-1. **The rules, written.** `G53`, first half: the section "One
-   implementation of each thing" in `docs/architecture.md`, the table of
-   each concept's owner, `AGENTS.md`'s paragraph, and the checks over the
-   crate graph, a plan deferring a replacement's callers, an item left
-   open in the archive and a tool script nothing names
-   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*.
 2. **The rules, checked.** `G53`, second half: the checks of a function
    named alike in two crates and of lines shared by two files, each with
-   the list of today's cases that only shrinks; `G53` closes *(same)*.
+   the list of today's cases that only shrinks; `G53` closes
+   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*. The first half
+   landed: the section "One implementation of each thing" in
+   `docs/architecture.md` with its table of owners, `AGENTS.md`'s
+   paragraph, and the `plans` and `tools` checks.
 3. **The notes.** `G54`, skills and development notes with one home for
    each rule *(same)*.
 4. **The tools.** `G55`, one entry for each check *(same)*, with "The

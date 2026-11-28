@@ -19,7 +19,6 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// Files whose content is characters, so the characters stay.
 const DATA: &[(&str, &str)] = &[
@@ -68,21 +67,8 @@ fn repo() -> PathBuf {
     clausters_checks::root()
 }
 
-/// Every tracked file, asked of git so that generated and ignored trees (the
-/// `target/`s, `node_modules`, `dist/`) are never walked.
 fn tracked() -> Vec<PathBuf> {
-    let out = Command::new("git")
-        .arg("ls-files")
-        .arg("-z")
-        .current_dir(repo())
-        .output()
-        .expect("git ls-files");
-    assert!(out.status.success(), "git ls-files failed");
-    String::from_utf8_lossy(&out.stdout)
-        .split('\0')
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .collect()
+    clausters_checks::tracked()
 }
 
 #[test]

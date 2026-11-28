@@ -1652,8 +1652,8 @@ over all of them.
   - **A rule a script can read is a check**, at zero or with a list of
     exceptions that only shrinks.
 
-  The checks, in `clausters-checks`: the crate graph against its table;
-  a free function of one name in two crates, beside a list of the ones
+  The checks, in `clausters-checks`: the crate graph against its table
+  (`levels`, which already held it); a free function of one name in two crates, beside a list of the ones
   allowed with their reason; a window of shared lines between two
   non-test files, over a length, beside a list that only shrinks; an open
   plan that defers a replacement's callers; an item marked open (`⬜`, "**Open**") under `docs/history/plans/`; a tool script nothing names. Acceptance:
