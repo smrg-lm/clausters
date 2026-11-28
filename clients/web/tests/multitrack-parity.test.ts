@@ -610,3 +610,31 @@ test("a session written without views reads back without them", () => {
     assert.equal(session.write().views, undefined);
     assert.deepEqual(MultitrackSession.read(session.write()).views, []);
 });
+
+test("a document value is read as the crate reads it", async () => {
+    const { Meter } = await import("../src/document.ts");
+    // What the crate carries is carried (a crossfade's half, a window it
+    // cannot read), what it defaults is defaulted (a fade shape it has no name
+    // for is equal power), and what it refuses is refused (a field the format
+    // requires).
+    const written = { length: 0.5, crossfade: true };
+    assert.deepEqual(Fade.read(written).write(), written);
+    assert.equal(Fade.read({ length: 0.5, shape: "linear" }).shape, "wel");
+    const refused: [{ read(written: Record<string, unknown>): unknown }, Record<string, unknown>][] = [
+        [Fade, { shape: "lin" }],
+        [Tempo, { tempo: 2 }],
+        [Meter, { beats: 3, unit: 4 }],
+        [Span, { start: 1 }],
+        [Automation, { points: [] }],
+        [Automation, { id: 1, points: [{ at: 0 }] }],
+        [Source, { location: { at: "volatile" } }],
+        [Source, { lifetime: "session" }],
+    ];
+    for (const [kind, value] of refused) assert.throws(() => kind.read(value));
+    // A window the crate cannot read is carried whole, as a fill it does not
+    // know, rather than refused.
+    const broken = { fill: "window", window: { source: { source: 1 } } };
+    const content = Content.read(broken);
+    assert.equal(content.window, undefined);
+    assert.deepEqual(content.write(), broken);
+});

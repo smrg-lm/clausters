@@ -561,3 +561,34 @@ def test_a_multitrack_nobody_asked_a_history_of_records_nothing():
     from clausters.document._history import ATTR
 
     assert getattr(multitrack, ATTR, None) is None
+
+
+def test_a_document_value_is_read_as_the_crate_reads_it():
+    """What the crate carries is carried (a crossfade's half, a window it
+    cannot read), what it defaults is defaulted (a fade shape it has no name
+    for is equal power), and what it refuses is refused (a field the format
+    requires)."""
+    from clausters.document import SESSION_FORMAT, SessionFile, Source
+
+    written = {"length": 0.5, "crossfade": True}
+    assert Fade.read(written).write() == written
+    assert Fade.read({"length": 0.5, "shape": "linear"}).shape == "wel"
+    refused = [
+        (Fade, {"shape": "lin"}),
+        (Tempo, {"tempo": 2.0}),
+        (Meter, {"beats": 3, "unit": 4}),
+        (Span, {"start": 1.0}),
+        (Automation, {"points": []}),
+        (Automation, {"id": 1, "points": [{"at": 0.0}]}),
+        (Source, {"location": {"at": "volatile"}}),
+        (Source, {"lifetime": "session"}),
+    ]
+    for kind, value in refused:
+        with pytest.raises(ValueError):
+            kind.read(value)
+    assert SessionFile.read({"metadata": {}}).format == SESSION_FORMAT
+    # A window the crate cannot read is carried whole, as a fill it does not
+    # know, rather than refused.
+    broken = {"fill": "window", "window": {"source": {"source": 1}}}
+    content = Content.read(broken)
+    assert content.window is None and content.write() == broken

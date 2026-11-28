@@ -42,3 +42,11 @@ def _unknown_fields(written: dict, *known: str) -> dict:
     """
     return {key: value for key, value in written.items() if key not in known}
 
+
+
+def _required(written: dict, what: str, *names: str) -> None:
+    """Refuses a value missing a field the format requires, as the crate's
+    reader does: `ValueError` naming the field."""
+    for name in names:
+        if written.get(name) is None:
+            raise ValueError(f"{what} names its {name!r}")

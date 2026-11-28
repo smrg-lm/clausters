@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._format import SESSION_FORMAT, _unknown_fields
+from ._format import SESSION_FORMAT, _required, _unknown_fields
 
 if TYPE_CHECKING:
     from ..seq.sequence import EventSequence
@@ -116,7 +116,8 @@ class Source:
     def read(cls, written: dict) -> "Source":
         known = ("location", "lifetime", "generation", "channels", "frames",
                  "sample_rate", "provenance", "editing")
-        location = dict(written.get("location") or {"at": "volatile"})
+        _required(written, "a source", "location", "lifetime")
+        location = dict(written["location"])
         sequence = None
         if location.get("at") == "events":
             from ..seq.sequence import EventSequence
@@ -125,7 +126,7 @@ class Source:
         return cls(
             location=location,
             sequence=sequence,
-            lifetime=str(written.get("lifetime", "session")),
+            lifetime=str(written["lifetime"]),
             generation=int(written.get("generation", 0) or 0),
             channels=written.get("channels"),
             frames=written.get("frames"),

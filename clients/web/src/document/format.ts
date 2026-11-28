@@ -55,3 +55,15 @@ export function unknownFields(written: Extra, ...known: string[]): Extra {
 export function num(value: unknown, fallback = 0): number {
     return value === undefined || value === null ? fallback : Number(value);
 }
+
+/**
+ * Refuses a value missing a field the format requires, as the crate's reader
+ * does: an `Error` naming the field.
+ */
+export function required(written: Extra, what: string, ...names: string[]): void {
+    for (const name of names) {
+        if (written[name] === undefined || written[name] === null) {
+            throw new Error(`${what} names its "${name}"`);
+        }
+    }
+}

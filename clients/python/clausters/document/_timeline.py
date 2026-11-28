@@ -6,7 +6,7 @@ Private: the names are `clausters.document`'s.
 
 from dataclasses import dataclass, field
 
-from ._format import _unknown_fields
+from ._format import _required, _unknown_fields
 
 
 @dataclass
@@ -33,7 +33,8 @@ class Tempo:
 
     @classmethod
     def read(cls, written: dict) -> "Tempo":
-        return cls(at=float(written.get("at", 0.0)), tempo=float(written["tempo"]),
+        _required(written, "a tempo", "at", "tempo")
+        return cls(at=float(written["at"]), tempo=float(written["tempo"]),
                    ramp=bool(written.get("ramp", False)),
                    extra=_unknown_fields(written, "at", "tempo", "ramp"))
 
@@ -59,7 +60,8 @@ class Meter:
 
     @classmethod
     def read(cls, written: dict) -> "Meter":
-        return cls(at=float(written.get("at", 0.0)),
+        _required(written, "a meter", "at", "beats", "unit")
+        return cls(at=float(written["at"]),
                    beats=int(written["beats"]), unit=int(written["unit"]),
                    extra=_unknown_fields(written, "at", "beats", "unit"))
 
@@ -83,6 +85,6 @@ class Span:
 
     @classmethod
     def read(cls, written: dict) -> "Span":
-        return cls(start=float(written.get("start", 0.0)),
-                   end=float(written.get("end", 0.0)))
+        _required(written, "a span", "start", "end")
+        return cls(start=float(written["start"]), end=float(written["end"]))
 

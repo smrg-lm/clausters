@@ -18,7 +18,7 @@ import { FIRST_VERSION, } from "./format.ts";
 import { requireCore } from "../base/core.ts";
 import { UndoHistory, contexts, keyOf } from "./history.ts";
 
-import { type Extra, num, unknownFields } from "./format.ts";
+import { type Extra, num, required, unknownFields } from "./format.ts";
 import { Meter, Span, Tempo } from "./timeline.ts";
 
 
@@ -77,25 +77,41 @@ export class Fade {
     length: number;
     shape: string;
     curve: number;
+    /**
+     * Whether the fade is the half of a **crossfade** the multitrack made where
+     * two regions overlap, rather than one a person drew.
+     */
+    crossfade: boolean;
 
-    constructor(length: number, shape = "wel", curve = 0.0) {
+    constructor(length: number, shape = "wel", curve = 0.0, crossfade = false) {
         this.length = length;
         this.shape = shape;
         this.curve = curve;
+        this.crossfade = crossfade;
     }
 
     write(): Extra {
         const out: Extra = { length: this.length };
         if (this.shape !== "wel") out.shape = this.shape;
         if (this.curve !== 0) out.curve = this.curve;
+        if (this.crossfade) out.crossfade = true;
         return out;
     }
 
     static read(written: Extra): Fade {
-        const shape = typeof written.shape === "string" ? written.shape : "wel";
-        return new Fade(num(written.length), shape, written.curve === undefined ? 0 : num(written.curve));
+        required(written, "a fade", "length");
+        const shape = FADE_SHAPES.includes(written.shape as string) ? (written.shape as string) : "wel";
+        return new Fade(
+            num(written.length),
+            shape,
+            written.curve === undefined ? 0 : num(written.curve),
+            written.crossfade === true,
+        );
     }
 }
+
+/** The names a fade's shape is written by; any other reads as equal power. */
+const FADE_SHAPES = ["step", "lin", "exp", "sin", "wel", "curve", "sqr", "cub", "hold"];
 
 /**
  * What fills a region: a **window** onto a source.
@@ -162,7 +178,7 @@ export class Content {
     }
 
     write(): Extra {
-        if (this.fill === "window") {
+        if (this.fill === "window" && this.other === undefined) {
             const out: Extra = { fill: "window", window: this.window };
             if (this.playrate !== 1) out.playrate = this.playrate;
             if (this.args !== undefined) out.args = this.args;
@@ -174,7 +190,16 @@ export class Content {
     }
 
     static read(written: Extra): Content {
-        if (written.fill === "window") {
+        const window = written.window as Extra | undefined;
+        // A window that does not name its source and its duration is not one
+        // the crate reads: it carries it whole, as a fill it does not know.
+        if (
+            written.fill === "window" &&
+            typeof window === "object" &&
+            window !== null &&
+            window.source != null &&
+            window.duration != null
+        ) {
             return new Content("window", {
                 window: written.window as Extra,
                 playrate: num(written.playrate, 1),
@@ -566,6 +591,10 @@ export class Automation {
     }
 
     static read(written: Extra): Automation {
+        required(written, "a curve", "id");
+        for (const point of (written.points as Extra[] | undefined) ?? []) {
+            required(point, "a curve's point", "at", "value");
+        }
         return new Automation({
             id: num(written.id),
             target: written.target,

@@ -13,7 +13,7 @@ import { SESSION_FORMAT } from "./format.ts";
 import { readFileAt, writeFileAt } from "../base/files.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
-import { type Extra, num, unknownFields } from "./format.ts";
+import { type Extra, num, required, unknownFields } from "./format.ts";
 
 
 /** A file's text, where `base/files.ts` keeps files. */
@@ -169,11 +169,12 @@ export class Source {
     }
 
     static read(written: Extra): Source {
-        const { sequence, ...location } = (written.location as Extra) ?? { at: "volatile" };
+        required(written, "a source", "location", "lifetime");
+        const { sequence, ...location } = written.location as Extra;
         return new Source({
             location,
             sequence: location.at === "events" ? EventSequence.fromData(sequence ?? {}) : undefined,
-            lifetime: String(written.lifetime ?? "session"),
+            lifetime: String(written.lifetime),
             generation: num(written.generation),
             channels: written.channels as number | undefined,
             frames: written.frames as number | undefined,

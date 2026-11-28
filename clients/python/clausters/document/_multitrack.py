@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, overload
 
 from .. import _native
-from ._format import FIRST_VERSION, _unknown_fields
+from ._format import FIRST_VERSION, _required, _unknown_fields
 from ._timeline import Meter, Span, Tempo
 
 
@@ -31,6 +31,9 @@ class Fade:
     length: float
     shape: str = "wel"
     curve: float = 0.0
+    #: Whether the fade is the half of a **crossfade** the multitrack made
+    #: where two regions overlap, rather than one a person drew.
+    crossfade: bool = False
 
     def write(self) -> dict:
         out: dict = {"length": self.length}
@@ -38,14 +41,22 @@ class Fade:
             out["shape"] = self.shape
         if self.curve:
             out["curve"] = self.curve
+        if self.crossfade:
+            out["crossfade"] = True
         return out
 
     @classmethod
     def read(cls, written: dict) -> "Fade":
+        _required(written, "a fade", "length")
         shape = written.get("shape")
-        return cls(length=float(written.get("length", 0.0)),
-                   shape=shape if isinstance(shape, str) else "wel",
-                   curve=float(written.get("curve", 0.0)))
+        return cls(length=float(written["length"]),
+                   shape=shape if shape in _FADE_SHAPES else "wel",
+                   curve=float(written.get("curve", 0.0)),
+                   crossfade=bool(written.get("crossfade", False)))
+
+
+#: The names a fade's shape is written by; any other reads as equal power.
+_FADE_SHAPES = ("step", "lin", "exp", "sin", "wel", "curve", "sqr", "cub", "hold")
 
 
 @dataclass
@@ -95,7 +106,7 @@ class Content:
                    looping=looping)
 
     def write(self) -> dict:
-        if self.fill == "window":
+        if self.fill == "window" and self.other is None:
             out: dict = {"fill": "window", "window": self.window}
             if self.playrate != 1.0:
                 out["playrate"] = self.playrate
@@ -110,7 +121,11 @@ class Content:
     @classmethod
     def read(cls, written: dict) -> "Content":
         fill = written.get("fill")
-        if fill == "window":
+        window = written.get("window")
+        # A window that does not name its source and its duration is not one
+        # the crate reads: it carries it whole, as a fill it does not know.
+        if fill == "window" and isinstance(window, dict) \
+                and window.get("source") is not None and window.get("duration") is not None:
             return cls(fill="window", window=written.get("window"),
                        playrate=float(written.get("playrate", 1.0)),
                        args=written.get("args"),
@@ -437,6 +452,9 @@ class Automation:
     @classmethod
     def read(cls, written: dict) -> "Automation":
         known = ("id", "name", "target", "points", "visible", "enabled")
+        _required(written, "a curve", "id")
+        for point in written.get("points", []):
+            _required(point, "a curve's point", "at", "value")
         return cls(
             id=int(written["id"]),
             target=written.get("target"),

@@ -6,7 +6,7 @@
  * @module
  */
 
-import { type Extra, num, unknownFields } from "./format.ts";
+import { type Extra, num, required, unknownFields } from "./format.ts";
 
 /**
  * One entry of the tempo map: from here on, this tempo.
@@ -36,6 +36,7 @@ export class Tempo {
     }
 
     static read(written: Extra): Tempo {
+        required(written, "a tempo", "at", "tempo");
         return new Tempo({
             at: num(written.at),
             tempo: num(written.tempo),
@@ -70,6 +71,7 @@ export class Meter {
     }
 
     static read(written: Extra): Meter {
+        required(written, "a meter", "at", "beats", "unit");
         return new Meter({
             at: num(written.at),
             beats: num(written.beats),
@@ -102,6 +104,7 @@ export class Span {
     }
 
     static read(written: Extra): Span {
+        required(written, "a span", "start", "end");
         return new Span(num(written.start), num(written.end));
     }
 }
