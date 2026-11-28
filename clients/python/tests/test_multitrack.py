@@ -599,3 +599,17 @@ def test_a_fade_writes_the_shape_the_crate_reads():
     written as equal power is: not at all."""
     assert Fade(1.0, shape="linear").write() == {"length": 1.0}
     assert Fade(1.0, shape="lin").write() == {"length": 1.0, "shape": "lin"}
+
+
+def test_a_source_the_general_tree_names_is_dangling_too():
+    """A node of the session's general tree names a source as a region does,
+    so one the table does not hold is reported, as the crate reads it."""
+    session = MultitrackSession.read({
+        "format": SESSION_FORMAT,
+        "document": {"version": 1, "root": {
+            "id": 5, "kind": "vector",
+            "source": {"source": 9, "lifetime": "external", "generation": 0,
+                       "range": {"start": 0, "end": 48000}},
+            "config": {"instrument": "playbuf"}}},
+    })
+    assert session.dangling() == [9]

@@ -50,6 +50,7 @@ pub mod score;
 pub mod takes;
 pub mod transport;
 pub mod turn;
+pub mod values;
 pub mod view;
 
 /// **The grid a roll and a multitrack land on when nobody chose one**, in

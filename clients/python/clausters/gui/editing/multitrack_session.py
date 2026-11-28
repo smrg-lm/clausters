@@ -56,21 +56,18 @@ class MultitrackSession(SessionFile):
     end: "str | float | None" = None
 
     def dangling(self) -> list:
-        """Sources the multitrack names but the table does not hold -- what an
+        """Sources the session names but the table does not hold -- what an
         opening reader reports rather than discovering one element at a time.
 
         **Every** take lane is walked and not only the ones that play: an
         alternate take names its source whether or not anyone has chosen it
-        yet.
+        yet. And the general tree is walked too, since a node of it names a
+        source as a region does. The crate's reading
+        (`MultitrackSession::dangling`).
         """
-        missing = []
-        for region in self.multitrack.regions():
-            named = (region.content.window or {}).get("source")
-            id = named.get("source") if isinstance(named, dict) else None
-            if id is not None and int(id) not in self.sources \
-                    and int(id) not in missing:
-                missing.append(int(id))
-        return missing
+        from ... import _native
+
+        return [int(id) for id in _native.document_value({"dangling": self.write()})["value"]]
 
     def _written_contents(self) -> dict:
         out: dict = {}

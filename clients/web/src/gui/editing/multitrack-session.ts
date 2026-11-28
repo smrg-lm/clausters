@@ -14,7 +14,7 @@
  */
 
 import { Multitrack } from "../../document/multitrack.ts";
-import type { Extra } from "../../document/format.ts";
+import { documentAnswer, type Extra } from "../../document/format.ts";
 import { SessionFile } from "../../document/session-file.ts";
 import { MultitrackView } from "./multitrack-view.ts";
 
@@ -59,17 +59,11 @@ export class MultitrackSession extends SessionFile {
      *
      * **Every** take lane is walked and not only the ones that play: an
      * alternate take names its source whether or not anyone has chosen it yet.
+     * And the general tree is walked too, since a node of it names a source
+     * as a region does. The crate's reading (`MultitrackSession::dangling`).
      */
     dangling(): number[] {
-        const missing: number[] = [];
-        for (const region of this.multitrack.regions()) {
-            const named = (region.content.window ?? {}).source as Extra | undefined;
-            const id = named?.source;
-            if (typeof id === "number" && !this.sources.has(id) && !missing.includes(id)) {
-                missing.push(id);
-            }
-        }
-        return missing;
+        return (documentAnswer({ dangling: this.write() }).value as number[]).map(Number);
     }
 
     protected override writtenContents(): Extra {

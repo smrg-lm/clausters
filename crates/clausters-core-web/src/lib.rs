@@ -96,7 +96,7 @@ pub fn session_migrate(session: &str) -> String {
 #[wasm_bindgen(js_name = documentValue)]
 pub fn document_value(request: &str) -> String {
     match serde_json::from_str(request) {
-        Ok(request) => clausters_document::value::answer(&request).to_string(),
+        Ok(request) => clausters_apps::values::answer(&request).to_string(),
         Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
     }
 }

@@ -68,10 +68,19 @@ export function documentValueOf(direction: "read" | "write", kind: string, value
     value: Extra;
     unknown?: boolean;
 } {
+    return documentAnswer({ [direction]: kind, value }) as { value: Extra; unknown?: boolean };
+}
+
+/**
+ * One request of the crate's door for a document's values
+ * (`documentValue`), its answer parsed; throws naming what the crate refused.
+ * @internal
+ */
+export function documentAnswer(request: Extra): Extra {
     requireCore("reading a value of the document");
-    const answer = JSON.parse(documentValue(JSON.stringify({ [direction]: kind, value }))) as Extra;
+    const answer = JSON.parse(documentValue(JSON.stringify(request))) as Extra;
     if ("error" in answer) throw new Error(`clausters: ${String(answer.error)}`);
-    return answer as { value: Extra; unknown?: boolean };
+    return answer;
 }
 
 /** `written` read by the crate, **whole**: nothing here defaults a field. */

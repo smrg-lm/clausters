@@ -157,7 +157,7 @@ pub unsafe extern "C" fn clausters_document_value(
     // SAFETY: forwarded from this function's own contract.
     unsafe {
         crate::event::json_door(request, request_len, out, out_cap, |req| {
-            clausters_document::value::answer(&serde_json::Value::Object(req.clone()))
+            clausters_apps::values::answer(&serde_json::Value::Object(req.clone()))
         })
     }
 }

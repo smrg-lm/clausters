@@ -1581,7 +1581,7 @@ cursor bound to that transport.
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |
-| 4 | the multitrack, whose boxes are the audio editor's view of a take and the notes editor's roll | `multitrack` |
+| 4 | the multitrack, whose boxes are the audio editor's view of a take and the notes editor's roll, and the door a client reads its session's values through | `multitrack`, `values` |
 | 5 | the editing context: the one order every application open in it walks, which opens them all, and the quit asked once over all of them | `editing`, `quitting` |
 
 An application that places another's view refers down to it, which is the rule that a view is used and never written again read as an order: the audio editor's envelope is the points editor's, a box of samples is the audio editor's take. What an editor hands the engine the context holds (`takes`) sits at the bottom, so no editor names the context that opened it.

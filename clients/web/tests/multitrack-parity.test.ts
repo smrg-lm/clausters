@@ -645,3 +645,20 @@ test("a fade writes the shape the crate reads", () => {
     assert.deepEqual(new Fade(1, "linear").write(), { length: 1 });
     assert.deepEqual(new Fade(1, "lin").write(), { length: 1, shape: "lin" });
 });
+
+test("a source the general tree names is dangling too", () => {
+    // A node of the session's general tree names a source as a region does,
+    // so one the table does not hold is reported, as the crate reads it.
+    const session = MultitrackSession.read({
+        format: SESSION_FORMAT,
+        document: {
+            version: 1,
+            root: {
+                id: 5, kind: "vector",
+                source: { source: 9, lifetime: "external", generation: 0, range: { start: 0, end: 48000 } },
+                config: { instrument: "playbuf" },
+            },
+        },
+    });
+    assert.deepEqual(session.dangling(), [9]);
+});
