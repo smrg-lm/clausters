@@ -1490,11 +1490,12 @@ impl Host {
     /// take continues at the left -- a DAW's page scroll while recording, not a
     /// re-fit. A window still showing everything never moves.
     ///
-    /// The same principle as the edge auto-scroll a held clip drag runs
-    /// (`Gestures::tick`): *at constant zoom, the window goes where the writing
-    /// is*. They differ only in the trigger -- content arriving here, a standing
-    /// cursor there -- and are two copies of one rule for now; unifying them is
-    /// recorded as open in `crates/clausters-gui/PLAN.md`.
+    /// **The window moves where the writing is, at constant zoom**, and
+    /// [`Self::pan_timeline`] is how: the edge scroll of a held drag
+    /// (`Gestures::tick`) pans through it too. They differ only in what
+    /// moves the window -- content arriving past the edge here, a cursor
+    /// standing at it there -- and in the step, a whole window here so what
+    /// is written holds still, a pace there so a hand can stop.
     pub(super) fn follow_timeline_end(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
         let Some(key) = self.timeline_key(id) else {
             return;
@@ -1505,24 +1506,15 @@ impl Host {
         if !self.group_autofit(key) {
             return;
         }
-        let total = self.timeline_total(key) as f64;
-        let span = self.timeline_span(key);
-        let Some(time) = self.timelines.states.get_mut(&key) else {
+        let Some((nav, total)) = self.timeline_nav(id) else {
             return;
         };
-        let paged = time.edit(|state| {
-            let (start, len) = (state.nav.start, state.nav.len);
-            if len <= 0.0 || total <= start + len {
-                return false;
-            }
-            let pages = ((total - start - len) / len).ceil();
-            state.nav.set_start(start + pages * len, span);
-            true
-        });
-        if !paged {
+        let (start, len, total) = (nav.start, nav.len, total as f64);
+        if len <= 0.0 || total <= start + len {
             return;
         }
-        for root in self.timeline_roots(key) {
+        let pages = ((total - start - len) / len).ceil();
+        for root in self.pan_timeline(id, start + pages * len) {
             effects.push(HostEffect::Redraw(root));
         }
     }
