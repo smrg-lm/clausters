@@ -1244,7 +1244,7 @@ preserved and no test edited, but for a bug fix or a design error named
 as one, in a commit of its own, with the test that shows what was
 wrong).*
 
-- ⬜ **R13 — A sound file is read one way.** Found: four readers. hound
+- ✅ **R13 — A sound file is read one way.** Found: four readers. hound
   reads a WAV into a buffer (`server::nrt::read_wav`, and `wav_info` for
   its shape); `clausters_core::pcm` reads every PCM container (the
   streams, the GUI host, an RF64 or a W64, and the WAV hound refused);
@@ -1266,6 +1266,34 @@ wrong).*
   hound leaves the server's reading (the tests that write their fixtures
   with it may keep it as a dev-dependency). The golden renders and the
   buffer suites prove the samples did not move.
+
+  *Done 2026-11-28*, in six commits:
+  - **A bug fix first**: `clausters_core::pcm` took a sample's width from
+    its bit depth, so a WAV of 24-bit samples in 4-byte slots (the block
+    says so) was misread by the streams and the GUI host, which hound
+    read right; the width is the block's now (`Encoding::I24In4`), with a
+    test that fails on the old parser.
+  - **A PCM container is the core's alone**: a WAV, an RF64 and a W64 go
+    to `pcm` for a buffer and for a header; hound leaves the server's code
+    for its dev-dependencies, and the unused `wav_format` goes. One
+    difference, a design error: a WAV whose data size was never filled in
+    read as empty through hound and reads as what it holds, as a stream
+    read it.
+  - **One door onto symphonia** (`dsp::decode`): `Probed` reads the
+    container and the track, what a header asks, and its decoder is what
+    `Decoded` reads for a stream and for a buffer read whole; the module
+    is compiled in every build.
+  - **The page's span** is framed by the parsed shape's own header
+    (`SoundShape.spanHeader`), and `engine/wav.ts` is gone.
+  - **A design error, named**: `Buffer.load` and a bundle's samples were
+    decoded by the browser, resampled to the context's rate; they are
+    decoded by the server crate's decoder (`engine/codec.ts`) at the
+    file's own rate, as `Buffer.read` and a native boot read them, and the
+    stale lines saying a page has no filesystem are gone.
+
+  The server's suites pass unchanged with the default features and with
+  `embed`; the web package builds and its suite passes, `editor.html`
+  (`Buffer.load`) and `authored.html` (a bundle's samples) among it.
 
 - ⬜ **R14 — A MIDI message is parsed once.** Found: a MIDI 1.0
   channel-voice message is taken apart in six places: `clausters-midi`

@@ -140,7 +140,9 @@ engine serves strictly in order, so the trailing `/server_sync.reply` is the pag
   hand-maintained, and also carries the one genuinely browser-side mapping:
   which audio URL feeds which server buffer (fetch + `decodeAudioData` →
   the engine's `buffer_load` — the browser's `/buffer_allocRead`, decoded by the host
-  page because the wasm engine has no sndfile).
+  page because the wasm engine has no sndfile). *Revised 2026-11-28: the page
+  decodes it with the server crate's decoder (`engine/codec.ts`), not
+  `decodeAudioData`, for the reason "Why the decoder is ours" gives below.*
 - **The in-page leg is one more `ServerLink` variant, not a new protocol.**
   `ServerLink::Page` hands outbound packets to a page-registered callback and
   takes replies through `GuiBridge.server_reply`; the host's streamed data

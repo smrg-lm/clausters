@@ -102,9 +102,9 @@ Three properties define the mode:
   real-time drive stays deterministic, and a paused callback pauses time.
 - **NRT work runs inline.** `/buffer_alloc` and friends execute on the calling
   thread in submission order; `buffer_load(index, channels, sample_rate, samples)`
-  installs host-decoded samples directly — the `/buffer_allocRead` replacement for
-  hosts without a filesystem (a browser page decodes with `decodeAudioData`
-  and hands the engine the floats).
+  installs samples decoded outside the engine directly — what a page does with
+  a file it fetches by URL, decoded by the server crate's own decoder
+  (`read_audio_bytes`) and handed to the engine as floats.
 - **Not RT-strict.** The serving turn allocates on the calling thread (the
   translate/NRT work the threaded server does elsewhere). A host that needs
   the native no-alloc callback keeps using `Clausters` or the full server;

@@ -138,10 +138,8 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-6. **Sound files.** `R13`, a sound file is read one way
-   *(`crates/clausters-server/PLAN.md`, R track)*.
 7. **The server's small kernels.** `R14`, a MIDI message parsed once, and
-   `R16`, the DSP's kernels once *(same)*.
+   `R16`, the DSP's kernels once *(`crates/clausters-server/PLAN.md`, R track)*.
 8. **OSC.** `R15`, one OSC codec and one OSC score file *(same)*.
 9. **The command line.** `R17`, parsed once *(same)*.
 10. **What the core answers the clients.** `C75`, the server's replies

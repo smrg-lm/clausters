@@ -23,9 +23,9 @@ import type { EngineExports } from "./faust-link.ts";
 //                        tagged with which of the page's clients authored it
 //                    {type:"clock"}       ask for the sample clock
 //                    {type:"buffer_load", index, channels, sampleRate, data}
-//                        install host-decoded samples as buffer `index` (the
-//                        browser's /buffer_allocRead: fetch + decodeAudioData on
-//                        the main thread, interleaved floats in here)
+//                        install samples decoded on the main thread as buffer
+//                        `index` (a file fetched by URL, decoded by the server
+//                        crate's own decoder, interleaved floats in here)
 //   worklet -> main: {type:"osc", data, peer}  one reply packet (bytes) and
 //                        which client it is for, so the page routes it
 //                    {type:"clock", clock, frame, epoch}

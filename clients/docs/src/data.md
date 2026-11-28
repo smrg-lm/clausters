@@ -386,7 +386,7 @@ read is — a short read hands back less than was asked for and says so, a short
 write would lose samples you believe you stored.
 
 Samples also get into a buffer without being sent at all: `buffer.gen` has the
-server compute them, and `Buffer.read` has the server read a file<!-- web --> (in a tab, a file of the page's storage). In the page, where the carrier shares memory with the engine, `Buffer.load(url, { server })` also fetches and decodes with the browser's own decoder:
+server compute them, and `Buffer.read` has the server read a file<!-- web --> (in a tab, a file of the page's storage). In the page, where the carrier shares memory with the engine, `Buffer.load(url, { server })` also fetches a file by URL and decodes it with the server's own decoder:
 
 ```ts
 const buffer = await Buffer.load("./kick.wav", { server });   // in-page carrier only

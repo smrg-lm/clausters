@@ -158,8 +158,8 @@ third column is empty is a concept with one implementation.
 
 | Concept | Its one implementation | Written again today in |
 |---|---|---|
-| A PCM sound file (WAV, RF64, W64) read and written | `clausters_core::pcm` | hound in `server::nrt`; `clients/web/src/engine/wav.ts` |
-| A compressed sound file decoded | the server's symphonia reading | `server::nrt::read_symphonia` and `dsp::decode`, twice; the page's `decodeAudioData` |
+| A PCM sound file (WAV, RF64, W64) read and written | `clausters_core::pcm` | |
+| A compressed sound file decoded | `dsp::decode` (symphonia, one door: `Probed` for a header, `Decoded` for a buffer and a stream) | |
 | A MIDI 1.0 message taken apart | `clausters-midi` | its `mpe` decoder, `midi::parse_midi1`, the plugin node, the VST3 adapter, `clausters_document::events::midi` |
 | OSC encoded and decoded | `clausters_core::osc` (`decode_packet` and the encoders) | the Python client's `base/_osclib.py` |
 | An OSC score file | `server::render::OscScore` reads it | framed by hand in `clausters-apps` (`audio/renders.rs`) and `_osclib.py` |

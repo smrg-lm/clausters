@@ -310,8 +310,9 @@ impl WebServer {
         self.inner.ctl_get(index as usize)
     }
 
-    /// Installs host-decoded samples as buffer `index` (the browser's
-    /// `/buffer_allocRead` replacement: fetch + `decodeAudioData`, then this).
+    /// Installs samples decoded outside the engine as buffer `index`: a file
+    /// fetched by URL and decoded by the server crate's own decoder on the
+    /// main thread (`Buffer.load`), interleaved.
     pub fn buffer_load(
         &mut self,
         index: u32,

@@ -36,7 +36,7 @@ import {
     truePeak,
 } from "../src/data/index.ts";
 import { decodeSamples } from "../src/data/taps.ts";
-import { deinterleave, interleave } from "../src/data/samples.ts";
+import { deinterleave } from "../src/data/samples.ts";
 
 await loadCore();
 
@@ -401,17 +401,11 @@ test("a cache says what it is, and nothing about what it holds", () => {
 
 // ---- interleaving ----
 
-test("interleaving and de-interleaving are inverses", () => {
+test("de-interleaving takes each channel apart", () => {
     const flat = Float32Array.from([1, -1, 2, -2, 3, -3]);
     const [left, right] = deinterleave(flat, 2);
     assert.deepEqual(Array.from(left), [1, 2, 3]);
     assert.deepEqual(Array.from(right), [-1, -2, -3]);
-    const audio = {
-        numberOfChannels: 2,
-        length: 3,
-        getChannelData: (ch: number) => (ch === 0 ? left : right),
-    } as unknown as AudioBuffer;
-    assert.deepEqual(Array.from(interleave(audio)), Array.from(flat));
 });
 
 test("a tap blob decodes as little-endian floats whatever its alignment", () => {

@@ -42,8 +42,9 @@ export class WebServer {
      */
     bufferLoadEnd(ticket: number): void;
     /**
-     * Installs host-decoded samples as buffer `index` (the browser's
-     * `/buffer_allocRead` replacement: fetch + `decodeAudioData`, then this).
+     * Installs samples decoded outside the engine as buffer `index`: a file
+     * fetched by URL and decoded by the server crate's own decoder on the
+     * main thread (`Buffer.load`), interleaved.
      */
     buffer_load(index: number, channels: number, sample_rate: number, data: Float32Array): void;
     /**

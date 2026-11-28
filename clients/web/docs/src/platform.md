@@ -52,8 +52,8 @@ while and two of them were not.
 path is `/`-separated under the origin's root. The file is read and decoded by
 the **NRT worker**, a thread beside the audio one, with the *server's own*
 decoder rather than the browser's, so the samples are bit-for-bit the ones a
-native read of the same file gives. `Buffer.load(url)` is the other door and a
-different thing: a file over the network, decoded by the browser.
+native read of the same file gives. `Buffer.load(url)` is the other door: a file
+over the network, decoded by the same decoder on the page's main thread.
 
 **A tab compiles Faust**, in all three forms. `libfaust-wasm` runs in the NRT
 worker — the page's compiler thread, the way a native server has one — and the

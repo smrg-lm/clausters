@@ -17,7 +17,7 @@
 import { AllocationError, CommandError } from "../errors.ts";
 import { IdSpaces, requireCore } from "../base/core.ts";
 import { blobToSamples, samplesToBlob } from "../base/bulk.ts";
-import { fetchAudio, interleave } from "../data/samples.ts";
+import { fetchSoundfile } from "../data/samples.ts";
 import type { MsgArg } from "../base/osc.ts";
 import { parseBufferList } from "./info.ts";
 import type { BufferInfo } from "./info.ts";
@@ -237,19 +237,14 @@ export class Buffer {
      * Loads an audio file at `url` into a freshly allocated buffer -- a file
      * reached over the **network**, which is the half `read` cannot do.
      *
-     * It used to be described as the browser's `/buffer_allocRead`, "since a
-     * page has no filesystem". A page does: `read` works in a tab now, out of
-     * the page's own storage (`opfs`), decoded by the NRT worker with the
-     * server's own decoder. So the two are no longer a browser/native pair --
-     * they are a URL and a path, and the difference that matters is which
-     * decoder ran. This one is the page's (`decodeAudioData`), so its samples
-     * are the browser's answer rather than the server's; `read` is exact
-     * against a native read of the same file.
+     * `read` takes a path, of the page's own storage in a tab, and this takes a
+     * URL; both decode with the server's own decoder, so the samples are the
+     * ones a native read of the same file gives, at the file's own rate.
      *
-     * `fetch` + the page's own `decodeAudioData` produce the samples, which
-     * the carrier installs directly -- it shares memory with the engine. The
-     * returned handle carries the decoded shape, so a view can lay out its
-     * axis before reading a sample.
+     * `fetch` and that decoder produce the samples, which the carrier installs
+     * directly -- it shares memory with the engine. The returned handle
+     * carries the decoded shape, so a view can lay out its axis before reading
+     * a sample.
      *
      * **In-page only**, now by cost rather than by impossibility: a socket
      * carrier would have to push every decoded sample over the wire in
@@ -270,10 +265,7 @@ export class Buffer {
                     "loads the file on the server",
             );
         }
-        const rate = (await server.queryInfo(timeout)).nominalSampleRate;
-        const decoded = await fetchAudio(url, { sampleRate: rate });
-        const { numberOfChannels: channels, length: frames, sampleRate } = decoded;
-        const samples = interleave(decoded);
+        const { samples, channels, frames, sampleRate } = await fetchSoundfile(url);
         const buffer = await Buffer.alloc(frames, channels, { timeout, server });
         await bulkLoad.call(
             server.connection,

@@ -34,7 +34,7 @@ import { pagePools } from "./base/pool.ts";
 import type { Pools } from "./base/pool.ts";
 import { server } from "./engine/server.ts";
 import { guiHost } from "./gui/page.ts";
-import { interleave } from "./data/samples.ts";
+import { decodeSoundfile } from "./engine/codec.ts";
 
 /** A declared parameter, as `bundle.json` carries it. */
 export interface ParamSpec {
@@ -415,9 +415,11 @@ export async function startBundle(mounted: Mounted): Promise<void> {
         const full = source.url(path);
         if (bufnum === undefined || loadedBuffers.has(full)) continue;
         loadedBuffers.add(full);
+        // The server's own decoder, as a native boot reads the same file from
+        // its data directory: the same samples, at the file's own rate.
         const bytes = await fetchBytes(full);
-        const decoded = await engine.context.decodeAudioData(bytes.buffer as ArrayBuffer);
-        await engine.bufferLoad(bufnum, decoded.numberOfChannels, decoded.sampleRate, interleave(decoded));
+        const decoded = await decodeSoundfile(bytes, path, 0, 0);
+        await engine.bufferLoad(bufnum, decoded.channels, decoded.sampleRate, decoded.samples);
     }
 
     // The same bracket the native data-dir boot gets implicitly: the first
