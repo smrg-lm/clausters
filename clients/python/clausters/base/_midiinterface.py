@@ -22,50 +22,48 @@ from .. import _native
 from .moment import Moment
 
 
-# Channel-voice status nibbles -> (message type name, data-field names). A
-# parsed message is a dict ``{'type', 'channel', <fields...>}`` in the style of
-# mido / sc3's responder layer, so `MidiFunc` matches on ``type``.
-_CV_TYPES = {
-    0x80: ("note_off", ("note", "velocity")),
-    0x90: ("note_on", ("note", "velocity")),
-    0xA0: ("polytouch", ("note", "value")),
-    0xB0: ("control_change", ("control", "value")),
-    0xC0: ("program_change", ("program",)),
-    0xD0: ("aftertouch", ("value",)),
-    0xE0: ("pitchwheel", ("pitch",)),
-}
+# The core's message kinds (`clausters_core::midi::Message`, in the order its
+# flat form numbers them) -> (message type name, data-field names). A parsed
+# message is a dict ``{'type', 'channel', <fields...>}`` in the style of mido /
+# sc3's responder layer, so `MidiFunc` matches on ``type``.
+_KINDS = (
+    ("note_off", ("note", "velocity")),
+    ("note_on", ("note", "velocity")),
+    ("polytouch", ("note", "value")),
+    ("control_change", ("control", "value")),
+    ("program_change", ("program",)),
+    ("aftertouch", ("value",)),
+    ("pitchwheel", ("pitch",)),
+)
+#: The kinds of a note's two ends, as `_KINDS` numbers them.
+_NOTE_OFF, _NOTE_ON = 0, 1
 
 
 def parse_midi(message) -> dict | None:
     """Decode raw channel-voice bytes into a message dict (``{'type',
     'channel', ...}``), or ``None`` for a non-channel-voice / malformed message.
 
-    ``pitchwheel`` combines the two 7-bit data bytes into a single 14-bit
-    ``pitch`` (0..16383, centre 8192); every other field is a 7-bit value, a
-    data byte read as its seven bits. A message cut short is ``None``.
+    The bytes are taken apart by the core (`clausters_core::midi::Message`, the
+    reader the server and the MIDI files share): ``pitchwheel`` combines the
+    two 7-bit data bytes into a single 14-bit ``pitch`` (0..16383, centre
+    8192); every other field is a 7-bit value, a data byte read as its seven
+    bits. A message cut short is ``None``.
     """
-    b = bytes(message)
-    if not b or b[0] < 0x80:
+    flat = _native.midi_parse(bytes(message))
+    if flat is None:
         return None
-    kind = _CV_TYPES.get(b[0] & 0xF0)
-    if kind is None:
-        return None
-    name, fields = kind
-    # A program change and channel pressure carry one data byte, the rest
-    # two; a message cut short is none, and a data byte is its seven bits.
-    need = 1 if b[0] & 0xF0 in (0xC0, 0xD0) else 2
-    if len(b) < 1 + need:
-        return None
-    d1 = b[1] & 0x7F
-    d2 = b[2] & 0x7F if need == 2 else 0
-    msg = {"type": name, "channel": b[0] & 0x0F}
-    if name == "pitchwheel":
-        msg["pitch"] = d1 | (d2 << 7)
-    elif len(fields) == 1:
-        msg[fields[0]] = d1
-    else:
-        msg[fields[0]], msg[fields[1]] = d1, d2
+    kind, channel, first, second = flat
+    name, fields = _KINDS[kind]
+    msg = {"type": name, "channel": channel}
+    msg.update(zip(fields, (first, second)))
     return msg
+
+
+def _played(message) -> "int | None":
+    """The kind a message is as it is played (a note-on of velocity 0 is a
+    note-off), or ``None`` for one that is not a channel voice's."""
+    flat = _native.midi_parse(bytes(message), played=True)
+    return None if flat is None else flat[0]
 
 
 class MidiScore:
@@ -213,7 +211,7 @@ class MidiServer:
     def _on_member(self, beat, keys, messages):
         """A note's messages moved onto the member channel the zone assigns it,
         its expression ahead of its note-on."""
-        ons = [m for _, m in messages if m[0] & 0xF0 == 0x90 and m[2] > 0]
+        ons = [m for _, m in messages if _played(m) == _NOTE_ON]
         if not ons:
             return messages
         key = ons[0][1]
@@ -225,7 +223,7 @@ class MidiServer:
         if channel is None:
             return messages
         moved = [(at, bytes((m[0] & 0xF0 | channel,)) + m[1:]) for at, m in messages]
-        off = max((at for at, m in moved if m[0] & 0xF0 == 0x80), default=0.0)
+        off = max((at for at, m in moved if _played(m) == _NOTE_OFF), default=0.0)
         self._held.append((beat + off, channel, key))
         expression = self._midi.expression_messages(
             channel, float(keys.get("bend", 0.0)), self.bend_range,

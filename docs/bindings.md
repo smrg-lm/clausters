@@ -636,6 +636,18 @@ is not this file but the pin: one commit, one set of build options, and
 `clients/web/tests/notation-parity.test.ts`, which engraves the Python client's
 fixtures in the browser stack and compares the drawing primitive by primitive.
 
+## A MIDI message
+
+A MIDI 1.0 channel-voice message is taken apart once,
+`clausters_core::midi::Message::parse`: the reader the server's live input,
+its plugins, the MPE decoder and the MIDI files share, and the one both
+clients' responders and their sequences read a message with. It crosses as
+four integers (`Message::flat`): the kind, the channel and the data.
+
+| C ABI | wasm | Note |
+|---|---|---|
+| `clausters_core_midi_parse` | `midi_parse` | `idiom` — C writes the four into a caller's `i32[4]` and answers whether there was a message; wasm (`midiParse` in JavaScript) returns them as an array, empty for none |
+
 ## MIDI files
 
 The one section whose C counterpart is **not in `clausters-ffi`**: the MIDI file

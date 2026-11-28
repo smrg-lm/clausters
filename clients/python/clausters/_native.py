@@ -502,6 +502,11 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
                        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
+    # A MIDI 1.0 message taken apart (ABI v100): four i32s out.
+    lib.clausters_core_midi_parse.restype = ctypes.c_int32
+    lib.clausters_core_midi_parse.argtypes = [
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t, ctypes.c_int32,
+        ctypes.POINTER(ctypes.c_int32)]
     # The user's configuration file (ABI v100): size-then-fill out.
     lib.clausters_core_config_user_path.restype = ctypes.c_size_t
     lib.clausters_core_config_user_path.argtypes = [
@@ -3246,6 +3251,21 @@ def event_of_midi(message: bytes) -> dict:
     """MIDI bytes as the keys of the event that plays them back."""
     return _json_call(lib().clausters_core_event_of_midi, {"bytes": list(message)},
                       "event of midi")
+
+
+def midi_parse(message: bytes, played: bool = False) -> "tuple | None":
+    """The MIDI 1.0 message ``message`` begins with, taken apart by the core
+    (`clausters_core::midi::Message`): ``(kind, channel, first, second)``,
+    the kind numbered note-off, note-on, polyphonic pressure, control change,
+    program change, channel pressure, bend from 0, as sent or, with
+    ``played``, as played (a note-on of velocity 0 is a note-off). ``None``
+    for bytes that begin with no channel-voice message, or one cut short."""
+    data = (ctypes.c_ubyte * len(message)).from_buffer_copy(message)
+    out = (ctypes.c_int32 * 4)()
+    found = lib().clausters_core_midi_parse(
+        ctypes.cast(data, ctypes.POINTER(ctypes.c_ubyte)), len(message),
+        1 if played else 0, out)
+    return tuple(out) if found else None
 
 
 def config_user_path() -> "str | None":

@@ -209,3 +209,15 @@ impl JsMpeAssigner {
         self.0.note_off(channel, key & 0x7F);
     }
 }
+
+/// JS face: the message `bytes` begin with taken apart
+/// (`clausters_core::midi::Message::parse`), as sent or, with `played`, as
+/// played: `[kind, channel, first, second]` (`Message::flat`), or an empty
+/// array for bytes that begin with no channel-voice message.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = midiParse)]
+pub fn midi_parse(bytes: &[u8], played: bool) -> Vec<i32> {
+    clausters_core::midi::Message::parse(bytes)
+        .map(|m| if played { m.played() } else { m })
+        .map_or_else(Vec::new, |m| m.flat().to_vec())
+}

@@ -615,4 +615,7 @@ JSON in, its record out (`clausters_core::replies`), the reader the GUI host
 calls and both clients' records are built over. And
 `clausters_core_config_user_path`, the user's configuration file by the
 rule the server and the GUI host follow, which the Python client asks
-rather than resolving the platform's folders again. Additive.
+rather than resolving the platform's folders again. And
+`clausters_core_midi_parse`, a MIDI 1.0 message taken apart by the core's
+one reader into its kind, channel and data, which both clients' responders
+read. Additive.

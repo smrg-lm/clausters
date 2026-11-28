@@ -607,6 +607,8 @@ int32_t clausters_core_loudness(const float *samples,
                                 const double *weights,
                                 double *out);
 
+int32_t clausters_core_midi_parse(const uint8_t *bytes, size_t len, int32_t played, int32_t *out);
+
 #if defined(CLAUSTERS_FFI_NOTATION)
 size_t clausters_core_svg_to_display_list(const uint8_t *svg,
                                           size_t svg_len,

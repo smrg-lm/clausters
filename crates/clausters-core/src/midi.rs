@@ -136,6 +136,28 @@ impl Message {
         }
     }
 
+    /// **The message as four integers**, the flat shape a client's binding
+    /// reads it in: its kind (0 a note-off, 1 a note-on, 2 polyphonic
+    /// pressure, 3 a control change, 4 a program change, 5 channel pressure,
+    /// 6 a bend), its channel and its data -- the key and the velocity, the
+    /// key and the pressure, the controller and the value, the program, the
+    /// pressure, the bend's 14 bits -- with `0` where it has no second.
+    #[must_use]
+    pub fn flat(self) -> [i32; 4] {
+        let (kind, a, b) = match self {
+            Self::NoteOff { key, velocity, .. } => (0, key.into(), velocity),
+            Self::NoteOn { key, velocity, .. } => (1, key.into(), velocity),
+            Self::PolyPressure { key, pressure, .. } => (2, key.into(), pressure),
+            Self::Control {
+                controller, value, ..
+            } => (3, controller.into(), value),
+            Self::Program { program, .. } => (4, program.into(), 0),
+            Self::Pressure { pressure, .. } => (5, pressure.into(), 0),
+            Self::Bend { value, .. } => (6, value, 0),
+        };
+        [kind, self.channel().into(), a.into(), b.into()]
+    }
+
     /// The channel the message is sent on, 0 to 15.
     #[must_use]
     pub fn channel(self) -> u8 {

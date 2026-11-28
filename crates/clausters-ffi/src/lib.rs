@@ -40,6 +40,7 @@ mod envshape;
 mod event;
 mod history;
 mod measure;
+mod midi;
 #[cfg(feature = "notation")]
 pub mod notation;
 mod osc;
@@ -69,6 +70,7 @@ pub use document::*;
 pub use event::*;
 pub use history::*;
 pub use measure::*;
+pub use midi::*;
 pub use osc::*;
 pub use patch::*;
 pub use plugin::*;

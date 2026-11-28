@@ -24,10 +24,11 @@
 
 import { Moment } from "./moment.ts";
 import {
-    MpeAssigner, midiWriteClip, midiWriteSmf, mpeExpressionMessages, mpeZoneMessages,
+    loadCore, MpeAssigner, midiWriteClip, midiWriteSmf, mpeExpressionMessages,
+    mpeZoneMessages, requireCore,
 } from "./core.ts";
 import { writeFileAt } from "./files.ts";
-import { event_midi as coreEventMidi } from "../core/clausters_core_web.js";
+import { event_midi as coreEventMidi, midiParse } from "../core/clausters_core_web.js";
 import type { TempoClock } from "./clock.ts";
 import type { Event, EventDestination } from "../seq/event.ts";
 import type { OscArg, TimedMessage } from "./osc.ts";
@@ -64,49 +65,58 @@ export interface MidiMessage {
     [field: string]: number | string;
 }
 
-// Channel-voice status nibbles -> (message type name, data-field names). A
-// parsed message is `{type, channel, ...}` in the style of mido / the responder
-// layer, so `MidiFunc` matches on `type`.
-const CV_TYPES: Record<number, [string, string[]]> = {
-    0x80: ["note_off", ["note", "velocity"]],
-    0x90: ["note_on", ["note", "velocity"]],
-    0xa0: ["polytouch", ["note", "value"]],
-    0xb0: ["control_change", ["control", "value"]],
-    0xc0: ["program_change", ["program"]],
-    0xd0: ["aftertouch", ["value"]],
-    0xe0: ["pitchwheel", ["pitch"]],
-};
+// The core's message kinds (`clausters_core::midi::Message`, in the order its
+// flat form numbers them) -> (message type name, data-field names). A parsed
+// message is `{type, channel, ...}` in the style of mido / the responder layer,
+// so `MidiFunc` matches on `type`.
+const KINDS: readonly [string, readonly string[]][] = [
+    ["note_off", ["note", "velocity"]],
+    ["note_on", ["note", "velocity"]],
+    ["polytouch", ["note", "value"]],
+    ["control_change", ["control", "value"]],
+    ["program_change", ["program"]],
+    ["aftertouch", ["value"]],
+    ["pitchwheel", ["pitch"]],
+];
+/** The kinds of a note's two ends, as `KINDS` numbers them. */
+const NOTE_OFF = 0;
+const NOTE_ON = 1;
+
+/** A message's bytes, each kept to a byte, for the core's reader. */
+const asBytes = (message: ArrayLike<number>): Uint8Array =>
+    Uint8Array.from(Array.from(message, (b) => b & 0xff));
 
 /**
  * Decodes raw channel-voice bytes into a message object (`{type, channel, ...}`),
  * or `null` for a non-channel-voice / malformed message.
  *
- * `pitchwheel` combines the two 7-bit data bytes into a single 14-bit `pitch`
- * (0..16383, centre 8192); every other field is a 7-bit value, a data byte
- * read as its seven bits. A message cut short is `null`.
+ * The bytes are taken apart by the core (`clausters_core::midi::Message`, the
+ * reader the server and the MIDI files share): `pitchwheel` combines the two
+ * 7-bit data bytes into a single 14-bit `pitch` (0..16383, centre 8192); every
+ * other field is a 7-bit value, a data byte read as its seven bits. A message
+ * cut short is `null`.
  */
 export function parseMidi(message: ArrayLike<number>): MidiMessage | null {
-    if (message.length === 0 || message[0] < 0x80) return null;
-    const kind = CV_TYPES[message[0] & 0xf0];
-    if (kind === undefined) return null;
-    const [name, fields] = kind;
-    // A program change and channel pressure carry one data byte, the rest
-    // two; a message cut short is none, and a data byte is its seven bits.
-    const status = message[0] & 0xf0;
-    const need = status === 0xc0 || status === 0xd0 ? 1 : 2;
-    if (message.length < 1 + need) return null;
-    const d1 = message[1] & 0x7f;
-    const d2 = need === 2 ? message[2] & 0x7f : 0;
-    const msg: MidiMessage = { type: name, channel: message[0] & 0x0f };
-    if (name === "pitchwheel") {
-        msg.pitch = d1 | (d2 << 7);
-    } else if (fields.length === 1) {
-        msg[fields[0]] = d1;
-    } else {
-        msg[fields[0]] = d1;
-        msg[fields[1]] = d2;
-    }
+    requireCore("parseMidi");
+    const flat = midiParse(asBytes(message), false);
+    if (flat.length === 0) return null;
+    const [kind, channel, first, second] = flat as unknown as [number, number, number, number];
+    const [name, fields] = KINDS[kind]!;
+    const msg: MidiMessage = { type: name, channel };
+    fields.forEach((field, i) => {
+        msg[field] = i === 0 ? first : second;
+    });
     return msg;
+}
+
+/**
+ * The kind a message is as it is played (a note-on of velocity 0 is a
+ * note-off), or `undefined` for one that is not a channel voice's.
+ */
+function played(message: ArrayLike<number>): number | undefined {
+    requireCore("a MIDI message's kind");
+    const flat = midiParse(asBytes(message), true);
+    return flat.length === 0 ? undefined : flat[0];
 }
 
 /** Coerces whatever a caller calls a MIDI message into the three raw bytes. */
@@ -420,7 +430,7 @@ export class MidiServer implements EventDestination {
         keys: Record<string, unknown>,
         messages: [number, number[]][],
     ): [number, number[]][] {
-        const on = messages.find(([, m]) => (m[0] & 0xf0) === 0x90 && m[2] > 0);
+        const on = messages.find(([, m]) => played(m) === NOTE_ON);
         if (on === undefined) return messages;
         const key = on[1][1];
         // The notes that ended by now free their channels.
@@ -433,7 +443,7 @@ export class MidiServer implements EventDestination {
         const moved = messages.map(
             ([at, m]): [number, number[]] => [at, [(m[0] & 0xf0) | channel, ...m.slice(1)]],
         );
-        const off = Math.max(0.0, ...moved.filter(([, m]) => (m[0] & 0xf0) === 0x80).map(([at]) => at));
+        const off = Math.max(0.0, ...moved.filter(([, m]) => played(m) === NOTE_OFF).map(([at]) => at));
         this.held.push([beat + off, channel, key]);
         const stated = (value: unknown): number | undefined =>
             typeof value === "number" ? value : undefined;
@@ -530,6 +540,9 @@ export class MidiReceiver {
     /** Resolves the port (asking for access if none was passed) and listens. */
     async start(): Promise<this> {
         if (this.input !== null) return this;
+        // Each message is taken apart by the core, so it is loaded before the
+        // first one can arrive.
+        await loadCore();
         const want = this.want.port;
         if (want !== undefined && typeof want !== "string") {
             this.input = want;

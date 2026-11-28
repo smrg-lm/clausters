@@ -1364,6 +1364,14 @@ export function meiToSheet(mei: string): string;
 export function mel_to_hz(mel: number): number;
 
 /**
+ * JS face: the message `bytes` begin with taken apart
+ * (`clausters_core::midi::Message::parse`), as sent or, with `played`, as
+ * played: `[kind, channel, first, second]` (`Message::flat`), or an empty
+ * array for bytes that begin with no channel-voice message.
+ */
+export function midiParse(bytes: Uint8Array, played: boolean): Int32Array;
+
+/**
  * A MIDI 2.0 Clip File read back as JSON -- the C ABI's
  * `clausters_midi_read_clip`.
  *
