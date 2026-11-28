@@ -2042,3 +2042,68 @@ fn the_dock_close_is_asked_of_the_client_that_quits() {
         "{effects:?}"
     );
 }
+
+/// **A bundle mounted by the host** draws its ids from the host's own
+/// tables (`host::bundle`, the mount).
+mod bundle_mount {
+    use clausters_core::osc::OscType;
+    use serde_json::Value;
+
+    use super::super::bundle::tests::symbolic;
+    use super::super::bundle::{Mount, mount};
+    use clausters_core::bundle::ParamInput;
+
+    /// The milestone's whole point on this leg: one bundle, mounted twice, with
+    /// nothing shared between the instances.
+    #[test]
+    fn one_bundle_mounts_twice_without_colliding() {
+        let (manifest, template) = symbolic();
+        let mut host = crate::host::Host::new();
+        let (ids, widgets) = host.mount_ids();
+        let first = mount(
+            &manifest,
+            &template,
+            "/data/fm",
+            ids,
+            widgets,
+            &ParamInput::default(),
+        )
+        .unwrap();
+        let second = mount(
+            &manifest,
+            &template,
+            "/data/fm",
+            ids,
+            widgets,
+            &ParamInput::default(),
+        )
+        .unwrap();
+
+        assert_ne!(first.def_id, second.def_id);
+        // Distinct node ids in the boot /synth_new ...
+        let node_of = |m: &Mount| m.messages.last().unwrap().args[1].clone();
+        assert_ne!(node_of(&first), node_of(&second));
+        // ... and distinct buses in the meter each one draws.
+        let bus_of = |m: &Mount| {
+            let tree: Value = serde_json::from_slice(&m.tree).unwrap();
+            tree["children"][0]["bus"].clone()
+        };
+        assert_ne!(bus_of(&first), bus_of(&second));
+        // The declared sample is read into each instance's own buffer.
+        assert_eq!(first.messages[0].addr, "/buffer_allocRead");
+        assert_eq!(
+            first.messages[0].args[1],
+            OscType::String("/data/fm/audio/hit.wav".into())
+        );
+        assert_ne!(first.messages[0].args[0], second.messages[0].args[0]);
+
+        // **One allocator for the bundle and for the host**: a node the host
+        // makes afterwards -- a voice, its monitor -- is none of the bundle's.
+        let later = host.alloc_nodes(1).map(OscType::Int).unwrap();
+        assert_ne!(later, node_of(&first));
+        assert_ne!(later, node_of(&second));
+        // ...and the bundle's widgets are in the host's own window, which no
+        // client of this host allocates from.
+        assert!(i64::from(first.def_id) >= clausters_core::widgetids::HOST_BASE);
+    }
+}
