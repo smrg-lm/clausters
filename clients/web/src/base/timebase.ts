@@ -28,14 +28,10 @@
 // in the package.
 
 import {
-    bar as coreBar,
-    beat_in_bar as coreBeatInBar,
-    quant_delay as coreQuantDelay,
-    samples_to_secs as coreSamplesToSecs,
-    secs_to_samples as coreSecsToSamples,
     unix_to_ntp as coreUnixToNtp,
     unix_to_sample as coreUnixToSample,
 } from "../core/clausters_core_web.js";
+import { secsToSamples } from "./time.ts";
 
 // ---- the conversions ----
 
@@ -49,27 +45,9 @@ import {
 // through the map. Python keeps them behind `_native` for the same reason.
 // What is below is the pair a caller *does* hold both arguments for.
 
-/** Seconds -> sample count at `rate` (ties to even, the server's rounding). */
-export const secsToSamples = (secs: number, rate: number): number =>
-    coreSecsToSamples(secs, rate);
-
-/** Sample count -> seconds at `rate`. */
-export const samplesToSecs = (samples: number, rate: number): number =>
-    coreSamplesToSecs(samples, rate);
-
-/**
- * Beats to wait so a routine starts on the next `quant` boundary of the grid
- * (`quant` 0 or negative starts now).
- */
-export const quantDelay = (pos: number, quant: number): number =>
-    coreQuantDelay(pos, quant);
-
-/** The 0-based bar index `beats` falls in, on a grid of `quant` beats per bar. */
-export const bar = (beats: number, quant: number): number => coreBar(beats, quant);
-
-/** The beat within its bar, in `[0, quant)`. */
-export const beatInBar = (beats: number, quant: number): number =>
-    coreBeatInBar(beats, quant);
+// The sample axis and the beat grid are `time.ts`'s, the one wrapper of the
+// core's pair each, and are read here from there.
+export { bar, beatInBar, quantDelay, samplesToSecs, secsToSamples } from "./time.ts";
 
 /**
  * A Unix timestamp -> the 64 NTP timetag bits. A `bigint`: the wire value is a
