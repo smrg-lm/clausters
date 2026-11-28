@@ -355,6 +355,31 @@ pub struct Segment {
 }
 
 impl Segment {
+    /// **The segment as seven numbers**, the flat form both bindings hand
+    /// it across in: `[beats, secs, tempo, shape, end_beats, end_tempo,
+    /// curvature]`, `shape` 0 for a constant tempo and otherwise the
+    /// envelope shape's number, the three trailing fields 0 when there is
+    /// no curve.
+    #[must_use]
+    pub fn flat(&self) -> [f64; 7] {
+        let (shape, end_beats, end_tempo, curvature) = match self.curve {
+            Curve::Step => (0.0, 0.0, 0.0, 0.0),
+            Curve::Shaped {
+                shape,
+                end_beats,
+                end_tempo,
+            } => (
+                f64::from(shape.number()),
+                end_beats,
+                end_tempo,
+                shape.curvature(),
+            ),
+        };
+        [
+            self.beats, self.secs, self.tempo, shape, end_beats, end_tempo, curvature,
+        ]
+    }
+
     /// The shape and the end this segment curves to, or `None` for a constant
     /// tempo -- and also for a degenerate curve with no width or no tempo
     /// change, which is what makes the constant-tempo formula the correct

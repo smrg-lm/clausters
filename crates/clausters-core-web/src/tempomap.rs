@@ -1,8 +1,6 @@
 //! The multitrack's beat<->second time map, as an object a page holds.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempomap::Curve;
-#[cfg(target_arch = "wasm32")]
 use clausters_core::tempomap::Extent;
 #[cfg(target_arch = "wasm32")]
 use clausters_core::tempomap::Shape;
@@ -235,24 +233,7 @@ impl JsTempoMap {
     /// envelope shape number, and the three trailing fields are 0 when there is
     /// no curve. `undefined` past the end.
     pub fn segment(&self, i: usize) -> Option<Vec<f64>> {
-        self.0.segments().get(i).map(|seg| {
-            let (shape, end_beats, end_tempo, curvature) = match seg.curve {
-                Curve::Step => (0.0, 0.0, 0.0, 0.0),
-                Curve::Shaped {
-                    shape,
-                    end_beats,
-                    end_tempo,
-                } => (
-                    f64::from(shape.number()),
-                    end_beats,
-                    end_tempo,
-                    shape.curvature(),
-                ),
-            };
-            vec![
-                seg.beats, seg.secs, seg.tempo, shape, end_beats, end_tempo, curvature,
-            ]
-        })
+        self.0.segments().get(i).map(|seg| seg.flat().to_vec())
     }
 
     /// The last segment's affine triple, `[baseBeats, baseSeconds, tempo]` --

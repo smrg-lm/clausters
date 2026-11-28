@@ -4,7 +4,7 @@
 //! crosses: beats, seconds and tempos as `f64`, a curve as a small integer.
 //! There is one implementation of the integral, and every client calls it.
 
-use clausters_core::tempomap::{Curve, Extent, Shape, TempoMap};
+use clausters_core::tempomap::{Extent, Shape, TempoMap};
 
 /// A new map of one constant-tempo segment (beat 0 at second 0). A tempo that
 /// is not finite and positive falls back to 1.0. Free with
@@ -382,24 +382,9 @@ pub unsafe extern "C" fn clausters_tempomap_segment(
     if out.is_null() {
         return -1;
     }
-    let (shape, end_beats, end_tempo, curvature) = match seg.curve {
-        Curve::Step => (0.0, 0.0, 0.0, 0.0),
-        Curve::Shaped {
-            shape,
-            end_beats,
-            end_tempo,
-        } => (
-            f64::from(shape.number()),
-            end_beats,
-            end_tempo,
-            shape.curvature(),
-        ),
-    };
     // SAFETY: caller guarantees `out` has room for 7 f64s.
     let dst = unsafe { std::slice::from_raw_parts_mut(out, 7) };
-    dst.copy_from_slice(&[
-        seg.beats, seg.secs, seg.tempo, shape, end_beats, end_tempo, curvature,
-    ]);
+    dst.copy_from_slice(&seg.flat());
     0
 }
 
