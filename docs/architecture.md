@@ -182,7 +182,7 @@ third column is empty is a concept with one implementation.
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | |
 | A PNG | the `png` crate (`host::picture` reads one, `host::png` writes one) | |
-| A menu bar and a toolbar of an application | `clausters_apps::chrome` | the score editor's `score/menu.rs` (Edit and View by hand) |
+| A menu bar and a toolbar of an application | `clausters_apps::chrome` | |
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
 | A forward FFT, an analysis window | `clausters_core::fft`, `clausters_core::window` | |
 | A random stream | `clausters_core::rng` | |

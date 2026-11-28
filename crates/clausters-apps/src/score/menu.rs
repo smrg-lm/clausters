@@ -58,9 +58,10 @@ fn act(label: &str, action: Value) -> Value {
     json!({"label": label, "verb": action.to_string()})
 }
 
-/// An entry of the window's own.
-fn word(label: &str, verb: &str) -> Value {
-    json!({"label": label, "verb": verb})
+/// An entry the verb tables word: the score's, and the window's under it
+/// ([`crate::chrome::word`]), as every application's bar names its verbs.
+fn word(verb: &str) -> Value {
+    crate::chrome::word(clausters_editing::verbs::SCORE, verb)
 }
 
 /// An entry that opens the form `form` ([`Form::named`]), disabled where the
@@ -137,10 +138,10 @@ fn document_entries(state: &State<'_>) -> Value {
         sub(
             "Edit",
             vec![
-                word("Undo", "undo"),
-                word("Redo", "redo"),
+                word("undo"),
+                word("redo"),
                 sep(),
-                word("Select all", "select_all"),
+                word("select_all"),
                 sep(),
                 act("Delete", json!({"action": "delete"})),
                 act("Silence", json!({"action": "silence"})),

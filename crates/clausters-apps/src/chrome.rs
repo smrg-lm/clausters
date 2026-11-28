@@ -1,5 +1,7 @@
 //! **The chrome of the audio, multitrack, notes and points editors**: the menu
-//! bar and the toolbar, in one vocabulary.
+//! bar and the toolbar, in one vocabulary. The score editor builds its own
+//! bar of its notation's menus, and takes from here its File menu, its
+//! transport and the words of every verb the tables name.
 //!
 //! The three applications share most of what a hand asks of them, so they
 //! share its words: a verb names the same act in every window -- `cut` is a
