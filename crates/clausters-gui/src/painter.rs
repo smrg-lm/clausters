@@ -334,31 +334,14 @@ impl Sheet {
                 },
             ],
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(kind.label()),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: std::slice::from_ref(&vertex_layout),
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target.format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: target.multisample(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = target.pipeline(
+            device,
+            kind.label(),
+            &pipeline_layout,
+            &shader,
+            std::slice::from_ref(&vertex_layout),
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+        );
         let (texture, bind_group) = Self::texture(device, kind, &bind_layout, &sampler, rows);
         Self {
             kind,
@@ -460,31 +443,14 @@ impl Painter {
                 },
             ],
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("paint pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: std::slice::from_ref(&vertex_layout),
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target.format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: target.multisample(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = target.pipeline(
+            device,
+            "paint pipeline",
+            &pipeline_layout,
+            &shader,
+            std::slice::from_ref(&vertex_layout),
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+        );
         let capacity_vertices = 6 * 256;
         let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("paint vertices"),

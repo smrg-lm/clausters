@@ -237,31 +237,14 @@ fn build_pipeline(
         label: Some("canvas user shader"),
         source: wgpu::ShaderSource::Wgsl(full.into()),
     });
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("canvas pipeline"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            buffers: &[],
-            compilation_options: Default::default(),
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target.format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-            compilation_options: Default::default(),
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: target.multisample(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let pipeline = target.pipeline(
+        device,
+        "canvas pipeline",
+        layout,
+        &module,
+        &[],
+        Some(wgpu::BlendState::ALPHA_BLENDING),
+    );
     // **The one place the two fronts cannot do the same thing.** The error
     // scope answers with a future: a desktop waits on it here, before the first
     // frame, and a browser has no way to wait at all -- blocking on it panicked

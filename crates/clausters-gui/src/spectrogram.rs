@@ -406,36 +406,18 @@ impl SpectrogramRenderer {
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("spectrogram pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target.format,
-                    // **Alpha-blended, because a texture is a layer.** At the
-                    // opaque default this is the same picture the unblended
-                    // pipeline drew; under a stack it is what lets a
-                    // spectrogram be read through, or read through what is
-                    // over it.
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: target.multisample(),
-            multiview_mask: None,
-            cache: None,
-        });
+        // **Alpha-blended, because a texture is a layer.** At the opaque
+        // default this is the same picture the unblended pipeline drew; under
+        // a stack it is what lets a spectrogram be read through, or read
+        // through what is over it.
+        let pipeline = target.pipeline(
+            device,
+            "spectrogram pipeline",
+            &pipeline_layout,
+            &shader,
+            &[],
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+        );
 
         Self {
             pipeline,

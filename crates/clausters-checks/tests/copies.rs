@@ -32,8 +32,6 @@ const CONFORMANCE: &str =
     "each answers one trait's questions, and the answers call the helpers they share";
 
 /// Where the copies are joined: the plan and the track that hold each case.
-const SMALLER_RULES: &str =
-    "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
 const FRONTS: &str = "the GUI plan, \"One implementation of each thing\": the two windowed fronts";
 
 /// **The pairs of files that share a run today**, as `(file, file, why)`,
@@ -69,16 +67,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         CONFORMANCE,
     ),
     (
-        "crates/clausters-gui/src/canvas.rs",
-        "crates/clausters-gui/src/painter.rs",
-        SMALLER_RULES,
-    ),
-    (
-        "crates/clausters-gui/src/canvas.rs",
-        "crates/clausters-gui/src/spectrogram.rs",
-        SMALLER_RULES,
-    ),
-    (
         "crates/clausters-gui/src/host/elements/knob.rs",
         "crates/clausters-gui/src/host/elements/number.rs",
         CONFORMANCE,
@@ -92,11 +80,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "crates/clausters-gui/src/host/elements/number.rs",
         "crates/clausters-gui/src/host/elements/slider.rs",
         CONFORMANCE,
-    ),
-    (
-        "crates/clausters-gui/src/host/frame/underlay.rs",
-        "crates/clausters-gui/src/spectrogram.rs",
-        SMALLER_RULES,
     ),
     (
         "crates/clausters-gui/src/host/gui/app.rs",
@@ -112,11 +95,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "crates/clausters-gui/src/host/gui/input.rs",
         "crates/clausters-gui/src/host/web/input.rs",
         FRONTS,
-    ),
-    (
-        "crates/clausters-gui/src/painter.rs",
-        "crates/clausters-gui/src/spectrogram.rs",
-        SMALLER_RULES,
     ),
     (
         "crates/clausters-server/src/dsp/features.rs",

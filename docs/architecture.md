@@ -171,7 +171,7 @@ third column is empty is a concept with one implementation.
 | An undo pile | `clausters_document::history` | `host::graphics::textedit::Steps`, a text's own while it is typed in (the field's and the code element's) |
 | A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |
 | A scrolled view | none yet (`controls::ScrollBar` draws the bar) | the `scroll` container, `post`, `code`, `docs`, `table`, the popups |
-| A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |
+| A render pipeline built | `view::Target::pipeline` | |
 | A sheet packed by shelves (glyphs, pictures) | `clausters_gui_draw::sheet` | |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
 | A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |

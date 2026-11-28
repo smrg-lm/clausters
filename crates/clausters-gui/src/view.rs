@@ -42,6 +42,47 @@ impl Target {
             ..Default::default()
         }
     }
+
+    /// **A pipeline drawing into this target**, the one way every view makes
+    /// one: `shader`'s `vs_main` and `fs_main` over `layout`, its vertices
+    /// laid out as `buffers` (none for a quad the shader makes), its color
+    /// `blend`ed onto what is under it (`None` replaces it), triangles at the
+    /// target's format and samples, no depth.
+    pub fn pipeline(
+        &self,
+        device: &wgpu::Device,
+        label: &str,
+        layout: &wgpu::PipelineLayout,
+        shader: &wgpu::ShaderModule,
+        buffers: &[wgpu::VertexBufferLayout<'_>],
+        blend: Option<wgpu::BlendState>,
+    ) -> wgpu::RenderPipeline {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_main"),
+                buffers,
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: self.format,
+                    blend,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: self.multisample(),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
 }
 
 /// The heavy views' shared GPU machinery: **one per window**, holding every

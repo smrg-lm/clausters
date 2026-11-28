@@ -175,36 +175,20 @@ impl Copier {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        // Replaced, not blended: a copy is what it copies.
         let pipeline = |samples: u32| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("kept picture pipeline"),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    buffers: &[],
-                    compilation_options: Default::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    // Replaced, not blended: a copy is what it copies.
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: target.format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState {
-                    count: samples,
-                    ..Default::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            })
+            let at = crate::view::Target {
+                format: target.format,
+                samples,
+            };
+            at.pipeline(
+                device,
+                "kept picture pipeline",
+                &pipeline_layout,
+                &shader,
+                &[],
+                None,
+            )
         };
         Self {
             multi: pipeline(target.samples.max(1)),
