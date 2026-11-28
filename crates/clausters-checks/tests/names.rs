@@ -89,7 +89,6 @@ const CASES: &[(&str, &str)] = &[
     ("channel_of(&Map<String,Value>)", SMALLER_RULES),
     ("with_alpha(Color,f32)", SMALLER_RULES),
     ("at(&[f32],usize)", KERNELS),
-    ("fold(f32,f32,f32)", KERNELS),
     ("unix_to_ntp(f64)", OSC),
 ];
 

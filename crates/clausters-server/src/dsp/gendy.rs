@@ -8,6 +8,8 @@
 //! else), as scsynth's constructor sizes it; `knum`, how many of them the
 //! cycle runs through, may move at run time within it.
 
+use clausters_core::builtins::fold;
+
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
 
@@ -51,17 +53,6 @@ fn distribution(which: i32, a: f32, f: f32) -> f32 {
         // Linear, and any other number.
         _ => 2.0 * f - 1.0,
     }
-}
-
-/// `x` reflected into `[lo, hi]` as many times as it takes.
-#[inline]
-fn fold(x: f32, lo: f32, hi: f32) -> f32 {
-    if (lo..=hi).contains(&x) {
-        return x;
-    }
-    let range = hi - lo;
-    let y = (x - lo).rem_euclid(2.0 * range);
-    lo + if y > range { 2.0 * range - y } else { y }
 }
 
 /// `Gendy1`'s mirror for a level, scsynth's own sequence of operations
@@ -403,5 +394,19 @@ impl UGen for Gendy3 {
             *s = (1.0 - t) * self.level + t * self.next_level;
             self.phase += self.speed;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A walk's step is reflected as `fold2` reflects it**: a value just
+    /// past a mirror comes back as its exact reflection, where a remainder
+    /// over twice the range rounded it one step away.
+    #[test]
+    fn a_walk_reflects_a_step_exactly() {
+        assert_eq!(fold(-0.715_914_3, 0.0, 1.0), 0.715_914_3);
+        assert_eq!(fold(-1.323_176_5, -1.0, 1.0), -0.676_823_5);
     }
 }
