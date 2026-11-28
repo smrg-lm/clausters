@@ -235,8 +235,9 @@ use clausters_core::midi::widen_7_to_16;
 /// status byte and data. `None` for non-note status (the client's MIDI
 /// destination only emits notes; other message types can be added here).
 fn note_cv2_words(status: u8, d1: u8, d2: u8) -> Option<[u32; 2]> {
+    let (d1, d2) = (d1 & 0x7f, d2 & 0x7f);
     let channel = u4::new(status & 0x0f);
-    let note = u7::new(d1 & 0x7f);
+    let note = u7::new(d1);
     let velocity = widen_7_to_16(d2);
     match status & 0xf0 {
         0x90 if d2 != 0 => {
@@ -927,6 +928,18 @@ mod tests {
         assert_eq!(parse_note(&[0xB0, 1, 64]), None); // control change
         assert_eq!(parse_note(&[0xF8]), None); // clock
         assert_eq!(parse_note(&[0x90, 60]), None); // truncated
+    }
+
+    /// **A data byte is its seven bits**, the velocity as the key: a
+    /// note-on whose velocity byte is 0x80 carries a velocity of 0, which is
+    /// a note-off, as every other reader of a message has it.
+    #[test]
+    fn a_velocity_byte_is_read_as_its_seven_bits() {
+        assert_eq!(note_cv2_words(0x90, 60, 0x80), note_cv2_words(0x80, 60, 0));
+        assert_eq!(
+            note_cv2_words(0x90, 0xBC, 100),
+            note_cv2_words(0x90, 60, 100)
+        );
     }
 
     /// **A clip of UMP packets reads back as it was written**: a packet of
