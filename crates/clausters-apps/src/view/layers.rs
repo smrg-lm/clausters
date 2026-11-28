@@ -52,6 +52,7 @@
 use serde_json::Value;
 
 use clausters_core::loudness;
+use clausters_editing::intake::truthy;
 
 /// **What a column measures.** These are pictures of one span, not of
 /// different sources: `Peak` is the extent the signal reached (the min/max
@@ -705,16 +706,6 @@ impl Stack {
             _ => return None,
         };
         (!layers.is_empty()).then_some(Stack { layers })
-    }
-}
-
-/// A truthy wire value: a bool, or a number that is not zero -- the same
-/// leniency every other flag on this wire has.
-fn truthy(v: &Value) -> Option<bool> {
-    match v {
-        Value::Bool(b) => Some(*b),
-        Value::Number(n) => n.as_f64().map(|x| x != 0.0),
-        _ => None,
     }
 }
 

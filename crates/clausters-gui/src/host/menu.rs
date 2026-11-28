@@ -17,6 +17,7 @@
 //! a separator. On the scalar wire (`/gui_set`) the whole list rides as its
 //! JSON string, like `theme` and `points`.
 
+use clausters_editing::intake::truthy;
 use serde_json::{Map, Value};
 
 /// What an entry is, beside its label.
@@ -286,14 +287,6 @@ pub fn icon_of(v: &Value) -> Option<char> {
         return Some(icon);
     }
     Some(first)
-}
-
-fn truthy(v: &Value) -> Option<bool> {
-    match v {
-        Value::Bool(b) => Some(*b),
-        Value::Number(n) => n.as_f64().map(|n| n != 0.0),
-        _ => None,
-    }
 }
 
 /// Reads a menu off the wire: a JSON array of entries, or that array as a

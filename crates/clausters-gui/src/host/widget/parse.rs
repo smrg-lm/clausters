@@ -237,7 +237,6 @@ pub(crate) fn options(props: &serde_json::Map<String, Value>) -> Vec<String> {
     }
 }
 
-/// A JSON value as a boolean: real bool, or a number where non-zero is true.
 /// A container's arrangement, as the wire names it. The model spends the word
 /// `layout` on the container type itself, so the arrangement is `flow` -- on
 /// every container that has one, a `window` and a `plane` included.
@@ -245,13 +244,9 @@ pub(super) fn flow(props: &serde_json::Map<String, Value>) -> Option<&str> {
     props.get("flow").and_then(Value::as_str)
 }
 
-pub(crate) fn truthy(v: &Value) -> Option<bool> {
-    match v {
-        Value::Bool(b) => Some(*b),
-        Value::Number(n) => n.as_f64().map(|x| x != 0.0),
-        _ => None,
-    }
-}
+/// A prop as a flag, read as every flag on the wire is
+/// (`clausters_editing::intake::truthy`).
+pub(crate) use clausters_editing::intake::truthy;
 
 /// Sets `slot` from a numeric JSON value, reporting whether it applied.
 pub(crate) fn set_f(slot: &mut f32, v: &Value) -> bool {

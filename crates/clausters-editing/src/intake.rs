@@ -106,6 +106,16 @@ pub fn groups(values: &[Value], n: usize) -> impl Iterator<Item = &[Value]> {
     values.chunks_exact(n.max(1))
 }
 
+/// A wire value as a flag: a bool, or a number that is not zero. `None` for
+/// anything else, which a reader takes as the flag unsaid.
+pub fn truthy(value: &Value) -> Option<bool> {
+    match value {
+        Value::Bool(b) => Some(*b),
+        Value::Number(n) => n.as_f64().map(|x| x != 0.0),
+        _ => None,
+    }
+}
+
 /// A wire value as a number, whichever way it was written.
 ///
 /// The GUI protocol carries a flat list of mixed atoms, and whether a `1` came
