@@ -49,34 +49,14 @@ const KNOWN: &[(&str, &str, &str)] = &[
         REEXPORTS,
     ),
     (
-        "clients/python/clausters/defs/__init__.py",
-        "clients/python/clausters/defs/ugens/__init__.py",
-        SMALLER_RULES,
-    ),
-    (
-        "clients/python/clausters/defs/__init__.py",
-        "clients/web/src/defs/ugens/index.ts",
-        SMALLER_RULES,
-    ),
-    (
         "clients/python/clausters/defs/boxes.py",
         "clients/python/clausters/defs/signals.py",
         FAUST_APIS,
     ),
     (
-        "clients/python/clausters/defs/ugens/__init__.py",
-        "clients/web/src/defs/ugens/index.ts",
-        SMALLER_RULES,
-    ),
-    (
         "clients/python/clausters/gui/__init__.py",
         "clients/python/clausters/gui/guidef.py",
         REEXPORTS,
-    ),
-    (
-        "clients/python/clausters/plot.py",
-        "clients/python/clausters/scope.py",
-        SMALLER_RULES,
     ),
     (
         "clients/web/src/defs/boxes.ts",
