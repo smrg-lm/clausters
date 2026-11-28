@@ -682,7 +682,7 @@ impl Gestures {
     ) -> Option<Vec<GestureEffect>> {
         let (spot, _, list) = own_list(host, ctx, |_, list| list.rect.contains(cx, cy))?;
         let row = list.rows.first().map_or(1.0, |r| r.h);
-        let to = (list.scroll - steps as f32 * row).clamp(0.0, list.max_scroll);
+        let to = list.span().wheeled(list.scroll, steps, row);
         let moved = element::with(host, ctx, spot, |el, _| el.scroll_own(to)).unwrap_or(false);
         Some(if moved {
             vec![GestureEffect::Redraw(ctx.def_id)]
@@ -711,7 +711,7 @@ impl Gestures {
         let Some(at) = placed.get(level) else {
             return Some(Vec::new());
         };
-        let to = (at.scroll - steps as f32 * row).clamp(0.0, at.max_scroll);
+        let to = at.span().wheeled(at.scroll, steps, row);
         if (to - at.scroll).abs() <= f32::EPSILON {
             return Some(Vec::new());
         }

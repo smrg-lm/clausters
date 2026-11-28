@@ -260,6 +260,33 @@ fn the_wheel_scrolls_a_long_list_and_goes_no_further() {
     assert_eq!(value_of(&host, 8), Some(OscType::Float(0.5)));
 }
 
+/// **A notch of the wheel scrolls a list three rows**, as it scrolls every
+/// list and document: a list in a popup is a list.
+#[test]
+fn a_notch_scrolls_a_long_list_three_rows() {
+    let options: Vec<String> = (0..60).map(|i| format!("\"option {i}\"")).collect();
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"flow":"col","children":[
+            {{"id":7,"type":"choice","w":200,"h":32,"options":[{}]}}]}}"#,
+        options.join(",")
+    ));
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let at = mid(rect_of(&host, &ctx, 7));
+    click(&mut g, &mut host, &ctx, at);
+    let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let row = placed[0].rows[1].y - placed[0].rows[0].y;
+    let (x, y) = mid(placed[0].rect);
+    g.wheel(&mut host, &ctx, x, y, -1.0);
+    let after = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    assert!(
+        (after[0].scroll - (placed[0].scroll + 3.0 * row)).abs() < 1e-3,
+        "{} after {} by rows of {row}",
+        after[0].scroll,
+        placed[0].scroll
+    );
+}
+
 const BAR: &str = r#"{"type":"window","margin":0,"flow":"col",
     "menu":[
         {"label":"File","menu":[

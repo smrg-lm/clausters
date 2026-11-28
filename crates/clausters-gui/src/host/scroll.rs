@@ -31,8 +31,8 @@
 use clausters_gui_draw::rect::Rect;
 
 /// **How many lines one notch of the wheel moves a scrolled view**: three,
-/// the desktop's figure for a list and for a document alike
-/// ([`Span::notch_lines`]).
+/// the desktop's figure for a list and for a document alike, and never more
+/// than the lines the view shows ([`Span::notch_lines`]).
 pub const NOTCH_LINES: f32 = 3.0;
 
 /// **What one notch of the wheel asks of a scrolled view.**
@@ -93,9 +93,12 @@ impl Span {
         offset.clamp(0.0, self.most())
     }
 
-    /// **How many lines of `line` one notch moves**: [`NOTCH_LINES`].
-    pub fn notch_lines(self, _line: f32) -> f32 {
-        NOTCH_LINES
+    /// **How many lines of `line` one notch moves**: [`NOTCH_LINES`], or
+    /// the lines seen where fewer are, so a notch never jumps past what was
+    /// on screen.
+    pub fn notch_lines(self, line: f32) -> f32 {
+        let seen = (self.seen / line.max(f32::EPSILON)).floor().max(1.0);
+        NOTCH_LINES.min(seen)
     }
 
     /// **The offset `steps` notches leave from `offset`**, `line` units a
@@ -194,9 +197,10 @@ pub fn zoom_at(
 mod tests {
     use super::*;
 
-    /// **A notch is three lines**, and the offset stays inside the axis.
+    /// **A notch is three lines**, or the lines seen where fewer are, and
+    /// the offset stays inside the axis.
     #[test]
-    fn a_notch_is_three_lines() {
+    fn a_notch_is_three_lines_and_never_more_than_is_seen() {
         let tall = Span::new(1000.0, 200.0);
         assert_eq!(tall.notch_lines(20.0), 3.0);
         assert_eq!(tall.wheeled(500.0, 1.0, 20.0), 440.0);
@@ -207,6 +211,8 @@ mod tests {
             "not above the first line"
         );
         assert_eq!(tall.wheeled(790.0, -1.0, 20.0), 800.0, "nor past the last");
+        let short = Span::new(1000.0, 40.0);
+        assert_eq!(short.notch_lines(20.0), 2.0, "two lines are seen");
         assert!(!Span::new(100.0, 200.0).scrolls());
     }
 

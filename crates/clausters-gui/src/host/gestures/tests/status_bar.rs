@@ -213,3 +213,38 @@ fn a_bound_widget_says_what_it_did() {
     assert_eq!(line.widget, Some(9));
     assert_eq!(line.text, "value 1 (bound)");
 }
+
+/// **A notch of the wheel moves the open log three lines**, as it moves
+/// every list and document, and never past its ends.
+#[test]
+fn a_notch_moves_the_open_log_three_lines() {
+    let mut host = barred_host();
+    for i in 0..40 {
+        host.say(
+            1,
+            crate::host::status::Line::of_note(&format!("say{i}"), format!("line {i}")),
+        );
+    }
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let band = host.status_bar_rect(1, 800, 400).unwrap();
+    g.press(
+        &mut host,
+        &ctx,
+        (band.x + 4.0) as f64,
+        (band.y + band.h * 0.5) as f64,
+    );
+    assert!(host.status_open(1));
+    let open = host.status_bar_rect(1, 800, 400).unwrap();
+    let visible = crate::host::status::Status::visible_lines(open, host.metrics_for(1));
+    assert!(visible >= 3, "the log shows {visible} lines");
+    let (x, y) = ((open.x + 4.0) as f64, (open.y + open.h * 0.5) as f64);
+    g.wheel(&mut host, &ctx, x, y, 1.0);
+    assert_eq!(host.status.borrow()[&1].scroll(), 3, "back three lines");
+    g.wheel(&mut host, &ctx, x, y, -1.0);
+    assert_eq!(
+        host.status.borrow()[&1].scroll(),
+        0,
+        "and down to the newest"
+    );
+}

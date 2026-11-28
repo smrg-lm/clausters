@@ -27,22 +27,23 @@ impl Host {
         self.status.borrow()
     }
 
-    /// **Scrolls window `def_id`'s open status log** by `lines` (positive is
-    /// back through it), answering whether it moved -- which is what tells a
-    /// front whether to repaint.
+    /// **Scrolls window `def_id`'s open status log** by `steps` notches of
+    /// the wheel (positive is back through it), answering whether it moved
+    /// -- which is what tells a front whether to repaint.
     ///
     /// The band is measured here rather than passed in, so the clamp is
     /// against the lines actually on screen and not against a caller's guess.
-    pub fn scroll_status(&self, def_id: i32, fb_w: u32, fb_h: u32, lines: isize) -> bool {
+    pub fn scroll_status(&self, def_id: i32, fb_w: u32, fb_h: u32, steps: f64) -> bool {
         let Some(band) = self.status_bar_rect(def_id, fb_w, fb_h) else {
             return false;
         };
         let visible = Status::visible_lines(band, self.metrics_for(def_id));
-        self.status
-            .borrow_mut()
-            .entry(def_id)
-            .or_default()
-            .scroll_by(lines, visible)
+        let mut status = self.status.borrow_mut();
+        let status = status.entry(def_id).or_default();
+        // a notch of lines (`Span::notch_lines`), a line of the log a line
+        let lines =
+            crate::host::scroll::Span::new(status.len() as f32, visible as f32).notch_lines(1.0);
+        status.scroll_by((steps * f64::from(lines)).round() as isize, visible)
     }
 
     /// Whether window `def_id`'s status bar is opened into its log area.

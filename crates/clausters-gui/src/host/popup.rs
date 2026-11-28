@@ -1298,6 +1298,12 @@ pub struct Placed {
 }
 
 impl Placed {
+    /// **The list's axis**: its rows, and the height that shows them.
+    pub fn span(&self) -> crate::host::scroll::Span {
+        let seen = self.body().h;
+        crate::host::scroll::Span::new(self.max_scroll + seen, seen)
+    }
+
     /// **The list's scroll bar**, down its right edge inside its inset,
     /// where it holds more rows than are seen: the host's one bar.
     pub fn bar(&self, m: &Metrics) -> Option<ScrollBar> {

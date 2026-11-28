@@ -158,13 +158,13 @@ impl Gestures {
         // **The open status log scrolls under the wheel**, and it is tested
         // before the tree for the reason the press is: the band is chrome, the
         // layout never got its pixels, and a wheel over it would otherwise
-        // reach whatever the window has at its bottom edge. A notch is a line,
-        // and up goes back through the log.
+        // reach whatever the window has at its bottom edge. A notch is a notch
+        // of lines, as in every list, and up goes back through the log.
         if host.status_open(def_id)
             && let Some(band) = host.status_bar_rect(def_id, ctx.fb_w, ctx.fb_h)
             && band.contains(cx, cy)
         {
-            if host.scroll_status(def_id, ctx.fb_w, ctx.fb_h, steps.round() as isize) {
+            if host.scroll_status(def_id, ctx.fb_w, ctx.fb_h, steps) {
                 out.push(GestureEffect::Redraw(def_id));
             }
             return out;
