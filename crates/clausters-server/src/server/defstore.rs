@@ -32,7 +32,6 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Name prefix marking a def as **ephemeral**: built to carry an expression
 /// rather than named by anyone, so it has no business outliving the process
@@ -161,18 +160,10 @@ impl DefStore {
         }
         let record = serde_json::to_vec(&record)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        atomic_write(
-            &self
-                .plugindefs_dir
-                .join(format!("{}.json", sanitize_name(name))),
-            &record,
-        )
+        atomic_write(&self.plugindefs_dir.join(file_name(name)), &record)
     }
     pub fn remove_plugindef(&self, name: &str) {
-        let _ = std::fs::remove_file(
-            self.plugindefs_dir
-                .join(format!("{}.json", sanitize_name(name))),
-        );
+        let _ = std::fs::remove_file(self.plugindefs_dir.join(file_name(name)));
     }
 
     /// The Faust def directory, where `faust::cache` reads/writes records and
@@ -194,8 +185,7 @@ impl DefStore {
     }
 
     fn synthdef_path(&self, name: &str) -> PathBuf {
-        self.synthdefs_dir
-            .join(format!("{}.json", sanitize_name(name)))
+        self.synthdefs_dir.join(file_name(name))
     }
 
     /// Stores a `/def_send synth` SynthDef's spec JSON verbatim. Best-effort: errors
@@ -219,8 +209,7 @@ impl DefStore {
     }
 
     fn graphdef_path(&self, name: &str) -> PathBuf {
-        self.graphdefs_dir
-            .join(format!("{}.json", sanitize_name(name)))
+        self.graphdefs_dir.join(file_name(name))
     }
 
     /// Stores a `/def_send graph` GraphDef's spec JSON verbatim. Like a
@@ -289,62 +278,8 @@ impl DefStore {
     }
 }
 
-/// Maps an arbitrary def name to a safe file stem by percent-encoding any
-/// character outside `[A-Za-z0-9._-]`. Lossy is fine: the real name is stored
-/// inside the record/spec; this only has to avoid collisions and illegal
-/// path characters.
-pub fn sanitize_name(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for b in name.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-/// A temporary sibling of `path`, for the write-then-rename dance. The name
-/// carries this process's pid and a counter, so **two servers sharing a data
-/// dir never pick the same one**: with a single `<stem>.tmp` per target, the
-/// first to finish renames the file out from under the second, whose own rename
-/// then fails with ENOENT. It ends in `.tmp`, which the `*.json` loaders skip.
-pub fn temp_sibling(path: &Path) -> PathBuf {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let stem = path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    path.with_file_name(format!(".{stem}.{}.{n}.tmp", std::process::id()))
-}
-
-/// Writes `bytes` to `path` atomically: a temporary sibling then a rename, so a
-/// crash mid-write cannot leave a torn file at `path`.
-pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = temp_sibling(path);
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
-}
-
-/// Reads all `*.json` files in `dir` as `(path, bytes)`, skipping unreadable
-/// ones. Shared by the SynthDef loader and the Faust record loader.
-pub fn read_json_files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "json")
-            && let Ok(bytes) = std::fs::read(&path)
-        {
-            out.push((path, bytes));
-        }
-    }
-    out
-}
+/// The record's file and its safe writes, shared with the GUI host's store
+/// (`clausters_core::records`).
+pub use clausters_core::records::{
+    atomic_write, file_name, read_json_files, sanitize_name, temp_sibling,
+};

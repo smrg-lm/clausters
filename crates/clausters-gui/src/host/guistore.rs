@@ -33,24 +33,10 @@ pub fn read_record(bytes: &[u8]) -> io::Result<(i32, Vec<u8>)> {
     Ok((record.id, tree))
 }
 
-/// The file a GuiDef named `name` is kept in, under [`GUIDEFS`].
-pub fn file_name(name: &str) -> String {
-    format!("{}.json", sanitize_name(name))
-}
-
-/// Maps an arbitrary def name to a safe file stem (percent-encoding anything
-/// outside `[A-Za-z0-9._-]`), matching the server's `defstore::sanitize_name`.
-pub fn sanitize_name(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    for b in name.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
+/// The file a GuiDef named `name` is kept in, under [`GUIDEFS`], and its safe
+/// stem: the server's def store names its records the same way
+/// (`clausters_core::records`).
+pub use clausters_core::records::{file_name, sanitize_name};
 
 #[cfg(test)]
 mod tests {

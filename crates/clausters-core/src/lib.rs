@@ -132,6 +132,7 @@ pub mod plugin_catalog;
 pub mod plugin_shm;
 pub mod pvprog;
 pub mod ratio;
+pub mod records;
 pub mod regions;
 pub mod registry;
 pub mod resample;

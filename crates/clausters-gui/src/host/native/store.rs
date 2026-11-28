@@ -16,6 +16,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clausters_core::records::read_json_files;
+
 /// The record and the file name, kept in the store every platform shares.
 pub use super::super::guistore::{SavedGuiDef, sanitize_name};
 
@@ -142,24 +144,6 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
-}
-
-/// Reads all `*.json` files in `dir` as `(path, bytes)`, skipping unreadable ones
-/// and an absent directory.
-fn read_json_files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "json")
-            && let Ok(bytes) = std::fs::read(&path)
-        {
-            out.push((path, bytes));
-        }
-    }
-    out
 }
 
 #[cfg(test)]

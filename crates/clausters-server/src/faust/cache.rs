@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use crate::faust::compiler::{CompilePayload, ffi_lock, host_target};
 use crate::faust::factory::FaustFactory;
 use crate::faust::ffi;
-use crate::server::defstore::{atomic_write, read_json_files, sanitize_name};
+use crate::server::defstore::{atomic_write, file_name, read_json_files, sanitize_name};
 
 /// The linked libfaust version, e.g. `"2.85.5"`. Stored in each cache record
 /// and compared on load: a different libfaust/LLVM may emit incompatible
@@ -120,7 +120,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn record_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(format!("{}.json", sanitize_name(name)))
+    dir.join(file_name(name))
 }
 
 /// The bitcode file is named `<stem>.<sha16>.bc`, so a stale `.bc` left by an
