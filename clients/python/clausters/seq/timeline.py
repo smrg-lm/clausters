@@ -280,7 +280,11 @@ class Timeline:
         if g <= 0.0:
             return self
         for e in self._entries:
-            e.beat = max(0.0, round(e.beat / g) * g)
+            # The core's snap: a beat halfway between two lines goes to the
+            # later one, as the web client and the host's gesture snap it.
+            steps = e.beat / g
+            whole = math.floor(steps)
+            e.beat = max(0.0, (whole + 1 if steps - whole >= 0.5 else whole) * g)
         self._entries.sort(key=lambda e: e.beat)
         return self
 

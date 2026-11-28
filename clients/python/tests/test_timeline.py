@@ -86,3 +86,14 @@ def test_a_list_pattern_over_events_is_an_event_pattern():
     assert not isinstance(pseq([1, 2]), EventPattern)
     assert not hasattr(pseq([1, 2]), "play")
     assert [e["freq"] for e in pseq([phrase], 2)] == [440, 550, 440, 550]
+
+
+def test_a_beat_halfway_between_two_lines_quantizes_to_the_later_one():
+    """As the core snaps a beat (`TempoMap::snap_beats`), the web client's
+    timeline and the host's quantize gesture: halfway goes up, never to the
+    even line."""
+    tl = Timeline()
+    tl.add(0.5, "a")
+    tl.add(2.5, "b")
+    tl.quantize(1.0)
+    assert [beat for beat, _ in tl] == [1.0, 3.0]
