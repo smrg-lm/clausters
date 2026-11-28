@@ -1495,6 +1495,13 @@ pub fn mutates(request: &str) -> bool {
         .is_some_and(|verb| matches!(verb.as_str(), "apply" | "loadmidi" | "loadump" | "loadrows"))
 }
 
+/// **A note's channel**: its `channel` key, `0` where it names none. What
+/// every reading of an event's channel reads it with.
+#[must_use]
+pub fn channel_of(keys: &Map<String, Value>) -> i64 {
+    keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
+}
+
 pub mod articulation;
 pub mod format;
 pub use format::Format;

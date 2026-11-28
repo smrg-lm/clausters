@@ -83,7 +83,6 @@ const SMALLER_RULES: &str =
 /// a new copy is not added here, the second crate calls the first instead.
 const CASES: &[(&str, &str)] = &[
     ("alloc_node(&mutIdSpaces)", SMALLER_RULES),
-    ("channel_of(&Map<String,Value>)", SMALLER_RULES),
     ("with_alpha(Color,f32)", SMALLER_RULES),
 ];
 

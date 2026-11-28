@@ -210,10 +210,7 @@ impl EventSequence {
     }
 }
 
-/// A note's channel, `0` when it names none.
-fn channel_of(keys: &serde_json::Map<String, Value>) -> i64 {
-    keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
-}
+use super::channel_of;
 
 /// **Why a list of parts cannot be a sequence's**, or `None`: a part on no
 /// staff, a polyphony of more than two voices a staff, a part on both

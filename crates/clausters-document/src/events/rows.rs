@@ -304,10 +304,7 @@ impl By {
     }
 }
 
-/// An event's channel, 0 where it names none.
-fn channel_of(keys: &Map<String, Value>) -> i64 {
-    keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
-}
+use super::channel_of;
 
 /// **The sequence in parts** (see the module), in the order of what they are
 /// separated by, a part for each voice, staff or channel that has events.

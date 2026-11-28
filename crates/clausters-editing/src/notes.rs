@@ -76,7 +76,7 @@ use serde_json::{Map, Value, json};
 use clausters_core::event::amp_of_velocity;
 use clausters_core::event::render::{self, Type};
 use clausters_core::tempomap::TempoMap;
-use clausters_document::events::{Event, EventSequence, EventsIntent};
+use clausters_document::events::{Event, EventSequence, EventsIntent, channel_of};
 use clausters_document::multitrack::Automation;
 use clausters_document::timebase::Axis as TimeAxis;
 use clausters_document::{Beat, Opaque};
@@ -384,7 +384,8 @@ impl Editing {
             Mode::Notation => staff_voice(keys) == self.voice,
             Mode::Midi => self
                 .channel
-                .is_none_or(|channel| channel_of(keys) == channel),
+                // a channel past MIDI's sixteen is read as the last
+                .is_none_or(|channel| channel_of(keys).clamp(0, 15) as u8 == channel),
         }
     }
 
@@ -491,16 +492,6 @@ pub fn channel_refused(sequence: &EventSequence, mode: Mode) -> Option<&'static 
         return Some("under MPE a channel is one note's: the roll edits the zone whole");
     }
     None
-}
-
-/// The MIDI channel a note says it plays on, counted from 0, `0` where it
-/// says none.
-#[must_use]
-pub fn channel_of(keys: &Map<String, Value>) -> u8 {
-    keys.get("channel")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0)
-        .clamp(0.0, 15.0) as u8
 }
 
 /// The `[staff, voice]` a note says it is written in, `[0, 0]` where it says

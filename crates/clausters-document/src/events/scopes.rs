@@ -27,10 +27,7 @@ use crate::{NodeId, Opaque, Point};
 /// How close two values of one curve are to be the same.
 const SAME: f64 = 1e-9;
 
-/// A note's channel: its `channel` key, 0 when it names none.
-fn channel_of(keys: &serde_json::Map<String, Value>) -> i64 {
-    keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
-}
+use super::channel_of;
 
 /// A target without the channel a sequence's curve names -- what a note's curve over the
 /// same control is written as.
