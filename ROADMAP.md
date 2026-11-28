@@ -138,10 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-15. **The host's layers.** `G59`, the host's layers with no exception
-    *(same)*, with "A roll reads its marks' symbols from the score's
-    palettes" *(`crates/clausters-apps/PLAN.md`, Found by use)*; split by
-    family of exceptions if one session does not hold it.
 16. **Scrolling.** `G61`, one model *(`crates/clausters-gui/PLAN.md`)*.
 17. **The two fronts, designed.** `G60`, first half: what is the
     platform's behind a trait, the one front over it, and the first

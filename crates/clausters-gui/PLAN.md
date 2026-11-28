@@ -2033,7 +2033,7 @@ over all of them.
     one view is `ViewWindow`, the plot, patch and scope windows' base, in
     both clients.
 
-- ⬜ **G59: The host's layers, with no exception.** `host_layers` carries
+- ✅ **G59: The host's layers, with no exception.** `host_layers` carries
   55 references that break the layers (a lower module naming `host` or a
   higher one), so the layer table describes the host as it should be and
   not as it is. Each family of them is moved to the layer that joins the
@@ -2041,25 +2041,35 @@ over all of them.
   `crates/clausters-apps/PLAN.md`'s ("A roll reads its marks' symbols from
   the score's palettes"). May split by family.
 
-  *Begun 2026-11-28; 55 exceptions down to 12.* What the lower layers
-  named of the root went down to `host::protocol` and `host::seams`; a
-  model and the Host's methods over it are two files, the model at its
-  layer naming no Host and the methods in `host::concerns::<model>`; a
-  module whose whole content is the root's own handling of something
-  (ids, replies, play, the gestures, interact) is a row of the fronts'
-  layer; a test that drives a Host is the host's (`host::tests`). Left:
-  - the tests that drive a Host in `layout`, `live` and
-    `widget::reconcile`, and `widget/mod.rs`'s two `pub(super)` items;
-  - the views naming widget types: `graphics` (`Align`, `Range`,
-    `Ruler`, `RulerDir`, `RulerY`, `SourceWindow`, the size helpers),
-    `ruler` (`RulerDir`, `RulerY`), `layers` (`Widget`, `Input`,
-    `TimeSpace`, `BodyRole`), `columns` (`SlotKey`);
-  - `graphics` naming `elements::signal` (`Presentation`,
-    `LoudnessFrame`, `LoudnessLayer`), `live::TapWindow` and a
-    `guidef::GuiNode` in a test;
-  - `widget` naming `elements` (the builtin table, `patch::build`, the
-    signal's constants) and `menu` (`Entry`, `parse`, `to_json`);
-  - the applications' exception above.
+  *Done 2026-11-28*, in eleven commits; the host's list and the
+  applications' are both empty. The rules it settled, each one move:
+  - **What the lower layers name of the root goes down**: the protocol's
+    vocabulary (`host::protocol`), the platform's seams (`host::seams`),
+    a playhead's counter (`world::HeadClock`), the plain values props are
+    read into (`host::values`), the boxes text and controls take by the
+    metrics' roles (the drawing base's `metrics`), a frame's shared
+    geometry (`bands`, `layout`, `activity`, `Rect::spanning`).
+  - **A model names no Host**: the Host's methods over a model are
+    `host::concerns::<model>`, in the fronts' layer (the navigation
+    groups, an action's reading, the activity counts, a binding, the
+    disk's listings, a file request, a panel's history, the popups, the
+    status line, a debug note).
+  - **A module that is the root's own handling of something is a row of
+    the fronts' layer** (ids, instance, midi, node_trees, play, readback,
+    replies, voices, the gestures and interact), and one that names only
+    the tree is a row of the tree's (layers, columns, menu).
+  - **A test that drives a Host is the host's** (`host::tests`: the
+    frame's, the reconcile's, a window's minimum, a playhead's repaint, a
+    bundle mounted twice), and one that builds an element sits with the
+    element (the loudness layer's).
+  - **What is built from a table is written beside the table**: the typed
+    tree from a node (`elements::build`, the elements' table), a member's
+    time space and a group's seed (`widget::element`, `widget::props`),
+    the tree's accessors of a signal element (`elements::signal`).
+  - The applications' exception: the marks a note carries are one table,
+    `clausters_apps::marks`, which the palettes and a roll both read.
+  A dead function went with it (`track::draw_body_widget`). Every suite
+  passed with the same tests, only their imports and their place moved.
 
 - ⬜ **G60: The two windowed fronts, one front.** The native front
   (`host/gui/`) and the page's (`host/web/`) are twins over winit, and say
