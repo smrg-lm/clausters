@@ -285,3 +285,16 @@ test("items at one beat still play in the order they were added", async () => {
     render(s);
     assert.deepEqual(heard, ["zero", "first", "second"]);
 });
+
+test("a timeline refuses to remove or move an entry it does not hold", () => {
+    // As the Python client's does: an entry is the timeline's own, and one
+    // from another timeline, or one already removed, is a mistake to say.
+    const timeline = new Timeline();
+    const other = new Timeline();
+    const entry = other.add(1, "a");
+    assert.throws(() => timeline.remove(entry), /not on this timeline/);
+    assert.throws(() => timeline.move(entry, 2), /not on this timeline/);
+    assert.equal(timeline.length, 0);
+    other.remove(entry);
+    assert.throws(() => other.remove(entry), /not on this timeline/);
+});

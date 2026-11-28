@@ -252,7 +252,8 @@ export class Timeline {
     /** Removes an entry returned by `add` (by identity). */
     remove(entry: Entry): this {
         const i = this.entries.indexOf(entry);
-        if (i >= 0) this.entries.splice(i, 1);
+        if (i < 0) throw new Error("the entry is not on this timeline");
+        this.entries.splice(i, 1);
         if (entry.item instanceof Timeline) entry.item.parent = null;
         return this;
     }
@@ -260,7 +261,8 @@ export class Timeline {
     /** Moves an entry to `newBeat`, keeping the timeline sorted. */
     move(entry: Entry, newBeat: number): Entry {
         const i = this.entries.indexOf(entry);
-        if (i >= 0) this.entries.splice(i, 1);
+        if (i < 0) throw new Error("the entry is not on this timeline");
+        this.entries.splice(i, 1);
         entry.beat = newBeat;
         this.entries.splice(this.insertIndex(newBeat), 0, entry);
         return entry;
