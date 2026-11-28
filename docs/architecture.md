@@ -163,10 +163,10 @@ third column is empty is a concept with one implementation.
 | A MIDI 1.0 message taken apart | `clausters-midi` | its `mpe` decoder, `midi::parse_midi1`, the plugin node, the VST3 adapter, `clausters_document::events::midi` |
 | OSC encoded and decoded | `clausters_core::osc` (`decode_packet` and the encoders) | the Python client's `base/_osclib.py` |
 | An OSC score file | `server::render::OscScore` reads it | framed by hand in `clausters-apps` (`audio/renders.rs`) and `_osclib.py` |
-| The platform's folders (configuration, data, cache, home) | none yet | `clausters_core::config`, `clausters_core::workspace`, `server::defstore`, the host's `native::store`, the code editor's `native::paths`, the file dialog's `places` |
-| A named def kept on disk | `server::defstore` | the host's `guistore` and `native::store` |
-| A prop read as a flag | `host::widget::parse::truthy` | `clausters_apps::view::layers`, `host::menu`, `host::file_dialog` |
-| A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | `clausters_apps::turn` |
+| The platform's folders (configuration, data, cache, home) | `clausters_core::folders` (over `dirs`) | the Python client's `config.py`, by hand |
+| A named def kept on disk | `server::defstore`, over `clausters_core::records` (a record's file, its write, its directory read back) | |
+| A prop read as a flag | `clausters_editing::intake::truthy` | |
+| A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |
 | What was used recently | none yet | the code editor's `settings`, the file dialog's `places` |
 | An undo pile | `clausters_document::history` | `clausters_notation::Score`'s own stack; the text field's `History`; the code element's steps |
 | A window following what is written | none yet | `host::timeline` (paging), the gestures' edge auto-scroll, the notation cursor's follow |

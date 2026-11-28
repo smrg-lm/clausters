@@ -1608,7 +1608,7 @@ clausters --no-persist       # disable for this run
 clausters --prune-defs       # drop the ones that no longer load
 ```
 
-With no `--data-dir`, the directory is `$CLAUSTERS_DATA_DIR` if set, else `$XDG_DATA_HOME/clausters`, else `~/.local/share/clausters`. Persistence applies to the real-time server only; offline `--nrt` renders never read or write it.
+With no `--data-dir`, the directory is `$CLAUSTERS_DATA_DIR` if set, else `clausters` in the platform's data folder (`$XDG_DATA_HOME` or `~/.local/share` on Linux, `%APPDATA%` on Windows, `~/Library/Application Support` on macOS). Persistence applies to the real-time server only; offline `--nrt` renders never read or write it.
 
 A client can also load defs **on demand** from an arbitrary path, complementing the boot-time reload: `/def_load <path>` loads one SynthDef spec file (the Clausters def format — the same `SynthDefSpec` JSON `/def_send synth` carries), and `/def_loadDir <dir>` loads every `*.json` SynthDef in a directory (a single unreadable/invalid file fails the whole command, naming it). Both compile through the `/def_send synth` path (so the def is also persisted under its name) and reply `/done`. GraphDefs load through `/def_send graph`, Faust defs through `/def_send faust`.
 

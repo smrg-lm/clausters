@@ -73,7 +73,6 @@ const ALLOWED: &[(&str, &str)] = &[
 ];
 
 /// Where the copies are joined: the plan and the track that hold each case.
-const SHARED_LEAVES: &str = "the GUI plan, \"One implementation of each thing\": the platform's folders, the stores and a prop";
 const SMALLER_RULES: &str =
     "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
 const KERNELS: &str = "the server's plan, R track: the DSP's kernels once";
@@ -86,7 +85,6 @@ const OSC: &str = "the server's plan, R track: one OSC codec and one OSC score f
 /// fails the test until its entry goes, so an entry cannot outlive its case;
 /// a new copy is not added here, the second crate calls the first instead.
 const CASES: &[(&str, &str)] = &[
-    ("resolve_data_dir(Option<&str>)", SHARED_LEAVES),
     ("alloc_node(&mutIdSpaces)", SMALLER_RULES),
     ("channel_of(&Map<String,Value>)", SMALLER_RULES),
     ("with_alpha(Color,f32)", SMALLER_RULES),

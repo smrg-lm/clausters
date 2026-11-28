@@ -64,33 +64,10 @@ pub fn ephemeral_dir() -> PathBuf {
 /// storage in a tab.
 pub const EPHEMERAL_DIR: &str = "clausters-tmpdefs";
 
-/// Env var overriding the data directory (highest priority after an explicit
-/// CLI path).
-const DATA_DIR_ENV: &str = "CLAUSTERS_DATA_DIR";
-
-/// Resolves the data directory: an explicit `--data-dir` wins, then
-/// `$CLAUSTERS_DATA_DIR`, then `$XDG_DATA_HOME/clausters`, then
-/// `$HOME/.local/share/clausters`. `None` only if no home can be found and
-/// nothing was given -- persistence is then disabled.
-pub fn resolve_data_dir(cli_override: Option<&str>) -> Option<PathBuf> {
-    if let Some(path) = cli_override {
-        return Some(PathBuf::from(path));
-    }
-    if let Ok(path) = std::env::var(DATA_DIR_ENV)
-        && !path.is_empty()
-    {
-        return Some(PathBuf::from(path));
-    }
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
-        && !xdg.is_empty()
-    {
-        return Some(PathBuf::from(xdg).join("clausters"));
-    }
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .map(|home| PathBuf::from(home).join(".local/share/clausters"))
-}
+/// Resolves the data directory: an explicit `--data-dir`, then
+/// `$CLAUSTERS_DATA_DIR`, then `clausters` in the platform's data folder --
+/// the one the GUI host's store resolves too (`clausters_core::folders`).
+pub use clausters_core::folders::data_dir as resolve_data_dir;
 
 /// Which kind of def a name currently holds -- the argument to
 /// [`DefStore::remove_other_kinds`].

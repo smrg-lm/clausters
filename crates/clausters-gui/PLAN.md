@@ -1831,7 +1831,7 @@ over all of them.
   where it is. The feature matrix and the workflows themselves are the
   next run's.
 
-- ⬜ **G56: The platform's folders, the stores and a prop, each read
+- ✅ **G56: The platform's folders, the stores and a prop, each read
   once.** Found: five resolvers of the platform's folders:
   `clausters_core::config` (the configuration, with `%APPDATA%`),
   `clausters_core::workspace` (the cache, with its Windows and macOS
@@ -1848,6 +1848,39 @@ over all of them.
   as a string. The work: one module of the platform's folders over `dirs`, in
   the lowest crate they all reach, and one store and one reader of a prop
   with one meaning; every caller moves and the copies go.
+
+  *Done 2026-11-28*, in five commits:
+  - **The stores** (`clausters_core::records`): a record's safe stem and
+    file name, its atomic write and its directory read back, under the
+    server's def store, its Faust cache and the host's store, the server
+    re-exporting them. Then **a bug fix of its own**: the host wrote
+    through one fixed `<name>.tmp` per file, so two hosts sharing a data
+    directory wrote the same temporary; it writes through the server's
+    temporary now, carrying the process and a counter, with a test that
+    fails on the old write.
+  - **A flag** (`clausters_editing::intake::truthy`, beside the intake's
+    number and text, the lowest crate the host and the applications both
+    reach): the three identical readers joined, and then **a design
+    error**: the file dialog read any word as true where the rest read
+    none. One rule: a bool or a non-zero number, as itself or as the text
+    `/gui_set` carries it in; the clients send these flags as 1 or 0. The
+    applications' readers of a report's number and text are the intake's
+    too (a number written as text was 0 there).
+  - **The platform's folders** (`clausters_core::folders`, over `dirs`):
+    the configuration file, the data directory both stores share
+    (`folders::data_dir`), the working folders, the code editor's folders
+    and the file dialog's home all ask it, and the editor's own `dirs`
+    dependency is gone. **A design error, named as one**: the data and
+    configuration directories were `~/.local/share` and `~/.config` on
+    every platform, and are now the platform's on Windows (`%APPDATA%`)
+    and macOS (`~/Library/Application Support`), as the cache and the
+    editor's folders already were; on Linux nothing moves but that a
+    relative `$XDG_*_HOME` is ignored, as the XDG specification says. The
+    tests for the two platforms are `cfg`'d to them and run on neither
+    here. The Python client resolves the configuration's path again, now
+    by the same rule; that copy is `C75`'s (`clients/python/PLAN.md`).
+
+  `names` and `copies` lost the cases this joined.
 
 - ⬜ **G57: What was used recently, one list kept across runs.** *(From
   "The folders used recently, kept across runs", 2026-11-27, with

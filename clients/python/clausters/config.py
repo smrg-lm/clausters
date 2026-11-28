@@ -7,9 +7,9 @@ combine, the project file overriding the user file field by field, and a value
 passed explicitly in code (or a server launched with its own flags) still wins
 over both:
 
-1. **user** -- ``$CLAUSTERS_CONFIG``, else ``$XDG_CONFIG_HOME/clausters/config.toml``,
-   else (Windows) ``%APPDATA%\\clausters\\config.toml``, else
-   ``~/.config/clausters/config.toml``.
+1. **user** -- ``$CLAUSTERS_CONFIG``, else ``clausters/config.toml`` in the
+   platform's configuration folder: ``$XDG_CONFIG_HOME`` or ``~/.config`` on
+   Linux, ``%APPDATA%`` on Windows, ``~/Library/Application Support`` on macOS.
 2. **project** -- the nearest ``clausters.toml`` found walking up from the
    current working directory (like Cargo finding ``Cargo.toml``).
 
@@ -32,24 +32,36 @@ _PROJECT_FILE = "clausters.toml"
 _cache: "dict | None" = None
 
 
+def _config_folder() -> "Path | None":
+    """The platform's configuration folder, as the Rust side's
+    ``clausters_core::folders::config`` names it (the ``dirs`` crate's rule):
+    ``%APPDATA%`` on Windows, ``~/Library/Application Support`` on macOS, and
+    elsewhere ``$XDG_CONFIG_HOME`` when it is an absolute path, else
+    ``~/.config``."""
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA")
+        return Path(appdata) if appdata else None
+    try:
+        home = Path.home()
+    except RuntimeError:  # no home the platform can name
+        home = None
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" if home else None
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg and os.path.isabs(xdg):
+        return Path(xdg)
+    return home / ".config" if home else None
+
+
 def user_config_path() -> "Path | None":
     """The user config file path, by the same precedence the Rust side uses:
-    ``$CLAUSTERS_CONFIG``, then ``$XDG_CONFIG_HOME``, then (Windows)
-    ``%APPDATA%``, then ``~/.config``. ``None`` if no home can be found."""
+    ``$CLAUSTERS_CONFIG``, then ``clausters/config.toml`` in the platform's
+    configuration folder. ``None`` if the platform names none."""
     env = os.environ.get(_CONFIG_ENV)
     if env:
         return Path(env)
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg:
-        return Path(xdg) / "clausters" / "config.toml"
-    if os.name == "nt":
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            return Path(appdata) / "clausters" / "config.toml"
-    home = os.environ.get("HOME")
-    if home:
-        return Path(home) / ".config" / "clausters" / "config.toml"
-    return None
+    folder = _config_folder()
+    return folder / "clausters" / "config.toml" if folder else None
 
 
 def find_project_config(start: "Path | None" = None) -> "Path | None":

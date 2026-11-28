@@ -1,13 +1,16 @@
 //! **Where the editor keeps what it keeps**: the platform's ordinary folders
-//! under the program's name -- `$XDG_CONFIG_HOME/clausters-editor`,
-//! `$XDG_DATA_HOME/clausters-editor` and `$XDG_CACHE_HOME/clausters-editor`
-//! on Linux, and what the `dirs` crate names elsewhere.
+//! (`clausters_core::folders`) under the program's name --
+//! `$XDG_CONFIG_HOME/clausters-editor`, `$XDG_DATA_HOME/clausters-editor` and
+//! `$XDG_CACHE_HOME/clausters-editor` on Linux, and what each platform names
+//! elsewhere.
 //!
 //! The webview application kept them under a reverse-domain identifier its
 //! framework asked for; the first start after it moves them here
 //! ([`migrate`]).
 
 use std::path::{Path, PathBuf};
+
+use clausters_core::folders;
 
 /// The folders' name: the program's.
 pub const NAME: &str = "clausters-editor";
@@ -25,17 +28,17 @@ fn base(base: Option<PathBuf>) -> PathBuf {
 
 /// The configuration (`config.json`, the preferences).
 pub fn config_dir() -> PathBuf {
-    base(dirs::config_dir()).join(NAME)
+    base(folders::config()).join(NAME)
 }
 
 /// The environments (`venvs/`).
 pub fn data_dir() -> PathBuf {
-    base(dirs::data_dir()).join(NAME)
+    base(folders::data()).join(NAME)
 }
 
 /// What is written again at every start (the session's driver).
 pub fn cache_dir() -> PathBuf {
-    base(dirs::cache_dir()).join(NAME)
+    base(folders::cache()).join(NAME)
 }
 
 /// **The webview application's folders, moved under the program's name**:
@@ -44,7 +47,7 @@ pub fn cache_dir() -> PathBuf {
 /// to be built again where it is now ([`REBUILD`]). What cannot be moved is
 /// left where it is and said on the standard error.
 pub fn migrate() {
-    for base in [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()]
+    for base in [folders::config(), folders::data(), folders::cache()]
         .into_iter()
         .flatten()
     {

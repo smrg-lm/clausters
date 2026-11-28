@@ -803,6 +803,7 @@ dependencies = [
 name = "clausters-core"
 version = "0.11.0"
 dependencies = [
+ "dirs",
  "libm",
  "microfft",
  "rosc",
@@ -862,7 +863,6 @@ dependencies = [
  "clausters-gui",
  "clausters-gui-draw",
  "clausters-verovio",
- "dirs",
  "fontdb",
  "futures-util",
  "js-sys",

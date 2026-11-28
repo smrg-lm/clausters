@@ -5,9 +5,10 @@
 //! machine-written state lives elsewhere -- the def store, `boot.json`,
 //! `midi.json`). It comes from two layers, the lower overridden by the higher:
 //!
-//! 1. **user** -- `$CLAUSTERS_CONFIG`, else `$XDG_CONFIG_HOME/clausters/config.toml`,
-//!    else (Windows) `%APPDATA%\clausters\config.toml`, else
-//!    `~/.config/clausters/config.toml`.
+//! 1. **user** -- `$CLAUSTERS_CONFIG`, else `clausters/config.toml` in the
+//!    platform's configuration folder (`folders::config`: `$XDG_CONFIG_HOME` or
+//!    `~/.config` on Linux, `%APPDATA%` on Windows, `~/Library/Application
+//!    Support` on macOS).
 //! 2. **project** -- the nearest `clausters.toml` walking up from the working
 //!    directory (like Cargo finding `Cargo.toml`).
 //!
@@ -550,29 +551,16 @@ mod load {
     /// The file name searched for the project layer, walking up from the CWD.
     const PROJECT_FILE: &str = "clausters.toml";
 
-    /// The user config path: `$CLAUSTERS_CONFIG`, then `$XDG_CONFIG_HOME`, then
-    /// (Windows) `%APPDATA%`, then `~/.config`. `None` if no home can be found.
+    /// The user config path: `$CLAUSTERS_CONFIG`, then `clausters/config.toml`
+    /// in the platform's configuration folder (`crate::folders::config`).
+    /// `None` if the platform names none.
     pub fn user_config_path() -> Option<PathBuf> {
         if let Ok(p) = std::env::var(CONFIG_ENV)
             && !p.is_empty()
         {
             return Some(PathBuf::from(p));
         }
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-            && !xdg.is_empty()
-        {
-            return Some(PathBuf::from(xdg).join("clausters/config.toml"));
-        }
-        #[cfg(windows)]
-        if let Ok(appdata) = std::env::var("APPDATA")
-            && !appdata.is_empty()
-        {
-            return Some(PathBuf::from(appdata).join("clausters/config.toml"));
-        }
-        std::env::var("HOME")
-            .ok()
-            .filter(|h| !h.is_empty())
-            .map(|home| PathBuf::from(home).join(".config/clausters/config.toml"))
+        crate::folders::config().map(|dir| dir.join("clausters/config.toml"))
     }
 
     /// The nearest `clausters.toml` at or above `start`, or `None` if none.

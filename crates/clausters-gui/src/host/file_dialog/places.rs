@@ -43,14 +43,11 @@ pub fn used(recent: &Recent, folder: &str) {
 
 /// **The user's folder**, natively: what the platform names home. A page's
 /// storage has none.
-fn home() -> Option<String> {
+fn users_folder() -> Option<String> {
     if !files::STORAGE_IS_THE_DISK {
         return None;
     }
-    ["HOME", "USERPROFILE"]
-        .into_iter()
-        .filter_map(|key| std::env::var(key).ok())
-        .find(|home| !home.is_empty())
+    clausters_core::folders::home().map(|home| home.to_string_lossy().into_owned())
 }
 
 /// **The places listed**: the root, the user's folder, then the folders
@@ -61,7 +58,7 @@ pub fn places(recent: &Recent) -> Vec<Place> {
         name: root_name().into(),
         path: "/".into(),
     }];
-    if let Some(home) = home() {
+    if let Some(home) = users_folder() {
         out.push(Place {
             name: "Home".into(),
             path: home,

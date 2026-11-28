@@ -117,7 +117,7 @@ impl Platform for Native {
     }
 
     fn home(&self) -> PathBuf {
-        dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
+        clausters_core::folders::home().unwrap_or_else(|| PathBuf::from("."))
     }
 
     fn follow_color_scheme(&self) {

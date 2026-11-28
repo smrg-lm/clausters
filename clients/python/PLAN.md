@@ -193,7 +193,12 @@ lives in each language. These are value and time written in both.
   buffer list, a node's) are parsed in both clients. One parser of each
   reply in `clausters-core`, answering flat data through the C ABI and the
   wasm module, the host and both clients reading it, the records built
-  over what it answers.
+  over what it answers. And one more answer of the core's, found when the
+  platform's folders were joined (`crates/clausters-gui/PLAN.md`, `G56`):
+  this client resolves the configuration file's path again
+  (`clausters/config.py`, `_config_folder`), kept equal by hand to
+  `clausters_core::folders::config`; the path through the C ABI, and the
+  copy gone.
 
 - ⬜ **C76 — The transport's arithmetic, once.** Found: `PlayheadSync` (the
   anchor on the sample clock, the correction for the server's latency, the

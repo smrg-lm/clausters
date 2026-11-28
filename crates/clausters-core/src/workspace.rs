@@ -41,25 +41,15 @@ const LOCK: &str = "lock";
 const SETTLED: Duration = Duration::from_secs(60);
 
 /// **Where working folders are made**: `$CLAUSTERS_CACHE_DIR` where it is
-/// set, else the platform's cache folder -- `%LOCALAPPDATA%` on Windows,
-/// `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache` elsewhere --
-/// under `clausters/work`, and the system's temporary directory only where
-/// none of those can be found.
+/// set, else the platform's cache folder (`folders::cache`: `%LOCALAPPDATA%`
+/// on Windows, `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache`
+/// elsewhere) under `clausters/work`, and the system's temporary directory
+/// only where the platform names none.
 pub fn root() -> PathBuf {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
-    if let Some(dir) = var(CACHE_DIR_ENV) {
+    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV).filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    let cache = if cfg!(windows) {
-        var("LOCALAPPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        var("HOME").map(|home| PathBuf::from(home).join("Library/Caches"))
-    } else {
-        var("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))
-    };
-    match cache {
+    match crate::folders::cache() {
         Some(cache) => cache.join("clausters").join("work"),
         None => std::env::temp_dir().join("clausters-work"),
     }

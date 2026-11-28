@@ -15,9 +15,9 @@ Two layers combine, the **project** layer overriding the **user** layer:
 
 1. **User** — the first of:
    - `$CLAUSTERS_CONFIG` (a direct path to the file),
-   - `$XDG_CONFIG_HOME/clausters/config.toml`,
-   - `%APPDATA%\clausters\config.toml` (Windows),
-   - `~/.config/clausters/config.toml`.
+   - `clausters/config.toml` in the platform's configuration folder:
+     `$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows,
+     `~/Library/Application Support` on macOS.
 2. **Project** — the nearest `clausters.toml` found by walking up from the
    current working directory, the way Cargo finds `Cargo.toml`. The first match
    wins; the search stops at the filesystem root.
@@ -29,13 +29,14 @@ elsewhere:
 
 | What | Default path | Overrides |
 | --- | --- | --- |
-| Def store (`defs/`, `midi.json`, `boot.json`) | `$XDG_DATA_HOME/clausters`, else `~/.local/share/clausters` | `--data-dir` / `[server].data_dir` / `$CLAUSTERS_DATA_DIR`; disable with `--no-persist` / `[server].persist = false` |
+| Def store (`defs/`, `midi.json`, `boot.json`) | `clausters` in the platform's data folder: `$XDG_DATA_HOME` or `~/.local/share` on Linux, `%APPDATA%` on Windows, `~/Library/Application Support` on macOS | `--data-dir` / `[server].data_dir` / `$CLAUSTERS_DATA_DIR`; disable with `--no-persist` / `[server].persist = false` |
 | Shared-memory segment | `/dev/shm/clausters_<pid>_<n>` (else `$TMPDIR/...`); removed on exit | `--shm` / `[server].shm` |
 | Faust standard library (read only) | searched under `$FAUST_PREFIX/share/faust`, then `~/.local/share/faust`, then `/usr/local/share/faust` | `$FAUST_PREFIX` |
 
 Def persistence is **on by default**: a server — including one a Python session
 launches — reloads its def store on boot and writes new defs to it, so the only
-directory the library creates under your home is `~/.local/share/clausters`. Pass
+directory the library creates under your home is that one (`~/.local/share/clausters`
+on Linux). Pass
 `--no-persist` (or `persist = false`, or a throwaway `data_dir`) for a server
 that writes nothing.
 

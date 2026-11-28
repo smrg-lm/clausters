@@ -21,32 +21,9 @@ use clausters_core::records::{atomic_write, read_json_files};
 /// The record and the file name, kept in the store every platform shares.
 pub use super::super::guistore::{SavedGuiDef, sanitize_name};
 
-/// Env var overriding the data directory (matches the server's `defstore`).
-const DATA_DIR_ENV: &str = "CLAUSTERS_DATA_DIR";
-
-/// Resolves the data directory the same way the server does: an explicit
-/// override wins, then `$CLAUSTERS_DATA_DIR`, then `$XDG_DATA_HOME/clausters`,
-/// then `$HOME/.local/share/clausters`. `None` when nothing is set and no home
-/// can be found -- persistence is then disabled.
-pub fn resolve_data_dir(cli_override: Option<&str>) -> Option<PathBuf> {
-    if let Some(path) = cli_override {
-        return Some(PathBuf::from(path));
-    }
-    if let Ok(path) = std::env::var(DATA_DIR_ENV)
-        && !path.is_empty()
-    {
-        return Some(PathBuf::from(path));
-    }
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
-        && !xdg.is_empty()
-    {
-        return Some(PathBuf::from(xdg).join("clausters"));
-    }
-    std::env::var("HOME")
-        .ok()
-        .filter(|h| !h.is_empty())
-        .map(|home| PathBuf::from(home).join(".local/share/clausters"))
-}
+/// Resolves the data directory the same way the server does, by the same
+/// function (`clausters_core::folders::data_dir`).
+pub use clausters_core::folders::data_dir as resolve_data_dir;
 
 /// The GuiDef store under `<data_dir>/defs/guidefs`, with read access to the
 /// sibling SynthDef/GraphDef spec directories the standalone boot needs.
