@@ -32,6 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use clausters_core::osc::{ntp_to_unix, unix_to_ntp};
 use rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, encoder};
 use tracing::{error, info, warn};
 
@@ -1004,23 +1005,6 @@ fn ugen_info(d: &crate::dsp::registry::UGenDescriptor) -> Vec<OscType> {
     args
 }
 
-/// Seconds between the NTP epoch (1900) and the Unix epoch (1970).
-const NTP_UNIX_OFFSET: f64 = 2_208_988_800.0;
-
-/// The current wall-clock instant as an OSC/NTP timetag (seconds since 1900 in
-/// a 32-bit count, plus a 32-bit binary fraction) -- the inverse of the NTP->Unix
-/// math in `timetag_delta_secs`. Published alongside the sample counter in
-/// `/clock_query.reply` so a client gets the anchor `(osc_time, sample)` it needs to
-/// place its logical OSC time on this server's sample axis.
-fn unix_to_ntp(unix: f64) -> OscTime {
-    let ntp = unix + NTP_UNIX_OFFSET;
-    let seconds = ntp.trunc();
-    OscTime {
-        seconds: seconds as u32,
-        fractional: ((ntp - seconds) * 2f64.powi(32)) as u32,
-    }
-}
-
 impl OscServer {
     /// The server's current time as an OSC/NTP timetag, from its
     /// [`TimeSource`] (wall natively, the anchored sample axis headless).
@@ -1061,7 +1045,7 @@ fn timetag_unix(t: OscTime) -> Option<f64> {
     if t.seconds == 0 && t.fractional <= 1 {
         return None;
     }
-    Some(t.seconds as f64 - NTP_UNIX_OFFSET + t.fractional as f64 / 2f64.powi(32))
+    Some(ntp_to_unix(t))
 }
 
 /// How much work one pulled serving turn may do -- the ceiling

@@ -75,7 +75,6 @@ const ALLOWED: &[(&str, &str)] = &[
 /// Where the copies are joined: the plan and the track that hold each case.
 const SMALLER_RULES: &str =
     "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
-const OSC: &str = "the server's plan, R track: one OSC codec and one OSC score file";
 
 /// **The copies there are today**, as `(name and parameters' types, where
 /// they are joined)`.
@@ -87,7 +86,6 @@ const CASES: &[(&str, &str)] = &[
     ("alloc_node(&mutIdSpaces)", SMALLER_RULES),
     ("channel_of(&Map<String,Value>)", SMALLER_RULES),
     ("with_alpha(Color,f32)", SMALLER_RULES),
-    ("unix_to_ntp(f64)", OSC),
 ];
 
 /// Whether `path` is a test's source inside `src/`.
