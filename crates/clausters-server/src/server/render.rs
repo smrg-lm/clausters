@@ -4,7 +4,9 @@
 //! An [`OscScore`] is a time-ordered list of OSC bundles. On disk it uses the
 //! scsynth binary score format -- `[i32 big-endian byte count][OSC packet]`
 //! repeated -- where each bundle's NTP timetag is read as **seconds from the
-//! start of the render** (the immediate tag is time 0). Rendering is single
+//! start of the render** (the immediate tag is time 0); the file is read and
+//! written by `clausters_core::osc::score`, for every program that makes
+//! one. Rendering is single
 //! threaded and synchronous: async commands (defs, buffers) complete before
 //! time advances, like scsynth's NRT mode, while the schedulable subset
 //! travels through the engine's own queue, so a bundle landing
@@ -19,7 +21,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rosc::{OscMessage, OscPacket, OscTime, OscType};
+use rosc::{OscMessage, OscType};
 
 use crate::dsp::buffer::Buffer;
 use crate::dsp::{Limits, NUM_AUDIO_BUSES, ReplyKind};
@@ -35,11 +37,7 @@ use crate::server::render_log::{self, LogLine};
 
 /// One score entry: the messages of a bundle, executed atomically at `time`
 /// seconds from the start of the render.
-#[derive(Clone)]
-pub struct ScoreEvent {
-    pub time: f64,
-    pub messages: Vec<OscMessage>,
-}
+pub use clausters_core::osc::score::Event as ScoreEvent;
 
 /// A render script: events sorted by time (stable for equal times).
 ///
@@ -124,31 +122,12 @@ impl OscScore {
         out
     }
 
-    /// Parses the scsynth binary score format: length-prefixed OSC packets.
+    /// Parses the scsynth binary score format: length-prefixed OSC packets
+    /// (`clausters_core::osc::score::read`).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let mut events = Vec::new();
-        let mut pos = 0usize;
-        let mut n = 0usize;
-        while pos < bytes.len() {
-            if bytes.len() - pos < 4 {
-                return Err(format!(
-                    "truncated score: {} stray bytes after packet {n}",
-                    bytes.len() - pos
-                ));
-            }
-            let len = i32::from_be_bytes(bytes[pos..pos + 4].try_into().unwrap());
-            pos += 4;
-            if len <= 0 || !(len as usize).is_multiple_of(4) || pos + len as usize > bytes.len() {
-                return Err(format!("packet {n}: bad length {len}"));
-            }
-            // The single decode entry point for every transport (`crate::osc`).
-            let packet = crate::osc::decode_packet(&bytes[pos..pos + len as usize])
-                .map_err(|e| format!("packet {n}: {e}"))?;
-            pos += len as usize;
-            flatten(packet, &mut events);
-            n += 1;
-        }
-        Ok(Self::sorted(events))
+        Ok(Self {
+            events: clausters_core::osc::score::read(bytes)?,
+        })
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
@@ -168,42 +147,8 @@ impl OscScore {
     }
 
     fn sorted(mut events: Vec<ScoreEvent>) -> Self {
-        // Stable: events at equal times keep their score order.
-        events.sort_by(|a, b| a.time.partial_cmp(&b.time).expect("times are finite"));
+        clausters_core::osc::score::sort(&mut events);
         Self { events }
-    }
-}
-
-/// A bundle becomes one atomic event; nested bundles become their own events
-/// at their own times (like the real-time server); a bare message is an
-/// event at time 0.
-fn flatten(packet: OscPacket, out: &mut Vec<ScoreEvent>) {
-    match packet {
-        OscPacket::Message(msg) => out.push(ScoreEvent {
-            time: 0.0,
-            messages: vec![msg],
-        }),
-        OscPacket::Bundle(bundle) => {
-            let time = score_time(bundle.timetag);
-            let mut messages = Vec::new();
-            for inner in bundle.content {
-                match inner {
-                    OscPacket::Message(msg) => messages.push(msg),
-                    nested @ OscPacket::Bundle(_) => flatten(nested, out),
-                }
-            }
-            out.push(ScoreEvent { time, messages });
-        }
-    }
-}
-
-/// In a score the timetag counts seconds **from the start of the render**;
-/// the OSC immediate tag (seconds 0, fractional <= 1) is time 0.
-fn score_time(t: OscTime) -> f64 {
-    if t.seconds == 0 && t.fractional <= 1 {
-        0.0
-    } else {
-        t.seconds as f64 + t.fractional as f64 / 2f64.powi(32)
     }
 }
 

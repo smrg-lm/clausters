@@ -9,6 +9,8 @@
 
 pub use rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType};
 
+pub mod score;
+
 /// Default ceiling for one OSC frame on the stream transports (TCP and
 /// WebSocket), in bytes -- shared by the audio server and the GUI host so both
 /// ends of the wire agree. With length-prefixed framing the ceiling is a DoS

@@ -21,7 +21,7 @@
 //! rate, one frame a sample, and is exactly as long as what it writes.
 
 use clausters_core::channel_matrix::ChannelMatrix;
-use clausters_core::osc::{OscMessage, OscPacket, OscType, bundle, encode, pack_timetag};
+use clausters_core::osc::{OscMessage, OscType, score};
 use clausters_document::clipboard::SegmentPart;
 use clausters_editing::apply::{Read, Render, Step, count_arg};
 use serde_json::{Value, json};
@@ -98,16 +98,8 @@ impl Score {
     }
 
     /// The `--nrt` format: each bundle after its big-endian byte count.
-    fn bytes(mut self) -> Vec<u8> {
-        self.events.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut out = Vec::new();
-        for (secs, messages) in self.events {
-            let packet = encode(&OscPacket::Bundle(bundle(pack_timetag(secs), messages)))
-                .expect("a score bundle encodes");
-            out.extend_from_slice(&(packet.len() as i32).to_be_bytes());
-            out.extend_from_slice(&packet);
-        }
-        out
+    fn bytes(self) -> Vec<u8> {
+        score::write(self.events)
     }
 }
 
