@@ -493,26 +493,50 @@ pub fn reader_def() -> Value {
 /// lasts; `Out` writes `out + chan`, so each reader lands on its own channel
 /// of the track's mix bus.
 pub fn feed_def() -> Value {
+    take_reader(feed_name(), false)
+}
+
+/// **The def that reads one channel of a take on the transport**, named
+/// `name`: what a track's feed ([`feed_def`]) and the audio editor's reader
+/// (`audio_editor::reader_def`) both are. Its controls are `out`, [`BUF`],
+/// [`CHAN`] and [`SPAN`]; it plays the fed stream of `buf` with a
+/// `TransportDiskIn` from the transport's position, and with `pool` adds a
+/// `TransportBufRd` of the same buffer, for a take that is a buffer of the
+/// pool rather than a stream (each is silent over the other's buffer, so
+/// the two are summed). The gate is `0 <= position < span`, and `Out`
+/// writes `out + chan`.
+pub(crate) fn take_reader(name: String, pool: bool) -> Value {
+    let mut ugens = vec![
+        json!({"kind": "TransportPos", "inputs": [{"const": 0.0}]}),
+        json!({"kind": "BinaryOpUGen", "op": "ge", "inputs": [{"ugen": 0}, {"const": 0.0}]}),
+        json!({"kind": "BinaryOpUGen", "op": "lt", "inputs": [{"ugen": 0}, {"control": 3}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": 1}, {"ugen": 2}]}),
+        json!({"kind": "TransportDiskIn", "inputs": [
+            {"control": 1}, {"control": 2}, {"const": 0.0}, {"const": 0.0},
+            {"const": 0.0}]}),
+    ];
+    let mut read = 4;
+    if pool {
+        ugens.push(json!({"kind": "TransportBufRd", "inputs": [
+            {"control": 1}, {"control": 2}, {"const": 0.0}, {"const": 1.0},
+            {"const": 0.0}, {"const": 0.0}]}));
+        ugens.push(json!({"kind": "Add", "inputs": [{"ugen": 4}, {"ugen": 5}]}));
+        read = 6;
+    }
+    let gated = ugens.len();
+    ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": 3}]}));
+    let at = ugens.len();
+    ugens.push(json!({"kind": "Add", "inputs": [{"control": 0}, {"control": 2}]}));
+    ugens.push(json!({"kind": "Out", "inputs": [{"ugen": at}, {"ugen": gated}]}));
     json!({
-        "name": feed_name(),
+        "name": name,
         "controls": [
             control(OUT_BUS, 0.0),
             control(BUF, 0.0),
             control(CHAN, 0.0),
             control(SPAN, 0.0),
         ],
-        "ugens": [
-            {"kind": "TransportPos", "inputs": [{"const": 0.0}]},
-            {"kind": "BinaryOpUGen", "op": "ge", "inputs": [{"ugen": 0}, {"const": 0.0}]},
-            {"kind": "BinaryOpUGen", "op": "lt", "inputs": [{"ugen": 0}, {"control": 3}]},
-            {"kind": "Mul", "inputs": [{"ugen": 1}, {"ugen": 2}]},
-            {"kind": "TransportDiskIn", "inputs": [
-                {"control": 1}, {"control": 2}, {"const": 0.0}, {"const": 0.0},
-                {"const": 0.0}]},
-            {"kind": "Mul", "inputs": [{"ugen": 4}, {"ugen": 3}]},
-            {"kind": "Add", "inputs": [{"control": 0}, {"control": 2}]},
-            {"kind": "Out", "inputs": [{"ugen": 6}, {"ugen": 5}]},
-        ],
+        "ugens": ugens,
     })
 }
 

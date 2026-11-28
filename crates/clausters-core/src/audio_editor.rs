@@ -168,31 +168,7 @@ fn in_out_controls(ins: usize, outs: usize) -> Vec<Value> {
 /// changed. `Out` writes `out + chan`, so each reader lands on its own channel
 /// of `dry` whatever the slot hands it as `out`.
 pub fn reader_def() -> Value {
-    json!({
-        "name": reader_name(),
-        "controls": [
-            control("out", 0.0),
-            control(BUF, 0.0),
-            control(CHAN, 0.0),
-            control(SPAN, 0.0),
-        ],
-        "ugens": [
-            {"kind": "TransportPos", "inputs": [{"const": 0.0}]},
-            {"kind": "BinaryOpUGen", "op": "ge", "inputs": [{"ugen": 0}, {"const": 0.0}]},
-            {"kind": "BinaryOpUGen", "op": "lt", "inputs": [{"ugen": 0}, {"control": 3}]},
-            {"kind": "Mul", "inputs": [{"ugen": 1}, {"ugen": 2}]},
-            {"kind": "TransportDiskIn", "inputs": [
-                {"control": 1}, {"control": 2}, {"const": 0.0}, {"const": 0.0},
-                {"const": 0.0}]},
-            {"kind": "TransportBufRd", "inputs": [
-                {"control": 1}, {"control": 2}, {"const": 0.0}, {"const": 1.0},
-                {"const": 0.0}, {"const": 0.0}]},
-            {"kind": "Add", "inputs": [{"ugen": 4}, {"ugen": 5}]},
-            {"kind": "Mul", "inputs": [{"ugen": 6}, {"ugen": 3}]},
-            {"kind": "Add", "inputs": [{"control": 0}, {"control": 2}]},
-            {"kind": "Out", "inputs": [{"ugen": 8}, {"ugen": 7}]},
-        ],
-    })
+    crate::mixer::take_reader(reader_name(), true)
 }
 
 /// **`dry` onto the editor's bus at unity**: `In` per channel into `Out`, and a mono
