@@ -2084,7 +2084,7 @@ over all of them.
   move, module by module, each twin deleted in the commit that moves it.
   May split.
 
-- ⬜ **G61: Scrolling, one model.** Found: what scrolls is written six
+- ✅ **G61: Scrolling, one model.** Found: what scrolls is written six
   times: the `scroll` container's view (`interact/edit.rs`), the post
   window's rows, the code element's offset, the documentation page's
   lines (with its own sideways scroll over a wide code block), a table's
@@ -2098,6 +2098,30 @@ over all of them.
   wheel's step, the modifiers, a reveal, the bar), each element giving it
   its content's extent and its unit; where the six differ today, which is
   right is decided as a design error and named.
+
+  *Done 2026-11-28*, in six commits. The model is `host::scroll`: an
+  axis is a `Span` (its content and what is seen, in the view's unit)
+  with its clamp, the offset a notch leaves and a reveal that moves the
+  least; `notch` reads what a wheel event asks. Every scrolled view
+  takes it: a table's rows, the post window, the code element, the
+  documentation page, a hover card, a popup's list, an element's own
+  list, the status log and the scroll container, whose notch was already
+  three lines of 16 pixels. The bar stays `controls::ScrollBar`. Where
+  they differed, three design errors, each with a test that fails on the
+  old code:
+  - **A notch is three lines, never more than are seen**: a popup's
+    list, the own list and the status log moved one.
+  - **Ctrl and the wheel is never a scroll**: a table, an open list, a
+    card and the log scrolled on it; a table now leaves it to the
+    window's text size, and an open list keeps it from what is under it.
+  - **Shift turns the wheel sideways where the view scrolls sideways
+    there**, the documentation page's rule: the code element turned it
+    sideways over lines that fit, and a vertical plane passed it on.
+  What each view gives the model stays its own: its content's extent
+  (the code element's last line with a line of air under it, the page's
+  half a page) and a view's own placement policies (the code element
+  centring the caret on a jump, the page putting a heading at its top
+  and a match two fifths down).
 
 - ⬜ **G62: The closing sweep.** The audit run again over what the track
   and the work beside it landed, the checks' lists empty or each entry
@@ -2190,6 +2214,15 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **An untitled multitrack's Save as timed out once under the whole
+  suite** *(found 2026-11-28, a local `cargo test -p clausters-gui`)*.
+  `audio_editor::tests::an_untitled_multitrack_is_saved_through_the_save_as_form`
+  ran past its 20 s deadline in one run of the host's whole suite and
+  passed three times out of three alone. It may be what the apps plan's
+  "A new session's first Save or track failed once in the eye pass" saw;
+  what is open is which step of the save stood still, from the next
+  failure's message.
 
 - ⬜ **After Save as and undo back to the original, the page's spectrogram
   keeps an edited picture** (2026-10-21, the user, browser). Playback was

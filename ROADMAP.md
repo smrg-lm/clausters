@@ -138,7 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-16. **Scrolling.** `G61`, one model *(`crates/clausters-gui/PLAN.md`)*.
 17. **The two fronts, designed.** `G60`, first half: what is the
     platform's behind a trait, the one front over it, and the first
     twins moved (the effects' dispatch, the input) *(same)*.
@@ -172,6 +171,10 @@ already carry it.
   generator fails on a required argument; fixed, the sweep shows
   `file_dialog`, `path_bar` and the value ruler's `color` missing from the
   web client.
+
+- ⬜ **An untitled multitrack's Save as timed out once under the whole
+  suite** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Passes alone;
+  perhaps the entry below.
 
 - ⬜ **A new session's first Save or track failed once in the eye pass**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
