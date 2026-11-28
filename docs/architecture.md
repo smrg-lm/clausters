@@ -1168,7 +1168,9 @@ ids (`APPS_SHARE`), and a client of the engine from the other
 (`CLIENT_SHARE`). `EngineMedium` is a playback's
 medium over it (`clausters_editing::apply::Medium`, whose other implementation
 is the OSC `Applier`): a playback written once answers ops, and this carries
-them out at once, so it answers no steps. It is the first piece of the apps
+them out at once, so it answers no steps. Both keep what an instance's
+handles became in the same table (`clausters_editing::apply::Handles`), and
+differ only in what an op becomes. It is the first piece of the apps
 plan's second turn ("an editing application holds its engine"). **The
 application reads its takes** (`take`): a `ReadList` is a take's tree of
 parts as the editor holds it (`parts::FileList`) over its files' layouts, a

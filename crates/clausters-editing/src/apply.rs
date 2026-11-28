@@ -239,16 +239,143 @@ impl Medium for Applier {
     }
 }
 
-/// **What the ops made**, and the steps that make more.
-#[derive(Debug, Clone)]
-pub struct Applier {
-    endpoint: Endpoint,
+/// **What an instance's handles became** in one medium: the nodes, buses
+/// and buffers its ops made, each taken from the id spaces as it is made
+/// and given back as it is freed. Every medium keeps its own -- an
+/// endpoint's [`Applier`], an engine an application holds -- and carries out
+/// the same op the same way against it; what differs is only what the op
+/// becomes, a message or an engine's command.
+#[derive(Debug, Clone, Default)]
+pub struct Handles {
     nodes: HashMap<Handle, i32>,
     buses: HashMap<Handle, (i32, usize)>,
     /// The buses of `buses` that are audio buses, which go back to their own
     /// space.
     audio: std::collections::HashSet<Handle>,
     buffers: HashMap<Handle, i32>,
+}
+
+impl Handles {
+    /// The node a handle became.
+    #[must_use]
+    pub fn node(&self, handle: &str) -> Option<i32> {
+        self.nodes.get(handle).copied()
+    }
+
+    /// The first bus of the run a handle became, and how long it is.
+    #[must_use]
+    pub fn bus(&self, handle: &str) -> Option<(i32, usize)> {
+        self.buses.get(handle).copied()
+    }
+
+    /// The buffer a handle became.
+    #[must_use]
+    pub fn buffer(&self, handle: &str) -> Option<i32> {
+        self.buffers.get(handle).copied()
+    }
+
+    /// How many nodes it is holding.
+    #[must_use]
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// **A node for `handle`**, taken from `ids`.
+    pub fn new_node(&mut self, handle: Handle, ids: &mut IdSpaces) -> Result<i32, IdError> {
+        let node = ids.alloc(Space::Nodes, 1)? as i32;
+        self.nodes.insert(handle, node);
+        Ok(node)
+    }
+
+    /// **The node `handle` became, out of the table**, with every node of
+    /// `forget` -- what freeing a group frees inside it, which only leaves
+    /// the table, since a second free would name a node already gone. Its
+    /// id comes back when the node ends (`IdSpaces::node_ended`), not here.
+    pub fn free_node(&mut self, handle: &str, forget: &[Handle]) -> Option<i32> {
+        let node = self.nodes.remove(handle);
+        for handle in forget {
+            self.nodes.remove(handle);
+        }
+        node
+    }
+
+    /// **A run of `channels` buses for `handle`** (at least one), audio
+    /// buses or control buses, taken from `ids`.
+    pub fn new_bus(
+        &mut self,
+        handle: Handle,
+        channels: usize,
+        audio: bool,
+        ids: &mut IdSpaces,
+    ) -> Result<(i32, usize), IdError> {
+        let channels = channels.max(1);
+        let space = if audio {
+            Space::AudioBuses
+        } else {
+            Space::ControlBuses
+        };
+        let first = ids.alloc(space, channels)? as i32;
+        if audio {
+            self.audio.insert(handle.clone());
+        }
+        self.buses.insert(handle, (first, channels));
+        Ok((first, channels))
+    }
+
+    /// The buses `handle` became, given back to their space.
+    pub fn free_bus(&mut self, handle: &str, ids: &mut IdSpaces) {
+        if let Some((first, channels)) = self.buses.remove(handle) {
+            let space = if self.audio.remove(handle) {
+                Space::AudioBuses
+            } else {
+                Space::ControlBuses
+            };
+            // A refused release means the table and the spaces went out of
+            // step, which the spaces report; the bus is gone either way.
+            let _ = ids.release(space, i64::from(first), channels);
+        }
+    }
+
+    /// **A buffer for `handle`**, taken from `ids`.
+    pub fn new_buffer(&mut self, handle: Handle, ids: &mut IdSpaces) -> Result<i32, IdError> {
+        let bufnum = ids.alloc(Space::Buffers, 1)? as i32;
+        self.buffers.insert(handle, bufnum);
+        Ok(bufnum)
+    }
+
+    /// The buffer `handle` became, out of the table and given back.
+    pub fn free_buffer(&mut self, handle: &str, ids: &mut IdSpaces) -> Option<i32> {
+        let bufnum = self.buffers.remove(handle)?;
+        let _ = ids.release(Space::Buffers, i64::from(bufnum), 1);
+        Some(bufnum)
+    }
+
+    /// **The ports as the controls they set**, buses and buffers resolved
+    /// through the table; a port naming nothing made is left out.
+    #[must_use]
+    pub fn controls(&self, ports: &Ports) -> Vec<(String, f32)> {
+        ports
+            .iter()
+            .filter_map(|(name, port)| {
+                let value = match port {
+                    Port::Number(value) => *value as f32,
+                    Port::Bus { bus, offset } => {
+                        let (first, _) = self.bus(bus)?;
+                        (first + *offset as i32) as f32
+                    }
+                    Port::Buffer { buffer } => self.buffer(buffer)? as f32,
+                };
+                Some((name.clone(), value))
+            })
+            .collect()
+    }
+}
+
+/// **What the ops made**, and the steps that make more.
+#[derive(Debug, Clone)]
+pub struct Applier {
+    endpoint: Endpoint,
+    handles: Handles,
     next_sync: i32,
 }
 
@@ -257,33 +384,30 @@ impl Applier {
     pub fn new(endpoint: Endpoint) -> Applier {
         Applier {
             endpoint,
-            nodes: HashMap::new(),
-            buses: HashMap::new(),
-            audio: std::collections::HashSet::new(),
-            buffers: HashMap::new(),
+            handles: Handles::default(),
             next_sync: 1,
         }
     }
 
     /// The node a handle became.
     pub fn node(&self, handle: &str) -> Option<i32> {
-        self.nodes.get(handle).copied()
+        self.handles.node(handle)
     }
 
     /// The first bus of the run a handle became, and how long it is -- what a
     /// meter strip is read from.
     pub fn bus(&self, handle: &str) -> Option<(i32, usize)> {
-        self.buses.get(handle).copied()
+        self.handles.bus(handle)
     }
 
     /// The buffer a handle became.
     pub fn buffer(&self, handle: &str) -> Option<i32> {
-        self.buffers.get(handle).copied()
+        self.handles.buffer(handle)
     }
 
     /// How many nodes it is holding.
     pub fn node_count(&self) -> usize {
-        self.nodes.len()
+        self.handles.node_count()
     }
 
     /// **The ops as steps**, allocating from `ids`.
@@ -316,8 +440,7 @@ impl Applier {
                 let Some(target) = self.node(&parent) else {
                     return Ok(());
                 };
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 let mut args = vec![
                     OscType::String(graph),
                     OscType::Int(node),
@@ -329,8 +452,7 @@ impl Applier {
             }
             // A group at the top, bound: `Group` and `Server.transport_group`.
             Op::Transport { handle } => {
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 steps.push(send(
                     "/group_new",
                     vec![
@@ -351,8 +473,7 @@ impl Applier {
             // A group at the top, following: `Group` and
             // `Server.transport_follow`.
             Op::Follow { handle, transport } => {
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 steps.push(send(
                     "/group_new",
                     vec![
@@ -378,8 +499,7 @@ impl Applier {
                 let Some(target) = self.node(&parent) else {
                     return Ok(());
                 };
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 steps.push(send(
                     "/group_new",
                     vec![
@@ -410,10 +530,7 @@ impl Applier {
                 }
             }
             Op::AudioBus { handle, channels } => {
-                let channels = channels.max(1);
-                let first = ids.alloc(Space::AudioBuses, channels)? as i32;
-                self.audio.insert(handle.clone());
-                self.buses.insert(handle, (first, channels));
+                self.handles.new_bus(handle, channels, true, ids)?;
             }
             Op::Run { handle, run } => {
                 if let Some(node) = self.node(&handle) {
@@ -427,8 +544,7 @@ impl Applier {
                 let Some(target) = self.node(&before) else {
                     return Ok(());
                 };
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 steps.push(send(
                     "/group_new",
                     vec![
@@ -447,8 +563,7 @@ impl Applier {
                 let Some(instance) = self.node(&target) else {
                     return Ok(());
                 };
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 let mut args = vec![
                     OscType::Int(instance),
                     OscType::String(slot),
@@ -466,8 +581,7 @@ impl Applier {
                 let Some(group) = self.node(&target) else {
                     return Ok(());
                 };
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 let mut args = vec![
                     OscType::String(def),
                     OscType::Int(node),
@@ -480,16 +594,13 @@ impl Applier {
             // A control bus is the client's to count and the server's to hold:
             // nothing goes on the wire.
             Op::Bus { handle, channels } => {
-                let channels = channels.max(1);
-                let first = ids.alloc(Space::ControlBuses, channels)? as i32;
-                self.buses.insert(handle, (first, channels));
+                self.handles.new_bus(handle, channels, false, ids)?;
             }
             // **Allocate, wait, fill, close** -- `Buffer.from_samples`. The
             // allocation is asynchronous, so a fill sent before its `/done` is
             // refused and the table reads nothing.
             Op::Buffer { handle, samples } => {
-                let bufnum = ids.alloc(Space::Buffers, 1)? as i32;
-                self.buffers.insert(handle, bufnum);
+                let bufnum = self.handles.new_buffer(handle, ids)?;
                 steps.push(send(
                     "/buffer_alloc",
                     vec![
@@ -558,31 +669,14 @@ impl Applier {
             // The id comes back when the server says the node ended
             // (`IdSpaces::node_ended`), not here: it is in flight until then.
             Op::Free { handle, forget } => {
-                if let Some(node) = self.nodes.remove(&handle) {
+                if let Some(node) = self.handles.free_node(&handle, &forget) {
                     steps.push(send("/node_free", vec![OscType::Int(node)]));
                 }
-                // Freeing a group frees what is inside it: these only leave the
-                // table, since a second free would name a node already gone.
-                for handle in forget {
-                    self.nodes.remove(&handle);
-                }
             }
-            Op::FreeBus { handle } => {
-                if let Some((first, channels)) = self.buses.remove(&handle) {
-                    let space = if self.audio.remove(&handle) {
-                        Space::AudioBuses
-                    } else {
-                        Space::ControlBuses
-                    };
-                    // A refused release means the table and the spaces went out
-                    // of step, which the spaces report; the bus is gone either way.
-                    let _ = ids.release(space, i64::from(first), channels);
-                }
-            }
+            Op::FreeBus { handle } => self.handles.free_bus(&handle, ids),
             Op::FreeBuffer { handle } => {
-                if let Some(bufnum) = self.buffers.remove(&handle) {
+                if let Some(bufnum) = self.handles.free_buffer(&handle, ids) {
                     steps.push(send("/buffer_free", vec![OscType::Int(bufnum)]));
-                    let _ = ids.release(Space::Buffers, i64::from(bufnum), 1);
                 }
             }
             Op::FreeDef { names } => {
@@ -631,7 +725,7 @@ impl Applier {
             // (`TransportDiskIn` reads only what an application feeds it).
             Op::TransportCue { .. } => {}
             Op::FillBus { handle, value } => {
-                if let Some((bus, channels)) = self.buses.get(&handle).copied() {
+                if let Some((bus, channels)) = self.handles.bus(&handle) {
                     steps.push(send(
                         "/bus_fill",
                         vec![
@@ -685,28 +779,12 @@ impl Applier {
     /// whole strip that does not come because one port could not resolve is
     /// worse than a strip with that port unset.
     fn ports(&self, ports: &Ports) -> Vec<OscType> {
-        let mut args = Vec::new();
-        for (name, port) in ports {
-            let value = match port {
-                Port::Number(value) => *value as f32,
-                Port::Bus { bus, offset } => match self.bus(bus) {
-                    Some((first, _)) => (first + *offset as i32) as f32,
-                    None => continue,
-                },
-                Port::Buffer { buffer } => match self.buffer(buffer) {
-                    Some(bufnum) => bufnum as f32,
-                    None => continue,
-                },
-            };
-            args.push(OscType::String(name.clone()));
-            args.push(OscType::Float(value));
-        }
-        args
+        self.handles
+            .controls(ports)
+            .into_iter()
+            .flat_map(|(name, value)| [OscType::String(name), OscType::Float(value)])
+            .collect()
     }
-}
-
-fn alloc_node(ids: &mut IdSpaces) -> Result<i32, IdError> {
-    Ok(ids.alloc(Space::Nodes, 1)? as i32)
 }
 
 pub(crate) fn send(addr: &str, args: Vec<OscType>) -> Step {

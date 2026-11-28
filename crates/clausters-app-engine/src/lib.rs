@@ -37,7 +37,7 @@ pub mod held;
 pub mod steps;
 pub mod take;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -50,8 +50,8 @@ use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
-use clausters_editing::apply::{MULTITRACK_TRANSPORT, Medium, Step};
-use clausters_editing::instance::{Op, Port, Ports};
+use clausters_editing::apply::{Handles, MULTITRACK_TRANSPORT, Medium, Step};
+use clausters_editing::instance::{Op, Ports};
 
 /// **The share of the engine's ids the applications allocate from**: the
 /// second half of every space. The engine is a server a client may reach
@@ -804,10 +804,7 @@ fn unix_now() -> f64 {
 #[derive(Debug, Clone)]
 pub struct EngineMedium {
     engine: Arc<Mutex<AppEngine>>,
-    nodes: HashMap<String, i32>,
-    buses: HashMap<String, (i32, usize)>,
-    audio: HashSet<String>,
-    buffers: HashMap<String, i32>,
+    handles: Handles,
 }
 
 impl EngineMedium {
@@ -815,35 +812,18 @@ impl EngineMedium {
     pub fn new(engine: Arc<Mutex<AppEngine>>) -> EngineMedium {
         EngineMedium {
             engine,
-            nodes: HashMap::new(),
-            buses: HashMap::new(),
-            audio: HashSet::new(),
-            buffers: HashMap::new(),
+            handles: Handles::default(),
         }
     }
 
     /// The node a handle became.
     pub fn node(&self, handle: &str) -> Option<i32> {
-        self.nodes.get(handle).copied()
+        self.handles.node(handle)
     }
 
-    /// The ports as the controls a typed door writes, with buses and buffers
-    /// resolved through the table; a port naming nothing made is left out.
+    /// The ports as the controls a typed door writes ([`Handles::controls`]).
     fn ports(&self, ports: &Ports) -> Vec<(String, f32)> {
-        ports
-            .iter()
-            .filter_map(|(name, port)| {
-                let value = match port {
-                    Port::Number(value) => *value as f32,
-                    Port::Bus { bus, offset } => {
-                        let (first, _) = self.buses.get(bus)?;
-                        (first + *offset as i32) as f32
-                    }
-                    Port::Buffer { buffer } => *self.buffers.get(buffer)? as f32,
-                };
-                Some((name.clone(), value))
-            })
-            .collect()
+        self.handles.controls(ports)
     }
 
     /// One op, built into `cmds`. A command the translator refuses is a
@@ -881,16 +861,14 @@ impl EngineMedium {
             } => match self.node(&parent) {
                 None => Ok(()),
                 Some(target) => {
-                    let node = alloc_node(ids)?;
-                    self.nodes.insert(handle, node);
+                    let node = self.handles.new_node(handle, ids)?;
                     let ports = self.ports(&ports);
                     t.new_graph(&graph, node, AddAction::Tail, target, &ports, cmds)
                         .map(|_| ())
                 }
             },
             Op::Transport { handle } => {
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 t.add_group(node, AddAction::Tail, ROOT_NODE_ID, None, cmds)
                     .map(|()| {
                         cmds.push(Cmd::TransportGroup {
@@ -900,8 +878,7 @@ impl EngineMedium {
                     })
             }
             Op::Follow { handle, transport } => {
-                let node = alloc_node(ids)?;
-                self.nodes.insert(handle, node);
+                let node = self.handles.new_node(handle, ids)?;
                 t.add_group(node, AddAction::Tail, ROOT_NODE_ID, None, cmds)
                     .map(|()| {
                         cmds.push(Cmd::TransportFollow {
@@ -917,8 +894,7 @@ impl EngineMedium {
             } => match self.node(&parent) {
                 None => Ok(()),
                 Some(target) => {
-                    let node = alloc_node(ids)?;
-                    self.nodes.insert(handle, node);
+                    let node = self.handles.new_node(handle, ids)?;
                     t.add_group(node, AddAction::Tail, target, None, cmds)
                         .map(|()| {
                             cmds.push(Cmd::TransportGroup {
@@ -938,16 +914,11 @@ impl EngineMedium {
                 Ok(())
             }
             Op::AudioBus { handle, channels } => {
-                let channels = channels.max(1);
-                let first = ids.alloc(Space::AudioBuses, channels)? as i32;
-                self.audio.insert(handle.clone());
-                self.buses.insert(handle, (first, channels));
+                self.handles.new_bus(handle, channels, true, ids)?;
                 Ok(())
             }
             Op::Bus { handle, channels } => {
-                let channels = channels.max(1);
-                let first = ids.alloc(Space::ControlBuses, channels)? as i32;
-                self.buses.insert(handle, (first, channels));
+                self.handles.new_bus(handle, channels, false, ids)?;
                 Ok(())
             }
             Op::Run { handle, run } => match self.node(&handle) {
@@ -957,8 +928,7 @@ impl EngineMedium {
             Op::Group { handle, before } => match self.node(&before) {
                 None => Ok(()),
                 Some(target) => {
-                    let node = alloc_node(ids)?;
-                    self.nodes.insert(handle, node);
+                    let node = self.handles.new_node(handle, ids)?;
                     t.add_group(node, AddAction::Before, target, None, cmds)
                 }
             },
@@ -970,8 +940,7 @@ impl EngineMedium {
             } => match self.node(&target) {
                 None => Ok(()),
                 Some(instance) => {
-                    let node = alloc_node(ids)?;
-                    self.nodes.insert(handle, node);
+                    let node = self.handles.new_node(handle, ids)?;
                     let ports = self.ports(&ports);
                     t.add_slot(instance, &slot, node, &ports, cmds).map(|_| ())
                 }
@@ -1000,8 +969,7 @@ impl EngineMedium {
             } => match self.node(&target) {
                 None => Ok(()),
                 Some(group) => {
-                    let node = alloc_node(ids)?;
-                    self.nodes.insert(handle, node);
+                    let node = self.handles.new_node(handle, ids)?;
                     let ports = self.ports(&ports);
                     let controls: Vec<(Control, f32)> = ports
                         .iter()
@@ -1012,8 +980,7 @@ impl EngineMedium {
                 }
             },
             Op::Buffer { handle, samples } => {
-                let bufnum = ids.alloc(Space::Buffers, 1)? as i32;
-                self.buffers.insert(handle, bufnum);
+                let bufnum = self.handles.new_buffer(handle, ids)?;
                 let frames = samples.len().max(1);
                 let mut data = samples;
                 data.resize(frames, 0.0);
@@ -1035,45 +1002,30 @@ impl EngineMedium {
                     t.set_node(node, &controls, cmds)
                 }
             },
-            Op::Map { handle, port, bus } => {
-                match (self.node(&handle), self.buses.get(&bus).copied()) {
-                    (Some(node), Some((index, _))) => t.map_port(node, &port, index, false, cmds),
-                    _ => Ok(()),
-                }
-            }
+            Op::Map { handle, port, bus } => match (self.node(&handle), self.handles.bus(&bus)) {
+                (Some(node), Some((index, _))) => t.map_port(node, &port, index, false, cmds),
+                _ => Ok(()),
+            },
             Op::Unmap { handle, port } => match self.node(&handle) {
                 Some(node) => t.map_port(node, &port, -1, false, cmds),
                 None => Ok(()),
             },
             Op::Free { handle, forget } => {
-                if let Some(node) = self.nodes.remove(&handle) {
+                if let Some(node) = self.handles.free_node(&handle, &forget) {
                     t.free_node(node, cmds);
-                }
-                // Freeing a group frees what is inside it: these only leave
-                // the table.
-                for handle in forget {
-                    self.nodes.remove(&handle);
                 }
                 Ok(())
             }
             Op::FreeBus { handle } => {
-                if let Some((first, channels)) = self.buses.remove(&handle) {
-                    let space = if self.audio.remove(&handle) {
-                        Space::AudioBuses
-                    } else {
-                        Space::ControlBuses
-                    };
-                    let _ = ids.release(space, i64::from(first), channels);
-                }
+                self.handles.free_bus(&handle, ids);
                 Ok(())
             }
             Op::FreeBuffer { handle } => {
-                if let Some(bufnum) = self.buffers.remove(&handle) {
+                if let Some(bufnum) = self.handles.free_buffer(&handle, ids) {
                     cmds.push(Cmd::SetBuffer {
                         index: bufnum as usize,
                         buffer: None,
                     });
-                    let _ = ids.release(Space::Buffers, i64::from(bufnum), 1);
                 }
                 Ok(())
             }
@@ -1128,7 +1080,7 @@ impl EngineMedium {
                 Ok(())
             }
             Op::FillBus { handle, value } => {
-                if let Some((first, channels)) = self.buses.get(&handle).copied() {
+                if let Some((first, channels)) = self.handles.bus(&handle) {
                     cmds.extend((0..channels).map(|offset| Cmd::SetControlBus {
                         index: first as usize + offset,
                         value,
@@ -1184,24 +1136,20 @@ impl Medium for EngineMedium {
     }
 
     fn bus(&self, handle: &str) -> Option<(i32, usize)> {
-        self.buses.get(handle).copied()
+        self.handles.bus(handle)
     }
 
     fn node(&self, handle: &str) -> Option<i32> {
-        self.nodes.get(handle).copied()
+        self.handles.node(handle)
     }
 
     fn buffer(&self, handle: &str) -> Option<i32> {
-        self.buffers.get(handle).copied()
+        self.handles.buffer(handle)
     }
 
     fn node_count(&self) -> usize {
-        self.nodes.len()
+        self.handles.node_count()
     }
-}
-
-fn alloc_node(ids: &mut IdSpaces) -> Result<i32, IdError> {
-    Ok(ids.alloc(Space::Nodes, 1)? as i32)
 }
 
 #[cfg(test)]

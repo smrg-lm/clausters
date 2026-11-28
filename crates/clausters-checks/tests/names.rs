@@ -71,17 +71,13 @@ const ALLOWED: &[(&str, &str)] = &[
     ("yes()", "a serde attribute's default, one line"),
 ];
 
-/// Where the copies are joined: the plan and the track that hold each case.
-const SMALLER_RULES: &str =
-    "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
-
 /// **The copies there are today**, as `(name and parameters' types, where
 /// they are joined)`.
 ///
 /// **This list only shrinks.** A name no two crates define alike any more
 /// fails the test until its entry goes, so an entry cannot outlive its case;
 /// a new copy is not added here, the second crate calls the first instead.
-const CASES: &[(&str, &str)] = &[("alloc_node(&mutIdSpaces)", SMALLER_RULES)];
+const CASES: &[(&str, &str)] = &[];
 
 /// Whether `path` is a test's source inside `src/`.
 fn is_test(path: &str) -> bool {
