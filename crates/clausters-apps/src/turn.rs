@@ -81,18 +81,9 @@ pub(crate) fn int(value: &Value) -> i64 {
         .unwrap_or(0)
 }
 
-/// A report's number.
-pub(crate) fn number(value: &Value) -> f64 {
-    value.as_f64().unwrap_or(0.0)
-}
-
-/// A report's word.
-pub(crate) fn text(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
+/// A report's number and its word, read as every value on the wire is
+/// (`clausters_editing::intake`): a number written as text is that number.
+pub(crate) use clausters_editing::intake::{number, text};
 
 /// The fields every editor's outcome shares, so [`turn`] can fill them whatever
 /// else an editor's own outcome carries.

@@ -101,13 +101,9 @@ fn list(v: Option<&Value>) -> Vec<Value> {
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        Value::String(s) => !s.is_empty() && s != "0" && s != "false",
-        _ => false,
-    }
+/// A flag prop, read as every flag on the wire is, and off when unsaid.
+fn flag(v: &Value) -> bool {
+    clausters_editing::intake::truthy(v).unwrap_or(false)
 }
 
 impl Kind {
@@ -150,8 +146,8 @@ impl Request {
                 .iter()
                 .filter_map(Kind::read)
                 .collect(),
-            all_files: props.get("all_files").map_or(mode == Mode::Open, truthy),
-            multiple: mode == Mode::Open && props.get("multiple").is_some_and(truthy),
+            all_files: props.get("all_files").map_or(mode == Mode::Open, flag),
+            multiple: mode == Mode::Open && props.get("multiple").is_some_and(flag),
             path: text("path").unwrap_or_default(),
             title: text("title").unwrap_or_else(|| title.into()),
             accept: text("accept").unwrap_or_else(|| accept.into()),

@@ -106,12 +106,19 @@ pub fn groups(values: &[Value], n: usize) -> impl Iterator<Item = &[Value]> {
     values.chunks_exact(n.max(1))
 }
 
-/// A wire value as a flag: a bool, or a number that is not zero. `None` for
-/// anything else, which a reader takes as the flag unsaid.
+/// A wire value as a flag: a bool, or a number that is not zero, written as
+/// itself or as the text `/gui_set` carries a value in (`"true"`, `"0"`).
+/// `None` for anything else, which a reader takes as the flag unsaid -- so a
+/// word that is neither (`"yes"`) sets nothing, here as in every reader of a
+/// flag.
 pub fn truthy(value: &Value) -> Option<bool> {
     match value {
         Value::Bool(b) => Some(*b),
         Value::Number(n) => n.as_f64().map(|x| x != 0.0),
+        Value::String(s) => match serde_json::from_str::<Value>(s.trim()) {
+            Ok(v @ (Value::Bool(_) | Value::Number(_))) => truthy(&v),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -169,5 +176,20 @@ mod tests {
         assert_eq!(number(&json!(2.5)), 2.5);
         assert_eq!(text(&json!(7)), "7");
         assert_eq!(text(&json!("n1")), "n1");
+    }
+
+    /// A flag reads the same whichever way it came: as itself, or as the
+    /// text `/gui_set` carries it in; a word that is neither says nothing.
+    #[test]
+    fn a_flag_is_read_whichever_way_it_came() {
+        assert_eq!(truthy(&json!(true)), Some(true));
+        assert_eq!(truthy(&json!(0)), Some(false));
+        assert_eq!(truthy(&json!("true")), Some(true));
+        assert_eq!(truthy(&json!("1")), Some(true));
+        assert_eq!(truthy(&json!("0")), Some(false));
+        assert_eq!(truthy(&json!("false")), Some(false));
+        assert_eq!(truthy(&json!("yes")), None);
+        assert_eq!(truthy(&json!("")), None);
+        assert_eq!(truthy(&json!(null)), None);
     }
 }

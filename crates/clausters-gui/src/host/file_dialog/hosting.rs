@@ -6,7 +6,7 @@
 use clausters_core::osc::{OscMessage, OscType};
 use serde_json::{Map, Value};
 
-use super::{Answer, Drawn, IDS, KIND, Presenter, Request, truthy};
+use super::{Answer, Drawn, IDS, KIND, Presenter, Request, flag};
 use crate::host::files::Listing;
 use crate::host::guidef::GuiNode;
 use crate::host::{Host, HostEffect, diag};
@@ -75,7 +75,7 @@ impl Host {
             };
             shown.props = node.props.clone();
             shown.presenter.update(request);
-            match node.props.get("open").map(truthy) {
+            match node.props.get("open").map(flag) {
                 Some(true) if !shown.presenter.is_up() => {
                     shown.keys = shown
                         .presenter
@@ -131,7 +131,7 @@ impl Host {
         };
         for (key, value) in props {
             if key == "open" {
-                opened = Some(truthy(&value));
+                opened = Some(flag(&value));
             } else if REQUEST.contains(&key.as_str()) {
                 shown.props.insert(key, value);
                 asked = true;
