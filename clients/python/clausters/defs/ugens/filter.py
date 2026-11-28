@@ -255,3 +255,32 @@ def gverb(signal, roomsize=10.0, revtime=3.0, damping=0.5, inputbw=0.5, spread=1
     return chans(*(Ugen("GVerb", [signal, roomsize, revtime, damping, inputbw, spread, drylevel,
                                   earlyreflevel, taillevel, maxroomsize, c]) for c in (0.0, 1.0)))
 
+
+from ._generated import filter as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "rlpf",
+    "rhpf",
+    "bpf",
+    "brf",
+    "resonz",
+    "svf",
+    "svf_morph",
+    "delay_n",
+    "delay_l",
+    "delay_c",
+    "comb_n",
+    "comb_l",
+    "comb_c",
+    "allpass_n",
+    "allpass_l",
+    "allpass_c",
+    "klank",
+    "var_lag",
+    "hilbert",
+    "free_verb2",
+    "gverb",
+]
+__all__ += _wire.__all__

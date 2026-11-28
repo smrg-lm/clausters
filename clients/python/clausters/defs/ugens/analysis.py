@@ -68,3 +68,15 @@ def pitch(signal, init_freq=440.0, min_freq=60.0, max_freq=4000.0, exec_freq=100
     params = [init_freq, min_freq, max_freq, exec_freq, max_bins_per_octave, median,
               amp_threshold, peak_threshold, down_sample, clar]
     return chans(*(Ugen("Pitch", [signal, *params, float(c)]) for c in range(2)))
+
+from ._generated import analysis as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "mfcc",
+    "beat_track",
+    "beat_track2",
+    "pitch",
+]
+__all__ += _wire.__all__

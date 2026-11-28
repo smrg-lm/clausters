@@ -160,3 +160,19 @@ def partconv_frames(ir_frames: int, fft_size: int = 1024) -> int:
     part = fft_size // 2
     parts = -(-int(ir_frames) // part)
     return 2 + parts * int(fft_size)
+
+from ._generated import spectral as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "fft",
+    "fft_trigger",
+    "pack_fft",
+    "pv_kernel",
+    "conv",
+    "part_conv",
+    "stereo_convolution2_l",
+    "partconv_frames",
+]
+__all__ += _wire.__all__

@@ -201,3 +201,26 @@ def decode_b2(numchans, w, x, y, orientation=0.5) -> ChannelList:
         for c in range(numchans)
     ])
 
+
+from ._generated import pan as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "pan2",
+    "lin_pan2",
+    "balance2",
+    "rotate2",
+    "mid_side",
+    "stereo_width",
+    "pan_az",
+    "select",
+    "select_x",
+    "splay",
+    "pan4",
+    "pan_b",
+    "pan_b2",
+    "bipan_b2",
+    "decode_b2",
+]
+__all__ += _wire.__all__

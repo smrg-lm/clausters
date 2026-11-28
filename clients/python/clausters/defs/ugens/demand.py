@@ -107,3 +107,20 @@ def dpoll(signal, trig_id=-1, run=1, *, label="dpoll") -> Ugen:
     ``label`` is a **static** field and is keyword-only, so the positional
     parameters are the wire's three inputs in the wire's order."""
     return Ugen("Dpoll", [signal, trig_id, run], rate="dr", label=label)
+
+from ._generated import demand as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "dseq",
+    "drand",
+    "dxrand",
+    "dshuf",
+    "dswitch1",
+    "dser",
+    "dwrand",
+    "dswitch",
+    "dpoll",
+]
+__all__ += _wire.__all__

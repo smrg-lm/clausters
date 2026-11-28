@@ -172,3 +172,23 @@ def send_peak_rms(*signals, reply_rate=20.0, peak_lag=3.0, cmd="/reply", reply_i
     by ``peak_lag`` seconds to -60 dB, a meter's ballistics. Up to eight
     signals. Output is silence; pass it as a `SynthDef` root."""
     return Ugen("SendPeakRMS", [reply_rate, peak_lag, reply_id, *signals], label=cmd)
+
+from ._generated import io as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "out_ctl",
+    "out",
+    "offset_out",
+    "x_out",
+    "shared_out",
+    "replace_out",
+    "send_reply",
+    "poll",
+    "disk_in",
+    "vdisk_in",
+    "disk_out",
+    "send_peak_rms",
+]
+__all__ += _wire.__all__

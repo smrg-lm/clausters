@@ -521,3 +521,26 @@ class Bpf:
         """The span the curve covers, in **seconds**: its last point's time
         less its first's."""
         return float(self.points[-1][0] - self.points[0][0])
+
+from ._generated import env as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "DoneAction",
+    "Env",
+    "env_gen",
+    "detect_silence",
+    "line",
+    "env_shape",
+    "x_line",
+    "ienv_gen",
+    "linen",
+    "lf_gauss",
+    "env_to_points",
+    "points_to_env",
+    "env_gen_args",
+    "quads",
+    "Bpf",
+]
+__all__ += _wire.__all__

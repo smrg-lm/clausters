@@ -65,3 +65,16 @@ def set_buf(bufnum, values, offset=0.0) -> Ugen:
     values = list(values)
     return Ugen("SetBuf", [bufnum, offset, float(len(values)), *values])
 
+
+from ._generated import buf as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "record_buf",
+    "t_windex",
+    "scope_out",
+    "local_buf",
+    "set_buf",
+]
+__all__ += _wire.__all__

@@ -410,3 +410,18 @@ def mix(x):
 # generated module builds on `Ugen`, defined above.
 from ._generated.graph import *  # noqa: E402, F403 -- the builders that mirror the wire
 from ._generated.graph import sum3, sum4  # noqa: E402 -- `mix` folds through them
+
+from ._generated import graph as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "Ugen",
+    "Control",
+    "control",
+    "ChannelList",
+    "chans",
+    "dup",
+    "mix",
+]
+__all__ += _wire.__all__

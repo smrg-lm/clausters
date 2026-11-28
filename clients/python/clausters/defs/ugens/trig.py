@@ -8,3 +8,10 @@ because a trigger is the only thing that can move them.
 """
 
 from ._generated.trig import *  # noqa: F403 -- the builders that mirror the wire
+
+from ._generated import trig as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__: list[str] = []
+__all__ += _wire.__all__

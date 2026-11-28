@@ -93,3 +93,18 @@ def warp1(numchans, bufnum=0.0, pointer=0.0, freq_scale=1.0, window_size=0.2, en
                                        window_rand_ratio, interp, float(c)])
                         for c in _channels(numchans)])
 
+
+from ._generated import osc as _wire  # noqa: E402 -- its list, read below
+
+#: **What this family names**: the builders written here, then the ones
+#: generated from the server's catalog (`_generated`).
+__all__ = [
+    "klang",
+    "grain_sin",
+    "grain_fm",
+    "grain_buf",
+    "grain_in",
+    "t_grains",
+    "warp1",
+]
+__all__ += _wire.__all__
