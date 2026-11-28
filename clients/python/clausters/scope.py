@@ -60,12 +60,14 @@ while open, so close scopes you are done with. To scope a server you only *attac
 pointed at a `clausters.gui.GuiHost` booted with that server's segment path.
 """
 
+from .plot import ViewWindow
+
 __all__ = ["scope", "ScopeWindow"]
 
 _VIEWS = ("signal", "phase", "spectrum")
 
 
-class ScopeWindow:
+class ScopeWindow(ViewWindow):
     """One open scope window: the GUI ``host``, the window ``id`` and the
     scope widget's id. ``set`` retunes the display live; ``close`` closes the
     window, and the host stops the recording nothing is drawing any more::
@@ -76,9 +78,7 @@ class ScopeWindow:
     """
 
     def __init__(self, host, window_id: int, widget_id: int, server, bus: int, count: int):
-        self.host = host
-        self.id = window_id
-        self.widget_id = widget_id
+        super().__init__(host, window_id, widget_id)
         self.server = server
         #: first bus of the adjacent run this window watches (`count` of them).
         self.bus = bus
@@ -95,27 +95,10 @@ class ScopeWindow:
         self.host.set(self.widget_id, **props)
         return self
 
-    def on_closed(self, func):
-        """Call ``func()`` when the user closes this window (a ``/gui_closed``).
-        It fires on the host's event-loop thread, which opening the window
-        started; ``None`` clears it. Returns ``self``."""
-        self.host._set_closed_handler(int(self.id), func)
-        return self
-
     @property
     def closed(self) -> bool:
         """Whether this window is gone -- closed by a hand or by `close`."""
         return self._closed or int(self.id) not in self.host._open
-
-    def wait(self, timeout: "float | None" = None) -> bool:
-        """Hold the calling thread until this window is closed.
-
-        What a **script** ends with, so the scope is still running when the eye
-        gets to it; a ``# %%`` notebook calls nothing. ``True`` when it closed,
-        ``False`` on ``timeout``. The same verb
-        `clausters.plot.PlotWindow.wait`, `clausters.gui.handle.WindowHandle.wait`
-        and `clausters.gui.editing.Editor.wait` carry."""
-        return self.host._wait_while(lambda: not self.closed, timeout)
 
     def close(self):
         """Close the window (``/gui_free``). Idempotent. The recording behind

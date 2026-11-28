@@ -50,7 +50,7 @@ import { Bus } from "./defs/bus.ts";
 import type { Server } from "./defs/server/index.ts";
 import * as guidef from "./gui/guidef.ts";
 import type { GuiHost, PropValue, Stage } from "./gui/host.ts";
-import { _resolveHost } from "./plot.ts";
+import { ViewWindow, _resolveHost } from "./plot.ts";
 
 /** Which of the three views a scope window draws. */
 export type ScopeView = "signal" | "phase" | "spectrum";
@@ -71,10 +71,7 @@ const VIEWS: readonly ScopeView[] = ["signal", "phase", "spectrum"];
  * win.close();                                    // /gui_free
  * ```
  */
-export class ScopeWindow {
-    readonly host: GuiHost;
-    readonly id: number;
-    readonly widgetId: number;
+export class ScopeWindow extends ViewWindow {
     readonly server: Server;
     /** First bus of the adjacent run this window watches (`channels` of them). */
     readonly bus: number;
@@ -89,9 +86,7 @@ export class ScopeWindow {
         bus: number,
         channels: number,
     ) {
-        this.host = host;
-        this.id = id;
-        this.widgetId = widgetId;
+        super(host, id, widgetId);
         this.server = server;
         this.bus = bus;
         this.channels = channels;
@@ -109,34 +104,16 @@ export class ScopeWindow {
         return this;
     }
 
-    /**
-     * Calls `handler` when the viewer closes this window (a `/gui_closed`).
-     * `null` clears it.
-     */
-    onClosed(handler: (() => void) | null): this {
-        this.host.setClosedHandler(this.id, handler);
-        return this;
-    }
-
     /** Whether this window is gone -- closed by a hand or by `close`. */
-    get closed(): boolean {
+    override get closed(): boolean {
         return this.#closed || !this.host.isOpen(this.id);
-    }
-
-    /**
-     * Resolves when this window is closed, or on `timeout` seconds -- `true` for
-     * the first, `false` for the second. The same verb `PlotWindow.wait` and
-     * `WindowHandle.wait` carry.
-     */
-    wait(timeout?: number): Promise<boolean> {
-        return this.host.waitWhile(() => !this.closed, timeout);
     }
 
     /**
      * Closes the window (`/gui_free`). Idempotent. The recording behind it is
      * the host's business: it stops what no open view reads.
      */
-    close(): void {
+    override close(): void {
         if (this.#closed) return;
         this.#closed = true;
         this.host.close(this.id);

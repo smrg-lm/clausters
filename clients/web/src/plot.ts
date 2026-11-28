@@ -82,16 +82,12 @@ function socketOf(server: Server): string | undefined {
 }
 
 /**
- * One open plot window: its GUI `host`, the window `id` and the plot widget's
- * id, so the display stays adjustable after the fact.
- *
- * ```ts
- * const win = await plot(seq);
- * win.set({ view: "spectrum", freqScale: "mel" });   // live
- * win.close();
- * ```
+ * **A window opened for one view** -- a plot, a scope, a def's patch: its GUI
+ * `host`, the window `id` and the view widget's `widgetId`, and what every such
+ * window answers: `onClosed`, `closed`, `wait` and `close`, the verbs
+ * `WindowHandle` carries too.
  */
-export class PlotWindow {
+export class ViewWindow {
     readonly host: GuiHost;
     readonly id: number;
     readonly widgetId: number;
@@ -100,16 +96,6 @@ export class PlotWindow {
         this.host = host;
         this.id = id;
         this.widgetId = widgetId;
-    }
-
-    /**
-     * Live-sets plot props (`view`, `min`/`max` -- a number, or `"auto"` to
-     * refit -- `freqScale`, `dbFloor`/`dbCeil`, `ruler`/`rulerY`, `label`...)
-     * through `/gui_set`.
-     */
-    set(props: Record<string, PropValue>): this {
-        this.host.set(this.widgetId, props);
-        return this;
     }
 
     /**
@@ -142,6 +128,29 @@ export class PlotWindow {
 }
 
 /**
+ * One open plot window: its GUI `host`, the window `id` and the plot widget's
+ * id, so the display stays adjustable after the fact.
+ *
+ * ```ts
+ * const win = await plot(seq);
+ * win.set({ view: "spectrum", freqScale: "mel" });   // live
+ * win.close();
+ * ```
+ */
+export class PlotWindow extends ViewWindow {
+    /**
+     * Live-sets plot props (`view`, `min`/`max` -- a number, or `"auto"` to
+     * refit -- `freqScale`, `dbFloor`/`dbCeil`, `ruler`/`rulerY`, `label`...)
+     * through `/gui_set`.
+     */
+    set(props: Record<string, PropValue>): this {
+        this.host.set(this.widgetId, props);
+        return this;
+    }
+
+}
+
+/**
  * One open patcher window -- a def's **structure** (not its sound): its GUI
  * `host`, the window `id` and the `patch` widget's id.
  *
@@ -150,50 +159,13 @@ export class PlotWindow {
  * win.close();
  * ```
  */
-export class PatchWindow {
-    readonly host: GuiHost;
-    readonly id: number;
-    readonly widgetId: number;
-
-    constructor(host: GuiHost, id: number, widgetId: number) {
-        this.host = host;
-        this.id = id;
-        this.widgetId = widgetId;
-    }
-
+export class PatchWindow extends ViewWindow {
     /** Live-sets the patch widget's props (`label`, `boxes`, `cords`...) through `/gui_set`. */
     set(props: Record<string, PropValue>): this {
         this.host.set(this.widgetId, props);
         return this;
     }
 
-    /**
-     * Calls `handler` when the viewer closes this window (a `/gui_closed`).
-     * `null` clears it.
-     */
-    onClosed(handler: (() => void) | null): this {
-        this.host.setClosedHandler(this.id, handler);
-        return this;
-    }
-
-    /** Whether this window is gone -- closed by a hand or by `close`. */
-    get closed(): boolean {
-        return !this.host.isOpen(this.id);
-    }
-
-    /**
-     * Resolves when this window is closed, or on `timeout` seconds -- `true` for
-     * the first, `false` for the second. The same verb
-     * {@link GuiHost.wait} and `WindowHandle.wait` carry.
-     */
-    wait(timeout?: number): Promise<boolean> {
-        return this.host.waitWhile(() => !this.closed, timeout);
-    }
-
-    /** Closes the window (`/gui_free`). */
-    close(): void {
-        this.host.close(this.id);
-    }
 }
 
 /** What a def's `plotDef` takes. */

@@ -54,33 +54,23 @@ import itertools
 from .defs.buffer import Buffer
 from .defs.node import Synth
 
-__all__ = ["plot", "PlotWindow", "PatchWindow"]
+__all__ = ["plot", "PlotWindow", "PatchWindow", "ViewWindow"]
 
 #: The module-level GUI host the ambient verbs (`plot`, `clausters.scope`)
 #: boot lazily when no session brought one, and the server its client leg
 #: points at (``None`` for the leg-less host `plot` alone needs).
 _own_host = None
 _own_host_server = None
-class PlotWindow:
-    """One open plot window: its GUI ``host``, the window ``id`` and the plot
-    widget's id, so the display stays adjustable after the fact::
-
-        win = plot(seq)
-        win.set(view="spectrum", freq_scale="mel")   # /gui_set, live
-        win.close()
-    """
+class ViewWindow:
+    """**A window opened for one view** -- a plot, a scope, a def's patch: its
+    GUI ``host``, the window ``id`` and the view widget's ``widget_id``, and
+    what every such window answers: `on_closed`, `closed`, `wait` and
+    `close`, the verbs `clausters.gui.handle.WindowHandle` carries too."""
 
     def __init__(self, host, window_id: int, widget_id: int):
         self.host = host
         self.id = window_id
         self.widget_id = widget_id
-
-    def set(self, **props):
-        """Live-set plot props (``view``, ``min``/``max`` -- a number, or
-        ``"auto"`` to refit -- ``freq_scale``, ``db_floor``/``db_ceil``,
-        ``ruler``/``ruler_y``, ``label``...) via ``/gui_set``."""
-        self.host.set(self.widget_id, **props)
-        return self
 
     def on_closed(self, func):
         """Call ``func()`` when the user closes this window (a ``/gui_closed``).
@@ -97,7 +87,7 @@ class PlotWindow:
     def wait(self, timeout: "float | None" = None) -> bool:
         """Hold the calling thread until this window is closed.
 
-        What a **script** ends with, so the plot is still on screen when the
+        What a **script** ends with, so the view is still on screen when the
         eye gets to it; a ``# %%`` notebook calls nothing and goes on to the
         next cell. ``True`` when it closed, ``False`` on ``timeout``. The same
         verb `clausters.gui.handle.WindowHandle.wait` and
@@ -107,6 +97,23 @@ class PlotWindow:
     def close(self):
         """Close the window (``/gui_free``)."""
         self.host.close(self.id)
+
+
+class PlotWindow(ViewWindow):
+    """One open plot window: its GUI ``host``, the window ``id`` and the plot
+    widget's id, so the display stays adjustable after the fact::
+
+        win = plot(seq)
+        win.set(view="spectrum", freq_scale="mel")   # /gui_set, live
+        win.close()
+    """
+
+    def set(self, **props):
+        """Live-set plot props (``view``, ``min``/``max`` -- a number, or
+        ``"auto"`` to refit -- ``freq_scale``, ``db_floor``/``db_ceil``,
+        ``ruler``/``ruler_y``, ``label``...) via ``/gui_set``."""
+        self.host.set(self.widget_id, **props)
+        return self
 
     def __repr__(self):
         return f"PlotWindow(id={self.id})"
@@ -210,7 +217,7 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
     return PlotWindow(host, window_id, widget_id)
 
 
-class PatchWindow:
+class PatchWindow(ViewWindow):
     """One open patcher window -- a def's **structure** (not its sound): its GUI
     ``host``, the window ``id`` and the `patch` widget's id::
 
@@ -218,42 +225,11 @@ class PatchWindow:
         win.close()
     """
 
-    def __init__(self, host, window_id: int, widget_id: int):
-        self.host = host
-        self.id = window_id
-        self.widget_id = widget_id
-
     def set(self, **props):
         """Live-set the patch widget's props (``label``, ``boxes``, ``cords``...)
         via ``/gui_set``."""
         self.host.set(self.widget_id, **props)
         return self
-
-    def on_closed(self, func):
-        """Call ``func()`` when the user closes this window (a ``/gui_closed``).
-        It fires on the host's event-loop thread, which opening the window
-        started; ``None`` clears it. Returns ``self``."""
-        self.host._set_closed_handler(int(self.id), func)
-        return self
-
-    @property
-    def closed(self) -> bool:
-        """Whether this window is gone -- closed by a hand or by `close`."""
-        return int(self.id) not in self.host._open
-
-    def wait(self, timeout: "float | None" = None) -> bool:
-        """Hold the calling thread until this window is closed.
-
-        What a **script** ends with, so the patch is still on screen when the
-        eye gets to it; a ``# %%`` notebook calls nothing. ``True`` when it
-        closed, ``False`` on ``timeout`` -- the same verb `PlotWindow.wait`,
-        `clausters.gui.handle.WindowHandle.wait` and
-        `clausters.gui.editing.Editor.wait` carry."""
-        return self.host._wait_while(lambda: not self.closed, timeout)
-
-    def close(self):
-        """Close the window (``/gui_free``)."""
-        self.host.close(self.id)
 
     def __repr__(self):
         return f"PatchWindow(id={self.id})"
