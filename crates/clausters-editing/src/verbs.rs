@@ -249,6 +249,12 @@ const fn choice(
     }
 }
 
+/// **What a pick of a file of Open Recent reports**, with the file's path:
+/// the host lists the files used recently where a menu's entry asks for
+/// them, and reports the one picked to the window's owner, which opens it
+/// as its Open would. No key performs it.
+pub const OPEN_RECENT: &str = "open_recent";
+
 /// **The window's own verbs**: what every window answers, the host's key
 /// table's own rows. The host performs most of them; `undo`, `redo`, `save`
 /// and `close` it hands to the window's owner.

@@ -22,8 +22,9 @@ It also runs as a page in a browser tab, for JavaScript on the clausters engine:
 | `Ctrl+Shift+P` | Clears the post window |
 | `Tab` / `Shift+Tab` | `Tab` inserts one indentation level at the cursor, or indents the selected lines; `Shift+Tab` unindents. What a level is -- a tab, 2 or 4 spaces (the default) -- is in File → Preferences |
 
-File → Open Recent reopens the files last opened or saved, and File → Preferences
-can open the last session's files at startup.
+File → Open Recent reopens the files of its language last opened or saved, in
+the editor or in another program of the project, and File → Preferences can
+open the last session's files at startup.
 
 ## Try it
 

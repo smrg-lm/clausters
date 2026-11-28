@@ -220,6 +220,17 @@ impl Host {
             .and_then(|tree| tree.find_mut(widget))
             .and_then(|w| w.kind.as_element_mut())
             .is_some_and(|el| el.changed(ask.ticket, ask.change.relists()));
+        // **what was used recently follows the storage**: a path removed
+        // leaves the list, one renamed moves in it
+        if done.is_ok()
+            && let Ok(mut recent) = self.recent.lock()
+        {
+            match &ask.change {
+                files::Change::Remove(path) => recent.removed(path),
+                files::Change::Rename(from, to) => recent.renamed(from, to),
+                _ => {}
+            }
+        }
         if !taken {
             return Vec::new();
         }

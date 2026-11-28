@@ -11,7 +11,7 @@
 //! `skeleton.py` (protocol only).
 
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -20,6 +20,7 @@ use clausters_core::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
 use clausters_gui::host::native::store::{self, GuiStore};
 use clausters_gui::host::native::transport::{self, DEFAULT_PORT};
+use clausters_gui::host::recent::DiskKeep;
 use clausters_gui::host::{Host, ServerLeg, gui};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::theme::Theme;
@@ -221,6 +222,9 @@ struct Look {
     font: Option<String>,
     /// Whether nothing draws, so no face is read.
     headless: bool,
+    /// The data directory the files used recently are kept under. Not a
+    /// look either, and here for `follow_block`'s reason.
+    data_dir: Option<PathBuf>,
 }
 
 impl Look {
@@ -239,6 +243,13 @@ impl Look {
             && let Some(path) = clausters_gui::host::sizes::default_path()
         {
             host.sizes = clausters_gui::host::sizes::Sizes::at(path);
+        }
+        // and what a hand used is kept for the next run, as the sizes are:
+        // a headless host's hand is a script's
+        if !self.headless
+            && let Some(dir) = &self.data_dir
+        {
+            host.keep_recent(Box::new(DiskKeep::under(dir)));
         }
     }
 }
@@ -419,6 +430,7 @@ fn run(args: &[String]) -> Result<(), String> {
         motion: !line.no_motion && cfg.gui.motion != Some(false),
         font: line.font.or_else(|| cfg.gui.font.clone()),
         headless,
+        data_dir: None,
     };
     // The data directory: an explicit flag wins; otherwise the standalone
     // section (when booting one) then the gui section provide it; finally the
@@ -433,6 +445,10 @@ fn run(args: &[String]) -> Result<(), String> {
         })
         .or_else(|| cfg.gui.data_dir.clone());
     let resolved_dir = store::resolve_data_dir(data_dir.as_deref());
+    let look = Look {
+        data_dir: resolved_dir.clone(),
+        ..look
+    };
 
     // The audio editor: the host opens it, owns it and holds its engine.
     if let Some(path) = line.audio {

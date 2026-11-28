@@ -108,6 +108,13 @@ fn run(cli: Cli) -> Result<(), String> {
     {
         host.sizes = clausters_gui::host::sizes::Sizes::at(path);
     }
+    // what a hand used is the host's list, kept where every program of the
+    // project keeps it, and a headless editor's hand is a script's
+    if !cli.headless
+        && let Some(dir) = clausters_core::folders::data_dir(None)
+    {
+        host.keep_recent(Box::new(clausters_gui::host::recent::DiskKeep::under(&dir)));
+    }
     let bind = SocketAddr::from((Ipv4Addr::LOCALHOST, cli.port.unwrap_or(0)));
     let socket = UdpSocket::bind(bind).map_err(|e| format!("cannot bind {bind}: {e}"))?;
     if cli.headless {

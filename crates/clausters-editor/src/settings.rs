@@ -1,14 +1,12 @@
 //! **The preferences and what the editor remembers between runs**: the
 //! theme, the size of the text, the indentation, the post window's scroll,
-//! how a block is evaluated, the recent files, the files left open, the
+//! how a block is evaluated, the files left open, the
 //! dock's arrangement, the window's size and place, and the code's font --
 //! `settings.json`, kept by [`store`](crate::store).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// How many recent files File > Open Recent keeps.
-pub const MAX_RECENT: usize = 10;
 pub const DEFAULT_SIZE: f32 = 14.0;
 pub const MIN_SIZE: f32 = 9.0;
 pub const MAX_SIZE: f32 = 32.0;
@@ -35,7 +33,11 @@ pub struct Settings {
     pub eval_paragraph: bool,
     /// One indentation level: `"tab"`, `"2"` or `"4"`.
     pub indent: String,
-    /// The files last opened or saved, most recent first.
+    /// **The files last opened or saved**, most recent first, as the
+    /// editor kept them before the list was the host's
+    /// (`clausters_gui::host::recent`): read, handed to the host once and
+    /// never written again.
+    #[serde(skip_serializing)]
     pub recent: Vec<String>,
     /// At start, the files open when the editor was closed open again.
     pub reopen_files: bool,
@@ -87,7 +89,6 @@ impl Settings {
             s.indent = "4".into();
         }
         s.recent.retain(|p| !p.is_empty());
-        s.recent.truncate(MAX_RECENT);
         s
     }
 
@@ -97,13 +98,6 @@ impl Settings {
         {
             tracing::warn!("the preferences are not kept: {e}");
         }
-    }
-
-    /// `path` first in the recent files.
-    pub fn add_recent(&mut self, path: &str) {
-        self.recent.retain(|p| p != path);
-        self.recent.insert(0, path.to_string());
-        self.recent.truncate(MAX_RECENT);
     }
 
     /// The code element's `indent`: a number of spaces or `"tab"`.
@@ -133,19 +127,6 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A file opened again goes first once, and the list keeps ten.
-    #[test]
-    fn recent_files_keep_their_order() {
-        let mut s = Settings::default();
-        for i in 0..12 {
-            s.add_recent(&format!("/f{i}.py"));
-        }
-        s.add_recent("/f5.py");
-        assert_eq!(s.recent.len(), MAX_RECENT);
-        assert_eq!(s.recent[0], "/f5.py");
-        assert_eq!(s.recent.iter().filter(|p| *p == "/f5.py").count(), 1);
-    }
 
     /// The default size is the elements' own default, near enough.
     #[test]

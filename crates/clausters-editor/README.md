@@ -154,8 +154,10 @@ among the folders the desktop looks in.
   that was on screen.
 - The environment, the documentation folder and the startup code are kept in
   `~/.config/clausters-editor/config.json`; the theme, the size of the text,
-  the indentation, the panels' arrangement, the open files, File → Open
-  Recent's list and the window's size and place in `settings.json` beside it.
+  the indentation, the panels' arrangement, the open files and the window's
+  size and place in `settings.json` beside it. File → Open Recent's list is
+  the GUI host's, every program's of the project, kept in `recent.json` in
+  the data folder (`$XDG_DATA_HOME/clausters`).
   The folders are the platform's own under the program's name
   (`$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_CACHE_HOME` on Linux). The
   first start moves the webview editor's folders

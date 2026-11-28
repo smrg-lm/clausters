@@ -381,6 +381,7 @@ impl App {
         self.platform.follow_color_scheme();
         self.platform.read_docs();
         self.open_bar();
+        self.migrate_recent();
         self.open_footer();
         self.open_post();
         self.open_docs();
@@ -523,6 +524,10 @@ impl App {
             return match tag {
                 "close" => self.close_pane(id),
                 "menu_from" if id == BAR_WIN => self.bar_shows(wire::int(args, 0)),
+                // a file of Open Recent, which the host lists and names
+                "menu" if wire::text(args, 0) == clausters_apps::chrome::OPEN_RECENT => {
+                    self.open_path(Path::new(&wire::text(args, 1)), Read::Open);
+                }
                 "menu" => self.verb(id, &wire::text(args, 0), args.get(1).is_some_and(on)),
                 "save" => self.save(self.file_win(id), false),
                 verb if !verb.is_empty() => self.verb(id, verb, true),
@@ -783,7 +788,7 @@ impl App {
                     f.dirty = false;
                     self.link.set(win, &f.tab());
                 }
-                self.settings.add_recent(&path.to_string_lossy());
+                self.used(&path);
                 self.remember_files();
                 self.declare();
                 self.menus();
@@ -871,17 +876,6 @@ impl App {
                 self.link.verb(DOCS_WIN, "search");
             }
             "docs_folder" => self.choose_docs_folder(),
-            "clear_recent" => {
-                self.settings.recent.clear();
-                self.settings.save();
-                self.menus();
-            }
-            recent if recent.starts_with("recent_") => {
-                let i: usize = recent["recent_".len()..].parse().unwrap_or(usize::MAX);
-                if let Some(path) = self.settings.recent.get(i).cloned() {
-                    self.open_path(Path::new(&path), Read::Open);
-                }
-            }
             _ => {}
         }
     }
@@ -907,8 +901,28 @@ impl App {
         true
     }
 
+    /// **The recent files the editor kept itself**, before the list was the
+    /// host's: handed to the host, the oldest first, and dropped from the
+    /// preferences, once.
+    fn migrate_recent(&mut self) {
+        if self.settings.recent.is_empty() {
+            return;
+        }
+        for path in std::mem::take(&mut self.settings.recent).iter().rev() {
+            self.used(Path::new(path));
+        }
+        self.settings.save();
+    }
+
+    /// **`path` used**: first among the files used recently, the host's
+    /// list, which its Open Recent and its file dialogs read.
+    fn used(&self, path: &Path) {
+        self.link
+            .set(BAR_WIN, &[("used", json!(path.to_string_lossy()))]);
+    }
+
     /// **A file read for a tab**: it opens, taking the place of an empty
-    /// one; one that could not be read leaves the recent files.
+    /// one, and one opened by a hand is used.
     fn on_read(&mut self, path: PathBuf, why: Read, text: Result<String, String>) {
         match text {
             // a tab opened for it meanwhile is the one it has
@@ -921,16 +935,12 @@ impl App {
                     self.forget_file(win);
                 }
                 if why == Read::Open {
-                    self.settings.add_recent(&path.to_string_lossy());
-                    self.settings.save();
-                    self.menus();
+                    self.used(&path);
                 }
                 self.opened = true;
             }
             Err(e) => {
                 let shown = path.to_string_lossy().into_owned();
-                self.settings.recent.retain(|p| *p != shown);
-                self.settings.save();
                 self.post("info", &format!("Could not read {shown}: {e}\n"));
             }
         }
@@ -1090,10 +1100,11 @@ impl App {
     }
 
     fn choose(&mut self, purpose: Purpose, win: Option<i32>) {
+        // with no file of its own, the host's dialog starts where the hand
+        // last chose
         let start = win
             .and_then(|w| self.files.iter().find(|f| f.win == w))
-            .and_then(|f| f.path.clone())
-            .or_else(|| self.settings.recent.first().map(PathBuf::from));
+            .and_then(|f| f.path.clone());
         self.ask_path(purpose, start);
     }
 
@@ -2052,31 +2063,12 @@ impl App {
     /// **The menu every window of the editor carries**, as its state reads
     /// now.
     fn menu(&self) -> Value {
-        let recent: Vec<Value> = if self.settings.recent.is_empty() {
-            vec![json!({"label": "No Recent Files", "enabled": false})]
-        } else {
-            self.settings
-                .recent
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    let (name, folder) = recent_label(p, &self.platform.home());
-                    json!({"label": name, "aside": folder, "verb": format!("recent_{i}")})
-                })
-                .collect()
-        };
-        let mut recent = recent;
-        recent.push(json!("-"));
-        recent.push(
-            json!({"label": "Clear Recent Files", "verb": "clear_recent",
-            "enabled": !self.settings.recent.is_empty()}),
-        );
         let theme = |verb: &str, label: &str, pref: ThemePref| {
             json!({"label": label, "verb": verb, "group": "theme",
                 "checked": self.settings.theme == pref})
         };
         let split = self.editor_split();
-        let file = self.file_menu(recent);
+        let file = self.file_menu();
         let mut menu = json!([
             file,
             {"label": "Edit", "menu": [
@@ -2148,28 +2140,21 @@ impl App {
     }
 
     /// **File**: every application's ([`clausters_apps::chrome::file_menu`]),
-    /// its file a tab's, with the recent files the editor keeps and the
-    /// preferences, and the program's quit where the window has none.
-    fn file_menu(&self, recent: Vec<Value>) -> Value {
+    /// its file a tab's, with the files of its language used recently, which
+    /// the host lists, and the preferences, and the program's quit where the
+    /// window has none.
+    fn file_menu(&self) -> Value {
         use clausters_apps::chrome::{File, file_menu, word};
         use clausters_editing::verbs::{EDITOR, titled};
-        let mut file = titled(file_menu(&File {
+        titled(file_menu(&File {
             files: true,
             saves: true,
-            recent: Some(Vec::new()),
+            recent: Some(self.platform.language().types),
             close_file: "close_tab",
             own: vec![vec![word(EDITOR, "preferences")]],
             last: vec![word(EDITOR, "quit")],
             ..File::new(EDITOR)
-        }));
-        // the recent files are named as they are, never in a title's capitals
-        if let Some(entry) = file["menu"]
-            .as_array_mut()
-            .and_then(|entries| entries.iter_mut().find(|e| e.get("menu").is_some()))
-        {
-            entry["menu"] = Value::Array(recent);
-        }
-        file
+        }))
     }
 
     /// View > Font: the bundled face, then the system's monospaced
@@ -2597,22 +2582,6 @@ fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
-}
-
-/// A recent file as a menu lists it: its name, then its folder, written
-/// from `~` under the user's folder `home`.
-fn recent_label(path: &str, home: &Path) -> (String, String) {
-    let p = Path::new(path);
-    let dir = p
-        .parent()
-        .map(|d| d.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let home = home.to_string_lossy().into_owned();
-    let dir = match dir.strip_prefix(&home) {
-        Some(rest) if !home.is_empty() => format!("~{rest}"),
-        _ => dir,
-    };
-    (file_name(p), dir)
 }
 
 fn docs_dir_text(config: &config::Config) -> String {

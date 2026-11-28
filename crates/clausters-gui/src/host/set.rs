@@ -133,6 +133,16 @@ impl Host {
         // the next `L` starts from where the script left it, and the status
         // bar says which way it went.
         let (props, looping) = Self::take_flag(props, "looping");
+        // `used` is not a prop either: it is a file the window's owner opened
+        // or saved other than through the host's dialog, which goes first in
+        // what was used recently, the host's list (`recent`)
+        let (props, used): (Vec<_>, Vec<_>) = props.into_iter().partition(|(k, _)| k != "used");
+        for (_, path) in used {
+            match path.as_str() {
+                Some(path) => self.used(path, false),
+                None => diag::warn!("{GUI_SET}: used is a path"),
+            }
+        }
         let keys: Vec<&String> = props.iter().map(|(k, _)| k).collect();
         // A key that writes into an element (a post window's text) is applied
         // to it and kept nowhere: the document holds props, not what was

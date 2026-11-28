@@ -2054,7 +2054,7 @@ def choice(options=(), *, index: int | None = None, label: str | None = None,
 def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
           group: str | None = None, enabled: bool | None = None,
           icon: str | None = None, aside: str | None = None,
-          menu: list | None = None) -> dict:
+          menu: list | None = None, recent: list[str] | None = None) -> dict:
     """One entry of a `menu`.
 
     ``verb`` is what a pick reports -- the entry's ``label`` when it names none.
@@ -2067,6 +2067,11 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
       group name. A pick turns this one on and the rest of its group off, and
       reports the verb. ``checked`` says which one starts on.
     - ``menu`` -- a **submenu**: a `menu` of its own, opened beside the entry.
+    - ``recent`` -- an **Open Recent**: a submenu the host fills as it opens,
+      with the files used recently whose extension is one of these (every
+      file for none), each named with its folder beside it. A pick reports
+      ``open_recent`` and the file's path; the host's list of what was used
+      is every application's, kept across runs.
 
     ``enabled=False`` leaves the entry in its list and out of reach. ``icon`` is
     an icon's name or one character drawn before the label, as on `button`.
@@ -2091,6 +2096,8 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
         out["aside"] = str(aside)
     if menu is not None:
         out["menu"] = list(menu)
+    if recent is not None:
+        out["recent"] = [str(k) for k in recent]
     return out
 
 

@@ -2,24 +2,15 @@
 //! storage, the user's folder where there is one, and the folders used
 //! recently, each a press away.
 //!
-//! The folders used recently are the host's, not a dialog's: every dialog
-//! the host presents shares one list ([`Recent`]), so a folder an
-//! application saved in is offered by the next dialog any application
-//! opens. A folder is used when something is chosen in it -- the folder of
-//! the file opened or saved, or the folder chosen -- and the list keeps the
-//! last few, the latest first. It lasts as long as the host does.
-
-use std::sync::{Arc, Mutex};
+//! The folders used recently are the host's list of what was used
+//! (`host::recent`), shared by every dialog and every application's Open
+//! Recent, so a folder an application saved in is offered by the next
+//! dialog any application opens, in this run or the next. A folder is used
+//! when something is chosen in it -- the file opened or saved, or the
+//! folder chosen.
 
 use super::root_name;
-use crate::host::files;
-
-/// How many folders used recently a dialog lists.
-pub const MOST_RECENT: usize = 6;
-
-/// **The folders used recently**, the latest first, shared by every dialog
-/// of one host.
-pub type Recent = Arc<Mutex<Vec<String>>>;
+use crate::host::recent::{self, Shared};
 
 /// **One place**: what it is called and the folder it goes to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,43 +19,21 @@ pub struct Place {
     pub path: String,
 }
 
-/// **Folder `folder` used**: first in the list, once, the oldest let go
-/// past the most it keeps.
-pub fn used(recent: &Recent, folder: &str) {
-    let folder = folder.trim_end_matches(['/', '\\']);
-    let folder = if folder.is_empty() { "/" } else { folder };
-    let Ok(mut list) = recent.lock() else {
-        return;
-    };
-    list.retain(|f| f != folder);
-    list.insert(0, folder.to_string());
-    list.truncate(MOST_RECENT);
-}
-
-/// **The user's folder**, natively: what the platform names home. A page's
-/// storage has none.
-fn users_folder() -> Option<String> {
-    if !files::STORAGE_IS_THE_DISK {
-        return None;
-    }
-    clausters_core::folders::home().map(|home| home.to_string_lossy().into_owned())
-}
-
 /// **The places listed**: the root, the user's folder, then the folders
 /// used recently that are neither, each called by its last name.
 #[must_use]
-pub fn places(recent: &Recent) -> Vec<Place> {
+pub fn places(recent: &Shared) -> Vec<Place> {
     let mut out = vec![Place {
         name: root_name().into(),
         path: "/".into(),
     }];
-    if let Some(home) = users_folder() {
+    if let Some(home) = recent::users_folder() {
         out.push(Place {
             name: "Home".into(),
             path: home,
         });
     }
-    let list = recent.lock().map(|l| l.clone()).unwrap_or_default();
+    let list = recent.lock().map(|mut l| l.folders()).unwrap_or_default();
     for folder in list {
         if out.iter().any(|p| p.path == folder) {
             continue;
@@ -77,29 +46,23 @@ pub fn places(recent: &Recent) -> Vec<Place> {
     out
 }
 
+/// **The folder used last**, where a dialog with nowhere else to start
+/// starts.
+#[must_use]
+pub fn last(recent: &Shared) -> Option<String> {
+    let mut held = recent.lock().ok()?;
+    held.folders().into_iter().next()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_folder_used_goes_first_once_and_the_oldest_go() {
-        let recent = Recent::default();
-        for k in 0..MOST_RECENT + 2 {
-            used(&recent, &format!("/takes/{k}"));
-        }
-        used(&recent, "/takes/3/");
-        let list = recent.lock().unwrap().clone();
-        assert_eq!(list.len(), MOST_RECENT);
-        assert_eq!(list[0], "/takes/3", "first, once, without its slash");
-        assert_eq!(list.iter().filter(|f| *f == "/takes/3").count(), 1);
-        assert!(!list.contains(&"/takes/0".to_string()), "the oldest let go");
-    }
-
-    #[test]
     fn the_places_are_the_root_home_and_the_recent_folders_by_name() {
-        let recent = Recent::default();
-        used(&recent, "/takes/drums");
-        used(&recent, "/");
+        let recent = Shared::default();
+        recent.lock().unwrap().used("/takes/drums", true);
+        recent.lock().unwrap().used("/", true);
         let places = places(&recent);
         assert_eq!(places[0].path, "/");
         let named: Vec<&str> = places.iter().map(|p| p.name.as_str()).collect();

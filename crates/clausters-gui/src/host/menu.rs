@@ -13,9 +13,11 @@
 //! it names none), `enabled`, `icon`, `aside` (what it says beside its
 //! label, quieter: a recent file's folder), and one of: `checked` (a check),
 //! `group` with `checked` (one of several: the entries of a list that share a
-//! group), `menu` (a submenu holding entries of its own). The string `"-"` is
-//! a separator. On the scalar wire (`/gui_set`) the whole list rides as its
-//! JSON string, like `theme` and `points`.
+//! group), `menu` (a submenu holding entries of its own), `recent` (the
+//! files used recently of the kinds it lists, a submenu the host fills as
+//! the list opens: `host::recent`). The string `"-"` is a separator. On
+//! the scalar wire (`/gui_set`) the whole list rides as its JSON string,
+//! like `theme` and `points`.
 
 use clausters_editing::intake::truthy;
 use serde_json::{Map, Value};
@@ -40,6 +42,16 @@ pub enum EntryKind {
     /// **A row that is read and never picked**: a key sheet's verb, with its
     /// keys in [`Entry::key`]. Never on the wire either.
     Note,
+    /// **The files used recently of these kinds** (their extensions, every
+    /// file for none): the `recent` prop of an Open Recent, which the host
+    /// fills as a submenu when the list opens (`host::recent`).
+    Recent(Vec<String>),
+    /// **A file used recently**, as the host listed it: a pick reports
+    /// `open_recent` and this path. Never on the wire.
+    RecentFile(String),
+    /// **The entry that clears the files of these kinds** from the list;
+    /// the host's own, never reported and never on the wire.
+    ClearRecent(Vec<String>),
 }
 
 /// One entry of a menu.
@@ -212,7 +224,17 @@ impl Entry {
             .and_then(Value::as_str)
             .map_or_else(|| label.clone(), str::to_string);
         let checked = o.get("checked").and_then(truthy);
-        let kind = if let Some(sub) = o.get("menu") {
+        let kind = if let Some(kinds) = o.get("recent") {
+            EntryKind::Recent(
+                kinds
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|k| k.trim_start_matches('.').to_string())
+                    .collect(),
+            )
+        } else if let Some(sub) = o.get("menu") {
             EntryKind::Submenu(parse(sub))
         } else if let Some(group) = o.get("group").and_then(Value::as_str) {
             EntryKind::Radio {
@@ -259,7 +281,15 @@ impl Entry {
             EntryKind::Submenu(entries) => {
                 o.insert("menu".into(), to_json(entries));
             }
-            EntryKind::Action | EntryKind::Separator | EntryKind::Heading | EntryKind::Note => {}
+            EntryKind::Recent(kinds) => {
+                o.insert("recent".into(), Value::from(kinds.clone()));
+            }
+            EntryKind::Action
+            | EntryKind::Separator
+            | EntryKind::Heading
+            | EntryKind::Note
+            | EntryKind::RecentFile(_)
+            | EntryKind::ClearRecent(_) => {}
         }
         if !self.enabled {
             o.insert("enabled".into(), Value::from(false));
@@ -414,7 +444,7 @@ pub fn pick(entries: &mut Vec<Entry>, path: &[usize]) -> Option<Pick> {
     }
     let verb = entry.verb.clone()?;
     let state = match entry.kind.clone() {
-        EntryKind::Action => None,
+        EntryKind::Action | EntryKind::RecentFile(_) | EntryKind::ClearRecent(_) => None,
         EntryKind::Check(on) => {
             list[last].kind = EntryKind::Check(!on);
             Some(!on)
@@ -429,7 +459,11 @@ pub fn pick(entries: &mut Vec<Entry>, path: &[usize]) -> Option<Pick> {
             }
             Some(true)
         }
-        EntryKind::Separator | EntryKind::Heading | EntryKind::Note | EntryKind::Submenu(_) => {
+        EntryKind::Separator
+        | EntryKind::Heading
+        | EntryKind::Note
+        | EntryKind::Submenu(_)
+        | EntryKind::Recent(_) => {
             return None;
         }
     };

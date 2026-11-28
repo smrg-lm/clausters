@@ -1643,6 +1643,10 @@ impl super::Host {
         // entries, so it carries them too.
         let keys = &self.keys;
         for level in &mut stack.levels {
+            // **an Open Recent lists what was used**, as it is now
+            if let Ok(mut recent) = self.recent.lock() {
+                recent.fill(&mut level.entries);
+            }
             menu::show_keys(&mut level.entries, &|verb| keys.label(verb));
         }
         let popups = self.popups.entry(def_id).or_default();

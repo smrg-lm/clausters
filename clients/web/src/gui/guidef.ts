@@ -2761,6 +2761,11 @@ export function choice(
  *   name. A pick turns this one on and the rest of its group off, and reports
  *   the verb. `checked` says which one starts on.
  * - `menu` -- a **submenu**: a menu of its own, opened beside the entry.
+ * - `recent` -- an **Open Recent**: a submenu the host fills as it opens,
+ *   with the files used recently whose extension is one of these (every
+ *   file for none), each named with its folder beside it. A pick reports
+ *   `open_recent` and the file's path; the host's list of what was used is
+ *   every application's, kept across runs.
  *
  * `enabled: false` leaves the entry in its list and out of reach. `icon` is
  * an icon's name or one character drawn before the label, as on {@link button}.
@@ -2781,6 +2786,7 @@ export function entry(
         icon?: string;
         aside?: string;
         menu?: MenuTree;
+        recent?: string[];
     } = {},
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { label };
@@ -2791,6 +2797,7 @@ export function entry(
     if (options.icon !== undefined) out.icon = options.icon;
     if (options.aside !== undefined) out.aside = options.aside;
     if (options.menu !== undefined) out.menu = [...options.menu];
+    if (options.recent !== undefined) out.recent = [...options.recent];
     return out;
 }
 

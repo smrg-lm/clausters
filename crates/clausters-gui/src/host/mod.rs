@@ -135,6 +135,7 @@ pub mod header;
 pub mod menu;
 pub mod menubar;
 pub mod popup;
+pub mod recent;
 pub mod type_ahead;
 // A window's picture as a file, for `/gui_capture`.
 pub mod png;
@@ -1328,9 +1329,10 @@ pub struct Host {
     /// **The file dialogs this host presents**, by their element's id
     /// ([`file_dialog`]).
     file_dialogs: std::collections::BTreeMap<i32, file_dialog::Presented>,
-    /// The folders the file dialogs chose in lately, which every one of
-    /// them offers.
-    recent_folders: file_dialog::Recent,
+    /// **What was used recently**: the files opened and saved and the
+    /// folders chosen, which every application's Open Recent and every file
+    /// dialog's places offer ([`recent`]).
+    recent: recent::Shared,
     /// **A script's steps on each window an application holds**, released
     /// one at a time as the application answers ([`scripted`]).
     // never read in a build with no applications, which queues nothing
@@ -1443,7 +1445,7 @@ impl Host {
             focus_visible: false,
             pending_effects: Vec::new(),
             file_dialogs: Default::default(),
-            recent_folders: Default::default(),
+            recent: Default::default(),
             scripted: Default::default(),
             activity: Default::default(),
         }
@@ -1604,6 +1606,24 @@ impl Host {
     /// [`with_store`](Self::with_store), on a host already made.
     pub fn store_defs<S: DefStore + 'static>(&mut self, store: S) {
         self.store = Some(Box::new(store));
+    }
+
+    /// **Keeps what was used recently in `keep`** -- the data directory's
+    /// file natively, the page's storage in a tab -- read from it now and
+    /// written to it on every change ([`recent`]). A host made without it
+    /// keeps the list for as long as it runs.
+    pub fn keep_recent(&mut self, keep: Box<dyn recent::Keep>) {
+        if let Ok(mut held) = self.recent.lock() {
+            *held = recent::Recent::kept(keep);
+        }
+    }
+
+    /// **`path` used**: first among the files used recently, or with
+    /// `folder` among the folders.
+    pub fn used(&self, path: &str, folder: bool) {
+        if let Ok(mut held) = self.recent.lock() {
+            held.used(path, folder);
+        }
     }
 
     /// Loads the typeface `source` offers, if it offers one and the rasterizer

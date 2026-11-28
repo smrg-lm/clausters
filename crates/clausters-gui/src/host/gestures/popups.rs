@@ -17,9 +17,10 @@
 use clausters_core::osc::OscType;
 
 use super::super::Host;
-use super::super::menu::{self, Entry};
+use super::super::menu::{self, Entry, EntryKind};
 use super::super::menubar::{self, Title};
 use super::super::popup::{self, Anchor, Keyed, Owner, Stack, Walk};
+use super::super::recent;
 use super::super::widget::element::{Key, KeyInput, Mods};
 use super::effects::emit;
 use super::{GestureCtx, GestureEffect, Gestures, element};
@@ -221,15 +222,37 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
     };
     // The verb, read before the list closes: an edit menu's pick is performed
     // by its name.
-    let verb = host.popup(ctx.def_id).and_then(|s| {
+    let picked = host.popup(ctx.def_id).and_then(|s| {
         let (last, parents) = path.split_last()?;
         menu::list_at(&s.levels[0].entries, parents)?
-            .get(*last)?
-            .verb
-            .clone()
+            .get(*last)
+            .cloned()
     });
+    let verb = picked.as_ref().and_then(|e| e.verb.clone());
     host.close_popup(ctx.def_id);
     out.push(GestureEffect::Redraw(ctx.def_id));
+    // **What was used recently is the host's**: a file of an Open Recent is
+    // reported with its path to the window's owner, which opens it as its
+    // Open would, and the clear is the host's own
+    match picked.map(|e| e.kind) {
+        Some(EntryKind::RecentFile(file)) => {
+            host.used(&file, false);
+            let window = menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id);
+            let args = vec![
+                OscType::String(MENU.into()),
+                OscType::String(recent::OPEN.into()),
+                OscType::String(file),
+            ];
+            return emit(host, out, window, window, args);
+        }
+        Some(EntryKind::ClearRecent(kinds)) => {
+            if let Ok(mut held) = host.recent.lock() {
+                held.clear(&kinds);
+            }
+            return;
+        }
+        _ => {}
+    }
     match owner {
         Owner::Element(id) => {
             let Some(at) = at_widget(host, ctx, id) else {

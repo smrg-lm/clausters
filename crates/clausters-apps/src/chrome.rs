@@ -51,6 +51,8 @@ use serde_json::{Value, json};
 
 use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb};
 
+use crate::forms::{self, FileType};
+
 /// Which application a chrome is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum App {
@@ -114,7 +116,7 @@ fn sep() -> Value {
 ///
 /// | | |
 /// |---|---|
-/// | the file | New, Open..., Open Recent (where the application keeps its recent files), Close File |
+/// | the file | New, Open..., Open Recent (the files of its kinds used recently, which the host lists), Close File |
 /// | its writing | Save, Save As... |
 /// | the application's own | each group between separators: a page's setup, an export, a conversion |
 /// | the window | Close, or the program's Quit |
@@ -129,9 +131,10 @@ pub struct File<'a> {
     pub files: bool,
     /// Whether it writes its work itself: Save and Save As.
     pub saves: bool,
-    /// The recent files, as the entries of Open Recent, where the
-    /// application keeps them.
-    pub recent: Option<Vec<Value>>,
+    /// **The kinds of file its Open opens**, whose files used recently its
+    /// Open Recent lists: the host keeps them and fills the entry as the
+    /// menu opens (its `recent`, the kinds' extensions).
+    pub recent: Option<&'a [FileType]>,
     /// The verb that lets go of the file in view: `close_file`, or a tab's.
     pub close_file: &'a str,
     /// The application's own entries, each group between separators.
@@ -156,6 +159,9 @@ impl<'a> File<'a> {
     }
 }
 
+/// What a pick of a file of Open Recent reports, with the file's path.
+pub use clausters_editing::verbs::OPEN_RECENT;
+
 /// An entry of `scope`'s: the verb, in the words the table gives it there.
 #[must_use]
 pub fn word(scope: &[Verb], verb: &str) -> Value {
@@ -169,8 +175,12 @@ pub fn file_menu(file: &File<'_>) -> Value {
     let mut groups: Vec<Vec<Value>> = Vec::new();
     if file.files {
         let mut group = vec![word("new_file"), word("open_file")];
-        if let Some(recent) = &file.recent {
-            group.push(sub("Open recent", recent.clone()));
+        if let Some(kinds) = file.recent {
+            group.push(json!({
+                "label": "Open recent",
+                "verb": OPEN_RECENT,
+                "recent": forms::extensions(kinds),
+            }));
         }
         group.push(word(file.close_file));
         groups.push(group);

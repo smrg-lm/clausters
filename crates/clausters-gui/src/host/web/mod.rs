@@ -71,6 +71,7 @@ mod files;
 mod input;
 #[cfg(feature = "midi")]
 mod midi;
+mod recent;
 mod serverleg;
 mod store;
 mod threads;
@@ -454,6 +455,9 @@ impl WebApp {
         // Its named GuiDefs are kept in the page's storage, as a native
         // host keeps them in its data directory.
         host.store_defs(store::PageStore::open());
+        // What a hand used is kept there too, as a native host keeps it in
+        // its data directory.
+        host.keep_recent(Box::new(recent::PageKeep::open()));
         // Text crosses to the browser's clipboard and back (`clipboard`).
         let clipboard_text = clipboard::Text::default();
         host.clipboard

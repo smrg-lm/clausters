@@ -2289,3 +2289,85 @@ fn the_caret_blinks_and_holds_still_under_the_hand() {
     host.set_caret_blink(0.0);
     assert!(host.caret_shown(1, 3.0 * half + 1.0) && host.caret_due(0.0).is_none());
 }
+
+/// A window whose File menu has an Open Recent of WAV files.
+const RECENT: &str = r#"{"type":"window","margin":0,"flow":"col",
+    "menu":[{"label":"File","menu":[
+        {"label":"Open Recent","recent":["wav"]},
+        {"label":"Close","verb":"close"}]}],
+    "children":[{"id":5,"type":"label","text":"under the bar"}]}"#;
+
+/// The Open Recent of [`RECENT`], opened: its list's labels.
+fn open_recent(host: &mut Host, g: &mut Gestures, ctx: &GestureCtx) -> Vec<String> {
+    host.close_popup(1);
+    let at = bar_title(host, ctx, 0);
+    click(g, host, ctx, at);
+    let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let (x, y) = mid(placed[0].rows[0]);
+    g.motion(host, ctx, x, y);
+    host.popup(1).unwrap().levels[1]
+        .entries
+        .iter()
+        .map(|e| e.label.clone())
+        .collect()
+}
+
+/// **An Open Recent lists what was used**, as its menu opens: the files of
+/// its kinds, the latest first, by name; a pick reports `open_recent` and
+/// the path from the window, the file going first again, and the clear is
+/// the host's own and reports nothing.
+#[test]
+fn an_open_recent_lists_the_files_used_and_reports_the_one_picked() {
+    let mut host = host_from(RECENT);
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    host.used("/takes/a.wav", false);
+    host.used("/code/b.py", false);
+    host.used("/takes/c.wav", false);
+    assert_eq!(
+        open_recent(&mut host, &mut g, &ctx),
+        ["c.wav", "a.wav", "", "Clear Recent Files"]
+    );
+    let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let effects = click(&mut g, &mut host, &ctx, mid(placed[1].rows[1]));
+    assert_eq!(
+        emitted(&effects, 1),
+        vec![vec![
+            OscType::String("menu".into()),
+            OscType::String("open_recent".into()),
+            OscType::String("/takes/a.wav".into()),
+        ]]
+    );
+    assert_eq!(
+        open_recent(&mut host, &mut g, &ctx)[0],
+        "a.wav",
+        "first again"
+    );
+    let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let effects = click(&mut g, &mut host, &ctx, mid(placed[1].rows[3]));
+    assert!(emitted(&effects, 1).is_empty(), "the clear is the host's");
+    assert_eq!(open_recent(&mut host, &mut g, &ctx)[0], "No Recent Files");
+    let kept = host.recent.lock().unwrap().files(&[]);
+    assert_eq!(kept, ["/code/b.py"], "the files of other kinds stay");
+}
+
+/// **A window's owner says what it used** with the window's `used`, which
+/// is no prop: the file goes first in the list and the window keeps
+/// nothing of it.
+#[test]
+fn a_file_used_is_said_with_the_window_s_used() {
+    let mut host = host_from(RECENT);
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: crate::host::GUI_SET.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String("used".into()),
+                OscType::String("/takes/d.wav".into()),
+            ],
+        }),
+        from(),
+    );
+    assert_eq!(host.recent.lock().unwrap().files(&[]), ["/takes/d.wav"]);
+    assert!(host.registry.get(1).unwrap().props.get("used").is_none());
+}

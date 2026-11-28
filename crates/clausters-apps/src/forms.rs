@@ -109,6 +109,17 @@ impl FileType {
     }
 }
 
+/// **The extensions of `kinds`**, which name the files used recently an
+/// application's Open Recent lists: every kind's but every file's, which
+/// names none (an open always offers it, and its files are any).
+#[must_use]
+pub fn extensions(kinds: &[FileType]) -> Vec<String> {
+    kinds
+        .iter()
+        .flat_map(|k| k.extensions.iter().map(|e| (*e).to_string()))
+        .collect()
+}
+
 /// **Every file, whatever its extension**: among a save's kinds, it says
 /// the application writes whatever name it is given, as an editor of text
 /// does. An open always offers it.

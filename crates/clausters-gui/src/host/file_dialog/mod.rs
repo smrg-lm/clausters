@@ -27,8 +27,8 @@
 //! so what is typed replaces it.
 //!
 //! **Beside the chooser are the places** ([`places`]): the root, the
-//! user's folder natively, and the folders the host's dialogs chose in
-//! lately. The chooser's columns are the name, the size and the date, and a
+//! user's folder natively, and the folders used recently, the host's list
+//! (`host::recent`), which what a dialog chooses adds to. The chooser's columns are the name, the size and the date, and a
 //! press on a header orders by one; the hidden files show on asking (its
 //! eye, or `Ctrl+H`); a name typed over the list selects the first that
 //! starts with it. What the hand chose of these -- the order, the hidden
@@ -38,8 +38,9 @@ mod hosting;
 mod places;
 mod storage;
 
+/// What was used recently, which the dialogs list and add to.
+pub(crate) use crate::host::recent::Shared as Recent;
 pub(crate) use hosting::Presented;
-pub(crate) use places::Recent;
 
 use clausters_core::osc::OscType;
 use serde_json::{Map, Value, json};
@@ -525,7 +526,7 @@ impl Drawn {
 
     /// **Where it opens**: a save in the folder of the file it writes, that
     /// file's name typed; an open and a folder where the hand last went, else
-    /// where the caller said.
+    /// where the caller said, else in the folder used last.
     fn start(&mut self) {
         let given = self.request.path.trim().to_string();
         self.typed.clear();
@@ -544,6 +545,7 @@ impl Drawn {
                     .last
                     .clone()
                     .or_else(|| (!given.is_empty()).then_some(given))
+                    .or_else(|| places::last(&self.recent))
                     .unwrap_or_else(|| START.into());
             }
         }
@@ -728,13 +730,13 @@ impl Drawn {
             Mode::Folder => String::new(),
             _ => self.offer().name,
         };
-        let folder = match (self.request.mode, paths.first()) {
-            (Mode::Folder, Some(path)) => Some(path.clone()),
-            (_, Some(path)) => Some(split(path).0).filter(|d| !d.is_empty()),
-            (_, None) => None,
-        };
-        if let Some(folder) = folder {
-            places::used(&self.recent, &folder);
+        // what is chosen is used: the folder, or each file, the first last
+        // so that it heads the list
+        if let Ok(mut recent) = self.recent.lock() {
+            let folder = self.request.mode == Mode::Folder;
+            for path in paths.iter().rev() {
+                recent.used(path, folder);
+            }
         }
         let mut answer = self.close();
         answer.report = Some(

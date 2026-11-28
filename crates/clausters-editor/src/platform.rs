@@ -106,7 +106,7 @@ pub struct MonoFamily {
 /// A file read for a tab: why it was read, handed back with what was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Read {
-    /// Opened by a hand: it goes first in the recent files.
+    /// Opened by a hand: it goes first among the files used recently.
     Open,
     /// Opened again at start, as the last run left it.
     Reopen,
@@ -158,8 +158,8 @@ pub trait Platform {
     fn absolute(&self, path: &Path) -> PathBuf {
         path.to_path_buf()
     }
-    /// The user's folder, which the recent files are written from (`~`),
-    /// empty where there is none.
+    /// The user's folder, where a new file is saved first, empty where
+    /// there is none.
     fn home(&self) -> PathBuf;
 
     // -- the look and the documentation
