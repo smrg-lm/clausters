@@ -286,21 +286,36 @@ pub unsafe extern "C" fn clausters_document_apply(
     out_cap: usize,
 ) -> usize {
     // SAFETY: forwarded from this function's own contract.
-    let Some(intent) = (unsafe { text(intent, intent_len) }) else {
+    let Some((intent, against)) = (unsafe { read_edit(intent, intent_len, against, against_len) })
+    else {
         return 0;
     };
-    let Ok(intent) = serde_json::from_str::<Intent>(&intent) else {
-        return 0;
-    };
+    with_document(h, 0, |held| {
+        // SAFETY: forwarded from this function's own contract.
+        unsafe { edit_in_place(held, &intent, &against, quant, out, out_cap, |_, _| {}) }
+    })
+}
+
+/// **An edit as an applying door takes it**: the intent, and the state it
+/// was made against (unstated when none is given or it does not parse).
+/// `None` when the intent is missing or will not parse.
+///
+/// # Safety
+/// The payloads must be null or readable for their lengths.
+pub(crate) unsafe fn read_edit(
+    intent: *const u8,
+    intent_len: usize,
+    against: *const u8,
+    against_len: usize,
+) -> Option<(Intent, Against)> {
+    // SAFETY: forwarded from this function's own contract.
+    let intent = unsafe { text(intent, intent_len) }?;
+    let intent = serde_json::from_str::<Intent>(&intent).ok()?;
     // SAFETY: as above.
     let against = unsafe { text(against, against_len) }
         .and_then(|raw| serde_json::from_str::<Against>(&raw).ok())
         .unwrap_or_else(Against::unstated);
-
-    with_document(h, 0, |held| {
-        // SAFETY: forwarded from this function's own contract.
-        unsafe { edit_in_place(held, &intent, &against, quant, out, out_cap) }
-    })
+    Some((intent, against))
 }
 
 /// Apply `intent`, write the outcome if it fits, and leave the document
@@ -318,15 +333,21 @@ pub unsafe extern "C" fn clausters_document_apply(
 /// overwritten samples are not in the tree), so that path still uses a copy.
 /// It is the rare one, and paying there keeps the rule exact everywhere.
 ///
+/// **`written` hears an edit that landed**: its outcome and its inverse,
+/// once the outcome is written and only when the edit was applied in
+/// place -- what a history records (`clausters_history_apply`). An edit run
+/// on a copy has no inverse to record, and is not heard.
+///
 /// # Safety
 /// `out` must be null or writable for `out_cap` bytes.
-unsafe fn edit_in_place(
+pub(crate) unsafe fn edit_in_place(
     held: &mut Held,
     intent: &Intent,
     against: &Against,
     quant: f64,
     out: *mut u8,
     out_cap: usize,
+    written: impl FnOnce(&clausters_document::Outcome, Intent),
 ) -> usize {
     // `WriteSamples` is excluded by kind rather than by whether an inverse
     // exists, and finding out why is the reason this is spelled out. It bumps
@@ -362,6 +383,9 @@ unsafe fn edit_in_place(
         // SAFETY: out is writable for out_cap >= bytes.len() bytes.
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()) };
         held.pending = Vec::new();
+        if applied {
+            written(&outcome, inverse);
+        }
     } else if applied {
         // A sizing pass, or a buffer the caller guessed too small. Put it back
         // exactly, version included, so the pass is free of consequence and a
@@ -377,6 +401,8 @@ unsafe fn edit_in_place(
     bytes.len()
 }
 
+/// The outcome object every applying call answers with -- small, and the
+/// reason a second size-then-fill pass over one costs nothing.
 fn outcome_bytes(outcome: &clausters_document::Outcome) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({
         "effective": outcome.effective,

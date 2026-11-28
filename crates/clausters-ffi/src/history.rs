@@ -62,7 +62,7 @@
 use std::sync::Mutex;
 
 use clausters_document::history::{Direction, Entry, History, Step, StructureId};
-use clausters_document::{Against, Intent, Opaque, Rules, apply as apply_intent};
+use clausters_document::{Intent, Opaque};
 
 use crate::document::{FfiDocument, with_document};
 use crate::out::{fill_then, text};
@@ -177,90 +177,38 @@ pub unsafe extern "C" fn clausters_history_apply(
     out_cap: usize,
 ) -> usize {
     // SAFETY: forwarded from this function's own contract.
-    let Some(intent) = (unsafe { text(intent, intent_len) }) else {
+    let Some((intent, against)) =
+        (unsafe { crate::document::read_edit(intent, intent_len, against, against_len) })
+    else {
         return 0;
     };
-    let Ok(intent) = serde_json::from_str::<Intent>(&intent) else {
-        return 0;
-    };
-    // SAFETY: as above.
-    let against = unsafe { text(against, against_len) }
-        .and_then(|raw| serde_json::from_str::<Against>(&raw).ok())
-        .unwrap_or_else(Against::unstated);
     // SAFETY: as above.
     let label = unsafe { text(label, label_len) }.unwrap_or(std::borrow::Cow::Borrowed("edit"));
     let structure = StructureId(structure);
 
     with_document(doc, 0, |held| {
         // The inverse is read *before* the edit lands -- which is the whole
-        // reason applying and recording are one call -- and it is also what
-        // rolls the edit back if the caller's buffer did not fit, so the tree
-        // is never cloned to protect a sizing pass. `document::edit_in_place`
-        // carries the same reasoning at more length.
-        // A `WriteSamples` is excluded by kind: it moves the **source's
-        // generation** as well as the version, and an inverse write moves it
-        // again, so rolling one back would leave the generation two ahead of
-        // where it started. `document::edit_in_place` carries the full note.
-        let inverse = match intent {
-            Intent::WriteSamples { .. } => None,
-            _ => clausters_document::inverse_of(&held.document, &intent),
+        // reason applying and recording are one call -- and the document's
+        // edit hands it here once the outcome is written. An edit run on a
+        // copy (a `WriteSamples`) records nothing: a destructive write's
+        // entry comes from the caller through `clausters_history_record`,
+        // because its overwritten samples are not in the tree for the crate
+        // to read. `document::edit_in_place` carries the reasoning.
+        let recorded = |outcome: &clausters_document::Outcome, inverse: Intent| {
+            let entry = Entry::new(
+                label.as_ref(),
+                structure,
+                Step::Edit(clausters_document::log::payload(&outcome.effective)),
+                clausters_document::log::payload(&inverse),
+            )
+            .keyed(clausters_document::log::coalesce_key(&outcome.effective));
+            with_history(h, false, |history| history.record(entry));
         };
-        let Some(inverse) = inverse else {
-            // Nothing safe to roll back with, so it runs on a copy -- and it
-            // records nothing either: a destructive write's entry comes from
-            // the caller through `clausters_history_record`, which is the door
-            // for exactly this case, because its overwritten samples are not in
-            // the tree for the crate to read.
-            let mut edited = held.document.clone();
-            let outcome = apply_intent(&mut edited, &intent, &against, &Rules { quant });
-            // SAFETY: forwarded from this function's own contract.
-            return unsafe {
-                fill_then(&outcome_bytes(&outcome), out, out_cap, || {
-                    held.commit(edited)
-                })
-            };
-        };
-
-        let version = held.document.version;
-        let outcome = apply_intent(&mut held.document, &intent, &against, &Rules { quant });
-        let bytes = outcome_bytes(&outcome);
-        if !out.is_null() && out_cap >= bytes.len() {
-            // SAFETY: out is writable for out_cap >= bytes.len() bytes.
-            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()) };
-            held.pending = Vec::new();
-            if outcome.applied {
-                let entry = Entry::new(
-                    label.as_ref(),
-                    structure,
-                    Step::Edit(clausters_document::log::payload(&outcome.effective)),
-                    clausters_document::log::payload(&inverse),
-                )
-                .keyed(clausters_document::log::coalesce_key(&outcome.effective));
-                with_history(h, false, |history| history.record(entry));
-            }
-        } else if outcome.applied {
-            apply_intent(
-                &mut held.document,
-                &inverse,
-                &Against::unstated(),
-                &Rules::default(),
-            );
-            held.document.version = version;
+        // SAFETY: forwarded from this function's own contract.
+        unsafe {
+            crate::document::edit_in_place(held, &intent, &against, quant, out, out_cap, recorded)
         }
-        bytes.len()
     })
-}
-
-/// The outcome object every applying call answers with -- small, and the reason
-/// a second size-then-fill pass over one costs nothing.
-fn outcome_bytes(outcome: &clausters_document::Outcome) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({
-        "effective": outcome.effective,
-        "applied": outcome.applied,
-        "reason": outcome.reason,
-        "stale": outcome.stale,
-    }))
-    .unwrap_or_default()
 }
 
 /// Record one entry -- the door for everything [`clausters_history_apply`]

@@ -104,11 +104,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         SMALLER_RULES,
     ),
     (
-        "crates/clausters-ffi/src/document.rs",
-        "crates/clausters-ffi/src/history.rs",
-        SMALLER_RULES,
-    ),
-    (
         "crates/clausters-gui-draw/src/font/atlas.rs",
         "crates/clausters-gui-draw/src/image.rs",
         SMALLER_RULES,
