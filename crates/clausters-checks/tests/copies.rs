@@ -159,11 +159,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         FRONTS,
     ),
     (
-        "crates/clausters-gui/src/host/web/disk.rs",
-        "crates/clausters-gui/src/host/web/files.rs",
-        SMALLER_RULES,
-    ),
-    (
         "crates/clausters-gui/src/painter.rs",
         "crates/clausters-gui/src/spectrogram.rs",
         SMALLER_RULES,

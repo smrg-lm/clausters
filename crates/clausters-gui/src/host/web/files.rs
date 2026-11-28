@@ -61,18 +61,30 @@ pub(super) fn field(target: &JsValue, name: &str) -> JsValue {
     Reflect::get(target, &JsValue::from_str(name)).unwrap_or(JsValue::UNDEFINED)
 }
 
-/// The page's storage: `navigator.storage`, or why there is none.
-fn storage() -> Result<JsValue, String> {
+/// The page's storage: `navigator.storage`, or why there is none -- `to`
+/// says what it was wanted for (`"to read"`), or nothing.
+fn storage(to: &str) -> Result<JsValue, String> {
     let storage = field(&field(&js_sys::global(), "navigator"), "storage");
     if storage.is_undefined() {
-        return Err("this page has no storage".into());
+        return Err(match to {
+            "" => "this page has no storage".into(),
+            to => format!("this page has no storage {to}"),
+        });
     }
     Ok(storage)
 }
 
-/// **The directory `segments` name**, from the storage's root, made on the
-/// way when `create` says so.
-async fn dir_at(segments: &[String], create: bool) -> Result<JsValue, String> {
+/// **The directory `segments` name**, walked down from the root of the
+/// page's storage (`to` what it is wanted for, as [`storage`] says it), and
+/// made on the way when `create` says so. A folder that is not there is
+/// `missing`'s reason, or the storage's own where it gives none: the one
+/// walk every read, write, list and change of the storage takes.
+pub(super) async fn walk(
+    to: &str,
+    segments: &[String],
+    create: bool,
+    missing: Option<&dyn Fn() -> String>,
+) -> Result<JsValue, String> {
     let options = js_sys::Object::new();
     Reflect::set(
         &options,
@@ -80,23 +92,48 @@ async fn dir_at(segments: &[String], create: bool) -> Result<JsValue, String> {
         &JsValue::from_bool(create),
     )
     .map_err(|e| js_err("create", e))?;
-    let mut dir = call(&storage()?, "getDirectory", &[]).await?;
+    let mut dir = call(&storage(to)?, "getDirectory", &[]).await?;
     for segment in segments {
-        dir = call(
+        let next = call(
             &dir,
             "getDirectoryHandle",
             &[JsValue::from_str(segment), options.clone().into()],
         )
-        .await
-        .map_err(|_| format!("/{}: no such folder", segments.join("/")))?;
+        .await;
+        dir = match (next, missing) {
+            (Ok(next), _) => next,
+            (Err(_), Some(missing)) => return Err(missing()),
+            (Err(e), None) => return Err(e),
+        };
     }
     Ok(dir)
+}
+
+/// **The handle of the file `path` names**, to read it: its folder walked
+/// to, then the file looked up in it, each missing one said as such.
+pub(super) async fn file_handle(path: &str) -> Result<JsValue, String> {
+    let mut segments = parts(path)?;
+    let Some(name) = segments.pop() else {
+        return Err("an empty path names no file".into());
+    };
+    let no_directory = || format!("{path}: no such directory");
+    let dir = walk("to read", &segments, false, Some(&no_directory)).await?;
+    call(&dir, "getFileHandle", &[JsValue::from_str(&name)])
+        .await
+        .map_err(|_| format!("{path}: no such file"))
+}
+
+/// **The directory `segments` name**, from the storage's root, made on the
+/// way when `create` says so.
+async fn dir_at(segments: &[String], create: bool) -> Result<JsValue, String> {
+    let missing = || format!("/{}: no such folder", segments.join("/"));
+    walk("", segments, create, Some(&missing)).await
 }
 
 /// **How much of the page's storage is used**, as the browser estimates it
 /// (`navigator.storage.estimate`), or nothing where it does not say.
 async fn usage() -> Option<Usage> {
-    let estimate = call(&storage().ok()?, "estimate", &[]).await.ok()?;
+    let estimate = call(&storage("").ok()?, "estimate", &[]).await.ok()?;
     let used = field(&estimate, "usage").as_f64()?;
     let quota = field(&estimate, "quota").as_f64()?;
     Some(Usage {
@@ -314,17 +351,8 @@ pub(super) async fn fetch_change(host: HostId, def_id: i32, widget_id: i32, ask:
 /// Lists `path` in the page's storage.
 pub(super) async fn list_opfs(path: &str) -> Result<Listing, String> {
     let segments = parts(path)?;
-    let navigator = field(&js_sys::global(), "navigator");
-    let storage = field(&navigator, "storage");
-    if storage.is_undefined() {
-        return Err("this page has no storage to list".into());
-    }
-    let mut dir = call(&storage, "getDirectory", &[]).await?;
-    for segment in &segments {
-        dir = call(&dir, "getDirectoryHandle", &[JsValue::from_str(segment)])
-            .await
-            .map_err(|_| format!("{path}: no such directory"))?;
-    }
+    let no_directory = || format!("{path}: no such directory");
+    let dir = walk("to list", &segments, false, Some(&no_directory)).await?;
     // `values()` is an async iterator over the directory's handles.
     let iter = call(&dir, "values", &[]).await?;
     let mut entries = Vec::new();
@@ -360,24 +388,7 @@ pub(super) async fn list_opfs(path: &str) -> Result<Listing, String> {
 /// there are none (no storage, no such directory or file). What a widget's
 /// `path` or `cache` names in a tab, as a file command's path does.
 pub(super) async fn read_opfs(path: &str) -> Result<Vec<u8>, String> {
-    let mut segments = parts(path)?;
-    let Some(name) = segments.pop() else {
-        return Err("an empty path names no file".into());
-    };
-    let navigator = field(&js_sys::global(), "navigator");
-    let storage = field(&navigator, "storage");
-    if storage.is_undefined() {
-        return Err("this page has no storage to read".into());
-    }
-    let mut dir = call(&storage, "getDirectory", &[]).await?;
-    for segment in &segments {
-        dir = call(&dir, "getDirectoryHandle", &[JsValue::from_str(segment)])
-            .await
-            .map_err(|_| format!("{path}: no such directory"))?;
-    }
-    let handle = call(&dir, "getFileHandle", &[JsValue::from_str(&name)])
-        .await
-        .map_err(|_| format!("{path}: no such file"))?;
+    let handle = file_handle(path).await?;
     let file = call(&handle, "getFile", &[]).await?;
     let buffer = call(&file, "arrayBuffer", &[]).await?;
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
@@ -392,23 +403,10 @@ pub(super) async fn write_opfs(path: &str, bytes: &[u8]) -> Result<(), String> {
     let Some(name) = segments.pop() else {
         return Err("an empty path names no file".into());
     };
-    let navigator = field(&js_sys::global(), "navigator");
-    let storage = field(&navigator, "storage");
-    if storage.is_undefined() {
-        return Err("this page has no storage to write".into());
-    }
+    let dir = walk("to write", &segments, true, None).await?;
     let create = js_sys::Object::new();
     Reflect::set(&create, &JsValue::from_str("create"), &JsValue::TRUE)
         .map_err(|e| js_err("create", e))?;
-    let mut dir = call(&storage, "getDirectory", &[]).await?;
-    for segment in &segments {
-        dir = call(
-            &dir,
-            "getDirectoryHandle",
-            &[JsValue::from_str(segment), create.clone().into()],
-        )
-        .await?;
-    }
     let file = call(
         &dir,
         "getFileHandle",

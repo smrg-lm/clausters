@@ -24,7 +24,7 @@ use std::sync::Arc;
 use clausters_core::osc::{OscMessage, OscPacket, encode};
 use wasm_bindgen::{JsCast, JsValue};
 
-use super::files::{call, field, parts};
+use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
 use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat};
 use crate::host::disk::{DiskLink, List};
@@ -124,23 +124,7 @@ async fn file(path: &str) -> Result<JsValue, String> {
     let handle = match HANDLES.with(|h| h.borrow().get(path).cloned()) {
         Some(handle) => handle,
         None => {
-            let mut segments = parts(path)?;
-            let name = segments
-                .pop()
-                .ok_or_else(|| "an empty path names no file".to_string())?;
-            let storage = field(&field(&js_sys::global(), "navigator"), "storage");
-            if storage.is_undefined() {
-                return Err("this page has no storage to read".into());
-            }
-            let mut dir = call(&storage, "getDirectory", &[]).await?;
-            for segment in &segments {
-                dir = call(&dir, "getDirectoryHandle", &[JsValue::from_str(segment)])
-                    .await
-                    .map_err(|_| format!("{path}: no such directory"))?;
-            }
-            let handle = call(&dir, "getFileHandle", &[JsValue::from_str(&name)])
-                .await
-                .map_err(|_| format!("{path}: no such file"))?;
+            let handle = super::files::file_handle(path).await?;
             HANDLES.with(|h| h.borrow_mut().insert(path.to_string(), handle.clone()));
             handle
         }
