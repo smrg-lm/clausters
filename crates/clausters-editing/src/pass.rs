@@ -10,9 +10,71 @@
 //! frame a caller counts in, crossed to the transport's samples by the
 //! function it hands in.
 
+use clausters_core::ids::{IdError, IdSpaces, Space};
 use serde::{Deserialize, Serialize};
 
 use crate::instance::Op;
+
+/// **The transport a playback plays on**: none until it takes one from the
+/// id spaces the first time it needs it, which it gives back when it
+/// closes, or one its caller named, which is the caller's and is not given
+/// back. Every editor's playback holds its transport so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Held {
+    at: Option<i32>,
+    /// Whether it is taken from the id spaces, and so given back.
+    owned: bool,
+}
+
+impl Held {
+    /// No transport yet: one is taken from the id spaces when it is needed.
+    #[must_use]
+    pub fn taken() -> Self {
+        Self {
+            at: None,
+            owned: true,
+        }
+    }
+
+    /// Transport `transport`, the caller's to name and not given back.
+    #[must_use]
+    pub fn named(transport: i32) -> Self {
+        Self {
+            at: Some(transport),
+            owned: false,
+        }
+    }
+
+    /// The transport, or `None` before there is one.
+    #[must_use]
+    pub fn get(&self) -> Option<i32> {
+        self.at
+    }
+
+    /// **The transport, taken from `ids` the first time**: one no other
+    /// playback of this client holds, nor any other client of the server.
+    /// [`IdError::Exhausted`] when every one is taken -- the server has a
+    /// fixed number of them (`--transports`).
+    pub fn alloc(&mut self, ids: &mut IdSpaces) -> Result<i32, IdError> {
+        if let Some(transport) = self.at {
+            return Ok(transport);
+        }
+        let transport = ids.alloc(Space::Transports, 1)? as i32;
+        self.at = Some(transport);
+        Ok(transport)
+    }
+
+    /// Gives back the transport it took, when it holds one; a named one
+    /// stays.
+    pub fn give_back(&mut self, ids: &mut IdSpaces) -> Result<(), IdError> {
+        if self.owned
+            && let Some(transport) = self.at.take()
+        {
+            ids.release(Space::Transports, i64::from(transport), 1)?;
+        }
+        Ok(())
+    }
+}
 
 /// **How a pass ends**: it loops over a span, or it runs until an end and
 /// goes back. Frames of whatever the caller counts in.

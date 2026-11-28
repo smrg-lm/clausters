@@ -49,7 +49,7 @@ use clausters_core::event::render::{self, Arg, Type};
 use clausters_core::event_lane::{
     EventLaneData, EventLaneDestination, EventLaneMessage, EventLaneMidi, EventLaneNote, Release,
 };
-use clausters_core::ids::{IdError, IdSpaces, Space};
+use clausters_core::ids::{IdError, IdSpaces};
 use clausters_core::osc::OscType;
 use clausters_core::tempomap::TempoMap;
 use clausters_document::{EventSequence, Point, Second};
@@ -59,7 +59,7 @@ use serde_json::{Map, Value, json};
 use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::Op;
 use crate::note_curves::{self, NoteCurves};
-use crate::pass::{self, Pass, Passes, View, samples};
+use crate::pass::{self, Held, Pass, Passes, View, samples};
 use crate::playback::End;
 
 const EDITOR: &str = "notes";
@@ -393,11 +393,9 @@ fn map(sequence: &EventSequence) -> TempoMap {
 #[derive(Clone, Debug)]
 pub struct NotesPlayback<M: Medium = Applier> {
     applier: M,
-    /// The transport it plays on, once it has one.
-    transport: Option<i32>,
-    /// Whether the transport was taken from the id spaces, and so is given
-    /// back by [`Self::close`]; one handed in is the caller's.
-    owned: bool,
+    /// The transport it plays on, once it has one, and whether
+    /// [`Self::close`] gives it back.
+    transport: Held,
     /// **Whether the transport rolls and its pass loops**: the rules every
     /// editor plays by ([`crate::pass`]), in the transport's samples, which
     /// a beat is crossed to by the sequence's tempo.
@@ -428,8 +426,7 @@ impl NotesPlayback {
     /// is not given back.
     pub fn on(transport: i32) -> Self {
         Self {
-            transport: Some(transport),
-            owned: false,
+            transport: Held::named(transport),
             ..Self::new()
         }
     }
@@ -441,8 +438,7 @@ impl<M: Medium> NotesPlayback<M> {
     pub fn in_medium(medium: M) -> NotesPlayback<M> {
         NotesPlayback {
             applier: medium,
-            transport: None,
-            owned: true,
+            transport: Held::taken(),
             passes: Passes::default(),
             lane: None,
             view: View::default(),
@@ -457,12 +453,7 @@ impl<M: Medium> NotesPlayback<M> {
     /// server. [`IdError::Exhausted`] when every one is taken -- the server
     /// has a fixed number of them (`--transports`).
     pub fn alloc_transport(&mut self, ids: &mut IdSpaces) -> Result<i32, IdError> {
-        if let Some(transport) = self.transport {
-            return Ok(transport);
-        }
-        let transport = ids.alloc(Space::Transports, 1)? as i32;
-        self.transport = Some(transport);
-        Ok(transport)
+        self.transport.alloc(ids)
     }
 
     /// Where a pass ends.
@@ -490,7 +481,7 @@ impl<M: Medium> NotesPlayback<M> {
 
     /// The transport it plays on, or `None` before it has taken one.
     pub fn transport(&self) -> Option<i32> {
-        self.transport
+        self.transport.get()
     }
 
     /// Whether the transport was last told to roll.
@@ -516,6 +507,7 @@ impl<M: Medium> NotesPlayback<M> {
     fn command(&mut self, addr: &str, args: Vec<OscType>) -> Vec<Step> {
         match self
             .transport
+            .get()
             .and_then(|transport| crate::apply::transport_op(transport, addr, &args))
         {
             Some(op) => self.plain(vec![op]),
@@ -630,7 +622,7 @@ impl<M: Medium> NotesPlayback<M> {
         if self.pass == Some(pass) {
             return Vec::new();
         }
-        let ops = self.passes.set_pass(self.transport, pass, &samples);
+        let ops = self.passes.set_pass(self.transport.get(), pass, &samples);
         if !ops.is_empty() {
             self.pass = Some(pass);
         }
@@ -689,7 +681,9 @@ impl<M: Medium> NotesPlayback<M> {
         let end = self.end_of(sequence, rate, looping);
         let (start, pass) = pass::space(looping, self.view.selection, self.view.cursor, end);
         self.pass = Some(pass);
-        let ops = self.passes.play(self.transport, start, pass, &samples);
+        let ops = self
+            .passes
+            .play(self.transport.get(), start, pass, &samples);
         steps.extend(self.plain(ops));
         Ok(steps)
     }
@@ -727,7 +721,9 @@ impl<M: Medium> NotesPlayback<M> {
         if self.passes.rolling() {
             self.pass = Some(pass);
         }
-        let ops = self.passes.place(self.transport, frame, pass, &samples);
+        let ops = self
+            .passes
+            .place(self.transport.get(), frame, pass, &samples);
         self.plain(ops)
     }
 
@@ -752,14 +748,14 @@ impl<M: Medium> NotesPlayback<M> {
 
     /// Rolls the transport again from where it stands.
     pub fn resume(&mut self) -> Vec<Step> {
-        let ops = self.passes.resume(self.transport);
+        let ops = self.passes.resume(self.transport.get());
         self.plain(ops)
     }
 
     /// Pauses where it stands: the server releases what the lane sounds, and a
     /// resume plays on from there -- the notes that start after it.
     pub fn pause(&mut self) -> Vec<Step> {
-        let ops = self.passes.pause(self.transport);
+        let ops = self.passes.pause(self.transport.get());
         self.plain(ops)
     }
 
@@ -768,7 +764,7 @@ impl<M: Medium> NotesPlayback<M> {
     pub fn stop(&mut self, sequence: &EventSequence, back: f64, rate: f64) -> Vec<Step> {
         let frame = Self::frame(sequence, back, rate);
         self.view.cursor = Some(frame);
-        let ops = self.passes.stop(self.transport, frame, &samples);
+        let ops = self.passes.stop(self.transport.get(), frame, &samples);
         self.plain(ops)
     }
 
@@ -781,7 +777,7 @@ impl<M: Medium> NotesPlayback<M> {
         }
         let frame = Self::frame(sequence, at, rate);
         self.view.cursor = Some(frame);
-        let ops = self.passes.cue(self.transport, frame, &samples);
+        let ops = self.passes.cue(self.transport.get(), frame, &samples);
         self.plain(ops)
     }
 
@@ -804,11 +800,7 @@ impl<M: Medium> NotesPlayback<M> {
         }
         self.passes = Passes::default();
         self.pass = None;
-        if self.owned
-            && let Some(transport) = self.transport.take()
-        {
-            ids.release(Space::Transports, i64::from(transport), 1)?;
-        }
+        self.transport.give_back(ids)?;
         Ok(steps)
     }
 }

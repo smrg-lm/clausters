@@ -47,11 +47,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use clausters_core::audio_editor as ae;
-use clausters_core::ids::{IdError, IdSpaces, Space};
+use clausters_core::ids::{IdError, IdSpaces};
 
 use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::{Op, Port, Ports};
-use crate::pass::{self, Pass, Passes};
+use crate::pass::{self, Held, Pass, Passes};
 
 /// How long a stop and a play ramp, in seconds: short enough that nobody hears
 /// it as a fade, long enough that nobody hears an edge as a click.
@@ -88,11 +88,9 @@ struct File {
 #[derive(Debug, Clone)]
 pub struct AudioEditorPlayback<M: Medium = Applier> {
     applier: M,
-    /// The transport it plays on, once it has one.
-    transport: Option<i32>,
-    /// Whether the transport was allocated from the id spaces, and so is
-    /// released by [`Self::close`]; one handed in is the caller's.
-    owned: bool,
+    /// The transport it plays on, once it has one, and whether
+    /// [`Self::close`] gives it back.
+    transport: Held,
     /// The engine's rate, as last synced.
     rate: f64,
     /// The editor bus's width, `0` while nothing is built.
@@ -148,8 +146,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     pub fn in_medium(medium: M) -> AudioEditorPlayback<M> {
         AudioEditorPlayback {
             applier: medium,
-            transport: None,
-            owned: true,
+            transport: Held::taken(),
             rate: 48_000.0,
             width: 0,
             sent: BTreeSet::new(),
@@ -165,8 +162,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// to name and is not given back.
     pub fn in_medium_on(medium: M, transport: i32) -> AudioEditorPlayback<M> {
         AudioEditorPlayback {
-            transport: Some(transport),
-            owned: false,
+            transport: Held::named(transport),
             ..AudioEditorPlayback::in_medium(medium)
         }
     }
@@ -179,7 +175,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// The transport it plays on -- what its commands name, and what a view
     /// drawing its play cursor reads -- or `None` before it has one.
     pub fn transport(&self) -> Option<i32> {
-        self.transport
+        self.transport.get()
     }
 
     /// **The transport it plays on, allocated from `ids` the first time**: one no
@@ -187,22 +183,12 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// server. [`IdError::Exhausted`] when every one is in use -- the server
     /// has a fixed number of them (`--transports`).
     pub fn alloc_transport(&mut self, ids: &mut IdSpaces) -> Result<i32, IdError> {
-        if let Some(transport) = self.transport {
-            return Ok(transport);
-        }
-        let transport = ids.alloc(Space::Transports, 1)? as i32;
-        self.transport = Some(transport);
-        Ok(transport)
+        self.transport.alloc(ids)
     }
 
     /// Releases the transport it allocated, when it holds one.
     fn give_back(&mut self, ids: &mut IdSpaces) -> Result<(), IdError> {
-        if self.owned
-            && let Some(transport) = self.transport.take()
-        {
-            ids.release(Space::Transports, i64::from(transport), 1)?;
-        }
-        Ok(())
+        self.transport.give_back(ids)
     }
 
     /// **Makes file `file` sound as it now is**: `buffer`, holding `frames`
@@ -377,7 +363,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             return steps;
         };
         let at = self.frames_of(&f);
-        let ops = self.passes.play(self.transport, start, pass, &at);
+        let ops = self.passes.play(self.transport.get(), start, pass, &at);
         steps.extend(self.apply_plain(ops));
         steps
     }
@@ -389,7 +375,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// switch.
     pub fn set_pass(&mut self, pass: Pass) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = self.passes.set_pass(self.transport, pass, &at);
+        let ops = self.passes.set_pass(self.transport.get(), pass, &at);
         self.apply_plain(ops)
     }
 
@@ -411,14 +397,16 @@ impl<M: Medium> AudioEditorPlayback<M> {
             return Vec::new();
         };
         let at = self.frames_of(&f);
-        let ops = self.passes.follow(self.transport, (from, to), place, &at);
+        let ops = self
+            .passes
+            .follow(self.transport.get(), (from, to), place, &at);
         self.apply_plain(ops)
     }
 
     /// Rolls the transport again from where it stands, the file in focus
     /// continuing where it paused.
     pub fn resume(&mut self) -> Vec<Step> {
-        let ops = self.passes.resume(self.transport);
+        let ops = self.passes.resume(self.transport.get());
         self.apply_plain(ops)
     }
 
@@ -427,7 +415,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// resume continues. The meter falls on its own, since the output is not
     /// frozen.
     pub fn pause(&mut self) -> Vec<Step> {
-        let ops = self.passes.pause(self.transport);
+        let ops = self.passes.pause(self.transport.get());
         self.apply_plain(ops)
     }
 
@@ -436,7 +424,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// ended.
     pub fn stop(&mut self, back: u64) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = self.passes.stop(self.transport, back, &at);
+        let ops = self.passes.stop(self.transport.get(), back, &at);
         self.apply_plain(ops)
     }
 
@@ -488,7 +476,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// ([`Self::locate`]), which the caller decides.
     pub fn cue(&mut self, frame: u64) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = self.passes.cue(self.transport, frame, &at);
+        let ops = self.passes.cue(self.transport.get(), frame, &at);
         self.apply_plain(ops)
     }
 
@@ -497,14 +485,14 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// stopped, the transport stands on it ([`Passes::place`]).
     pub fn place(&mut self, frame: u64, pass: Pass) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = self.passes.place(self.transport, frame, pass, &at);
+        let ops = self.passes.place(self.transport.get(), frame, pass, &at);
         self.apply_plain(ops)
     }
 
     /// Puts the transport at frame `frame` of the file in focus.
     pub fn locate(&mut self, frame: u64) -> Vec<Step> {
         let at = self.focused_frames();
-        let ops = pass::locate(self.transport, frame, &at);
+        let ops = pass::locate(self.transport.get(), frame, &at);
         self.apply_plain(ops)
     }
 
@@ -857,7 +845,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// A transport command on this playback's transport, awaited; nothing
     /// before it has one, since nothing of it is on the server yet.
     fn transport_op(&mut self, op: impl FnOnce(i32) -> Op) -> Vec<Step> {
-        match self.transport {
+        match self.transport.get() {
             Some(transport) => self.apply_plain(vec![op(transport)]),
             None => Vec::new(),
         }
