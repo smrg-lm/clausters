@@ -16,6 +16,8 @@
 //! predicates those fields skip by consult [`omits`], which says no while
 //! [`whole`] writes. A field whose absence means *none* (an `Option`, an
 //! opaque value) is left out either way: absent is how a client says none.
+//! The predicates are public so the types an application's file adds (a
+//! multitrack session's views) skip by them too.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -33,37 +35,37 @@ thread_local! {
 
 /// Whether a field holding its default is left out: always, but while
 /// [`whole`] writes.
-pub(crate) fn omits() -> bool {
+pub fn omits() -> bool {
     !WHOLE.with(Cell::get)
 }
 
 /// A flag left out when false.
-pub(crate) fn omit_false(value: &bool) -> bool {
+pub fn omit_false(value: &bool) -> bool {
     omits() && !*value
 }
 
 /// A flag left out when true.
-pub(crate) fn omit_true(value: &bool) -> bool {
+pub fn omit_true(value: &bool) -> bool {
     omits() && *value
 }
 
 /// A number left out when zero.
-pub(crate) fn omit_zero(value: &f64) -> bool {
+pub fn omit_zero(value: &f64) -> bool {
     omits() && *value == 0.0
 }
 
 /// A number left out when one.
-pub(crate) fn omit_one(value: &f64) -> bool {
+pub fn omit_one(value: &f64) -> bool {
     omits() && *value == 1.0
 }
 
 /// A list left out when empty.
-pub(crate) fn omit_empty<T>(value: &[T]) -> bool {
+pub fn omit_empty<T>(value: &[T]) -> bool {
     omits() && value.is_empty()
 }
 
 /// A table left out when empty.
-pub(crate) fn omit_empty_table<K, V>(value: &BTreeMap<K, V>) -> bool {
+pub fn omit_empty_table<K, V>(value: &BTreeMap<K, V>) -> bool {
     omits() && value.is_empty()
 }
 
@@ -86,9 +88,10 @@ pub fn wholly<R>(write: impl FnOnce() -> R) -> R {
     write()
 }
 
-/// One value through its type: read whole, or written as the crate writes
-/// it.
-fn through<T: Serialize + DeserializeOwned>(read: bool, value: Value) -> Result<Value, String> {
+/// **One value through its type**: read whole, or written as the crate
+/// writes it -- what every kind of this door, and of an application's that
+/// adds its own, answers by.
+pub fn through<T: Serialize + DeserializeOwned>(read: bool, value: Value) -> Result<Value, String> {
     let parsed: T = serde_json::from_value(value).map_err(|e| e.to_string())?;
     let out = if read {
         whole(&parsed)

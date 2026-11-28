@@ -624,7 +624,8 @@ JSON), which both clients' bundle writers hand their declarations to.
 And `clausters_document_value`, a value of the document (a fade, a content,
 a curve, a tempo, a meter, a span, a source, a session file) read whole or
 written by the crate, which both clients' document modules read and write
-through (and a multitrack session's dangling sources, `{"dangling": ...}`); the multitrack handle's lookups also take `"whole": true`, an
+through (and a multitrack session's dangling sources, `{"dangling": ...}`, its
+views and its end); the multitrack handle's lookups also take `"whole": true`, an
 addition to a request the call already carried. And the
 `clausters_core_timeline_*` handle, a timeline's items kept by beat with the
 pass a timeline plays by, and `clausters_core_playhead_anchor`, `_tail` and

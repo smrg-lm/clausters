@@ -71,7 +71,8 @@ export class MultitrackSession extends SessionFile {
         const multitrack = this.multitrack.write();
         if (Object.keys(multitrack).length) out.multitrack = multitrack;
         if (this.views.length) out.views = this.views.map((v) => v.write());
-        if (this.end !== null) out.end = this.end;
+        const end = documentAnswer({ write: "end", value: this.end }).value as unknown;
+        if (end !== null) out.end = end;
         return out;
     }
 
@@ -91,7 +92,8 @@ export class MultitrackSession extends SessionFile {
         // a session written then still opens.
         this.multitrack = Multitrack.read((multitrack as Extra) ?? (arrangement as Extra) ?? {});
         this.views = ((views as Extra[]) ?? []).map(MultitrackView.read);
-        this.end = (end as "contents" | number | null | undefined) ?? null;
+        this.end = documentAnswer({ read: "end", value: end ?? null }).value as unknown as
+            "contents" | number | null;
         this.contents = carried;
     }
 }

@@ -346,16 +346,6 @@ finished work, where a pending item reads as done.
 
 - ⬜ The FFI-overhead threshold at which the scalar builtin uses a pure-language fallback instead of crossing the boundary.
 
-- ⬜ **The multitrack session's views, read and written by hand.** Found
-  2026-11-28 while closing `C77`: a multitrack session carries how each
-  window looked at it (`MultitrackView`, `TrackView`, `TakeLaneView`), and
-  that shape is declared in `clausters_apps::multitrack::view` and read and
-  written again, with the defaults an omitted field takes, by
-  `clausters.gui.editing.multitrack_view` and the web client's
-  `gui/editing/multitrack-view.ts`: the same three copies `C77` removed from
-  the document's types. The fix is `C77`'s, a door over the crate's types,
-  beside them in `clausters-apps` since the document crate cannot name them.
-
 ## Future directions (a design that is not a fix)
 
 Every entry carries a checkbox, like "Found by use" above: an open direction has

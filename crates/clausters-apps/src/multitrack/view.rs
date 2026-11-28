@@ -72,7 +72,7 @@ pub struct MultitrackView {
     /// How far down the tracks the window is scrolled, in its own units. Not a
     /// beat and not a track index: what a vertical scroll is measured in is the
     /// window's business, and this carries it without reading it.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "clausters_document::value::omit_zero")]
     pub scroll: f64,
     /// The grid this window snaps to, in beats. Zero snaps nothing.
     ///
@@ -92,7 +92,10 @@ pub struct MultitrackView {
     /// since a content change is mostly the reader's own edit and a view that
     /// re-frames itself under the hand that edited it is the window starting
     /// over.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    #[serde(
+        default = "yes",
+        skip_serializing_if = "clausters_document::value::omit_true"
+    )]
     pub autofit: bool,
     /// The time range the hand swept, when it swept one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,7 +105,7 @@ pub struct MultitrackView {
     /// One list rather than one per kind, because the multitrack has one id space --
     /// a region's identity is its own and not its source's, and so is a take lane's
     /// and a track's. What a selected id *is* is answered by looking it up.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "clausters_document::value::omit_empty")]
     pub selected: Vec<NodeId>,
     /// What a keystroke is aimed at, which is not the same as what is selected:
     /// a hand may hold six regions and be typing at one.
@@ -112,10 +115,16 @@ pub struct MultitrackView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<NodeId>,
     /// How each track is drawn, by the track's id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "clausters_document::value::omit_empty_table"
+    )]
     pub tracks: BTreeMap<NodeId, TrackView>,
     /// How each take lane is drawn, by the take lane's id.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "clausters_document::value::omit_empty_table"
+    )]
     pub take_lanes: BTreeMap<NodeId, TakeLaneView>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
@@ -130,12 +139,12 @@ pub struct TrackView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
     /// Whether the row is collapsed to its header.
-    #[serde(default, skip_serializing_if = "is_no")]
+    #[serde(default, skip_serializing_if = "clausters_document::value::omit_false")]
     pub collapsed: bool,
     /// Whether the track's other take lanes are shown under the one that plays --
     /// comping open, in a word. Closed by default: a track with six takes on it
     /// is one row until somebody asks to see them.
-    #[serde(default, skip_serializing_if = "is_no")]
+    #[serde(default, skip_serializing_if = "clausters_document::value::omit_false")]
     pub take_lanes_shown: bool,
     /// The colour the track is drawn in, as the client writes a colour, carried
     /// and never read. A colour is presentation by every definition this
@@ -164,20 +173,8 @@ fn yes() -> bool {
     true
 }
 
-fn is_yes(b: &bool) -> bool {
-    *b
-}
-
-fn is_no(b: &bool) -> bool {
-    !*b
-}
-
-fn is_zero(n: &f64) -> bool {
-    *n == 0.0
-}
-
 fn is_origin(beat: &Beat) -> bool {
-    *beat == Beat::ZERO
+    clausters_document::value::omits() && *beat == Beat::ZERO
 }
 
 impl MultitrackView {

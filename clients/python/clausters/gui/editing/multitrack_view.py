@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ...document import Span
-from ...document._format import _unknown_fields
+from ...document._format import _read, _unknown_fields, _write
 
 if TYPE_CHECKING:
     from ...document import Multitrack, TakeLane, Track
@@ -35,28 +35,26 @@ class TrackView:
     color: "str | None" = None
     extra: dict = field(default_factory=dict)
 
+    def _fields(self) -> dict:
+        return {**self.extra, "height": self.height, "collapsed": self.collapsed,
+                "take_lanes_shown": self.take_lanes_shown, "color": self.color}
+
     def write(self) -> dict:
-        out: dict = {}
-        if self.height is not None:
-            out["height"] = float(self.height)
-        if self.collapsed:
-            out["collapsed"] = True
-        if self.take_lanes_shown:
-            out["take_lanes_shown"] = True
-        if self.color is not None:
-            out["color"] = self.color
-        out.update(self.extra)
-        return out
+        return _write("track_view", self._fields())
 
     @classmethod
     def read(cls, written: dict) -> "TrackView":
+        return cls._of_whole(_read("track_view", written))
+
+    @classmethod
+    def _of_whole(cls, whole: dict) -> "TrackView":
         known = ("height", "collapsed", "take_lanes_shown", "color")
         return cls(
-            height=written.get("height"),
-            collapsed=bool(written.get("collapsed", False)),
-            take_lanes_shown=bool(written.get("take_lanes_shown", False)),
-            color=written.get("color"),
-            extra=_unknown_fields(written, *known),
+            height=whole.get("height"),
+            collapsed=whole["collapsed"],
+            take_lanes_shown=whole["take_lanes_shown"],
+            color=whole.get("color"),
+            extra=_unknown_fields(whole, *known),
         )
 
 
@@ -68,16 +66,19 @@ class TakeLaneView:
     height: "float | None" = None
     extra: dict = field(default_factory=dict)
 
+    def _fields(self) -> dict:
+        return {**self.extra, "height": self.height}
+
     def write(self) -> dict:
-        out: dict = {}
-        if self.height is not None:
-            out["height"] = float(self.height)
-        out.update(self.extra)
-        return out
+        return _write("take_lane_view", self._fields())
 
     @classmethod
     def read(cls, written: dict) -> "TakeLaneView":
-        return cls(height=written.get("height"), extra=_unknown_fields(written, "height"))
+        return cls._of_whole(_read("take_lane_view", written))
+
+    @classmethod
+    def _of_whole(cls, whole: dict) -> "TakeLaneView":
+        return cls(height=whole.get("height"), extra=_unknown_fields(whole, "height"))
 
 
 @dataclass
@@ -172,55 +173,37 @@ class MultitrackView:
                           len(self.selected), self.focused, self.detail)
 
     def write(self) -> dict:
-        """The view as the crate's JSON. Nothing said is nothing written."""
-        out: dict = {}
-        if self.name is not None:
-            out["name"] = self.name
-        if self.visible is not None:
-            out["visible"] = self.visible.write()
-        if self.scroll:
-            out["scroll"] = float(self.scroll)
-        if self.quant:
-            out["quant"] = float(self.quant)
-        if not self.autofit:
-            out["autofit"] = False
-        if self.selection is not None:
-            out["selection"] = self.selection.write()
-        if self.selected:
-            out["selected"] = [int(id) for id in self.selected]
-        if self.focused is not None:
-            out["focused"] = int(self.focused)
-        if self.detail is not None:
-            out["detail"] = int(self.detail)
-        if self.tracks:
-            out["tracks"] = {str(id): v.write()
-                             for id, v in sorted(self.tracks.items())}
-        if self.take_lanes:
-            out["take_lanes"] = {str(id): v.write()
-                            for id, v in sorted(self.take_lanes.items())}
-        out.update(self.extra)
-        return out
+        """The view as the crate's JSON, written by the crate. Nothing said is
+        nothing written."""
+        span = lambda v: None if v is None else {"start": v.start, "end": v.end}  # noqa: E731
+        return _write("multitrack_view", {
+            **self.extra, "name": self.name, "visible": span(self.visible),
+            "scroll": self.scroll, "quant": self.quant, "autofit": self.autofit,
+            "selection": span(self.selection), "selected": list(self.selected),
+            "focused": self.focused, "detail": self.detail,
+            "tracks": {str(id): v._fields() for id, v in self.tracks.items()},
+            "take_lanes": {str(id): v._fields() for id, v in self.take_lanes.items()},
+        })
 
     @classmethod
     def read(cls, written: dict) -> "MultitrackView":
-        """A view from the crate's JSON."""
+        """A view from the crate's JSON, read by the crate."""
+        whole = _read("multitrack_view", written)
         known = ("name", "visible", "scroll", "quant", "autofit", "selection",
                  "selected", "focused", "detail", "tracks", "take_lanes")
-        visible = written.get("visible")
-        selection = written.get("selection")
+        span = lambda v: None if v is None else Span(v["start"], v["end"])  # noqa: E731
         return cls(
-            name=written.get("name"),
-            visible=None if visible is None else Span.read(visible),
-            scroll=float(written.get("scroll", 0.0)),
-            quant=float(written.get("quant", 0.0)),
-            autofit=bool(written.get("autofit", True)),
-            selection=None if selection is None else Span.read(selection),
-            selected=[int(id) for id in written.get("selected", [])],
-            focused=written.get("focused"),
-            detail=written.get("detail"),
-            tracks={int(id): TrackView.read(v)
-                    for id, v in (written.get("tracks") or {}).items()},
-            take_lanes={int(id): TakeLaneView.read(v)
-                   for id, v in (written.get("take_lanes") or {}).items()},
-            extra=_unknown_fields(written, *known),
+            name=whole.get("name"),
+            visible=span(whole.get("visible")),
+            scroll=whole["scroll"],
+            quant=whole["quant"],
+            autofit=whole["autofit"],
+            selection=span(whole.get("selection")),
+            selected=list(whole["selected"]),
+            focused=whole.get("focused"),
+            detail=whole.get("detail"),
+            tracks={int(id): TrackView._of_whole(v) for id, v in whole["tracks"].items()},
+            take_lanes={int(id): TakeLaneView._of_whole(v)
+                        for id, v in whole["take_lanes"].items()},
+            extra=_unknown_fields(whole, *known),
         )

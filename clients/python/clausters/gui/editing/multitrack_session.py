@@ -13,6 +13,7 @@ this one. The web client's twin is ``gui/editing/multitrack-session.ts``.
 
 from dataclasses import dataclass, field
 
+from ... import _native
 from ...document import Multitrack, SessionFile
 from .multitrack_view import MultitrackView
 
@@ -65,8 +66,6 @@ class MultitrackSession(SessionFile):
         source as a region does. The crate's reading
         (`MultitrackSession::dangling`).
         """
-        from ... import _native
-
         return [int(id) for id in _native.document_value({"dangling": self.write()})["value"]]
 
     def _written_contents(self) -> dict:
@@ -76,8 +75,9 @@ class MultitrackSession(SessionFile):
             out["multitrack"] = written
         if self.views:
             out["views"] = [v.write() for v in self.views]
-        if self.end is not None:
-            out["end"] = self.end if self.end == "contents" else float(self.end)
+        end = _native.document_value({"write": "end", "value": self.end})["value"]
+        if end is not None:
+            out["end"] = end
         return out
 
     def _read_contents(self) -> None:
@@ -98,5 +98,6 @@ class MultitrackSession(SessionFile):
         older = contents.pop("arrangement", None)
         self.multitrack = Multitrack.read(written or older or {})
         self.views = [MultitrackView.read(v) for v in contents.pop("views", [])]
-        self.end = contents.pop("end", None)
+        self.end = _native.document_value(
+            {"read": "end", "value": contents.pop("end", None)})["value"]
         self.contents = contents

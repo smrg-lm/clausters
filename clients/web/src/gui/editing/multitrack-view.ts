@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type Extra, num, unknownFields } from "../../document/format.ts";
+import { type Extra, num, readWhole, unknownFields, writeValue } from "../../document/format.ts";
 import { Span } from "../../document/timeline.ts";
 import type { Multitrack, TakeLane, Track } from "../../document/multitrack.ts";
 
@@ -32,22 +32,33 @@ export class TrackView {
     color?: string;
     extra: Extra = {};
 
+    /** Its fields, for the crate to write. @internal */
+    fields(): Extra {
+        return {
+            ...this.extra,
+            height: this.height,
+            collapsed: this.collapsed,
+            take_lanes_shown: this.takeLanesShown,
+            color: this.color,
+        };
+    }
+
     write(): Extra {
-        const out: Extra = {};
-        if (this.height !== undefined) out.height = this.height;
-        if (this.collapsed) out.collapsed = true;
-        if (this.takeLanesShown) out.take_lanes_shown = true;
-        if (this.color !== undefined) out.color = this.color;
-        return { ...out, ...this.extra };
+        return writeValue("track_view", this.fields());
     }
 
     static read(written: Extra): TrackView {
+        return TrackView.ofWhole(readWhole("track_view", written));
+    }
+
+    /** A track's view from what the crate read, whole. @internal */
+    static ofWhole(whole: Extra): TrackView {
         const view = new TrackView();
-        if (written.height !== undefined) view.height = num(written.height);
-        view.collapsed = written.collapsed === true;
-        view.takeLanesShown = written.take_lanes_shown === true;
-        if (written.color !== undefined) view.color = String(written.color);
-        view.extra = unknownFields(written, "height", "collapsed", "take_lanes_shown", "color");
+        if (whole.height !== undefined) view.height = num(whole.height);
+        view.collapsed = whole.collapsed === true;
+        view.takeLanesShown = whole.take_lanes_shown === true;
+        if (whole.color !== undefined) view.color = String(whole.color);
+        view.extra = unknownFields(whole, "height", "collapsed", "take_lanes_shown", "color");
         return view;
     }
 }
@@ -58,16 +69,24 @@ export class TakeLaneView {
     height?: number;
     extra: Extra = {};
 
+    /** Its fields, for the crate to write. @internal */
+    fields(): Extra {
+        return { ...this.extra, height: this.height };
+    }
+
     write(): Extra {
-        const out: Extra = {};
-        if (this.height !== undefined) out.height = this.height;
-        return { ...out, ...this.extra };
+        return writeValue("take_lane_view", this.fields());
     }
 
     static read(written: Extra): TakeLaneView {
+        return TakeLaneView.ofWhole(readWhole("take_lane_view", written));
+    }
+
+    /** A take lane's view from what the crate read, whole. @internal */
+    static ofWhole(whole: Extra): TakeLaneView {
         const view = new TakeLaneView();
-        if (written.height !== undefined) view.height = num(written.height);
-        view.extra = unknownFields(written, "height");
+        if (whole.height !== undefined) view.height = num(whole.height);
+        view.extra = unknownFields(whole, "height");
         return view;
     }
 }
@@ -200,52 +219,48 @@ export class MultitrackView {
 
     /** The view as the crate's JSON. Nothing said is nothing written. */
     write(): Extra {
-        const out: Extra = {};
-        if (this.name !== undefined) out.name = this.name;
-        if (this.visible) out.visible = this.visible.write();
-        if (this.scroll) out.scroll = this.scroll;
-        if (this.quant) out.quant = this.quant;
-        if (!this.autofit) out.autofit = false;
-        if (this.selection) out.selection = this.selection.write();
-        if (this.selected.length) out.selected = [...this.selected];
-        if (this.focused !== undefined) out.focused = this.focused;
-        if (this.detail !== undefined) out.detail = this.detail;
-        if (this.tracks.size) {
-            const table: Extra = {};
-            for (const id of [...this.tracks.keys()].sort((a, b) => a - b)) {
-                table[String(id)] = this.tracks.get(id)!.write();
-            }
-            out.tracks = table;
-        }
-        if (this.takeLanes.size) {
-            const table: Extra = {};
-            for (const id of [...this.takeLanes.keys()].sort((a, b) => a - b)) {
-                table[String(id)] = this.takeLanes.get(id)!.write();
-            }
-            out.take_lanes = table;
-        }
-        return { ...out, ...this.extra };
+        const span = (v: Span | undefined) => (v === undefined ? undefined : { start: v.start, end: v.end });
+        const table = (views: Map<number, TrackView | TakeLaneView>) =>
+            Object.fromEntries([...views].map(([id, v]) => [String(id), v.fields()]));
+        return writeValue("multitrack_view", {
+            ...this.extra,
+            name: this.name,
+            visible: span(this.visible),
+            scroll: this.scroll,
+            quant: this.quant,
+            autofit: this.autofit,
+            selection: span(this.selection),
+            selected: [...this.selected],
+            focused: this.focused,
+            detail: this.detail,
+            tracks: table(this.tracks),
+            take_lanes: table(this.takeLanes),
+        });
     }
 
-    /** A view from the crate's JSON. */
     static read(written: Extra): MultitrackView {
+        const whole = readWhole("multitrack_view", written);
+        const span = (v: unknown) => {
+            const s = v as Extra | undefined;
+            return s === undefined ? undefined : new Span(num(s.start), num(s.end));
+        };
         const view = new MultitrackView();
-        if (written.name !== undefined) view.name = String(written.name);
-        if (written.visible) view.visible = Span.read(written.visible as Extra);
-        view.scroll = num(written.scroll);
-        view.quant = num(written.quant);
-        view.autofit = written.autofit !== false;
-        if (written.selection) view.selection = Span.read(written.selection as Extra);
-        view.selected = ((written.selected as number[]) ?? []).map(Number);
-        if (written.focused !== undefined) view.focused = num(written.focused);
-        if (written.detail !== undefined) view.detail = num(written.detail);
-        for (const [id, entry] of Object.entries((written.tracks as Extra) ?? {})) {
-            view.tracks.set(Number(id), TrackView.read(entry as Extra));
+        if (whole.name !== undefined) view.name = String(whole.name);
+        view.visible = span(whole.visible);
+        view.scroll = num(whole.scroll);
+        view.quant = num(whole.quant);
+        view.autofit = whole.autofit === true;
+        view.selection = span(whole.selection);
+        view.selected = (whole.selected as number[]).map(Number);
+        if (whole.focused !== undefined) view.focused = num(whole.focused);
+        if (whole.detail !== undefined) view.detail = num(whole.detail);
+        for (const [id, entry] of Object.entries(whole.tracks as Extra)) {
+            view.tracks.set(Number(id), TrackView.ofWhole(entry as Extra));
         }
-        for (const [id, entry] of Object.entries((written.take_lanes as Extra) ?? {})) {
-            view.takeLanes.set(Number(id), TakeLaneView.read(entry as Extra));
+        for (const [id, entry] of Object.entries(whole.take_lanes as Extra)) {
+            view.takeLanes.set(Number(id), TakeLaneView.ofWhole(entry as Extra));
         }
-        view.extra = unknownFields(written, "name", "visible", "scroll", "quant",
+        view.extra = unknownFields(whole, "name", "visible", "scroll", "quant",
                           "autofit", "selection", "selected", "focused",
                           "detail", "tracks", "take_lanes");
         return view;

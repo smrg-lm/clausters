@@ -6513,3 +6513,22 @@ Client milestones **with no fixed sequential order**, to be tackled when appropr
   list of them. The twins of `default` are back to
   `out(bus, pan2(sig, pan))` and still serialize to the built-in's spec,
   and one parity vector holds the two clients to the same def.)*
+
+- ✅ **The multitrack session's views, read and written by hand.** Found
+  2026-11-28 while closing `C77`: a multitrack session carries how each
+  window looked at it (`MultitrackView`, `TrackView`, `TakeLaneView`), and
+  that shape is declared in `clausters_apps::multitrack::view` and read and
+  written again, with the defaults an omitted field takes, by
+  `clausters.gui.editing.multitrack_view` and the web client's
+  `gui/editing/multitrack-view.ts`: the same three copies `C77` removed from
+  the document's types. The fix is `C77`'s, a door over the crate's types,
+  beside them in `clausters-apps` since the document crate cannot name them.
+  *(Fixed 2026-11-28, in two commits. One difference went first, as its
+  own fix: a session's dangling sources, which the crate reads off its
+  regions and its general tree and both clients off the regions alone, are
+  now the crate's. Then `clausters_apps::values`, the door both clients
+  already read the document's values through, answers the session's three
+  views and where a pass over it ends (`end`), read whole and written as
+  the crate writes them; the views' skip predicates are
+  `clausters_document::value`'s, made public for it. Both clients' view
+  classes keep their fields and default none.)*
