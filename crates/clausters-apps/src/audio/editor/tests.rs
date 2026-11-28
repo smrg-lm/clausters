@@ -1666,3 +1666,26 @@ fn a_file_is_saved_in_the_bit_depth_it_was_made_or_opened_in() {
     assert_eq!(editor.file.save_format(), "int16");
     assert_eq!(editor.target(), "/takes/sixteen.wav");
 }
+
+/// **A file of Open Recent is the client's to open**, as the Open form's
+/// are: the pick the host reports names it in the outcome, and the File
+/// menu asks the host for the audio files used recently.
+#[test]
+fn a_file_of_open_recent_names_a_path_for_the_client() {
+    let (mut editor, _) = with_dialogs(json!({"verb": "sync"}));
+    let opened = event(
+        &mut editor,
+        json!([900, 2, 0, "menu", "open_recent", "/takes/d.wav"]),
+    );
+    assert_eq!(opened["openFile"], json!({"paths": ["/takes/d.wav"]}));
+    let menu = crate::chrome::menu(crate::chrome::App::Audio, true, true);
+    let file = menu[0]["menu"].as_array().unwrap();
+    let recent = file.iter().find(|e| e.get("recent").is_some()).unwrap();
+    assert_eq!(recent["label"], "Open Recent");
+    assert!(
+        recent["recent"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("flac"))
+    );
+}

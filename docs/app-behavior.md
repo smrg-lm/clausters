@@ -733,8 +733,9 @@ code that keeps it lives.
   else.
 - **A file is handled alike in every application.** The File menu is built
   once (`chrome::file_menu`), the score's and the code editor's with the
-  others': New, Open..., Open Recent where the application keeps its recent
-  files, Close File; then Save and Save As...; then what is the
+  others': New, Open..., Open Recent (the files of the kinds its Open opens,
+  from the host's one list of what was used, `host::recent`, a pick opening
+  one as Open would), Close File; then Save and Save As...; then what is the
   application's own (a page's setup, an export, a conversion); then Close or
   Quit. The words are the window's verbs' (`verbs::WINDOW`), so no
   application says "session" or "file" where another says neither, and a

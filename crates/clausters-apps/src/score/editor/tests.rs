@@ -2391,3 +2391,22 @@ fn the_windows_actions_read_the_editor() {
         "in note entry a key acts at the cursor"
     );
 }
+
+/// **A file of Open Recent is opened as the Open form's is**: it is named
+/// for the holder, and the File menu asks the host for the scores used
+/// recently.
+#[test]
+fn a_file_of_open_recent_is_named_for_the_holder() {
+    let mut editor = with_dialogs();
+    let mut picked = pick("open_recent", None);
+    picked.args.push(json!("/tmp/three.mei"));
+    let out = editor.event(&picked, 1);
+    assert_eq!(
+        out.file,
+        Some(crate::closing::FileChange::Open("/tmp/three.mei".into()))
+    );
+    let window = editor.window(IDS, Chrome::default());
+    let file = window["menu"][0]["menu"].as_array().unwrap().clone();
+    let recent = file.iter().find(|e| e.get("recent").is_some()).unwrap();
+    assert_eq!(recent["recent"], json!(["mei", "musicxml", "xml", "abc"]));
+}

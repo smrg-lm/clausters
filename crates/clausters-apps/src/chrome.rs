@@ -162,6 +162,28 @@ impl<'a> File<'a> {
 /// What a pick of a file of Open Recent reports, with the file's path.
 pub use clausters_editing::verbs::OPEN_RECENT;
 
+/// **The file a pick of Open Recent asks to open**: its path, when the
+/// event's `args` are that pick -- `<id> <seq> <version> ["menu"]
+/// "open_recent" <path>`, the `"menu"` read as the verb or not.
+#[must_use]
+pub fn recent_pick(args: &[Value]) -> Option<String> {
+    let at = (3..5).find(|&i| args.get(i).and_then(Value::as_str) == Some(OPEN_RECENT))?;
+    args.get(at + 1)
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+}
+
+/// **The kinds of file `app`'s Open opens**, which its Open Recent lists.
+fn opens(app: App) -> Option<&'static [FileType]> {
+    match app {
+        App::Audio => Some(crate::kinds::AUDIO),
+        App::Multitrack => Some(crate::kinds::SESSIONS),
+        App::Notes => Some(crate::kinds::ROLLS),
+        App::Points => None,
+    }
+}
+
 /// An entry of `scope`'s: the verb, in the words the table gives it there.
 #[must_use]
 pub fn word(scope: &[Verb], verb: &str) -> Value {
@@ -239,6 +261,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     let file = file_menu(&File {
         files,
         saves,
+        recent: opens(app),
         own,
         ..File::new(scope(app))
     });
@@ -770,8 +793,15 @@ pub(crate) mod tests {
 
     /// **What every application's File menu begins with**, the score's and
     /// the code editor's too, in this order and these words.
-    pub(crate) const FILE_SECTION: [&str; 6] =
-        ["New", "Open...", "Close File", "-", "Save", "Save As..."];
+    pub(crate) const FILE_SECTION: [&str; 7] = [
+        "New",
+        "Open...",
+        "Open Recent",
+        "Close File",
+        "-",
+        "Save",
+        "Save As...",
+    ];
 
     /// **A file is handled alike everywhere**: the same entries, in the same
     /// order and words, and the window's close at the end.
@@ -791,7 +821,7 @@ pub(crate) mod tests {
         assert_eq!(audio[1..FILE_SECTION.len()], FILE_SECTION[1..]);
         // a window that does not write its work -- a client holds it -- has
         // the file and no save, the roll as the multitrack
-        let file = ["New", "Open...", "Close File", "-"];
+        let file = ["New", "Open...", "Open Recent", "Close File", "-"];
         let multitrack = file_labels(&menu(App::Multitrack, true, false));
         assert_eq!(multitrack, [&file[..], &["Close"]].concat());
         let roll = file_labels(&menu(App::Notes, true, false));

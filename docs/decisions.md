@@ -314,6 +314,7 @@ quoted title lands here, on the link to the entry.
 - [A window asks before a close unless its client says it keeps the work (2026-11-23)](decisions/apps.md#a-window-asks-before-a-close-unless-its-client-says-it-keeps-the-work-2026-11-23)
 - [A file dialog manages the storage it shows, and the chooser carries the change out (2026-11-23)](decisions/apps.md#a-file-dialog-manages-the-storage-it-shows-and-the-chooser-carries-the-change-out-2026-11-23)
 - [A dialog is a child of its window held closed, never a page of a stack (2026-11-27)](decisions/apps.md#a-dialog-is-a-child-of-its-window-held-closed-never-a-page-of-a-stack-2026-11-27)
+- [What was used recently is the host's, and a menu lists it by the kinds of file (2026-11-28)](decisions/apps.md#what-was-used-recently-is-the-hosts-and-a-menu-lists-it-by-the-kinds-of-file-2026-11-28)
 
 ## [Notation](decisions/notation.md)
 

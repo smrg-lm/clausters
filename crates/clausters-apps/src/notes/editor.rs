@@ -1627,6 +1627,18 @@ impl Converse for NotesEditor {
         if message.addr != "/gui_event" || !message.is_window {
             return false;
         }
+        // **a file of Open Recent** is opened as the Open form's is
+        if let Some(path) = crate::chrome::recent_pick(args) {
+            out.turn = Kind::Route;
+            let why = self.open_chosen(&[path], out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                why,
+                Vec::new(),
+            ));
+            return true;
+        }
         // **The roll's file**, for a roll that has one
         if let Some((why, shown)) = self.file_verb(&message.tag.clone(), out) {
             out.turn = Kind::Route;

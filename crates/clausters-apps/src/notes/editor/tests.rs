@@ -1518,3 +1518,26 @@ fn the_roll_s_ruler_is_the_window_s_and_counts_in_its_unit() {
     let out = e.event(&click, 1);
     assert_eq!(out.locate, Some(2.0), "the beat it fell on");
 }
+
+/// **A file of Open Recent is opened as the Open form's is**: the window's
+/// document changes to it, by the rule every change of one follows.
+#[test]
+fn a_file_of_open_recent_changes_the_window_s_file() {
+    let (mut e, _) = holder(shared());
+    let picked = Event {
+        addr: "/gui_event".into(),
+        args: vec![
+            json!(39),
+            json!(1),
+            json!(0),
+            json!("menu"),
+            json!("open_recent"),
+            json!("/tmp/c.mid"),
+        ],
+    };
+    let out = e.event(&picked, 1);
+    assert_eq!(
+        out.file,
+        Some(crate::closing::FileChange::Open("/tmp/c.mid".into()))
+    );
+}

@@ -138,10 +138,9 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-13. **What was used recently.** `G57`, one list kept across runs
-    *(`crates/clausters-gui/PLAN.md`)*.
 14. **The smaller rules.** `G58`, the smaller rules written twice
-    *(same)*.
+    *(`crates/clausters-gui/PLAN.md`)*, one case more since its list was
+    written: a MusicXML file is two kinds.
 15. **The host's layers.** `G59`, the host's layers with no exception
     *(same)*, with "A roll reads its marks' symbols from the score's
     palettes" *(`crates/clausters-apps/PLAN.md`, Found by use)*; split by

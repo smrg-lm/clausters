@@ -617,6 +617,21 @@ impl Converse for AudioEditor {
             ));
             return true;
         }
+        // **a file of Open Recent** is opened as the Open form's are: the
+        // client opens it, beside the ones it has
+        if message.is_window
+            && let Some(path) = crate::chrome::recent_pick(args)
+        {
+            out.turn = Kind::Route;
+            let reason = files::open_paths(&[path], out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                Vec::new(),
+            ));
+            return true;
+        }
         // **Ctrl+S over the window is a save**, the window's own verb: it names
         // no widget, changes nothing the history holds, and is answered with
         // the steps that write the file.
@@ -713,6 +728,7 @@ const WINDOW_LEVEL: &[&str] = &[
     "ruler_samples",
     "new_file",
     "open_file",
+    crate::chrome::OPEN_RECENT,
     "keys",
     "toggle_files",
     "spectrogram_settings",

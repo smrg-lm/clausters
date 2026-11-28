@@ -184,9 +184,24 @@ impl Converse for MultitrackEditor {
     fn window_verb(
         &mut self,
         message: &conversation::Message,
-        _args: &[Value],
+        args: &[Value],
         out: &mut Outcome,
     ) -> bool {
+        // **a session of Open Recent** is opened as the Open form's is
+        if message.addr == "/gui_event"
+            && message.is_window
+            && let Some(path) = crate::chrome::recent_pick(args)
+        {
+            out.turn = Kind::Route;
+            let (reason, corrections) = self.open_chosen(&[path], out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                corrections,
+            ));
+            return true;
+        }
         if message.addr != "/gui_event"
             || !message.is_window
             || !matches!(
@@ -3315,5 +3330,23 @@ mod tests {
     fn the_clock_reads_where_the_multitrack_is() {
         let ed = editor();
         assert_eq!(ed.clock(1.5), "   1.500 s   of 6.000 s");
+    }
+
+    /// **A session of Open Recent is opened as the Open form's is**: the
+    /// pick the host reports changes the window's session to it.
+    #[test]
+    fn a_session_of_open_recent_changes_the_window_s_session() {
+        let mut ed = editor();
+        let picked = event(
+            39,
+            5,
+            1,
+            crate::turn::MENU,
+            vec![json!("open_recent"), json!("/tmp/b.json")],
+        );
+        assert_eq!(
+            ed.event(&picked, 1).file,
+            Some(FileChange::Open("/tmp/b.json".into()))
+        );
     }
 }

@@ -1966,3 +1966,41 @@ dialog (whose card is the element itself) are children of their window,
 closed; opening one corrects its `open`, and one opened while another is up
 takes that one down first. The stack is a container for pages again and
 holds no dialog; the clients' `dialog` builders take `open` as well.
+
+## What was used recently is the host's, and a menu lists it by the kinds of file (2026-11-28)
+
+Two lists said what a hand had used: the code editor's recent files, kept
+in its preferences, and the file dialog's recent folders, which lasted one
+run of the host. They were one rule written twice, and no other application
+had an Open Recent. The list could be the host's or the applications'
+crate's. It is the **host's** (`host::recent`): every application chooses
+its files through the host's file dialog, so the host sees each choice, and
+the host draws every menu, so it can list the files where a menu asks for
+them. An application's crate runs in a client's process as often as in the
+host's, and would have to be told each choice back. A window's owner says
+what it opened another way (a command line's file, a save over the file it
+has) with the window's `used` key, which, like `focus` and `looping`, is no
+prop.
+
+**A menu asks for the files by their kinds, not by its application.** The
+Open Recent entry names the extensions its Open opens (`recent`), and the
+host lists the files used of those kinds. That way the notes editor offers
+the score the score editor saved, and no application offers a file it does
+not open. Every file's kind names no extension, so it is left out of
+that list: an open always offers it, and an Open Recent that took it would
+list every file used. The code editor's therefore lists its language's
+files, where its own list held every file it had opened; another file it
+opened is a press away in its folder, which the dialog's places list.
+
+**Kept across runs, and checked against the storage.** Natively the list
+is `recent.json` in the data directory, read again before every change and
+every menu that shows it, so the code editor and a standalone multitrack
+sharing it each see what the other used. In a page it is the same file in
+the page's storage. A host started `--headless` keeps nothing, as it keeps
+no window sizes: its hand is a script's. A path the dialog's tools remove
+or rename leaves or moves at once. Natively a menu showing the list first
+lets go of what the disk no longer holds. A page checks its list against
+its storage once, as it reads it, since only the page changes that
+storage. The editor's own rule was different: a file left its list when a
+read of it failed. It is gone, and a file that cannot be read is said so
+by the application that tried to read it.

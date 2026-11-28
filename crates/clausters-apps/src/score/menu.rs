@@ -87,7 +87,7 @@ pub fn menu(state: &State<'_>) -> Value {
 
 /// **The verbs a window with no document takes**: what makes or opens one,
 /// and the close ([`super::editor::Editor::allows_empty`]).
-const WITHOUT_DOCUMENT: &[&str] = &["new_file", "open_file", "close"];
+const WITHOUT_DOCUMENT: &[&str] = &["new_file", "open_file", crate::chrome::OPEN_RECENT, "close"];
 
 /// Every entry of `entries` that is not one of [`WITHOUT_DOCUMENT`],
 /// disabled: a window with nothing open keeps its menu bar, as every
@@ -377,6 +377,7 @@ fn file_menu(state: &State<'_>) -> Value {
     let mut file = crate::chrome::file_menu(&crate::chrome::File {
         files: true,
         saves: true,
+        recent: Some(super::dialogs::SCORES),
         own: vec![
             vec![
                 form("Page setup...", "page", state),
@@ -439,6 +440,9 @@ pub enum Pick {
     Entry(bool),
     /// The value a note is entered with.
     Value(Ratio),
+    /// **A file of Open Recent**, whose path comes with the pick
+    /// ([`crate::chrome::recent_pick`]).
+    Recent,
     /// A verb this menu never wrote.
     Unknown,
 }
@@ -469,6 +473,7 @@ pub fn read(verb: &str, state: Option<i64>) -> Pick {
         "select_all" => Pick::SelectAll,
         "new_file" => Pick::New,
         "open_file" => Pick::Dialog(Form::File(super::dialogs::File::Open)),
+        crate::chrome::OPEN_RECENT => Pick::Recent,
         "save_as" => Pick::Dialog(Form::File(super::dialogs::File::SaveAs)),
         "save" => Pick::Save,
         "close_file" => Pick::CloseFile,
@@ -537,7 +542,7 @@ mod tests {
     }
 
     /// **With nothing open the bar is the same bar**: every menu is there,
-    /// and only New, Open and Close are taken.
+    /// and only New, Open, Open Recent and Close are taken.
     #[test]
     fn a_window_with_no_document_keeps_its_menu_bar() {
         let open = menu(&state());
@@ -560,7 +565,7 @@ mod tests {
             .filter(|e| e["enabled"] != false)
             .filter_map(|e| e["verb"].as_str())
             .collect();
-        assert_eq!(taken, ["new_file", "open_file", "close"]);
+        assert_eq!(taken, ["new_file", "open_file", "open_recent", "close"]);
     }
 
     /// **The score's File menu is every application's**: the file's

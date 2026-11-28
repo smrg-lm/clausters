@@ -712,7 +712,7 @@ pub(crate) struct Closed {
 /// **The application's decision over chosen paths**: they are files for the
 /// client to open, as it opens a new one -- reading them is the client's,
 /// through `SoundFile` -- or, with none chosen, the reason the form stays up.
-fn open_paths(paths: &[String], out: &mut Outcome) -> Option<String> {
+pub(super) fn open_paths(paths: &[String], out: &mut Outcome) -> Option<String> {
     if paths.is_empty() {
         return Some("select one or more files to open".into());
     }

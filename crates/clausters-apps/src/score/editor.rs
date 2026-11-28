@@ -1615,6 +1615,18 @@ impl ScoreEditor {
     /// window's own -- the layout, entry, the value in hand, selecting
     /// everything -- moves the editor and enters no history.
     fn pick(&mut self, message: &conversation::Message, args: &[Value], out: &mut Outcome) {
+        // **a file of Open Recent** is opened as the Open form's would be
+        if let Some(path) = crate::chrome::recent_pick(args) {
+            out.turn = Kind::Route;
+            let reason = crate::file::path_given(self, true, &path, out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                Vec::new(),
+            ));
+            return;
+        }
         let verb = args.get(4).map(text).unwrap_or_default();
         let state = args.get(5).map(int);
         self.answer_pick(message, &verb, state, out);
@@ -1674,6 +1686,10 @@ impl ScoreEditor {
             menu::Pick::Layout(view) => self.view = view,
             menu::Pick::Entry(on) => self.set_entry(on),
             menu::Pick::Value(value) => self.value = value,
+            // the path came with the pick, which opened it (`pick`)
+            menu::Pick::Recent => {
+                reason = Some("a file of Open Recent is named by its path".into())
+            }
             menu::Pick::Unknown => reason = Some(format!("the menu has no entry for {verb}")),
         }
         out.turn = Kind::Route;

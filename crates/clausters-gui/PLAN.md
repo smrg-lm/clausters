@@ -1882,7 +1882,7 @@ over all of them.
 
   `names` and `copies` lost the cases this joined.
 
-- ⬜ **G57: What was used recently, one list kept across runs.** *(From
+- ✅ **G57: What was used recently, one list kept across runs.** *(From
   "The folders used recently, kept across runs", 2026-11-27, with
   `G50`.)* Found: the code editor's recent files
   (`settings::add_recent`, kept in its settings) and the file dialog's
@@ -1894,6 +1894,36 @@ over all of them.
   leaves it; keep it in `G56`'s folder natively and in the page's storage;
   the editor's files and the dialog's folders read it; every application
   that opens a file has its Open Recent from it, named as the files are.
+
+  *Done 2026-11-28*, in three commits:
+  - **The list is the host's** (`host::recent`), since every application
+    chooses its files through the host's dialog and the host draws every
+    menu: the files opened or saved and the folders chosen, the latest
+    first. The dialog adds what it chooses; a window's owner says a file
+    it opened another way with the window's `used` key, no prop. A menu
+    entry naming the kinds it lists (`recent`) is filled by the host as
+    its list opens, each file by its name with its folder beside it, and
+    a pick reports `"menu" "open_recent" <path>`; the dialog's places are
+    the folders of what was used. Kept natively in `recent.json` in the
+    data directory, read again before every change, and in a page in its
+    storage; a headless host keeps nothing. A path the dialog removes or
+    renames leaves or moves, and natively a menu lets go of what the disk
+    no longer holds. The code editor moved onto it, its own list handed
+    over once; its Open Recent lists its language's files (every file's
+    kind names no extension, so a list that took it would list every
+    program's), and a file leaves when it is gone, not when a read
+    fails. Both clients' `entry` builders write `recent`.
+  - **The kinds of file each application opens** moved under every
+    window (`clausters_apps::kinds`), where the chrome can name them; the
+    roll's and the score editor's identical kinds are written once.
+  - **A design error, named as one**: only the code editor had an Open
+    Recent, where a file is handled alike in every application. Every
+    application that opens a file has one now, of the kinds its Open
+    opens, and a pick opens the file as the Open form's would; the tests
+    that pinned a File menu without it say it now.
+
+  The decision is in `docs/decisions/apps.md`, "What was used recently is
+  the host's, and a menu lists it by the kinds of file".
 
 - ⬜ **G58: The smaller rules written twice.** Found:
   - **A window follows what is written** in three places (the paging of
@@ -1950,6 +1980,10 @@ over all of them.
     storage walked to a directory twice (the host's `web/disk.rs` and
     `web/files.rs`), and the types of a Faust compile's request and result
     written for each backend (`faust::compiler`, `compiler_web`).
+  - **A MusicXML file is two kinds**: the roll's
+    (`clausters_apps::kinds::ROLL_MUSICXML`) lists `mxl` beside
+    `musicxml` and `xml`, the score editor's (`kinds::MUSICXML`) does not;
+    which reader reads a compressed file decides which is right.
   - **The clients**: the web client wraps `secsToSamples` and
     `samplesToSecs` in both `base/time.ts` and `base/timebase.ts`; the
     Python client lists its UGens' names by hand in `defs/__init__.py`
