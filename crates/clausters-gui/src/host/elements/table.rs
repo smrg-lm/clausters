@@ -431,11 +431,12 @@ impl Rows {
         Some(changed)
     }
 
-    /// The wheel: a notch is three rows. Answers whether the list moved.
+    /// The wheel: a notch of rows ([`Span::wheeled`](crate::host::scroll::Span::wheeled)). Answers
+    /// whether the list moved.
     pub(crate) fn wheel(&mut self, steps: f64, input: &Input) -> bool {
         let g = self.geometry(input.rect, input.scale, input.metrics);
-        let from = self.scroll.get().clamp(0.0, g.max_scroll());
-        let to = (from - steps as f32 * 3.0 * g.row_h).clamp(0.0, g.max_scroll());
+        let from = g.span().clamp(self.scroll.get());
+        let to = g.span().wheeled(from, steps, g.row_h);
         self.scroll.set(to);
         (to - from).abs() > f32::EPSILON
     }

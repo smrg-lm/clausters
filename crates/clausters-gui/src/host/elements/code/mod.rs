@@ -42,6 +42,7 @@
 //! ([`crate::host::graphics::code::regions`]). A cell's marker has a rule
 //! above it.
 
+use crate::host::scroll::{self, Notch, Span};
 use std::cell::Cell;
 
 mod bar;
@@ -81,9 +82,6 @@ const FLASH: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The most rows a list of completions shows.
 const LIST_ROWS: usize = 10;
-
-/// How many rows a step of the wheel scrolls.
-const WHEEL_ROWS: f32 = 3.0;
 
 /// The columns a tab reaches to: the next multiple of these.
 const TAB_COLS: usize = 4;
@@ -264,35 +262,35 @@ impl CodeView {
             let top = line as f32 * g.row_h;
             if self.center.replace(false) {
                 sy = top - ((g.text.h - g.row_h) * 0.5).max(0.0);
-            } else if top < sy {
-                sy = top;
-            } else if top + g.row_h > sy + g.text.h {
-                sy = top + g.row_h - g.text.h;
+            } else {
+                sy = self.span_y(g).reveal(sy, top, g.row_h, 0.0);
             }
             let (start, text) = self.code.line(line).unwrap_or((0, ""));
             let x = Self::x_of(text, self.code.caret().pos - start, g);
-            let margin = 2.0 * g.cell;
-            if x < sx + margin {
-                sx = (x - margin).max(0.0);
-            } else if x > sx + g.text.w - margin {
-                sx = x - g.text.w + margin;
-            }
+            sx = self.span_x(g).reveal(sx, x, 0.0, 2.0 * g.cell);
         }
-        let max_y = (self.code.lines() as f32 * g.row_h - g.text.h + g.row_h).max(0.0);
-        let max_x = (self.widest() as f32 * g.cell + 2.0 * g.cell - g.text.w).max(0.0);
-        let at = (sx.clamp(0.0, max_x), sy.clamp(0.0, max_y));
+        let at = (self.span_x(g).clamp(sx), self.span_y(g).clamp(sy));
         self.scroll.set(at);
         self.page
             .set((g.text.h / g.row_h).floor().max(1.0) as usize);
         at
     }
 
+    /// **Its axes**: down, every line and one more, so the last can be
+    /// written on with air under it; across, the widest line and two cells.
+    fn span_y(&self, g: &Geometry) -> Span {
+        Span::new((self.code.lines() as f32 + 1.0) * g.row_h, g.text.h)
+    }
+
+    fn span_x(&self, g: &Geometry) -> Span {
+        Span::new((self.widest() as f32 + 2.0) * g.cell, g.text.w)
+    }
+
     /// **The scroll bars**, where there is more than is seen: down the
     /// right edge of `area`, and along the text's bottom.
     fn scroll_bars(&self, area: Rect, g: &Geometry, m: &Metrics) -> [Option<ScrollBar>; 2] {
         let (sx, sy) = self.settle(g);
-        let span_y = (self.code.lines() as f32 * g.row_h - g.text.h + g.row_h).max(0.0);
-        let span_x = (self.widest() as f32 * g.cell + 2.0 * g.cell - g.text.w).max(0.0);
+        let (span_x, span_y) = (self.span_x(g).most(), self.span_y(g).most());
         let down = Rect::new(area.x + area.w - g.thumb, g.text.y, g.thumb, g.text.h);
         let across = Rect::new(g.text.x, g.text.y + g.text.h, g.text.w, g.thumb);
         [
@@ -1405,19 +1403,16 @@ impl Element for CodeView {
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
         // Ctrl+wheel is the size of the text, not a scroll: declined, the
         // window's own zoom takes it.
-        if input.mods.ctrl {
-            return None;
-        }
+        let (dx, dy) = match scroll::notch(delta, input.mods.ctrl, input.mods.shift, true) {
+            Notch::Zoom => return None,
+            Notch::Down(steps) => (0.0, steps),
+            Notch::Across(steps) => (steps, 0.0),
+        };
         let g = self.geometry(input.rect, input.scale, input.metrics);
         let (sx, sy) = self.scroll.get();
-        let (dx, dy) = if input.mods.shift && delta.0 == 0.0 {
-            (delta.1, 0.0)
-        } else {
-            delta
-        };
         self.scroll.set((
-            sx - dx as f32 * WHEEL_ROWS * g.cell,
-            sy - dy as f32 * WHEEL_ROWS * g.row_h,
+            sx - dx as f32 * scroll::NOTCH_LINES * g.cell,
+            sy - dy as f32 * scroll::NOTCH_LINES * g.row_h,
         ));
         let before = (sx, sy);
         (self.settle(&g) != before).then(Events::none)

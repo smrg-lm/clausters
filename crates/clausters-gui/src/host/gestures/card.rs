@@ -20,9 +20,6 @@ use super::{Drag, GestureCtx, GestureEffect, Gestures};
 /// does not take it down.
 pub(super) const LEAVE_MS: f64 = 300.0;
 
-/// The lines a notch of the wheel scrolls a card's documentation by.
-const LINES_A_NOTCH: f32 = 3.0;
-
 /// The card over the window, when `owner`'s note is one.
 fn shown(host: &Host, ctx: &GestureCtx, owner: i32) -> Option<(Note, NotePlace)> {
     host.card_place(ctx.def_id, ctx.fb_w, ctx.fb_h)
@@ -274,7 +271,8 @@ impl Gestures {
                 card.pans.resize(i + 1, 0.0);
             }
             let before = card.pans[i].min(most);
-            let after = (before - steps as f32 * LINES_A_NOTCH * place.line_h).clamp(0.0, most);
+            let after = (before - steps as f32 * crate::host::scroll::NOTCH_LINES * place.line_h)
+                .clamp(0.0, most);
             card.pans[i] = after;
             return Some(if (after - before).abs() <= f32::EPSILON {
                 Vec::new()
@@ -282,8 +280,8 @@ impl Gestures {
                 vec![GestureEffect::Redraw(ctx.def_id)]
             });
         }
-        let to =
-            (from - steps as f32 * LINES_A_NOTCH * place.line_h).clamp(0.0, place.max_scroll());
+        let to = (from - steps as f32 * crate::host::scroll::NOTCH_LINES * place.line_h)
+            .clamp(0.0, place.max_scroll());
         if (to - from).abs() <= f32::EPSILON {
             return Some(Vec::new());
         }

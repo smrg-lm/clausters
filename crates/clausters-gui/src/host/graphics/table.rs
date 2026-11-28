@@ -177,7 +177,12 @@ impl Geometry {
 
     /// How far the list can scroll.
     pub fn max_scroll(&self) -> f32 {
-        (self.content - self.list.h).max(0.0)
+        self.span().most()
+    }
+
+    /// The list's axis: its rows, and the height that shows them.
+    pub fn span(&self) -> crate::host::scroll::Span {
+        crate::host::scroll::Span::new(self.content, self.list.h)
     }
 
     /// The rectangle of the `k`-th visible row at scroll `scroll` -- outside the
@@ -229,16 +234,8 @@ impl Geometry {
 
     /// The scroll that keeps visible row `k` on screen, from `scroll`.
     pub fn reveal(&self, k: usize, scroll: f32) -> f32 {
-        let top = k as f32 * self.row_h;
-        let bottom = top + self.row_h;
-        let to = if top < scroll {
-            top
-        } else if bottom > scroll + self.list.h {
-            bottom - self.list.h
-        } else {
-            scroll
-        };
-        to.clamp(0.0, self.max_scroll())
+        self.span()
+            .reveal(scroll, k as f32 * self.row_h, self.row_h, 0.0)
     }
 }
 

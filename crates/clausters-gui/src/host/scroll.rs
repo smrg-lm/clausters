@@ -1,4 +1,13 @@
-//! The 2D workspace's navigation math -- pure, window-free.
+//! **A scrolled view, and the 2D workspace's navigation math** -- pure,
+//! window-free.
+//!
+//! Every view that holds more than it shows scrolls by one model: an axis
+//! is a [`Span`] (how much there is, how much is seen, in the view's own
+//! unit), and its offset is clamped, moved by a notch of the wheel and
+//! brought to what must be seen by the span's methods. What a notch asks
+//! at all is [`notch`]'s: Ctrl is never a scroll and Shift turns it
+//! sideways. Each view gives its extent and its line; the bar is
+//! `controls::ScrollBar`.
 //!
 //! A `scroll` container shows its virtual content area through a 2D window:
 //! per axis a pan offset in content units ([`ScrollView::view_x`]/`view_y`,
@@ -21,6 +30,94 @@
 
 use clausters_gui_draw::rect::Rect;
 
+/// **How many lines one notch of the wheel moves a scrolled view**: three,
+/// the desktop's figure for a list and for a document alike
+/// ([`Span::notch_lines`]).
+pub const NOTCH_LINES: f32 = 3.0;
+
+/// **What one notch of the wheel asks of a scrolled view.**
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Notch {
+    /// Not a scroll: Ctrl and the wheel is a zoom, the window's or the
+    /// axis' under it, so the view declines it.
+    Zoom,
+    /// Down the view, `steps` notches (positive up).
+    Down(f64),
+    /// Across it, `steps` notches (positive towards the start).
+    Across(f64),
+}
+
+/// **The notch `(dx, dy)` asks of a view**, with the modifiers held: Ctrl
+/// is never a scroll; a sideways wheel (a trackpad's) is across; Shift turns
+/// the wheel sideways where the view scrolls sideways there (`across`), and
+/// where it does not the wheel stays the view's own, down.
+pub fn notch((dx, dy): (f64, f64), ctrl: bool, shift: bool, across: bool) -> Notch {
+    if ctrl {
+        Notch::Zoom
+    } else if dx.abs() > dy.abs() {
+        Notch::Across(dx)
+    } else if shift && across {
+        Notch::Across(dy)
+    } else {
+        Notch::Down(dy)
+    }
+}
+
+/// **One axis of a scrolled view**, in the view's own unit: how much there
+/// is and how much of it is seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub content: f32,
+    pub seen: f32,
+}
+
+impl Span {
+    /// An axis holding `content`, of which `seen` shows.
+    pub fn new(content: f32, seen: f32) -> Self {
+        Span { content, seen }
+    }
+
+    /// The farthest it scrolls: what is not seen.
+    pub fn most(self) -> f32 {
+        (self.content - self.seen).max(0.0)
+    }
+
+    /// Whether there is anything to scroll to.
+    pub fn scrolls(self) -> bool {
+        self.most() > 0.0
+    }
+
+    /// `offset` kept inside the axis: from its first line to where its last
+    /// is seen at the end.
+    pub fn clamp(self, offset: f32) -> f32 {
+        offset.clamp(0.0, self.most())
+    }
+
+    /// **How many lines of `line` one notch moves**: [`NOTCH_LINES`].
+    pub fn notch_lines(self, _line: f32) -> f32 {
+        NOTCH_LINES
+    }
+
+    /// **The offset `steps` notches leave from `offset`**, `line` units a
+    /// line, positive up (towards the start).
+    pub fn wheeled(self, offset: f32, steps: f64, line: f32) -> f32 {
+        self.clamp(offset - steps as f32 * self.notch_lines(line) * line)
+    }
+
+    /// **The offset that shows `[start, start + len)`**, moving the least
+    /// from `offset`, with `margin` kept on its sides where there is room.
+    pub fn reveal(self, offset: f32, start: f32, len: f32, margin: f32) -> f32 {
+        let to = if start - margin < offset {
+            start - margin
+        } else if start + len + margin > offset + self.seen {
+            start + len + margin - self.seen
+        } else {
+            offset
+        };
+        self.clamp(to)
+    }
+}
+
 /// The zoom bounds: 1/8 of natural size out to 8x in -- generous for a patch
 /// canvas or an arrangement plane while keeping the mesh geometry sane.
 pub const MIN_ZOOM: f64 = 0.125;
@@ -28,7 +125,7 @@ pub const MAX_ZOOM: f64 = 8.0;
 
 /// Device pixels one wheel step pans when zoom is disabled (a plain scroll
 /// view's wheel), before the zoom divides it back into content units.
-pub const WHEEL_PAN_PX: f64 = 48.0;
+pub const WHEEL_PAN_PX: f64 = NOTCH_LINES as f64 * 16.0;
 
 /// How far past its content edges the **free plane** may pan, as a fraction of
 /// the visible size -- see [`clamp_pan`]. Half a viewport all around: enough
@@ -96,6 +193,46 @@ pub fn zoom_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A notch is three lines**, and the offset stays inside the axis.
+    #[test]
+    fn a_notch_is_three_lines() {
+        let tall = Span::new(1000.0, 200.0);
+        assert_eq!(tall.notch_lines(20.0), 3.0);
+        assert_eq!(tall.wheeled(500.0, 1.0, 20.0), 440.0);
+        assert_eq!(tall.wheeled(500.0, -1.0, 20.0), 560.0);
+        assert_eq!(
+            tall.wheeled(10.0, 1.0, 20.0),
+            0.0,
+            "not above the first line"
+        );
+        assert_eq!(tall.wheeled(790.0, -1.0, 20.0), 800.0, "nor past the last");
+        assert!(!Span::new(100.0, 200.0).scrolls());
+    }
+
+    /// **A reveal moves the least**: what is seen stays, what is above comes
+    /// to the top, what is below to the bottom, its margin kept.
+    #[test]
+    fn a_reveal_moves_the_least() {
+        let axis = Span::new(1000.0, 200.0);
+        assert_eq!(axis.reveal(100.0, 150.0, 20.0, 0.0), 100.0);
+        assert_eq!(axis.reveal(100.0, 50.0, 20.0, 0.0), 50.0);
+        assert_eq!(axis.reveal(100.0, 400.0, 20.0, 0.0), 220.0);
+        assert_eq!(axis.reveal(100.0, 400.0, 0.0, 10.0), 210.0);
+        assert_eq!(axis.reveal(100.0, 5.0, 0.0, 10.0), 0.0);
+    }
+
+    /// **Ctrl is never a scroll, and Shift turns a notch sideways only where
+    /// the view scrolls sideways.**
+    #[test]
+    fn the_modifiers_decide_what_a_notch_is() {
+        assert_eq!(notch((0.0, 1.0), true, false, true), Notch::Zoom);
+        assert_eq!(notch((0.0, 1.0), true, true, true), Notch::Zoom);
+        assert_eq!(notch((0.0, 1.0), false, true, true), Notch::Across(1.0));
+        assert_eq!(notch((0.0, 1.0), false, true, false), Notch::Down(1.0));
+        assert_eq!(notch((0.0, -2.0), false, false, true), Notch::Down(-2.0));
+        assert_eq!(notch((1.0, 0.0), false, false, false), Notch::Across(1.0));
+    }
 
     #[test]
     fn zoom_keeps_the_content_point_under_the_cursor_fixed() {

@@ -19,6 +19,7 @@
 //! newest lines, a reader who scrolls up stays where they read, and coming
 //! back down to the end follows again. `autoscroll` off never follows.
 
+use crate::host::scroll::{self, Notch};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -38,9 +39,6 @@ use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::{Color, Theme};
-
-/// How many rows a step of the wheel scrolls.
-const WHEEL_ROWS: f64 = 3.0;
 
 /// The clear tool's symbol: erase to the left.
 const CLEAR: char = '\u{232B}';
@@ -730,11 +728,12 @@ impl Element for PostView {
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
         // Ctrl+wheel is the size of the text, not a scroll: declined, the
         // window's own zoom takes it.
-        if input.mods.ctrl {
+        let Notch::Down(steps) = scroll::notch(delta, input.mods.ctrl, input.mods.shift, false)
+        else {
             return None;
-        }
+        };
         let g = self.geometry(input.rect, input.scale, input.metrics, input.header);
-        let rows = (-delta.1 * WHEEL_ROWS).round() as i64;
+        let rows = (-steps * f64::from(scroll::NOTCH_LINES)).round() as i64;
         if rows == 0 {
             return None;
         }

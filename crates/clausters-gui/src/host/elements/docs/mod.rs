@@ -25,6 +25,7 @@
 //! a document named after it, or the section that says it most -- else the
 //! text the owner sent with it.
 
+use crate::host::scroll::{self, Notch};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -51,9 +52,6 @@ use clausters_gui_draw::theme::{Color, Theme};
 
 /// A link to a page the panel writes itself: a book's contents, a document.
 const INTERNAL: &str = "clausters-docs:";
-
-/// How many pixels a step of the wheel scrolls, in lines of text.
-const WHEEL_LINES: f32 = 3.0;
 
 /// The most results a search lists.
 const MOST: usize = 200;
@@ -1718,44 +1716,42 @@ impl Element for DocsView {
     }
 
     fn wheel(&mut self, at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        // Ctrl+wheel is the size of the text, not a scroll: declined, the
-        // window's own zoom takes it.
-        if input.mods.ctrl {
-            return None;
-        }
         let g = self.geometry(input.rect, input.scale, input.metrics, input.header);
         let line = font::line_advance(g.size) * 1.4;
         // **across a code block wider than the page**: a sideways wheel, or
         // Shift with the wheel, over it
-        let across = if input.mods.shift {
-            delta.1
-        } else if delta.0.abs() > delta.1.abs() {
-            delta.0
-        } else {
-            0.0
-        };
-        if across != 0.0 {
-            let (scroll, laid) = self.settle(&g);
-            let (left, top) = (g.text.x, g.text.y - scroll);
-            let (x, y) = (at.0 as f32, at.1 as f32);
-            let hit = laid.pans.iter().enumerate().find(|(_, b)| {
-                b.most() > 0.0
-                    && Rect::new(left + b.rect.x, top + b.rect.y, b.rect.w, b.rect.h)
-                        .contains(f64::from(x), f64::from(y))
-            });
-            if let Some((i, block)) = hit {
+        let block = ((input.mods.shift || delta.0.abs() > delta.1.abs()) && !input.mods.ctrl)
+            .then(|| {
+                let (scroll, laid) = self.settle(&g);
+                let (left, top) = (g.text.x, g.text.y - scroll);
+                let (x, y) = (f64::from(at.0 as f32), f64::from(at.1 as f32));
+                laid.pans
+                    .iter()
+                    .enumerate()
+                    .find(|(_, b)| {
+                        b.most() > 0.0
+                            && Rect::new(left + b.rect.x, top + b.rect.y, b.rect.w, b.rect.h)
+                                .contains(x, y)
+                    })
+                    .map(|(i, b)| (i, b.most()))
+            })
+            .flatten();
+        // Ctrl+wheel is the size of the text, not a scroll: declined, the
+        // window's own zoom takes it.
+        let steps = match scroll::notch(delta, input.mods.ctrl, input.mods.shift, block.is_some()) {
+            Notch::Zoom => return None,
+            Notch::Across(steps) => {
+                let (i, most) = block?;
                 let before = self.pan_of(i);
-                let after = (before - across as f32 * WHEEL_LINES * line).clamp(0.0, block.most());
+                let after = (before - steps as f32 * scroll::NOTCH_LINES * line).clamp(0.0, most);
                 self.pans.borrow_mut().insert(i, after);
                 return (after != before).then(Events::none);
             }
-            if delta.1 == 0.0 || !input.mods.shift {
-                return None;
-            }
-        }
+            Notch::Down(steps) => steps,
+        };
         let before = self.scroll.get();
         self.scroll
-            .set(before - delta.1 as f32 * WHEEL_LINES * line);
+            .set(before - steps as f32 * scroll::NOTCH_LINES * line);
         let (after, _) = self.settle(&g);
         (after != before).then(Events::none)
     }
