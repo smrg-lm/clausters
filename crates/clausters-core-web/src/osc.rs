@@ -2,14 +2,11 @@
 //! into plain values, and a bundle assembled with its timetag -- through the
 //! same `clausters_core::osc` the server and every client encode with.
 
-#[cfg(target_arch = "wasm32")]
 use clausters_core::osc;
 use clausters_core::osc::OscMessage;
 use clausters_core::osc::OscPacket;
 use clausters_core::osc::OscType;
-use clausters_core::osc::decode_packet;
 use clausters_core::osc::encode;
-use clausters_core::osc::ntp_to_unix;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -27,19 +24,10 @@ pub fn encode_message(addr: &str, args: Vec<OscType>) -> Result<Vec<u8>, String>
 /// recursively (replies are immediate; timetag scheduling is the server's
 /// business, not the reply reader's).
 pub fn decode_messages(bytes: &[u8]) -> Result<Vec<OscMessage>, String> {
-    fn walk(packet: OscPacket, out: &mut Vec<OscMessage>) {
-        match packet {
-            OscPacket::Message(m) => out.push(m),
-            OscPacket::Bundle(b) => {
-                for inner in b.content {
-                    walk(inner, out);
-                }
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(decode_packet(bytes)?, &mut out);
-    Ok(out)
+    Ok(decode_messages_timed(bytes)?
+        .into_iter()
+        .map(|(m, _)| m)
+        .collect())
 }
 
 /// JS face: `osc_encode_message(addr, [[tag, value], ...]) -> Uint8Array`.
@@ -101,34 +89,11 @@ fn js_arg(tag: &str, value: JsValue) -> Result<OscType, JsError> {
     })
 }
 
-/// Decodes one packet into `(message, time)` pairs, in order, bundles
-/// flattened recursively and each message carrying **the time of the bundle
-/// that contained it**: a timetag as Unix seconds, `None` for the immediate
-/// timetag and for a bare message. A nested bundle's messages carry the
-/// innermost timetag.
-///
-/// The same rule the Python client's receiving door applies, so a responder
-/// sees the same `time` in both clients.
+/// Decodes one packet into `(message, time)` pairs, in order, each carrying
+/// the time of the bundle that held it ([`osc::timed_messages`], the rule
+/// both clients' responders read).
 pub fn decode_messages_timed(bytes: &[u8]) -> Result<Vec<(OscMessage, Option<f64>)>, String> {
-    fn walk(packet: OscPacket, time: Option<f64>, out: &mut Vec<(OscMessage, Option<f64>)>) {
-        match packet {
-            OscPacket::Message(m) => out.push((m, time)),
-            OscPacket::Bundle(b) => {
-                // The immediate timetag {0, 1} is "now", not an instant.
-                let inner = if b.timetag.seconds == 0 && b.timetag.fractional == 1 {
-                    None
-                } else {
-                    Some(ntp_to_unix(b.timetag))
-                };
-                for packet in b.content {
-                    walk(packet, inner, out);
-                }
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(decode_packet(bytes)?, None, &mut out);
-    Ok(out)
+    osc::timed_messages(bytes)
 }
 
 /// JS face: `osc_decode_packet(bytes) -> [{addr, args}, ...]`, bundles
@@ -248,8 +213,8 @@ pub fn osc_encode_bundle(unix_secs: f64, messages: js_sys::Array) -> Result<Vec<
 /// bundle an NRT score is made of. The same packing as [`osc_encode_bundle`]
 /// on a different epoch: a score's time is not a wall clock, so nothing is
 /// added to it (`clausters_core::osc::pack_timetag`, the rule every client
-/// shares -- the Python client reaches it through `clausters_core_ntp_timetag`
-/// and assembles the bundle itself).
+/// shares -- the Python client packs it through `clausters_core_ntp_timetag`
+/// and bundles its packets through `clausters_core_osc_encode_bundle`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn osc_encode_score_bundle(secs: f64, messages: js_sys::Array) -> Result<Vec<u8>, JsError> {
@@ -262,6 +227,42 @@ pub fn osc_encode_score_bundle(secs: f64, messages: js_sys::Array) -> Result<Vec
 #[wasm_bindgen]
 pub fn osc_encode_immediate_bundle(messages: js_sys::Array) -> Result<Vec<u8>, JsError> {
     encode_bundle(osc::pack_timetag(0.0), messages)
+}
+
+/// The `Uint8Array`s of a JS array, as byte vectors.
+#[cfg(target_arch = "wasm32")]
+fn js_bytes(array: &js_sys::Array) -> Vec<Vec<u8>> {
+    array
+        .iter()
+        .map(|v| js_sys::Uint8Array::new(&v).to_vec())
+        .collect()
+}
+
+/// JS face: a bundle stamped at `secs` **from the start of a render** of
+/// packets already encoded (`Uint8Array`s), framed as they are
+/// ([`osc::bundle_of`]): what a score carrier wraps a raw packet in.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn osc_encode_score_bundle_of(secs: f64, packets: js_sys::Array) -> Vec<u8> {
+    let packets = js_bytes(&packets);
+    let slices: Vec<&[u8]> = packets.iter().map(Vec::as_slice).collect();
+    osc::bundle_of(osc::pack_timetag(secs), &slices)
+}
+
+/// JS face: **an OSC score file** of encoded bundles (`Uint8Array`s) at
+/// `times` (seconds from the start of the render, one per bundle), each
+/// after its byte count, in the order of their times; two at one instant
+/// keep theirs ([`osc::score::frame`]).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn osc_score(times: &[f64], bundles: js_sys::Array) -> Result<Vec<u8>, JsError> {
+    let bundles = js_bytes(&bundles);
+    if times.len() != bundles.len() {
+        return Err(JsError::new("osc_score: one time per bundle"));
+    }
+    Ok(osc::score::frame(
+        times.iter().copied().zip(bundles.iter().map(Vec::as_slice)),
+    ))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

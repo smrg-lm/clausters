@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Generate osc-vectors.json from the Python client's reference codec.
+"""Generate osc-vectors.json through the Python client's codec.
 
-The Python client (`clausters.base._osclib`) is the reference OSC encoder;
-this script freezes a set of encode vectors so the TS client's core-backed
-codec (`base/osc.ts` over crates/clausters-core-web) can assert byte-for-byte
-parity in `tests/osc-parity.test.ts`. The JSON is committed; regenerate with:
+The Python client (`clausters.base._osclib`) encodes through the core over
+the C ABI, and the TS client (`base/osc.ts`) through the same core compiled to
+wasm (crates/clausters-core-web); this script freezes a set of encode vectors
+from the first so the second asserts byte-for-byte parity in
+`tests/osc-parity.test.ts`, holding the two bindings of one codec to each
+other. The JSON is committed; regenerate with:
 
     PYTHONPATH=../../python python3 gen-osc-vectors.py
 

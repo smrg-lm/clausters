@@ -475,8 +475,7 @@ class OscScore:
         return max((t for t, _ in self.bundles), default=None)
 
     def bytes(self) -> bytes:
-        ordered = sorted(self.bundles, key=lambda b: b[0])
-        return _osclib.score(*[pkt for _, pkt in ordered])
+        return _osclib.timed_score(self.bundles)
 
 
 class OscNrtInterface(OscInterface):

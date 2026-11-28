@@ -213,7 +213,10 @@ static assets — the things bundlers fight).
   client is held by `clients/web/tests/osc-vectors.json`, generated from
   `clausters.base._osclib` and committed. Both clients answer to the same
   frozen bytes; regenerating the file is an explicit act (new cases), never
-  part of a test run.
+  part of a test run. *(Since 2026-11-28 the Python client's codec is the
+  core's too, over the C ABI: "Both clients write and read OSC through the
+  core", in the clients' page. The file now holds the two bindings of one
+  codec to each other.)*
 
 ## The code editor's page is bundled by vite, and the web client is not (2026-11-28)
 

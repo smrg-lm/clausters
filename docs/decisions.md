@@ -147,6 +147,7 @@ quoted title lands here, on the link to the entry.
 - [clausters-editor runs as a page, its JavaScript session in a worker (2026-11-15)](decisions/clients.md#clausters-editor-runs-as-a-page-its-javascript-session-in-a-worker-2026-11-15)
 - [`play` makes a def's node once the server has the def, in both clients (2026-11-15)](decisions/clients.md#play-makes-a-defs-node-once-the-server-has-the-def-in-both-clients-2026-11-15)
 - [The configuration file and the command line are a native install's (2026-11-15)](decisions/clients.md#the-configuration-file-and-the-command-line-are-a-native-installs-2026-11-15)
+- [Both clients write and read OSC through the core (2026-11-28)](decisions/clients.md#both-clients-write-and-read-osc-through-the-core-2026-11-28)
 
 ## [The web client and the engine in a page](decisions/web.md)
 

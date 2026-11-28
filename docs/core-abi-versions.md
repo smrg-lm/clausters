@@ -598,3 +598,13 @@ cache's frames, channels, base bucket and levels, read from its bytes --
 the four facts the web client's pyramid answers, so the Python client's
 `Peaks` answers them too without reading the format itself. Additive.
 
+
+**v99 OSC is written and read once.** `clausters_core_osc_encode_message`
+(a message from its address and its arguments as typed flat data: the tags,
+one letter each, and the values little-endian at their OSC widths),
+`clausters_core_osc_encode_bundle` (a bundle of packets already encoded, at
+a timetag's 64 bits), `clausters_core_osc_decode_packet` (every message of a
+packet with the time of the bundle that held it, in the same flat form) and
+`clausters_core_osc_score` (an OSC score file of encoded bundles, in the
+order of their times): the Python client's codec and score writer are the
+core's, as the web client's already were. Additive.

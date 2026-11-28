@@ -1526,10 +1526,25 @@ export function osc_encode_message(addr: string, args: Array<any>): Uint8Array;
  * bundle an NRT score is made of. The same packing as [`osc_encode_bundle`]
  * on a different epoch: a score's time is not a wall clock, so nothing is
  * added to it (`clausters_core::osc::pack_timetag`, the rule every client
- * shares -- the Python client reaches it through `clausters_core_ntp_timetag`
- * and assembles the bundle itself).
+ * shares -- the Python client packs it through `clausters_core_ntp_timetag`
+ * and bundles its packets through `clausters_core_osc_encode_bundle`).
  */
 export function osc_encode_score_bundle(secs: number, messages: Array<any>): Uint8Array;
+
+/**
+ * JS face: a bundle stamped at `secs` **from the start of a render** of
+ * packets already encoded (`Uint8Array`s), framed as they are
+ * ([`osc::bundle_of`]): what a score carrier wraps a raw packet in.
+ */
+export function osc_encode_score_bundle_of(secs: number, packets: Array<any>): Uint8Array;
+
+/**
+ * JS face: **an OSC score file** of encoded bundles (`Uint8Array`s) at
+ * `times` (seconds from the start of the render, one per bundle), each
+ * after its byte count, in the order of their times; two at one instant
+ * keep theirs ([`osc::score::frame`]).
+ */
+export function osc_score(times: Float64Array, bundles: Array<any>): Uint8Array;
 
 /**
  * The patcher's **cord->bus pass**: a directed patch (`{boxes, cords}`) in, the

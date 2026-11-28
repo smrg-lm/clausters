@@ -117,6 +117,50 @@ pub fn decode_packet(bytes: &[u8]) -> Result<OscPacket, String> {
     Ok(packet)
 }
 
+/// **Every message of a packet, in order, with the time of the bundle that
+/// held it**: bundles are flattened recursively, a stamped bundle's time is
+/// Unix seconds ([`ntp_to_unix`]), and the immediate tag and a bare message
+/// carry `None`; a nested bundle's messages carry the innermost time. What a
+/// client's responders are handed, so a handler sees one `time` in both.
+pub fn timed_messages(bytes: &[u8]) -> Result<Vec<(OscMessage, Option<f64>)>, String> {
+    fn walk(packet: OscPacket, time: Option<f64>, out: &mut Vec<(OscMessage, Option<f64>)>) {
+        match packet {
+            OscPacket::Message(m) => out.push((m, time)),
+            OscPacket::Bundle(b) => {
+                // The immediate timetag {0, 1} is "now", not an instant.
+                let inner = if b.timetag == IMMEDIATE {
+                    None
+                } else {
+                    Some(ntp_to_unix(b.timetag))
+                };
+                for packet in b.content {
+                    walk(packet, inner, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(decode_packet(bytes)?, None, &mut out);
+    Ok(out)
+}
+
+/// **A bundle stamped at `time` of packets already encoded**: the bundle
+/// tag, the timetag and each packet after its big-endian byte count, the
+/// packets as they are. For packets [`encode`] wrote it is the bundle
+/// [`encode`] writes of what they hold, byte for byte; what a client hands it
+/// is framed and not read, so a bundle goes out as its contents came.
+pub fn bundle_of(time: OscTime, packets: &[&[u8]]) -> Vec<u8> {
+    let size = 16 + packets.iter().map(|p| 4 + p.len()).sum::<usize>();
+    let mut out = Vec::with_capacity(size);
+    out.extend_from_slice(b"#bundle\0");
+    out.extend_from_slice(&timetag_bits(time).to_be_bytes());
+    for packet in packets {
+        out.extend_from_slice(&(packet.len() as u32).to_be_bytes());
+        out.extend_from_slice(packet);
+    }
+    out
+}
+
 /// Convenience: build a message from an address and arguments.
 pub fn message(addr: impl Into<String>, args: Vec<OscType>) -> OscMessage {
     OscMessage {
@@ -209,6 +253,31 @@ mod tests {
         // 1 second past the anchor at 48 kHz is 48000 samples later.
         let s = unix_to_sample(101.0, 100.0, 1_000, 48_000.0);
         assert_eq!(s, 1_000 + 48_000);
+    }
+
+    /// A bundle of encoded packets is the encoder's bundle of what they hold,
+    /// byte for byte, a nested bundle included.
+    #[test]
+    fn a_bundle_of_packets_is_the_encoders_bundle() {
+        let a = message("/a", vec![OscType::Int(1)]);
+        let b = message("/b", vec![OscType::String("x".into())]);
+        let time = unix_to_ntp(1_700_000_000.25);
+        let packets: Vec<Vec<u8>> = [&a, &b]
+            .iter()
+            .map(|m| encode(&OscPacket::Message((*m).clone())).unwrap())
+            .collect();
+        let slices: Vec<&[u8]> = packets.iter().map(Vec::as_slice).collect();
+        let framed = bundle_of(time, &slices);
+        assert_eq!(
+            framed,
+            encode(&OscPacket::Bundle(bundle(time, vec![a.clone(), b.clone()]))).unwrap()
+        );
+        let outer = bundle_of(IMMEDIATE, &[&framed]);
+        let nested = OscPacket::Bundle(OscBundle {
+            timetag: IMMEDIATE,
+            content: vec![OscPacket::Bundle(bundle(time, vec![a, b]))],
+        });
+        assert_eq!(outer, encode(&nested).unwrap());
     }
 
     #[test]

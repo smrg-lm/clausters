@@ -365,8 +365,9 @@ Four layers are in place.
 
 **The seam.** The **OSC codec through the shared core**
 (`crates/clausters-core-web`, a thin wasm-bindgen shell over `clausters-core`,
-staged as `dist/core/` — byte-identical to the server and the Python client,
-held by committed parity vectors generated from the Python codec) and the
+staged as `dist/core/` — the codec the server and the Python client write
+and read with too, the Python client over the C ABI, held by committed parity
+vectors generated through the Python client) and the
 **carrier seam** (`Connection`): `OscWsInterface` to a `--ws` server and
 `pageConnection()` over the in-page engine, one interface, so everything built
 above never names a transport.

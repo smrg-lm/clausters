@@ -538,14 +538,26 @@ signature or wasm export changes.
 
 ## OSC
 
+Every byte of OSC either client writes or reads is the core's: the encoder,
+the one decoder (`clausters_core::osc::decode_packet`, the door every reader
+of the wire goes through), a bundle of packets already encoded and an OSC
+score file (`clausters_core::osc::score`). What each client keeps is its
+language's half -- which OSC type a value of its own is sent as -- and the
+shape its arguments cross in: tagged pairs as JS values in wasm, and in C a
+**typed flat buffer**, the tags one ASCII letter each and the values packed
+little-endian at their OSC widths, which one call of the language's own
+packer writes and reads (`clausters.base._osclib` over `struct`).
+
 | C ABI | wasm | Note |
 |---|---|---|
-| — | `osc_encode_message` | `n/a` — the Python client encodes OSC in Python and the server in Rust; a browser has no such library, so the wasm module carries the core's OSC door |
-| — | `osc_decode_packet` | `n/a` — as above |
-| — | `osc_decode_packet_timed` | `n/a` — as above, plus each message's containing-bundle time in Unix seconds, which is what the responder layer hands a callback; the Python client reads the same field out of its own decoding door |
-| — | `osc_encode_bundle` | `n/a` — as above |
+| `clausters_core_osc_encode_message` | `osc_encode_message` | `idiom` — C takes the address and the arguments as typed flat data and sizes and fills a buffer; wasm takes `[tag, value]` pairs and returns the bytes |
+| `clausters_core_osc_decode_packet` | `osc_decode_packet_timed` | `idiom` — every message of a packet with the time of the bundle that held it (`clausters_core::osc::timed_messages`, the rule both clients' responders read): C answers it in the typed flat form, `NaN` for no time, and wasm as `{addr, args, time}` objects. A boolean is itself, a timetag Unix seconds, and an array or a type this wire never carries (infinitum, a char, a color, a MIDI message) is one nil |
+| — | `osc_decode_packet` | `n/a` — the page's untimed read; C has the one timed door, and a reader that wants no time drops it |
+| `clausters_core_osc_encode_bundle` | `osc_encode_score_bundle_of` | `idiom` — a bundle of packets already encoded, framed as they are (`clausters_core::osc::bundle_of`). C takes any timetag's 64 bits, which the Python client packs through `clausters_core_unix_to_ntp`, `clausters_core_ntp_timetag` or as the immediate tag, and bundles every packet it sends that way; JavaScript has no `u64`, and the page's one bundle of packets it already holds is the score carrier's wrapping of a raw packet, at a score's time |
+| — | `osc_encode_bundle` | `n/a` — the page's bundles are of messages, in one crossing: this one at a wall-clock instant, the next two at the immediate tag and at a score's time; C bundles the packets the Python client encoded (`clausters_core_osc_encode_bundle`) |
 | — | `osc_encode_immediate_bundle` | `n/a` — as above |
-| — | `osc_encode_score_bundle` | `n/a` — as above; the NRT score's epoch (seconds from the render's start), where Python packs the timetag with `clausters_core_ntp_timetag` and assembles the bundle itself |
+| — | `osc_encode_score_bundle` | `n/a` — as above; the NRT score's epoch (seconds from the render's start) |
+| `clausters_core_osc_score` | `osc_score` | an OSC score file of bundles already encoded, each after its byte count, in the order of their times (`clausters_core::osc::score::frame`). C sizes and fills a buffer; wasm returns the bytes |
 
 ## Notation
 

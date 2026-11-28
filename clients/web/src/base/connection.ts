@@ -22,7 +22,7 @@
 // stamps a bundle with the wall clock, a score with seconds from the render's
 // start. The Python client's `OscNrtInterface`, at this client's seam.
 
-import { encodeScoreBundle, oscArg } from "./osc.ts";
+import { encodeScore, encodeScoreBundle, encodeScoreBundleOf, oscArg } from "./osc.ts";
 import type { BundleMessage, MsgArg, OscArg } from "./osc.ts";
 import { server } from "../engine/server.ts";
 import type { ClaustersServer, LinkMessage } from "../engine/server.ts";
@@ -465,20 +465,11 @@ export class OscScore {
      * The binary score: every bundle in time order, each framed by its
      * big-endian `i32` byte count. Sorting is stable, so two bundles at the
      * same instant keep the order they were emitted in -- which is what makes
-     * a def and the synth that names it land in the right sequence.
+     * a def and the synth that names it land in the right sequence. The core
+     * writes it (`encodeScore`).
      */
     bytes(): Uint8Array {
-        const ordered = [...this.bundles].sort((a, b) => a.at - b.at);
-        const total = ordered.reduce((n, b) => n + 4 + b.packet.length, 0);
-        const out = new Uint8Array(total);
-        const view = new DataView(out.buffer);
-        let offset = 0;
-        for (const { packet } of ordered) {
-            view.setInt32(offset, packet.length, false);
-            out.set(packet, offset + 4);
-            offset += 4 + packet.length;
-        }
-        return out;
+        return encodeScore(this.bundles);
     }
 }
 
@@ -525,15 +516,7 @@ export class OscNrtInterface implements Connection {
      * hole in it.
      */
     send(packet: Uint8Array): void {
-        // The 16-byte `#bundle` header at time 0, built by the core rather
-        // than spelled out here: a timetag is a time, and this package
-        // computes none of those itself.
-        const header = encodeScoreBundle(0, []);
-        const framed = new Uint8Array(header.length + 4 + packet.length);
-        framed.set(header, 0);
-        new DataView(framed.buffer).setInt32(header.length, packet.length, false);
-        framed.set(packet, header.length + 4);
-        this.score.add(0, framed);
+        this.score.add(0, encodeScoreBundleOf(0, [packet]));
     }
 
     /** Nothing ever replies to a score. */

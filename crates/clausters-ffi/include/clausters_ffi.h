@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 98
+#define CORE_ABI_VERSION 99
 
 #define SHM_INVALID -1
 
@@ -776,6 +776,36 @@ int32_t clausters_score_can_undo(struct ScoreHandle *h);
 #if (defined(CLAUSTERS_FFI_NOTATION) && defined(CLAUSTERS_FFI_VEROVIO))
 int32_t clausters_score_can_redo(struct ScoreHandle *h);
 #endif
+
+size_t clausters_core_osc_encode_message(const uint8_t *addr,
+                                         size_t addr_len,
+                                         const uint8_t *tags,
+                                         size_t tags_len,
+                                         const uint8_t *values,
+                                         size_t values_len,
+                                         uint8_t *out,
+                                         size_t out_cap);
+
+size_t clausters_core_osc_encode_bundle(uint64_t timetag,
+                                        const uint8_t *data,
+                                        size_t data_len,
+                                        const size_t *lens,
+                                        size_t n,
+                                        uint8_t *out,
+                                        size_t out_cap);
+
+size_t clausters_core_osc_decode_packet(const uint8_t *bytes,
+                                        size_t len,
+                                        uint8_t *out,
+                                        size_t out_cap);
+
+size_t clausters_core_osc_score(const double *times,
+                                const uint8_t *data,
+                                size_t data_len,
+                                const size_t *lens,
+                                size_t n,
+                                uint8_t *out,
+                                size_t out_cap);
 
 size_t clausters_core_patch_compile(const uint8_t *patch,
                                     size_t patch_len,

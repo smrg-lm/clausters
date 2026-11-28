@@ -26,7 +26,7 @@ The base layer:
   a `Moment` becomes wire time.
 - `_oscinterface` / `_midiinterface`
   -- the RT/NRT destination interfaces.
-- `_osclib` -- minimal OSC wire encoding.
+- `_osclib` -- the OSC wire, through the core's codec.
 """
 
 from .absobject import AbstractObject

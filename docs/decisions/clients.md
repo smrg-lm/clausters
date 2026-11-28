@@ -716,3 +716,37 @@ no binary, and a node program that wants a status or a panic makes the call
 the command makes. So the web client takes these options in code, in a page
 and under node, and `clausters.config` is one of the modules only a native
 process has (`clients/docs/names.toml`).
+
+## Both clients write and read OSC through the core (2026-11-28)
+
+The Python client encoded and decoded OSC in Python, an exception the
+bindings table kept on the ground that a message's arguments, a list of
+values of several types, could not cross a flat C ABI; the web client
+called the core's codec through wasm, and the two were held together by a
+frozen vector file. Two codecs of one wire is what the rule that the logic
+is in Rust, once, is written against, and the second had drifted where no
+vector looked: it skipped every tag it did not know, so the GUI host's
+trailing boolean that marks a released selection never reached a Python
+handler, and it read in part packets the core refuses.
+
+**The arguments cross as a typed flat buffer.** The tags, one ASCII letter
+each, and the values packed little-endian at their OSC widths: what one
+call of Python's `struct` writes, and what the core reads back into its
+own argument types before its encoder writes the OSC (the tag string, the
+padding, the byte order). A decoded packet comes back in the same form,
+each message with the time of the bundle that held it, and Python reads it
+out with `struct` again. A bundle of packets already encoded is framed by
+the core as they are, and an OSC score file is the core's
+(`clausters_core::osc::score`), which the server reads and the
+applications, the Python client and the web client write.
+
+**What stays in a client is its language's half**: which OSC type a value
+of its own is sent as (an int past an int32 is an int64, `Int64` and
+`Float64` say so where inference would not). That choice was already each
+client's, in its own words, and it is not a rule of the wire.
+
+The cost is a crossing per message and one per bundle: with the release
+library, a message of ten arguments encodes in about 5 us where it took
+2.8, a bundle of two in 4 where it took 1, and a decode in 6.4 where it
+took 4.9, a few microseconds per event a pattern sends. The vector files
+stay, and now hold the two bindings of one codec to each other.

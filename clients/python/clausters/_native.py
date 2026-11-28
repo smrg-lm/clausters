@@ -24,7 +24,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 98
+CORE_ABI_VERSION = 99
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -437,6 +437,28 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_core_ntp_timetag.argtypes = [ctypes.c_double]
     lib.clausters_core_unix_to_ntp.restype = ctypes.c_uint64
     lib.clausters_core_unix_to_ntp.argtypes = [ctypes.c_double]
+    # The OSC codec and an OSC score file (ABI v99): a message's arguments
+    # cross as typed flat data, and every answer by size-then-fill.
+    sizes = ctypes.POINTER(ctypes.c_size_t)
+    lib.clausters_core_osc_encode_message.restype = ctypes.c_size_t
+    lib.clausters_core_osc_encode_message.argtypes = [
+        ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,
+        ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
+    ]
+    lib.clausters_core_osc_encode_bundle.restype = ctypes.c_size_t
+    lib.clausters_core_osc_encode_bundle.argtypes = [
+        ctypes.c_uint64, ctypes.c_char_p, ctypes.c_size_t, sizes, ctypes.c_size_t,
+        ctypes.c_void_p, ctypes.c_size_t,
+    ]
+    lib.clausters_core_osc_decode_packet.restype = ctypes.c_size_t
+    lib.clausters_core_osc_decode_packet.argtypes = [
+        ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
+    ]
+    lib.clausters_core_osc_score.restype = ctypes.c_size_t
+    lib.clausters_core_osc_score.argtypes = [
+        f64p_early, ctypes.c_char_p, ctypes.c_size_t, sizes, ctypes.c_size_t,
+        ctypes.c_void_p, ctypes.c_size_t,
+    ]
     lib.clausters_core_degree_to_midinote.restype = ctypes.c_double
     lib.clausters_core_degree_to_midinote.argtypes = [
         ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, f32p,
@@ -2958,6 +2980,76 @@ def unix_to_ntp(unix_secs: float) -> int:
     """A Unix timestamp packed into the 64 NTP timetag bits (adds the
     1900->1970 offset, then packs like `ntp_timetag`)."""
     return lib().clausters_core_unix_to_ntp(float(unix_secs))
+
+
+# ---- the OSC codec ----
+#
+# The core writes and reads every byte of OSC; `clausters.base._osclib` packs
+# a message's arguments into the typed flat form these take and reads a
+# decoded packet back out of it. An answer lands in the calling thread's own
+# buffer (the clock's thread encodes while a receiving thread decodes), and
+# one that outgrows it in a buffer of its own size, so a long score does not
+# keep its size for ever.
+
+_OSC_ANSWER = 65536
+_osc_local = _threading.local()
+
+
+def _osc_answer(call) -> "bytes | None":
+    buf = getattr(_osc_local, "buf", None)
+    if buf is None:
+        buf = _osc_local.buf = ctypes.create_string_buffer(_OSC_ANSWER)
+    need = call(buf, _OSC_ANSWER)
+    if need == 0:
+        return None
+    if need > _OSC_ANSWER:
+        buf = ctypes.create_string_buffer(need)
+        need = call(buf, need)
+    return ctypes.string_at(buf, need)
+
+
+def _packed(packets) -> tuple:
+    data = b"".join(packets)
+    lens = (ctypes.c_size_t * len(packets))(*map(len, packets))
+    return data, len(data), lens, len(packets)
+
+
+def osc_encode_message(addr: bytes, tags: bytes, values: bytes) -> "bytes | None":
+    """One OSC message, from its address and its arguments as typed flat data;
+    ``None`` when the core refuses them."""
+    fn = lib().clausters_core_osc_encode_message
+    return _osc_answer(lambda out, cap: fn(addr, len(addr), tags, len(tags), values,
+                                           len(values), out, cap))
+
+
+def osc_encode_bundle(timetag: int, packets) -> "bytes | None":
+    """A bundle stamped with the 64 timetag bits, of packets already encoded,
+    framed as they are."""
+    fn = lib().clausters_core_osc_encode_bundle
+    data, size, lens, n = _packed(packets)
+    return _osc_answer(lambda out, cap: fn(timetag, data, size, lens, n, out, cap))
+
+
+def osc_decode_packet(packet: bytes) -> "bytes | None":
+    """A packet's messages, each with the time of the bundle that held it, in
+    the typed flat form; ``None`` when the packet does not decode."""
+    fn = lib().clausters_core_osc_decode_packet
+    return _osc_answer(lambda out, cap: fn(packet, len(packet), out, cap))
+
+
+def osc_score(bundles) -> bytes:
+    """An OSC score file of ``(seconds, bundle)`` pairs, in the order of their
+    times (two at one instant keep theirs)."""
+    bundles = list(bundles)
+    if not bundles:
+        return b""
+    fn = lib().clausters_core_osc_score
+    times = (ctypes.c_double * len(bundles))(*(float(t) for t, _ in bundles))
+    data, size, lens, n = _packed([b for _, b in bundles])
+    answer = _osc_answer(lambda out, cap: fn(times, data, size, lens, n, out, cap))
+    if answer is None:
+        raise ValueError("the core could not frame the score")
+    return answer
 
 
 def degree_to_midinote(degree: float, alter: float, octave: float, root: float,

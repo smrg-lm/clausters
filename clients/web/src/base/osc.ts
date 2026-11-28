@@ -17,8 +17,10 @@ import {
     osc_encode_immediate_bundle,
     osc_encode_message,
     osc_encode_score_bundle,
+    osc_encode_score_bundle_of,
     osc_decode_packet,
     osc_decode_packet_timed,
+    osc_score,
 } from "../core/clausters_core_web.js";
 
 /**
@@ -117,6 +119,30 @@ export function encodeScoreBundle(
     messages: readonly BundleMessage[],
 ): Uint8Array {
     return osc_encode_score_bundle(secs, asEntries(messages));
+}
+
+/**
+ * A score bundle at `secs` of **packets already encoded**, framed as they are:
+ * what a score carrier wraps a raw packet in.
+ */
+export function encodeScoreBundleOf(secs: number, packets: readonly Uint8Array[]): Uint8Array {
+    return osc_encode_score_bundle_of(secs, [...packets]);
+}
+
+/**
+ * **An OSC score file**: each bundle after its big-endian `i32` byte count, in
+ * the order of their times (`at`, seconds from the start of the render); two
+ * at one instant keep the order they came in, which is what makes a def and
+ * the synth that names it land in sequence. Written by the core, as the
+ * Python client's and the server's are.
+ */
+export function encodeScore(
+    bundles: readonly { at: number; packet: Uint8Array }[],
+): Uint8Array {
+    return osc_score(
+        Float64Array.from(bundles, (b) => b.at),
+        bundles.map((b) => b.packet),
+    );
 }
 
 /**
