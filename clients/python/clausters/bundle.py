@@ -67,8 +67,9 @@ There are two writers of this format -- this one and the web client's
 directory*, not merely an equivalent one. That is only checkable if the bytes
 are, so both emit **canonical JSON**: keys sorted, no space between tokens
 (two spaces of indent for the two files a person reads, ``bundle.json`` and a
-preset), and numbers written the shortest way that reads back -- which means an
-integral float is ``220``, not ``220.0``.
+preset), and numbers written the shortest way that reads back, in JavaScript's
+spelling -- which means an integral float is ``220``, not ``220.0``, and
+``0.00001`` is not ``1e-05``.
 
 The number rule is the one that costs something, and it is not a preference:
 JavaScript has a single number type, so a writer there cannot tell ``220.0``
@@ -98,29 +99,66 @@ DEFAULT_RUNTIME = "clausters/runtime"
 _TYPE_NAMES = {float: "float", int: "int", str: "string", bool: "bool"}
 
 
-def _minimal(value):
-    """`value` with every integral float written as an integer.
+def _number(value: float) -> str:
+    """A float as JavaScript spells it (`Number.prototype.toString`), the one
+    spelling `JSON.stringify` can write: the shortest digits that read back
+    (Python's `repr` finds them), positioned in plain notation from 1e-6 up to
+    1e21 and in exponent notation outside that. Not a number and the
+    infinities are ``null``, as JSON has no word for them."""
+    if value != value or value in (float("inf"), float("-inf")):
+        return "null"
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    mantissa, _, exp = repr(abs(value)).partition("e")
+    whole, _, frac = mantissa.partition(".")
+    digits = (whole + frac.rstrip("0")).lstrip("0") or "0"
+    # the position of the decimal point after the first significant digit
+    lead = len(whole.lstrip("0")) if whole.strip("0") else -(len(frac) - len(frac.lstrip("0")))
+    n = lead + (int(exp) if exp else 0)
+    k = len(digits)
+    if k <= n <= 21:
+        text = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        text = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        text = "0." + "0" * -n + digits
+    else:
+        rest = "." + digits[1:] if k > 1 else ""
+        text = f"{digits[0]}{rest}e{'+' if n - 1 >= 0 else '-'}{abs(n - 1)}"
+    return sign + text
 
-    The half of the canonical form Python has to do work for (see the module
-    docstring): JavaScript spells ``220.0`` as ``220`` and has no way not to,
-    so this side meets it there.
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, float) and value.is_integer() and abs(value) < 2 ** 53:
-        return int(value)
+
+def _json(value, *, indent: int | None = None, depth: int = 0) -> str:
+    """`value` as canonical JSON -- what both writers of this format emit:
+    keys sorted, no space between tokens (``indent`` for the files a person
+    reads), and every number spelled as JavaScript spells it (`_number`), so
+    an integral float is ``220``, not ``220.0`` (see the module docstring)."""
+    if isinstance(value, bool) or value is None:
+        return json.dumps(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return _number(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
     if isinstance(value, dict):
-        return {k: _minimal(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_minimal(v) for v in value]
-    return value
-
-
-def _json(value, *, indent: int | None = None) -> str:
-    """`value` as canonical JSON -- what both writers of this format emit."""
-    separators = (",", ": ") if indent is not None else (",", ":")
-    return json.dumps(_minimal(value), sort_keys=True, ensure_ascii=False,
-                      indent=indent, separators=separators)
+        items = [(json.dumps(str(k), ensure_ascii=False), v) for k, v in sorted(value.items())]
+        parts = [f"{k}:{' ' if indent is not None else ''}"
+                 f"{_json(v, indent=indent, depth=depth + 1)}" for k, v in items]
+        brackets = "{}"
+    elif isinstance(value, (list, tuple)):
+        parts = [_json(v, indent=indent, depth=depth + 1) for v in value]
+        brackets = "[]"
+    else:
+        raise TypeError(f"{value!r} is not a JSON value")
+    if not parts:
+        return brackets
+    if indent is None:
+        return brackets[0] + ",".join(parts) + brackets[1]
+    inner = "\n" + " " * (indent * (depth + 1))
+    return (brackets[0] + inner + ("," + inner).join(parts)
+            + "\n" + " " * (indent * depth) + brackets[1])
 
 
 class Bundle:

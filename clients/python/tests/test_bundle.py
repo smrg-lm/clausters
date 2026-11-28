@@ -193,3 +193,18 @@ def test_the_baked_form_is_what_the_rule_prevents(tmp_path):
     # and the mount passes each instance its own bus.
     fixed = json.loads(voice().dump_def())
     assert [u for u in fixed["ugens"] if u["kind"] == "OutCtl"][0]["inputs"][0] != {"const": 0.0}
+
+
+def test_a_number_is_spelled_as_javascript_spells_it():
+    """The two writers emit one directory, and JavaScript has one spelling of
+    a number: plain notation from 1e-6 up to 1e21, exponent notation outside
+    it. Python's own (`1e-05`, `1e+16`) is not one a page can write."""
+    b = a_bundle()
+    b.param("tiny", float, default=0.00001)
+    b.param("huge", float, default=1e16)
+    b.preset("edges", tiny=1e-7, huge=1e21)
+    files = b.files()
+    manifest = files["bundle.json"]
+    assert '"default": 0.00001' in manifest and "1e-05" not in manifest
+    assert '"default": 10000000000000000' in manifest
+    assert files["presets/edges.json"] == '{\n  "huge": 1e+21,\n  "tiny": 1e-7\n}\n'
