@@ -27,34 +27,7 @@ use crate::faust::synth::FaustDef;
 use crate::osc::ClientId;
 use crate::osc::wake::Waker;
 
-pub use crate::faust::CompilePayload;
-
-/// Cache work attached to a compile request. In a page only an ephemeral def
-/// carries one -- cached by content in the page's own storage, by the host
-/// that compiles it ([`CompileJob::cached`]) -- since the engine there keeps
-/// no def store yet; the fields mirror the native type so the command paths
-/// above are one piece of code on both targets.
-pub struct CacheJob {
-    pub dir: std::path::PathBuf,
-    pub restore: Option<()>,
-    pub by_content: bool,
-}
-
-pub struct CompileRequest {
-    pub name: String,
-    pub payload: CompilePayload,
-    /// Who asked: the async reply goes back to this client.
-    pub client: Option<ClientId>,
-    pub cache: Option<Box<CacheJob>>,
-}
-
-pub struct CompileResult {
-    pub name: String,
-    pub client: Option<ClientId>,
-    /// The linked def, or a human-readable compiler error destined for the
-    /// `/fail` reply verbatim.
-    pub outcome: Result<FaustDef, String>,
-}
+pub use crate::faust::{CacheJob, CompilePayload, CompileRequest, CompileResult};
 
 /// One parked compilation, as the host reads it.
 pub struct CompileJob {

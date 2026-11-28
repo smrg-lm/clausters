@@ -109,6 +109,57 @@ impl ParamSpec {
     }
 }
 
+/// What a startup reload restores a def from: its record in the bitcode
+/// cache.
+#[cfg(not(target_arch = "wasm32"))]
+pub type Restored = cache::FaustRecord;
+/// What a startup reload restores a def from: nothing, since a page keeps no
+/// def store yet.
+#[cfg(target_arch = "wasm32")]
+pub type Restored = ();
+
+/// Cache work attached to a compile request (see
+/// `crate::server::defstore`). Natively it is present only when
+/// persistence is on; in a page only an ephemeral def carries one, cached by
+/// content in the page's own storage by the host that compiles it.
+pub struct CacheJob {
+    /// `<data>/defs/faustdefs`, where the record and bitcode live.
+    pub dir: std::path::PathBuf,
+    /// On a startup reload, the record to restore: the compiler tries its
+    /// bitcode first and recompiles only on a miss. `None` for a live
+    /// `/def_send faust`, which always compiles fresh and then (re)writes
+    /// the cache.
+    pub restore: Option<Restored>,
+    /// **Cached by content** rather than by name: an ephemeral def, whose
+    /// name is new every time it is sent. The compiler looks for a compile
+    /// of the same content first and writes one after a miss
+    /// (`cache::content_key`); no record is kept, since nothing reloads an
+    /// ephemeral def.
+    pub by_content: bool,
+}
+
+/// **A compilation asked for**, whichever backend carries it out: a thread
+/// over libfaust natively, the page's compiler in a tab.
+pub struct CompileRequest {
+    pub name: String,
+    pub payload: CompilePayload,
+    /// Who asked: the async reply goes back to this client. `None` for an
+    /// internal startup reload, which has no requester to answer.
+    pub client: Option<crate::osc::ClientId>,
+    /// Bitcode cache read/write, when there is one. Boxed so a bounced
+    /// submit error stays small.
+    pub cache: Option<Box<CacheJob>>,
+}
+
+/// **A compilation done**, as the command loop answers it.
+pub struct CompileResult {
+    pub name: String,
+    pub client: Option<crate::osc::ClientId>,
+    /// The compiled def, or a human-readable compiler error destined for the
+    /// `/fail` reply verbatim.
+    pub outcome: Result<synth::FaustDef, String>,
+}
+
 /// What `/def_send faust` carries: one of the three def formats. Shared by
 /// both backends -- the wire is the same in a window and in a tab.
 pub enum CompilePayload {

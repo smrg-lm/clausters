@@ -153,11 +153,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "crates/clausters-server/src/dsp/spectral.rs",
         CONFORMANCE,
     ),
-    (
-        "crates/clausters-server/src/faust/compiler.rs",
-        "crates/clausters-server/src/faust/compiler_web.rs",
-        SMALLER_RULES,
-    ),
 ];
 
 /// Whether `path` is a source this check reads.

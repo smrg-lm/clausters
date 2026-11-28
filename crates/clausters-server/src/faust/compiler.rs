@@ -7,58 +7,21 @@
 //! schedule (after each packet / on its GC tick), then sends the async
 //! `/done`/`/fail` reply to the requesting client.
 
-use crate::osc::ClientId;
 use crate::osc::wake::Waker;
 use std::ffi::{CStr, CString, c_char};
-use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::faust::args::FaustArgs;
 use crate::faust::boxes;
-use crate::faust::cache::{self, FaustRecord};
+use crate::faust::cache;
 use crate::faust::factory::FaustFactory;
 use crate::faust::ffi;
 use crate::faust::signals;
 use crate::faust::synth::FaustDef;
 
-pub use crate::faust::CompilePayload;
-
-/// Disk-cache work attached to a compile request (see
-/// [`crate::server::defstore`]). Present only when persistence is enabled.
-pub struct CacheJob {
-    /// `<data>/defs/faustdefs`, where the record and bitcode live.
-    pub dir: PathBuf,
-    /// On a startup reload, the record to restore: the thread tries its
-    /// bitcode first and recompiles only on a miss. `None` for a live
-    /// `/def_send faust`, which always compiles fresh and then (re)writes the cache.
-    pub restore: Option<FaustRecord>,
-    /// **Cached by content** rather than by name: an ephemeral def, whose
-    /// name is new every time it is sent. The thread looks for a compile of
-    /// the same content first and writes one after a miss (`cache::content_key`);
-    /// no record is kept, since nothing reloads an ephemeral def.
-    pub by_content: bool,
-}
-
-pub struct CompileRequest {
-    pub name: String,
-    pub payload: CompilePayload,
-    /// Who asked: the async reply goes back to this client. `None` for an
-    /// internal startup reload, which has no requester to answer.
-    pub client: Option<ClientId>,
-    /// Bitcode cache read/write, when persistence is on. Boxed so a bounced
-    /// [`CompilerThread::submit`] error stays small.
-    pub cache: Option<Box<CacheJob>>,
-}
-
-pub struct CompileResult {
-    pub name: String,
-    pub client: Option<ClientId>,
-    /// The compiled def (factory + probed parameters), or a human-readable
-    /// compiler error destined for the `/fail` reply verbatim.
-    pub outcome: Result<FaustDef, String>,
-}
+pub use crate::faust::{CacheJob, CompilePayload, CompileRequest, CompileResult};
 
 pub struct CompilerThread {
     /// `Option` so `Drop` can close the channel before joining.
