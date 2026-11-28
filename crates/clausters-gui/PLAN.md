@@ -2041,6 +2041,26 @@ over all of them.
   `crates/clausters-apps/PLAN.md`'s ("A roll reads its marks' symbols from
   the score's palettes"). May split by family.
 
+  *Begun 2026-11-28; 55 exceptions down to 12.* What the lower layers
+  named of the root went down to `host::protocol` and `host::seams`; a
+  model and the Host's methods over it are two files, the model at its
+  layer naming no Host and the methods in `host::concerns::<model>`; a
+  module whose whole content is the root's own handling of something
+  (ids, replies, play, the gestures, interact) is a row of the fronts'
+  layer; a test that drives a Host is the host's (`host::tests`). Left:
+  - the tests that drive a Host in `layout`, `live` and
+    `widget::reconcile`, and `widget/mod.rs`'s two `pub(super)` items;
+  - the views naming widget types: `graphics` (`Align`, `Range`,
+    `Ruler`, `RulerDir`, `RulerY`, `SourceWindow`, the size helpers),
+    `ruler` (`RulerDir`, `RulerY`), `layers` (`Widget`, `Input`,
+    `TimeSpace`, `BodyRole`), `columns` (`SlotKey`);
+  - `graphics` naming `elements::signal` (`Presentation`,
+    `LoudnessFrame`, `LoudnessLayer`), `live::TapWindow` and a
+    `guidef::GuiNode` in a test;
+  - `widget` naming `elements` (the builtin table, `patch::build`, the
+    signal's constants) and `menu` (`Entry`, `parse`, `to_json`);
+  - the applications' exception above.
+
 - ⬜ **G60: The two windowed fronts, one front.** The native front
   (`host/gui/`) and the page's (`host/web/`) are twins over winit, and say
   so in their own comments: the dispatch of a `HostEffect` (`gui/app.rs`,
