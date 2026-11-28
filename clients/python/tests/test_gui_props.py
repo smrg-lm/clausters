@@ -212,7 +212,11 @@ def web_props() -> dict:
 # ------------------------------------------------------------------ the host side
 
 def _rust_sources() -> str:
-    return "\n".join(p.read_text() for p in sorted(WIDGET_DIR.glob("*.rs")))
+    paths = sorted(
+        [*WIDGET_DIR.glob("*.rs"), ELEMENT_DIR / "build.rs", ELEMENT_DIR / "tree.rs"],
+        key=lambda p: p.name,
+    )
+    return "\n".join(p.read_text() for p in paths)
 
 
 def _literal_keys(text: str) -> set:
@@ -364,7 +368,7 @@ def generic_props() -> set:
     below (see `docs/gui-props.md`).
     """
     helpers = _helper_keys()
-    mod = (WIDGET_DIR / "mod.rs").read_text()
+    mod = (ELEMENT_DIR / "tree.rs").read_text()
     keys = set()
     for name in ("Widget::build", "Widget::style_apply"):
         body = helpers.get(name, set())
@@ -419,7 +423,7 @@ def element_props() -> dict:
         for wire, module in re.findall(
             r'"([a-z_]+)"[^=\n]*=>\s*\{?\s*WidgetKind::Custom\('
             r'(?:\w+::)*elements::(\w+)::build',
-            (WIDGET_DIR / "build.rs").read_text(),
+            (ELEMENT_DIR / "build.rs").read_text(),
         )
     )
 
@@ -433,7 +437,8 @@ def element_props() -> dict:
 
     per_module = {}
     for path in sorted(ELEMENT_DIR.glob("*.rs")):
-        if path.name != "mod.rs":
+        # the table, and the typed tree built by it, are not elements
+        if path.name not in ("mod.rs", "build.rs", "tree.rs"):
             src = _strip_tests(path.read_text())
             per_module[path.stem] = (src, _literal_keys(src) | _match_arm_keys(src))
     for name in named.values():
@@ -470,7 +475,7 @@ def element_props() -> dict:
 def host_props() -> dict:
     """``{widget kind: {prop}}`` from the schema's construction and set passes."""
     helpers, bodies = _helper_keys(), _helper_bodies()
-    build = (WIDGET_DIR / "build.rs").read_text()
+    build = (ELEMENT_DIR / "build.rs").read_text()
     apply = (WIDGET_DIR / "apply.rs").read_text()
 
     def keys_in(body):

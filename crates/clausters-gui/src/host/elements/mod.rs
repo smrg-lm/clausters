@@ -72,6 +72,7 @@ pub mod signal;
 mod slider;
 mod table;
 mod text;
+mod tree;
 pub(crate) use text::edit_key;
 mod toggle;
 pub(crate) mod value_ruler;
