@@ -63,6 +63,10 @@ const ALLOWED: &[(&str, &str)] = &[
     ),
     ("is_zero(&u64)", "a serde attribute's predicate, one line"),
     ("is_zero(&usize)", "a serde attribute's predicate, one line"),
+    (
+        "answer(&Value)",
+        "a module's JSON door, one per vocabulary: the bundle writer's, the server replies' and the document values'",
+    ),
     ("one()", "a serde attribute's default, one line"),
     ("yes()", "a serde attribute's default, one line"),
 ];
