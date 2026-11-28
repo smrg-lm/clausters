@@ -74,6 +74,7 @@ pub mod samples;
 pub mod selection;
 pub mod session;
 pub mod timebase;
+pub mod value;
 pub mod workspace;
 
 pub use clipboard::{Clipboard, Content};

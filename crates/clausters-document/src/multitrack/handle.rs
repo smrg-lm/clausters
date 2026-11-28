@@ -40,6 +40,10 @@ use crate::intent::{Against, Rules};
 ///   that puts it back, read before this one landed, unless `"inverse": false`
 ///   -- or `{"error"}` for an intent that does not read.
 ///
+/// Any request may say `"whole": true`, and what it answers is then written
+/// **whole** ([`crate::value`]): every field whose default is a value written
+/// out, so a client reading a field defaults nothing.
+///
 /// A request that does not read answers `{"error": ...}`. [`mutates`] says
 /// which requests change the multitrack.
 pub fn call_json(multitrack: &mut Multitrack, request: &str) -> String {
@@ -166,7 +170,9 @@ impl Request {
 
 /// Execute one decoded handle request, following [`call_json`]'s contract.
 pub fn call_value(multitrack: &mut Multitrack, request: &Value) -> Value {
+    let whole = request.get("whole").and_then(Value::as_bool) == Some(true);
     match serde_json::from_value::<Request>(request.clone()) {
+        Ok(request) if whole => crate::value::wholly(|| request.execute(multitrack)),
         Ok(request) => request.execute(multitrack),
         Err(error) => json!({"error": error.to_string()}),
     }
@@ -261,6 +267,30 @@ mod tests {
         mt.tracks.push(track);
         mt.add_marker(Marker::new(NodeId(40), Second(0.5)));
         mt
+    }
+
+    /// A lookup asked whole writes every default a value; asked plainly, it
+    /// leaves them out, as the multitrack is written.
+    #[test]
+    fn a_lookup_asked_whole_writes_every_default() {
+        let mut mt: Multitrack = serde_json::from_value(json!({"tracks": [{"id": 1}]})).unwrap();
+        let plain = call(&mut mt, json!({"verb": "track", "id": 1}));
+        assert!(plain.get("muted").is_none());
+        let whole = call(&mut mt, json!({"verb": "track", "id": 1, "whole": true}));
+        assert_eq!(whole["muted"], json!(false));
+        assert_eq!(whole["level"], json!(1.0));
+        assert_eq!(whole["channels"], json!(2));
+        let state = call(&mut mt, json!({"verb": "state", "whole": true}));
+        assert_eq!(state["version"], json!(crate::FIRST_VERSION));
+        assert_eq!(state["defaults"]["crossfade"], json!(true));
+        assert_eq!(
+            state["defaults"]["fade"]["length"],
+            json!(super::super::DEFAULT_FADE)
+        );
+        assert_eq!(
+            call(&mut mt, json!({"verb": "state"})),
+            json!({"tracks": [{"id": 1}]})
+        );
     }
 
     fn call(mt: &mut Multitrack, request: Value) -> Value {

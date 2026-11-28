@@ -87,3 +87,15 @@ pub fn session_migrate(session: &str) -> String {
         .map(|written| clausters_document::session::migrate(written).to_string())
         .unwrap_or_default()
 }
+
+/// **A value of the document, read or written as the crate reads and writes
+/// it** -- the crate's `value::answer` over the request's JSON text: the value
+/// whole, or written with every default left out, or `{"error"}`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = documentValue)]
+pub fn document_value(request: &str) -> String {
+    match serde_json::from_str(request) {
+        Ok(request) => clausters_document::value::answer(&request).to_string(),
+        Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
+    }
+}

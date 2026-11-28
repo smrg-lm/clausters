@@ -175,7 +175,7 @@ third column is empty is a concept with one implementation.
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
 | A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
-| The document's value types as JSON | `clausters-document` (serde) | the clients' `document` modules, by hand, in both languages |
+| The document's value types as JSON | `clausters-document` (serde): read whole and written through `clausters_document::value`, and a multitrack's structures read whole through its handle's `"whole": true`, so both clients' `document` modules name their fields and default none | the multitrack session's views (`clausters_apps::multitrack::view`), which both clients still read and write by hand |
 | A component bundle | `clausters_core::bundle` reads, validates and writes it (`bundle::write`, which both clients' `Bundle` hand their declarations to) | |
 | The command line | `clausters_core::config::cli` (the shared flags and the one parse, over `clap`) | |
 | A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |

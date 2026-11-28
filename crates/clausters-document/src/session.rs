@@ -731,7 +731,7 @@ pub struct SessionFile {
     /// under re-saving and a diff of two saves is the edits and not the
     /// iteration order. An empty table is not written: nothing said is
     /// nothing written, as for every other field a reader defaults.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty_table")]
     pub sources: BTreeMap<SourceId, Source>,
     /// What produced the session as a whole -- the scripts behind it -- carried
     /// opaquely. The document never knows how to re-run them; it only has to

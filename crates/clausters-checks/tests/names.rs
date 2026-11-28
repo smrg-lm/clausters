@@ -61,13 +61,8 @@ const ALLOWED: &[(&str, &str)] = &[
         "number(&Map<String,Value>,&str)",
         "a one-line read of a key of an event's map, the language and not a rule",
     ),
-    ("is_yes(&bool)", "a serde attribute's predicate, one line"),
     ("is_zero(&u64)", "a serde attribute's predicate, one line"),
     ("is_zero(&usize)", "a serde attribute's predicate, one line"),
-    (
-        "is_zero_f64(&f64)",
-        "a serde attribute's predicate, one line",
-    ),
     ("one()", "a serde attribute's default, one line"),
     ("yes()", "a serde attribute's default, one line"),
 ];

@@ -14,11 +14,10 @@ import { TempoMap } from "../base/time.ts";
 import { quads } from "../defs/ugens/env.ts";
 import type { Curve as CurveSpec, PointsLike } from "../defs/ugens/env.ts";
 import { resolveServer } from "../defs/wire.ts";
-import { FIRST_VERSION, } from "./format.ts";
 import { requireCore } from "../base/core.ts";
 import { UndoHistory, contexts, keyOf } from "./history.ts";
 
-import { type Extra, num, required, unknownFields } from "./format.ts";
+import { type Extra, num, readWhole, unknownFields, documentValueOf, writeValue } from "./format.ts";
 import { Meter, Span, Tempo } from "./timeline.ts";
 
 
@@ -91,27 +90,19 @@ export class Fade {
     }
 
     write(): Extra {
-        const out: Extra = { length: this.length };
-        if (this.shape !== "wel" && FADE_SHAPES.includes(this.shape)) out.shape = this.shape;
-        if (this.curve !== 0) out.curve = this.curve;
-        if (this.crossfade) out.crossfade = true;
-        return out;
+        return writeValue("fade", {
+            length: this.length,
+            shape: this.shape,
+            curve: this.curve,
+            crossfade: this.crossfade,
+        });
     }
 
     static read(written: Extra): Fade {
-        required(written, "a fade", "length");
-        const shape = FADE_SHAPES.includes(written.shape as string) ? (written.shape as string) : "wel";
-        return new Fade(
-            num(written.length),
-            shape,
-            written.curve === undefined ? 0 : num(written.curve),
-            written.crossfade === true,
-        );
+        const whole = readWhole("fade", written);
+        return new Fade(num(whole.length), String(whole.shape), num(whole.curve), whole.crossfade === true);
     }
 }
-
-/** The names a fade's shape is written by; any other reads as equal power. */
-const FADE_SHAPES = ["step", "lin", "exp", "sin", "wel", "curve", "sqr", "cub", "hold"];
 
 /**
  * What fills a region: a **window** onto a source.
@@ -179,47 +170,31 @@ export class Content {
 
     write(): Extra {
         if (this.fill === "window" && this.other === undefined) {
-            const out: Extra = { fill: "window", window: this.window };
-            if (this.playrate !== 1) out.playrate = this.playrate;
+            const out: Extra = { fill: "window", window: this.window, playrate: this.playrate, loop: this.looping };
             if (this.args !== undefined) out.args = this.args;
-            if (this.looping) out.loop = true;
-            return out;
+            return writeValue("content", out);
         }
         // A fill this build does not know, carried whole.
-        return { ...(this.other ?? {}) };
+        return writeValue("content", { ...(this.other ?? {}) });
     }
 
     static read(written: Extra): Content {
-        const window = written.window as Extra | undefined;
-        // A window that does not name its source and its duration is not one
-        // the crate reads: it carries it whole, as a fill it does not know.
-        if (
-            written.fill === "window" &&
-            typeof window === "object" &&
-            window !== null &&
-            window.source != null &&
-            window.duration != null
-        ) {
-            return new Content("window", {
-                window: written.window as Extra,
-                playrate: num(written.playrate, 1),
-                args: written.args,
-                looping: written.loop === true,
-            });
+        const answer = documentValueOf("read", "content", written);
+        const whole = answer.value;
+        if (answer.unknown) {
+            // A fill this build does not know, or a window the crate cannot
+            // read: carried whole.
+            return new Content(String(whole.fill), { other: { ...whole } });
         }
-        return new Content(String(written.fill), { other: { ...written } });
+        return new Content("window", {
+            window: whole.window as Extra,
+            playrate: num(whole.playrate),
+            args: whole.args,
+            looping: whole.loop === true,
+        });
     }
 }
 
-/**
- * A break-point list as the **document's** points: `{ at, value, data }`, with
- * the segment's shape in the point's own `data`.
- *
- * The one place the two vocabularies meet in this direction. Reads every
- * spelling {@link quads} does, curve names included, and the crate carries the
- * `data` without ever reading it -- which is what lets a shape survive an undo
- * instead of coming back straight.
- */
 export function cratePoints(points: PointsLike, curve?: CurveSpec | readonly CurveSpec[]): Extra[] {
     return quads(points, curve).map(([at, value, shape, curvature]) => ({
         at,
@@ -388,6 +363,11 @@ export class Automation {
      * Writes one field: into the value, or -- for a held curve -- the whole
      * curve back into its holder, which keeps its id.
      */
+    /** The curve's fields: held, read whole, so only what says none is absent. */
+    #fields(): Extra {
+        return this.#holder === null ? this.#written() : readWhole("automation", this.#written());
+    }
+
     #write(name: string, value: unknown): void {
         if (this.#holder === null) {
             (this.#value as Record<string, unknown>)[name] = value;
@@ -463,7 +443,7 @@ export class Automation {
      * assigning its points, or with {@link Automation.setPoints}.
      */
     get points(): Extra[] {
-        return [...((this.#written().points as Extra[] | undefined) ?? [])];
+        return [...(this.#fields().points as Extra[])];
     }
 
     set points(value: Iterable<PointLike>) {
@@ -475,7 +455,7 @@ export class Automation {
      * curves a person had open is part of reopening the work as they left it.
      */
     get visible(): boolean {
-        return Boolean(this.#written().visible);
+        return this.#fields().visible === true;
     }
 
     set visible(value: boolean) {
@@ -487,7 +467,7 @@ export class Automation {
      * without being deleted, which is what an arm or a bypass is.
      */
     get enabled(): boolean {
-        return this.#written().enabled !== false;
+        return this.#fields().enabled === true;
     }
 
     set enabled(value: boolean) {
@@ -579,30 +559,24 @@ export class Automation {
     // ---- as data ----
 
     write(): Extra {
-        const written = this.#written();
-        const out: Extra = { id: this.#id };
-        if (written.name !== undefined && written.name !== null) out.name = written.name;
-        if (written.target !== undefined && written.target !== null) out.target = written.target;
-        const points = (written.points as Extra[] | undefined) ?? [];
-        if (points.length) out.points = [...points];
-        if (written.visible) out.visible = true;
-        if (written.enabled === false) out.enabled = false;
-        return { ...out, ...this.extra };
+        const written: Extra = { ...this.#written() };
+        if (this.#holder === null) {
+            const { extra, ...fields } = written;
+            return writeValue("automation", { ...fields, ...(extra as Extra), id: this.#id });
+        }
+        return writeValue("automation", { ...written, id: this.#id });
     }
 
     static read(written: Extra): Automation {
-        required(written, "a curve", "id");
-        for (const point of (written.points as Extra[] | undefined) ?? []) {
-            required(point, "a curve's point", "at", "value");
-        }
+        const whole = readWhole("automation", written);
         return new Automation({
-            id: num(written.id),
-            target: written.target,
-            name: written.name as string | undefined,
-            points: [...((written.points as Extra[]) ?? [])],
-            visible: Boolean(written.visible),
-            enabled: written.enabled === undefined ? true : Boolean(written.enabled),
-            extra: unknownFields(written, "id", "name", "target", "points", "visible", "enabled"),
+            id: num(whole.id),
+            target: whole.target,
+            name: whole.name as string | undefined,
+            points: [...(whole.points as Extra[])],
+            visible: whole.visible === true,
+            enabled: whole.enabled === true,
+            extra: unknownFields(whole, "id", "name", "target", "points", "visible", "enabled"),
         });
     }
 }
@@ -632,9 +606,15 @@ abstract class Held {
     protected abstract get verb(): string;
     protected abstract get noun(): string;
 
-    /** What the door answers for this structure; throws when it is gone. @internal */
-    found(): Extra {
-        const found = this.owner.call(this.verb, { id: this.ident }) as Extra | null;
+    /**
+     * What the door answers for this structure; throws when it is gone.
+     * `whole` answers it with every field whose default is a value written
+     * out, which is what a field is read from, so nothing here defaults one.
+     * @internal
+     */
+    found(whole = false): Extra {
+        const where = whole ? { id: this.ident, whole: true } : { id: this.ident };
+        const found = this.owner.call(this.verb, where) as Extra | null;
         if (found === null) throw new Error(`clausters: the multitrack no longer holds this ${this.noun}`);
         return found;
     }
@@ -687,6 +667,11 @@ export class Region extends Held {
         return this.found().region as Extra;
     }
 
+    /** The region whole, for reading a field. */
+    #fields(): Extra {
+        return this.found(true).region as Extra;
+    }
+
     /** The take lane it sits on. */
     get takeLane(): TakeLane {
         return this.owner.viewOf(TakeLane, num(this.found().takeLane));
@@ -699,7 +684,7 @@ export class Region extends Held {
 
     /** Where it starts on the timeline, in seconds. */
     get position(): number {
-        return num(this.#region().position);
+        return num(this.#fields().position);
     }
 
     set position(value: number) {
@@ -708,7 +693,7 @@ export class Region extends Held {
 
     /** Which of the overlapping regions on its take lane is on top -- higher is nearer the front. */
     get layer(): number {
-        return num(this.#region().layer);
+        return num(this.#fields().layer);
     }
 
     set layer(value: number) {
@@ -721,7 +706,7 @@ export class Region extends Held {
      * whatever moved, so it undoes in one step.
      */
     place(takeLane?: TakeLane, { position, layer }: { position?: number; layer?: number } = {}): void {
-        const found = this.found();
+        const found = this.found(true);
         const region = found.region as Extra;
         this.owner.editIntent({
             intent: "placeregion",
@@ -735,7 +720,7 @@ export class Region extends Held {
 
     /** How long it occupies, in seconds -- not the content's length. */
     get length(): number {
-        return num(this.#region().length);
+        return num(this.#fields().length);
     }
 
     set length(value: number) {
@@ -744,7 +729,7 @@ export class Region extends Held {
 
     /** What fills it, as a value: change it by assigning one. */
     get content(): Content {
-        return Content.read((this.#region().content as Extra) ?? {});
+        return Content.read(this.#fields().content as Extra);
     }
 
     set content(value: Content) {
@@ -758,7 +743,7 @@ export class Region extends Held {
      * left as it is.
      */
     trim({ position, length, content }: { position?: number; length?: number; content?: Content } = {}): void {
-        const region = this.#region();
+        const region = this.#fields();
         const intent: Extra = {
             intent: "trimregion",
             region: this.ident,
@@ -771,7 +756,7 @@ export class Region extends Held {
 
     /** Its fade in, as a value, or `undefined`. */
     get fadeIn(): Fade | undefined {
-        const fade = this.#region().fade_in as Extra | undefined;
+        const fade = this.#fields().fade_in as Extra | undefined;
         return fade ? Fade.read(fade) : undefined;
     }
 
@@ -781,7 +766,7 @@ export class Region extends Held {
 
     /** Its fade out, as a value, or `undefined`. */
     get fadeOut(): Fade | undefined {
-        const fade = this.#region().fade_out as Extra | undefined;
+        const fade = this.#fields().fade_out as Extra | undefined;
         return fade ? Fade.read(fade) : undefined;
     }
 
@@ -798,7 +783,7 @@ export class Region extends Held {
 
     /** What a reader calls it -- a label, never a second identity. */
     get name(): string | undefined {
-        return (this.#region().name as string | undefined) ?? undefined;
+        return this.#fields().name as string | undefined;
     }
 
     set name(value: string | undefined) {
@@ -807,7 +792,7 @@ export class Region extends Held {
 
     /** Silenced without being removed. The region's own, not its track's. */
     get muted(): boolean {
-        return Boolean(this.#region().muted);
+        return this.#fields().muted === true;
     }
 
     set muted(value: boolean) {
@@ -816,7 +801,7 @@ export class Region extends Held {
 
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
-        return unknownFields(this.#region(), ...REGION_FIELDS);
+        return unknownFields(this.#fields(), ...REGION_FIELDS);
     }
 
     /**
@@ -953,7 +938,7 @@ export class TakeLane extends Held {
 
     /** What a reader calls it. */
     get name(): string | undefined {
-        return (this.#lane().name as string | undefined) ?? undefined;
+        return (this.found(true).takeLane as Extra).name as string | undefined;
     }
 
     set name(value: string | undefined) {
@@ -974,7 +959,7 @@ export class TakeLane extends Held {
 
     /** Where its last region ends, or zero when there are none. */
     get end(): number {
-        return ((this.#lane().regions as Extra[] | undefined) ?? [])
+        return ((this.found(true).takeLane as Extra).regions as Extra[])
             .reduce((most, r) => Math.max(most, num(r.position) + num(r.length)), 0);
     }
 
@@ -1069,7 +1054,7 @@ export class Track extends Held {
 
     /** What a reader calls it. */
     get name(): string | undefined {
-        return (this.found().name as string | undefined) ?? undefined;
+        return this.found(true).name as string | undefined;
     }
 
     set name(value: string | undefined) {
@@ -1078,7 +1063,7 @@ export class Track extends Held {
 
     /** Silenced. */
     get muted(): boolean {
-        return Boolean(this.found().muted);
+        return this.found(true).muted === true;
     }
 
     set muted(value: boolean) {
@@ -1090,7 +1075,7 @@ export class Track extends Held {
      * mixer's rule and not the document's.
      */
     get soloed(): boolean {
-        return Boolean(this.found().soloed);
+        return this.found(true).soloed === true;
     }
 
     set soloed(value: boolean) {
@@ -1099,8 +1084,7 @@ export class Track extends Held {
 
     /** Where its fader is, as a linear gain. */
     get level(): number {
-        const level = this.found().level;
-        return level === undefined ? 1 : num(level);
+        return num(this.found(true).level);
     }
 
     set level(value: number) {
@@ -1109,8 +1093,7 @@ export class Track extends Held {
 
     /** How wide it is, in channels -- two unless it says otherwise. */
     get channels(): number {
-        const channels = this.found().channels;
-        return channels === undefined ? 2 : num(channels);
+        return num(this.found(true).channels);
     }
 
     set channels(value: number) {
@@ -1119,7 +1102,7 @@ export class Track extends Held {
 
     /** What the client says the track is, carried and never read. */
     get config(): unknown {
-        return this.found().config;
+        return this.found(true).config;
     }
 
     set config(value: unknown) {
@@ -1128,7 +1111,7 @@ export class Track extends Held {
 
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
-        return unknownFields(this.found(), ...TRACK_FIELDS);
+        return unknownFields(this.found(true), ...TRACK_FIELDS);
     }
 
     /** Its take lanes, as a live collection. */
@@ -1141,7 +1124,7 @@ export class Track extends Held {
      * is comping's one verb.
      */
     get active(): number {
-        return num(this.found().active);
+        return num(this.found(true).active);
     }
 
     set active(index: number) {
@@ -1178,8 +1161,8 @@ export class Track extends Held {
      */
     get end(): number {
         let end = 0;
-        for (const lane of (this.found().take_lanes as Extra[] | undefined) ?? []) {
-            for (const r of (lane.regions as Extra[] | undefined) ?? []) {
+        for (const lane of this.found(true).take_lanes as Extra[]) {
+            for (const r of lane.regions as Extra[]) {
                 end = Math.max(end, num(r.position) + num(r.length));
             }
         }
@@ -1274,7 +1257,7 @@ export class Marker extends Held {
 
     /** What it is called. */
     get name(): string | undefined {
-        return (this.found().name as string | undefined) ?? undefined;
+        return this.found(true).name as string | undefined;
     }
 
     set name(value: string | undefined) {
@@ -1464,6 +1447,14 @@ export class Multitrack implements CurveHolder {
     /** The multitrack as the crate's JSON. Nothing said is nothing written. */
     write(): Extra {
         return this.call("state") as Extra;
+    }
+
+    /**
+     * The multitrack whole, for reading a field: every field whose default is
+     * a value written out.
+     */
+    #whole(): Extra {
+        return this.call("state", { whole: true }) as Extra;
     }
 
     // ---- the door, and the identity map ----
@@ -1691,8 +1682,7 @@ export class Multitrack implements CurveHolder {
 
     /** What this multitrack is *at*, and the whole of what a stale edit is stale against. */
     get version(): number {
-        const version = this.write().version;
-        return version === undefined ? FIRST_VERSION : num(version);
+        return num(this.#whole().version);
     }
 
     /**
@@ -1700,8 +1690,7 @@ export class Multitrack implements CurveHolder {
      * what a track's output is mixed into.
      */
     get channels(): number {
-        const channels = this.write().channels;
-        return channels === undefined ? 2 : num(channels);
+        return num(this.#whole().channels);
     }
 
     /** Fields a newer writer wrote, carried as they are. */
@@ -1755,12 +1744,12 @@ export class Multitrack implements CurveHolder {
 
     /** The tempo map's entries, in position order, as values. Change it with {@link Multitrack.setTempo}. */
     get tempo(): Tempo[] {
-        return ((this.write().tempo as Extra[] | undefined) ?? []).map(Tempo.read);
+        return (this.#whole().tempo as Extra[]).map(Tempo.read);
     }
 
     /** The meter map's entries, in position order, as values. Change it with {@link Multitrack.setMeter}. */
     get meter(): Meter[] {
-        return ((this.write().meter as Extra[] | undefined) ?? []).map(Meter.read);
+        return (this.#whole().meter as Extra[]).map(Meter.read);
     }
 
     /**
@@ -1824,12 +1813,11 @@ export class Multitrack implements CurveHolder {
      * and set like any edit -- recorded, and drawn by every window over it.
      */
     get crossfade(): boolean {
-        const defaults = (this.write().defaults ?? {}) as Extra;
-        return defaults.crossfade === undefined ? true : Boolean(defaults.crossfade);
+        return (this.#whole().defaults as Extra).crossfade === true;
     }
 
     set crossfade(on: boolean) {
-        const defaults: Extra = { ...((this.write().defaults ?? {}) as Extra), crossfade: on };
+        const defaults: Extra = { ...(this.#whole().defaults as Extra), crossfade: on };
         this.editIntent({ intent: "setdefaults", defaults }, "crossfade overlaps");
     }
 
@@ -1842,15 +1830,13 @@ export class Multitrack implements CurveHolder {
      * so is an edge the crossfade writes over. Set like any edit.
      */
     get defaultFade(): Fade | undefined {
-        const defaults = (this.write().defaults ?? {}) as Extra;
-        if (!("fade" in defaults)) return new Fade(0.01);
-        const fade = defaults.fade as Extra | null;
+        const fade = (this.#whole().defaults as Extra).fade as Extra | null;
         return fade === null ? undefined : Fade.read(fade);
     }
 
     set defaultFade(fade: Fade | undefined) {
         const defaults: Extra = {
-            ...((this.write().defaults ?? {}) as Extra),
+            ...(this.#whole().defaults as Extra),
             fade: fade === undefined ? null : fade.write(),
         };
         this.editIntent({ intent: "setdefaults", defaults }, "set the default fade");
@@ -1861,7 +1847,7 @@ export class Multitrack implements CurveHolder {
      * transport's; what the multitrack holds is where.
      */
     get loopSpan(): Span | undefined {
-        const span = this.write().loop_span as Extra | undefined;
+        const span = this.#whole().loop_span as Extra | undefined;
         return span ? Span.read(span) : undefined;
     }
 
@@ -1871,7 +1857,7 @@ export class Multitrack implements CurveHolder {
 
     /** Where recording punches in and out, or `undefined`. */
     get punch(): Span | undefined {
-        const span = this.write().punch as Extra | undefined;
+        const span = this.#whole().punch as Extra | undefined;
         return span ? Span.read(span) : undefined;
     }
 

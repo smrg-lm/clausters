@@ -6,7 +6,7 @@ Private: the names are `clausters.document`'s.
 
 from dataclasses import dataclass, field
 
-from ._format import _required, _unknown_fields
+from ._format import _read, _unknown_fields, _write
 
 
 @dataclass
@@ -25,19 +25,14 @@ class Tempo:
     extra: dict = field(default_factory=dict)
 
     def write(self) -> dict:
-        out: dict = {"at": self.at, "tempo": self.tempo}
-        if self.ramp:
-            out["ramp"] = True
-        out.update(self.extra)
-        return out
+        return _write("tempo", {**self.extra, "at": self.at, "tempo": self.tempo,
+                                "ramp": self.ramp})
 
     @classmethod
     def read(cls, written: dict) -> "Tempo":
-        _required(written, "a tempo", "at", "tempo")
-        return cls(at=float(written["at"]), tempo=float(written["tempo"]),
-                   ramp=bool(written.get("ramp", False)),
-                   extra=_unknown_fields(written, "at", "tempo", "ramp"))
-
+        whole = _read("tempo", written)
+        return cls(at=whole["at"], tempo=whole["tempo"], ramp=whole["ramp"],
+                   extra=_unknown_fields(whole, "at", "tempo", "ramp"))
 
 @dataclass
 class Meter:
@@ -54,17 +49,14 @@ class Meter:
     extra: dict = field(default_factory=dict)
 
     def write(self) -> dict:
-        out: dict = {"at": self.at, "beats": self.beats, "unit": self.unit}
-        out.update(self.extra)
-        return out
+        return _write("meter", {**self.extra, "at": self.at, "beats": self.beats,
+                                "unit": self.unit})
 
     @classmethod
     def read(cls, written: dict) -> "Meter":
-        _required(written, "a meter", "at", "beats", "unit")
-        return cls(at=float(written["at"]),
-                   beats=int(written["beats"]), unit=int(written["unit"]),
-                   extra=_unknown_fields(written, "at", "beats", "unit"))
-
+        whole = _read("meter", written)
+        return cls(at=whole["at"], beats=whole["beats"], unit=whole["unit"],
+                   extra=_unknown_fields(whole, "at", "beats", "unit"))
 
 @dataclass
 class Span:
@@ -81,10 +73,9 @@ class Span:
         return max(0.0, self.end - self.start)
 
     def write(self) -> dict:
-        return {"start": self.start, "end": self.end}
+        return _write("span", {"start": self.start, "end": self.end})
 
     @classmethod
     def read(cls, written: dict) -> "Span":
-        _required(written, "a span", "start", "end")
-        return cls(start=float(written["start"]), end=float(written["end"]))
-
+        whole = _read("span", written)
+        return cls(start=whole["start"], end=whole["end"])

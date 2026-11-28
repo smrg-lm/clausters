@@ -502,6 +502,11 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
                        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
+    # A value of the document read or written by the crate (ABI v100).
+    lib.clausters_document_value.restype = ctypes.c_size_t
+    lib.clausters_document_value.argtypes = [
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
     # A MIDI 1.0 message taken apart (ABI v100): four i32s out.
     lib.clausters_core_midi_parse.restype = ctypes.c_int32
     lib.clausters_core_midi_parse.argtypes = [
@@ -2040,6 +2045,16 @@ def session_migrate(session: dict) -> dict:
     body = json.dumps(session).encode("utf-8")
     raw = size_then_fill(lib().clausters_session_migrate, as_u8(body), len(body))
     return json.loads(raw) if raw else session
+
+
+def document_value(request: dict) -> dict:
+    """**A value of the document, read or written by the crate**
+    (`clausters_document::value`): ``{"read": kind, "value": ...}`` answers
+    the value whole (every default a value written out), ``{"write": kind,
+    "value": ...}`` answers it with every default left out, each as
+    ``{"value": ...}``; a content the crate carries without reading adds
+    ``"unknown": True``. Raises `ValueError` naming what the crate refused."""
+    return _json_call(lib().clausters_document_value, request, "document value")
 
 
 def view_not_an_edit() -> tuple:

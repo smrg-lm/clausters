@@ -6,7 +6,7 @@
  * @module
  */
 
-import { type Extra, num, required, unknownFields } from "./format.ts";
+import { type Extra, num, readWhole, unknownFields, writeValue } from "./format.ts";
 
 /**
  * One entry of the tempo map: from here on, this tempo.
@@ -30,18 +30,16 @@ export class Tempo {
     }
 
     write(): Extra {
-        const out: Extra = { at: this.at, tempo: this.tempo };
-        if (this.ramp) out.ramp = true;
-        return { ...out, ...this.extra };
+        return writeValue("tempo", { ...this.extra, at: this.at, tempo: this.tempo, ramp: this.ramp });
     }
 
     static read(written: Extra): Tempo {
-        required(written, "a tempo", "at", "tempo");
+        const whole = readWhole("tempo", written);
         return new Tempo({
-            at: num(written.at),
-            tempo: num(written.tempo),
-            ramp: Boolean(written.ramp),
-            extra: unknownFields(written, "at", "tempo", "ramp"),
+            at: num(whole.at),
+            tempo: num(whole.tempo),
+            ramp: whole.ramp === true,
+            extra: unknownFields(whole, "at", "tempo", "ramp"),
         });
     }
 }
@@ -67,16 +65,16 @@ export class Meter {
     }
 
     write(): Extra {
-        return { at: this.at, beats: this.beats, unit: this.unit, ...this.extra };
+        return writeValue("meter", { ...this.extra, at: this.at, beats: this.beats, unit: this.unit });
     }
 
     static read(written: Extra): Meter {
-        required(written, "a meter", "at", "beats", "unit");
+        const whole = readWhole("meter", written);
         return new Meter({
-            at: num(written.at),
-            beats: num(written.beats),
-            unit: num(written.unit),
-            extra: unknownFields(written, "at", "beats", "unit"),
+            at: num(whole.at),
+            beats: num(whole.beats),
+            unit: num(whole.unit),
+            extra: unknownFields(whole, "at", "beats", "unit"),
         });
     }
 }
@@ -100,12 +98,12 @@ export class Span {
     }
 
     write(): Extra {
-        return { start: this.start, end: this.end };
+        return writeValue("span", { start: this.start, end: this.end });
     }
 
     static read(written: Extra): Span {
-        required(written, "a span", "start", "end");
-        return new Span(num(written.start), num(written.end));
+        const whole = readWhole("span", written);
+        return new Span(num(whole.start), num(whole.end));
     }
 }
 

@@ -93,13 +93,13 @@ pub struct Fade {
     )]
     pub shape: i32,
     /// The curvature, for the `curve` shape; 0 otherwise.
-    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero")]
     pub curve: f64,
     /// **Written by the automatic crossfade** rather than by a hand or a
     /// script ([`Defaults::crossfade`]): a later edit that moves the overlap
     /// moves this fade with it, and one that ends the overlap takes it away and
     /// gives the region its own edge back. A fade anybody states is not one.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub crossfade: bool,
 }
 
@@ -108,11 +108,7 @@ fn equal_power() -> i32 {
 }
 
 fn is_equal_power(shape: &i32) -> bool {
-    *shape == equal_power()
-}
-
-fn is_zero_f64(value: &f64) -> bool {
-    *value == 0.0
+    crate::value::omits() && *shape == equal_power()
 }
 
 /// A shape number written as its name, and read back from it.
@@ -234,7 +230,7 @@ pub enum Content {
         /// this placement: two regions over one source may play it at two
         /// rates, which is the ordinary case for a sampled instrument and the
         /// reason it is not on the source.
-        #[serde(default = "one", skip_serializing_if = "is_one")]
+        #[serde(default = "one", skip_serializing_if = "crate::value::omit_one")]
         playrate: f64,
         /// The arguments of **this** evaluation, for a window onto something
         /// generated: a function placed twice is two evaluations, possibly with
@@ -251,7 +247,11 @@ pub enum Content {
         /// alternative being that the box simply stops, which is what a box
         /// that does not loop does -- so it is here rather than in a view: it
         /// changes what sounds, and what sounds is the multitrack's.
-        #[serde(rename = "loop", default, skip_serializing_if = "std::ops::Not::not")]
+        #[serde(
+            rename = "loop",
+            default,
+            skip_serializing_if = "crate::value::omit_false"
+        )]
         looping: bool,
     },
     /// A fill this build does not know, preserved whole.
@@ -273,7 +273,7 @@ fn stereo() -> usize {
 }
 
 fn is_stereo(channels: &usize) -> bool {
-    *channels == 2
+    crate::value::omits() && *channels == 2
 }
 
 /// Unity: a playrate that changes nothing, a fader that does nothing.
@@ -282,7 +282,7 @@ fn one() -> f64 {
 }
 
 fn is_one(value: &f64) -> bool {
-    *value == 1.0
+    crate::value::omits() && *value == 1.0
 }
 
 impl Content {
@@ -349,7 +349,7 @@ pub struct Region {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade_out: Option<Fade>,
     /// Silenced without being removed. The region's own, not its track's.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub muted: bool,
     /// The curves that act on **this placement alone** -- its own gain, its pan,
     /// the parameters of whatever fills it.
@@ -366,7 +366,7 @@ pub struct Region {
     /// seconds, and whether it is shown. A second type would be a
     /// second vocabulary, a second domain and a second editor for the same
     /// picture.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub automation: Vec<Automation<Second>>,
     /// What fills it.
     pub content: Content,
@@ -376,7 +376,7 @@ pub struct Region {
 }
 
 fn is_zero_u32(n: &u32) -> bool {
-    *n == 0
+    crate::value::omits() && *n == 0
 }
 
 impl Region {
@@ -475,7 +475,7 @@ pub struct TakeLane {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The regions on it, in position order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub regions: Vec<Region>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
@@ -644,16 +644,16 @@ pub struct Automation<T = f64> {
     pub target: Opaque,
     /// The curve, `at` in the unit and from the origin of whatever holds it
     /// (see the type).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub points: Vec<crate::Point<T>>,
     /// Whether the curve is shown. **The view's**, and here rather than in the
     /// host because which curves a person had open is part of reopening the
     /// multitrack as they left it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub visible: bool,
     /// Whether the curve is being applied. A curve can be kept and switched off
     /// without being deleted, which is what an arm/bypass is.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    #[serde(default = "yes", skip_serializing_if = "crate::value::omit_true")]
     pub enabled: bool,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
@@ -662,10 +662,6 @@ pub struct Automation<T = f64> {
 
 fn yes() -> bool {
     true
-}
-
-fn is_yes(b: &bool) -> bool {
-    *b
 }
 
 impl<T: Axis> Automation<T> {
@@ -699,7 +695,7 @@ pub struct Track {
     pub name: Option<String>,
     /// Its contents. A track always has at least one take lane; the several are what
     /// comping is made of.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub take_lanes: Vec<TakeLane>,
     /// Which lane plays, as an index into [`Track::take_lanes`].
     ///
@@ -710,15 +706,15 @@ pub struct Track {
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub active: usize,
     /// The curves over it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub automation: Vec<Automation<Second>>,
     /// Silenced.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub muted: bool,
     /// Soloed. Whether a solo anywhere silences everything else is the mixer's
     /// rule and not the document's; what the document holds is that this one
     /// was marked.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub soloed: bool,
     /// **Where this track's fader is**, as a linear gain. Unity by default,
     /// which is where a track that never said otherwise sits.
@@ -750,7 +746,7 @@ pub struct Track {
 }
 
 fn is_zero_usize(n: &usize) -> bool {
-    *n == 0
+    crate::value::omits() && *n == 0
 }
 
 impl Track {
@@ -819,7 +815,7 @@ pub struct Tempo {
     pub tempo: f64,
     /// Whether the tempo **ramps** from here to the next entry rather than
     /// stepping. A ritardando is a ramp; a section change is a step.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub ramp: bool,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
@@ -960,7 +956,7 @@ pub struct Multitrack {
     #[serde(default = "first_version", skip_serializing_if = "is_first_version")]
     pub version: u64,
     /// The tracks, in the order they are shown.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub tracks: Vec<Track>,
     /// **How wide the multitrack is**, in channels -- the master's own width, and
     /// what a track's output is mixed into. Here for the reason
@@ -972,13 +968,13 @@ pub struct Multitrack {
     /// which the document does not name: a multitrack that never said a tempo did
     /// not say one, and inventing 120 here would be this crate deciding a
     /// musical question.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub tempo: Vec<Tempo>,
     /// The meter map, in position order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub meter: Vec<Meter>,
     /// The named points, in position order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub markers: Vec<Marker>,
     /// The loop span, when one is set. Whether looping is *on* is the
     /// transport's, not the document's; what the multitrack holds is where.
@@ -1082,7 +1078,7 @@ fn on() -> bool {
 }
 
 fn is_on(value: &bool) -> bool {
-    *value
+    crate::value::omits() && *value
 }
 
 impl Default for Defaults {
@@ -1097,7 +1093,7 @@ impl Default for Defaults {
 
 impl Defaults {
     fn is_default(&self) -> bool {
-        *self == Self::default()
+        crate::value::omits() && *self == Self::default()
     }
 }
 
@@ -1106,7 +1102,7 @@ fn first_version() -> u64 {
 }
 
 fn is_first_version(version: &u64) -> bool {
-    *version == crate::FIRST_VERSION
+    crate::value::omits() && *version == crate::FIRST_VERSION
 }
 
 impl Default for Multitrack {

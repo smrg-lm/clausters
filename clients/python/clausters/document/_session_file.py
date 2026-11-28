@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._format import SESSION_FORMAT, _required, _unknown_fields
+from ._format import SESSION_FORMAT, _read, _unknown_fields, _write
 
 if TYPE_CHECKING:
     from ..seq.sequence import EventSequence
@@ -103,37 +103,38 @@ class Source:
         location = self.location
         if self.sequence is not None:
             location = {"at": "events", "sequence": self.sequence.data()}
-        out: dict = {"location": location, "lifetime": self.lifetime,
-                     "generation": self.generation}
-        for name in ("channels", "frames", "sample_rate", "provenance", "editing"):
-            value = getattr(self, name)
-            if value is not None:
-                out[name] = value
-        out.update(self.extra)
-        return out
+        return _write("source", {
+            **self.extra, "location": location, "lifetime": self.lifetime,
+            "generation": self.generation, "channels": self.channels,
+            "frames": self.frames, "sample_rate": self.sample_rate,
+            "provenance": self.provenance, "editing": self.editing})
 
     @classmethod
     def read(cls, written: dict) -> "Source":
+        return cls._of_whole(_read("source", written))
+
+    @classmethod
+    def _of_whole(cls, whole: dict) -> "Source":
+        """A source from what the crate read, whole."""
         known = ("location", "lifetime", "generation", "channels", "frames",
                  "sample_rate", "provenance", "editing")
-        _required(written, "a source", "location", "lifetime")
-        location = dict(written["location"])
+        location = dict(whole["location"])
         sequence = None
         if location.get("at") == "events":
             from ..seq.sequence import EventSequence
 
-            sequence = EventSequence.from_data(location.pop("sequence", {}))
+            sequence = EventSequence.from_data(location.pop("sequence"))
         return cls(
             location=location,
             sequence=sequence,
-            lifetime=str(written["lifetime"]),
-            generation=int(written.get("generation", 0) or 0),
-            channels=written.get("channels"),
-            frames=written.get("frames"),
-            sample_rate=written.get("sample_rate"),
-            provenance=written.get("provenance"),
-            editing=written.get("editing"),
-            extra=_unknown_fields(written, *known),
+            lifetime=whole["lifetime"],
+            generation=whole["generation"],
+            channels=whole.get("channels"),
+            frames=whole.get("frames"),
+            sample_rate=whole.get("sample_rate"),
+            provenance=whole.get("provenance"),
+            editing=whole.get("editing"),
+            extra=_unknown_fields(whole, *known),
         )
 
 
@@ -178,10 +179,6 @@ class FrozenSource:
 
 
 
-
-#: The application a file written before ``metadata["application"]`` existed
-#: belongs to: the multitrack, the one application that had a session file then.
-_UNNAMED_APPLICATION = "multitrack"
 
 #: What the envelope names; every other top-level field is the contents'.
 _ENVELOPE = ("format", "metadata", "document", "sources", "provenance")
@@ -319,18 +316,14 @@ class SessionFile:
         Nothing, for the envelope alone."""
 
     def write(self) -> dict:
-        """The session as the crate's JSON."""
-        out: dict = {"format": self.format, "metadata": dict(self.metadata)}
+        """The session as the crate's JSON, written by the crate."""
+        out: dict = {**self.contents, **self._written_contents(),
+                     "format": self.format, "metadata": dict(self.metadata),
+                     "sources": {str(id): s.write() for id, s in self.sources.items()},
+                     "provenance": self.provenance}
         if self.document is not None:
             out["document"] = self.document
-        if self.sources:
-            out["sources"] = {str(id): s.write()
-                              for id, s in sorted(self.sources.items())}
-        if self.provenance is not None:
-            out["provenance"] = self.provenance
-        out.update(self._written_contents())
-        out.update(self.contents)
-        return out
+        return _write("session", out)
 
     @classmethod
     def read(cls, written: dict):
@@ -339,23 +332,19 @@ class SessionFile:
         application's file, which refuses one another application's metadata
         names.
 
-        The migration is the crate's (`clausters._native.session_migrate`), so
-        an old file opens the same here, in the web client and in the GUI host.
+        The reading is the crate's (`clausters._native.document_value`), its
+        migration included, so an old file opens the same here, in the web
+        client and in the GUI host.
         """
-        if int(written.get("format", 1)) < SESSION_FORMAT:
-            from .._native import session_migrate
-
-            written = session_migrate(written)
-        metadata = dict(written.get("metadata") or {})
-        metadata.setdefault("application", _UNNAMED_APPLICATION)
+        whole = _read("session", written)
         session = cls(
-            format=int(written.get("format", 1)),
-            metadata=metadata,
-            document=written.get("document"),
-            sources={int(id): Source.read(entry)
-                     for id, entry in (written.get("sources") or {}).items()},
-            provenance=written.get("provenance"),
-            contents=_unknown_fields(written, *_ENVELOPE),
+            format=whole["format"],
+            metadata=dict(whole["metadata"]),
+            document=whole.get("document"),
+            sources={int(id): Source._of_whole(entry)
+                     for id, entry in whole["sources"].items()},
+            provenance=whole.get("provenance"),
+            contents=_unknown_fields(whole, *_ENVELOPE),
         )
         session._read_contents()
         return session

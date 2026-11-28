@@ -125,6 +125,11 @@ size_t clausters_session_migrate(const uint8_t *session,
                                  uint8_t *out,
                                  size_t out_cap);
 
+size_t clausters_document_value(const uint8_t *request,
+                                size_t request_len,
+                                uint8_t *out,
+                                size_t out_cap);
+
 size_t clausters_apps_samples_measures(const uint8_t *request,
                                        size_t request_len,
                                        uint8_t *out,

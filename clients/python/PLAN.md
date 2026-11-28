@@ -238,7 +238,7 @@ lives in each language. These are value and time written in both.
   the core, the timers and the callables stay in each language; and it is
   decided whether a client's transport is the applications' one.
 
-- ⬜ **C77 — The document's types, read and written once.** Found: this
+- ✅ **C77 — The document's types, read and written once.** Found: this
   client reads and writes the document's value types by hand
   (`document/_multitrack.py`, `_timeline.py`, `_session_file.py`: 22
   readers and writers, with the defaults an omitted field takes), and the
@@ -248,6 +248,26 @@ lives in each language. These are value and time written in both.
   once and generated for both clients (as the server's `R7` did for a
   widget's props), or read and written through the core. A file written
   before reads the same after.
+
+  *Done 2026-11-28, in four commits.* Decided: through the core, not
+  generated, since the crate's serde attributes already are the one
+  declaration and a generator would be a fourth. The differences went
+  first, each as its own fix: both clients lost a fade's `crossfade`, kept
+  a fade shape the crate reads as equal power, and took a default for a
+  field the format requires (a tempo's `at`, a source's `lifetime`) where
+  the crate refuses the value, but carried a window the crate cannot read
+  as a window, where the crate carries it as a fill it does not know; and
+  the crate wrote an empty source table the clients never wrote. Then
+  `clausters_document::value`: a value read **whole**, every field whose
+  default is a value written out (the skip predicates consult a flag
+  `value::whole` raises, so the attributes stay the one statement), or
+  written with every default left out, through `clausters_document_value` /
+  `documentValue`; and the multitrack handle's lookups take
+  `"whole": true`, so a region's, a track's or the multitrack's field is
+  read with no default in the client. Both clients' classes keep their
+  fields and default none. Every suite passes with no test edited; the
+  session vector regenerates with the same data, its keys in the crate's
+  order. Left: the session's views, in "Found by use".
 
 - ✅ **C78 — A bundle, written once.** Found: `clausters.bundle` and the
   web client's `bundle-writer.ts` each compose a bundle's manifest and its
@@ -308,6 +328,16 @@ finished work, where a pending item reads as done.
 - ⬜ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).
 
 - ⬜ The FFI-overhead threshold at which the scalar builtin uses a pure-language fallback instead of crossing the boundary.
+
+- ⬜ **The multitrack session's views, read and written by hand.** Found
+  2026-11-28 while closing `C77`: a multitrack session carries how each
+  window looked at it (`MultitrackView`, `TrackView`, `TakeLaneView`), and
+  that shape is declared in `clausters_apps::multitrack::view` and read and
+  written again, with the defaults an omitted field takes, by
+  `clausters.gui.editing.multitrack_view` and the web client's
+  `gui/editing/multitrack-view.ts`: the same three copies `C77` removed from
+  the document's types. The fix is `C77`'s, a door over the crate's types,
+  beside them in `clausters-apps` since the document crate cannot name them.
 
 ## Future directions (a design that is not a fix)
 

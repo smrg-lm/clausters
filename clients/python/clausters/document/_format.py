@@ -25,12 +25,12 @@ FIRST_VERSION = 1
 #: a track's -- `automation` where it said `lanes` and `expression` -- which an
 #: older reader would drop without a word.
 #:
-#: A literal rather than `clausters._native.session_format`, deliberately: a
-#: `SessionFile` is plain data and nothing in it opens the library, so reading
-#: the number from it would make writing a session need a native load it has
-#: never needed. What keeps the two in step instead is
-#: a **test** that asks the crate and compares -- which is the check that did not
-#: exist when this said 1 and the crate had moved to 2.
+#: A literal rather than `clausters._native.session_format`, deliberately: it
+#: is read when the module is imported, and importing `clausters.document`
+#: loads no library -- a session file opens it only when one is read or
+#: written. What keeps the two in step instead is a **test** that asks the
+#: crate and compares -- which is the check that did not exist when this said
+#: 1 and the crate had moved to 2.
 SESSION_FORMAT = 5
 
 def _unknown_fields(written: dict, *known: str) -> dict:
@@ -44,9 +44,18 @@ def _unknown_fields(written: dict, *known: str) -> dict:
 
 
 
-def _required(written: dict, what: str, *names: str) -> None:
-    """Refuses a value missing a field the format requires, as the crate's
-    reader does: `ValueError` naming the field."""
-    for name in names:
-        if written.get(name) is None:
-            raise ValueError(f"{what} names its {name!r}")
+
+def _read(kind: str, written: dict) -> dict:
+    """``written`` read by the crate, **whole**: every field whose default is
+    a value written out, so nothing here defaults one, and `ValueError`
+    naming what the crate refused (`clausters._native.document_value`)."""
+    from .. import _native
+
+    return _native.document_value({"read": kind, "value": written})["value"]
+
+
+def _write(kind: str, fields: dict) -> dict:
+    """``fields`` written as the crate writes them: every default left out."""
+    from .. import _native
+
+    return _native.document_value({"write": kind, "value": fields})["value"]

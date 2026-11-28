@@ -132,3 +132,31 @@ pub unsafe extern "C" fn clausters_session_migrate(
     // SAFETY: forwarded from this function's own contract. A pure read.
     unsafe { crate::out::fill(answer.as_bytes(), out, out_cap) }
 }
+
+/// **A value of the document, read or written as the crate reads and writes
+/// it** ([`clausters_document::value::answer`]): `{"read": kind, "value":
+/// ...}` answers the value whole, every default a value written out, and
+/// `{"write": kind, "value": ...}` answers it with every default left out,
+/// each as `{"value": ...}`, or `{"error": ...}` naming what the crate
+/// refused. The kinds are a fade, a content, a curve, a tempo, a meter, a
+/// span, a source and a session.
+///
+/// Sizes with a null `out` and fills with a second call.
+///
+/// # Safety
+/// `request` must be null or readable for `request_len` bytes, and `out`
+/// null or writable for `out_cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_document_value(
+    request: *const u8,
+    request_len: usize,
+    out: *mut u8,
+    out_cap: usize,
+) -> usize {
+    // SAFETY: forwarded from this function's own contract.
+    unsafe {
+        crate::event::json_door(request, request_len, out, out_cap, |req| {
+            clausters_document::value::answer(&serde_json::Value::Object(req.clone()))
+        })
+    }
+}

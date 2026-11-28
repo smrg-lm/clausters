@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, overload
 
 from .. import _native
-from ._format import FIRST_VERSION, _required, _unknown_fields
+from ._format import _read, _unknown_fields, _write
 from ._timeline import Meter, Span, Tempo
 
 
@@ -36,28 +36,14 @@ class Fade:
     crossfade: bool = False
 
     def write(self) -> dict:
-        out: dict = {"length": self.length}
-        if self.shape != "wel" and self.shape in _FADE_SHAPES:
-            out["shape"] = self.shape
-        if self.curve:
-            out["curve"] = self.curve
-        if self.crossfade:
-            out["crossfade"] = True
-        return out
+        return _write("fade", {"length": self.length, "shape": self.shape,
+                               "curve": self.curve, "crossfade": self.crossfade})
 
     @classmethod
     def read(cls, written: dict) -> "Fade":
-        _required(written, "a fade", "length")
-        shape = written.get("shape")
-        return cls(length=float(written["length"]),
-                   shape=shape if shape in _FADE_SHAPES else "wel",
-                   curve=float(written.get("curve", 0.0)),
-                   crossfade=bool(written.get("crossfade", False)))
-
-
-#: The names a fade's shape is written by; any other reads as equal power.
-_FADE_SHAPES = ("step", "lin", "exp", "sin", "wel", "curve", "sqr", "cub", "hold")
-
+        whole = _read("fade", written)
+        return cls(length=whole["length"], shape=whole["shape"], curve=whole["curve"],
+                   crossfade=whole["crossfade"])
 
 @dataclass
 class Content:
@@ -107,31 +93,24 @@ class Content:
 
     def write(self) -> dict:
         if self.fill == "window" and self.other is None:
-            out: dict = {"fill": "window", "window": self.window}
-            if self.playrate != 1.0:
-                out["playrate"] = self.playrate
+            out: dict = {"fill": "window", "window": self.window,
+                         "playrate": self.playrate, "loop": self.looping}
             if self.args is not None:
                 out["args"] = self.args
-            if self.looping:
-                out["loop"] = True
-            return out
+            return _write("content", out)
         # A fill this build does not know, carried whole.
-        return dict(self.other or {})
+        return _write("content", dict(self.other or {}))
 
     @classmethod
     def read(cls, written: dict) -> "Content":
-        fill = written.get("fill")
-        window = written.get("window")
-        # A window that does not name its source and its duration is not one
-        # the crate reads: it carries it whole, as a fill it does not know.
-        if fill == "window" and isinstance(window, dict) \
-                and window.get("source") is not None and window.get("duration") is not None:
-            return cls(fill="window", window=written.get("window"),
-                       playrate=float(written.get("playrate", 1.0)),
-                       args=written.get("args"),
-                       looping=bool(written.get("loop", False)))
-        return cls(fill=str(fill), other=dict(written))
-
+        answer = _native.document_value({"read": "content", "value": written})
+        whole = answer["value"]
+        if answer.get("unknown"):
+            # A fill this build does not know, or a window the crate cannot
+            # read: carried whole.
+            return cls(fill=str(whole.get("fill")), other=dict(whole))
+        return cls(fill="window", window=whole["window"], playrate=whole["playrate"],
+                   args=whole.get("args"), looping=whole["loop"])
 
 def crate_points(points, curve=None) -> list:
     """A break-point list as the **document's** points: ``{"at", "value",
@@ -281,13 +260,14 @@ class Automation:
 
     def _field(self, name: str) -> Any:
         written = self._written()
-        defaults = {"target": None, "name": None, "points": [], "visible": False,
-                    "enabled": True}
         if name == "extra":
             if self._holder is None:
                 return written["extra"]
             return {k: v for k, v in written.items() if k not in self._FIELDS}
-        return written.get(name, defaults[name])
+        if self._holder is not None:
+            # Held, the curve is read whole: only what says none is left out.
+            written = _read("automation", written)
+        return written.get(name)
 
     def _write(self, name: str, value) -> None:
         """Write one field: into the value, or -- for a held curve -- the
@@ -434,35 +414,23 @@ class Automation:
     # ---- as data ----
 
     def write(self) -> dict:
-        written = self._written()
-        out: dict = {"id": self._id}
-        if written.get("name") is not None:
-            out["name"] = written["name"]
-        if written.get("target") is not None:
-            out["target"] = written["target"]
-        if written.get("points"):
-            out["points"] = list(written["points"])
-        if written.get("visible"):
-            out["visible"] = True
-        if written.get("enabled") is False:
-            out["enabled"] = False
-        out.update(self._field("extra"))
-        return out
+        written = dict(self._written())
+        if self._holder is None:
+            written.update(written.pop("extra"))
+        return _write("automation", {**written, "id": self._id})
 
     @classmethod
     def read(cls, written: dict) -> "Automation":
+        whole = _read("automation", written)
         known = ("id", "name", "target", "points", "visible", "enabled")
-        _required(written, "a curve", "id")
-        for point in written.get("points", []):
-            _required(point, "a curve's point", "at", "value")
         return cls(
-            id=int(written["id"]),
-            target=written.get("target"),
-            name=written.get("name"),
-            points=list(written.get("points", [])),
-            visible=bool(written.get("visible", False)),
-            enabled=bool(written.get("enabled", True)),
-            extra=_unknown_fields(written, *known),
+            id=whole["id"],
+            target=whole.get("target"),
+            name=whole.get("name"),
+            points=whole["points"],
+            visible=whole["visible"],
+            enabled=whole["enabled"],
+            extra=_unknown_fields(whole, *known),
         )
 
     def __eq__(self, other) -> bool:
@@ -507,10 +475,13 @@ class _Held:
         held._id = int(id)
         return held
 
-    def _found(self) -> dict:
+    def _found(self, whole: bool = False) -> dict:
         """What the door answers for this structure; `ValueError` when the
-        multitrack no longer holds it."""
-        found = self._multitrack._mt.call(self._verb, id=self._id)
+        multitrack no longer holds it. ``whole`` answers it with every field
+        whose default is a value written out, which is what a field is read
+        from, so nothing here defaults one."""
+        where = {"whole": True} if whole else {}
+        found = self._multitrack._mt.call(self._verb, id=self._id, **where)
         if found is None:
             raise ValueError(f"the multitrack no longer holds this {self._noun}")
         return found
@@ -552,6 +523,10 @@ class Region(_Held):
     def _region(self) -> dict:
         return self._found()["region"]
 
+    def _fields(self) -> dict:
+        """The region whole, for reading a field."""
+        return self._found(whole=True)["region"]
+
     @property
     def take_lane(self) -> "TakeLane":
         """The take lane it sits on."""
@@ -565,7 +540,7 @@ class Region(_Held):
     @property
     def position(self) -> float:
         """Where it starts on the timeline, in seconds."""
-        return float(self._region().get("position", 0.0))
+        return float(self._fields()["position"])
 
     @position.setter
     def position(self, value: float) -> None:
@@ -575,7 +550,7 @@ class Region(_Held):
     def layer(self) -> int:
         """Which of the overlapping regions on its take lane is on top --
         higher is nearer the front."""
-        return int(self._region().get("layer", 0))
+        return int(self._fields()["layer"])
 
     @layer.setter
     def layer(self, value: int) -> None:
@@ -586,21 +561,21 @@ class Region(_Held):
         """**Place it**: on ``take_lane`` -- of this track or of another --
         at ``position``, on ``layer``, each left as it is when not given. One
         edit, whatever moved, so it undoes in one step."""
-        found = self._found()
+        found = self._found(whole=True)
         region = found["region"]
         lane = found["takeLane"] if take_lane is None else take_lane._id
         track = found["track"] if take_lane is None else take_lane._found()["track"]
         self._multitrack._edit({
             "intent": "placeregion", "region": self._id, "track": int(track),
             "take_lane": int(lane),
-            "position": float(region.get("position", 0.0) if position is None else position),
-            "layer": int(region.get("layer", 0) if layer is None else layer),
+            "position": float(region["position"] if position is None else position),
+            "layer": int(region["layer"] if layer is None else layer),
         }, "move a region")
 
     @property
     def length(self) -> float:
         """How long it occupies, in seconds -- not the content's length."""
-        return float(self._region().get("length", 0.0))
+        return float(self._fields()["length"])
 
     @length.setter
     def length(self, value: float) -> None:
@@ -609,7 +584,7 @@ class Region(_Held):
     @property
     def content(self) -> Content:
         """What fills it, as a value: change it by assigning one."""
-        return Content.read(self._region().get("content") or {})
+        return Content.read(self._fields()["content"])
 
     @content.setter
     def content(self, value: Content) -> None:
@@ -621,10 +596,10 @@ class Region(_Held):
         length, a left-hand one the position, the length and the window into the
         source -- which is why the content is part of it. What is not given is
         left as it is."""
-        region = self._region()
+        region = self._fields()
         intent = {"intent": "trimregion", "region": self._id,
-                  "position": float(region.get("position", 0.0) if position is None else position),
-                  "length": float(region.get("length", 0.0) if length is None else length)}
+                  "position": float(region["position"] if position is None else position),
+                  "length": float(region["length"] if length is None else length)}
         if content is not None:
             intent["content"] = content.write()
         self._multitrack._edit(intent, "trim a region")
@@ -632,7 +607,7 @@ class Region(_Held):
     @property
     def fade_in(self) -> "Fade | None":
         """Its fade in, as a value, or ``None``."""
-        fade = self._region().get("fade_in")
+        fade = self._fields().get("fade_in")
         return None if fade is None else Fade.read(fade)
 
     @fade_in.setter
@@ -642,7 +617,7 @@ class Region(_Held):
     @property
     def fade_out(self) -> "Fade | None":
         """Its fade out, as a value, or ``None``."""
-        fade = self._region().get("fade_out")
+        fade = self._fields().get("fade_out")
         return None if fade is None else Fade.read(fade)
 
     @fade_out.setter
@@ -660,7 +635,7 @@ class Region(_Held):
     @property
     def name(self) -> "str | None":
         """What a reader calls it -- a label, never a second identity."""
-        return self._region().get("name")
+        return self._fields().get("name")
 
     @name.setter
     def name(self, value: "str | None") -> None:
@@ -669,7 +644,7 @@ class Region(_Held):
     @property
     def muted(self) -> bool:
         """Silenced without being removed. The region's own, not its track's."""
-        return bool(self._region().get("muted", False))
+        return bool(self._fields()["muted"])
 
     @muted.setter
     def muted(self, value: bool) -> None:
@@ -678,7 +653,7 @@ class Region(_Held):
     @property
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
-        return _unknown_fields(self._region(), *_REGION_FIELDS)
+        return _unknown_fields(self._fields(), *_REGION_FIELDS)
 
     @property
     def automation(self) -> "Curves":
@@ -691,7 +666,7 @@ class Region(_Held):
     def end(self) -> float:
         """Where it ends: its position plus its length."""
         region = self._region()
-        return float(region.get("position", 0.0)) + float(region.get("length", 0.0))
+        return float(region["position"]) + float(region["length"])
 
     def overlaps(self, other: "Region") -> bool:
         """Whether the two occupy any of the same time.
@@ -733,8 +708,8 @@ class Region(_Held):
             return "<Region, detached>"
         region = self._region()
         name = f" {region['name']!r}" if region.get("name") else ""
-        return (f"<Region{name} at {float(region.get('position', 0.0)):g} s, "
-                f"{float(region.get('length', 0.0)):g} s>")
+        return (f"<Region{name} at {float(region['position']):g} s, "
+                f"{float(region['length']):g} s>")
 
 
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
@@ -823,7 +798,7 @@ class TakeLane(_Held):
     @property
     def name(self) -> "str | None":
         """What a reader calls it."""
-        return self._lane().get("name")
+        return self._found(whole=True)["takeLane"].get("name")
 
     @name.setter
     def name(self, value: "str | None") -> None:
@@ -839,8 +814,8 @@ class TakeLane(_Held):
     @property
     def end(self) -> float:
         """Where its last region ends, or zero when there are none."""
-        return max((float(r.get("position", 0.0)) + float(r.get("length", 0.0))
-                    for r in self._lane().get("regions", [])), default=0.0)
+        return max((float(r["position"]) + float(r["length"])
+                    for r in self._found(whole=True)["takeLane"]["regions"]), default=0.0)
 
     def remove(self) -> None:
         """Take it off its track, with its regions. This object is left
@@ -934,8 +909,10 @@ class Track(_Held):
     _verb = "track"
     _noun = "track"
 
-    def _field(self, name: str, default):
-        return self._found().get(name, default)
+    def _field(self, name: str) -> Any:
+        """One field, read from the track whole: only what says none is
+        absent."""
+        return self._found(whole=True).get(name)
 
     def _set(self, name: str, value, label: str) -> None:
         def write(track: dict) -> None:
@@ -948,7 +925,7 @@ class Track(_Held):
     @property
     def name(self) -> "str | None":
         """What a reader calls it."""
-        return self._field("name", None)
+        return self._field("name")
 
     @name.setter
     def name(self, value: "str | None") -> None:
@@ -957,7 +934,7 @@ class Track(_Held):
     @property
     def muted(self) -> bool:
         """Silenced."""
-        return bool(self._field("muted", False))
+        return bool(self._field("muted"))
 
     @muted.setter
     def muted(self, value: bool) -> None:
@@ -967,7 +944,7 @@ class Track(_Held):
     def soloed(self) -> bool:
         """Marked as soloed. Whether a solo anywhere silences everything else is
         the mixer's rule and not the document's."""
-        return bool(self._field("soloed", False))
+        return bool(self._field("soloed"))
 
     @soloed.setter
     def soloed(self, value: bool) -> None:
@@ -976,7 +953,7 @@ class Track(_Held):
     @property
     def level(self) -> float:
         """Where its fader is, as a linear gain."""
-        return float(self._field("level", 1.0))
+        return float(self._field("level"))
 
     @level.setter
     def level(self, value: float) -> None:
@@ -985,7 +962,7 @@ class Track(_Held):
     @property
     def channels(self) -> int:
         """How wide it is, in channels -- two unless it says otherwise."""
-        return int(self._field("channels", 2))
+        return int(self._field("channels"))
 
     @channels.setter
     def channels(self, value: int) -> None:
@@ -994,7 +971,7 @@ class Track(_Held):
     @property
     def config(self) -> "dict | None":
         """What the client says the track is, carried and never read."""
-        return self._field("config", None)
+        return self._field("config")
 
     @config.setter
     def config(self, value: "dict | None") -> None:
@@ -1003,7 +980,7 @@ class Track(_Held):
     @property
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
-        return _unknown_fields(self._found(), *_TRACK_FIELDS)
+        return _unknown_fields(self._found(whole=True), *_TRACK_FIELDS)
 
     @property
     def take_lanes(self) -> TakeLanes:
@@ -1014,7 +991,7 @@ class Track(_Held):
     def active(self) -> int:
         """Which take lane plays, as an index into `take_lanes`. Setting it is
         comping's one verb."""
-        return int(self._field("active", 0))
+        return int(self._field("active"))
 
     @active.setter
     def active(self, index: int) -> None:
@@ -1044,9 +1021,9 @@ class Track(_Held):
         """Where its last region ends, across **every** take lane -- what it
         spans rather than what it plays, since an alternate take is still part
         of the multitrack."""
-        return max((float(r.get("position", 0.0)) + float(r.get("length", 0.0))
-                    for lane in self._found().get("take_lanes", [])
-                    for r in lane.get("regions", [])), default=0.0)
+        return max((float(r["position"]) + float(r["length"])
+                    for lane in self._found(whole=True)["take_lanes"]
+                    for r in lane["regions"]), default=0.0)
 
     def remove(self) -> None:
         """Take it out of the multitrack, with everything on it. This object is
@@ -1139,7 +1116,7 @@ class Marker(_Held):
     @property
     def at(self) -> float:
         """Where it is, in seconds."""
-        return float(self._found().get("at", 0.0))
+        return float(self._found()["at"])
 
     @at.setter
     def at(self, value: float) -> None:
@@ -1175,7 +1152,7 @@ class Marker(_Held):
             return "<Marker, detached>"
         found = self._found()
         name = f" {found['name']!r}" if found.get("name") else ""
-        return f"<Marker{name} at {float(found.get('at', 0.0)):g} s>"
+        return f"<Marker{name} at {float(found['at']):g} s>"
 
 
 class Markers:
@@ -1326,6 +1303,11 @@ class Multitrack:
         """The multitrack as the crate's JSON. Nothing said is nothing
         written."""
         return self._mt.call("state")
+
+    def _whole(self) -> dict:
+        """The multitrack whole, for reading a field: every field whose
+        default is a value written out."""
+        return self._mt.call("state", whole=True)
 
     # ---- the identity map, and the door ----
 
@@ -1512,13 +1494,13 @@ class Multitrack:
     def version(self) -> int:
         """What this multitrack is *at*, and the whole of what a stale edit is
         stale against."""
-        return int(self.write().get("version", FIRST_VERSION))
+        return int(self._whole()["version"])
 
     @property
     def channels(self) -> int:
         """How wide the multitrack is, in channels -- the master's own width,
         and what a track's output is mixed into."""
-        return int(self.write().get("channels", 2))
+        return int(self._whole()["channels"])
 
     @property
     def extra(self) -> dict:
@@ -1540,10 +1522,10 @@ class Multitrack:
     def end(self) -> float:
         """Where the last region ends, across every track and every take lane --
         how long the multitrack is."""
-        return max((float(r.get("position", 0.0)) + float(r.get("length", 0.0))
-                    for track in self.write().get("tracks", [])
-                    for lane in track.get("take_lanes", [])
-                    for r in lane.get("regions", [])), default=0.0)
+        return max((float(r["position"]) + float(r["length"])
+                    for track in self._whole()["tracks"]
+                    for lane in track["take_lanes"]
+                    for r in lane["regions"]), default=0.0)
 
     def regions(self):
         """Every region, in track then take lane then position order -- **every**
@@ -1560,13 +1542,13 @@ class Multitrack:
     def tempo(self) -> list:
         """The tempo map's entries, in position order, as values. Change it with
         `set_tempo`."""
-        return [Tempo.read(t) for t in self.write().get("tempo", [])]
+        return [Tempo.read(t) for t in self._whole()["tempo"]]
 
     @property
     def meter(self) -> list:
         """The meter map's entries, in position order, as values. Change it with
         `set_meter`."""
-        return [Meter.read(m) for m in self.write().get("meter", [])]
+        return [Meter.read(m) for m in self._whole()["meter"]]
 
     def tempo_map(self):
         """The tempo map this multitrack holds, as a `clausters.base.TempoMap`:
@@ -1619,11 +1601,11 @@ class Multitrack:
         the two summed. It acts on the edits that follow: turning it off or on
         changes no region. A default of the multitrack, on unless turned off,
         and set like any edit -- recorded, and drawn by every window over it."""
-        return bool(self.write().get("defaults", {}).get("crossfade", True))
+        return bool(self._whole()["defaults"]["crossfade"])
 
     @crossfade.setter
     def crossfade(self, on: bool) -> None:
-        defaults = dict(self.write().get("defaults", {}))
+        defaults = dict(self._whole()["defaults"])
         defaults["crossfade"] = bool(on)
         self._edit({"intent": "setdefaults", "defaults": defaults},
                    "crossfade overlaps")
@@ -1636,15 +1618,12 @@ class Multitrack:
         silence beside it as a step. A region's own `Region.fade_in` and
         `Region.fade_out` win over it; one left at ``None`` follows it, and so
         is an edge the crossfade writes over. Set like any edit."""
-        defaults = self.write().get("defaults", {})
-        if "fade" not in defaults:
-            return Fade(0.010)
-        fade = defaults["fade"]
+        fade = self._whole()["defaults"]["fade"]
         return None if fade is None else Fade.read(fade)
 
     @default_fade.setter
     def default_fade(self, fade: "Fade | None") -> None:
-        defaults = dict(self.write().get("defaults", {}))
+        defaults = dict(self._whole()["defaults"])
         defaults["fade"] = None if fade is None else fade.write()
         self._edit({"intent": "setdefaults", "defaults": defaults},
                    "set the default fade")
@@ -1653,7 +1632,7 @@ class Multitrack:
     def loop_span(self) -> "Span | None":
         """Where the loop is, or ``None``. Whether looping is *on* is the
         transport's; what the multitrack holds is where."""
-        span = self.write().get("loop_span")
+        span = self._whole().get("loop_span")
         return None if span is None else Span.read(span)
 
     @loop_span.setter
@@ -1663,7 +1642,7 @@ class Multitrack:
     @property
     def punch(self) -> "Span | None":
         """Where recording punches in and out, or ``None``."""
-        span = self.write().get("punch")
+        span = self._whole().get("punch")
         return None if span is None else Span.read(span)
 
     @punch.setter

@@ -1,78 +1,8 @@
 {
+ "end": "contents",
  "format": 5,
  "metadata": {
   "application": "multitrack"
- },
- "sources": {
-  "100": {
-   "location": {
-    "at": "file",
-    "path": "takes/100.wav"
-   },
-   "lifetime": "session",
-   "generation": 0,
-   "channels": 2,
-   "frames": 480000,
-   "sample_rate": 48000.0
-  },
-  "101": {
-   "location": {
-    "at": "file",
-    "path": "takes/101.wav"
-   },
-   "lifetime": "session",
-   "generation": 0,
-   "channels": 2,
-   "frames": 480000,
-   "sample_rate": 48000.0
-  },
-  "102": {
-   "location": {
-    "at": "file",
-    "path": "takes/102.wav"
-   },
-   "lifetime": "session",
-   "generation": 0,
-   "channels": 2,
-   "frames": 480000,
-   "sample_rate": 48000.0
-  },
-  "200": {
-   "location": {
-    "at": "file",
-    "path": "takes/200.wav"
-   },
-   "lifetime": "session",
-   "generation": 0,
-   "channels": 2,
-   "frames": 480000,
-   "sample_rate": 48000.0,
-   "provenance": {
-    "def": "sines"
-   }
-  },
-  "201": {
-   "location": {
-    "at": "volatile"
-   },
-   "lifetime": "session",
-   "generation": 0
-  },
-  "300": {
-   "location": {
-    "at": "file",
-    "path": "scratch/300.wav"
-   },
-   "lifetime": "temporary",
-   "generation": 0,
-   "editing": {
-    "from": 200,
-    "confirmed": false
-   }
-  }
- },
- "provenance": {
-  "script": "make.py"
  },
  "multitrack": {
   "groove": {
@@ -339,19 +269,92 @@
   ],
   "version": 7
  },
+ "provenance": {
+  "script": "make.py"
+ },
+ "sources": {
+  "100": {
+   "channels": 2,
+   "frames": 480000,
+   "generation": 0,
+   "lifetime": "session",
+   "location": {
+    "at": "file",
+    "path": "takes/100.wav"
+   },
+   "sample_rate": 48000.0
+  },
+  "101": {
+   "channels": 2,
+   "frames": 480000,
+   "generation": 0,
+   "lifetime": "session",
+   "location": {
+    "at": "file",
+    "path": "takes/101.wav"
+   },
+   "sample_rate": 48000.0
+  },
+  "102": {
+   "channels": 2,
+   "frames": 480000,
+   "generation": 0,
+   "lifetime": "session",
+   "location": {
+    "at": "file",
+    "path": "takes/102.wav"
+   },
+   "sample_rate": 48000.0
+  },
+  "200": {
+   "channels": 2,
+   "frames": 480000,
+   "generation": 0,
+   "lifetime": "session",
+   "location": {
+    "at": "file",
+    "path": "takes/200.wav"
+   },
+   "provenance": {
+    "def": "sines"
+   },
+   "sample_rate": 48000.0
+  },
+  "201": {
+   "generation": 0,
+   "lifetime": "session",
+   "location": {
+    "at": "volatile"
+   }
+  },
+  "300": {
+   "editing": {
+    "confirmed": false,
+    "from": 200
+   },
+   "generation": 0,
+   "lifetime": "temporary",
+   "location": {
+    "at": "file",
+    "path": "scratch/300.wav"
+   }
+  }
+ },
  "views": [
   {
+   "focused": 20,
+   "fold": "tracks",
    "name": "arranger",
-   "visible": {
-    "start": 0.0,
-    "end": 48.0
-   },
    "quant": 4.0,
    "selected": [
     20,
     32
    ],
-   "focused": 20,
+   "take_lanes": {
+    "12": {
+     "height": 32.0
+    }
+   },
    "tracks": {
     "10": {
      "height": 96.0,
@@ -361,28 +364,25 @@
      "color": "#4488cc"
     }
    },
-   "take_lanes": {
-    "12": {
-     "height": 32.0
-    }
-   },
-   "fold": "tracks"
+   "visible": {
+    "end": 48.0,
+    "start": 0.0
+   }
   },
   {
-   "name": "editor",
-   "visible": {
-    "start": 8.0,
-    "end": 20.0
-   },
-   "scroll": 140.0,
-   "quant": 0.25,
    "autofit": false,
+   "detail": 42,
+   "name": "editor",
+   "quant": 0.25,
+   "scroll": 140.0,
    "selection": {
-    "start": 8.0,
-    "end": 12.0
+    "end": 12.0,
+    "start": 8.0
    },
-   "detail": 42
+   "visible": {
+    "end": 20.0,
+    "start": 8.0
+   }
   }
- ],
- "end": "contents"
+ ]
 }

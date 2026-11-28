@@ -621,4 +621,8 @@ one reader into its kind, channel and data, which both clients' responders
 read. And `clausters_core_bundle_write`, a component bundle written from what
 its author declared (its manifest, its GuiDef record, every file as canonical
 JSON), which both clients' bundle writers hand their declarations to.
-Additive.
+And `clausters_document_value`, a value of the document (a fade, a content,
+a curve, a tempo, a meter, a span, a source, a session file) read whole or
+written by the crate, which both clients' document modules read and write
+through; the multitrack handle's lookups also take `"whole": true`, an
+addition to a request the call already carried. Additive.

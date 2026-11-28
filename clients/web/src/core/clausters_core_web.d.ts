@@ -1125,6 +1125,13 @@ export function curveAxis(values: Float64Array, kept_lo?: number | null, kept_hi
 export function degree_to_midinote(degree: number, alter: number, octave: number, root: number, scale: Float32Array): number;
 
 /**
+ * **A value of the document, read or written as the crate reads and writes
+ * it** -- the crate's `value::answer` over the request's JSON text: the value
+ * whole, or written with every default left out, or `{"error"}`.
+ */
+export function documentValue(request: string): string;
+
+/**
  * What makes two of a **domain's** edits *the same thing done the same way* --
  * the key a caller recording its own entry passes to {@link History.record},
  * or an empty string when the payload is not written in that vocabulary (or

@@ -140,8 +140,9 @@ the same layer share one. **How a stage is worked:**
 
 11. **The clients' transport.** `C76`, the transport's arithmetic once
     *(same)*.
-12. **The document's format.** `C77`, the document's types read and
-    written once *(same)*.
+12. **The session's views.** The entry *The multitrack session's views,
+    read and written by hand* *(`clients/python/PLAN.md`, "Found by use")*,
+    which `C77` found: its door, in `clausters-apps`.
 13. **What was used recently.** `G57`, one list kept across runs
     *(`crates/clausters-gui/PLAN.md`)*.
 14. **The smaller rules.** `G58`, the smaller rules written twice

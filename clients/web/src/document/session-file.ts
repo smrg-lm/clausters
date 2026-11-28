@@ -6,14 +6,11 @@
  * @module
  */
 
-import {
-    sessionMigrate,
-} from "../core/clausters_core_web.js";
 import { SESSION_FORMAT } from "./format.ts";
 import { readFileAt, writeFileAt } from "../base/files.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
-import { type Extra, num, required, unknownFields } from "./format.ts";
+import { type Extra, num, readWhole, unknownFields, writeValue } from "./format.ts";
 
 
 /** A file's text, where `base/files.ts` keeps files. */
@@ -152,53 +149,45 @@ export class Source {
     }
 
     write(): Extra {
-        const out: Extra = {
+        return writeValue("source", {
+            ...this.extra,
             location:
                 this.sequence === undefined
                     ? this.location
                     : { at: "events", sequence: this.sequence.data() },
             lifetime: this.lifetime,
             generation: this.generation,
-        };
-        if (this.channels !== undefined) out.channels = this.channels;
-        if (this.frames !== undefined) out.frames = this.frames;
-        if (this.sampleRate !== undefined) out.sample_rate = this.sampleRate;
-        if (this.provenance !== undefined) out.provenance = this.provenance;
-        if (this.editing !== undefined) out.editing = this.editing;
-        return { ...out, ...this.extra };
+            channels: this.channels,
+            frames: this.frames,
+            sample_rate: this.sampleRate,
+            provenance: this.provenance,
+            editing: this.editing,
+        });
     }
 
     static read(written: Extra): Source {
-        required(written, "a source", "location", "lifetime");
-        const { sequence, ...location } = written.location as Extra;
+        return Source.ofWhole(readWhole("source", written));
+    }
+
+    /** A source from what the crate read, whole. @internal */
+    static ofWhole(whole: Extra): Source {
+        const { sequence, ...location } = whole.location as Extra;
         return new Source({
             location,
-            sequence: location.at === "events" ? EventSequence.fromData(sequence ?? {}) : undefined,
-            lifetime: String(written.lifetime),
-            generation: num(written.generation),
-            channels: written.channels as number | undefined,
-            frames: written.frames as number | undefined,
-            sampleRate: written.sample_rate as number | undefined,
-            provenance: written.provenance,
-            editing: written.editing as Extra | undefined,
-            extra: unknownFields(written, "location", "lifetime", "generation", "channels",
+            sequence: location.at === "events" ? EventSequence.fromData(sequence as Extra) : undefined,
+            lifetime: String(whole.lifetime),
+            generation: num(whole.generation),
+            channels: whole.channels as number | undefined,
+            frames: whole.frames as number | undefined,
+            sampleRate: whole.sample_rate as number | undefined,
+            provenance: whole.provenance,
+            editing: whole.editing as Extra | undefined,
+            extra: unknownFields(whole, "location", "lifetime", "generation", "channels",
                         "frames", "sample_rate", "provenance", "editing"),
         });
     }
 }
 
-/**
- * A source a session names and this page does not hold.
- *
- * Reading a session written elsewhere gives a reference and not an object.
- * Rather than losing it, a region's window holds this: the same `bufnum` a real
- * buffer answers with, plus what the table said about where the samples are and
- * what shape they have, so a re-save keeps every location it was given.
- *
- * Without it, a multitrack opened with no way to read its files would be written back
- * with every source marked volatile, which is a format that loses its own
- * contents on the second save.
- */
 export class FrozenSource {
     bufnum: number;
     lifetime = "session";
@@ -224,13 +213,6 @@ export class FrozenSource {
         this.sampleRate = entry.sampleRate ?? 0;
     }
 }
-
-
-/**
- * The application a file written before `metadata.application` existed belongs
- * to: the multitrack, the one application that had a session file then.
- */
-const UNNAMED_APPLICATION = "multitrack";
 
 /** What the envelope names; every other top-level field is the contents'. */
 const ENVELOPE = ["format", "metadata", "document", "sources", "provenance"];
@@ -397,19 +379,20 @@ export class SessionFile {
      */
     protected readContents(): void {}
 
-    /** The session as the crate's JSON. */
+    /** The session as the crate's JSON, written by the crate. */
     write(): Extra {
-        const out: Extra = { format: this.format, metadata: { ...this.metadata } };
+        const sources: Extra = {};
+        for (const [id, source] of this.sources) sources[String(id)] = source.write();
+        const out: Extra = {
+            ...this.contents,
+            ...this.writtenContents(),
+            format: this.format,
+            metadata: { ...this.metadata },
+            sources,
+            provenance: this.provenance,
+        };
         if (this.document !== undefined) out.document = this.document;
-        if (this.sources.size) {
-            const table: Extra = {};
-            for (const id of [...this.sources.keys()].sort((a, b) => a - b)) {
-                table[String(id)] = this.sources.get(id)!.write();
-            }
-            out.sources = table;
-        }
-        if (this.provenance !== undefined) out.provenance = this.provenance;
-        return { ...out, ...this.writtenContents(), ...this.contents };
+        return writeValue("session", out);
     }
 
     /**
@@ -417,25 +400,21 @@ export class SessionFile {
      * in an older format. Called on a subclass, it reads that application's
      * file, which refuses one another application's metadata names.
      *
-     * The migration is the crate's (`sessionMigrate`), so an old file opens the
-     * same here, in the Python client and in the GUI host.
+     * The reading is the crate's (`documentValue`), its migration included, so
+     * an old file opens the same here, in the Python client and in the GUI
+     * host.
      */
     static read<T extends SessionFile>(this: new () => T, written: Extra): T {
-        if (num(written.format, 1) < SESSION_FORMAT) {
-            written = JSON.parse(sessionMigrate(JSON.stringify(written))) as Extra;
-        }
+        const whole = readWhole("session", written);
         const session = new this();
-        session.format = num(written.format, 1);
-        session.metadata = {
-            application: UNNAMED_APPLICATION,
-            ...((written.metadata as Extra | undefined) ?? {}),
-        };
-        if (written.document !== undefined) session.document = written.document as Extra;
-        for (const [id, entry] of Object.entries((written.sources as Extra) ?? {})) {
-            session.sources.set(Number(id), Source.read(entry as Extra));
+        session.format = num(whole.format);
+        session.metadata = { ...(whole.metadata as Extra) };
+        if (whole.document !== undefined) session.document = whole.document as Extra;
+        for (const [id, entry] of Object.entries(whole.sources as Extra)) {
+            session.sources.set(Number(id), Source.ofWhole(entry as Extra));
         }
-        if (written.provenance !== undefined) session.provenance = written.provenance;
-        session.contents = unknownFields(written, ...ENVELOPE);
+        if (whole.provenance !== undefined) session.provenance = whole.provenance;
+        session.contents = unknownFields(whole, ...ENVELOPE);
         session.readContents();
         return session;
     }
