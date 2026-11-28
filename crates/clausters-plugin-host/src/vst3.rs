@@ -11,6 +11,7 @@ use crate::editor::{self, Timer, Window, WindowEvent};
 use crate::format::*;
 use ::vst3::Steinberg::Linux::*;
 use ::vst3::{Class, ComPtr, ComWrapper, Interface, Steinberg::Vst::*, Steinberg::*};
+use clausters_core::midi::Message;
 use clausters_core::plugin_shm::{
     Config, EVENTS, Event as WireEvent, EventKind, EventList, FRAMES, Span,
 };
@@ -1577,62 +1578,64 @@ impl FormatProcessor for Processor {
                 }
                 let mut event = *event;
                 if event.kind == EventKind::Midi as u32 {
-                    let status = event.id as u8;
-                    let first = ((event.id >> 8) & 127) as u8;
-                    let second = ((event.id >> 16) & 127) as u8;
-                    event.channel = i16::from(status & 15);
-                    event.key = i16::from(first);
+                    let message = Message::parse(&event.id.to_le_bytes()).map(Message::played);
+                    event.channel = i16::from(event.id as u8 & 15);
+                    event.key = i16::from(((event.id >> 8) & 127) as u8);
                     event.note_id = -1;
-                    match status & 0xf0 {
-                        0x80 | 0x90 => {
-                            event.kind = if status & 0xf0 == 0x90 && second > 0 {
+                    let controller = match message {
+                        Some(
+                            note @ (Message::NoteOn { velocity, .. }
+                            | Message::NoteOff { velocity, .. }),
+                        ) => {
+                            event.kind = if matches!(note, Message::NoteOn { .. }) {
                                 EventKind::NoteOn as u32
                             } else {
                                 EventKind::NoteOff as u32
                             };
-                            event.value = f64::from(second) / 127.0;
+                            event.value = f64::from(velocity) / 127.0;
+                            None
                         }
-                        0xa0 => {
+                        Some(Message::PolyPressure { pressure, .. }) => {
                             event.kind = EventKind::Expression as u32;
                             event.id = 6;
-                            event.value = f64::from(second) / 127.0;
+                            event.value = f64::from(pressure) / 127.0;
+                            None
                         }
-                        0xb0 | 0xd0 | 0xe0 => {
-                            let (cc, value) = match status & 0xf0 {
-                                0xb0 => (first as usize, f64::from(second) / 127.0),
-                                0xd0 => (128, f64::from(first) / 127.0),
-                                _ => (
-                                    129,
-                                    f64::from(u16::from(first) | (u16::from(second) << 7))
-                                        / 16383.0,
-                                ),
-                            };
-                            let id = self.midi
-                                [(event.port as usize * 16 + event.channel as usize) * 130 + cc];
-                            if id == u32::MAX {
-                                continue;
-                            }
-                            let target = self
-                                .shared
-                                .values
-                                .iter()
-                                .find(|p| p.0 == id)
-                                .ok_or("unknown VST3 MIDI parameter")?;
-                            target.1.store(value.to_bits(), Ordering::Release);
-                            let q = self
-                                .input_params
-                                .queue(id)
-                                .ok_or("VST3 MIDI parameter capacity exceeded")?;
-                            unsafe {
-                                if q.addPoint(event.offset as i32, value, ptr::null_mut())
-                                    != kResultOk
-                                {
-                                    return Err("VST3 MIDI parameter capacity exceeded".into());
-                                }
-                            }
-                            continue;
+                        Some(Message::Control {
+                            controller, value, ..
+                        }) => Some((controller as usize, f64::from(value) / 127.0)),
+                        Some(Message::Pressure { pressure, .. }) => {
+                            Some((128, f64::from(pressure) / 127.0))
+                        }
+                        Some(Message::Bend { value, .. }) => {
+                            Some((129, f64::from(value) / 16383.0))
                         }
                         _ => return Err("unsupported VST3 MIDI message".into()),
+                    };
+                    if let Some((cc, value)) = controller {
+                        let id = self.midi
+                            [(event.port as usize * 16 + event.channel as usize) * 130 + cc];
+                        if id == u32::MAX {
+                            continue;
+                        }
+                        let target = self
+                            .shared
+                            .values
+                            .iter()
+                            .find(|p| p.0 == id)
+                            .ok_or("unknown VST3 MIDI parameter")?;
+                        target.1.store(value.to_bits(), Ordering::Release);
+                        let q = self
+                            .input_params
+                            .queue(id)
+                            .ok_or("VST3 MIDI parameter capacity exceeded")?;
+                        unsafe {
+                            if q.addPoint(event.offset as i32, value, ptr::null_mut()) != kResultOk
+                            {
+                                return Err("VST3 MIDI parameter capacity exceeded".into());
+                            }
+                        }
+                        continue;
                     }
                 }
                 let mut native: Event = zero();

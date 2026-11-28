@@ -198,7 +198,13 @@ lives in each language. These are value and time written in both.
   this client resolves the configuration file's path again
   (`clausters/config.py`, `_config_folder`), kept equal by hand to
   `clausters_core::folders::config`; the path through the C ABI, and the
-  copy gone.
+  copy gone. And one found when the server's copies of a MIDI message's
+  parse were joined (`crates/clausters-server/PLAN.md`, `R14`): both
+  clients' MIDI responders take a channel-voice message apart again
+  (`base/_midiinterface.py`, `parse_midi`, and `base/midi.ts`,
+  `parseMidi`, and the type tests of a sequence's messages beside them),
+  where `clausters_core::midi::Message` is the one parser; the message
+  through the C ABI and the wasm module, the dictionaries built over it.
 
 - ⬜ **C76 — The transport's arithmetic, once.** Found: `PlayheadSync` (the
   anchor on the sample clock, the correction for the server's latency, the

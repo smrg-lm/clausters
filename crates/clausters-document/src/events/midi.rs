@@ -28,6 +28,7 @@ use serde_json::{Map, Value, json};
 
 use clausters_core::envshape::SHAPE_STEP;
 use clausters_core::event::render;
+use clausters_core::midi::Message;
 
 use super::{CurveKind, Event, EventSequence, MidiSpec};
 use crate::multitrack::Automation;
@@ -80,26 +81,30 @@ fn configuration(messages: &[(f64, Vec<u8>)]) -> (Option<MidiSpec>, HashMap<u8, 
     let mut zone = None;
     let mut ranges = HashMap::new();
     for (_, bytes) in messages {
-        let [status, cc, value] = bytes.as_slice() else {
-            continue;
-        };
-        if status & 0xF0 != 0xB0 {
+        if bytes.len() != 3 {
             continue;
         }
-        let channel = status & 0x0F;
+        let Some(Message::Control {
+            channel,
+            controller: cc,
+            value,
+        }) = Message::parse(bytes)
+        else {
+            continue;
+        };
         let entry = rpn.entry(channel).or_insert((127, 127));
         match cc {
-            101 => entry.0 = *value,
-            100 => entry.1 = *value,
+            101 => entry.0 = value,
+            100 => entry.1 = value,
             6 => match *entry {
-                (0, 6) if (channel == 0 || channel == 15) && *value > 0 && zone.is_none() => {
+                (0, 6) if (channel == 0 || channel == 15) && value > 0 && zone.is_none() => {
                     zone = Some(MidiSpec::Mpe {
                         upper: channel == 15,
-                        members: (*value).min(15),
+                        members: (value).min(15),
                     });
                 }
                 (0, 0) => {
-                    ranges.entry(channel).or_insert(f64::from(*value));
+                    ranges.entry(channel).or_insert(f64::from(value));
                 }
                 _ => {}
             },
@@ -424,9 +429,9 @@ pub(super) fn write(sequence: &EventSequence) -> Vec<(f64, Vec<u8>)> {
             continue;
         };
         for m in messages {
-            let order = match (is_note, m.bytes.first().map(|s| s & 0xF0)) {
-                (true, Some(0x90)) => Order::On,
-                (true, Some(0x80)) => Order::Off,
+            let order = match (is_note, Message::parse(&m.bytes)) {
+                (true, Some(Message::NoteOn { .. })) => Order::On,
+                (true, Some(Message::NoteOff { .. })) => Order::Off,
                 _ => Order::After,
             };
             out.push((at + m.at, order, m.bytes));
@@ -560,20 +565,34 @@ fn packet(kind: CurveKind, channel: u8, key: Option<u8>, value: f64) -> Option<V
 /// A MIDI 1.0 message as the Channel Voice 2 message that says the same, at
 /// full resolution -- or `None` for one MIDI 2.0 has no channel voice for.
 fn widened(bytes: &[u8]) -> Option<Vec<u32>> {
-    let status = *bytes.first()?;
-    let (kind, ch) = (status & 0xF0, status & 0x0F);
-    let data = |i: usize| f64::from(bytes.get(i).copied().unwrap_or(0) & 0x7F);
-    Some(match kind {
-        0xB0 => cv2(0xB, ch, data(1) as u8, 0, wide(data(2) / 127.0)),
-        0xC0 => cv2(0xC, ch, 0, 0, (data(1) as u32) << 24),
-        0xD0 => cv2(0xD, ch, 0, 0, wide(data(1) / 127.0)),
-        0xA0 => cv2(0xA, ch, data(1) as u8, 0, wide(data(2) / 127.0)),
-        0xE0 => {
-            let fine = data(1) + data(2) * 128.0;
-            cv2(0xE, ch, 0, 0, (fine / 16383.0 * FULL).round() as u32)
-        }
-        _ => return None,
-    })
+    let byte = |i: usize| bytes.get(i).copied().unwrap_or(0);
+    let level = |v: u8| wide(f64::from(v) / 127.0);
+    Some(
+        match Message::parse(&[*bytes.first()?, byte(1), byte(2)])? {
+            Message::Control {
+                channel,
+                controller,
+                value,
+            } => cv2(0xB, channel, controller, 0, level(value)),
+            Message::Program { channel, program } => {
+                cv2(0xC, channel, 0, 0, u32::from(program) << 24)
+            }
+            Message::Pressure { channel, pressure } => cv2(0xD, channel, 0, 0, level(pressure)),
+            Message::PolyPressure {
+                channel,
+                key,
+                pressure,
+            } => cv2(0xA, channel, key, 0, level(pressure)),
+            Message::Bend { channel, value } => cv2(
+                0xE,
+                channel,
+                0,
+                0,
+                (f64::from(value) / 16383.0 * FULL).round() as u32,
+            ),
+            Message::NoteOn { .. } | Message::NoteOff { .. } => return None,
+        },
+    )
 }
 
 /// **A sequence as the Universal MIDI Packets a MIDI 2.0 clip of it holds**,
@@ -610,9 +629,8 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
         end = end.max(at + reach);
         let mut key = None;
         for m in messages {
-            let status = m.bytes.first().copied().unwrap_or(0) & 0xF0;
-            let packet = match (is_note, status) {
-                (true, 0x90) => {
+            let packet = match (is_note, Message::parse(&m.bytes)) {
+                (true, Some(Message::NoteOn { .. })) => {
                     key = m.bytes.get(1).copied();
                     let velocity = render::level_of(&keys).velocity();
                     (
@@ -626,7 +644,9 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
                         ),
                     )
                 }
-                (true, 0x80) => (Order::Off, cv2(0x8, channel, key.unwrap_or(0), 0, 0)),
+                (true, Some(Message::NoteOff { .. })) => {
+                    (Order::Off, cv2(0x8, channel, key.unwrap_or(0), 0, 0))
+                }
                 _ => match widened(&m.bytes) {
                     Some(packet) => (Order::After, packet),
                     None => continue,

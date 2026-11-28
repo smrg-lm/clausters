@@ -1295,7 +1295,7 @@ wrong).*
   `embed`; the web package builds and its suite passes, `editor.html`
   (`Buffer.load`) and `authored.html` (a bundle's samples) among it.
 
-- ⬜ **R14 — A MIDI message is parsed once.** Found: a MIDI 1.0
+- ✅ **R14 — A MIDI message is parsed once.** Found: a MIDI 1.0
   channel-voice message is taken apart in six places: `clausters-midi`
   (`data_len` and the note events of a file), its `mpe` decoder,
   `midi::parse_midi1` here, the plugin node's note events
@@ -1304,6 +1304,34 @@ wrong).*
   `events/midi.rs`). The work: one parser of a message in the lowest crate
   every caller reaches (`clausters-midi` is pure and builds for wasm),
   and every caller on it.
+
+  *Done 2026-11-28*, in three commits. Two more copies were found on the
+  way, the core's own reading of an event sequence's messages
+  (`event::render`, `from_midi` and `from_midi_messages`) and the plugin
+  events' translation (`osc::translate::plugin`), and the lowest crate
+  every caller reaches is the core, not `clausters-midi`: the plugin host
+  and the document link the core alone, and the core already held the
+  widening a parse feeds. So the parser is `clausters_core::midi::Message`:
+  `parse` reads a status byte and the data bytes it carries as their seven
+  bits, a note-on as written, and `played` makes a note-on of velocity 0
+  the note-off it stands for, which the callers that play ask and the
+  readers that keep a message's bytes do not. The server's
+  `ChannelVoiceMessage` is the widening of one (`From<Message>`).
+  - **Two bug fixes first**, each where a copy read a data byte whole and
+    the others read its seven bits: the MIDI 2.0 clip writer wrote a
+    note-on with the velocity byte 0x80 as a note-on of velocity 0, and
+    the zone's sustain pedal, handed to a zone before the MPE decoder
+    runs, missed a controller byte the decoder read as the pedal. A test
+    of each fails on the old code.
+  - **The join**: every copy above calls `Message`; `data_len` is the
+    core's. Where a copy read a data byte whole and nothing can reach it
+    with one (a plugin event is refused by the translation first, a file
+    by `midly`), the seven bits change nothing.
+
+  The server's suites, the plugin gates (CLAP and VST3), the MIDI crate's
+  and the document's pass with no test edited. The two clients' MIDI
+  responders still take a message apart, in Python and in TypeScript:
+  that is a clients' case, written into `C75` (`clients/python/PLAN.md`).
 
 - ⬜ **R15 — One OSC codec, and one OSC score file.** Found: the Python
   client encodes and decodes OSC in Python (`clausters.base._osclib`, a

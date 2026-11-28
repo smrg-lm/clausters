@@ -13,6 +13,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::midi::Message;
+
 use super::{Level, split_degree};
 use super::{LevelKey, MAJOR, Pitch, PitchKey, Spelling, delta, sustain, velocity_of_amp};
 
@@ -655,36 +657,40 @@ pub fn from_midi(bytes: &[u8]) -> Map<String, Value> {
         );
         keys
     };
-    let Some(&status) = bytes.first() else {
+    // The whole of `bytes` is one message, or they are kept as they are.
+    let whole = bytes
+        .first()
+        .and_then(|&status| crate::midi::data_len(status))
+        .is_some_and(|len| bytes.len() == 1 + len);
+    let Some(message) = whole.then(|| Message::parse(bytes)).flatten() else {
         return raw(keys);
     };
-    let (kind, ch) = (status & 0xF0, status & 0x0F);
-    let data = |i: usize| bytes.get(i).map(|&b| f64::from(b & 0x7F));
-    let (cmd, fields): (&str, Vec<(&str, Option<f64>)>) = match (kind, bytes.len()) {
-        (0x90, 3) => (
+    let f = f64::from;
+    let (cmd, fields): (&str, Vec<(&str, f64)>) = match message {
+        Message::NoteOn { key, velocity, .. } => (
             "note_on",
-            vec![("midinote", data(1)), ("velocity", data(2))],
+            vec![("midinote", f(key)), ("velocity", f(velocity))],
         ),
-        (0x80, 3) => (
+        Message::NoteOff { key, velocity, .. } => (
             "note_off",
-            vec![("midinote", data(1)), ("velocity", data(2))],
+            vec![("midinote", f(key)), ("velocity", f(velocity))],
         ),
-        (0xB0, 3) => ("cc", vec![("cc", data(1)), ("value", data(2))]),
-        (0xC0, 2) => ("program", vec![("program", data(1))]),
-        (0xD0, 2) => ("aftertouch", vec![("value", data(1))]),
-        (0xA0, 3) => ("polytouch", vec![("midinote", data(1)), ("value", data(2))]),
-        (0xE0, 3) => {
-            let wide = data(1).unwrap_or(0.0) + data(2).unwrap_or(0.0) * 128.0;
-            ("bend", vec![("value", Some(wide - 8192.0))])
-        }
-        _ => return raw(keys),
+        Message::Control {
+            controller, value, ..
+        } => ("cc", vec![("cc", f(controller)), ("value", f(value))]),
+        Message::Program { program, .. } => ("program", vec![("program", f(program))]),
+        Message::Pressure { pressure, .. } => ("aftertouch", vec![("value", f(pressure))]),
+        Message::PolyPressure { key, pressure, .. } => (
+            "polytouch",
+            vec![("midinote", f(key)), ("value", f(pressure))],
+        ),
+        // A bend is written about its centre.
+        Message::Bend { value, .. } => ("bend", vec![("value", f64::from(value) - 8192.0)]),
     };
     keys.insert("midicmd".into(), cmd.into());
-    keys.insert("channel".into(), f64::from(ch).into());
+    keys.insert("channel".into(), f(message.channel()).into());
     for (name, value) in fields {
-        if let Some(v) = value {
-            keys.insert(name.into(), v.into());
-        }
+        keys.insert(name.into(), value.into());
     }
     keys
 }
@@ -712,13 +718,17 @@ pub fn from_midi_messages(messages: &[(f64, Vec<u8>)]) -> Vec<(f64, Map<String, 
         out[index].1.insert("dur".into(), length);
     };
     for (at, bytes) in messages {
-        let status = bytes.first().copied().unwrap_or(0);
-        let (kind, channel) = (status & 0xF0, status & 0x0F);
-        let key = bytes.get(1).copied().unwrap_or(0) & 0x7F;
-        let velocity = bytes.get(2).copied().unwrap_or(0) & 0x7F;
-        let is_on = kind == 0x90 && bytes.len() == 3 && velocity > 0;
-        let is_off = (kind == 0x80 || kind == 0x90) && bytes.len() == 3 && !is_on;
-        if is_on {
+        let note = if bytes.len() == 3 {
+            Message::parse(bytes).map(Message::played)
+        } else {
+            None
+        };
+        if let Some(Message::NoteOn {
+            channel,
+            key,
+            velocity,
+        }) = note
+        {
             let mut keys = Map::new();
             keys.insert("midinote".into(), f64::from(key).into());
             keys.insert("velocity".into(), f64::from(velocity).into());
@@ -729,7 +739,7 @@ pub fn from_midi_messages(messages: &[(f64, Vec<u8>)]) -> Vec<(f64, Map<String, 
             open.entry((channel, key))
                 .or_default()
                 .push_back((out.len() - 1, *at));
-        } else if is_off {
+        } else if let Some(Message::NoteOff { channel, key, .. }) = note {
             if let Some((index, from)) = open.get_mut(&(channel, key)).and_then(|q| q.pop_front()) {
                 close(&mut out, index, from, *at);
             }

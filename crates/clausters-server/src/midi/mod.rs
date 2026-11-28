@@ -78,60 +78,69 @@ pub enum ChannelVoiceMessage {
     },
 }
 
-pub use clausters_core::midi::{widen_7_to_16, widen_7_to_32, widen_14_to_32};
+pub use clausters_core::midi::{Message, widen_7_to_16, widen_7_to_32, widen_14_to_32};
+
+impl From<Message> for ChannelVoiceMessage {
+    /// A MIDI 1.0 message widened to MIDI 2.0 resolution, as it is played: a
+    /// note-on of velocity 0 is a note-off of velocity 0, since MIDI 2.0 has
+    /// no such convention ([`Message::played`]).
+    fn from(message: Message) -> Self {
+        match message.played() {
+            Message::NoteOff {
+                channel,
+                key,
+                velocity,
+            } => Self::NoteOff {
+                channel,
+                note: key,
+                velocity: widen_7_to_16(velocity),
+            },
+            Message::NoteOn {
+                channel,
+                key,
+                velocity,
+            } => Self::NoteOn {
+                channel,
+                note: key,
+                velocity: widen_7_to_16(velocity),
+            },
+            Message::PolyPressure {
+                channel,
+                key,
+                pressure,
+            } => Self::PolyAftertouch {
+                channel,
+                note: key,
+                pressure: widen_7_to_32(pressure),
+            },
+            Message::Control {
+                channel,
+                controller,
+                value,
+            } => Self::ControlChange {
+                channel,
+                controller,
+                value: widen_7_to_32(value),
+            },
+            Message::Program { channel, program } => Self::ProgramChange { channel, program },
+            Message::Pressure { channel, pressure } => Self::ChannelAftertouch {
+                channel,
+                pressure: widen_7_to_32(pressure),
+            },
+            Message::Bend { channel, value } => Self::PitchBend {
+                channel,
+                value: widen_14_to_32(value),
+            },
+        }
+    }
+}
 
 /// Decode one classic MIDI 1.0 channel-voice message from a status byte and up
 /// to two data bytes, widening to MIDI 2.0 resolution. Returns `None` for
 /// non-channel-voice or malformed input. (A provisional helper for testing and
 /// for a future MIDI-1.0-capable transport; the canonical wire form is UMP.)
 pub fn parse_midi1(status: u8, data1: u8, data2: u8) -> Option<ChannelVoiceMessage> {
-    let channel = status & 0x0f;
-    match status & 0xf0 {
-        0x80 => Some(ChannelVoiceMessage::NoteOff {
-            channel,
-            note: data1 & 0x7f,
-            velocity: widen_7_to_16(data2),
-        }),
-        0x90 => {
-            // Note-on with velocity 0 is a note-off, by convention.
-            if data2 == 0 {
-                Some(ChannelVoiceMessage::NoteOff {
-                    channel,
-                    note: data1 & 0x7f,
-                    velocity: 0,
-                })
-            } else {
-                Some(ChannelVoiceMessage::NoteOn {
-                    channel,
-                    note: data1 & 0x7f,
-                    velocity: widen_7_to_16(data2),
-                })
-            }
-        }
-        0xa0 => Some(ChannelVoiceMessage::PolyAftertouch {
-            channel,
-            note: data1 & 0x7f,
-            pressure: widen_7_to_32(data2),
-        }),
-        0xb0 => Some(ChannelVoiceMessage::ControlChange {
-            channel,
-            controller: data1 & 0x7f,
-            value: widen_7_to_32(data2),
-        }),
-        0xc0 => Some(ChannelVoiceMessage::ProgramChange {
-            channel,
-            program: data1 & 0x7f,
-        }),
-        0xd0 => Some(ChannelVoiceMessage::ChannelAftertouch {
-            channel,
-            pressure: widen_7_to_32(data1),
-        }),
-        0xe0 => Some(ChannelVoiceMessage::PitchBend {
-            channel,
-            value: widen_14_to_32(((data2 as u16) << 7) | (data1 as u16 & 0x7f)),
-        }),
-        _ => None,
-    }
+    Message::parse(&[status, data1, data2]).map(ChannelVoiceMessage::from)
 }
 
 /// How one MIDI channel actuates nodes: which instrument def to instantiate

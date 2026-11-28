@@ -32,7 +32,7 @@
 
 use std::collections::VecDeque;
 
-use clausters_core::midi::{widen_7_to_16, widen_7_to_32};
+use clausters_core::midi::{Message, widen_7_to_16, widen_7_to_32};
 
 /// The member bend range a zone starts with, in semitones (the
 /// specification's default).
@@ -287,22 +287,21 @@ impl Decoder {
         };
         let d1 = bytes.get(1).copied().unwrap_or(0) & 0x7F;
         let d2 = bytes.get(2).copied().unwrap_or(0) & 0x7F;
-        let channel = status & 0x0F;
         let plain = MpeEvent::Plain([status, d1, d2]);
-        if !(0x80..0xF0).contains(&status) {
+        let Some(message) = Message::parse(&[status, d1, d2]) else {
             self.out.push_back(plain);
             return;
-        }
+        };
+        let channel = message.channel();
         let Some(side) = self.zone_of(channel) else {
             self.out.push_back(plain);
             return;
         };
         let master = channel == side.master();
-        match status & 0xF0 {
-            0x90 if d2 > 0 => self.note_on(side, channel, d1, d2),
-            0x80 | 0x90 => self.note_off(channel, d1, if status & 0xF0 == 0x80 { d2 } else { 0 }),
-            0xE0 => {
-                let raw = (u16::from(d2) << 7) | u16::from(d1);
+        match message.played() {
+            Message::NoteOn { key, velocity, .. } => self.note_on(side, channel, key, velocity),
+            Message::NoteOff { key, velocity, .. } => self.note_off(channel, key, velocity),
+            Message::Bend { value: raw, .. } => {
                 let bend = if raw >= 8192 {
                     f32::from(raw - 8192) / 8191.0
                 } else {
@@ -317,8 +316,8 @@ impl Decoder {
                     });
                 }
             }
-            0xD0 => {
-                let value = widen_7_to_32(d1);
+            Message::Pressure { pressure, .. } => {
+                let value = widen_7_to_32(pressure);
                 self.channels[channel as usize].pressure = value;
                 for s in self.reached(side, channel, master) {
                     self.out.push_back(MpeEvent::Pressure {
@@ -327,17 +326,19 @@ impl Decoder {
                     });
                 }
             }
-            0xA0 => {
-                let value = widen_7_to_32(d2);
-                if let Some(s) = self.newest(channel, d1) {
+            Message::PolyPressure { key, pressure, .. } => {
+                let value = widen_7_to_32(pressure);
+                if let Some(s) = self.newest(channel, key) {
                     self.out.push_back(MpeEvent::Pressure {
                         note: s.note,
                         value,
                     });
                 }
             }
-            0xB0 => self.controller(side, channel, master, d1, d2),
-            _ => self.out.push_back(plain),
+            Message::Control {
+                controller, value, ..
+            } => self.controller(side, channel, master, controller, value),
+            Message::Program { .. } => self.out.push_back(plain),
         }
     }
 

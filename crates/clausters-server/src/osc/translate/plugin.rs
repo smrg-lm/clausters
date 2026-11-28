@@ -1,5 +1,6 @@
 //! Native events resolve stable ports off RT, then target one persistent node.
 use super::*;
+use clausters_core::midi::Message;
 use clausters_core::plugin_shm::{Event, EventKind};
 use serde::Deserialize;
 
@@ -60,10 +61,7 @@ impl CmdTranslator {
         };
         let id = if kind == EventKind::Midi {
             let bytes = p.bytes.ok_or("MIDI event needs three bytes")?;
-            if crate::midi::parse_midi1(bytes[0], bytes[1], bytes[2]).is_none()
-                || bytes[1] > 127
-                || bytes[2] > 127
-            {
+            if Message::parse(&bytes).is_none() || bytes[1] > 127 || bytes[2] > 127 {
                 return Err("invalid plugin MIDI message".into());
             }
             u32::from(bytes[0]) | (u32::from(bytes[1]) << 8) | (u32::from(bytes[2]) << 16)
@@ -113,11 +111,20 @@ impl CmdTranslator {
         if event.kind == EventKind::Midi as u32 && dialects & 6 == 0 {
             // Notes, sustain, pressure, bend and standard expression controllers
             // can be translated to native note events; others have no dialect.
-            let status = event.id as u8 & 0xf0;
-            let cc = (event.id >> 8) as u8;
-            if !matches!(status, 0x80 | 0x90 | 0xa0 | 0xd0 | 0xe0)
-                && !(status == 0xb0 && matches!(cc, 7 | 10 | 11 | 64 | 74 | 120 | 123))
-            {
+            if !matches!(
+                Message::parse(&event.id.to_le_bytes()),
+                Some(
+                    Message::NoteOff { .. }
+                        | Message::NoteOn { .. }
+                        | Message::PolyPressure { .. }
+                        | Message::Pressure { .. }
+                        | Message::Bend { .. }
+                        | Message::Control {
+                            controller: 7 | 10 | 11 | 64 | 74 | 120 | 123,
+                            ..
+                        }
+                )
+            ) {
                 return Err("plugin port does not support this MIDI controller/dialect".into());
             }
         }
@@ -141,21 +148,29 @@ impl CmdTranslator {
         // MIDI's key-only releases need an identity allocated at translation,
         // including notes built into future bundles. Internal negative ids
         // are disjoint from the explicit nonnegative client note ids.
-        if event.kind == 5 && matches!(event.id as u8 & 0xf0, 0x80 | 0x90) {
-            let bytes = [
-                event.id as u8,
-                (event.id >> 8) as u8,
-                (event.id >> 16) as u8,
-            ];
-            event.kind = if bytes[0] & 0xf0 == 0x90 && bytes[2] != 0 {
+        if event.kind == 5
+            && let Some(
+                note @ (Message::NoteOn {
+                    channel,
+                    key,
+                    velocity,
+                }
+                | Message::NoteOff {
+                    channel,
+                    key,
+                    velocity,
+                }),
+            ) = Message::parse(&event.id.to_le_bytes()).map(Message::played)
+        {
+            event.kind = if matches!(note, Message::NoteOn { .. }) {
                 1
             } else {
                 2
             };
             event.note_id = -1;
-            event.channel = (bytes[0] & 15) as i16;
-            event.key = bytes[1] as i16;
-            event.value = bytes[2] as f64 / 127.0;
+            event.channel = i16::from(channel);
+            event.key = i16::from(key);
+            event.value = f64::from(velocity) / 127.0;
         }
         if matches!(event.kind, 1 | 2) && event.note_id == -1 {
             let key = (

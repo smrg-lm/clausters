@@ -1,10 +1,155 @@
-//! Widening a MIDI 1.0 value to the resolution MIDI 2.0 carries.
+//! A MIDI 1.0 channel-voice message: taken apart once, and widened to the
+//! resolution MIDI 2.0 carries.
+//!
+//! [`Message::parse`] is the one reader of a message's bytes, for the
+//! server's live input and its plugins, the MPE decoder, the MIDI files and
+//! the event sequences read from them: each reads a data byte as its seven
+//! bits and a status byte's channel the same way, and a note-on of velocity
+//! 0 means a note-off wherever [`Message::played`] is asked.
 //!
 //! The server's live MIDI input and the clip file reader both widen a 7-bit
 //! velocity or controller (and a 14-bit bend) the same way: **bit-repeat
 //! fill**, so 0 stays 0 and the 7-bit maximum reaches the wide maximum, which
 //! a plain shift would miss by the width of the fill. One copy here, so a note
 //! played live and the same note read from a file carry the same velocity.
+
+/// The number of data bytes a channel-voice status byte carries: 1 for a
+/// program change (`0xC`) and channel pressure (`0xD`), else 2; `None` for a
+/// status byte that is not a channel voice's.
+#[must_use]
+pub fn data_len(status: u8) -> Option<usize> {
+    match status & 0xF0 {
+        0x80 | 0x90 | 0xA0 | 0xB0 | 0xE0 => Some(2),
+        0xC0 | 0xD0 => Some(1),
+        _ => None,
+    }
+}
+
+/// A MIDI 1.0 channel-voice message, at the resolution it was sent in: a
+/// channel of 0 to 15, 7-bit data and a 14-bit bend (8192 is its centre).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Message {
+    NoteOff {
+        channel: u8,
+        key: u8,
+        velocity: u8,
+    },
+    NoteOn {
+        channel: u8,
+        key: u8,
+        velocity: u8,
+    },
+    /// Per-note (polyphonic) pressure.
+    PolyPressure {
+        channel: u8,
+        key: u8,
+        pressure: u8,
+    },
+    Control {
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
+    Program {
+        channel: u8,
+        program: u8,
+    },
+    /// Channel pressure.
+    Pressure {
+        channel: u8,
+        pressure: u8,
+    },
+    Bend {
+        channel: u8,
+        value: u16,
+    },
+}
+
+impl Message {
+    /// The message `bytes` begin with: a channel-voice status byte and the
+    /// data bytes it carries ([`data_len`]), each read as its seven bits;
+    /// what follows them is not read. `None` for a status byte of another
+    /// kind (a system message, a data byte) or for a message cut short.
+    ///
+    /// A note-on is read as written, its velocity 0 included; what it means
+    /// is [`Message::played`].
+    #[must_use]
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        let status = *bytes.first()?;
+        let len = data_len(status)?;
+        let data = bytes.get(1..=len)?;
+        let channel = status & 0x0F;
+        let d1 = data[0] & 0x7F;
+        let d2 = data.get(1).map_or(0, |d| d & 0x7F);
+        Some(match status & 0xF0 {
+            0x80 => Self::NoteOff {
+                channel,
+                key: d1,
+                velocity: d2,
+            },
+            0x90 => Self::NoteOn {
+                channel,
+                key: d1,
+                velocity: d2,
+            },
+            0xA0 => Self::PolyPressure {
+                channel,
+                key: d1,
+                pressure: d2,
+            },
+            0xB0 => Self::Control {
+                channel,
+                controller: d1,
+                value: d2,
+            },
+            0xC0 => Self::Program {
+                channel,
+                program: d1,
+            },
+            0xD0 => Self::Pressure {
+                channel,
+                pressure: d1,
+            },
+            _ => Self::Bend {
+                channel,
+                value: (u16::from(d2) << 7) | u16::from(d1),
+            },
+        })
+    }
+
+    /// The message as it is played: a note-on of velocity 0 is the note-off
+    /// it stands for (the MIDI 1.0 convention, which lets running status
+    /// carry a release), and anything else is itself.
+    #[must_use]
+    pub fn played(self) -> Self {
+        match self {
+            Self::NoteOn {
+                channel,
+                key,
+                velocity: 0,
+            } => Self::NoteOff {
+                channel,
+                key,
+                velocity: 0,
+            },
+            other => other,
+        }
+    }
+
+    /// The channel the message is sent on, 0 to 15.
+    #[must_use]
+    pub fn channel(self) -> u8 {
+        match self {
+            Self::NoteOff { channel, .. }
+            | Self::NoteOn { channel, .. }
+            | Self::PolyPressure { channel, .. }
+            | Self::Control { channel, .. }
+            | Self::Program { channel, .. }
+            | Self::Pressure { channel, .. }
+            | Self::Bend { channel, .. } => channel,
+        }
+    }
+}
 
 /// Widen a 7-bit MIDI 1.0 value to 16 bits (0->0 and 127->65535).
 #[inline]
@@ -30,6 +175,44 @@ pub fn widen_14_to_32(v: u16) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_is_read_by_its_status_and_its_seven_bit_data() {
+        assert_eq!(
+            Message::parse(&[0x93, 60, 100]),
+            Some(Message::NoteOn {
+                channel: 3,
+                key: 60,
+                velocity: 100
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0x90, 0xBC, 0]).map(Message::played),
+            Some(Message::NoteOff {
+                channel: 0,
+                key: 60,
+                velocity: 0
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0xC2, 5, 99]),
+            Some(Message::Program {
+                channel: 2,
+                program: 5
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0xE0, 0x00, 0x40]),
+            Some(Message::Bend {
+                channel: 0,
+                value: 8192
+            })
+        );
+        assert_eq!(Message::parse(&[0x90, 60]), None);
+        assert_eq!(Message::parse(&[0xF8]), None);
+        assert_eq!(Message::parse(&[0x40, 1, 2]), None);
+        assert_eq!(Message::parse(&[]), None);
+    }
 
     #[test]
     fn widening_hits_full_scale() {

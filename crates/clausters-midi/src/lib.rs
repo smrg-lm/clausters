@@ -17,6 +17,7 @@
 //! `midi2-clip` crate is a v0.1.0 stub -- `write_clip_file` is `todo!()` -- so
 //! the clip container is built here.)
 
+use clausters_core::midi::{Message, data_len};
 use midi2::channel_voice2::{NoteOff, NoteOn};
 use midi2::prelude::*;
 use midi2::ump_stream::{EndOfClip, StartOfClip};
@@ -36,17 +37,6 @@ pub const MIDI_ABI_VERSION: u32 = 5;
 pub struct TimedMessage {
     pub tick: u32,
     pub bytes: [u8; 3],
-}
-
-/// Number of data bytes a channel-voice status byte carries (1 for program
-/// change `0xC` and channel pressure `0xD`, else 2). Non-channel-voice status
-/// bytes return `None`.
-fn data_len(status: u8) -> Option<usize> {
-    match status & 0xF0 {
-        0x80 | 0x90 | 0xA0 | 0xB0 | 0xE0 => Some(2),
-        0xC0 | 0xD0 => Some(1),
-        _ => None,
-    }
 }
 
 /// A parsed channel-voice **note** event -- the subset a live note consumer
@@ -69,15 +59,19 @@ pub enum NoteEvent {
 /// note-off. Anything else -- other channel-voice types, system messages,
 /// truncated data -- is `None`.
 pub fn parse_note(bytes: &[u8]) -> Option<NoteEvent> {
-    match bytes {
-        [s, p, v] if s & 0xF0 == 0x90 && *v > 0 => Some(NoteEvent::On {
-            channel: s & 0x0F,
-            pitch: *p,
-            velocity: *v,
+    match Message::parse(bytes)?.played() {
+        Message::NoteOn {
+            channel,
+            key,
+            velocity,
+        } => Some(NoteEvent::On {
+            channel,
+            pitch: key,
+            velocity,
         }),
-        [s, p, _] if s & 0xF0 == 0x90 || s & 0xF0 == 0x80 => Some(NoteEvent::Off {
-            channel: s & 0x0F,
-            pitch: *p,
+        Message::NoteOff { channel, key, .. } => Some(NoteEvent::Off {
+            channel,
+            pitch: key,
         }),
         _ => None,
     }
@@ -235,26 +229,32 @@ use clausters_core::midi::widen_7_to_16;
 /// status byte and data. `None` for non-note status (the client's MIDI
 /// destination only emits notes; other message types can be added here).
 fn note_cv2_words(status: u8, d1: u8, d2: u8) -> Option<[u32; 2]> {
-    let (d1, d2) = (d1 & 0x7f, d2 & 0x7f);
-    let channel = u4::new(status & 0x0f);
-    let note = u7::new(d1);
-    let velocity = widen_7_to_16(d2);
-    match status & 0xf0 {
-        0x90 if d2 != 0 => {
-            let mut m = NoteOn::<[u32; 2]>::new();
-            m.set_channel(channel);
-            m.set_note_number(note);
-            m.set_velocity(velocity);
-            Some([m.data()[0], m.data()[1]])
-        }
-        0x80 | 0x90 => {
-            let mut m = NoteOff::<[u32; 2]>::new();
-            m.set_channel(channel);
-            m.set_note_number(note);
-            m.set_velocity(velocity);
-            Some([m.data()[0], m.data()[1]])
-        }
-        _ => None,
+    let (on, channel, key, velocity) = match Message::parse(&[status, d1, d2])?.played() {
+        Message::NoteOn {
+            channel,
+            key,
+            velocity,
+        } => (true, channel, key, velocity),
+        Message::NoteOff {
+            channel,
+            key,
+            velocity,
+        } => (false, channel, key, velocity),
+        _ => return None,
+    };
+    let (channel, note, velocity) = (u4::new(channel), u7::new(key), widen_7_to_16(velocity));
+    if on {
+        let mut m = NoteOn::<[u32; 2]>::new();
+        m.set_channel(channel);
+        m.set_note_number(note);
+        m.set_velocity(velocity);
+        Some([m.data()[0], m.data()[1]])
+    } else {
+        let mut m = NoteOff::<[u32; 2]>::new();
+        m.set_channel(channel);
+        m.set_note_number(note);
+        m.set_velocity(velocity);
+        Some([m.data()[0], m.data()[1]])
     }
 }
 

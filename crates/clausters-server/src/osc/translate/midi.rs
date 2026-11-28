@@ -19,6 +19,7 @@
 //! from a client would be.
 
 use clausters_core::event_bus::{BusEvent, Expression, Kind, midi_source};
+use clausters_core::midi::Message;
 use clausters_midi::mpe::{MpeEvent, Side};
 
 use super::*;
@@ -597,12 +598,16 @@ impl CmdTranslator {
         // the decoder only passes a controller to the notes it reaches, so a
         // pedal lifted after the last note-off would never arrive.
         for chunk in bytes.as_chunks::<3>().0 {
-            if chunk[0] & 0xf0 == 0xb0
-                && chunk[1] & 0x7f == 64
-                && let Some(side) = self.midi.decoder.zone_of(chunk[0] & 15)
-                && let Some(msg) = crate::midi::parse_midi1(chunk[0], chunk[1], chunk[2])
+            if let Some(
+                pedal @ Message::Control {
+                    channel,
+                    controller: 64,
+                    ..
+                },
+            ) = Message::parse(chunk)
+                && let Some(side) = self.midi.decoder.zone_of(channel)
             {
-                self.zone_channel(side.master(), msg, cmds);
+                self.zone_channel(side.master(), pedal.into(), cmds);
             }
         }
         self.midi.decoder.feed(bytes);

@@ -10,6 +10,7 @@ use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{BusUsage, ProcessCtx, ReplyKind, ReplyMsg};
 use crate::node::{ControlMap, SynthNode};
 use clausters_core::event_bus::Expression;
+use clausters_core::midi::Message;
 use clausters_core::plugin_shm::{
     Config, Event, EventKind, EventList, FRAMES, Failure, Job, MAX_DEPTH, SPANS, Span,
 };
@@ -505,7 +506,11 @@ impl PluginSynth {
         // keyboard held is spread over a few blocks instead.
         let release = event.kind == EventKind::NoteOff as u32
             || event.kind == EventKind::NoteChoke as u32
-            || (event.kind == EventKind::Midi as u32 && event.id & 0xf0 == 0x80);
+            || (event.kind == EventKind::Midi as u32
+                && matches!(
+                    Message::parse(&event.id.to_le_bytes()),
+                    Some(Message::NoteOff { .. })
+                ));
         if (release || self.spreading) && self.deferred_count < self.deferred.len() {
             self.deferred[self.deferred_count] = Event { offset: 0, ..event };
             self.deferred_count += 1;
@@ -628,15 +633,11 @@ impl PluginSynth {
         }
     }
     fn midi_event(&mut self, source: u128, event: Event) {
-        let bytes = [
-            event.id as u8,
-            (event.id >> 8) as u8,
-            (event.id >> 16) as u8,
-        ];
+        let message = Message::parse(&event.id.to_le_bytes()).map(Message::played);
         let channel = if event.channel == -1 {
             -1
         } else {
-            (bytes[0] & 15) as i16
+            (event.id & 15) as i16
         };
         let address = Event {
             channel,
@@ -644,21 +645,28 @@ impl PluginSynth {
             key: -1,
             ..event
         };
-        match bytes[0] & 0xf0 {
-            0x80 | 0x90 => self.note_event(
+        match message {
+            Some(
+                note @ (Message::NoteOn { key, velocity, .. }
+                | Message::NoteOff { key, velocity, .. }),
+            ) => self.note_event(
                 source,
                 Event {
-                    kind: if bytes[0] & 0xf0 == 0x90 && bytes[2] != 0 {
+                    kind: if matches!(note, Message::NoteOn { .. }) {
                         EventKind::NoteOn
                     } else {
                         EventKind::NoteOff
                     } as u32,
-                    key: bytes[1] as i16,
-                    value: bytes[2] as f64 / 127.0,
+                    key: i16::from(key),
+                    value: f64::from(velocity) / 127.0,
                     ..address
                 },
             ),
-            0xb0 if bytes[1] == 64 => {
+            Some(Message::Control {
+                controller: 64,
+                value,
+                ..
+            }) => {
                 let index = self
                     .pedals
                     .iter()
@@ -672,7 +680,7 @@ impl PluginSynth {
                     self.fail(Failure::Capacity);
                     return;
                 };
-                let down = bytes[2] >= 64;
+                let down = value >= 64;
                 self.pedals[index] = if down {
                     Some(Pedal {
                         source,
@@ -706,7 +714,10 @@ impl PluginSynth {
                     }
                 }
             }
-            0xb0 if matches!(bytes[1], 120 | 123) => self.note_event(
+            Some(Message::Control {
+                controller: 120 | 123,
+                ..
+            }) => self.note_event(
                 source,
                 Event {
                     kind: EventKind::NoteChoke as u32,
@@ -714,20 +725,24 @@ impl PluginSynth {
                 },
             ),
             _ if self.dialects[event.port as usize] & 6 != 0 => self.emit(event),
-            status => {
-                let (id, key, value) = match status {
-                    0xa0 => (6, bytes[1] as i16, bytes[2] as f64 / 127.0),
-                    0xd0 => (6, -1, bytes[1] as f64 / 127.0),
-                    0xe0 => (
-                        2,
-                        -1,
-                        ((bytes[1] as u32 | ((bytes[2] as u32) << 7)) as f64 - 8192.0) / 4096.0,
-                    ),
-                    0xb0 => match bytes[1] {
-                        7 => (0, -1, bytes[2] as f64 / 127.0),
-                        10 => (1, -1, bytes[2] as f64 / 63.5 - 1.0),
-                        11 => (4, -1, bytes[2] as f64 / 127.0),
-                        74 => (5, -1, bytes[2] as f64 / 127.0),
+            message => {
+                let (id, key, value) = match message {
+                    Some(Message::PolyPressure { key, pressure, .. }) => {
+                        (6, i16::from(key), f64::from(pressure) / 127.0)
+                    }
+                    Some(Message::Pressure { pressure, .. }) => {
+                        (6, -1, f64::from(pressure) / 127.0)
+                    }
+                    Some(Message::Bend { value, .. }) => {
+                        (2, -1, (f64::from(value) - 8192.0) / 4096.0)
+                    }
+                    Some(Message::Control {
+                        controller, value, ..
+                    }) => match controller {
+                        7 => (0, -1, f64::from(value) / 127.0),
+                        10 => (1, -1, f64::from(value) / 63.5 - 1.0),
+                        11 => (4, -1, f64::from(value) / 127.0),
+                        74 => (5, -1, f64::from(value) / 127.0),
                         _ => {
                             self.fail(Failure::Protocol);
                             return;
