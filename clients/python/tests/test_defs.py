@@ -1332,3 +1332,18 @@ def test_native_plugin_editor_wire_state_and_score_rejection():
         node.server = Server(interface=OscNrtInterface())
         with pytest.raises(CommandError, match="OSC score"):
             operation()
+
+
+def test_a_boolean_and_the_types_no_reply_carries_keep_their_places():
+    # A selection the host's hand released ends in an OSC `T`: a decoder that
+    # skipped it lost the release, and one that skipped a typed argument with
+    # bytes (a char, a color, a MIDI message) read the rest of the message
+    # shifted. Each is read as the web client reads it.
+    packet = (osc._string("/gui_event") + osc._string(",isTcF[ii]Imh")
+              + struct.pack(">i", 3) + osc._string("selection")
+              + struct.pack(">i", 65) + struct.pack(">ii", 1, 2)
+              + b"\x00\x90\x3c\x40" + struct.pack(">q", 7))
+    assert osc.decode(packet) == (
+        "/gui_event", [3, "selection", True, None, False, None, None, None, 7])
+    with pytest.raises(ValueError):
+        osc.decode(osc._string("/x") + osc._string(",z"))

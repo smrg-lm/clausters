@@ -138,10 +138,15 @@ def _read_string(data: bytes) -> tuple[str, bytes]:
 def decode(packet: bytes) -> tuple[str, list]:
     """Decodes a single OSC message into ``(addr, args)``. Enough for the
     server's replies (`/done`, `/fail`, `/server_status.reply`, ...); bundles are not
-    expected as replies."""
+    expected as replies.
+
+    `T` and `F` are `True` and `False`; an array, and a type no reply here
+    carries (`I`, `c`, `r`, `m`), is one `None`, as the web client reads them;
+    a tag OSC does not define refuses the packet."""
     addr, rest = _read_string(packet)
     tags, rest = _read_string(rest)
     args = []
+    arrays = []  # the arguments outside each array being read
     for t in tags[1:]:  # skip the leading ','
         if t == "i":
             args.append(struct.unpack(">i", rest[:4])[0]); rest = rest[4:]
@@ -161,6 +166,18 @@ def decode(packet: bytes) -> tuple[str, list]:
         elif t == "b":
             size = struct.unpack(">i", rest[:4])[0]
             args.append(rest[4:4 + size]); rest = rest[4 + (size + 3) // 4 * 4:]
+        elif t in "TF":  # a boolean is its tag, and carries no bytes
+            args.append(t == "T")
+        elif t == "I":  # infinitum: no bytes
+            args.append(None)
+        elif t in "crm":  # a char, a color, a MIDI message: four bytes each
+            args.append(None); rest = rest[4:]
+        elif t == "[":
+            arrays.append(args); args = []
+        elif t == "]" and arrays:
+            args = arrays.pop(); args.append(None)
+        else:
+            raise ValueError(f"OSC type tag {t!r} is not defined")
     return addr, args
 
 
