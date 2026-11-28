@@ -769,3 +769,20 @@ fn help_and_what_a_name_is() {
     v.rest(None, &input(&m, 1));
     assert!(v.own_popups(RECT, 1.0, &m).is_none());
 }
+
+/// **Shift turns the wheel sideways only where the text scrolls
+/// sideways**: over lines that fit, it is the wheel, and it scrolls down.
+#[test]
+fn shift_and_the_wheel_scrolls_down_where_nothing_is_wider() {
+    let text: Vec<String> = (0..200).map(|i| format!("x = {i}")).collect();
+    let mut v = view(&serde_json::json!({ "text": text.join("\n") }).to_string());
+    let m = Metrics::default();
+    let input = Input {
+        mods: SHIFT,
+        ..input(&m, 1)
+    };
+    assert!(v.wheel((10.0, 10.0), (0.0, -1.0), &input).is_some());
+    let (sx, sy) = v.scroll.get();
+    assert_eq!(sx, 0.0, "nothing is wider than the text");
+    assert!(sy > 0.0, "it went down");
+}

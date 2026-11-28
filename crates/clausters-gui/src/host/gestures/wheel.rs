@@ -286,10 +286,17 @@ impl Gestures {
                 let factor = 0.85f64.powf(-steps); // wheel up zooms in
                 scroll::zoom_at((view.view_x, view.view_y, zoom), area, (cx, cy), factor)
             } else {
+                // Shift turns the wheel sideways where the plane scrolls
+                // sideways (`scroll::notch`); a strip has only x, a vertical
+                // view only y.
                 let d = steps * scroll::WHEEL_PAN_PX / zoom;
-                match view.axis {
-                    Axis::X => (view.view_x - d, view.view_y, zoom),
-                    _ if ctx.shift => (view.view_x - d, view.view_y, zoom),
+                match (
+                    view.axis,
+                    scroll::notch((0.0, steps), false, ctx.shift, view.axis == Axis::Both),
+                ) {
+                    (Axis::X, _) | (_, scroll::Notch::Across(_)) => {
+                        (view.view_x - d, view.view_y, zoom)
+                    }
                     _ => (view.view_x, view.view_y - d, zoom),
                 }
             };

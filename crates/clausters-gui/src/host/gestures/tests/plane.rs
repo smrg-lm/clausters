@@ -356,6 +356,21 @@ fn a_vertical_scroll_view_is_the_workspace_constrained_by_configuration() {
     assert_eq!(v.view_y, scroll::WHEEL_PAN_PX + 50.0);
 }
 
+/// **Shift turns the wheel sideways only where the view scrolls
+/// sideways**: a vertical scroll view has no x to go to, so Shift with the
+/// wheel is its wheel, down.
+#[test]
+fn shift_and_the_wheel_scrolls_a_vertical_view_down() {
+    let mut host = workspace(r#","axis":"y","zoom":0"#);
+    let mut g = Gestures::default();
+    let mut ctx = GestureCtx::new(1, 600, 400);
+    ctx.shift = true;
+    g.wheel(&mut host, &ctx, 300.0, 200.0, -1.0);
+    let v = view_of(&host, 20);
+    assert_eq!(v.view_x, 0.0);
+    assert_eq!(v.view_y, scroll::WHEEL_PAN_PX, "the wheel scrolls down");
+}
+
 #[test]
 fn a_horizontal_strip_pans_only_x_and_clamps_to_the_content() {
     let mut host = workspace(r#","axis":"x","zoom":0"#);

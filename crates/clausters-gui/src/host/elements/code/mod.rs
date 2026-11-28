@@ -1403,12 +1403,13 @@ impl Element for CodeView {
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
         // Ctrl+wheel is the size of the text, not a scroll: declined, the
         // window's own zoom takes it.
-        let (dx, dy) = match scroll::notch(delta, input.mods.ctrl, input.mods.shift, true) {
+        let g = self.geometry(input.rect, input.scale, input.metrics);
+        let across = self.span_x(&g).scrolls();
+        let (dx, dy) = match scroll::notch(delta, input.mods.ctrl, input.mods.shift, across) {
             Notch::Zoom => return None,
             Notch::Down(steps) => (0.0, steps),
             Notch::Across(steps) => (steps, 0.0),
         };
-        let g = self.geometry(input.rect, input.scale, input.metrics);
         let (sx, sy) = self.scroll.get();
         self.scroll.set((
             sx - dx as f32 * scroll::NOTCH_LINES * g.cell,
