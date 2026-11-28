@@ -57,6 +57,7 @@ use serde_json::{Map, Value};
 
 mod format;
 mod resolve;
+pub mod write;
 
 // The format's types are this module's public surface, named
 // `bundle::Manifest` the way they always were; the resolution machinery is

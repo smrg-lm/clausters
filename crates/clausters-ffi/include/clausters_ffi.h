@@ -286,6 +286,11 @@ size_t clausters_core_bundle_validate(const uint8_t *request,
                                       uint8_t *out,
                                       size_t out_cap);
 
+size_t clausters_core_bundle_write(const uint8_t *request,
+                                   size_t request_len,
+                                   uint8_t *out,
+                                   size_t out_cap);
+
 struct SampleClockModel *clausters_clocksync_new(double nominal_rate, size_t window);
 
 void clausters_clocksync_free(struct SampleClockModel *h);

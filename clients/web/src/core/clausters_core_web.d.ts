@@ -1049,6 +1049,13 @@ export function bundle_resolve(request: string): string;
 export function bundle_validate(request: string): void;
 
 /**
+ * JS face: a bundle written from what its author declared
+ * (`clausters_core::bundle::write::answer`): the request's JSON in, the
+ * manifest, the record or the files (or `{"error"}`) as JSON out.
+ */
+export function bundle_write(request: string): string;
+
+/**
  * JS face: one numeric function by name (`"degrad"`, `"erf"`, `"snap"`,
  * `"bilin"`, ...) over its arguments, in `f64`.
  */

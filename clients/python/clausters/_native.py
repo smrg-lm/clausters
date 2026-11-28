@@ -497,7 +497,7 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     # Rendering an event (ABI v72): JSON in, size-then-fill out.
     for name in ("event_synth", "event_node_note", "event_midi", "event_of_midi",
                  "plugin_catalog", "plugin_search", "plugin_reference", "node_editor",
-                 "reply_read"):
+                 "reply_read", "bundle_write"):
         fn = getattr(lib, f"clausters_core_{name}")
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
@@ -1095,6 +1095,15 @@ def _json_call(fn, payload: dict, what: str) -> dict:
     if "error" in result:
         raise ValueError(result["error"])
     return result
+
+
+def bundle_write(request: dict) -> dict:
+    """A bundle written from what its author declared, by the core
+    (`clausters_core::bundle::write`): ``{"write": "manifest" | "record" |
+    "files", "draft": {...}}`` (``files`` with a ``runtime`` and an optional
+    ``tag``) in, ``{"manifest"}``, ``{"record"}`` or ``{"files": {path:
+    text}}`` out. Raises `ValueError` with the reason a bundle is refused."""
+    return _json_call(lib().clausters_core_bundle_write, request, "bundle write")
 
 
 def bundle_requirements(manifest: dict, template: dict | None = None) -> dict:

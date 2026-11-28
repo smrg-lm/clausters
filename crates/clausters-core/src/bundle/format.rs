@@ -241,6 +241,10 @@ pub enum Error {
     PlaceholderInDef(String),
     /// The template is not a GuiDef record.
     BadTemplate(String),
+    /// A bundle written with no GuiDef tree.
+    NoGui(String),
+    /// A tag that is not a custom element's name.
+    BadTag(String),
 }
 
 impl fmt::Display for Error {
@@ -305,6 +309,12 @@ impl fmt::Display for Error {
                  buffer reaches a def as a control, never as a baked constant"
             ),
             Error::BadTemplate(why) => write!(f, "malformed GuiDef template: {why}"),
+            Error::NoGui(name) => write!(f, "bundle \"{name}\" has no GuiDef (give it one)"),
+            Error::BadTag(tag) => write!(
+                f,
+                "\"{tag}\" is not a valid custom element name (lowercase, with a hyphen, \
+                 not starting with a digit): name a tag to write it under"
+            ),
         }
     }
 }

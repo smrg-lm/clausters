@@ -138,8 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-10. **What the core answers the clients.** `C78`, a bundle written once
-    *(`clients/python/PLAN.md`, "C75–C78", landing in both clients)*.
 11. **The clients' transport.** `C76`, the transport's arithmetic once
     *(same)*.
 12. **The document's format.** `C77`, the document's types read and

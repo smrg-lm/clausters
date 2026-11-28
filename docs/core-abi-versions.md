@@ -618,4 +618,7 @@ rule the server and the GUI host follow, which the Python client asks
 rather than resolving the platform's folders again. And
 `clausters_core_midi_parse`, a MIDI 1.0 message taken apart by the core's
 one reader into its kind, channel and data, which both clients' responders
-read. Additive.
+read. And `clausters_core_bundle_write`, a component bundle written from what
+its author declared (its manifest, its GuiDef record, every file as canonical
+JSON), which both clients' bundle writers hand their declarations to.
+Additive.

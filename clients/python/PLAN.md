@@ -249,11 +249,26 @@ lives in each language. These are value and time written in both.
   widget's props), or read and written through the core. A file written
   before reads the same after.
 
-- ⬜ **C78 — A bundle, written once.** Found: `clausters.bundle` and the
+- ✅ **C78 — A bundle, written once.** Found: `clausters.bundle` and the
   web client's `bundle-writer.ts` each compose a bundle's manifest and its
   template's holes, while `clausters_core::bundle` holds the format and
   validates what they wrote. The writing goes to the core, beside the
   reading; a bundle written before mounts the same after.
+
+  *Done 2026-11-28, in two commits.* The one difference between the
+  writers went first, as a bug fix: the Python writer spelled a number with
+  `repr` (`1e-05`, `1e+16`) where the web's writes JavaScript's
+  (`0.00001`, `10000000000000000`). Then `clausters_core::bundle::write`:
+  a `Draft` (what an author declared) composed into the manifest, the
+  GuiDef record and every file as canonical JSON, its numbers spelled as
+  `JSON.stringify` spells them (Ryu's digits, a tie going to the even one,
+  placed by ECMAScript's rule; checked against `JSON.stringify` over thirty
+  thousand doubles), the tag checked and the pre-flight run, through
+  `clausters_core_bundle_write` / `bundle_write`. Both clients' `Bundle`
+  keep their declarations (and the checks that answer at the call that is
+  wrong) and hand them over; their canonical writers, widget spans and
+  module text are gone. The parity vectors regenerate unchanged and both
+  example bundles write the same bytes as before.
 
 ## Organization conventions
 

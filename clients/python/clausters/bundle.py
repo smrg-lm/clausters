@@ -62,14 +62,14 @@ The format itself is documented in ``docs/clients.md``.
 The bytes are canonical
 =======================
 
-There are two writers of this format -- this one and the web client's
-``Bundle`` -- and the same bundle authored in either language must be the *same
-directory*, not merely an equivalent one. That is only checkable if the bytes
-are, so both emit **canonical JSON**: keys sorted, no space between tokens
-(two spaces of indent for the two files a person reads, ``bundle.json`` and a
-preset), and numbers written the shortest way that reads back, in JavaScript's
-spelling -- which means an integral float is ``220``, not ``220.0``, and
-``0.00001`` is not ``1e-05``.
+The writing itself is the core's (`clausters_core::bundle::write`), which
+both clients' ``Bundle`` hand what was declared. A bundle authored in either
+language must be the *same directory*, not merely an equivalent one, and that
+is only checkable if the bytes are, so the core emits **canonical JSON**: keys
+sorted, no space between tokens (two spaces of indent for the two files a
+person reads, ``bundle.json`` and a preset), and numbers written the shortest
+way that reads back, in JavaScript's spelling -- which means an integral float
+is ``220``, not ``220.0``, and ``0.00001`` is not ``1e-05``.
 
 The number rule is the one that costs something, and it is not a preference:
 JavaScript has a single number type, so a writer there cannot tell ``220.0``
@@ -82,6 +82,7 @@ every leg parses these files with a schema in hand.
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any
 
@@ -99,66 +100,18 @@ DEFAULT_RUNTIME = "clausters/runtime"
 _TYPE_NAMES = {float: "float", int: "int", str: "string", bool: "bool"}
 
 
-def _number(value: float) -> str:
-    """A float as JavaScript spells it (`Number.prototype.toString`), the one
-    spelling `JSON.stringify` can write: the shortest digits that read back
-    (Python's `repr` finds them), positioned in plain notation from 1e-6 up to
-    1e21 and in exponent notation outside that. Not a number and the
-    infinities are ``null``, as JSON has no word for them."""
-    if value != value or value in (float("inf"), float("-inf")):
-        return "null"
-    if value == 0:
-        return "0"
-    sign = "-" if value < 0 else ""
-    mantissa, _, exp = repr(abs(value)).partition("e")
-    whole, _, frac = mantissa.partition(".")
-    digits = (whole + frac.rstrip("0")).lstrip("0") or "0"
-    # the position of the decimal point after the first significant digit
-    lead = len(whole.lstrip("0")) if whole.strip("0") else -(len(frac) - len(frac.lstrip("0")))
-    n = lead + (int(exp) if exp else 0)
-    k = len(digits)
-    if k <= n <= 21:
-        text = digits + "0" * (n - k)
-    elif 0 < n <= 21:
-        text = digits[:n] + "." + digits[n:]
-    elif -6 < n <= 0:
-        text = "0." + "0" * -n + digits
-    else:
-        rest = "." + digits[1:] if k > 1 else ""
-        text = f"{digits[0]}{rest}e{'+' if n - 1 >= 0 else '-'}{abs(n - 1)}"
-    return sign + text
-
-
-def _json(value, *, indent: int | None = None, depth: int = 0) -> str:
-    """`value` as canonical JSON -- what both writers of this format emit:
-    keys sorted, no space between tokens (``indent`` for the files a person
-    reads), and every number spelled as JavaScript spells it (`_number`), so
-    an integral float is ``220``, not ``220.0`` (see the module docstring)."""
-    if isinstance(value, bool) or value is None:
-        return json.dumps(value)
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return _number(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
+def _jsonable(value):
+    """`value` with every float JSON has no word for (not a number, an
+    infinity) as ``None``, which JSON writes ``null``: what a page's
+    `JSON.stringify` makes of one, so the draft reaches the core the same
+    from either language."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if isinstance(value, dict):
-        items = [(json.dumps(str(k), ensure_ascii=False), v) for k, v in sorted(value.items())]
-        parts = [f"{k}:{' ' if indent is not None else ''}"
-                 f"{_json(v, indent=indent, depth=depth + 1)}" for k, v in items]
-        brackets = "{}"
-    elif isinstance(value, (list, tuple)):
-        parts = [_json(v, indent=indent, depth=depth + 1) for v in value]
-        brackets = "[]"
-    else:
-        raise TypeError(f"{value!r} is not a JSON value")
-    if not parts:
-        return brackets
-    if indent is None:
-        return brackets[0] + ",".join(parts) + brackets[1]
-    inner = "\n" + " " * (indent * (depth + 1))
-    return (brackets[0] + inner + ("," + inner).join(parts)
-            + "\n" + " " * (indent * depth) + brackets[1])
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
 
 
 class Bundle:
@@ -297,41 +250,26 @@ class Bundle:
 
     # ---- writing ----
 
+    def _draft(self) -> dict:
+        """What this bundle declared, as the core's writer reads it."""
+        defs = lambda ds: [{"name": d.name, "payload": json.loads(d.dump_def())}  # noqa: E731
+                           for d in ds]
+        return _jsonable({
+            "name": self.name, "gui_name": self.gui_name, "params": self._params,
+            "nodes": self._nodes, "buses": self._buses,
+            "buffers": [{"name": n, "path": self._buffer_files[n]} for n in self._buffers],
+            "synthdefs": defs(self._synthdefs), "graphdefs": defs(self._graphdefs),
+            "presets": self._presets, "gui": self._gui, "boot": self._boot,
+        })
+
     def manifest(self) -> dict:
-        """The `bundle.json` this bundle would write."""
-        out: dict = {"name": self.name, "gui": self.gui_name}
-        if self._synthdefs:
-            out["synthdefs"] = [d.name for d in self._synthdefs]
-        if self._graphdefs:
-            out["graphdefs"] = [d.name for d in self._graphdefs]
-        if self._gui is not None:
-            out["widgets"] = _widget_span(self._gui)
-        symbols: dict = {}
-        if self._nodes:
-            symbols["nodes"] = list(self._nodes)
-        if self._buses:
-            symbols["buses"] = list(self._buses)
-        if self._buffers:
-            symbols["buffers"] = list(self._buffers)
-        if symbols:
-            out["symbols"] = symbols
-        if self._params:
-            out["params"] = dict(self._params)
-        if self._presets:
-            out["presets"] = sorted(self._presets)
-        if self._buffer_files:
-            out["buffers"] = dict(self._buffer_files)
-        return out
+        """The `bundle.json` this bundle would write, as the core composes it."""
+        return _native.bundle_write({"write": "manifest", "draft": self._draft()})["manifest"]
 
     def record(self) -> dict:
         """The GuiDef record this bundle would write: ``{"id": 1, "gui":
         <tree>}``, the boot list carried at the tree's root."""
-        if self._gui is None:
-            raise ValueError(f"bundle {self.name!r} has no GuiDef (call .gui(...))")
-        tree = dict(self._gui)
-        if self._boot:
-            tree["boot"] = self._boot
-        return {"id": 1, "gui": tree}
+        return _native.bundle_write({"write": "record", "draft": self._draft()})["record"]
 
     def validate(self) -> None:
         """Runs the core's pre-flight: the mount dry-run over the declared
@@ -339,8 +277,8 @@ class Bundle:
         `ValueError` with the reason -- an unknown symbol, a parameter whose
         default does not type-check, a hole baked into a def.
 
-        `write` calls this first, so a bundle that would fail to mount fails to
-        be written.
+        `files` runs it too, so a bundle that would fail to mount fails to be
+        written.
         """
         defs = [json.loads(d.dump_def()) for d in (*self._synthdefs, *self._graphdefs)]
         _native.bundle_validate(self.manifest(), self.record(), defs)
@@ -349,35 +287,22 @@ class Bundle:
               tag: str | None = None) -> dict[str, str]:
         """The whole bundle as text, by path relative to its directory.
 
-        Validates first, then builds every file `write` would write: the def
-        payloads (each its own ``/def_send`` spec), the GuiDef record, the
-        presets, the manifest, and the five-line ES module that registers the
-        tag. Samples are not here -- the audio files are the author's to place
-        in the directory, and the manifest only names them.
+        Written by the core, which validates first: every file `write` would
+        write -- the def payloads (each its own ``/def_send`` spec), the GuiDef
+        record, the presets, the manifest, and the five-line ES module that
+        registers the tag (a custom element's name: lowercase, with a hyphen,
+        not starting with a digit). Samples are not here -- the audio files
+        are the author's to place in the directory, and the manifest only
+        names them.
 
         This is the writer without the disk, which is what a caller mounting
         a bundle it has just authored wants (a page, a test, a build step that
         serves it from memory). `write` is this plus the directory.
         """
-        # The substance first: what the bundle *is* matters more than what it
-        # will be called, and its error is the more useful one to see.
-        self.validate()
-        tag = tag or self.name
-        if "-" not in tag or tag != tag.lower() or tag[0].isdigit():
-            raise ValueError(
-                f"{tag!r} is not a valid custom element name (lowercase, with a "
-                f"hyphen, not starting with a digit) -- pass write(tag=...)"
-            )
-        out = {"bundle.json": _json(self.manifest(), indent=2) + "\n",
-               f"defs/guidefs/{self.gui_name}.json": _json(self.record()),
-               "index.js": _module(tag, runtime)}
-        for d in self._synthdefs:
-            out[f"defs/synthdefs/{d.name}.json"] = _json(json.loads(d.dump_def()))
-        for d in self._graphdefs:
-            out[f"defs/graphdefs/{d.name}.json"] = _json(json.loads(d.dump_def()))
-        for name, values in self._presets.items():
-            out[f"presets/{name}.json"] = _json(values, indent=2) + "\n"
-        return out
+        request = {"write": "files", "draft": self._draft(), "runtime": runtime}
+        if tag is not None:
+            request["tag"] = tag
+        return _native.bundle_write(request)["files"]
 
     def write(self, directory: str, *, runtime: str = DEFAULT_RUNTIME,
               tag: str | None = None) -> str:
@@ -405,28 +330,3 @@ class Bundle:
     def __repr__(self) -> str:
         return (f"Bundle({self.name!r}, {len(self._synthdefs)} synthdef(s), "
                 f"{len(self._params)} param(s))")
-
-
-def _module(tag: str, runtime: str) -> str:
-    """The generated ES module: one import, one call, a named tag."""
-    return (
-        f"// {tag}/index.js -- generated by clausters.bundle; do not edit.\n"
-        f'import {{ defineComponent }} from "{runtime}";\n'
-        f'defineComponent("{tag}", new URL(".", import.meta.url));\n'
-    )
-
-
-def _widget_span(tree: dict) -> int:
-    """The width of the id block one instance needs: the highest widget id the
-    tree uses, the root's included (the root is id 1)."""
-    high = 1
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, dict):
-            continue
-        wid = node.get("id")
-        if isinstance(wid, int):
-            high = max(high, wid)
-        stack.extend(node.get("children", []))
-    return high

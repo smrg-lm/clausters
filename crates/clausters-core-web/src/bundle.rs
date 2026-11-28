@@ -49,3 +49,15 @@ pub fn bundle_validate(request: &str) -> Result<(), JsError> {
         serde_json::from_str(request).map_err(|e| JsError::new(&format!("validate: {e}")))?;
     bundle::validate_request(&request).map_err(|e| JsError::new(&e.to_string()))
 }
+
+/// JS face: a bundle written from what its author declared
+/// (`clausters_core::bundle::write::answer`): the request's JSON in, the
+/// manifest, the record or the files (or `{"error"}`) as JSON out.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn bundle_write(request: &str) -> String {
+    match serde_json::from_str(request) {
+        Ok(request) => bundle::write::answer(&request).to_string(),
+        Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
+    }
+}

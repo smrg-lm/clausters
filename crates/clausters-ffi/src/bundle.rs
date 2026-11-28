@@ -116,6 +116,31 @@ pub unsafe extern "C" fn clausters_core_bundle_validate(
     write_json(serde_json::to_vec(&json).unwrap_or_default(), out, out_cap)
 }
 
+/// **A bundle written from what its author declared**
+/// (`clausters_core::bundle::write::answer`): `{"write": "manifest" |
+/// "record" | "files", "draft": {...}}` in (`files` with a `runtime` and an
+/// optional `tag`), the manifest, the GuiDef record or every file of the
+/// directory as canonical JSON text out, or `{"error": ...}`. Returns the byte
+/// count the answer needs; with `out_cap` at least that, it is written.
+///
+/// # Safety
+/// `request` must be readable for `request_len` bytes and `out` writable for
+/// `out_cap` bytes (or null, to size only).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_core_bundle_write(
+    request: *const u8,
+    request_len: usize,
+    out: *mut u8,
+    out_cap: usize,
+) -> usize {
+    // SAFETY: forwarded from the caller.
+    unsafe {
+        crate::event::json_door(request, request_len, out, out_cap, |req| {
+            clausters_core::bundle::write::answer(&serde_json::Value::Object(req.clone()))
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

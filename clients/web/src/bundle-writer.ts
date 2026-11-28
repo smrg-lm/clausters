@@ -41,18 +41,17 @@
 // The bytes are canonical
 // -----------------------
 //
-// There are two writers of this format -- this one and the Python client's --
-// and the same bundle authored in either language must be the *same
-// directory*, not merely an equivalent one. That is only checkable if the
-// bytes are, so both emit canonical JSON: keys sorted, no space between tokens
-// (two spaces of indent for the two files a person reads, `bundle.json` and a
-// preset), and numbers written the shortest way that reads back. Here that
-// costs nothing -- it is what `JSON.stringify` already does -- and the sorting
-// is what keeps the two builders' key order out of the comparison.
+// The writing itself is the core's (`clausters_core::bundle::write`), which
+// both clients' `Bundle` hand what was declared: a bundle authored in either
+// language is the *same directory*, byte for byte, because one writer emits
+// it, as canonical JSON (keys sorted, no space between tokens, two spaces of
+// indent for `bundle.json` and a preset, numbers spelled as `JSON.stringify`
+// spells them).
 //
 // The format itself is documented in docs/clients.md.
 
-import { bundle_validate } from "./core/clausters_core_web.js";
+import { requireCore } from "./base/core.ts";
+import { bundle_validate, bundle_write } from "./core/clausters_core_web.js";
 import type { BundleManifest, ParamSpec } from "./bundle.ts";
 import type { GuiNode } from "./gui/guidef.ts";
 
@@ -310,22 +309,38 @@ export class Bundle {
 
     // ---- writing ----
 
-    /** The `bundle.json` this bundle would write. */
+    /** What this bundle declared, as the core's writer reads it. */
+    #draft(): Record<string, unknown> {
+        const defs = (list: WritableDef[]) =>
+            list.map((d) => ({ name: d.name, payload: JSON.parse(d.dumpDef()) }));
+        return {
+            name: this.name,
+            gui_name: this.guiName,
+            params: this.#params,
+            nodes: this.#nodes,
+            buses: this.#buses,
+            buffers: this.#buffers.map((name) => ({ name, path: this.#bufferFiles[name] })),
+            synthdefs: defs(this.#synthdefs),
+            graphdefs: defs(this.#graphdefs),
+            presets: this.#presets,
+            gui: this.#gui,
+            boot: this.#boot,
+        };
+    }
+
+    /** One call of the core's writer, `write` naming what it answers. */
+    #write(write: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+        requireCore("writing a bundle");
+        const answer = JSON.parse(
+            bundle_write(JSON.stringify({ write, draft: this.#draft(), ...extra })),
+        ) as Record<string, unknown>;
+        if ("error" in answer) throw new Error(String(answer.error));
+        return answer;
+    }
+
+    /** The `bundle.json` this bundle would write, as the core composes it. */
     manifest(): BundleManifest {
-        const out: BundleManifest = { name: this.name, gui: this.guiName };
-        if (this.#synthdefs.length > 0) out.synthdefs = this.#synthdefs.map((d) => d.name);
-        if (this.#graphdefs.length > 0) out.graphdefs = this.#graphdefs.map((d) => d.name);
-        if (this.#gui !== null) out.widgets = widgetSpan(this.#gui);
-        const symbols: NonNullable<BundleManifest["symbols"]> = {};
-        if (this.#nodes.length > 0) symbols.nodes = [...this.#nodes];
-        if (this.#buses.length > 0) symbols.buses = this.#buses.map((b) => ({ ...b }));
-        if (this.#buffers.length > 0) symbols.buffers = [...this.#buffers];
-        if (Object.keys(symbols).length > 0) out.symbols = symbols;
-        if (Object.keys(this.#params).length > 0) out.params = { ...this.#params };
-        const presets = Object.keys(this.#presets).sort();
-        if (presets.length > 0) out.presets = presets;
-        if (Object.keys(this.#bufferFiles).length > 0) out.buffers = { ...this.#bufferFiles };
-        return out;
+        return this.#write("manifest").manifest as BundleManifest;
     }
 
     /**
@@ -333,12 +348,7 @@ export class Bundle {
      * boot list carried at the tree's root.
      */
     record(): { id: number; gui: unknown } {
-        if (this.#gui === null) {
-            throw new Error(`bundle "${this.name}" has no GuiDef (call .gui(...))`);
-        }
-        const tree: Record<string, unknown> = { ...this.#gui };
-        if (this.#boot.length > 0) tree["boot"] = this.#boot;
-        return { id: 1, gui: tree };
+        return this.#write("record").record as { id: number; gui: unknown };
     }
 
     /**
@@ -347,8 +357,8 @@ export class Bundle {
      * reason -- an unknown symbol, a parameter whose default does not
      * type-check, a hole baked into a def.
      *
-     * `files` calls this first, so a bundle that would fail to mount fails to
-     * be written. Requires a prior `loadCore()`.
+     * `files` runs it too, so a bundle that would fail to mount fails to be
+     * written. Requires a prior `loadCore()`.
      */
     validate(): void {
         const defs = [...this.#synthdefs, ...this.#graphdefs].map((d) => JSON.parse(d.dumpDef()));
@@ -360,11 +370,13 @@ export class Bundle {
     /**
      * The whole bundle as text, by path relative to its directory.
      *
-     * Validates first, then builds every file `write` would write: the def
-     * payloads (each its own `/def_send` spec), the GuiDef record, the
-     * presets, the manifest, and the five-line ES module that registers the
-     * tag. Samples are not here -- the audio files are the author's to place in
-     * the directory, and the manifest only names them.
+     * Written by the core, which validates first: every file `write` would
+     * write -- the def payloads (each its own `/def_send` spec), the GuiDef
+     * record, the presets, the manifest, and the five-line ES module that
+     * registers the tag (a custom element's name: lowercase, with a hyphen,
+     * not starting with a digit). Samples are not here -- the audio files are
+     * the author's to place in the directory, and the manifest only names
+     * them.
      *
      * This is the writer without the disk, which is what a caller mounting a
      * bundle it has just authored wants (a page, a test, a build step that
@@ -372,31 +384,9 @@ export class Bundle {
      * prior `loadCore()`.
      */
     files({ runtime = DEFAULT_RUNTIME, tag }: WriteOptions = {}): Record<string, string> {
-        // The substance first: what the bundle *is* matters more than what it
-        // will be called, and its error is the more useful one to see.
-        this.validate();
-        const name = tag ?? this.name;
-        if (!name.includes("-") || name !== name.toLowerCase() || /^[0-9]/.test(name)) {
-            throw new Error(
-                `"${name}" is not a valid custom element name (lowercase, with a hyphen, ` +
-                    "not starting with a digit) -- pass write(dir, { tag })",
-            );
-        }
-        const out: Record<string, string> = {
-            "bundle.json": `${canonicalJson(this.manifest(), 2)}\n`,
-            [`defs/guidefs/${this.guiName}.json`]: canonicalJson(this.record()),
-            "index.js": generatedModule(name, runtime),
-        };
-        for (const def of this.#synthdefs) {
-            out[`defs/synthdefs/${def.name}.json`] = canonicalJson(JSON.parse(def.dumpDef()));
-        }
-        for (const def of this.#graphdefs) {
-            out[`defs/graphdefs/${def.name}.json`] = canonicalJson(JSON.parse(def.dumpDef()));
-        }
-        for (const [preset, values] of Object.entries(this.#presets)) {
-            out[`presets/${preset}.json`] = `${canonicalJson(values, 2)}\n`;
-        }
-        return out;
+        const extra: Record<string, unknown> = { runtime };
+        if (tag !== undefined) extra.tag = tag;
+        return this.#write("files", extra).files as Record<string, string>;
     }
 
     /**
@@ -417,52 +407,4 @@ export class Bundle {
         }
         return directory;
     }
-}
-
-/** The generated ES module: one import, one call, a named tag. */
-function generatedModule(tag: string, runtime: string): string {
-    return (
-        `// ${tag}/index.js -- generated by clausters.bundle; do not edit.\n` +
-        `import { defineComponent } from "${runtime}";\n` +
-        `defineComponent("${tag}", new URL(".", import.meta.url));\n`
-    );
-}
-
-/**
- * The width of the id block one instance needs: the highest widget id the tree
- * uses, the root's included (the root is id 1).
- */
-function widgetSpan(tree: GuiNode): number {
-    let high = 1;
-    const stack: unknown[] = [tree];
-    while (stack.length > 0) {
-        const node = stack.pop();
-        if (typeof node !== "object" || node === null) continue;
-        const { id, children } = node as { id?: unknown; children?: unknown };
-        if (typeof id === "number" && Number.isInteger(id)) high = Math.max(high, id);
-        if (Array.isArray(children)) stack.push(...children);
-    }
-    return high;
-}
-
-/**
- * `value` as canonical JSON -- what both writers of this format emit (see the
- * module header). The round trip through `JSON.parse` is what makes the input
- * comparable: a `View` is an object with private fields and a `toJSON` may
- * stand between the two, and what has to be sorted is the document that comes
- * out of them.
- */
-function canonicalJson(value: unknown, indent?: number): string {
-    return JSON.stringify(sorted(JSON.parse(JSON.stringify(value))), null, indent);
-}
-
-/** `value` deep-copied with every object's keys in sorted order. */
-function sorted(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(sorted);
-    if (typeof value !== "object" || value === null) return value;
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort()) {
-        out[key] = sorted((value as Record<string, unknown>)[key]);
-    }
-    return out;
 }
