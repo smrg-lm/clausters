@@ -257,6 +257,20 @@ impl SoundShape {
     pub fn frames(&self) -> f64 {
         self.layout.frames as f64
     }
+
+    /// **A header for `dataBytes` of this file's samples**, laid out as the
+    /// file lays them out (`dsp::pcm::header`): what makes a span of a long
+    /// file a file of its own, which the server's decoder reads.
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = spanHeader))]
+    pub fn span_header(&self, data_bytes: f64) -> Result<Vec<u8>, String> {
+        clausters::dsp::pcm::header(
+            clausters::dsp::pcm::Container::Wav,
+            self.layout.channels,
+            self.layout.sample_rate,
+            self.layout.encoding,
+            data_bytes as u64,
+        )
+    }
 }
 
 /// Reads a [`SoundShape`] from `head`, the first bytes of the file at `path`,

@@ -35,7 +35,6 @@ import {
     writeAt,
     writeFile,
 } from "./opfs.ts";
-import { HEAD_BYTES, wrapSpan, type WavShape } from "./wav.ts";
 import { opfsFiles, renderToFile, type FileRenderRequest } from "./file-render.ts";
 import { loadRenderer } from "./render.ts";
 
@@ -242,6 +241,7 @@ type Decoder = {
         dataOffset: number;
         blockAlign: number;
         frames: number;
+        spanHeader(dataBytes: number): Uint8Array;
         free(): void;
     };
     stripFaustData: (module: Uint8Array) => Uint8Array;
@@ -385,7 +385,16 @@ function compiler(): Promise<{ lib: FaustLib; mod: FaustModule }> {
 }
 
 /** A file being streamed: its shape, remembered so a span costs one read. */
-const shapes = new Map<string, WavShape>();
+/** How many bytes of the head are enough to find the format and the samples
+ *  in any ordinary file. One with a very large metadata chunk before its
+ *  samples needs more, and the parser says so rather than guessing. */
+const HEAD_BYTES = 4096;
+
+/** Where a sound file's samples are, read from its head by the server
+ *  crate's parser (`dsp::pcm`: a WAV, an RF64 or a W64), kept per path. */
+type Shape = ReturnType<Decoder["soundShape"]>;
+
+const shapes = new Map<string, Shape>();
 
 /**
  * A file being written a run at a time, by `/buffer_write` or by a `DiskOut`:
@@ -419,7 +428,7 @@ function serial<T>(path: string, work: () => Promise<T>): Promise<T> {
 }
 
 
-async function shapeOf(path: string): Promise<WavShape> {
+async function shapeOf(path: string): Promise<Shape> {
     const known = shapes.get(path);
     if (known !== undefined) return known;
     // The framing is the server crate's (`dsp::pcm`): a WAV, an RF64 or a
@@ -427,18 +436,7 @@ async function shapeOf(path: string): Promise<WavShape> {
     const { soundShape } = await load();
     const [head, size] = await serial(path, async () =>
         [await readRange(path, 0, HEAD_BYTES), await sizeOf(path)] as const);
-    const read = soundShape(head, path, size);
-    const shape: WavShape = {
-        channels: read.channels,
-        sampleRate: read.sampleRate,
-        bitsPerSample: read.bitsPerSample,
-        float: read.float,
-        dataOffset: read.dataOffset,
-        dataBytes: read.frames * read.blockAlign,
-        blockAlign: read.blockAlign,
-        frames: read.frames,
-    };
-    read.free();
+    const shape = soundShape(head, path, size);
     shapes.set(path, shape);
     return shape;
 }
@@ -481,10 +479,15 @@ async function handle(request: Request, post: (r: Response, t?: Transferable[]) 
             const body = await serial(request.path, () => readRange(request.path, at, want));
             // A span is not a file until it has a header of its own -- and it
             // has to become one, because the decode belongs to the server's
-            // decoder rather than to anything written here.
+            // decoder rather than to anything written here. The header is the
+            // server crate's too, laid out as the file is.
+            const header = shape.spanHeader(body.byteLength);
+            const file = new Uint8Array(header.byteLength + body.byteLength);
+            file.set(header, 0);
+            file.set(body, header.byteLength);
             const { decodeAudio } = await load();
             const decoded = decodeAudio(
-                wrapSpan(shape, body),
+                file,
                 "wav",
                 request.path,
                 0,

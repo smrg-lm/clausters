@@ -51,6 +51,12 @@ export class SoundShape {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * **A header for `dataBytes` of this file's samples**, laid out as the
+     * file lays them out (`dsp::pcm::header`): what makes a span of a long
+     * file a file of its own, which the server's decoder reads.
+     */
+    spanHeader(data_bytes: number): Uint8Array;
+    /**
      * Bits per sample.
      */
     readonly bitsPerSample: number;
