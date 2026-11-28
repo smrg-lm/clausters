@@ -1042,10 +1042,6 @@ def _configure_notation(lib: ctypes.CDLL) -> None:
         lib.clausters_score_edit.argtypes = [ctypes.c_void_p, u8p, size, u8p, size]
         lib.clausters_score_load.restype = ctypes.c_int32
         lib.clausters_score_load.argtypes = [ctypes.c_void_p, u8p, size]
-        for name in ("undo", "redo", "can_undo", "can_redo"):
-            fn = getattr(lib, f"clausters_score_{name}")
-            fn.restype = ctypes.c_int32
-            fn.argtypes = [ctypes.c_void_p]
         # The score editor opens over a score handle, so it is the engraver's.
         lib.clausters_apps_editing_open_score.restype = size
         lib.clausters_apps_editing_open_score.argtypes = [
