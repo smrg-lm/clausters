@@ -1778,27 +1778,6 @@ fn placed_nav_shifts_the_body_window_by_the_offset() {
 }
 
 #[test]
-fn channel_at_picks_the_channel_under_the_cursor() {
-    let body = Rect::new(0.0, 0.0, 400.0, 300.0);
-    assert_eq!(channel_at(body, 3, 50.0), 0);
-    assert_eq!(channel_at(body, 3, 150.0), 1);
-    assert_eq!(channel_at(body, 3, 299.0), 2);
-    assert_eq!(channel_at(body, 3, 1000.0), 2, "clamped");
-}
-
-#[test]
-fn channels_split_the_body_evenly_and_share_x() {
-    let body = Rect::new(0.0, 0.0, 400.0, 300.0);
-    let a = channel_rect(body, 3, 0);
-    let b = channel_rect(body, 3, 1);
-    let c = channel_rect(body, 3, 2);
-    assert_eq!(a.h, 100.0);
-    assert_eq!((a.x, a.w), (b.x, b.w));
-    assert_eq!(b.y, 100.0);
-    assert_eq!(c.y + c.h, 300.0);
-}
-
-#[test]
 fn deinterleave_splits_frames_and_drops_the_partial_tail() {
     let flat = [1.0, -1.0, 2.0, -2.0, 3.0];
     let chans = deinterleave(&flat, 2);

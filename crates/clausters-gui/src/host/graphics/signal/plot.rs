@@ -32,7 +32,7 @@
 use crate::spectrogram::{FreqScale, Stft};
 
 use super::trace::{self, Trace, TraceStyle};
-use crate::host::frame::{channel_at, channel_rect};
+use crate::host::bands::{channel_at, channel_rect};
 use crate::host::graphics::controls::body_rect;
 use crate::host::graphics::meters::{self, fraction};
 use crate::host::ruler::{self, TimeUnit};

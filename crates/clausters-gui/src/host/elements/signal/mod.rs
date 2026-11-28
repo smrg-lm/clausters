@@ -829,7 +829,7 @@ impl SignalElement {
         if !self.caps.navigable || self.presentation != Presentation::Signal || self.is_live() {
             return None;
         }
-        let body = crate::host::frame::timeline_body(
+        let body = crate::host::layout::timeline_body(
             rect,
             &self.editor,
             self.label().is_some(),

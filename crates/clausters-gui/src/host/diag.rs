@@ -50,10 +50,6 @@
 //! wire, and no client can ask for it -- the same decision the status bar makes,
 //! for the same reason.
 
-// Only the note channel reaches the host, and only a debug build has one.
-#[cfg(any(debug_assertions, feature = "diagnostics"))]
-use super::Host;
-
 /// How loud a line is, which is the only thing that decides where it lands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -88,16 +84,6 @@ pub fn emit(level: Level, line: &str) {
         };
         web_sys::console::log_1(&format!("{prefix}: {line}").into());
     }
-}
-
-/// Says one note on a window's status bar, and in the platform log with it.
-///
-/// Called only through [`note!`], which is what keeps the formatting out of a
-/// release build; it is `pub` because the macro expands at the call site.
-#[cfg(any(debug_assertions, feature = "diagnostics"))]
-pub fn note_on(host: &Host, def_id: i32, verb: &str, text: String) {
-    emit(Level::Debug, &text);
-    host.say(def_id, super::status::Line::of_note(verb, text));
 }
 
 /// A line about the world, kept in every build.
@@ -140,7 +126,7 @@ macro_rules! debug {
 macro_rules! note {
     ($host:expr, $def_id:expr, $verb:expr, $($arg:tt)*) => {{
         #[cfg(any(debug_assertions, feature = "diagnostics"))]
-        $crate::host::diag::note_on($host, $def_id, $verb, format!($($arg)*));
+        $host.note_on($def_id, $verb, format!($($arg)*));
     }};
 }
 

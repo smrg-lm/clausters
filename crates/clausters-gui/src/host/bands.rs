@@ -41,6 +41,8 @@
 
 use std::ops::Range;
 
+use clausters_gui_draw::rect::Rect;
+
 /// A stack of horizontal bands, measured from the stack's own zero (a caller
 /// adds its rectangle's `y`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -317,6 +319,29 @@ impl Lanes {
     }
 }
 
+/// The row channel `ch` of `channels` occupies inside `body` (stacked top to
+/// bottom, no gap -- the divider line is overlay chrome).
+///
+/// The **third** row a view stacks, beside a roll's semitone and a
+/// multitrack's lane, and the same structure: a band of the vertical axis. So
+/// it is a [`Bands`] like the other two, on its uniform arm -- a channel stack
+/// divides its body evenly because every channel is worth the same picture.
+///
+/// Same structure, **different word**: `lane` is the multitrack's, a track's
+/// contents, and it is not this. The two were one name until the document
+/// claimed the first.
+pub(crate) fn channel_rect(body: Rect, channels: usize, ch: usize) -> Rect {
+    let channels = channels.max(1);
+    let (y, h) = Bands::uniform(channels, body.h / channels as f32).band(ch);
+    Rect::new(body.x, body.y + y, body.w, h)
+}
+
+/// The stacked-channel index under window y `cy` (clamped into range).
+pub(crate) fn channel_at(body: Rect, channels: usize, cy: f64) -> usize {
+    let rel = ((cy - body.y as f64) / body.h.max(1.0) as f64).clamp(0.0, 1.0);
+    ((rel * channels as f64) as usize).min(channels.saturating_sub(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,5 +495,26 @@ mod tests {
         assert_eq!(four.bands(4, 100.0).band(3), (70.0, 30.0));
 
         assert_eq!(view.placed(16, 96.0, 20.0), None, "sixteen do not fit");
+    }
+
+    #[test]
+    fn channel_at_picks_the_channel_under_the_cursor() {
+        let body = Rect::new(0.0, 0.0, 400.0, 300.0);
+        assert_eq!(channel_at(body, 3, 50.0), 0);
+        assert_eq!(channel_at(body, 3, 150.0), 1);
+        assert_eq!(channel_at(body, 3, 299.0), 2);
+        assert_eq!(channel_at(body, 3, 1000.0), 2, "clamped");
+    }
+
+    #[test]
+    fn channels_split_the_body_evenly_and_share_x() {
+        let body = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let a = channel_rect(body, 3, 0);
+        let b = channel_rect(body, 3, 1);
+        let c = channel_rect(body, 3, 2);
+        assert_eq!(a.h, 100.0);
+        assert_eq!((a.x, a.w), (b.x, b.w));
+        assert_eq!(b.y, 100.0);
+        assert_eq!(c.y + c.h, 300.0);
     }
 }

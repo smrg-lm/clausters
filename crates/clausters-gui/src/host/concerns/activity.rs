@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn a_frame_cost_adds_up_by_phase_on_the_wire() {
         let mut a = Activity::default();
-        let cost = crate::host::frame::FrameCost {
+        let cost = crate::host::activity::FrameCost {
             layout: Duration::from_micros(100),
             build: Duration::from_micros(300),
             upload: Duration::from_micros(50),

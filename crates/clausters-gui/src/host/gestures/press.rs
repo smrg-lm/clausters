@@ -208,7 +208,7 @@ impl Gestures {
                 .editor()
                 .and_then(|e| host.timelines().space_of(hit.id, e.link, None));
             let rect = match &hit.kind {
-                WidgetKind::Pane { editor, label } => crate::host::frame::timeline_body(
+                WidgetKind::Pane { editor, label } => crate::host::layout::timeline_body(
                     hit.rect,
                     editor,
                     label.is_some(),

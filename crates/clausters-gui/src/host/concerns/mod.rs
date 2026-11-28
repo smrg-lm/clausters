@@ -11,6 +11,7 @@
 mod actions;
 mod activity;
 mod bind;
+mod diag;
 mod disk;
 mod files;
 mod panel;

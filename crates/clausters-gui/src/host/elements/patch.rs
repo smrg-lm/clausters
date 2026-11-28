@@ -101,7 +101,7 @@ impl Patch {
     /// the marquee's write, recomputed on every step because the set *is* the
     /// rectangle rather than a thing accumulated along it.
     fn boxes_in(&self, rect: Rect, a: (f64, f64), b: (f64, f64), scale: f32) -> Vec<usize> {
-        let sel = crate::host::gestures::corner_rect(a, b);
+        let sel = Rect::spanning(a, b);
         let overlaps = |r: Rect| {
             r.x < sel.x + sel.w && sel.x < r.x + r.w && r.y < sel.y + sel.h && sel.y < r.y + r.h
         };

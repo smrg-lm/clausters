@@ -240,7 +240,7 @@ impl Curve {
         time: Option<crate::host::widget::element::TimeSpace>,
     ) -> Axes {
         let field = if self.body {
-            crate::host::frame::timeline_body(rect, &self.editor, false, indent, m)
+            crate::host::layout::timeline_body(rect, &self.editor, false, indent, m)
         } else {
             self.regions(rect, indent, m).field
         };

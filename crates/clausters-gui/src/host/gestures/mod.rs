@@ -456,7 +456,7 @@ impl Gestures {
             // draws no marquee of its own any more.
             Some(Drag::Marquee { at, origin, cursor }) => Grab::Marquee(
                 at.map(|at| at.id).unwrap_or(-1),
-                corner_rect(*origin, *cursor),
+                Rect::spanning(*origin, *cursor),
             ),
             Some(_) => Grab::Other,
         }
@@ -522,9 +522,6 @@ mod wheel;
 use nav::*;
 
 pub(crate) use keys::sole_take;
-// The rubber band is the patcher's alone (a marquee over its boxes).
-#[cfg(feature = "patcher")]
-pub(crate) use nav::corner_rect;
 
 /// **Delivers what an element reported outside the machine** -- a note a
 /// keyboard played into a roll, which no pointer or key produced -- by the one

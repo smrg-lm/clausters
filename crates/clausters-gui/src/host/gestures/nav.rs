@@ -17,14 +17,6 @@ use super::effects::{emit, emit_view, redraw_all, report};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
 
-/// The rectangle spanned by two corner points, whatever their order -- the
-/// marquee's own geometry, and the one every sweep is drawn from.
-pub(crate) fn corner_rect(a: (f64, f64), b: (f64, f64)) -> Rect {
-    let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
-    let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
-    Rect::new(x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32)
-}
-
 /// The deepest widget under `(x, y)` and the containers over it -- the lane
 /// counts the vertical axes are panned through coming off the front's context.
 pub(super) fn hit(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<Hit> {

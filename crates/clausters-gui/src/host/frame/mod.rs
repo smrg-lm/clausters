@@ -57,9 +57,10 @@ use crate::view::{Framing, Renderers, TimelineView};
 use crate::viewport::View;
 use crate::waveform::{WaveformData, WaveformView};
 
-use super::bands::Bands;
+use super::activity::FrameCost;
 use super::chrome;
 use super::layout;
+use super::layout::timeline_body;
 use crate::canvas::{self, CanvasView};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -85,48 +86,6 @@ pub(crate) fn clear_color(theme: &Theme) -> wgpu::Color {
         b: theme.background[2] as f64,
         a: theme.background[3] as f64,
     }
-}
-
-/// The body a timeline view draws into: its rect minus the time-ruler strip
-/// under it (when the x ruler is on) and the gutter band to its left -- each
-/// ruler gets its own space instead of overlaying the view.
-/// `indent` is the **group's** gutter, not this view's own `ruler_w`: a
-/// waveform sharing an axis with a lane or a roll starts its trace where they
-/// start their body, and draws its value ruler into the whole band.
-pub(crate) fn timeline_body(
-    rect: Rect,
-    editor: &EditorProps,
-    has_label: bool,
-    indent: f32,
-    metrics: &Metrics,
-) -> Rect {
-    let (mut x, mut y, mut w, mut h) = (rect.x, rect.y, rect.w, rect.h);
-    // The label strip comes off the top, the same one every other view
-    // reserves ([`crate::host::widget::size::label_strip`]) -- a heavy view is
-    // not a different kind of widget just because its picture is a texture.
-    //
-    // **Plus the gap under the caption**, which is the one part of the strip a
-    // heavy view has to reserve for itself: everywhere else it arrives with
-    // [`crate::host::graphics::controls::body_rect`]'s inset, and a timeline
-    // body has none on purpose -- the picture runs edge to edge, so a take's
-    // samples fill the box it is given. Without it the caption sits on the
-    // samples. The formula is `body_rect`'s vertical half, spelled out.
-    let strip = crate::host::widget::size::label_strip(has_label, metrics.text_scale, metrics);
-    let strip = if has_label {
-        strip + metrics.pad
-    } else {
-        strip
-    };
-    let strip = strip.min(h);
-    y += strip;
-    h -= strip;
-    if editor.strip() {
-        h = (h - metrics.ruler_h).max(0.0);
-    }
-    let indent = indent.min(w);
-    x += indent;
-    w = (w - indent).max(0.0);
-    Rect::new(x, y, w, h)
 }
 
 /// What a drag is holding while this frame is drawn -- the frame's answer to
@@ -287,23 +246,6 @@ pub(crate) fn ink_of(p: &layout::Placed) -> Ink {
     }
 }
 
-/// The row channel `ch` of `channels` occupies inside `body` (stacked top to
-/// bottom, no gap -- the divider line is overlay chrome).
-///
-/// The **third** row a view stacks, beside a roll's semitone and a
-/// multitrack's lane, and the same structure: a band of the vertical axis. So
-/// it is a [`Bands`] like the other two, on its uniform arm -- a channel stack
-/// divides its body evenly because every channel is worth the same picture.
-///
-/// Same structure, **different word**: `lane` is the multitrack's, a track's
-/// contents, and it is not this. The two were one name until the document
-/// claimed the first.
-pub(crate) fn channel_rect(body: Rect, channels: usize, ch: usize) -> Rect {
-    let channels = channels.max(1);
-    let (y, h) = Bands::uniform(channels, body.h / channels as f32).band(ch);
-    Rect::new(body.x, body.y + y, body.w, h)
-}
-
 /// **What a scrolled stack of rows draws within**: the widget's clip, narrowed
 /// to the body's height across the widget's width, so a row scrolled out of
 /// the body is cut where the body ends while its y-ruler labels beside the
@@ -336,12 +278,6 @@ pub(crate) fn time_scale(editor: &EditorProps, rate: f64, empty: bool) -> ruler:
         unit: time_unit(editor),
         empty,
     }
-}
-
-/// The stacked-channel index under window y `cy` (clamped into range).
-pub(crate) fn channel_at(body: Rect, channels: usize, cy: f64) -> usize {
-    let rel = ((cy - body.y as f64) / body.h.max(1.0) as f64).clamp(0.0, 1.0);
-    ((rel * channels as f64) as usize).min(channels.saturating_sub(1))
 }
 
 /// **A window's flat batches**, in the order the pass draws them, with the
@@ -394,34 +330,6 @@ pub(crate) struct Batches {
 /// dialog needs a batch over the dialog's, or the dialog's text would read
 /// through it.
 pub(crate) const FLOAT_LAYERS: usize = 3;
-
-/// **What one frame cost, by phase** -- read by the front after each frame
-/// and counted against the window (`/gui_activity`), so a profile says where
-/// a slow window's frames go rather than only how long they took.
-///
-/// Timed with the same clock on both fronts (`web_time`), around work that is
-/// the same code on both: the one thing that can differ is the platform under
-/// `present`, which is why it is a phase of its own.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FrameCost {
-    /// Placing the tree: the layout pass of a whole frame.
-    pub layout: std::time::Duration,
-    /// Drawing the picture into meshes, past the layout -- or, for a frame of
-    /// what moves, the live layers alone.
-    pub build: std::time::Duration,
-    /// Writing the meshes and the heavy views' textures and uniforms to the
-    /// card.
-    pub upload: std::time::Duration,
-    /// Recording the render pass and submitting it.
-    pub encode: std::time::Duration,
-    /// Taking a drawable from the surface and presenting it.
-    pub present: std::time::Duration,
-    /// Bytes of vertices written to the card.
-    pub uploaded: u64,
-    /// Widgets laid out (a whole frame's placements; `0` for one of what
-    /// moves).
-    pub placed: u64,
-}
 
 /// What the next frame of a window was asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

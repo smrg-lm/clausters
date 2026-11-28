@@ -336,7 +336,7 @@ impl OnAxis for SignalElement {
     /// not drawn in.
     fn axis_body(&self, rect: Rect, indent: f32, m: &Metrics) -> Option<(Rect, bool)> {
         Some((
-            crate::host::frame::timeline_body(
+            crate::host::layout::timeline_body(
                 rect,
                 &self.editor,
                 self.display.label.is_some(),
@@ -751,7 +751,7 @@ impl SignalElement {
         if !self.caps.navigable {
             return None;
         }
-        let body = crate::host::frame::timeline_body(
+        let body = crate::host::layout::timeline_body(
             ctx.rect,
             &self.editor,
             self.display.label.is_some(),

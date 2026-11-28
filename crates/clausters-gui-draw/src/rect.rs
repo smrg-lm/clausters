@@ -20,6 +20,14 @@ impl Rect {
 
     /// Grows the rectangle by `m` on every side -- a hit region's slop around
     /// the shape that was drawn.
+    /// **The rectangle spanned by two corner points**, whatever their order:
+    /// a marquee's own geometry, and the one every sweep is drawn from.
+    pub fn spanning(a: (f64, f64), b: (f64, f64)) -> Rect {
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        Rect::new(x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32)
+    }
+
     pub fn grown(self, m: f32) -> Rect {
         Rect {
             x: self.x - m,

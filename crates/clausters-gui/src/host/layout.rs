@@ -424,7 +424,7 @@ fn place<'a>(
         }
         WidgetKind::Pane { editor, label } => {
             let body =
-                super::frame::timeline_body(area, editor, label.is_some(), 0.0, &space.metrics);
+                super::layout::timeline_body(area, editor, label.is_some(), 0.0, &space.metrics);
             let clip = Some(clip.map_or(body, |c| c.intersect(body)));
             for child in widget.children.iter().filter(|c| c.visible) {
                 place(body, child, clip, space, ctx, Some(me), out, None, modals);
@@ -998,6 +998,48 @@ pub(crate) fn group_indents(tree: &Widget, metrics: &Metrics) -> HashMap<timelin
         }
     }
     out
+}
+
+/// The body a timeline view draws into: its rect minus the time-ruler strip
+/// under it (when the x ruler is on) and the gutter band to its left -- each
+/// ruler gets its own space instead of overlaying the view.
+/// `indent` is the **group's** gutter, not this view's own `ruler_w`: a
+/// waveform sharing an axis with a lane or a roll starts its trace where they
+/// start their body, and draws its value ruler into the whole band.
+pub(crate) fn timeline_body(
+    rect: Rect,
+    editor: &super::widget::EditorProps,
+    has_label: bool,
+    indent: f32,
+    metrics: &Metrics,
+) -> Rect {
+    let (mut x, mut y, mut w, mut h) = (rect.x, rect.y, rect.w, rect.h);
+    // The label strip comes off the top, the same one every other view
+    // reserves ([`crate::host::widget::size::label_strip`]) -- a heavy view is
+    // not a different kind of widget just because its picture is a texture.
+    //
+    // **Plus the gap under the caption**, which is the one part of the strip a
+    // heavy view has to reserve for itself: everywhere else it arrives with
+    // [`crate::host::graphics::controls::body_rect`]'s inset, and a timeline
+    // body has none on purpose -- the picture runs edge to edge, so a take's
+    // samples fill the box it is given. Without it the caption sits on the
+    // samples. The formula is `body_rect`'s vertical half, spelled out.
+    let strip = crate::host::widget::size::label_strip(has_label, metrics.text_scale, metrics);
+    let strip = if has_label {
+        strip + metrics.pad
+    } else {
+        strip
+    };
+    let strip = strip.min(h);
+    y += strip;
+    h -= strip;
+    if editor.strip() {
+        h = (h - metrics.ruler_h).max(0.0);
+    }
+    let indent = indent.min(w);
+    x += indent;
+    w = (w - indent).max(0.0);
+    Rect::new(x, y, w, h)
 }
 
 #[cfg(test)]

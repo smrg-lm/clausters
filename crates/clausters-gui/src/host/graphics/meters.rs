@@ -13,7 +13,7 @@ use clausters_core::measure;
 
 use super::controls::body_rect;
 use super::signal::{layers, trace};
-use crate::host::frame::channel_rect;
+use crate::host::bands::channel_rect;
 use crate::host::live::TapWindow;
 use crate::host::ruler::{self, Shared};
 use crate::host::widget::RulerDir;

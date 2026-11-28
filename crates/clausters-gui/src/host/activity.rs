@@ -123,7 +123,7 @@ pub enum Count {
     /// brought (`0` for the request).
     Fetch(usize),
     /// What a drawn frame cost, phase by phase.
-    Cost(super::frame::FrameCost),
+    Cost(FrameCost),
 }
 
 /// **One window's counters**, since it opened, with what it ticks for now.
@@ -141,7 +141,7 @@ pub struct Activity {
     pub tree_queries: u64,
     pub fetches: u64,
     pub fetched_bytes: u64,
-    /// The drawn frames' cost by phase, summed (`super::frame::FrameCost`).
+    /// The drawn frames' cost by phase, summed ([`FrameCost`]).
     pub layout_time: Duration,
     pub build_time: Duration,
     pub upload_time: Duration,
@@ -253,4 +253,32 @@ pub(crate) struct Activities {
     /// Until when each window over an application's engine keeps its
     /// playheads' tick ([`Host::settle_window`]).
     pub(crate) settling: HashMap<i32, web_time::Instant>,
+}
+
+/// **What one frame cost, by phase** -- read by the front after each frame
+/// and counted against the window (`/gui_activity`), so a profile says where
+/// a slow window's frames go rather than only how long they took.
+///
+/// Timed with the same clock on both fronts (`web_time`), around work that is
+/// the same code on both: the one thing that can differ is the platform under
+/// `present`, which is why it is a phase of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameCost {
+    /// Placing the tree: the layout pass of a whole frame.
+    pub layout: std::time::Duration,
+    /// Drawing the picture into meshes, past the layout -- or, for a frame of
+    /// what moves, the live layers alone.
+    pub build: std::time::Duration,
+    /// Writing the meshes and the heavy views' textures and uniforms to the
+    /// card.
+    pub upload: std::time::Duration,
+    /// Recording the render pass and submitting it.
+    pub encode: std::time::Duration,
+    /// Taking a drawable from the surface and presenting it.
+    pub present: std::time::Duration,
+    /// Bytes of vertices written to the card.
+    pub uploaded: u64,
+    /// Widgets laid out (a whole frame's placements; `0` for one of what
+    /// moves).
+    pub placed: u64,
 }

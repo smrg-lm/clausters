@@ -279,7 +279,7 @@ fn time_axis(
             (super::super::frame::ruler_strip_body(p.rect, indent), false)
         }
         WidgetKind::Pane { editor, label } => (
-            super::super::frame::timeline_body(p.rect, editor, label.is_some(), indent, metrics),
+            super::super::layout::timeline_body(p.rect, editor, label.is_some(), indent, metrics),
             false,
         ),
         // Every other member answers for itself: where the axis lies inside
@@ -287,7 +287,7 @@ fn time_axis(
         // leaf whose picture is not "the rect minus its chrome" overrides the
         // generic body -- a roll's grid, with its strips stacked under it.
         kind => kind.axis_body(p.rect, indent, metrics).unwrap_or((
-            super::super::frame::timeline_body(p.rect, kind.editor()?, false, indent, metrics),
+            super::super::layout::timeline_body(p.rect, kind.editor()?, false, indent, metrics),
             kind.editor()?.y_strip(),
         )),
     };
