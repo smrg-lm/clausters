@@ -22,7 +22,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "clients", "python"))
-import json_client as osc  # score helpers (stdlib OSC)
+import json_client as osc  # score helpers (the core's codec)
 import clausters
 
 
@@ -37,7 +37,7 @@ def arpeggio_score() -> bytes:
         packets.append(osc.score_bundle(i * 0.4 + 0.35,
                                         osc.message("/node_free", node)))
     packets.append(osc.score_bundle(2.1, osc.message("/node_free", 0)))
-    return b"".join(struct.pack(">i", len(p)) + p for p in packets)
+    return osc.score(*packets)
 
 
 def main():

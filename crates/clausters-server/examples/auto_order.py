@@ -25,7 +25,7 @@ dynamic barriers, feedback cycles).
 import sys
 import time
 
-import json_client as osc  # the stdlib-only OSC helpers next to this file
+import json_client as osc  # the OSC helpers next to this file (the core's codec)
 
 GROUP = 100
 

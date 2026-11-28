@@ -138,9 +138,8 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-8. **OSC.** `R15`, one OSC codec and one OSC score file
+9. **The command line.** `R17`, parsed once
    *(`crates/clausters-server/PLAN.md`, R track)*.
-9. **The command line.** `R17`, parsed once *(same)*.
 10. **What the core answers the clients.** `C75`, the server's replies
     parsed once, and `C78`, a bundle written once
     *(`clients/python/PLAN.md`, "C75–C78", landing in both clients)*.
@@ -176,6 +175,12 @@ already carry it.
   Found by use)*. Intermittent, passes locally and on a rerun. The case now
   reports the step it stopped at and the page's console; what is open is the
   diagnosis, from the next timeout's output.
+
+- ⬜ **The GUI sweep vectors stopped at the value ruler, and hide builders
+  the web client lacks** *(`clients/web/PLAN.md`, Found by use)*. The
+  generator fails on a required argument; fixed, the sweep shows
+  `file_dialog`, `path_bar` and the value ruler's `color` missing from the
+  web client.
 
 - ⬜ **A new session's first Save or track failed once in the eye pass**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the

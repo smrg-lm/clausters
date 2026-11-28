@@ -12,12 +12,12 @@ and bridge depth. Use an instrument with an audible preset and a native note
 port; --port selects that port's native id. Paths belong to this machine.
 The bridge latency stays in the file; the last bundle leaves room for release.
 Plugins need not be deterministic. Failures abort instead of writing silence.
-Only the Python standard library is required. Output defaults to examples/out/.
+It needs the Python client next to it, whose codec its OSC helpers are (json_client.py).
+Output defaults to examples/out/.
 """
 import argparse
 import json
 from pathlib import Path
-import struct
 import subprocess
 import tempfile
 
@@ -45,7 +45,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="clausters-plugin-render-") as directory:
         score = Path(directory) / "score.osc"
-        score.write_bytes(b"".join(struct.pack(">i", len(packet)) + packet for packet in packets))
+        score.write_bytes(osc.score(*packets))
         subprocess.run([str(args.server), "--nrt", str(score), str(args.output),
                         "--rate", "48000", "--channels", "2", "--stats"], check=True)
     print(f"wrote {args.output} -- listen with: pw-play {args.output}")

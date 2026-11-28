@@ -1333,7 +1333,7 @@ wrong).*
   responders still take a message apart, in Python and in TypeScript:
   that is a clients' case, written into `C75` (`clients/python/PLAN.md`).
 
-- ⬜ **R15 — One OSC codec, and one OSC score file.** Found: the Python
+- ✅ **R15 — One OSC codec, and one OSC score file.** Found: the Python
   client encodes and decodes OSC in Python (`clausters.base._osclib`, a
   decided exception: `docs/bindings.md`, "the Python client encodes OSC in
   Python"), while the web client calls the core's codec through wasm, and
@@ -1349,6 +1349,45 @@ wrong).*
   on it, or the exception kept with its reason re-checked. The score
   file's reader and writer go to `clausters-core`, bound to both
   clients. The vectors prove the bytes did not move.
+
+  *Done 2026-11-28*, in eight commits. The exception is decided again and
+  goes: both clients write and read OSC through the core
+  (`docs/decisions.md`, "Both clients write and read OSC through the
+  core").
+  - **The timetags, first.** A bug fix: the core read a timetag by adding
+    the fraction at the NTP scale, one bit coarser than the server's and
+    the Python client's reading, so the web client decoded half of all
+    timetags one ulp away from the Python client. Then the server's
+    `unix_to_ntp` and `timetag_unix` call the core's; no timetag moves
+    (since 1968 the fraction has no bits left to round).
+  - **The score file**: `clausters_core::osc::score` reads (the server's
+    reader, moved) and writes it, with one order of its entries;
+    `OscScore` and the audio editor's renders call it.
+  - **Two bug fixes in the Python decoder** before the join, each with a
+    test that fails on the old code: it skipped a tag it did not know,
+    so the GUI host's trailing `T` that marks a released selection never
+    reached a Python handler, and it read in part packets the core
+    refuses.
+  - **The join**: four C ABI doors (core ABI v99) take a message's
+    arguments as a typed flat buffer and answer a decoded packet in the
+    same form, frame a bundle of encoded packets and a score file;
+    `_osclib` packs and reads that form with `struct` and keeps only which
+    OSC type a Python value is sent as. The web client's score file and
+    its score carrier's bundle, framed by hand, call two new wasm doors.
+    The OSC vectors regenerate unchanged; an event costs a few
+    microseconds more (the decision has the numbers).
+  - **The server's examples**: a bug fix first (`json_client.py` packed a
+    score's timetag by truncating, five of its demo's eleven bundles a
+    step early), then its helpers, which the server's other examples
+    import, are the Python client's codec, and the two examples that
+    framed a score by hand call it.
+
+  The server's suites, the Python suite, pyright, ruff, the web build and
+  suite, the checks and check-docs pass with no test edited. Found on the
+  way: the web client's GUI sweep vectors have stopped at the value ruler
+  since its builder took a required argument the generator does not
+  give, and regenerated they show builders the web client lacks
+  (`clients/web/PLAN.md`, Found by use).
 
 - ✅ **R16 — The DSP's kernels, once.** Found: the four-point cubic is
   written in `dsp::delay` (`cubic`, in `f64`), in `dsp::noise`

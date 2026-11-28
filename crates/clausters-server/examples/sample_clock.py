@@ -30,7 +30,7 @@ See `docs/sample-clock.md` for the protocol.
 import sys
 import time
 
-import json_client as osc  # the stdlib-only OSC helpers next to this file
+import json_client as osc  # the OSC helpers next to this file (the core's codec)
 
 BEATS = 8
 BEAT_SECONDS = 0.4  # converted once to samples; spacing is then exact

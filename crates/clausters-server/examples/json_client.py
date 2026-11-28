@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Example Python client: generates defs as JSON and drives Clausters over
-OSC. Standard library only -- no python-osc needed.
+OSC, from a socket of its own. The bytes are the Python client's codec, which
+is the core's: every reader and writer of the wire goes through one encoder
+and one decoder, and this file and the examples that import its helpers speak
+that wire beneath the client (a socket, the shared-memory ring, the embed ABI,
+a score file), so they reach the codec by its module, `clausters.base._osclib`,
+rather than through the client's public surface. Run it from a checkout: it
+finds the client next to it, and the client needs its native library
+(`cargo build -p clausters-ffi`).
 
 Start a server first:
 
@@ -55,91 +62,15 @@ import wave
 
 SERVER = ("127.0.0.1", 57110)
 
-# ---- minimal OSC 1.0 encoding/decoding (int32, float32, string, blob) ----
+# ---- OSC: the client's codec, which is the core's ----
 
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "clients", "python"))
+from clausters.base._osclib import (  # noqa: E402
+    Int64, bundle, decode, message, score, score_bundle,
+)
 
-def _pad(data: bytes) -> bytes:
-    return data + b"\x00" * (-len(data) % 4)
-
-
-def _string(s: str) -> bytes:
-    return _pad(s.encode() + b"\x00")
-
-
-class Int64:
-    """Marker for an OSC int64 (`h`) argument -- `/sched_at` sample targets."""
-
-    def __init__(self, value: int):
-        self.value = int(value)
-
-
-def message(addr: str, *args) -> bytes:
-    tags, data = ",", b""
-    for a in args:
-        if isinstance(a, bool):
-            raise TypeError("OSC has no bool tag here; use int")
-        if isinstance(a, Int64):
-            tags, data = tags + "h", data + struct.pack(">q", a.value)
-        elif isinstance(a, int):
-            tags, data = tags + "i", data + struct.pack(">i", a)
-        elif isinstance(a, float):
-            tags, data = tags + "f", data + struct.pack(">f", a)
-        elif isinstance(a, str):
-            tags, data = tags + "s", data + _string(a)
-        elif isinstance(a, bytes):
-            tags, data = tags + "b", data + struct.pack(">i", len(a)) + _pad(a)
-        else:
-            raise TypeError(f"unsupported OSC argument: {a!r}")
-    return _string(addr) + _string(tags) + data
-
-
-NTP_UNIX_OFFSET = 2_208_988_800
-
-
-def bundle(seconds_ahead: float, *packets: bytes) -> bytes:
-    """An OSC bundle timetagged `seconds_ahead` from now."""
-    target = time.time() + seconds_ahead + NTP_UNIX_OFFSET
-    tag = struct.pack(">II", int(target), int((target % 1.0) * 2**32))
-    body = b"".join(struct.pack(">i", len(p)) + p for p in packets)
-    return _string("#bundle") + tag + body
-
-
-def _read_string(data: bytes) -> tuple[str, bytes]:
-    end = data.index(b"\x00")
-    return data[:end].decode(), data[(end + 4) // 4 * 4:]
-
-
-def decode(packet: bytes) -> tuple[str, list]:
-    addr, rest = _read_string(packet)
-    tags, rest = _read_string(rest)
-    args = []
-    for tag in tags.lstrip(","):
-        if tag == "i":
-            args.append(struct.unpack(">i", rest[:4])[0])
-            rest = rest[4:]
-        elif tag == "h":
-            args.append(struct.unpack(">q", rest[:8])[0])
-            rest = rest[8:]
-        elif tag == "f":
-            args.append(struct.unpack(">f", rest[:4])[0])
-            rest = rest[4:]
-        elif tag == "d":
-            args.append(struct.unpack(">d", rest[:8])[0])
-            rest = rest[8:]
-        elif tag == "t":  # OSC timetag (NTP) -> Unix seconds
-            secs, frac = struct.unpack(">II", rest[:8])
-            args.append(secs - 2_208_988_800 + frac / 2**32)
-            rest = rest[8:]
-        elif tag == "s":
-            value, rest = _read_string(rest)
-            args.append(value)
-        elif tag == "b":
-            size = struct.unpack(">i", rest[:4])[0]
-            args.append(rest[4:4 + size])
-            rest = rest[4 + (size + 3) // 4 * 4:]
-        else:
-            raise ValueError(f"unsupported reply tag {tag!r}")
-    return addr, args
+__all__ = ["Int64", "bundle", "decode", "message", "score", "score_bundle", "Client"]
 
 
 class Client:
@@ -646,18 +577,6 @@ def demo_fft(client: Client):
     client.send("/node_free", 3020)
 
 
-def score_bundle(seconds: float, *packets: bytes) -> bytes:
-    """An OSC bundle for an NRT score: the timetag counts seconds from the
-    start of the render, not wall-clock time."""
-    # The fraction rounds to the nearest 1/2^32, the packing every client
-    # shares, so a score written here stamps the instants a client's would.
-    whole = math.floor(seconds)
-    fraction = min(math.floor((seconds - whole) * 2**32 + 0.5), 2**32 - 1)
-    tag = struct.pack(">II", whole, fraction)
-    body = b"".join(struct.pack(">i", len(p)) + p for p in packets)
-    return _string("#bundle") + tag + body
-
-
 def demo_score():
     """Writes a binary score file (the same arpeggio as the bundle demo) for
     the offline renderer; no server needed. Render and listen with:
@@ -680,7 +599,7 @@ def demo_score():
     # The render ends at the last bundle's time: this one sets the duration.
     packets.append(score_bundle(0.1 + len(notes) * 0.4, message("/node_free", 3100)))
     with open(path, "wb") as f:
-        f.write(b"".join(struct.pack(">i", len(p)) + p for p in packets))
+        f.write(score(*packets))
     print(f"wrote {path} ({len(packets)} bundles); render it with:")
     print(f"  ./target/release/clausters --nrt {path} /tmp/out.wav")
 

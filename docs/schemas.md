@@ -1649,7 +1649,7 @@ Reloading is **incremental**: the socket starts serving immediately and the libr
 
 ## Generating defs programmatically
 
-`crates/clausters-server/examples/json_client.py` (Python, stdlib only) builds all three formats with a few helper functions and drives the whole lifecycle over OSC — use it as a reference client. The equivalence of the families is pinned down by the golden tests in `crates/clausters-server/tests/faust_offline/faust_parity.rs`: a UGen graph, the box translation and the signal translation render side by side in one engine and must agree (bit-exactly for stateless arithmetic on shared input, within float tolerance for oscillators, since `Sine` accumulates phase in f64 and Faust in f32).
+`crates/clausters-server/examples/json_client.py` (Python, its OSC bytes the Python client's codec) builds all three formats with a few helper functions and drives the whole lifecycle over OSC from a socket of its own — use it as a reference client. The equivalence of the families is pinned down by the golden tests in `crates/clausters-server/tests/faust_offline/faust_parity.rs`: a UGen graph, the box translation and the signal translation render side by side in one engine and must agree (bit-exactly for stateless arithmetic on shared input, within float tolerance for oscillators, since `Sine` accumulates phase in f64 and Faust in f32).
 
 ## Persistent plugin events
 

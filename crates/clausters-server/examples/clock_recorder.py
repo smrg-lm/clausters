@@ -57,7 +57,7 @@ import wave
 from array import array
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "clients", "python"))
-import json_client as osc  # stdlib-only OSC encode/decode helpers
+import json_client as osc  # OSC encode/decode helpers (the core's codec)
 from clausters.ipc import ShmClient
 
 #: Where a run leaves its file when no path is given: ``examples/out/``, the
