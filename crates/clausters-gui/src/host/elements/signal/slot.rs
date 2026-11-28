@@ -156,9 +156,9 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::host::BusSource;
     use crate::host::guidef::GuiNode;
     use crate::host::live::{tick_tree, update_retention};
+    use crate::host::seams::BusSource;
     use crate::host::widget::Widget;
     use crate::host::widget::element::{Live, SlotFill, SlotKind};
 

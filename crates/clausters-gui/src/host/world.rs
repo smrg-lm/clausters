@@ -21,16 +21,42 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::BusSource;
+use super::seams::BusSource;
 use super::timeline::TimelineGroups;
 use super::widget::Rate;
 use crate::host::graphics::nodetree::NodeTree;
+
+/// Which of an engine's counters a **playhead** reads.
+///
+/// A [`BusSource`] carries them all and a widget draws one number. The choice
+/// is the host's to hold (`Host::set_head_clock_of`) and is made **per
+/// view**: a widget draws from the counter set on it or on its nearest
+/// ancestor, its window's when none is, and the host's default
+/// (`Host::set_head_clock`, the launch-time `--clock`) when the window names
+/// none either -- so a window holding two views that play two timelines draws
+/// each from its own. It sits on the host and not on the source because a host
+/// launched by a client opens its segment before it is told what it is
+/// drawing, and because the browser has no segment at all and answers the same
+/// question from `/transport_query`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum HeadClock {
+    /// The device clock: samples processed since boot, never stopping. What a
+    /// host attached to a live server wants -- its meters, scopes and taps are
+    /// all on that axis.
+    #[default]
+    Device,
+    /// A transport's **position**: it holds while stopped, jumps on a locate
+    /// and wraps in a loop. What an editor wants, because it is the time of
+    /// the samples rather than of the machine. It names which transport, since
+    /// a server has several.
+    Transport(usize),
+}
 
 /// The counters one window's playheads are drawn from, read once for a frame
 /// ([`Host::head_clocks`](super::Host::head_clocks)).
 ///
 /// A view draws from the counter named on it or on its nearest ancestor, and
-/// its window's otherwise ([`HeadClock`](super::HeadClock)); this is that
+/// its window's otherwise ([`HeadClock`]); this is that
 /// choice already made and read, so a playhead asks for its widget's number
 /// and never for which counter it is.
 #[derive(Clone, Debug, Default, PartialEq)]

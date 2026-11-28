@@ -4,9 +4,10 @@
 use clausters_core::osc::{OscMessage, OscPacket};
 
 use super::super::interact;
+use super::super::protocol::{ClientId, GUI_DEF, GUI_SET};
 use super::super::widget::ScrollView;
 use super::super::widget::element::Key;
-use super::super::{ClientId, GUI_DEF, GUI_SET, Host, scroll};
+use super::super::{Host, scroll};
 use super::*;
 #[cfg(feature = "patcher")]
 use crate::host::graphics::patch;

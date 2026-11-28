@@ -262,7 +262,7 @@ fn piano_voice_mode_tracks_one_node_per_held_pitch() {
     assert!(!host.voices_of(70).is_empty());
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_FREE.into(),
+            addr: crate::host::protocol::GUI_FREE.into(),
             args: vec![OscType::Int(1)],
         }),
         from(),

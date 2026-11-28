@@ -27,8 +27,9 @@
 //! keep growing (binding to the script with a transform, say) without changing
 //! the protocol.
 
-use super::wire::int_arg;
-use super::{ClientId, GUI_BIND, HostEffect, diag};
+use super::protocol::int_arg;
+use super::protocol::{ClientId, GUI_BIND};
+use super::{HostEffect, diag};
 use clausters_core::osc::{OscMessage, OscType};
 use serde_json::Value;
 

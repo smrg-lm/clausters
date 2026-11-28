@@ -6,11 +6,12 @@ use std::cell::RefCell;
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
 use super::Front;
+use crate::host::Host;
 use crate::host::fetch::BufferFetches;
 use crate::host::frame::Owed;
 use crate::host::instance::Leg;
+use crate::host::protocol::{ClientId, GUI_DEF, GUI_SET};
 use crate::host::widget::element::{Loaded, SlotKey};
-use crate::host::{ClientId, GUI_DEF, GUI_SET, Host};
 
 /// A front that keeps what it was told to send, and a window that is open.
 #[derive(Default)]

@@ -763,7 +763,7 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
     });
     let roll = roll.unwrap();
     // **Its play cursor is a transport of its own**, not the multitrack's
-    let clocks::HeadClock::Transport(transport) = host.head_clock_of(roll, None) else {
+    let world::HeadClock::Transport(transport) = host.head_clock_of(roll, None) else {
         panic!("the roll's play cursor reads no transport");
     };
     assert_ne!(transport, 0, "the multitrack's transport is not the roll's");
@@ -898,7 +898,7 @@ fn the_host_owns_an_audio_editor_and_answers_its_window() {
     assert!(
         matches!(
             host.head_clock_of(def_id, None),
-            clocks::HeadClock::Transport(_)
+            world::HeadClock::Transport(_)
         ),
         "its play cursor is drawn from the editor's transport"
     );
@@ -2927,7 +2927,7 @@ fn a_client_opens_a_score_in_the_hosts_application() {
     assert!(
         matches!(
             host.head_clock_of(window, None),
-            clocks::HeadClock::Transport(_)
+            world::HeadClock::Transport(_)
         ),
         "its play cursor reads a transport of its own"
     );

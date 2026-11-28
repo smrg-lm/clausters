@@ -150,7 +150,7 @@ impl Slotted for Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::BusSource;
+    use crate::host::seams::BusSource;
     use crate::host::world::World;
     use clausters_gui_draw::metrics::Metrics;
     use clausters_gui_draw::rect::Rect;

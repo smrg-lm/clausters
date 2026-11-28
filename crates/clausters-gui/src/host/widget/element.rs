@@ -399,7 +399,7 @@ impl ValueAxis {
 pub struct Live<'a> {
     /// The per-tick data source: control buses, tap windows, levels. `None`
     /// reads nothing, which is the no-transport case and what a test uses.
-    pub bus: Option<&'a dyn super::super::BusSource>,
+    pub bus: Option<&'a dyn super::super::seams::BusSource>,
     /// The server's sample rate (`0.0` = unknown; a reader falls back to 48 kHz
     /// rather than dividing by zero).
     pub sample_rate: f64,
@@ -3235,6 +3235,41 @@ pub(super) fn build_registered(
 ) -> Option<Result<Box<dyn Element>, String>> {
     let ctor = REGISTRY.with(|r| r.borrow().get(name).copied())?;
     Some(ctor(props, blobs))
+}
+
+/// **A member's axis, read from its navigation group**: written beside the
+/// coordinate system it builds, so the groups' model names no element.
+impl crate::host::timeline::TimelineGroups {
+    /// **The axis widget `id` was placed on**, as the coordinate system an
+    /// element is handed ([`TimeSpace`], below): the group's window, this member's own
+    /// registered extent on it, the shared selection, and -- for a caller that
+    /// has the engine `clock` -- where the playhead stands.
+    ///
+    /// One function, called by the frame when it draws an element and by the
+    /// machine when it drags one, so a note is grabbed by the pixels it was
+    /// painted on and a drag follows an axis that pans under it.
+    pub(crate) fn space_of(
+        &self,
+        id: i32,
+        link: Option<i32>,
+        clock: Option<f64>,
+    ) -> Option<TimeSpace> {
+        let state = self.state(crate::host::timeline::group_key(id, link))?;
+        Some(TimeSpace {
+            view: state.nav,
+            span: self.total_of(id) as f64,
+            sel: state.selection(),
+            head: clock.and_then(|c| state.head_at(c)),
+            cursor: (state.cursor >= 0.0).then_some(state.cursor),
+            // A member of a navigation group stands on its own rectangle: it is
+            // its own layer, over its own contents -- nothing above it is
+            // deciding between claimants or showing a window of it.
+            active: true,
+            rules_y: false,
+            y_ruler: None,
+            window: super::SourceWindow::default(),
+        })
+    }
 }
 
 #[cfg(test)]

@@ -3,7 +3,8 @@
 
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
-use crate::host::{ClientId, GUI_DEF, Host};
+use crate::host::Host;
+use crate::host::protocol::{ClientId, GUI_DEF};
 
 fn from() -> ClientId {
     ClientId::Udp(std::net::SocketAddr::from((
@@ -299,7 +300,7 @@ fn a_take_told_to_read_again_keeps_its_picture_and_asks() {
     resolve(&mut host);
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(40),
                 OscType::String("reload".into()),
@@ -362,7 +363,7 @@ fn turning_a_resolved_buffer_into_another_picture_keeps_it() {
     resolve(&mut host);
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(40),
                 OscType::String("measure".into()),

@@ -2157,3 +2157,29 @@ pub enum MenuShown {
         entries: Vec<crate::host::menu::Entry>,
     },
 }
+
+/// **A fresh group from the editor props of its first member**: written
+/// beside the props it reads, so the groups' model names no widget.
+impl crate::host::timeline::GroupState {
+    /// A fresh group seeded from a member's editor props -- the def-time
+    /// selection and playhead -- over the window `nav`.
+    pub(crate) fn seed(editor: &EditorProps, nav: crate::viewport::View) -> Self {
+        Self {
+            nav,
+            // Whole samples from the def's own numbers too: the seed is a
+            // selection like any other.
+            sel_start: editor.sel_start.round(),
+            sel_len: editor.sel_len.round(),
+            playhead_at: editor.playhead_at,
+            playhead: editor.playhead,
+            cursor: if editor.cursor < 0.0 {
+                editor.cursor
+            } else {
+                editor.cursor.round()
+            },
+            playhead_loop_start: editor.playhead_loop_start,
+            playhead_loop_len: editor.playhead_loop_len,
+            total: nav.len.max(0.0) as usize,
+        }
+    }
+}

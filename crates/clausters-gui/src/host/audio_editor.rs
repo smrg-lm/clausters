@@ -372,7 +372,7 @@ impl Host {
         from: ClientId,
         effects: &mut Vec<HostEffect>,
     ) {
-        let Some(seq) = super::wire::int_arg(args, 0) else {
+        let Some(seq) = super::protocol::int_arg(args, 0) else {
             return diag::warn!("{from}: {} needs a seq", super::GUI_ENGINE);
         };
         let audio = self.audio_host();
@@ -1112,7 +1112,7 @@ impl Host {
                 // **the play cursor is the editor's transport's position**
                 "transport" => {
                     if let Some(transport) = effect["transport"].as_u64() {
-                        let clock = clocks::HeadClock::Transport(transport as usize);
+                        let clock = world::HeadClock::Transport(transport as usize);
                         self.set_head_clock_of(def_id, clock);
                     }
                 }

@@ -72,8 +72,8 @@ use std::collections::{HashMap, VecDeque};
 
 use clausters_core::osc::OscType;
 
+use super::protocol::string_arg;
 use super::widget::{Widget, WidgetKind};
-use super::wire::string_arg;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;

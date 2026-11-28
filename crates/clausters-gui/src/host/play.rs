@@ -46,7 +46,8 @@ pub use clausters_editing::pass::Pass;
 
 use crate::host::diag;
 
-use super::{HeadClock, Host};
+use super::Host;
+use super::world::HeadClock;
 
 /// What the monitor plays: whose contents, and whether the transport is
 /// rolling it.

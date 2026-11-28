@@ -6,12 +6,13 @@ use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
 use clausters_editing::verbs::ActionTarget;
 
+use super::super::Host;
 use super::super::interact;
 use super::super::menu::EntryKind;
 use super::super::popup::Owner;
+use super::super::protocol::{ClientId, GUI_DEF};
 use super::super::widget::WidgetKind;
 use super::super::widget::element::Key;
-use super::super::{ClientId, GUI_DEF, Host};
 use super::*;
 use clausters_gui_draw::rect::Rect;
 
@@ -421,7 +422,8 @@ fn a_box_dragged_past_the_end_lengthens_the_axis() {
 /// the tool above holds them.
 #[test]
 fn a_verb_a_client_asks_for_is_the_one_a_tool_performs() {
-    use super::super::{GUI_VERB, HostEffect};
+    use super::super::HostEffect;
+    use super::super::protocol::GUI_VERB;
     let mut host = host_from(ROLL);
     let from = ClientId::Udp(std::net::SocketAddr::from((
         std::net::Ipv4Addr::LOCALHOST,
@@ -463,7 +465,7 @@ fn a_verb_a_client_asks_for_is_the_one_a_tool_performs() {
 fn publish_actions(host: &mut Host, actions: serde_json::Value) {
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: super::super::GUI_SET.into(),
+            addr: super::super::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String("actions".into()),
@@ -863,7 +865,7 @@ fn a_loop_switch_sent_again_says_nothing() {
     let set = |host: &mut Host, on: i32| {
         host.handle_packet(
             OscPacket::Message(OscMessage {
-                addr: super::super::GUI_SET.into(),
+                addr: super::super::protocol::GUI_SET.into(),
                 args: vec![
                     OscType::Int(50),
                     OscType::String("looping".into()),
@@ -1025,7 +1027,7 @@ fn a_selection_set_on_a_pane_cuts_its_take_with_no_pointer() {
     for (prop, value) in [("sel_start", 100.0), ("sel_len", 200.0)] {
         host.handle_packet(
             OscPacket::Message(OscMessage {
-                addr: super::super::GUI_SET.into(),
+                addr: super::super::protocol::GUI_SET.into(),
                 args: vec![
                     OscType::Int(40),
                     OscType::String(prop.into()),

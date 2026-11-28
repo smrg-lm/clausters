@@ -144,13 +144,13 @@ fn a_dragged_sample_leaves_as_one_absolute_intent() {
     };
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_ACK.into(),
+            addr: crate::host::protocol::GUI_ACK.into(),
             args: vec![
                 clausters_core::osc::OscType::Int(seq),
                 clausters_core::osc::OscType::Int(1),
             ],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),

@@ -559,7 +559,8 @@ mod tests {
 #[cfg(test)]
 mod editor_tests {
     use super::*;
-    use crate::host::{ClientId, GUI_DEF, GUI_FREE, GUI_SET, HeadClock};
+    use crate::host::protocol::{ClientId, GUI_DEF, GUI_FREE, GUI_SET};
+    use crate::host::world::HeadClock;
     use clausters_apps::audio::editor::new_json;
     use clausters_core::osc::OscPacket;
     use std::net::{Ipv4Addr, SocketAddr};
@@ -645,7 +646,7 @@ mod editor_tests {
     fn an_application_window_ticks_while_its_own_transport_rolls() {
         use clausters_core::transport_pass::{TransportPass, TransportReading};
         struct Engine(std::sync::Mutex<bool>);
-        impl crate::host::BusSource for Engine {
+        impl crate::host::seams::BusSource for Engine {
             fn control(&self, _index: usize) -> f32 {
                 0.0
             }

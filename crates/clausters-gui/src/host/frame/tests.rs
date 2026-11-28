@@ -48,7 +48,7 @@ fn a_window_is_drawn_offscreen_and_read_back() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String(
@@ -58,7 +58,7 @@ fn a_window_is_drawn_offscreen_and_read_back() {
                 ),
             ],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -224,7 +224,7 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
     use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
     struct Flat(f32);
-    impl crate::host::BusSource for Flat {
+    impl crate::host::seams::BusSource for Flat {
         fn control(&self, _index: usize) -> f32 {
             self.0
         }
@@ -237,10 +237,10 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
         let mut host = crate::host::Host::new();
         host.handle_packet(
             OscPacket::Message(OscMessage {
-                addr: crate::host::GUI_DEF.into(),
+                addr: crate::host::protocol::GUI_DEF.into(),
                 args: vec![OscType::Int(1), OscType::String(MOVING.into())],
             }),
-            crate::host::ClientId::Udp(std::net::SocketAddr::from((
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
                 9000,
             ))),
@@ -375,10 +375,10 @@ fn draw_reference(software: bool) -> Option<(u32, u32, Vec<u8>)> {
     host.load_default_face();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(TREE.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -459,10 +459,10 @@ fn software_against_hardware() {
         host.load_default_face();
         host.handle_packet(
             OscPacket::Message(OscMessage {
-                addr: crate::host::GUI_DEF.into(),
+                addr: crate::host::protocol::GUI_DEF.into(),
                 args: vec![OscType::Int(1), OscType::String(TREE.into())],
             }),
-            crate::host::ClientId::Udp(std::net::SocketAddr::from((
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
                 9000,
             ))),
@@ -528,10 +528,10 @@ fn host_holding(json: &str) -> crate::host::Host {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(json.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -551,7 +551,7 @@ fn picture_of(host: &crate::host::Host, clock: f64, level: f32) -> Picture {
 
     /// Every control bus at one value: a meter's level, moved by a test.
     struct Flat(f32);
-    impl crate::host::BusSource for Flat {
+    impl crate::host::seams::BusSource for Flat {
         fn control(&self, _index: usize) -> f32 {
             self.0
         }
@@ -723,10 +723,10 @@ fn a_tick_draws_the_live_layers_a_whole_frame_would() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(MOVING.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -781,10 +781,10 @@ fn a_tall_multitracks_meters_stay_inside_it() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(TALL.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -837,10 +837,10 @@ fn work_in_progress_is_drawn_over_the_window() {
         );
         host.handle_packet(
             OscPacket::Message(OscMessage {
-                addr: crate::host::GUI_DEF.into(),
+                addr: crate::host::protocol::GUI_DEF.into(),
                 args: vec![OscType::Int(1), OscType::String(def)],
             }),
-            crate::host::ClientId::Udp(std::net::SocketAddr::from((
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
                 9000,
             ))),
@@ -871,10 +871,10 @@ fn the_focus_ring_is_drawn_over_the_live_layer() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(MOVING.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -1166,13 +1166,13 @@ fn what_a_change_costs() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![
                 clausters_core::osc::OscType::Int(1),
                 clausters_core::osc::OscType::String(tree.to_string()),
             ],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -1225,13 +1225,13 @@ fn what_a_change_costs() {
     let mut host = crate::host::Host::new();
     host.handle_packet(
         clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![
                 clausters_core::osc::OscType::Int(1),
                 clausters_core::osc::OscType::String(tree.to_string()),
             ],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),
@@ -1833,10 +1833,10 @@ fn picture_entering(
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_DEF.into(),
+            addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![OscType::Int(1), OscType::String(json.into())],
         }),
-        crate::host::ClientId::Udp(std::net::SocketAddr::from((
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
             std::net::Ipv4Addr::LOCALHOST,
             9000,
         ))),

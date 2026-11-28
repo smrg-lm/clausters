@@ -46,7 +46,7 @@ pub use crate::host::structures::notes::Note;
 /// `w` overrides the whole calculation, because an explicit size always wins
 /// over a natural one (the layout's own rule) -- and because the *shared* indent
 /// of a navigation group is the widest wish on it
-/// ([`crate::host::timeline::group_indents`]), so one track declaring a wide header
+/// ([`crate::host::layout::group_indents`]), so one track declaring a wide header
 /// moves the axis for the roll and the ruler stacked with it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Header {
@@ -391,7 +391,7 @@ fn draw_meter_strip(
 /// is the un-rulered default).
 ///
 /// `indent` is the **group's**, not the track's own header width (see
-/// [`crate::host::timeline::group_indents`]): a track sharing an axis with a roll or a
+/// [`crate::host::layout::group_indents`]): a track sharing an axis with a roll or a
 /// ruler starts its body where they all do.
 pub fn track_body(rect: Rect, ruler: bool, indent: f32, m: &Metrics) -> Rect {
     let hw = indent.min(rect.w);

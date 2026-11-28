@@ -204,13 +204,7 @@ pub fn layout_over<'a>(
     // **One pass.** Every gutter is a role's width, never its labels': a
     // strip that grew with the digits a zoom wrote moved the picture beside
     // it, so the labels shrink to fit the strip instead (`font::fit_scale`).
-    place_all(
-        area,
-        over,
-        root,
-        metrics,
-        timeline::group_indents(root, metrics),
-    )
+    place_all(area, over, root, metrics, group_indents(root, metrics))
 }
 
 /// **The free-standing value ruler of placement `i`**, when one rules it --
@@ -971,6 +965,41 @@ fn grid(inner: Rect, children: &[&Widget], gap: f32, cols: Option<u32>, space: S
         .collect()
 }
 
+/// The x offset, inside a member's own rect, where the shared time axis begins
+/// -- and therefore where every member of the group draws its body.
+///
+/// It is the **widest** gutter any member of the group asks for, because the
+/// alternative is what the catalog did until now: each widget indented by its
+/// own idea of a gutter, so a lane, a roll and a ruler stacked on one axis
+/// started that axis at three different x and the same sample sat at three
+/// different pixels. The indent is a property of the axis, not of the widget
+/// beside it. A member whose own chrome is narrower than the shared indent
+/// simply draws it into the wider band.
+///
+/// A group with one member is its own gutter, which is why a solo view is
+/// exactly where it always was.
+/// The shared indent of every navigation group in one window's tree.
+///
+/// It is read from the **tree** rather than from the placements because it is a
+/// fact about the *kinds* on an axis -- which of them wants a header, a keyboard
+/// or a value ruler -- so it is known before a single rectangle is, which is
+/// what lets the layout pass place a lane's clips with it. The layout stamps
+/// the answer on every placement ([`Placed::indent`]), and the
+/// renderer and the hit-test read it from there, so a clip is dragged on the
+/// pixels it was drawn on.
+pub(crate) fn group_indents(tree: &Widget, metrics: &Metrics) -> HashMap<timeline::GroupKey, f32> {
+    let mut out: HashMap<timeline::GroupKey, f32> = HashMap::new();
+    for widget in tree.descendants() {
+        if let (Some(id), Some(editor)) = (widget.id, widget.kind.editor()) {
+            let slot = out
+                .entry(timeline::group_key(id, editor.link))
+                .or_insert(0.0f32);
+            *slot = slot.max(widget.kind.gutter(metrics));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1652,13 +1681,13 @@ mod tests {
             {"id":2,"type":"knob","label":"k"},{"id":3,"type":"button","label":"b"}]}"#;
         host.handle_packet(
             clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
-                addr: crate::host::GUI_DEF.into(),
+                addr: crate::host::protocol::GUI_DEF.into(),
                 args: vec![
                     clausters_core::osc::OscType::Int(1),
                     clausters_core::osc::OscType::String(def.into()),
                 ],
             }),
-            crate::host::ClientId::Udp(std::net::SocketAddr::from((
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
                 std::net::Ipv4Addr::LOCALHOST,
                 9000,
             ))),
@@ -2190,5 +2219,75 @@ mod tests {
         // The waveform sits inside the panel's rect.
         let (panel, wave) = (placed[1].rect, placed[2].rect);
         assert!(wave.x >= panel.x && wave.y >= panel.y);
+    }
+}
+
+#[cfg(test)]
+mod group_indent_tests {
+    use crate::host::guidef::GuiNode;
+    use crate::host::layout;
+    use crate::host::widget::Widget;
+    use clausters_gui_draw::metrics::Metrics;
+    use clausters_gui_draw::rect::Rect;
+
+    fn tree(json: &str) -> Widget {
+        Widget::from_node(1, &GuiNode::parse(json.as_bytes()).unwrap(), &[]).unwrap()
+    }
+
+    /// **A value ruler's gutter is the role's, zoomed or not**: zoomed onto
+    /// a narrow range the axis writes longer numbers, which shrink into the
+    /// gutter instead of widening it and moving the picture.
+    #[test]
+    fn a_zoomed_value_ruler_keeps_its_gutter() {
+        let m = Metrics::default();
+        let area = Rect::new(0.0, 0.0, 800.0, 400.0);
+        let plain = tree(r#"{"id":2,"type":"signal","view":"trace","data":[0.0,1.0]}"#);
+        let placed = layout::layout(area, &plain, &m);
+        assert_eq!(placed[0].indent, m.ruler_w, "an ordinary axis is untouched");
+
+        // The same view zoomed onto a thousandth of its amplitude axis.
+        let zoomed = tree(
+            r#"{"id":2,"type":"signal","view":"trace","data":[0.0,1.0],
+                "y_start":0.4995,"y_len":0.001}"#,
+        );
+        let placed = layout::layout(area, &zoomed, &m);
+        assert_eq!(placed[0].indent, m.ruler_w, "the picture does not move");
+    }
+
+    /// The group keeps reconciling: two linked views, one zoomed onto longer
+    /// labels, share **one** gutter, so the same sample still sits at the
+    /// same pixel in both -- the role's, since labels never widen it.
+    #[test]
+    fn linked_views_share_one_gutter() {
+        let root = tree(
+            r#"{"type":"window","children":[
+                {"id":1,"type":"signal","view":"trace","data":[0.0,1.0],"link":7},
+                {"id":2,"type":"signal","view":"trace","data":[0.0,1.0],"link":7,
+                 "y_start":0.4995,"y_len":0.001}
+            ]}"#,
+        );
+        let m = Metrics::default();
+        let placed = layout::layout(Rect::new(0.0, 0.0, 800.0, 400.0), &root, &m);
+        let members: Vec<f32> = placed
+            .iter()
+            .filter(|p| p.widget.is_nav_signal())
+            .map(|p| p.indent)
+            .collect();
+        assert_eq!(members.len(), 2);
+        assert_eq!(members[0], members[1], "one axis, one gutter");
+        assert_eq!(members[0], m.ruler_w, "and it is the role's");
+    }
+
+    /// A hertz axis stays on the role: its labels are short and bounded, and
+    /// the frequency they run to belongs to the analysis, not to the tree.
+    #[test]
+    fn a_hertz_axis_keeps_the_role() {
+        let root = tree(
+            r#"{"id":2,"type":"signal","view":"spectrogram","data":[0.0,1.0],
+                "ruler_y":"hz","y_start":0.9,"y_len":0.01}"#,
+        );
+        let m = Metrics::default();
+        let placed = layout::layout(Rect::new(0.0, 0.0, 800.0, 400.0), &root, &m);
+        assert_eq!(placed[0].indent, m.ruler_w);
     }
 }

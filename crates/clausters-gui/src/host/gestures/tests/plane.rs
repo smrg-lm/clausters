@@ -395,7 +395,7 @@ fn a_widget_inside_the_workspace_still_takes_the_press() {
     // falls through to the plane.
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(20),
                 OscType::String("view_x".into()),

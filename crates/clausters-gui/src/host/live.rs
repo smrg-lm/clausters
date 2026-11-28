@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use clausters_core::transport_pass::{TransportPass, TransportReading};
 
-use super::BusSource;
+use super::seams::BusSource;
 use super::timeline::{TimelineGroups, group_key};
 use super::widget::Widget;
 
@@ -625,7 +625,7 @@ pub struct StreamedTaps {
 impl StreamedTaps {
     /// Stores the newest streamed window of one tap, with the stream position
     /// its last sample sits at -- what a retainer appends by (see
-    /// [`super::BusSource::read_bus_at`]).
+    /// [`super::seams::BusSource::read_bus_at`]).
     pub fn set(&self, tap: i32, samples: Vec<f32>, at: u64) {
         self.windows.lock().unwrap().insert(tap, (samples, at));
     }
@@ -640,7 +640,7 @@ impl StreamedTaps {
 
     /// [`read_raw`](Self::read_raw), returning the stream position the window
     /// ends at -- the browser half of
-    /// [`super::BusSource::read_bus_at`].
+    /// [`super::seams::BusSource::read_bus_at`].
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // browser-front only
     pub(crate) fn read_raw_at(&self, tap: i32, out: &mut [f32]) -> Option<u64> {
         let map = self.windows.lock().unwrap();

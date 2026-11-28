@@ -3,7 +3,7 @@
 //! gone. A definition is reconciled with the tree it replaces, so what the
 //! host put on a surviving widget -- its zoom, its selection -- is kept.
 
-use super::wire::{blob_args, int_arg, json_arg};
+use super::protocol::{blob_args, int_arg, json_arg};
 use super::*;
 
 impl Host {

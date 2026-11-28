@@ -576,7 +576,7 @@ impl Element for Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::BusSource;
+    use crate::host::seams::BusSource;
     use crate::host::widget::element::Mods;
     use clausters_gui_draw::metrics::Metrics;
     use clausters_gui_draw::rect::Rect;

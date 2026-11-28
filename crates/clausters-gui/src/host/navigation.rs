@@ -1,0 +1,1733 @@
+//! **The host's navigation groups**: which widgets share a time axis
+//! ([`super::timeline`], the model), the window, selection and playhead each
+//! group holds, and how a window follows what is written. What the host does
+//! with the model when a tree is defined, a prop set, a take written or a
+//! window freed.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use super::timeline::*;
+use super::widget::Widget;
+use super::{Host, HostEffect};
+use crate::viewport::View;
+
+impl Host {
+    /// Read access to the navigation groups (the frame renderer reads the nav
+    /// window per timeline view from here).
+    pub fn timelines(&self) -> &TimelineGroups {
+        &self.timelines
+    }
+
+    /// Every timeline widget in every window def, with its group key.
+    fn timeline_members(&self) -> Vec<Member> {
+        let mut out = Vec::new();
+        for (root, tree) in &self.window_defs {
+            out.extend(tree.descendants().filter_map(|w| {
+                let editor = w.kind.editor()?;
+                Some(Member {
+                    root: *root,
+                    id: w.id?,
+                    key: group_key(w.id?, editor.link),
+                    offset: editor.offset,
+                    bounds: w.kind.bounds_axis(),
+                })
+            }));
+        }
+        out
+    }
+
+    /// The group key of timeline widget `id`, if it exists in some window.
+    pub fn timeline_key(&self, id: i32) -> Option<GroupKey> {
+        self.timeline_members()
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| m.key)
+    }
+
+    /// **How far group `key`'s contents reach**, in its samples: the end of
+    /// the last thing on it -- a take's last frame, a roll's last note, a
+    /// multitrack's last region -- and 0 for a group with nothing on it yet.
+    /// The axis a group navigates is this or its empty span
+    /// ([`Self::timeline_total`]); this is what an End key goes to.
+    pub fn timeline_content(&self, key: GroupKey) -> usize {
+        let members = self.timeline_members();
+        let bounded = members.iter().any(|m| m.key == key && m.bounds);
+        // **A take bounds the axis it is on**: where a group holds one, its
+        // extent is the take's, and a curve drawn over it is read on that axis
+        // rather than lengthening it.
+        members
+            .iter()
+            .filter(|m| m.key == key && (m.bounds || !bounded))
+            .map(|m| m.offset.max(0.0).ceil() as usize + self.timelines.total_of(m.id))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Whether group `key` holds a view that bounds its axis -- a take.
+    fn group_bounded(&self, key: GroupKey) -> bool {
+        self.timeline_members()
+            .iter()
+            .any(|m| m.key == key && m.bounds)
+    }
+
+    /// The timeline length of group `key`: the max of its members' **placed**
+    /// data extents -- each member's data occupies `[offset, offset + extent]`
+    /// on the shared timeline, so a clip placed late lengthens the group. A
+    /// group with nothing in it yet falls back to the axis it navigates empty
+    /// (see [`timeline_empty_span`]), so it is never zero.
+    ///
+    /// [`timeline_empty_span`]: Host::timeline_empty_span
+    pub fn timeline_total(&self, key: GroupKey) -> usize {
+        let content = self.timeline_content(key);
+        // Content is the axis once there *is* content; the empty span only
+        // stands in for a group that has none yet (>= 1, so it still navigates).
+        if content == 0 {
+            self.timeline_empty_span(key)
+        } else {
+            content
+        }
+    }
+
+    /// How far past its content an **authoring** group may be navigated: a lane
+    /// or a roll must be zoomable *out* into empty time, or there is nowhere to
+    /// drag a clip to and nowhere to record into -- the multitrack would only
+    /// ever grow by dropping something beyond the visible edge. The heavy views
+    /// keep their content-bound axis (there is no signal out there to look at),
+    /// so the headroom applies only to a group that holds an authoring surface.
+    const NAV_HEADROOM: usize = 4;
+
+    /// The empty time a `pianoroll` group navigates over, in beats -- the axis a
+    /// roll has *before* its content does. A roll is written into (drawn, or
+    /// recorded from MIDI), so its timeline is not its notes: it is a grid that
+    /// exists first and scrolls, like a DAW's lane while it records. Without it
+    /// an empty roll navigates the single sample [`View::full`] floors to, and
+    /// every note painted into it lands outside the window -- the roll stays
+    /// blank however much is written. Four bars of 4/4, read off its own grid.
+    ///
+    /// It is a **floor on the axis, not on the content**: `timeline_total` stays
+    /// the honest extent of what is there, so nothing that measures the contents
+    /// (a lane's clips, a hit-test) sees this number.
+    const EMPTY_BEATS: f64 = 16.0;
+
+    /// The sample rate assumed for a roll that declares none. The timeline's
+    /// unit is samples either way; this only scales the empty axis it starts on,
+    /// before there is anything drawn against it.
+    const ASSUMED_RATE: f64 = 48_000.0;
+
+    /// The length the navigation window is clamped against -- the group's content
+    /// plus the authoring headroom, and never less than a roll's empty grid (so
+    /// the window a roll opened on survives its first note arriving).
+    fn timeline_span(&self, key: GroupKey) -> usize {
+        let total = self.timeline_total(key);
+        if self.group_bounded(key) {
+            return total;
+        }
+        if self.group_has_lane(key) || self.roll_grid(key).is_some() {
+            total
+                .saturating_mul(Self::NAV_HEADROOM)
+                .max(self.timeline_empty_span(key))
+        } else {
+            total
+        }
+    }
+
+    /// **Whether group `key` follows its content.** A group is one window, so
+    /// one member asking to be left alone leaves the whole axis alone: a reader
+    /// who pinned a view pinned the axis it shares, and a linked lane refitting
+    /// it from the side would be the same defect by another door.
+    pub(super) fn group_autofit(&self, key: GroupKey) -> bool {
+        self.timeline_members()
+            .iter()
+            .filter(|m| m.key == key)
+            .all(|m| {
+                self.window_defs
+                    .get(&m.root)
+                    .and_then(|t| t.find(m.id))
+                    .and_then(|w| w.kind.editor())
+                    .is_none_or(|e| e.autofit)
+            })
+    }
+
+    /// The empty axis group `key` navigates before it holds anything:
+    /// [`EMPTY_BEATS`] of a roll's own grid, or one sample for a group with no
+    /// roll (a view of a given signal has nothing to show out there, and a lane
+    /// spans its clips).
+    ///
+    /// [`EMPTY_BEATS`]: Host::EMPTY_BEATS
+    fn timeline_empty_span(&self, key: GroupKey) -> usize {
+        // a take that has not loaded yet is not an empty grid to write into
+        if self.group_bounded(key) {
+            return 1;
+        }
+        let Some((rate, tempo)) = self.roll_grid(key) else {
+            return 1;
+        };
+        let rate = if rate > 0.0 { rate } else { Self::ASSUMED_RATE };
+        let tempo = if tempo > 0.0 { tempo } else { 1.0 };
+        (rate * Self::EMPTY_BEATS / tempo).ceil() as usize
+    }
+
+    /// **The frames a second group `key`'s members speak**: the rate the
+    /// first of them that says one says (a pane's or a roll's `sample_rate`,
+    /// else a take's own), and [`Self::ASSUMED_RATE`] where none does. The
+    /// group holds its times at it and converts at it, so a member's frames
+    /// cross in and out unchanged.
+    pub(crate) fn group_rate(&self, key: GroupKey) -> f64 {
+        self.window_defs
+            .values()
+            .find_map(|tree| {
+                tree.descendants().find_map(|w| {
+                    let editor = w.kind.editor()?;
+                    if group_key(w.id?, editor.link) != key {
+                        return None;
+                    }
+                    let own = w.kind.as_samples().and_then(|s| s.samples_rate());
+                    [Some(editor.sample_rate), own]
+                        .into_iter()
+                        .flatten()
+                        .find(|rate| *rate > 0.0)
+                })
+            })
+            .unwrap_or(Self::ASSUMED_RATE)
+    }
+
+    /// The `(sample_rate, tempo)` grid of the first **authored** surface in
+    /// group `key` -- one whose content it holds itself rather than loading,
+    /// which is the surface whose axis exists before anything is on it.
+    fn roll_grid(&self, key: GroupKey) -> Option<(f64, f64)> {
+        self.window_defs.values().find_map(|tree| {
+            tree.descendants().find_map(|w| {
+                let editor = w.kind.editor()?;
+                (w.kind.content_span().is_some() && group_key(w.id?, editor.link) == key)
+                    .then_some((editor.sample_rate, editor.tempo))
+            })
+        })
+    }
+
+    /// Whether group `key` holds a view whose axis is **not bounded by what it
+    /// holds** (`OnAxis::unbounded_axis`)
+    /// -- a multitrack, which is composed into the space after its last clip.
+    fn group_has_lane(&self, key: GroupKey) -> bool {
+        self.window_defs.values().any(|tree| {
+            tree.descendants().any(|w| {
+                w.kind.unbounded_axis()
+                    && w.id
+                        .zip(w.kind.editor())
+                        .is_some_and(|(id, editor)| group_key(id, editor.link) == key)
+            })
+        })
+    }
+
+    /// The navigation window and timeline length of widget `id`'s group.
+    pub fn timeline_nav(&self, id: i32) -> Option<(View, usize)> {
+        let key = self.timeline_key(id)?;
+        let nav = self.timelines.nav(key)?;
+        Some((nav, self.timeline_total(key)))
+    }
+
+    /// Registers the length of a **live** axis -- one whose content slides,
+    /// like a retained waterfall's -- and re-fits the view **only while nobody
+    /// has navigated it**.
+    ///
+    /// A retained axis is a sliding window of a bus: its sample 0 is a moving
+    /// point in real time, so keeping a fixed sample range would walk the view
+    /// off the data as the history rolls (the picture stalls), while re-fitting
+    /// unconditionally would yank a zoom out of the user's hands every tick.
+    /// The rule that resolves it is the one every transport already uses:
+    /// **follow the newest until you touch it, then stay where you were put.**
+    /// "Untouched" is the view still spanning the whole axis, which is exactly
+    /// what a zoom or a pan stops being true of.
+    pub fn set_live_timeline_total(&mut self, id: i32, total: usize) {
+        let untouched = match self.timeline_nav(id) {
+            // A degenerate or full-span window: nobody has navigated it.
+            Some((nav, old)) => nav.len <= 0.0 || nav.len >= old.max(1) as f64,
+            None => true,
+        };
+        if untouched {
+            self.set_timeline_total(id, total);
+        } else {
+            self.set_timeline_total_keeping_view(id, total);
+        }
+    }
+
+    /// Registers what a fill turned out to be worth with each widget's
+    /// navigation axis, which has to know how long it is or the visible window
+    /// falls back to a span the size of the body in *samples* and the whole
+    /// picture draws as one stretched column.
+    ///
+    /// A **rolling** extent goes through the live setter: a retained axis
+    /// slides, so it follows the newest column until someone navigates it and
+    /// then holds where they left it.
+    pub(crate) fn apply_extents(&mut self, extents: Vec<(i32, super::frame::Extent)>) {
+        for (id, extent) in extents {
+            match extent {
+                super::frame::Extent::Stored(total) => self.set_take_total(id, total),
+                super::frame::Extent::Rolling(total) => self.set_live_timeline_total(id, total),
+            }
+        }
+    }
+
+    /// How many frames the list widget `id` draws is, when it draws one.
+    fn list_frames_of(&self, id: i32) -> Option<usize> {
+        self.window_defs.values().find_map(|tree| {
+            let list = tree.find(id)?.kind.as_samples()?.segments()?;
+            Some(list.frames)
+        })
+    }
+
+    /// The distinct window roots showing any member of group `key` -- the
+    /// windows a group mutation must repaint.
+    /// **The other members of widget `id`'s navigation group** in its own
+    /// window, in the window's order; none for a widget alone on its axis.
+    pub(crate) fn group_mates(&self, id: i32) -> Vec<i32> {
+        let members = self.timeline_members();
+        let Some(me) = members.iter().find(|m| m.id == id) else {
+            return Vec::new();
+        };
+        let (root, key) = (me.root, me.key);
+        members
+            .iter()
+            .filter(|m| m.root == root && m.key == key && m.id != id)
+            .map(|m| m.id)
+            .collect()
+    }
+
+    fn timeline_roots(&self, key: GroupKey) -> Vec<i32> {
+        let mut roots = Vec::new();
+        for m in self.timeline_members() {
+            if m.key == key && !roots.contains(&m.root) {
+                roots.push(m.root);
+            }
+        }
+        roots
+    }
+
+    /// Registers widget `id`'s data extent (called by the fronts when a view's
+    /// data loads). A group that was showing its full timeline keeps showing
+    /// all of it as the timeline grows; a zoomed one just re-clamps.
+    pub fn set_timeline_total(&mut self, id: i32, total: usize) {
+        self.set_timeline_total_inner(id, total, true);
+    }
+
+    /// **Registers a take's extent as its picture arrives**: the first one
+    /// fits the view as [`Host::set_timeline_total`] does, and a take that
+    /// changes length under a view already drawn -- an edit, a paste, an undo
+    /// -- keeps the window's length, as a drag does: an edit is not a reason
+    /// to zoom.
+    ///
+    /// **A list's length is the list's**, never its picture's: an edit keeps
+    /// the picture of the take before it on screen until the new one has
+    /// come, and registering that picture's length put the axis back to the
+    /// take before the edit -- for good, where the new picture never came.
+    pub fn set_take_total(&mut self, id: i32, total: usize) {
+        let total = self.list_frames_of(id).unwrap_or(total);
+        let drawn = self
+            .timelines
+            .totals
+            .get(&id)
+            .is_some_and(|&t| t > 0 && t != total);
+        if drawn {
+            self.set_timeline_total_keeping_view(id, total);
+        } else {
+            self.set_timeline_total(id, total);
+        }
+    }
+
+    /// Registers an extent **without refitting** a window that happens to be
+    /// showing the whole timeline -- the variant a *gesture* uses.
+    ///
+    /// The refit below ("it was showing it all, keep showing it all") is right
+    /// when the content changes under a still view: a def arriving, a `/gui_set`
+    /// moving a clip. Under a drag it is wrong, and visibly so -- every step
+    /// grows the content, the window grows with it, and dragging a clip rightward
+    /// *zooms the axis out* from under the cursor instead of scrolling. A DAW
+    /// scrolls at constant zoom, so a dragged extent keeps the window's length.
+    pub fn set_timeline_total_keeping_view(&mut self, id: i32, total: usize) {
+        self.set_timeline_total_inner(id, total, false);
+    }
+
+    /// **Was this window showing exactly the whole timeline?** -- the one test
+    /// that decides whether a content change refits it, asked in the same words
+    /// wherever it is asked: here for an extent registered, and in
+    /// [`sync_timeline_groups`] for a def rebuilt. Anything else -- zoomed in, or
+    /// zoomed out into the empty headroom a lane has on purpose -- is a window
+    /// somebody chose, and choosing it is what stops the content from moving it.
+    ///
+    /// [`sync_timeline_groups`]: Host::sync_timeline_groups
+    fn showing_everything(len: f64, total: usize) -> bool {
+        len > 0.0 && (len - total as f64).abs() < 1.0
+    }
+
+    /// **What a change in the content does to the window** -- the one place that
+    /// decides it, for every door the content comes in by: an extent
+    /// registered, a clip's offset set, a lane rebuilt under a redefine.
+    ///
+    /// `refit` is what the *caller* would like ("it was showing it all, keep
+    /// showing it all"); `autofit` is what the **view** allows, and it comes
+    /// first. Off, the window is the reader's and nothing about the content
+    /// touches it -- not a refit, and not the re-clamp either, since a multitrack
+    /// that got shorter would otherwise pull a window back off the empty bars
+    /// the reader had deliberately scrolled onto. The extent is still
+    /// registered, so navigating still knows how far it can go: the clamp
+    /// happens when the *hand* moves the window, which is where it belongs.
+    ///
+    /// `old_total` is the group's extent before the change, since "was it
+    /// showing everything" is a question about the picture the reader had.
+    fn content_moved(&mut self, key: GroupKey, old_total: usize, refit: bool) {
+        if !self.group_autofit(key) {
+            let new_total = self.timeline_total(key);
+            if let Some(time) = self.timelines.states.get_mut(&key) {
+                time.edit(|state| state.total = new_total);
+            }
+            return;
+        }
+        let new_total = self.timeline_total(key);
+        let span = self.timeline_span(key);
+        if let Some(time) = self.timelines.states.get_mut(&key) {
+            time.edit(|state| {
+                if refit && Self::showing_everything(state.nav.len, old_total) {
+                    // It was showing exactly the whole timeline: keep showing it all.
+                    state.nav = View::full(new_total);
+                } else {
+                    // Zoomed in *or* zoomed out into the empty headroom: keep the
+                    // window, only re-clamp it (growing the content must not yank a
+                    // deliberately zoomed-out view back onto the content).
+                    state.nav.set_start(state.nav.start, span);
+                }
+                // What the window now stands against, so a redefine can still ask
+                // whether it was showing everything once the members are gone.
+                state.total = new_total;
+            });
+        }
+    }
+
+    fn set_timeline_total_inner(&mut self, id: i32, total: usize, refit: bool) {
+        let Some(key) = self.timeline_key(id) else {
+            self.timelines.totals.insert(id, total);
+            return;
+        };
+        let old_total = self.timeline_total(key);
+        self.timelines.totals.insert(id, total);
+        self.content_moved(key, old_total, refit);
+    }
+
+    /// Registers every `track` lane's extent -- the end of its last clip -- with
+    /// its navigation group, so the shared axis spans every lane. A lane's
+    /// "data" is its clips, so this is the lane's answer to the data extent the
+    /// fronts register for a loaded waveform, and it must be re-run whenever a
+    /// clip moves or resizes (a `/gui_def`, a `/gui_set`, or a drag).
+    pub(super) fn sync_track_totals(&mut self) {
+        self.sync_track_totals_inner(true);
+    }
+
+    /// The same registration, keeping the window's length -- what a **drag**
+    /// calls, so extending the content scrolls the axis instead of zooming it
+    /// out from under the cursor (see [`set_timeline_total_keeping_view`]).
+    ///
+    /// [`set_timeline_total_keeping_view`]: Host::set_timeline_total_keeping_view
+    pub(super) fn sync_track_totals_keeping_view(&mut self) {
+        self.sync_track_totals_inner(false);
+    }
+
+    fn sync_track_totals_inner(&mut self, refit: bool) {
+        /// A surface's own extent in samples: an element that holds its own
+        /// content says how far it reaches
+        /// ([`OnAxis::content_span`](super::widget::Element::content_span)).
+        fn extent(widget: &Widget) -> Option<(i32, usize)> {
+            let span = widget.kind.content_span()?;
+            Some((widget.id?, span.ceil().max(0.0) as usize))
+        }
+        let mut lanes = Vec::new();
+        for tree in self.window_defs.values() {
+            lanes.extend(tree.descendants().filter_map(extent));
+        }
+        for (id, span) in lanes {
+            if refit {
+                self.set_timeline_total(id, span);
+            } else {
+                self.set_timeline_total_keeping_view(id, span);
+            }
+        }
+    }
+
+    /// Anchor-preserving zoom of widget `id`'s group. Returns the roots to
+    /// repaint (empty when the widget is in no group).
+    pub fn zoom_timeline(&mut self, id: i32, factor: f64, anchor: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let total = self.timeline_span(key);
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| state.nav.zoom(factor, anchor, total));
+        self.timeline_roots(key)
+    }
+
+    /// Absolute pan of widget `id`'s group to window start `start` (clamped).
+    /// Returns the roots to repaint.
+    pub fn pan_timeline(&mut self, id: i32, start: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let total = self.timeline_span(key);
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| state.nav.set_start(start, total));
+        self.timeline_roots(key)
+    }
+
+    /// Sets widget `id`'s group window from the `/gui_set` `view_start`/
+    /// `view_len` keys (either alone keeps the other; a non-positive length
+    /// resets to the full timeline). Returns the roots to repaint.
+    pub fn set_timeline_view(&mut self, id: i32, start: Option<f64>, len: Option<f64>) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let span = self.timeline_span(key);
+        let total = self.timeline_total(key);
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| {
+            match len {
+                Some(len) if len <= 0.0 => {
+                    // A reset shows the *content*, not the headroom.
+                    state.nav = View::full(total);
+                    return;
+                }
+                Some(len) => state.nav.len = len.max(1.0),
+                None => {}
+            }
+            let start = start.unwrap_or(state.nav.start);
+            state.nav.set_start(start, span);
+        });
+        self.timeline_roots(key)
+    }
+
+    /// Resets widget `id`'s group to the full timeline. Returns the roots to
+    /// repaint.
+    pub fn reset_timeline(&mut self, id: i32) -> Vec<i32> {
+        self.set_timeline_view(id, None, Some(0.0))
+    }
+
+    /// Writes the selection spanning timeline samples `a..b` (any order,
+    /// clamped) into widget `id`'s group and mirrors it into every member.
+    /// Returns `(start, len, roots to repaint)` -- the gesture path.
+    pub fn select_timeline(&mut self, id: i32, a: f64, b: f64) -> Option<(f64, f64, Vec<i32>)> {
+        let key = self.timeline_key(id)?;
+        let total = self.timeline_total(key) as f64;
+        // **A far edge belongs to data, and a lane holds none.** A view of a
+        // signal stops at its last sample because there is nothing after it to
+        // select -- neither played nor cut. A lane's extent is only where its
+        // clips happen to end: the empty bars after them are ordinary,
+        // addressable time (a span to paste into, a region to loop over while
+        // writing), so a rectangle drawn across them is a rectangle, and
+        // stopping it at the last clip is the axis answering a question about
+        // its contents.
+        let far = if self.is_lane(id) {
+            f64::INFINITY
+        } else {
+            total
+        };
+        let (a, b) = (a.clamp(0.0, far), b.clamp(0.0, far));
+        // The samples the sweep passed over, never the space between two of
+        // them (see `snap_selection`), and never past the last one there is --
+        // where there is a last one.
+        let (start, len) = snap_selection(a, b);
+        let len = len.min((far - start).max(0.0));
+        let roots = self.set_timeline_selection(id, Some(start), Some(len));
+        Some((start, len, roots))
+    }
+
+    /// Whether widget `id`'s axis is **not bounded by anything it holds** --
+    /// the multitrack, which is composed into the space after its last clip.
+    fn is_lane(&self, id: i32) -> bool {
+        self.window_defs
+            .values()
+            .any(|tree| tree.find(id).is_some_and(|w| w.kind.unbounded_axis()))
+    }
+
+    /// Sets widget `id`'s group selection from the `/gui_set` `sel_start`/
+    /// `sel_len` keys (either alone keeps the other). Returns the roots to
+    /// repaint -- every member draws the group's selection, so they all do.
+    ///
+    /// The wire's numbers are snapped to whole samples like a sweep's: a
+    /// selection is a count of samples whoever wrote it, and a script setting a
+    /// fractional one would draw a band the host cannot answer for.
+    pub fn set_timeline_selection(
+        &mut self,
+        id: i32,
+        start: Option<f64>,
+        len: Option<f64>,
+    ) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        let state = time.edit(|state| {
+            if let Some(start) = start {
+                state.sel_start = start.round();
+            }
+            if let Some(len) = len {
+                state.sel_len = len.round();
+            }
+            *state
+        });
+        // The one door every selection goes through -- a sweep, a `/gui_set`,
+        // an edit-back -- so it is where "the last one made" is recorded. A
+        // cleared selection gives the title up rather than keeping it.
+        //
+        let selected = state.sel_len > 0.0;
+        if selected {
+            self.timelines.last_selected = Some(id);
+        } else if self.timelines.last_selected == Some(id) {
+            self.timelines.last_selected = None;
+        }
+        self.timeline_roots(key)
+    }
+
+    /// **Who a block operation is addressed to when the pointer is over
+    /// nothing** -- the view in window `def_id` that carries the window's most
+    /// recent selection.
+    ///
+    /// The pointer is the addressee whenever it is over a view, and that is
+    /// unchanged: a selection is where the pointer has been. But a sweep that
+    /// ends at the very start or end of the contents leaves the pointer in the
+    /// window's margin -- or off the window, where there is no pointer at all --
+    /// and there a copy answered nothing at all, silently, over a selection
+    /// plainly drawn on screen. So the selection itself names the addressee,
+    /// and **the last selection made wins**, which is the only ordering a
+    /// window has over its views.
+    pub fn selection_addressee(&self, def_id: i32) -> Option<i32> {
+        let id = self.timelines.last_selected()?;
+        let tree = self.window_def(def_id)?;
+        tree.find(id)?;
+        let key = self.timeline_key(id)?;
+        self.timelines
+            .state(key)?
+            .selection()
+            .map(|_| self.holding_samples(def_id, id))
+    }
+
+    /// **The view of samples a selection on `id` stands for**: `id` itself
+    /// when it holds samples, else the one view on its time axis in window
+    /// `def_id` that does. A take's pane carries the axis, the band and the
+    /// ruler, and its picture the samples, so a selection a script set on the
+    /// pane, or a sweep over its ruler, addresses the picture: a copy asked
+    /// of the pane has nothing to read. Several views of samples on one axis
+    /// leave `id` as it is, since which one is meant is not the axis's to say.
+    fn holding_samples(&self, def_id: i32, id: i32) -> i32 {
+        let Some(tree) = self.window_def(def_id) else {
+            return id;
+        };
+        let holds = |id: i32| tree.find(id).is_some_and(|w| w.kind.holds_samples());
+        if holds(id) {
+            return id;
+        }
+        let key = self.timeline_key(id);
+        let mut on_axis = tree
+            .descendants()
+            .filter_map(|w| w.id)
+            .filter(|other| self.timeline_key(*other) == key && holds(*other));
+        match (on_axis.next(), on_axis.next()) {
+            (Some(one), None) => one,
+            _ => id,
+        }
+    }
+
+    /// **Who a paste is addressed to when the pointer is over nothing**: the
+    /// view the window's most recent selection or position cursor was put on.
+    /// A paste lands at the cursor and needs no span, so a click (a cursor and
+    /// no selection) names it; without this a paste from the menu landed
+    /// nowhere unless something was selected.
+    pub fn paste_addressee(&self, def_id: i32) -> Option<i32> {
+        let id = self.timelines.last_selected()?;
+        let tree = self.window_def(def_id)?;
+        tree.find(id)?;
+        self.timelines
+            .state(self.timeline_key(id)?)
+            .map(|_| self.holding_samples(def_id, id))
+    }
+
+    /// Sets widget `id`'s group playhead anchor. Returns the roots to repaint
+    /// (the anchor is group-wide: every member sweeps from it).
+    pub fn set_timeline_playhead(&mut self, id: i32, at: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| state.playhead_at = at);
+        self.timeline_roots(key)
+    }
+
+    /// Sets the group's **parked playhead** -- where a located, stopped
+    /// transport sits. Group-wide, so all the lanes show one line.
+    pub fn park_timeline_head(&mut self, id: i32, pos: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| state.playhead = pos);
+        self.timeline_roots(key)
+    }
+
+    /// **Places the position cursor** at `pos`, on a whole sample -- the group's,
+    /// so every lane of the multitrack shows the one mark.
+    ///
+    /// It moves nothing else, and that is the whole rule. The playhead is not
+    /// placed: it *starts* from here, and while the transport runs it is the
+    /// engine's own position -- so a click that lands mid-playback leaves the
+    /// music exactly where it is and moves only the mark. What the click means
+    /// beyond the mark is the owner's (`"locate"`), which is where a seek
+    /// happens if one is wanted.
+    pub fn set_timeline_cursor(&mut self, id: i32, pos: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        // **On a whole sample**, as the selection is and as the transport the
+        // cursor cues will be: a click lands between two samples, and a mark
+        // drawn there stood beside the playhead that started from it.
+        time.edit(|state| state.cursor = if pos < 0.0 { pos } else { pos.round() });
+        // A cursor put down is where a paste goes, so the view it was put on
+        // is the one a paste with no pointer is addressed to
+        // ([`Host::paste_addressee`]); a copy still asks for a selection.
+        if pos >= 0.0 {
+            self.timelines.last_selected = Some(id);
+        }
+        self.timeline_roots(key)
+    }
+
+    /// Sets the group's **playhead loop region** -- where the swept line wraps
+    /// (samples; a non-positive length restores the straight pass). Group-wide,
+    /// so linked views wrap at one place.
+    pub fn set_timeline_playhead_loop(
+        &mut self,
+        id: i32,
+        start: Option<f64>,
+        len: Option<f64>,
+    ) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let Some(time) = self.timelines.states.get_mut(&key) else {
+            return Vec::new();
+        };
+        time.edit(|state| {
+            if let Some(start) = start {
+                state.playhead_loop_start = start;
+            }
+            if let Some(len) = len {
+                state.playhead_loop_len = len;
+            }
+        });
+        self.timeline_roots(key)
+    }
+
+    /// Sets widget `id`'s **placement** (start offset in timeline samples) on
+    /// its group. Unlike the group-wide keys this is written to the one
+    /// widget's own editor props (each clip carries its own offset), but it
+    /// changes the group's timeline length, so the group window is re-clamped
+    /// and every member repaints. Returns the roots to repaint.
+    pub fn set_timeline_offset(&mut self, id: i32, offset: f64) -> Vec<i32> {
+        let Some(key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let offset = offset.max(0.0);
+        let old_total = self.timeline_total(key);
+        for root in self.window_defs.values_mut() {
+            if let Some(editor) = root.find_mut(id).and_then(|w| w.kind.editor_mut()) {
+                editor.offset = offset;
+            }
+        }
+        // The placement changed the group length, which is a change in the
+        // content like any other -- so it goes through the one rule that
+        // decides what that does to the window, `autofit` included. It used to
+        // keep a rule of its own here, and two of them is how one door came to
+        // re-frame a view the others had been taught to leave alone.
+        self.content_moved(key, old_total, true);
+        self.timeline_roots(key)
+    }
+
+    /// Moves widget `id` to the group of `link` (`None` unlinks it into its
+    /// private group). The widget *carries its current group state along* when
+    /// the target group does not exist yet -- unlinking keeps the view it had,
+    /// diverging from there -- and *adopts* the target group's state when it
+    /// does. Returns the roots to repaint (the old and the new group's).
+    pub fn set_timeline_link(&mut self, id: i32, link: Option<i32>) -> Vec<i32> {
+        let Some(old_key) = self.timeline_key(id) else {
+            return Vec::new();
+        };
+        let mut roots = self.timeline_roots(old_key);
+        let carried = self.timelines.states.get(&old_key).cloned();
+        // Write the new membership into the widget's editor props.
+        for root in self.window_defs.values_mut() {
+            if let Some(editor) = root.find_mut(id).and_then(|w| w.kind.editor_mut()) {
+                editor.link = link;
+            }
+        }
+        let new_key = group_key(id, link);
+        let rate = self.group_rate(old_key);
+        self.timelines.states.entry(new_key).or_insert_with(|| {
+            carried.unwrap_or_else(|| {
+                GroupTime::of(
+                    &GroupState {
+                        nav: View::full(1),
+                        sel_start: 0.0,
+                        sel_len: 0.0,
+                        playhead_at: -1.0,
+                        playhead: -1.0,
+                        cursor: -1.0,
+                        playhead_loop_start: 0.0,
+                        playhead_loop_len: 0.0,
+                        total: 1,
+                    },
+                    rate,
+                )
+            })
+        });
+        // Joining a group changes what the window stands against, so it is a
+        // content change like any other and goes through the same rule: the
+        // carried or adopted window is re-clamped (and left alone where the
+        // view does not follow its content), and `total` is brought in step so
+        // the next redefine can still ask what this one was showing.
+        let total = self.timeline_total(new_key);
+        self.content_moved(new_key, total, false);
+        self.prune_timeline_groups();
+        for root in self.timeline_roots(new_key) {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+        roots
+    }
+
+    /// Ensures every timeline widget's group exists. Called after a `/gui_def`
+    /// builds (or rebuilds) a window tree:
+    /// `redefined` names that def, whose widgets get rebuild semantics -- any
+    /// group confined to that def is reseeded fresh; a group spanning other
+    /// windows survives and the redefined members adopt it. Data extents are
+    /// kept (the fronts re-register them as the new data loads, and the prune
+    /// below drops the ones whose widgets are gone).
+    pub(super) fn sync_timeline_groups(&mut self, redefined: Option<i32>) {
+        let members = self.timeline_members();
+        // **What the axis was showing survives a redefine.** A redefine is how a
+        // *content* change reaches a window -- a clip split, a lane rebuilt, a
+        // second view answering an edit made in the first -- and where a person
+        // put the axis is screen state, which no content change is entitled to
+        // move. Dropping it here reset the zoom on every structural edit, which
+        // reads as the window starting over; the rest of the group state is
+        // rebuilt exactly as before.
+        //
+        // **Read before the totals are re-registered**, which is what makes the
+        // rule true rather than only written down: `sync_track_totals` below
+        // *refits* every window to the new extent, so a state taken after it
+        // has already lost what was on screen -- and the comparison against the
+        // new total then always says "this view was showing everything". The
+        // window survived a redefine only while the content's length did
+        // not change, which is exactly the case where nothing needed surviving.
+        let mut carried: HashMap<GroupKey, (GroupState, usize)> = HashMap::new();
+        // **A group keeps the frames it showed when its rate moves**: a take
+        // that loads says its own rate, and the group's times are re-read at
+        // it, so a frame on screen stays the frame it was.
+        for m in &members {
+            let rate = self.group_rate(m.key);
+            if let Some(time) = self.timelines.states.get_mut(&m.key)
+                && time.rate != rate
+            {
+                *time = GroupTime::of(&time.frames(), rate);
+            }
+        }
+        if let Some(def) = redefined {
+            let spans_other: Vec<GroupKey> = members
+                .iter()
+                .filter(|m| m.root != def)
+                .map(|m| m.key)
+                .collect();
+            for m in members.iter().filter(|m| m.root == def) {
+                if !spans_other.contains(&m.key)
+                    && let Some(state) = self.timelines.state(m.key)
+                {
+                    // The total it was *showing* against, since that is what
+                    // says whether the view was zoomed in or showing the whole
+                    // content -- and the totals below are about to change.
+                    let was = state.total;
+                    carried.insert(m.key, (state, was));
+                }
+            }
+        }
+        // A lane's extent is its clips (no data loads for it), so register it
+        // here, before the groups seed their windows from the totals.
+        self.sync_track_totals();
+        // The carried groups reseed from what they were showing, so they go now.
+        for key in carried.keys() {
+            self.timelines.states.remove(key);
+        }
+        // The first member of a fresh group seeds it from its own def-time
+        // editor props; the rest of the members read what it seeded.
+        for m in &members {
+            if !self.timelines.states.contains_key(&m.key) {
+                let editor = self
+                    .window_defs
+                    .get(&m.root)
+                    .and_then(|t| t.find(m.id))
+                    .and_then(|w| w.kind.editor())
+                    .cloned();
+                if let Some(editor) = editor {
+                    let total = self.timeline_total(m.key);
+                    let span = self.timeline_span(m.key);
+                    let held = carried.get(&m.key);
+                    let autofit = self.group_autofit(m.key);
+                    let nav = match held.map(|(state, was)| (state.nav, *was)) {
+                        // **The same test `set_timeline_total_inner` makes**,
+                        // and in the same words: only a window that was showing
+                        // *exactly* the whole timeline is refitted to the new
+                        // one. Anything else keeps its length and is only
+                        // re-clamped -- zoomed in, and equally **zoomed out into
+                        // the empty headroom**, which a lane has on purpose so
+                        // there is somewhere to drag a clip to. Asking instead
+                        // whether the window was *shorter* than the content read
+                        // a zoomed-out view as "showing everything" and snapped
+                        // it back onto the content, on every structural edit.
+                        //
+                        // Measured against the total it was showing, not the new
+                        // one: a view that filled a 400-long multitrack was showing
+                        // everything, and that is still true when the multitrack
+                        // becomes 800 long.
+                        //
+                        // And a view that does not `autofit` keeps its window
+                        // whatever it was showing: the switch is the general
+                        // answer, and this is the door a *structural* edit comes
+                        // through.
+                        Some((old, was))
+                            if old.len > 0.0
+                                && !(autofit && Self::showing_everything(old.len, was)) =>
+                        {
+                            let mut nav = old;
+                            // Re-clamped only where the view follows its
+                            // content: with the switch off the window is the
+                            // reader's, and a multitrack that got shorter under a
+                            // structural edit must not pull it back -- the same
+                            // sentence `content_moved` says, at the one door
+                            // that does not come through it.
+                            if autofit {
+                                nav.set_start(nav.start, span);
+                            }
+                            nav
+                        }
+                        _ => View::full(total),
+                    };
+                    let mut state = GroupState::seed(&editor, nav);
+                    // The **sweep** is screen state by the same argument as the
+                    // window, and over the same axis: a selection is a span of
+                    // time, so it goes on meaning what it meant when the clips
+                    // under it were rebuilt. Reseeding it from the def's props
+                    // threw away a sweep on every structural edit, which is the
+                    // zoom's defect wearing a different name.
+                    if let Some((old, _)) = held.filter(|(old, _)| old.sel_len > 0.0) {
+                        state.sel_start = old.sel_start;
+                        state.sel_len = old.sel_len;
+                    }
+                    let rate = self.group_rate(m.key);
+                    self.timelines
+                        .states
+                        .insert(m.key, GroupTime::of(&state, rate));
+                }
+            }
+        }
+        self.prune_timeline_groups();
+    }
+
+    /// Drops group states and data extents whose widgets no longer exist (after
+    /// a `/gui_free` or a redefining `/gui_def`) -- the timeline's part of
+    /// `Host::forget_gone`, and run by a group sync on its own.
+    pub(super) fn prune_timeline_groups(&mut self) {
+        let members = self.timeline_members();
+        self.timelines
+            .states
+            .retain(|key, _| members.iter().any(|m| m.key == *key));
+        self.timelines
+            .totals
+            .retain(|id, _| members.iter().any(|m| m.id == *id));
+    }
+
+    /// Routes the shared timeline keys of one `/gui_set` on timeline widget
+    /// `id` through the group model -- `view_start`/`view_len`, `sel_start`/
+    /// `sel_len`, `playhead_at`, `cursor`, the `playhead_loop_*` pair and `link` (a
+    /// negative link unlinks) apply group-wide; every other key is applied to
+    /// the widget itself by the caller. Pushes a redraw effect per affected window.
+    pub(super) fn set_timeline_props(
+        &mut self,
+        id: i32,
+        props: &[(String, Value)],
+        effects: &mut Vec<HostEffect>,
+    ) {
+        // A start/len pair gathered from one message, so setting both keys in
+        // one `/gui_set` is order-independent.
+        type Span = (Option<f64>, Option<f64>);
+        let mut roots: Vec<i32> = Vec::new();
+        let (mut view, mut sel): (Span, Span) = ((None, None), (None, None));
+        let mut loop_span: Span = (None, None);
+        let mut cursor = None;
+        for (k, v) in props {
+            match k.as_str() {
+                "view_start" => view.0 = v.as_f64(),
+                "view_len" => view.1 = v.as_f64(),
+                "sel_start" => sel.0 = v.as_f64(),
+                "sel_len" => sel.1 = v.as_f64(),
+                "playhead_loop_start" => loop_span.0 = v.as_f64(),
+                "playhead_loop_len" => loop_span.1 = v.as_f64(),
+                "playhead_at" => {
+                    if let Some(at) = v.as_f64() {
+                        roots.extend(self.set_timeline_playhead(id, at));
+                    }
+                }
+                "playhead" => {
+                    if let Some(pos) = v.as_f64() {
+                        roots.extend(self.park_timeline_head(id, pos));
+                    }
+                }
+                "cursor" => cursor = v.as_f64(),
+                "link" => {
+                    if let Some(n) = v.as_i64() {
+                        let link = (n >= 0).then_some(n as i32);
+                        roots.extend(self.set_timeline_link(id, link));
+                    }
+                }
+                "offset" => {
+                    if let Some(offset) = v.as_f64() {
+                        roots.extend(self.set_timeline_offset(id, offset));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if view != (None, None) {
+            roots.extend(self.set_timeline_view(id, view.0, view.1));
+        }
+        if sel != (None, None) {
+            roots.extend(self.set_timeline_selection(id, sel.0, sel.1));
+        }
+        if loop_span != (None, None) {
+            roots.extend(self.set_timeline_playhead_loop(id, loop_span.0, loop_span.1));
+        }
+        // **After the selection**: a cursor put down with no selection beside
+        // it is where a paste goes, and the empty selection that came with it
+        // in the same set would otherwise give that up again.
+        if let Some(pos) = cursor {
+            roots.extend(self.set_timeline_cursor(id, pos));
+        }
+        roots.dedup();
+        let mut seen: Vec<i32> = Vec::new();
+        for root in roots {
+            if !seen.contains(&root) {
+                seen.push(root);
+                effects.push(HostEffect::Redraw(root));
+            }
+        }
+    }
+
+    /// Page widget `id`'s group forward until the end of its content is inside
+    /// the window again -- the other half of writing into a still axis. Keeping
+    /// the window (`set_timeline_total_keeping_view`) is what stops a growing
+    /// take from zooming the axis out from under the notes; this is what stops
+    /// it from being written off the right edge. Whole windows at a time, at
+    /// constant zoom, so what is on screen holds still while it fills and the
+    /// take continues at the left -- a DAW's page scroll while recording, not a
+    /// re-fit. A window still showing everything never moves.
+    ///
+    /// **The window moves where the writing is, at constant zoom**, and
+    /// [`Self::pan_timeline`] is how: the edge scroll of a held drag
+    /// (`Gestures::tick`) pans through it too. They differ only in what
+    /// moves the window -- content arriving past the edge here, a cursor
+    /// standing at it there -- and in the step, a whole window here so what
+    /// is written holds still, a pace there so a hand can stop.
+    pub(super) fn follow_timeline_end(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
+        let Some(key) = self.timeline_key(id) else {
+            return;
+        };
+        // A view that does not follow its content does not follow it here
+        // either: paging forward as a take is written *is* following it, and
+        // the switch is the general answer rather than a rule per door.
+        if !self.group_autofit(key) {
+            return;
+        }
+        let Some((nav, total)) = self.timeline_nav(id) else {
+            return;
+        };
+        let (start, len, total) = (nav.start, nav.len, total as f64);
+        if len <= 0.0 || total <= start + len {
+            return;
+        }
+        let pages = ((total - start - len) / len).ceil();
+        for root in self.pan_timeline(id, start + pages * len) {
+            effects.push(HostEffect::Redraw(root));
+        }
+    }
+}
+
+/// Whether a `/gui_set` key is one of the shared timeline keys the group model
+/// owns (routed through [`Host::set_timeline_props`] instead of the widget).
+pub(super) fn is_timeline_key(key: &str) -> bool {
+    matches!(
+        key,
+        "view_start"
+            | "view_len"
+            | "sel_start"
+            | "sel_len"
+            | "playhead_at"
+            | "playhead"
+            | "playhead_loop_start"
+            | "playhead_loop_len"
+            | "link"
+            | "offset"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+
+    use super::super::widget::EditorProps;
+
+    use super::super::HostEffect;
+    use super::super::protocol::{ClientId, GUI_DEF, GUI_FREE, GUI_SET};
+    use super::*;
+
+    /// **The two axes round their sweeps by what their data is.** Time is
+    /// discrete, so a sweep takes the samples it passed over and one that has
+    /// reached none selects nothing. A value axis is continuous, so there is
+    /// nothing to pass over and the range is what the hand drew -- ordered, and
+    /// clamped to the domain, which is the only way it could be wrong.
+    #[test]
+    fn a_sweep_is_rounded_by_what_its_axis_measures() {
+        // Time: the samples inside, either direction, and the click that
+        // reached no whole sample at all.
+        assert_eq!(snap_selection(2.2, 5.7), (3.0, 3.0));
+        assert_eq!(snap_selection(5.7, 2.2), (3.0, 3.0));
+        assert_eq!(snap_selection(2.2, 2.8), (3.0, 0.0));
+        // Value: ordered, and never a value the axis does not have.
+        assert_eq!(value_span(0.2, 0.8, (-1.0, 1.0)), (0.2, 0.8));
+        assert_eq!(value_span(0.8, 0.2, (-1.0, 1.0)), (0.2, 0.8));
+        assert_eq!(value_span(-4.0, 4.0, (-1.0, 1.0)), (-1.0, 1.0));
+        // A domain declared the other way round is the same domain.
+        assert_eq!(value_span(-4.0, 0.5, (1.0, -1.0)), (-1.0, 0.5));
+    }
+
+    fn from() -> ClientId {
+        ClientId::Udp(std::net::SocketAddr::from((
+            std::net::Ipv4Addr::LOCALHOST,
+            9000,
+        )))
+    }
+
+    fn def_msg(id: i32, json: &str) -> OscPacket {
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(id), OscType::String(json.into())],
+        })
+    }
+
+    fn set_msg(id: i32, pairs: &[(&str, OscType)]) -> OscPacket {
+        let mut args = vec![OscType::Int(id)];
+        for (k, v) in pairs {
+            args.push(OscType::String((*k).into()));
+            args.push(v.clone());
+        }
+        OscPacket::Message(OscMessage {
+            addr: GUI_SET.into(),
+            args,
+        })
+    }
+
+    /// A window with a waveform (id 10) and a spectrogram (id 11) linked as
+    /// group 1, plus an unlinked waveform (id 12) of the same data.
+    const LINKED: &str = r#"{"type":"window","children":[
+        {"id":10,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],"link":1,
+         "sel_start":1.0,"sel_len":2.0},
+        {"id":11,"type":"signal","view":"spectrogram","data":[0.0,0.5,-0.5,1.0],"link":1},
+        {"id":12,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0]}
+    ]}"#;
+
+    fn linked_host() -> Host {
+        let mut host = Host::new();
+        host.handle_packet(def_msg(1, LINKED), from());
+        // Stand in for the fronts loading the data.
+        host.set_timeline_total(10, 4);
+        host.set_timeline_total(11, 4);
+        host.set_timeline_total(12, 4);
+        host
+    }
+
+    fn editor_of(host: &Host, id: i32) -> EditorProps {
+        host.window_def(1)
+            .and_then(|t| t.find(id))
+            .and_then(|w| w.kind.editor())
+            .cloned()
+            .unwrap()
+    }
+
+    /// What widget `id` draws with: the state of the group it resolves to --
+    /// the same lookup the frame path and the animation demand do, and the
+    /// only place the selection and the playhead exist.
+    fn chrome_of(host: &Host, id: i32) -> GroupState {
+        host.timelines()
+            .state(host.timeline_key(id).unwrap())
+            .unwrap()
+    }
+
+    /// A bare group state carrying just a playhead: the sweep math is all
+    /// these read.
+    fn head_state(at: f64, parked: f64, loop_start: f64, loop_len: f64) -> GroupState {
+        GroupState {
+            nav: View::full(1),
+            sel_start: 0.0,
+            sel_len: 0.0,
+            playhead_at: at,
+            playhead: parked,
+            cursor: -1.0,
+            playhead_loop_start: loop_start,
+            playhead_loop_len: loop_len,
+            total: 1,
+        }
+    }
+
+    #[test]
+    fn the_playhead_sweeps_straight_without_a_loop() {
+        let e = head_state(1000.0, -1.0, 0.0, 0.0);
+        assert_eq!(e.playhead_loop(), None, "no loop by default");
+        assert_eq!(e.head_at(1500.0), Some(500.0));
+        // Past the end it keeps running: a straight pass is unbounded.
+        assert_eq!(e.head_at(9000.0), Some(8000.0));
+        // A clock at 0 draws at the start rather than not at all: 0 is a real
+        // place on a transport position, where it was only ever "not started
+        // yet" on a device clock. Left of the contents is what is refused, and
+        // the anchor is what says whether there is a head at all.
+        assert_eq!(e.head_at(0.0), Some(0.0));
+        assert_eq!(e.head_at(-1.0), None, "a clock going backwards is nothing");
+        assert_eq!(
+            head_state(-1.0, -1.0, 0.0, 0.0).head_at(1500.0),
+            None,
+            "no anchor and no cursor: still nothing to draw"
+        );
+    }
+
+    #[test]
+    fn a_stopped_transport_parks_on_the_static_playhead() {
+        let e = head_state(-1.0, 320.0, 0.0, 0.0);
+        // The static cursor wins when no anchor is set, whatever the clock.
+        assert_eq!(e.head_at(0.0), Some(320.0));
+        assert_eq!(e.head_at(99_000.0), Some(320.0));
+    }
+
+    #[test]
+    fn the_playhead_wraps_inside_its_loop_region() {
+        let e = head_state(1000.0, -1.0, 400.0, 100.0);
+        assert_eq!(e.playhead_loop(), Some((400.0, 100.0)));
+        // Inside the region the sweep is untouched.
+        assert_eq!(e.head_at(1450.0), Some(450.0));
+        // Past its end it wraps to the start, and keeps wrapping.
+        assert_eq!(e.head_at(1500.0), Some(400.0));
+        assert_eq!(e.head_at(1530.0), Some(430.0));
+        assert_eq!(e.head_at(1700.0), Some(400.0));
+        assert_eq!(e.head_at(1725.0), Some(425.0));
+        // Before the region -- the anchor precedes the loop start, so the first
+        // pass runs up to it -- the line still lands inside, never left of it.
+        for clock in [1001.0, 1100.0, 1399.0] {
+            let pos = e.head_at(clock).unwrap();
+            assert!(
+                (400.0..500.0).contains(&pos),
+                "clock {clock} put the line at {pos}, outside the region"
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_positive_loop_length_is_the_straight_pass() {
+        let e = head_state(0.0, -1.0, 400.0, 0.0);
+        assert_eq!(e.playhead_loop(), None);
+        assert_eq!(e.head_at(900.0), Some(900.0));
+    }
+
+    #[test]
+    fn def_seeds_the_group_from_its_first_member_for_all_of_them() {
+        let host = linked_host();
+        // Member 10 declared the selection; member 11 reads the same group.
+        assert_eq!(chrome_of(&host, 11).selection(), Some((1.0, 2.0)));
+        // The unlinked widget keeps its own (empty) selection.
+        assert_eq!(chrome_of(&host, 12).selection(), None);
+        // Linked members share one key; the solo widget has its own.
+        assert_eq!(host.timeline_key(10), Some(GroupKey::Link(1)));
+        assert_eq!(host.timeline_key(10), host.timeline_key(11));
+        assert_eq!(host.timeline_key(12), Some(GroupKey::Solo(12)));
+    }
+
+    /// Every reader resolves the group, so a playhead set on one member is the
+    /// one that decides the *window* animates -- including for a member whose
+    /// own props never carried an anchor. Nothing is copied into the tree, so
+    /// this is the check that the resolution actually happens.
+    #[test]
+    fn the_animation_demand_follows_the_group_not_the_seed() {
+        let mut host = linked_host();
+        let still = host.window_def(1).unwrap();
+        assert!(!super::super::live::tree_has_playhead(
+            still,
+            host.timelines()
+        ));
+        // Anchored through member 11, whose own `playhead_at` prop is unset.
+        host.handle_packet(set_msg(11, &[("playhead_at", OscType::Float(0.0))]), from());
+        assert_eq!(editor_of(&host, 11).playhead_at, -1.0, "the seed stands");
+        let running = host.window_def(1).unwrap();
+        assert!(super::super::live::tree_has_playhead(
+            running,
+            host.timelines()
+        ));
+    }
+
+    #[test]
+    fn set_on_any_member_applies_group_wide_and_redraws() {
+        let mut host = linked_host();
+        let effects = host.handle_packet(
+            set_msg(
+                11,
+                &[
+                    ("sel_start", OscType::Float(0.0)),
+                    ("sel_len", OscType::Float(3.0)),
+                ],
+            ),
+            from(),
+        );
+        assert!(
+            effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))),
+            "the members' window repaints"
+        );
+        // Both members read the group; the unlinked one is untouched.
+        assert_eq!(chrome_of(&host, 10).selection(), Some((0.0, 3.0)));
+        assert_eq!(chrome_of(&host, 11).selection(), Some((0.0, 3.0)));
+        assert_eq!(chrome_of(&host, 12).selection(), None);
+        // The playhead applies group-wide too.
+        host.handle_packet(
+            set_msg(10, &[("playhead_at", OscType::Float(100.0))]),
+            from(),
+        );
+        assert_eq!(chrome_of(&host, 11).playhead_at, 100.0);
+    }
+
+    /// The loop region is group-wide like the anchor: a linked waveform and
+    /// spectrogram must wrap the swept line at the same place, or the two
+    /// views of one file would draw it in different spots.
+    #[test]
+    fn the_playhead_loop_applies_group_wide() {
+        let mut host = linked_host();
+        let effects = host.handle_packet(
+            set_msg(
+                11,
+                &[
+                    ("playhead_at", OscType::Float(0.0)),
+                    ("playhead_loop_start", OscType::Float(2.0)),
+                    ("playhead_loop_len", OscType::Float(4.0)),
+                ],
+            ),
+            from(),
+        );
+        assert!(effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))));
+        for id in [10, 11] {
+            let e = chrome_of(&host, id);
+            assert_eq!(e.playhead_loop(), Some((2.0, 4.0)), "member {id}");
+            // And the wrap is live for both: a clock of 9 sweeps to 9, which
+            // folds into [2, 6) at 5.
+            assert_eq!(e.head_at(9.0), Some(5.0), "member {id} wraps");
+        }
+        // The unlinked member keeps the straight pass.
+        assert_eq!(chrome_of(&host, 12).playhead_loop(), None);
+        // A non-positive length restores it group-wide.
+        host.handle_packet(
+            set_msg(10, &[("playhead_loop_len", OscType::Float(0.0))]),
+            from(),
+        );
+        assert_eq!(chrome_of(&host, 11).playhead_loop(), None);
+        assert_eq!(chrome_of(&host, 11).head_at(9.0), Some(9.0));
+    }
+
+    #[test]
+    fn view_keys_drive_the_shared_window() {
+        let mut host = linked_host();
+        host.handle_packet(
+            set_msg(
+                10,
+                &[
+                    ("view_start", OscType::Float(1.0)),
+                    ("view_len", OscType::Float(2.0)),
+                ],
+            ),
+            from(),
+        );
+        let (nav, total) = host.timeline_nav(11).expect("the linked member sees it");
+        assert_eq!((nav.start, nav.len, total), (1.0, 2.0, 4));
+        // The solo widget's window is unaffected.
+        let (nav, _) = host.timeline_nav(12).unwrap();
+        assert_eq!((nav.start, nav.len), (0.0, 4.0));
+        // A non-positive length resets to the full timeline.
+        host.handle_packet(set_msg(11, &[("view_len", OscType::Float(0.0))]), from());
+        let (nav, _) = host.timeline_nav(10).unwrap();
+        assert_eq!((nav.start, nav.len), (0.0, 4.0));
+    }
+
+    #[test]
+    fn gestures_mutate_the_group_and_report_the_members_roots() {
+        let mut host = linked_host();
+        let roots = host.zoom_timeline(10, 0.5, 0.5);
+        assert_eq!(roots, vec![1]);
+        let (nav, _) = host.timeline_nav(11).unwrap();
+        assert_eq!(nav.len, 2.0, "the linked member zoomed too");
+        let (start, len, _) = host.select_timeline(11, 3.5, 0.5).unwrap();
+        assert_eq!(
+            (start, len),
+            (1.0, 3.0),
+            "sorted, clamped and on whole samples"
+        );
+        assert_eq!(chrome_of(&host, 10).selection(), Some((1.0, 3.0)));
+    }
+
+    /// **A selection counts the samples the sweep passed over.** Swept over a
+    /// window a couple of samples wide, a pixel is worth a fraction of one -- so
+    /// an unsnapped sweep selects the space *between* two samples, a region
+    /// with no data in it that can be neither played nor cut. And the snap is
+    /// `ceil`/`floor` rather than a rounding: a sample joins when the cursor
+    /// reaches it, not when it comes nearest, so the selection follows the hand.
+    #[test]
+    fn a_selection_counts_the_samples_the_sweep_passed_over() {
+        let mut host = linked_host();
+        // 1.2 -> 2.9: sample 2 is inside, samples 1 and 3 are not.
+        let (start, len, _) = host.select_timeline(10, 1.2, 2.9).unwrap();
+        assert_eq!((start, len), (2.0, 1.0), "one sample, the one swept over");
+        // Dragged a hair further, sample 3 joins -- where rounding to the
+        // nearest would have taken it in back at 2.5, before the cursor got
+        // there.
+        let (start, len, _) = host.select_timeline(10, 1.2, 3.0).unwrap();
+        assert_eq!((start, len), (2.0, 2.0));
+        // A sweep between two samples reaches none of them: still the click it
+        // started as.
+        let (_, len, _) = host.select_timeline(10, 2.1, 2.9).unwrap();
+        assert_eq!(len, 0.0);
+        assert_eq!(chrome_of(&host, 10).selection(), None, "nothing selected");
+        // The wire's own numbers obey the same rule: a script cannot set a
+        // selection the host could not have swept.
+        host.set_timeline_selection(10, Some(0.4), Some(1.7));
+        assert_eq!(chrome_of(&host, 11).selection(), Some((0.0, 2.0)));
+    }
+
+    /// **An edit does not zoom.** A take's first picture fits the view; a
+    /// take that grows under a view showing all of it (a paste) keeps the
+    /// window's length, and the new frames are past its end.
+    #[test]
+    fn a_take_that_grows_under_its_view_keeps_the_zoom() {
+        // three takes of four samples, their first pictures fitted
+        let mut host = linked_host();
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!((nav.len, total), (4.0, 4), "the first picture fits");
+        host.set_take_total(10, 8);
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!(
+            (nav.start, nav.len, total),
+            (0.0, 4.0, 8),
+            "a paste keeps it"
+        );
+    }
+
+    #[test]
+    fn the_group_timeline_spans_the_longest_member() {
+        let mut host = linked_host();
+        // A longer take joins the group: the full view follows the growth.
+        host.set_timeline_total(11, 10);
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!((nav.len, total), (10.0, 10));
+        // A zoomed window is kept (re-clamped), not reset, by later growth.
+        host.zoom_timeline(10, 0.5, 0.0);
+        host.set_timeline_total(10, 20);
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!((nav.len, total), (5.0, 20));
+    }
+
+    #[test]
+    fn live_link_moves_between_groups_and_unlink_keeps_the_view() {
+        let mut host = linked_host();
+        // Zoom group 1, then pull member 11 out (negative link = unlink): it
+        // carries the window it had and diverges from there.
+        host.zoom_timeline(10, 0.5, 0.0);
+        host.handle_packet(set_msg(11, &[("link", OscType::Int(-1))]), from());
+        assert_eq!(host.timeline_key(11), Some(GroupKey::Solo(11)));
+        let (nav, _) = host.timeline_nav(11).unwrap();
+        assert_eq!(nav.len, 2.0, "the view came along");
+        host.zoom_timeline(10, 0.5, 0.0);
+        let (nav, _) = host.timeline_nav(11).unwrap();
+        assert_eq!(nav.len, 2.0, "...and no longer follows the old group");
+        // Joining an existing group adopts its state instead.
+        host.handle_packet(
+            set_msg(
+                10,
+                &[
+                    ("sel_start", OscType::Float(0.0)),
+                    ("sel_len", OscType::Float(1.0)),
+                ],
+            ),
+            from(),
+        );
+        host.handle_packet(set_msg(12, &[("link", OscType::Int(1))]), from());
+        assert_eq!(host.timeline_key(12), Some(GroupKey::Link(1)));
+        assert_eq!(chrome_of(&host, 12).selection(), Some((0.0, 1.0)));
+    }
+
+    #[test]
+    fn placement_offset_lengthens_the_group_and_reclamps() {
+        let mut host = linked_host();
+        // Members 10/11 are 4 samples long, linked as group 1. Place member 11
+        // at timeline sample 6: the group timeline now spans 6 + 4 = 10.
+        host.handle_packet(set_msg(11, &[("offset", OscType::Float(6.0))]), from());
+        let (nav, total) = host.timeline_nav(10).expect("the linked member sees it");
+        assert_eq!(total, 10, "the placed member lengthened the group");
+        // A group showing its full timeline grows with the placement.
+        assert_eq!((nav.start, nav.len), (0.0, 10.0));
+        // The offset is per-member: member 10 is untouched, member 11 carries it.
+        assert_eq!(editor_of(&host, 10).offset, 0.0);
+        assert_eq!(editor_of(&host, 11).offset, 6.0);
+        // A zoomed window is re-clamped, not reset, when a placement shrinks the
+        // timeline back.
+        host.zoom_timeline(10, 0.5, 1.0); // len 5, pinned to the right edge
+        host.handle_packet(set_msg(11, &[("offset", OscType::Float(0.0))]), from());
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!(total, 4, "back to the longest unplaced extent");
+        assert!(nav.start + nav.len <= 4.0, "the window stays inside");
+    }
+
+    #[test]
+    fn free_prunes_the_group_state() {
+        let mut host = linked_host();
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_FREE.into(),
+                args: vec![OscType::Int(1)],
+            }),
+            from(),
+        );
+        assert!(host.timelines().state(GroupKey::Link(1)).is_none());
+        assert!(host.timelines().state(GroupKey::Solo(12)).is_none());
+        assert_eq!(host.timelines().total_of(10), 0);
+    }
+
+    /// A redefine rebuilds a group whose members are confined to the def, and
+    /// leaves one that spans another window alone -- **and neither loses the
+    /// window a person navigated to**. What is rebuilt is the group's semantics;
+    /// the axis's position is screen state and belongs to nobody's tree.
+    #[test]
+    fn redefine_reseeds_confined_groups_and_keeps_every_window() {
+        let mut host = linked_host();
+        host.zoom_timeline(12, 0.5, 0.0); // solo group, confined to def 1
+        let (confined, _) = host.timeline_nav(12).unwrap();
+        // A second window joins group 1, then def 1 is re-sent: group 1 spans
+        // the other window, so its state is never touched; the solo group is
+        // rebuilt from the def, carrying its window across.
+        host.handle_packet(
+            def_msg(
+                2,
+                r#"{"type":"window","children":[
+                    {"id":20,"type":"signal","view":"trace","data":[0.0,0.5],"link":1}
+                ]}"#,
+            ),
+            from(),
+        );
+        host.zoom_timeline(10, 0.5, 0.0);
+        host.handle_packet(def_msg(1, LINKED), from());
+        host.set_timeline_total(10, 4);
+        host.set_timeline_total(12, 4);
+        let (nav, _) = host.timeline_nav(10).unwrap();
+        assert!(nav.len < 4.0, "the cross-window group survived the re-def");
+        let (nav, total) = host.timeline_nav(12).unwrap();
+        assert_eq!(
+            (nav.start, nav.len, total),
+            (confined.start, confined.len, 4),
+            "and the confined one was rebuilt without moving the axis"
+        );
+    }
+
+    /// A roll's axis exists *before* its content: it is a surface to write into
+    /// (drawn, or recorded from MIDI), so it opens on an empty grid instead of
+    /// the one sample an empty extent would give it -- and the notes painted in
+    /// afterwards scroll under that window rather than collapsing it onto the
+    /// first of them. Without this a roll opened empty never shows anything
+    /// written into it, which is what the client-side MIDI painting does.
+    #[test]
+    fn a_roll_has_an_axis_before_it_has_notes() {
+        let mut host = Host::new();
+        host.handle_packet(
+            def_msg(
+                1,
+                r#"{"type":"window","margin":0,"children":[
+                {"id":100,"type":"notes","notes":[],"min":48,"max":84,
+                 "sample_rate":48000.0,"tempo":2.0}
+            ]}"#,
+            ),
+            from(),
+        );
+        // Sixteen beats at two beats a second, 48 kHz: the grid it opens on.
+        let (nav, total) = host.timeline_nav(100).unwrap();
+        assert_eq!(total, 384_000, "an empty roll still spans its grid");
+        assert_eq!((nav.start, nav.len), (0.0, 384_000.0));
+
+        // A note painted in registers as content, and the window survives it.
+        host.handle_packet(
+            set_msg(
+                100,
+                &[(
+                    "notes",
+                    OscType::String("[1000.0, 500.0, 60.0, 100, 0]".into()),
+                )],
+            ),
+            from(),
+        );
+        let (nav, total) = host.timeline_nav(100).unwrap();
+        assert_eq!(total, 1500, "the extent is the end of the last note");
+        assert_eq!(nav.len, 384_000.0, "and the grid stays under the take");
+
+        // Past the grid, the take is the axis.
+        host.handle_packet(
+            set_msg(
+                100,
+                &[(
+                    "notes",
+                    OscType::String("[0.0, 500000.0, 60.0, 100, 0]".into()),
+                )],
+            ),
+            from(),
+        );
+        assert_eq!(host.timeline_nav(100).unwrap().1, 500_000);
+    }
+
+    /// ...and a take written past the right edge pages the axis forward, at
+    /// constant zoom: what is on screen holds still while it fills, and the
+    /// writing continues at the left of the next window. Recording off the edge
+    /// of a still axis is as blank as recording into a one-sample one.
+    #[test]
+    fn a_take_written_past_the_edge_pages_the_axis_forward() {
+        let mut host = Host::new();
+        host.handle_packet(
+            def_msg(
+                1,
+                r#"{"type":"window","margin":0,"children":[
+                {"id":100,"type":"notes","notes":[],"min":48,"max":84,
+                 "sample_rate":48000.0,"tempo":2.0}
+            ]}"#,
+            ),
+            from(),
+        );
+        let (nav, _) = host.timeline_nav(100).unwrap();
+        assert_eq!((nav.start, nav.len), (0.0, 384_000.0), "the first window");
+
+        // A note inside the window leaves it where it is.
+        host.handle_packet(
+            set_msg(
+                100,
+                &[(
+                    "notes",
+                    OscType::String("[1000.0, 500.0, 60.0, 100, 0]".into()),
+                )],
+            ),
+            from(),
+        );
+        assert_eq!(host.timeline_nav(100).unwrap().0.start, 0.0);
+
+        // One ending past it pages forward, keeping the zoom.
+        host.handle_packet(
+            set_msg(
+                100,
+                &[(
+                    "notes",
+                    OscType::String("[400000.0, 24000.0, 62.0, 100, 0]".into()),
+                )],
+            ),
+            from(),
+        );
+        let (nav, _) = host.timeline_nav(100).unwrap();
+        assert_eq!(
+            (nav.start, nav.len),
+            (384_000.0, 384_000.0),
+            "one window forward, same length"
+        );
+
+        // ...and a roll that does not follow its content does not follow it
+        // here either: the page-forward is the content moving the window, which
+        // is the one thing the switch turns off, wherever it is spelled.
+        let mut host = Host::new();
+        host.handle_packet(
+            def_msg(
+                1,
+                r#"{"type":"window","margin":0,"children":[
+                {"id":100,"type":"notes","notes":[],"min":48,"max":84,"autofit":0,
+                 "sample_rate":48000.0,"tempo":2.0}
+            ]}"#,
+            ),
+            from(),
+        );
+        host.handle_packet(
+            set_msg(
+                100,
+                &[(
+                    "notes",
+                    OscType::String("[400000.0, 24000.0, 62.0, 100, 0]".into()),
+                )],
+            ),
+            from(),
+        );
+        let (nav, total) = host.timeline_nav(100).unwrap();
+        assert_eq!(nav.start, 0.0, "the window stayed where it was left");
+        assert_eq!(total, 424_000, "and the extent is registered all the same");
+    }
+
+    /// **A roll's range may run past its last note**, as a multitrack's runs
+    /// past its last clip: the time after the notes is where a loop may end
+    /// and the next note is written.
+    #[test]
+    fn a_rolls_range_runs_past_its_last_note() {
+        let mut host = Host::new();
+        host.handle_packet(
+            def_msg(
+                1,
+                r#"{"type":"window","margin":0,"children":[
+                {"id":100,"type":"notes","notes":[0.0, 24000.0, 62.0, 100, 0],
+                 "min":48,"max":84,"sample_rate":48000.0,"tempo":2.0}
+            ]}"#,
+            ),
+            from(),
+        );
+        let (start, len, _) = host.select_timeline(100, 12_000.0, 96_000.0).unwrap();
+        assert_eq!(
+            (start, len),
+            (12_000.0, 84_001.0),
+            "past 24000, where the note ends"
+        );
+    }
+
+    /// A heavy view's axis stays bound to its data: there is no signal out past
+    /// the end of a file to look at.
+    #[test]
+    fn a_waveform_group_gets_no_headroom() {
+        let mut host = linked_host();
+        for _ in 0..6 {
+            host.zoom_timeline(10, 1.6, 0.0);
+        }
+        let (nav, total) = host.timeline_nav(10).unwrap();
+        assert_eq!(nav.len, total as f64);
+    }
+}

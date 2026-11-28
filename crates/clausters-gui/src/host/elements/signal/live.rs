@@ -416,9 +416,9 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::host::BusSource;
     use crate::host::guidef::GuiNode;
     use crate::host::live::tick_tree;
+    use crate::host::seams::BusSource;
     use crate::host::widget::Widget;
 
     /// A source that answers control buses with their index and fills a tap

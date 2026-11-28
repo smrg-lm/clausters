@@ -476,7 +476,7 @@ fn a_copy_goes_to_an_owner_that_copies() {
     let doc = r#"{"content":{"kind":"buffer","channels":2,"frames":40,"sample_rate":48000.0,"buffer":70}}"#;
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_CLIPBOARD.into(),
+            addr: crate::host::protocol::GUI_CLIPBOARD.into(),
             args: vec![OscType::String(doc.into())],
         }),
         from(),

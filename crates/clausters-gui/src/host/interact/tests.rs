@@ -4,9 +4,10 @@
 
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
+use super::super::Host;
 use super::super::layout::{self};
+use super::super::protocol::{ClientId, GUI_DEF};
 use super::super::widget::WidgetKind;
-use super::super::{ClientId, GUI_DEF, Host};
 use super::*;
 use crate::host::graphics::pianoroll;
 use crate::host::structures::boxes::snap;

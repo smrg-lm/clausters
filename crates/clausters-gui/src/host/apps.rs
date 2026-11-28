@@ -11,7 +11,7 @@
 
 use serde_json::{Value, json};
 
-use super::wire::{int_arg, string_arg};
+use super::protocol::{int_arg, string_arg};
 use super::*;
 
 /// **An application's answer**, as [`GUI_APP_REPLY`] carries it.

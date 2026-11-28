@@ -82,7 +82,7 @@ fn a_clip_selection_is_set_and_queried_by_name() {
 #[test]
 fn a_metered_track_declares_its_buses_and_reads_them() {
     struct Buses;
-    impl crate::host::BusSource for Buses {
+    impl crate::host::seams::BusSource for Buses {
         fn control(&self, index: usize) -> f32 {
             // Bus 10 is unity, 11 is silence, 12 is the mark above them.
             match index {

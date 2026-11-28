@@ -24,10 +24,11 @@ use std::collections::HashMap;
 use clausters_midi::NoteEvent;
 use clausters_midi::mpe::{Decoder, MpeEvent, Side};
 
+use super::Host;
 use super::gestures::GestureEffect;
+use super::seams::BusSource;
 use super::timeline::group_key;
 use super::widget::element::MidiNote;
-use super::{BusSource, Host};
 
 /// What a front's input goes through: the bytes of the messages in, the notes
 /// they are out.
@@ -207,7 +208,7 @@ mod tests {
     use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
     use super::*;
-    use crate::host::{ClientId, GUI_DEF};
+    use crate::host::protocol::{ClientId, GUI_DEF};
 
     /// A host with one window holding a roll that listens (10) and one that
     /// does not (11).

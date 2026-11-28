@@ -3,7 +3,8 @@
 
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
-use super::super::{ClientId, GUI_DEF, GUI_SET, Host};
+use super::super::Host;
+use super::super::protocol::{ClientId, GUI_DEF, GUI_SET};
 use super::*;
 use crate::host::widget::element::Key;
 
@@ -519,7 +520,7 @@ fn a_loaded_def_starts_a_fresh_order_even_over_its_open_window() {
     hold(&mut g, &mut host, &ctx, 11, 10.0);
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_LOAD.into(),
+            addr: crate::host::protocol::GUI_LOAD.into(),
             args: vec![OscType::String("panel".into())],
         }),
         from(),

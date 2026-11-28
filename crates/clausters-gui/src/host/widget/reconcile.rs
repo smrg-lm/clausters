@@ -76,8 +76,8 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use super::super::GUI_DEF;
 use super::super::guidef::GuiNode;
+use super::super::protocol::GUI_DEF;
 use super::parse::keeps_bulk;
 use super::{Widget, WidgetKind};
 

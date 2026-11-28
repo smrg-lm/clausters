@@ -6,34 +6,8 @@
 //! them once a frame for both fronts. A view of a take reads a transport in
 //! its own frames.
 
-use super::wire::int_arg;
+use super::protocol::int_arg;
 use super::*;
-
-/// Which of an engine's counters a **playhead** reads.
-///
-/// A [`BusSource`] carries them all and a widget draws one number. The choice
-/// is the host's to hold ([`Host::set_head_clock_of`]) and is made **per
-/// view**: a widget draws from the counter set on it or on its nearest
-/// ancestor, its window's when none is, and the host's default
-/// ([`Host::set_head_clock`], the launch-time `--clock`) when the window names
-/// none either -- so a window holding two views that play two timelines draws
-/// each from its own. It sits on the host and not on the source because a host
-/// launched by a client opens its segment before it is told what it is
-/// drawing, and because the browser has no segment at all and answers the same
-/// question from `/transport_query`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum HeadClock {
-    /// The device clock: samples processed since boot, never stopping. What a
-    /// host attached to a live server wants -- its meters, scopes and taps are
-    /// all on that axis.
-    #[default]
-    Device,
-    /// A transport's **position**: it holds while stopped, jumps on a locate
-    /// and wraps in a loop. What an editor wants, because it is the time of
-    /// the samples rather than of the machine. It names which transport, since
-    /// a server has several.
-    Transport(usize),
-}
 
 impl Host {
     /// The counter a playhead is drawn from where no window or widget names

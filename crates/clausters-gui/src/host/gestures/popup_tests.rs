@@ -4,9 +4,10 @@
 
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 
+use super::super::Host;
 use super::super::popup::Owner;
+use super::super::protocol::{ClientId, GUI_DEF};
 use super::super::widget::element::Key;
-use super::super::{ClientId, GUI_DEF, Host};
 use super::*;
 use clausters_gui_draw::rect::Rect;
 
@@ -1022,7 +1023,7 @@ fn nothing_behind_a_dialog_can_be_reached() {
     // Freed, the window is in reach again.
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_FREE.into(),
+            addr: crate::host::protocol::GUI_FREE.into(),
             args: vec![OscType::Int(3)],
         }),
         from(),
@@ -1072,7 +1073,7 @@ fn a_dialog_defined_into_a_holder_closes_when_freed_and_opens_again() {
     assert_eq!(up(&host), Some(10));
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_FREE.into(),
+            addr: crate::host::protocol::GUI_FREE.into(),
             args: vec![OscType::Int(10)],
         }),
         from(),
@@ -1276,7 +1277,7 @@ fn a_windows_key_scopes_are_read_before_the_table() {
     // a list rides a scalar wire as its JSON string
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String("keys".into()),
@@ -1289,7 +1290,7 @@ fn a_windows_key_scopes_are_read_before_the_table() {
     // the scopes go with the prop, and Escape is the front's again
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String("keys".into()),
@@ -1310,7 +1311,7 @@ fn a_windows_key_scopes_are_read_before_the_table() {
     // and with no scope named it is the front's again
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String("keys".into()),
@@ -1476,7 +1477,7 @@ fn a_window_that_asks_first_reports_its_close_to_the_owner() {
     g.close(&mut host, &ctx).expect("asked");
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: super::super::GUI_ACK.into(),
+            addr: super::super::protocol::GUI_ACK.into(),
             args: vec![OscType::Int(1), OscType::Int(0)],
         }),
         from(),
@@ -1616,7 +1617,7 @@ fn rest_on_a_name(
     });
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: super::super::GUI_SET.into(),
+            addr: super::super::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(9),
                 OscType::String("inspected".into()),
@@ -2359,7 +2360,7 @@ fn a_file_used_is_said_with_the_window_s_used() {
     let mut host = host_from(RECENT);
     host.handle_packet(
         OscPacket::Message(OscMessage {
-            addr: crate::host::GUI_SET.into(),
+            addr: crate::host::protocol::GUI_SET.into(),
             args: vec![
                 OscType::Int(1),
                 OscType::String("used".into()),

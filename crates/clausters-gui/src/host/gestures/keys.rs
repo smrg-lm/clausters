@@ -20,7 +20,7 @@
 
 use super::super::Host;
 use super::super::interact::Hit;
-use super::super::wire::frames_arg;
+use super::super::protocol::frames_arg;
 use crate::host::diag;
 use clausters_core::osc::OscType;
 use clausters_editing::pass::space;
