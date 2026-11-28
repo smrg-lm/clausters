@@ -264,3 +264,14 @@ fn an_unknown_body_survives_a_save_and_an_open() {
     assert_eq!(carried["kind"], "constellation");
     assert_eq!(carried["spread"], 0.5);
 }
+
+/// An empty source table is not written, as the two clients' writers never
+/// wrote one: the same session is the same file from every writer.
+#[test]
+fn an_empty_source_table_is_not_written() {
+    let session = SessionFile::new("multitrack", Document::empty());
+    let written = serde_json::to_value(&session).unwrap();
+    assert!(written.get("sources").is_none(), "{written}");
+    let back: SessionFile = serde_json::from_value(written).unwrap();
+    assert!(back.sources.is_empty());
+}
