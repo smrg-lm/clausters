@@ -29,6 +29,14 @@ microfft = { version = "0.6", default-features = false, features = ["size-32768"
 # The `config` module's deserialize derives. Agnostic (compiles on wasm); the
 # TOML parser that reads the files is native-only, gated below.
 serde = { workspace = true }
+# The `config::cli` module's parser, behind the `cli` feature: the command
+# lines of the audio server and the GUI host, which a page never has.
+clap = { workspace = true, optional = true }
+
+[features]
+# The command line's shared flags and the parser both binaries read theirs
+# with (`config::cli`).
+cli = ["dep:clap"]
 
 # Reading config is a native, startup-time concern (a page reads no
 # configuration file when it starts), so the TOML parser is gated off `wasm32`

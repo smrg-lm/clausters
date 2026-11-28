@@ -15,7 +15,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use clausters_core::config::{Config, PortChoice, WS_PORT_OFFSET};
+use clausters_core::config::{Config, cli};
 use clausters_core::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
 use clausters_gui::host::native::store::{self, GuiStore};
@@ -256,17 +256,7 @@ fn log_panics() {
 
 fn main() -> ExitCode {
     log_panics();
-    let mut verbosity: i8 = 0;
-    let mut rest: Vec<String> = Vec::new();
-    for arg in std::env::args().skip(1) {
-        match arg.as_str() {
-            "-v" | "--verbose" => verbosity += 1,
-            "-vv" => verbosity += 2,
-            "-vvv" => verbosity += 3,
-            "-q" | "--quiet" => verbosity -= 1,
-            _ => rest.push(arg),
-        }
-    }
+    let (verbosity, rest) = cli::verbosity(std::env::args().skip(1));
     init_logging(verbosity);
 
     match run(&rest) {
@@ -278,265 +268,100 @@ fn main() -> ExitCode {
     }
 }
 
-/// Reads a carrier flag's optional `[addr:]port` argument: the next token,
-/// unless the line has run out or the next token is another flag -- a bare
-/// `--tcp` follows the host port on the default interface. A token that is
-/// there and is not a bind is an error rather than a bare flag followed by a
-/// stray argument, which is how a typo used to read. The audio server's
-/// `bind_flag`, over this binary's peekable iterator.
-fn bind_flag(
-    flag: &str,
-    it: &mut std::iter::Peekable<std::slice::Iter<'_, String>>,
-) -> Result<PortChoice, String> {
-    let Some(next) = it.peek() else {
-        return Ok(PortChoice::Follow(None));
-    };
-    if next.starts_with("--") {
-        return Ok(PortChoice::Follow(None));
+/// The host's line: the fronts every program here shares, and the flags that
+/// are the host's alone.
+#[derive(clap::Parser)]
+struct Line {
+    #[command(flatten)]
+    fronts: cli::Fronts,
+    #[arg(long, value_name = "host:port")]
+    server: Option<String>,
+    #[arg(long, value_name = "i/of", value_parser = parse_share)]
+    id_share: Option<IdShare>,
+    #[arg(long, value_name = "which", value_parser = parse_clock)]
+    clock: Option<HeadClock>,
+    #[arg(long, value_name = "name", num_args = 0..=1)]
+    standalone: Option<Option<String>>,
+    #[arg(long, value_name = "file", num_args = 0..=1)]
+    multitrack: Option<Option<String>>,
+    #[arg(long, value_name = "file", num_args = 0..=1)]
+    roll: Option<Option<String>>,
+    #[arg(long, value_name = "file", num_args = 0..=1)]
+    audio: Option<Option<String>>,
+    #[arg(long, value_name = "file", num_args = 0..=1)]
+    score: Option<Option<String>>,
+    #[arg(long, value_name = "file")]
+    save_to: Option<String>,
+    #[arg(long, value_name = "path")]
+    config: Option<String>,
+    #[arg(long, value_name = "path")]
+    theme: Option<String>,
+    #[arg(long, value_name = "path")]
+    keys: Option<String>,
+    #[arg(long, value_name = "path")]
+    font: Option<String>,
+    #[arg(long, value_name = "n")]
+    msaa: Option<u32>,
+    #[arg(long, value_name = "seconds")]
+    follow_block: Option<f64>,
+    #[arg(long)]
+    headless: bool,
+    #[arg(long)]
+    dock: bool,
+    #[arg(long)]
+    no_motion: bool,
+}
+
+/// `--clock`, as the counter it names.
+fn parse_clock(v: &str) -> Result<HeadClock, String> {
+    match v {
+        "device" => Ok(HeadClock::Device),
+        "transport" => Ok(HeadClock::Transport(0)),
+        other => Err(format!("takes device or transport, not {other}")),
     }
-    let choice = PortChoice::parse(next).map_err(|e| format!("{flag}: {e}\n{USAGE}"))?;
-    it.next();
-    Ok(choice)
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    // CLI overrides are collected as `Option`s, then resolved against the config
-    // file (the compiled default is the last fallback). Precedence per option:
-    // flag > project clausters.toml > user config.toml > default.
-    let mut cli_port: Option<u16> = None;
-    // What each leg was asked for, if the line says anything; `None` leaves it
-    // to the config and then to the default. The base port may still be moved
-    // by a later `--port`, so nothing is resolved until the whole line is read.
-    let mut cli_udp: Option<PortChoice> = None;
-    let mut cli_tcp: Option<PortChoice> = None;
-    let mut cli_ws: Option<PortChoice> = None;
-    let mut cli_max_frame: Option<usize> = None;
-    let mut cli_server: Option<String> = None;
-    let mut cli_shm: Option<String> = None;
-    let mut cli_id_share = IdShare::WHOLE;
-    let mut cli_headless = false;
-    let mut cli_dock = false;
-    let mut cli_no_motion = false;
-    let mut cli_data_dir: Option<String> = None;
-    let mut cli_head: Option<HeadClock> = None;
-    let mut standalone_flag = false;
-    let mut cli_standalone_name: Option<String> = None;
-    let mut multitrack_path: Option<Option<String>> = None;
-    let mut roll_path: Option<Option<String>> = None;
-    let mut audio: Option<Option<String>> = None;
-    let mut score_path: Option<Option<String>> = None;
-    let mut save_to: Option<String> = None;
-    let mut config_path: Option<String> = None;
-    let mut theme_path: Option<String> = None;
-    let mut keys_path: Option<String> = None;
-    let mut font_path: Option<String> = None;
-    let mut cli_msaa: Option<u32> = None;
-    let mut cli_follow_block: Option<f64> = None;
-    let mut it = args.iter().peekable();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--port" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--port needs a value\n{USAGE}"))?;
-                cli_port = Some(v.parse().map_err(|e| format!("--port: {e}"))?);
-            }
-            "--udp" => {
-                // Optional bind; without one, UDP rides the host port.
-                cli_udp = Some(bind_flag("--udp", &mut it)?);
-            }
-            "--tcp" => {
-                // Optional bind; without one, the TCP leg rides the host port.
-                cli_tcp = Some(bind_flag("--tcp", &mut it)?);
-            }
-            "--no-tcp" => cli_tcp = Some(PortChoice::Off),
-            "--ws" => {
-                // Optional bind; without one it follows the host port offset by
-                // WS_PORT_OFFSET, since the WS leg binds its own TCP listener
-                // and cannot share the TCP number (the audio server's pattern).
-                cli_ws = Some(bind_flag("--ws", &mut it)?);
-            }
-            "--max-frame" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--max-frame needs a byte count\n{USAGE}"))?;
-                cli_max_frame = Some(v.parse().map_err(|e| format!("--max-frame: {e}"))?);
-            }
-            "--server" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--server needs host:port\n{USAGE}"))?;
-                cli_server = Some(v.clone());
-            }
-            "--shm" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--shm needs a path\n{USAGE}"))?;
-                cli_shm = Some(v.clone());
-            }
-            "--id-share" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--id-share needs i/of\n{USAGE}"))?;
-                cli_id_share = parse_share(v)?;
-            }
-            "--clock" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--clock needs device or transport\n{USAGE}"))?;
-                cli_head = Some(match v.as_str() {
-                    "device" => HeadClock::Device,
-                    "transport" => HeadClock::Transport(0),
-                    other => {
-                        return Err(format!(
-                            "--clock takes device or transport, not {other}\n{USAGE}"
-                        ));
-                    }
-                });
-            }
-            "--data-dir" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--data-dir needs a path\n{USAGE}"))?;
-                cli_data_dir = Some(v.clone());
-            }
-            "--theme" => {
-                theme_path = Some(
-                    it.next()
-                        .ok_or_else(|| format!("--theme needs a path\n{USAGE}"))?
-                        .clone(),
-                );
-            }
-            "--keys" => {
-                keys_path = Some(
-                    it.next()
-                        .ok_or_else(|| format!("--keys needs a path\n{USAGE}"))?
-                        .clone(),
-                );
-            }
-            "--font" => {
-                font_path = Some(
-                    it.next()
-                        .ok_or_else(|| format!("--font needs a path\n{USAGE}"))?
-                        .clone(),
-                );
-            }
-            "--follow-block" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--follow-block needs seconds\n{USAGE}"))?;
-                cli_follow_block = Some(v.parse().map_err(|e| format!("--follow-block: {e}"))?);
-            }
-            "--msaa" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--msaa needs a sample count\n{USAGE}"))?;
-                cli_msaa = Some(v.parse().map_err(|e| format!("--msaa: {e}"))?);
-            }
-            "--config" => {
-                let v = it
-                    .next()
-                    .ok_or_else(|| format!("--config needs a path\n{USAGE}"))?;
-                config_path = Some(v.clone());
-            }
-            "--standalone" => {
-                standalone_flag = true;
-                // Optional GuiDef name: consume the next token unless it is a flag.
-                if let Some(next) = it.peek()
-                    && !next.starts_with("--")
-                {
-                    cli_standalone_name = Some((*next).clone());
-                    it.next();
-                }
-            }
-            "--multitrack" => {
-                // the file is optional: a multitrack with no session is the
-                // application on its own, whose File menu opens or makes one
-                let file = it.peek().filter(|next| !next.starts_with("--")).cloned();
-                if file.is_some() {
-                    it.next();
-                }
-                multitrack_path = Some(file.cloned());
-            }
-            "--roll" => {
-                // the file is optional: a roll with none is over an empty
-                // sequence
-                let file = it.peek().filter(|next| !next.starts_with("--")).cloned();
-                if file.is_some() {
-                    it.next();
-                }
-                roll_path = Some(file.cloned());
-            }
-            "--audio" => {
-                // the file is optional: an editor with none is the application
-                // on its own, whose File menu opens the first
-                let file = it.peek().filter(|next| !next.starts_with("--")).cloned();
-                if file.is_some() {
-                    it.next();
-                }
-                audio = Some(file.cloned());
-            }
-            "--score" => {
-                // the file is optional: an editor with none is the application
-                // on its own, whose File menu makes or opens one
-                let file = it.peek().filter(|next| !next.starts_with("--")).cloned();
-                if file.is_some() {
-                    it.next();
-                }
-                score_path = Some(file.cloned());
-            }
-            "--save-to" => {
-                save_to = Some(
-                    it.next()
-                        .ok_or_else(|| format!("--save-to needs a path\n{USAGE}"))?
-                        .clone(),
-                );
-            }
-            "--headless" => cli_headless = true,
-            "--dock" => cli_dock = true,
-            "--no-motion" => cli_no_motion = true,
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            other => return Err(format!("unknown argument: {other}\n{USAGE}")),
-        }
-    }
-
-    let cfg = match &config_path {
+    // The line's answers are `Option`s, resolved against the config file (the
+    // compiled default is the last fallback). Precedence per option: flag >
+    // project clausters.toml > user config.toml > default.
+    let Some(line) = cli::parse::<Line>(args, USAGE)? else {
+        return Ok(());
+    };
+    let fronts = &line.fronts;
+    let standalone_flag = line.standalone.is_some();
+    let cfg = match &line.config {
         Some(p) => Config::from_path(Path::new(p))?,
         None => Config::load(),
     };
-    let port = cli_port.or(cfg.gui.host_port).unwrap_or(DEFAULT_PORT);
+    let port = fronts.port().or(cfg.gui.host_port).unwrap_or(DEFAULT_PORT);
     // Each leg answers where it listens, interface included, and an unnamed
     // interface is loopback in all three -- the audio server's rule, and the
     // reason `--ws` no longer opens the host to the LAN by picking a carrier.
-    let udp_bind = PortChoice::pick(cli_udp, None, PortChoice::Follow(None))?
-        .resolve(port)
-        .expect("--udp never turns the leg off");
-    // The TCP leg is on by default at the host port; `--no-tcp` (or
-    // `tcp = false` in the config) turns it off, a bind moves it.
-    let tcp_bind = PortChoice::pick(cli_tcp, cfg.gui.tcp, PortChoice::Follow(None))
-        .map_err(|e| format!("[gui].tcp: {e}"))?
-        .resolve(port);
-    // The WebSocket leg is opt-in (`--ws`, or `ws = true`/a port in the
-    // config), the audio server's own semantics; following the host port means
-    // a host moved off 57210 takes its WS leg along instead of leaving it on
-    // the default's neighbour.
-    let ws_bind = PortChoice::pick(cli_ws, cfg.gui.ws, PortChoice::Off)
-        .map_err(|e| format!("[gui].ws: {e}"))?
-        .resolve(port.saturating_add(WS_PORT_OFFSET));
-    let max_frame = cli_max_frame
+    // The TCP leg is on by default at the host port; `--no-tcp` (or `tcp =
+    // false` in the config) turns it off, a bind moves it. The WebSocket leg
+    // is opt-in (`--ws`, or `ws = true`/a port in the config), the audio
+    // server's own semantics; following the host port means a host moved off
+    // 57210 takes its WS leg along instead of leaving it on the default's
+    // neighbour.
+    let binds = fronts.binds(port, cfg.gui.tcp.clone(), cfg.gui.ws.clone(), "gui")?;
+    let (udp_bind, tcp_bind, ws_bind) = (binds.udp, binds.tcp, binds.ws);
+    let max_frame = fronts
+        .max_frame()
         .or(cfg.gui.max_frame)
         .unwrap_or(clausters_core::osc::DEFAULT_MAX_FRAME)
         .max(65536);
-    let server = cli_server.or_else(|| cfg.gui.server.clone());
-    let shm = cli_shm.or_else(|| cfg.gui.shm.clone());
-    let headless = cli_headless || cfg.gui.headless == Some(true);
+    let server = line.server.clone().or_else(|| cfg.gui.server.clone());
+    let shm = fronts
+        .shm()
+        .map(str::to_string)
+        .or_else(|| cfg.gui.shm.clone());
+    let headless = line.headless || cfg.gui.headless == Some(true);
     // The windows' antialiasing: a sample count the GPU is asked for and clamps
     // (see `Gpu::new`). 1 is no multisampling, which is what an oscilloscope
     // trace wants and what every build drew before this was a flag.
-    let msaa = cli_msaa
+    let msaa = line
+        .msaa
         .or(cfg.gui.msaa)
         .unwrap_or(clausters_gui::host::DEFAULT_MSAA)
         .max(1);
@@ -549,7 +374,7 @@ fn run(args: &[String]) -> Result<(), String> {
             tracing::warn!("{w} (config [gui.theme])");
         }
     }
-    if let Some(path) = &theme_path {
+    if let Some(path) = &line.theme {
         let table = clausters_core::config::read_theme_file(Path::new(path))?;
         for w in theme.overlay(table.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
             tracing::warn!("{w} ({path})");
@@ -574,7 +399,7 @@ fn run(args: &[String]) -> Result<(), String> {
             tracing::warn!("{w} (config [gui.keys])");
         }
     }
-    if let Some(path) = &keys_path {
+    if let Some(path) = &line.keys {
         let table = clausters_core::config::read_keys_file(Path::new(path))?;
         for w in overlay_keys(&mut keys, &table) {
             tracing::warn!("{w} ({path})");
@@ -583,22 +408,24 @@ fn run(args: &[String]) -> Result<(), String> {
     // How much recorded audio a picture waits for before it re-reads its
     // summary. Zero or less means every tick, which is what it did before the
     // block existed and what a measurement wants.
-    let follow_block = cli_follow_block.or(cfg.gui.follow_block).unwrap_or(0.0);
+    let follow_block = line.follow_block.or(cfg.gui.follow_block).unwrap_or(0.0);
     let look = Look {
         theme,
         metrics,
         keys,
         msaa,
-        dock: cli_dock,
+        dock: line.dock,
         follow_block,
-        motion: !cli_no_motion && cfg.gui.motion != Some(false),
-        font: font_path.or_else(|| cfg.gui.font.clone()),
+        motion: !line.no_motion && cfg.gui.motion != Some(false),
+        font: line.font.or_else(|| cfg.gui.font.clone()),
         headless,
     };
     // The data directory: an explicit flag wins; otherwise the standalone
     // section (when booting one) then the gui section provide it; finally the
     // XDG fallback resolves a default.
-    let data_dir = cli_data_dir
+    let data_dir = fronts
+        .data_dir()
+        .map(str::to_string)
         .or_else(|| {
             standalone_flag
                 .then(|| cfg.standalone.data_dir.clone())
@@ -608,15 +435,15 @@ fn run(args: &[String]) -> Result<(), String> {
     let resolved_dir = store::resolve_data_dir(data_dir.as_deref());
 
     // The audio editor: the host opens it, owns it and holds its engine.
-    if let Some(path) = audio {
+    if let Some(path) = line.audio {
         return run_audio(path.as_deref(), udp_bind, look);
     }
 
     // A score: the host opens it in the score editor and owns it. Only a build
     // with the engraver can read the file.
-    if let Some(path) = score_path {
+    if let Some(path) = line.score {
         #[cfg(feature = "score")]
-        return run_score(path.as_deref(), save_to.as_deref(), udp_bind, look);
+        return run_score(path.as_deref(), line.save_to.as_deref(), udp_bind, look);
         #[cfg(not(feature = "score"))]
         return Err(format!(
             "--score {}: this clausters-gui was built without the engraver \
@@ -627,20 +454,22 @@ fn run(args: &[String]) -> Result<(), String> {
 
     // A session: the multitrack editor, with this host as its owner -- its
     // application, its engine and its takes' reading are in this process.
-    if let Some(path) = multitrack_path {
-        return run_multitrack(path.as_deref(), save_to.as_deref(), udp_bind, look);
+    if let Some(path) = line.multitrack {
+        return run_multitrack(path.as_deref(), line.save_to.as_deref(), udp_bind, look);
     }
 
     // A sequence: the notes editor, with this host as its owner.
-    if let Some(path) = roll_path {
-        return run_roll(path.as_deref(), save_to.as_deref(), udp_bind, look);
+    if let Some(path) = line.roll {
+        return run_roll(path.as_deref(), line.save_to.as_deref(), udp_bind, look);
     }
 
     // Standalone: boot a saved GuiDef against an embedded server, no separate
     // server process and no language client. Built only with the `standalone`
     // feature (it links the server crate); otherwise it is a friendly error.
     if standalone_flag {
-        let name = cli_standalone_name
+        let name = line
+            .standalone
+            .flatten()
             .or_else(|| cfg.standalone.gui.clone())
             .ok_or_else(|| {
                 "--standalone needs a GuiDef name: give it on the command line or set \
@@ -680,8 +509,9 @@ fn run(args: &[String]) -> Result<(), String> {
     let local = socket.local_addr().map_err(|e| e.to_string())?;
 
     let mut host = Host::new();
-    host.set_id_share(cli_id_share).map_err(|e| e.to_string())?;
-    host.set_head_clock(cli_head.unwrap_or_default());
+    host.set_id_share(line.id_share.unwrap_or(IdShare::WHOLE))
+        .map_err(|e| e.to_string())?;
+    host.set_head_clock(line.clock.unwrap_or_default());
     look.apply(&mut host);
     if let Some(store) = store {
         host = host.with_store(store);
@@ -931,7 +761,7 @@ fn run_score(
 
 /// `--id-share i/of`, as the share it names.
 fn parse_share(v: &str) -> Result<IdShare, String> {
-    let bad = || format!("--id-share takes i/of with i < of, not {v}\n{USAGE}");
+    let bad = || format!("takes i/of with i < of, not {v}");
     let (index, of) = v.split_once('/').ok_or_else(bad)?;
     IdShare::new(
         index.trim().parse().map_err(|_| bad())?,

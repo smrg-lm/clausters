@@ -196,6 +196,11 @@ libc = { workspace = true }
 # worklet, over shared memory.
 clausters-app-engine = { path = "../clausters-app-engine", features = ["realtime"] }
 clausters-midi = { path = "../clausters-midi", default-features = false, features = ["live"], optional = true }
+# The command line's shared flags and parser (`clausters_core::config::cli`),
+# which the binary reads its line with, and the derive its own flags use; a
+# page has no command line.
+clausters-core = { path = "../clausters-core", features = ["cli"] }
+clap = { workspace = true }
 # The stream legs of the script front -- TCP, and WebSocket (`--ws`), the
 # browser's carrier into a native host -- and the hub the headless loop
 # drains: the audio server's own, so the two fronts have one implementation.

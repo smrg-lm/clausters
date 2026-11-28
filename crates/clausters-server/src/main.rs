@@ -1,4 +1,5 @@
 use clausters::server::render::{OscScore, RenderConfig, render_to_wav_with};
+use clausters_core::config::cli;
 
 const USAGE: &str = "\
 usage:
@@ -124,17 +125,7 @@ fn main() {
     // Verbosity flags are consumed here (anywhere on the line) and removed
     // before dispatch, so the subcommand parsers never see them. `RUST_LOG`
     // overrides the level; the `/server_verbosity` OSC command retunes it live.
-    let mut verbosity: i8 = 0;
-    let mut args: Vec<String> = Vec::new();
-    for arg in std::env::args().skip(1) {
-        match arg.as_str() {
-            "-v" | "--verbose" => verbosity += 1,
-            "-vv" => verbosity += 2,
-            "-vvv" => verbosity += 3,
-            "-q" | "--quiet" => verbosity -= 1,
-            _ => args.push(arg),
-        }
-    }
+    let (verbosity, args) = cli::verbosity(std::env::args().skip(1));
     clausters::logging::init(verbosity);
 
     match args.first().map(String::as_str) {
@@ -154,32 +145,86 @@ fn main() {
     }
 }
 
-/// The value after `flag`, or the refusal that says what it needed.
-fn flag_value<'a>(
-    flag: &str,
-    what: &str,
-    it: &mut std::slice::Iter<'a, String>,
-) -> Result<&'a String, String> {
-    it.next()
-        .ok_or_else(|| format!("{flag} needs {what}\n{USAGE}"))
+/// The offline render's line, after `--nrt`.
+#[derive(clap::Parser)]
+struct NrtLine {
+    /// The score, then the output (`-` keeps none of it).
+    paths: Vec<String>,
+    #[arg(long, value_name = "hz")]
+    rate: Option<f64>,
+    #[arg(long, value_name = "n")]
+    channels: Option<usize>,
+    #[arg(long, value_name = "fmt", default_value = "float")]
+    format: String,
+    #[arg(long, value_name = "n")]
+    seed: Option<u64>,
+    #[arg(long, value_name = "n")]
+    workers: Option<usize>,
+    #[arg(long)]
+    stats: bool,
+    #[arg(long)]
+    progress: bool,
 }
 
-/// The value after `flag`, parsed as a `T`.
-fn flag_parse<T: std::str::FromStr>(
-    flag: &str,
-    what: &str,
-    it: &mut std::slice::Iter<'_, String>,
-) -> Result<T, String>
-where
-    T::Err: std::fmt::Display,
-{
-    flag_value(flag, what, it)?
-        .parse()
-        .map_err(|e| format!("{flag}: {e}"))
-}
-
-fn parse_workers(value: &str) -> Result<usize, String> {
-    value.parse().map_err(|e| format!("--workers: {e}"))
+/// The live server's line: the fronts every program here shares, and the
+/// flags that are the server's alone.
+#[cfg(feature = "realtime")]
+#[derive(clap::Parser)]
+struct LiveLine {
+    #[command(flatten)]
+    fronts: cli::Fronts,
+    #[arg(long, value_name = "n")]
+    workers: Option<usize>,
+    #[arg(long, value_name = "n")]
+    seed: Option<u64>,
+    #[arg(long)]
+    no_persist: bool,
+    #[arg(long)]
+    prune_defs: bool,
+    #[arg(long, value_name = "n")]
+    max_clients: Option<usize>,
+    #[arg(long, value_name = "n")]
+    max_stream_buses: Option<usize>,
+    #[arg(long, value_name = "name", num_args = 0..=1)]
+    midi: Option<Option<String>>,
+    #[arg(long, value_name = "hz")]
+    sample_rate: Option<u32>,
+    #[arg(long, value_name = "n", value_parser = power_of_two)]
+    audio_buses: Option<usize>,
+    #[arg(long, value_name = "n", value_parser = power_of_two)]
+    control_buses: Option<usize>,
+    #[arg(long, value_name = "n")]
+    taps: Option<usize>,
+    #[arg(long, value_name = "n")]
+    tap_frames: Option<usize>,
+    #[arg(long, value_name = "name")]
+    host: Option<String>,
+    #[arg(long, value_name = "name")]
+    device: Option<String>,
+    #[arg(long, value_name = "name")]
+    input_device: Option<String>,
+    #[arg(long, value_name = "name")]
+    client_name: Option<String>,
+    #[arg(long)]
+    list_devices: bool,
+    #[arg(long, value_name = "n")]
+    outputs: Option<usize>,
+    #[arg(long, value_name = "n")]
+    inputs: Option<usize>,
+    #[arg(long, value_name = "n")]
+    max_nodes: Option<usize>,
+    #[arg(long, value_name = "n")]
+    max_buffers: Option<usize>,
+    #[arg(long, value_name = "n")]
+    max_graph_children: Option<usize>,
+    #[arg(long, value_name = "n")]
+    max_ugen_inputs: Option<usize>,
+    #[arg(long, value_name = "n")]
+    transports: Option<usize>,
+    #[arg(long, value_name = "n")]
+    event_buses: Option<usize>,
+    #[arg(long, value_name = "cpu[,cpu..]")]
+    pin: Option<String>,
 }
 
 /// A bus count: a **power of two**, like every other sized resource here.
@@ -193,38 +238,16 @@ fn parse_workers(value: &str) -> Result<usize, String> {
 /// 1024 that someone typed by hand. Refusing it says so once, rather than the
 /// server quietly running with a size nobody meant.
 #[cfg(feature = "realtime")]
-fn power_of_two(flag: &str, value: &str) -> Result<usize, String> {
-    let n: usize = value.parse().map_err(|e| format!("{flag}: {e}"))?;
+fn power_of_two(value: &str) -> Result<usize, String> {
+    let n: usize = value.parse().map_err(|e| format!("{e}"))?;
     if !n.is_power_of_two() {
         return Err(format!(
-            "{flag}: {n} is not a power of two (try {} or {})",
+            "{n} is not a power of two (try {} or {})",
             n.next_power_of_two() / 2,
             n.next_power_of_two()
         ));
     }
     Ok(n)
-}
-
-/// Reads a carrier flag's optional `[addr:]port` argument: the next token,
-/// unless the line has run out or the next token is another flag -- a bare
-/// `--tcp` follows the base port on the default interface. A token that is
-/// there and is not a bind is an error rather than a bare flag followed by a
-/// stray argument, which is how a typo used to read.
-#[cfg(feature = "realtime")]
-fn bind_flag(
-    flag: &str,
-    it: &mut std::slice::Iter<'_, String>,
-) -> Result<clausters_core::config::PortChoice, String> {
-    use clausters_core::config::PortChoice;
-    let Some(next) = it.clone().next() else {
-        return Ok(PortChoice::Follow(None));
-    };
-    if next.starts_with("--") {
-        return Ok(PortChoice::Follow(None));
-    }
-    let choice = PortChoice::parse(next).map_err(|e| format!("{flag}: {e}\n{USAGE}"))?;
-    it.next();
-    Ok(choice)
 }
 
 /// The virtual MIDI port's default name. A server off the default OSC port
@@ -241,37 +264,22 @@ fn default_midi_name(port: u16) -> String {
 
 /// Offline render; works with or without the `realtime` feature (no cpal).
 fn nrt_main(args: &[String]) -> Result<(), String> {
+    let Some(line) = cli::parse::<NrtLine>(args, USAGE)? else {
+        return Ok(());
+    };
     let mut cfg = RenderConfig::default();
-    let mut format = "float".to_string();
-    let mut stats_json = false;
-    let mut progress = false;
-    let mut paths = Vec::new();
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--rate" => cfg.sample_rate = flag_parse("--rate", "a value", &mut it)?,
-            "--channels" => cfg.channels = flag_parse("--channels", "a value", &mut it)?,
-            "--format" => format = flag_value("--format", "a value", &mut it)?.clone(),
-            "--seed" => cfg.seed = Some(flag_parse("--seed", "a value", &mut it)?),
-            "--workers" => {
-                cfg.workers = parse_workers(flag_value("--workers", "a value", &mut it)?)?
-            }
-            "--stats" => stats_json = true,
-            "--progress" => progress = true,
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            // A flag this does not know is a mistake, not a file name: taken
-            // for the output path, `--help` once rendered a WAV called that.
-            // `-` alone is an output (kept nowhere), not an option.
-            other if other.starts_with('-') && other != "-" => {
-                return Err(format!("unknown option {other}\n{USAGE}"));
-            }
-            other => paths.push(other.to_string()),
-        }
+    if let Some(rate) = line.rate {
+        cfg.sample_rate = rate;
     }
-    let [score_path, out_path] = paths.as_slice() else {
+    if let Some(channels) = line.channels {
+        cfg.channels = channels;
+    }
+    if let Some(workers) = line.workers {
+        cfg.workers = workers;
+    }
+    cfg.seed = line.seed.or(cfg.seed);
+    let (format, stats_json, progress) = (line.format, line.stats, line.progress);
+    let [score_path, out_path] = line.paths.as_slice() else {
         return Err(format!("expected a score file and an output file\n{USAGE}"));
     };
 
@@ -332,267 +340,152 @@ fn nrt_main(args: &[String]) -> Result<(), String> {
 #[cfg(feature = "realtime")]
 fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use clausters::osc::server::{DEFAULT_PORT, OscServer, ServerInfo};
-    use clausters_core::config::{MidiSetting, PortChoice, WS_PORT_OFFSET};
+    use clausters_core::config::MidiSetting;
 
     use clausters::dsp::Limits;
     use clausters::server::defstore::{DefStore, resolve_data_dir};
     use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
     use clausters::server::ipc::{IpcPeer, Regions, Role, Segment};
 
+    let Some(line) = cli::parse::<LiveLine>(args, USAGE)? else {
+        return Ok(());
+    };
     // The config file (`[server]` of the user and project layers) supplies the
-    // defaults; the CLI flags below override them, and a still-unset field falls
-    // back to the compiled default. Precedence: flag > project > user > default.
+    // defaults; the flags on the line override them, and a still-unset field
+    // falls back to the compiled default. Precedence: flag > project > user >
+    // default.
     let cfg = clausters_core::config::Config::load().server;
-    let mut workers = cfg.workers.unwrap_or(0);
-    let mut seed: Option<u64> = cfg.seed;
-    let mut shm_path: Option<String> = cfg.shm.clone();
-    let mut data_dir: Option<String> = cfg.data_dir.clone();
+    let fronts = &line.fronts;
+    let workers = line.workers.or(cfg.workers).unwrap_or(0);
+    let seed: Option<u64> = line.seed.or(cfg.seed);
+    let shm_path: Option<String> = fronts.shm().map(str::to_string).or(cfg.shm.clone());
+    let data_dir: Option<String> = fronts
+        .data_dir()
+        .map(str::to_string)
+        .or(cfg.data_dir.clone());
     // `persist = false` in config is the same as `--no-persist`; the flag can
     // still force it off, there is no flag to force it back on.
-    let mut no_persist = cfg.persist == Some(false);
-    let mut prune_defs = false;
-    // The base OSC port, which UDP binds and the other transports follow. Every
-    // transport's port is settled in two steps -- the config and the flags record
-    // *what was asked for* (follow the base, sit at a number, stay off) and the
-    // base is only known once the whole line is read, since `--tcp` may come
-    // before `--port` on it.
-    let mut base_port: u16 = cfg.port.unwrap_or(DEFAULT_PORT);
-    // `--udp [addr:]port`: the UDP front alone, off the base. There is no way
-    // to turn it off -- it is the door `/server_status` answers on, so a client
-    // can find this server at all.
-    let mut cli_udp: Option<PortChoice> = None;
-    // What the command line asks of each stream front, if it asks anything;
-    // `None` leaves the answer to the config and then to the default, which
-    // `PortChoice::pick` settles below in that order.
-    let mut cli_tcp: Option<PortChoice> = None;
-    let mut max_frame: usize = cfg.max_frame.unwrap_or(clausters::osc::DEFAULT_MAX_FRAME);
-    let mut max_clients: usize = cfg
+    let no_persist = line.no_persist || cfg.persist == Some(false);
+    let prune_defs = line.prune_defs;
+    // The base OSC port, which UDP binds and the other transports follow,
+    // wherever on the line `--port` stood.
+    let base_port: u16 = fronts.port().or(cfg.port).unwrap_or(DEFAULT_PORT);
+    let max_frame: usize = fronts
+        .max_frame()
+        .or(cfg.max_frame)
+        .unwrap_or(clausters::osc::DEFAULT_MAX_FRAME);
+    let max_clients: usize = line
         .max_clients
+        .or(cfg.max_clients)
         .unwrap_or(clausters::osc::DEFAULT_MAX_CLIENTS);
-    let mut max_stream_buses: usize = cfg
+    let max_stream_buses: usize = line
         .max_stream_buses
+        .or(cfg.max_stream_buses)
         .unwrap_or(clausters::osc::DEFAULT_MAX_STREAM_BUSES);
-    let mut cli_ws: Option<PortChoice> = None;
     // Enabled-ness now, the name later: the default name carries the port (see
-    // `default_midi_name`), which the loop below can still move.
-    let mut midi_setting = cfg.midi.clone();
+    // `default_midi_name`), which is only known once the binds are settled.
+    let midi_setting = match &line.midi {
+        Some(Some(name)) => Some(MidiSetting::Name(name.clone())),
+        Some(None) => Some(MidiSetting::Enabled(true)),
+        None => cfg.midi.clone(),
+    };
     // The server imposes 48 kHz by default (PipeWire honors it per-app); `0`
     // means "follow the device's default rate". `None` => follow the device.
-    let mut sample_rate: Option<u32> = match cfg.sample_rate {
+    let sample_rate: Option<u32> = match line.sample_rate.or(cfg.sample_rate) {
         Some(0) => None,
         Some(hz) => Some(hz),
         None => Some(48_000),
     };
-    let mut audio_buses = cfg.audio_buses.unwrap_or(DEFAULT_AUDIO_BUSES);
-    let mut control_buses = cfg.control_buses.unwrap_or(DEFAULT_CONTROL_BUSES);
-    let mut taps = cfg.taps.unwrap_or(clausters::server::ipc::DEFAULT_TAPS);
-    let mut tap_frames = cfg
+    let audio_buses = line
+        .audio_buses
+        .or(cfg.audio_buses)
+        .unwrap_or(DEFAULT_AUDIO_BUSES);
+    let mut control_buses = line
+        .control_buses
+        .or(cfg.control_buses)
+        .unwrap_or(DEFAULT_CONTROL_BUSES);
+    let taps = line
+        .taps
+        .or(cfg.taps)
+        .unwrap_or(clausters::server::ipc::DEFAULT_TAPS);
+    let tap_frames = line
         .tap_frames
+        .or(cfg.tap_frames)
         .unwrap_or(clausters::server::ipc::DEFAULT_TAP_FRAMES);
     // Hardware I/O channel counts (scsynth `-o`/`-i`). `outputs = None` follows
     // the device default; `inputs = 0` opens no input device.
-    let mut outputs: Option<usize> = cfg.outputs;
-    let mut inputs: usize = cfg.inputs.unwrap_or(0);
+    let outputs: Option<usize> = line.outputs.or(cfg.outputs);
+    let inputs: usize = line.inputs.or(cfg.inputs).unwrap_or(0);
     // **Which devices this server holds and what it calls itself.** An audio
     // application is routed by hand and expected to come back under the same
     // name; see `backend::Devices`.
-    let mut devices = clausters::server::backend::Devices {
-        host: cfg.host.clone(),
-        output: cfg.device.clone(),
-        input: cfg.input_device.clone(),
-        client_name: cfg.client_name.clone(),
+    let devices = clausters::server::backend::Devices {
+        host: line.host.clone().or(cfg.host.clone()),
+        output: line.device.clone().or(cfg.device.clone()),
+        input: line.input_device.clone().or(cfg.input_device.clone()),
+        client_name: line.client_name.clone().or(cfg.client_name.clone()),
     };
-    let mut list_devices = false;
+    let list_devices = line.list_devices;
     // `--pin`: CPU affinity list -- first CPU for the audio callback thread,
     // the rest round-robin over the DSP workers -- or `fast`, the fastest
     // cores for all of them. Experimental, Linux only, and only in `rtprio`
     // builds (see `server::rt`).
     #[cfg(feature = "rtprio")]
-    let mut pin: Vec<usize> = Vec::new();
-    #[cfg(feature = "rtprio")]
-    let mut pin_fast = false;
+    let (pin, pin_fast): (Vec<usize>, bool) = match line.pin.as_deref() {
+        None => (Vec::new(), false),
+        Some("fast") => (Vec::new(), true),
+        Some(value) => {
+            let cpus: Result<Vec<usize>, _> = value.split(',').map(|c| c.trim().parse()).collect();
+            let cpus = cpus.map_err(|e| format!("--pin: {e}"))?;
+            if cpus.is_empty() {
+                return Err(format!("--pin needs at least one CPU\n{USAGE}").into());
+            }
+            (cpus, false)
+        }
+    };
     #[cfg(feature = "rtprio")]
     let mut pin_fast_set: Vec<usize> = Vec::new();
-    // Boot-time pool sizes, config over the compiled defaults (clamped later in
-    // the engine). Each is a slab built once at startup.
+    #[cfg(not(feature = "rtprio"))]
+    if line.pin.is_some() {
+        return Err("--pin needs a build with the `rtprio` feature (see BUILD.md)".into());
+    }
+    // Boot-time pool sizes, flag over config over the compiled defaults
+    // (clamped later in the engine). Each is a slab built once at startup.
     let mut limits = Limits::default();
-    if let Some(n) = cfg.max_nodes {
-        limits.max_nodes = n;
-    }
-    if let Some(n) = cfg.max_buffers {
-        limits.max_buffers = n;
-    }
-    if let Some(n) = cfg.max_graph_children {
-        limits.max_group_children = n;
-    }
-    if let Some(n) = cfg.max_ugen_inputs {
-        limits.max_ugen_inputs = n;
-    }
-    if let Some(n) = cfg.transports {
-        limits.transports = n;
-    }
-    if let Some(n) = cfg.event_buses {
-        limits.event_buses = n;
-    }
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--port" => {
-                base_port = flag_parse("--port", "a port", &mut it)?;
-            }
-            "--udp" => {
-                // Optional bind, like --tcp; bare, UDP stays on the base port.
-                cli_udp = Some(bind_flag("--udp", &mut it)?);
-            }
-            "--tcp" => {
-                // Optional bind; bare, it follows the base port (a separate
-                // namespace from UDP's, so sharing the number is fine).
-                cli_tcp = Some(bind_flag("--tcp", &mut it)?);
-            }
-            "--no-tcp" => cli_tcp = Some(PortChoice::Off),
-            "--max-frame" => {
-                max_frame = flag_parse("--max-frame", "a byte count", &mut it)?;
-            }
-            "--max-clients" => {
-                max_clients = flag_parse("--max-clients", "a count", &mut it)?;
-            }
-            "--max-stream-buses" => {
-                max_stream_buses = flag_parse("--max-stream-buses", "a count", &mut it)?;
-            }
-            "--ws" => {
-                // Optional bind; bare, it follows the base port offset by
-                // WS_PORT_OFFSET, since both it and --tcp bind a TCP listener
-                // and would collide on the same number.
-                cli_ws = Some(bind_flag("--ws", &mut it)?);
-            }
-            "--midi" => {
-                // Optional virtual-port name; the next token unless it's a flag.
-                // Bare, the name is filled in once the port is known.
-                let mut setting = MidiSetting::Enabled(true);
-                if let Some(next) = it.clone().next()
-                    && !next.starts_with("--")
-                {
-                    setting = MidiSetting::Name(next.clone());
-                    it.next();
-                }
-                midi_setting = Some(setting);
-            }
-            "--workers" => {
-                let value = flag_value("--workers", "a value", &mut it)?;
-                workers = parse_workers(value)?;
-            }
-            "--seed" => seed = Some(flag_parse("--seed", "a value", &mut it)?),
-            "--shm" => {
-                let value = flag_value("--shm", "a path", &mut it)?;
-                shm_path = Some(value.clone());
-            }
-            "--data-dir" => {
-                let value = flag_value("--data-dir", "a path", &mut it)?;
-                data_dir = Some(value.clone());
-            }
-            "--no-persist" => no_persist = true,
-            "--prune-defs" => prune_defs = true,
-            "--sample-rate" => {
-                let hz: u32 = flag_parse("--sample-rate", "a value", &mut it)?;
-                // 0 = follow the device default; otherwise impose the rate.
-                sample_rate = (hz != 0).then_some(hz);
-            }
-            "--audio-buses" => {
-                let value = flag_value("--audio-buses", "a value", &mut it)?;
-                audio_buses = power_of_two("--audio-buses", value)?;
-            }
-            "--control-buses" => {
-                let value = flag_value("--control-buses", "a value", &mut it)?;
-                control_buses = power_of_two("--control-buses", value)?;
-            }
-            "--taps" => {
-                taps = flag_parse("--taps", "a value", &mut it)?;
-            }
-            "--tap-frames" => {
-                tap_frames = flag_parse("--tap-frames", "a value", &mut it)?;
-            }
-            "--host" => {
-                devices.host = Some(flag_value("--host", "a name", &mut it)?.clone());
-            }
-            "--device" => {
-                devices.output = Some(flag_value("--device", "a name", &mut it)?.clone());
-            }
-            "--input-device" => {
-                devices.input = Some(flag_value("--input-device", "a name", &mut it)?.clone());
-            }
-            "--client-name" => {
-                devices.client_name = Some(flag_value("--client-name", "a name", &mut it)?.clone());
-            }
-            "--list-devices" => list_devices = true,
-            "--outputs" => {
-                outputs = Some(flag_parse("--outputs", "a value", &mut it)?);
-            }
-            "--inputs" => {
-                inputs = flag_parse("--inputs", "a value", &mut it)?;
-            }
-            "--max-nodes" => {
-                limits.max_nodes = flag_parse("--max-nodes", "a value", &mut it)?;
-            }
-            "--max-buffers" => {
-                limits.max_buffers = flag_parse("--max-buffers", "a value", &mut it)?;
-            }
-            "--max-graph-children" => {
-                limits.max_group_children = flag_parse("--max-graph-children", "a value", &mut it)?;
-            }
-            "--max-ugen-inputs" => {
-                limits.max_ugen_inputs = flag_parse("--max-ugen-inputs", "a value", &mut it)?;
-            }
-            "--transports" => {
-                limits.transports = flag_parse("--transports", "a value", &mut it)?;
-            }
-            "--event-buses" => {
-                limits.event_buses = flag_parse("--event-buses", "a value", &mut it)?;
-            }
-            #[cfg(feature = "rtprio")]
-            "--pin" => {
-                let value = flag_value("--pin", "a value", &mut it)?;
-                if value == "fast" {
-                    pin_fast = true;
-                    pin.clear();
-                    continue;
-                }
-                pin_fast = false;
-                let cpus: Result<Vec<usize>, _> =
-                    value.split(',').map(|c| c.trim().parse()).collect();
-                pin = cpus.map_err(|e| format!("--pin: {e}"))?;
-                if pin.is_empty() {
-                    return Err(format!("--pin needs at least one CPU\n{USAGE}").into());
-                }
-            }
-            #[cfg(not(feature = "rtprio"))]
-            "--pin" => {
-                return Err("--pin needs a build with the `rtprio` feature (see BUILD.md)".into());
-            }
-            // Wherever it stands on the line, as the offline render's and the
-            // GUI host's take it: asking for the usage is not a mistake.
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            other => return Err(format!("unknown argument: {other}\n{USAGE}").into()),
+    let sizes = [
+        (line.max_nodes.or(cfg.max_nodes), &mut limits.max_nodes),
+        (
+            line.max_buffers.or(cfg.max_buffers),
+            &mut limits.max_buffers,
+        ),
+        (
+            line.max_graph_children.or(cfg.max_graph_children),
+            &mut limits.max_group_children,
+        ),
+        (
+            line.max_ugen_inputs.or(cfg.max_ugen_inputs),
+            &mut limits.max_ugen_inputs,
+        ),
+        (line.transports.or(cfg.transports), &mut limits.transports),
+        (
+            line.event_buses.or(cfg.event_buses),
+            &mut limits.event_buses,
+        ),
+    ];
+    for (asked, size) in sizes {
+        if let Some(n) = asked {
+            *size = n;
         }
     }
 
     // Every flag is in: settle the binds against the base the line ended with.
     // Each carrier answers where it listens, interface included, and an unnamed
     // interface is loopback in all three -- asking for a transport is not asking
-    // for the network.
-    let udp_bind = PortChoice::pick(cli_udp, None, PortChoice::Follow(None))?
-        .resolve(base_port)
-        .expect("--udp never turns the front off");
-    // TCP is on by default (the command plane for large payloads); the config's
-    // `tcp = false` -- or `--no-tcp` -- turns it off. WebSocket is opt-in.
-    let tcp_bind = PortChoice::pick(cli_tcp, cfg.tcp, PortChoice::Follow(None))
-        .map_err(|e| format!("[server].tcp: {e}"))?
-        .resolve(base_port);
-    let ws_bind = PortChoice::pick(cli_ws, cfg.ws, PortChoice::Off)
-        .map_err(|e| format!("[server].ws: {e}"))?
-        .resolve(base_port.saturating_add(WS_PORT_OFFSET));
+    // for the network. TCP is on by default (the command plane for large
+    // payloads); the config's `tcp = false` -- or `--no-tcp` -- turns it off.
+    // WebSocket is opt-in.
+    let binds = fronts.binds(base_port, cfg.tcp.clone(), cfg.ws.clone(), "server")?;
+    let (udp_bind, tcp_bind, ws_bind) = (binds.udp, binds.tcp, binds.ws);
     let midi_port = midi_setting.and_then(|m| m.resolve(&default_midi_name(udp_bind.port())));
 
     // `--list-devices` answers and stops: it is a question about the machine,

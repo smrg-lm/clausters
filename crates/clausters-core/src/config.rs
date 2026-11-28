@@ -27,6 +27,9 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+#[cfg(feature = "cli")]
+pub mod cli;
+
 /// The whole configuration tree: one section per audience. Unknown keys are
 /// ignored (forward compatibility), and every field is optional.
 #[derive(Debug, Clone, Default, Deserialize)]

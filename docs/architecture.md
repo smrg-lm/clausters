@@ -177,7 +177,7 @@ third column is empty is a concept with one implementation.
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
 | The document's value types as JSON | `clausters-document` (serde) | the clients' `document` modules, by hand, in both languages |
 | A component bundle | `clausters_core::bundle` reads and validates it | written by `clausters.bundle` and the web client's `bundle-writer.ts` |
-| The command line | none yet | the server's `main.rs` and the GUI host's `bin/clausters-gui.rs` |
+| The command line | `clausters_core::config::cli` (the shared flags and the one parse, over `clap`) | |
 | A key signature and its tonic | `clausters_core::event::notation` (`TONICS`, `fifths_of`) | `clausters_notation::read`, `clausters_notation::mei`, `clausters_editing::notes::notation` |
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::builtins` (`at`, `fold`) | |

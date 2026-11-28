@@ -744,6 +744,7 @@ name = "clausters"
 version = "0.11.0"
 dependencies = [
  "assert_no_alloc",
+ "clap",
  "clausters-core",
  "clausters-midi",
  "clausters-net",
@@ -803,6 +804,7 @@ dependencies = [
 name = "clausters-core"
 version = "0.11.0"
 dependencies = [
+ "clap",
  "dirs",
  "libm",
  "microfft",
@@ -899,6 +901,7 @@ version = "0.11.0"
 dependencies = [
  "arboard",
  "bytemuck",
+ "clap",
  "clausters",
  "clausters-app-engine",
  "clausters-apps",

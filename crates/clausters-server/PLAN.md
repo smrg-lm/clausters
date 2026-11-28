@@ -1424,7 +1424,7 @@ wrong).*
   suites with the default features and with none pass with no test
   edited; the wasm gate builds; `at` and `fold` leave the names check.
 
-- ⬜ **R17 — The command line, parsed once.** Found: the server
+- ✅ **R17 — The command line, parsed once.** Found: the server
   (`main.rs`, some 90 flags) and the GUI host (`bin/clausters-gui.rs`,
   some 76) parse their command lines by hand and share flags (the ports,
   the carriers, the data and configuration paths), with `bind_flag`
@@ -1432,6 +1432,25 @@ wrong).*
   shared flags declared once, beside `clausters_core::config` that their
   values feed, and one parser for both binaries; every flag keeps its
   spelling and its meaning.
+
+  *Done 2026-11-28, in two commits.* The one difference between the two
+  copies went first, as a bug fix: the live server refused `--help` after
+  any other flag, where the offline render and the GUI host print the
+  usage. Then `clausters_core::config::cli` (the core's `cli` feature,
+  native only): `Fronts`, the eight flags both programs take (`--port`,
+  `--udp`, `--tcp`, `--no-tcp`, `--ws`, `--max-frame`, `--shm`,
+  `--data-dir`) and the settling of the three binds around the base port
+  against the config; the verbosity read off the line before dispatch;
+  and `parse`, which reads a line into a binary's own `clap` parser with
+  the conventions both kept by hand (a value is the next token whatever it
+  is, the later of a repeated flag holds, `--help` anywhere prints the
+  usage as written). The parser is the code editor's, `clap`, now a
+  workspace dependency; both binaries flatten `Fronts`, and `bind_flag`,
+  the value helpers and both hand loops are gone. The refusals are worded
+  by `clap` but for an unknown option, which says which; `--flag=value`
+  is read as well. The server's, the core's and the host's tests, the
+  checks, the Python suite and the web suite pass with no test edited, and
+  the wasm gate builds without `clap`.
 
 **Not in this track (it is new work, not restructuring).** The review also found
 a real parity gap: `defs/ugens.py` exposes 151 builders against

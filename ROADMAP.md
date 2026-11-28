@@ -138,8 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-9. **The command line.** `R17`, parsed once
-   *(`crates/clausters-server/PLAN.md`, R track)*.
 10. **What the core answers the clients.** `C75`, the server's replies
     parsed once, and `C78`, a bundle written once
     *(`clients/python/PLAN.md`, "C75–C78", landing in both clients)*.
