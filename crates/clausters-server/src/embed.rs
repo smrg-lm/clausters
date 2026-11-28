@@ -1064,8 +1064,8 @@ pub unsafe extern "C" fn clausters_write_soundfile(
 
 /// Reads an audio file into a malloc'd **interleaved** `f32` buffer -- the
 /// same decoder `/buffer_allocRead` uses, so a client never needs one of its own.
-/// WAV goes through hound; FLAC, OGG/Vorbis, MP3, MP4/AAC, ALAC, AIFF and the
-/// rest through symphonia. Integer files are scaled to `[-1, 1]`: whatever the
+/// A WAV, an RF64 or a W64 is read by `dsp::pcm`; FLAC, OGG/Vorbis, MP3,
+/// MP4/AAC, ALAC, AIFF and the rest decode through symphonia. Integer files are scaled to `[-1, 1]`: whatever the
 /// file holds, what comes back is `f32`.
 ///
 /// Reads `num_frames` frames from `file_start` (`num_frames <= 0` means "to

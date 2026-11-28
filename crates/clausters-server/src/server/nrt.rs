@@ -1,8 +1,8 @@
 //! NRT (non-real-time) thread: disk I/O and buffer building.
 //!
 //! Every `/buffer_*` command that touches sample memory runs here, off both the
-//! audio and the network threads: allocation, file reading (WAV via hound,
-//! other formats via symphonia), WAV writing (hound) and zeroing. The
+//! audio and the network threads: allocation, file reading (a PCM container via
+//! `dsp::pcm`, other formats via symphonia), writing and zeroing. The
 //! network thread submits [`NrtRequest`]s and drains
 //! [`NrtResult`]s on its own schedule, installs the produced buffer in the
 //! engine via `Cmd::SetBuffer`, and sends the async `/done`/`/fail` reply --
@@ -962,45 +962,36 @@ pub fn select_channels(buffer: &Buffer, channels: &[usize]) -> Result<Buffer, St
     ))
 }
 
-/// Reads an audio-file slice into an interleaved buffer. WAV goes through
-/// hound (exact, int24-aware, cheap frame seek); every other extension decodes
-/// through symphonia (FLAC, OGG/Vorbis, MP3, MP4/AAC, ALAC, AIFF, ...). Both
-/// keep the file's own sample rate -- the engine never resamples; clients
-/// compensate via `PlayBuf`'s rate.
+/// Reads an audio-file slice into an interleaved buffer. A PCM container (a
+/// WAV, an RF64, a W64) is read by `dsp::pcm`, the reader the streams and the
+/// GUI host read the same file with; every other extension decodes through
+/// symphonia (FLAC, OGG/Vorbis, MP3, MP4/AAC, ALAC, AIFF, ...). Both keep the
+/// file's own sample rate -- the engine never resamples; clients compensate
+/// via `PlayBuf`'s rate.
 ///
 /// Public because it is the server's whole answer to "read a soundfile", and
 /// a client that needs the same answer should get *this* one rather than a
 /// second decoder of its own: `/buffer_allocRead` and the embed FFI's
 /// `clausters_read_soundfile` are two doors onto this function.
 pub fn read_audio(path: &str, file_start: usize, num_frames: i64) -> Result<Buffer, String> {
-    let is_wav = std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(is_wav_ext);
     let ext = std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
-    if is_long_ext(ext) {
+    if is_pcm_ext(ext) {
         let mut file =
             clausters_core::files::File::open(path).map_err(|e| format!("{path}: {e}"))?;
         return read_pcm(&mut file, path, file_start, num_frames);
     }
-    if is_wav {
-        // An RF64 is a WAV past 4 GB and is often named like one.
-        read_wav(path, file_start, num_frames).or_else(|e| {
-            let mut file = clausters_core::files::File::open(path).map_err(|_| e.clone())?;
-            read_pcm(&mut file, path, file_start, num_frames).map_err(|_| e)
-        })
-    } else {
-        read_symphonia(path, file_start, num_frames)
-    }
+    read_symphonia(path, file_start, num_frames)
 }
 
-/// Whether `ext` names one of the two containers past WAV's 4 GB, which only
-/// `dsp::pcm` reads.
-fn is_long_ext(ext: &str) -> bool {
-    ext.eq_ignore_ascii_case("w64") || ext.eq_ignore_ascii_case("rf64")
+/// Whether `ext` names a PCM container, which `dsp::pcm` reads whatever its
+/// header says it is: an RF64 is a WAV past 4 GB and is often named like one.
+fn is_pcm_ext(ext: &str) -> bool {
+    ["wav", "wave", "w64", "rf64"]
+        .iter()
+        .any(|pcm| ext.eq_ignore_ascii_case(pcm))
 }
 
 /// A span of a PCM file in any container (`dsp::pcm`), decoded whole.
@@ -1069,26 +1060,13 @@ pub fn read_audio_bytes(
     file_start: usize,
     num_frames: i64,
 ) -> Result<Buffer, String> {
-    if is_long_ext(ext) {
+    if is_pcm_ext(ext) {
         return read_pcm(
             &mut std::io::Cursor::new(bytes),
             label,
             file_start,
             num_frames,
         );
-    }
-    if ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave") {
-        return match hound::WavReader::new(std::io::Cursor::new(&bytes)) {
-            Ok(reader) => read_wav_reader(reader, label, file_start, num_frames),
-            // An RF64 is a WAV past 4 GB and is often named like one.
-            Err(e) => read_pcm(
-                &mut std::io::Cursor::new(&bytes),
-                label,
-                file_start,
-                num_frames,
-            )
-            .map_err(|_| format!("{label}: {e}")),
-        };
     }
     let stream = symphonia::core::io::MediaSourceStream::new(
         Box::new(std::io::Cursor::new(bytes)),
@@ -1125,19 +1103,10 @@ pub fn probe_audio(path: &str) -> Result<SoundInfo, String> {
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
-    if is_long_ext(ext) {
+    if is_pcm_ext(ext) {
         let mut file =
             clausters_core::files::File::open(path).map_err(|e| format!("{path}: {e}"))?;
         return pcm_info(&mut file, path);
-    }
-    if is_wav_ext(ext) {
-        return match wav_reader(path) {
-            Ok(reader) => Ok(wav_info(&reader)),
-            Err(e) => clausters_core::files::File::open(path)
-                .map_err(|e| e.to_string())
-                .and_then(|mut f| pcm_info(&mut f, path))
-                .map_err(|_| format!("{path}: {e}")),
-        };
     }
     let file = crate::dsp::pcm::Source::open(path).map_err(|e| format!("{path}: {e}"))?;
     let stream = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
@@ -1148,15 +1117,8 @@ pub fn probe_audio(path: &str) -> Result<SoundInfo, String> {
 /// [`read_audio`]: a page reads the file through its own storage and hands the
 /// bytes here.
 pub fn probe_audio_bytes(bytes: Vec<u8>, ext: &str, label: &str) -> Result<SoundInfo, String> {
-    if is_long_ext(ext) {
+    if is_pcm_ext(ext) {
         return pcm_info(&mut std::io::Cursor::new(bytes), label);
-    }
-    if is_wav_ext(ext) {
-        return match hound::WavReader::new(std::io::Cursor::new(&bytes)) {
-            Ok(reader) => Ok(wav_info(&reader)),
-            Err(e) => pcm_info(&mut std::io::Cursor::new(&bytes), label)
-                .map_err(|_| format!("{label}: {e}")),
-        };
     }
     let stream = symphonia::core::io::MediaSourceStream::new(
         Box::new(std::io::Cursor::new(bytes.clone())),
@@ -1165,34 +1127,6 @@ pub fn probe_audio_bytes(bytes: Vec<u8>, ext: &str, label: &str) -> Result<Sound
     probe_symphonia(stream, ext, label, || {
         read_audio_bytes(bytes, ext, label, 0, 0)
     })
-}
-
-fn is_wav_ext(ext: &str) -> bool {
-    ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave")
-}
-
-/// A WAV file's reader, through the files the platform has.
-fn wav_reader(
-    path: &str,
-) -> Result<hound::WavReader<std::io::BufReader<clausters_core::files::File>>, hound::Error> {
-    let file = clausters_core::files::File::open(path)?;
-    hound::WavReader::new(std::io::BufReader::new(file))
-}
-
-fn wav_info<R: std::io::Read>(reader: &hound::WavReader<R>) -> SoundInfo {
-    let spec = reader.spec();
-    let sample_format = match (spec.sample_format, spec.bits_per_sample) {
-        (hound::SampleFormat::Float, 64) => "double".to_string(),
-        (hound::SampleFormat::Float, _) => "float".to_string(),
-        (hound::SampleFormat::Int, bits) => format!("int{bits}"),
-    };
-    SoundInfo {
-        frames: u64::from(reader.duration()),
-        channels: usize::from(spec.channels),
-        sample_rate: f64::from(spec.sample_rate),
-        codec: "wav".into(),
-        sample_format: Some(sample_format),
-    }
 }
 
 /// The header of a non-WAV file, and `decode` for the one case it cannot
@@ -1395,58 +1329,6 @@ fn read_symphonia_stream(
     Ok(Buffer::new(slice, channels, frames, sample_rate as f64))
 }
 
-/// Reads a WAV slice into an interleaved buffer. Integer samples are scaled
-/// to +/-1 by their bit depth; the buffer keeps the file's sample rate (the
-/// engine does not resample -- clients compensate via `PlayBuf`'s rate).
-fn read_wav(path: &str, file_start: usize, num_frames: i64) -> Result<Buffer, String> {
-    let reader = wav_reader(path).map_err(|e| format!("{path}: {e}"))?;
-    read_wav_reader(reader, path, file_start, num_frames)
-}
-
-/// The WAV decode itself, over whatever hound opened -- a file natively, a
-/// cursor over bytes where there is no filesystem to open (see
-/// [`read_audio_bytes`]). `label` only names the source in error messages.
-fn read_wav_reader<R: std::io::Read + std::io::Seek>(
-    mut reader: hound::WavReader<R>,
-    label: &str,
-    file_start: usize,
-    num_frames: i64,
-) -> Result<Buffer, String> {
-    let path = label;
-    let err = |e: hound::Error| format!("{path}: {e}");
-    let spec = reader.spec();
-    let channels = spec.channels as usize;
-    let total = reader.duration() as usize;
-    let start = file_start.min(total);
-    let frames = if num_frames <= 0 {
-        total - start
-    } else {
-        (num_frames as usize).min(total - start)
-    };
-    reader
-        .seek(start as u32)
-        .map_err(|e| format!("{path}: {e}"))?;
-
-    let n = frames * channels;
-    let data: Result<Vec<f32>, hound::Error> = match (spec.sample_format, spec.bits_per_sample) {
-        (hound::SampleFormat::Float, 32) => reader.samples::<f32>().take(n).collect(),
-        (hound::SampleFormat::Int, bits @ 1..=32) => {
-            let scale = 1.0 / (1u64 << (bits - 1)) as f32;
-            reader
-                .samples::<i32>()
-                .take(n)
-                .map(|s| s.map(|x| x as f32 * scale))
-                .collect()
-        }
-        (format, bits) => return Err(format!("{path}: unsupported format {format:?}/{bits}-bit")),
-    };
-    let data = data.map_err(err)?;
-    if data.len() != n {
-        return Err(format!("{path}: file ended early"));
-    }
-    Ok(Buffer::new(data, channels, frames, spec.sample_rate as f64))
-}
-
 /// A WAV header for `data_bytes` of sample data, as long as an RF64's and an
 /// RF64's past 4 GB (`dsp::pcm::header`).
 ///
@@ -1525,16 +1407,6 @@ pub fn encode_wav_frames(samples: &[f32], sample_format: &str) -> Result<Vec<u8>
 }
 
 pub use crate::dsp::pcm::quantize;
-
-/// Maps a scsynth-style sample-format name to a hound WAV spec fragment.
-pub fn wav_format(sample_format: &str) -> Result<(u16, hound::SampleFormat), String> {
-    match sample_format {
-        "int16" => Ok((16, hound::SampleFormat::Int)),
-        "int24" => Ok((24, hound::SampleFormat::Int)),
-        "float" | "float32" => Ok((32, hound::SampleFormat::Float)),
-        other => Err(format!("unsupported sample format {other:?}")),
-    }
-}
 
 /// The span a `/buffer_write` covers: `buf_start` clamped into the buffer and
 /// `num_frames` clamped to what is left, `<= 0` meaning "to the end". One

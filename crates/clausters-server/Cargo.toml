@@ -124,11 +124,9 @@ clausters-midi = { path = "../clausters-midi", default-features = false }
 # shared with the GUI host so both fronts have one implementation of each.
 clausters-net = { path = "../clausters-net" }
 cpal = { version = "0.18", optional = true }
-# WAV read/write: exact, supports int24, and what `/buffer_write` emits. Kept as the
-# canonical WAV path; compressed/other formats decode through symphonia below.
-hound = "3"
 # Multi-format audio decoding for `/buffer_read`/`/buffer_allocRead` (FLAC, OGG/Vorbis,
-# MP3, MP4/AAC, ALAC, AIFF, ...). Pure Rust, decode-only; WAV stays on hound.
+# MP3, MP4/AAC, ALAC, AIFF, ...). Pure Rust, decode-only; a PCM container (WAV,
+# RF64, W64) is the core's `pcm`.
 symphonia = { version = "0.6", default-features = false, features = ["flac", "ogg", "vorbis", "mpa", "isomp4", "aac", "alac", "adpcm", "pcm", "wav", "aiff", "caf"] }
 # Live MIDI I/O over the OS's standard MIDI (ALSA seq on Linux). Pure
 # Rust over libasound (already pulled in by cpal); creates virtual ports.
@@ -156,6 +154,9 @@ clausters-plugin-host = { path = "../clausters-plugin-host", optional = true, de
 
 [dev-dependencies]
 assert_no_alloc = { workspace = true }
+# The tests write their WAV fixtures with an encoder that is not the one under
+# test.
+hound = "3"
 serde_json = { workspace = true }
 # The UGen builders' descriptions (src/dsp/registry/builders/*.toml), read by
 # the test that generates both clients' builders from them.
