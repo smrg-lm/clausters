@@ -17,7 +17,7 @@ use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::{Elevation, Metrics};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Color;
+use clausters_gui_draw::theme::{Color, with_alpha};
 
 /// The label strip height when a control carries a label, else 0 -- **and 0 when
 /// the cell cannot hold both**.
@@ -992,11 +992,6 @@ impl ThumbGrip {
     pub fn vertical(&self) -> bool {
         self.vertical
     }
-}
-
-/// `c` at `alpha` of its own strength.
-fn with_alpha(c: Color, alpha: f32) -> Color {
-    [c[0], c[1], c[2], c[3] * alpha]
 }
 
 /// How a toggle is drawn.

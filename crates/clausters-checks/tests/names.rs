@@ -81,10 +81,7 @@ const SMALLER_RULES: &str =
 /// **This list only shrinks.** A name no two crates define alike any more
 /// fails the test until its entry goes, so an entry cannot outlive its case;
 /// a new copy is not added here, the second crate calls the first instead.
-const CASES: &[(&str, &str)] = &[
-    ("alloc_node(&mutIdSpaces)", SMALLER_RULES),
-    ("with_alpha(Color,f32)", SMALLER_RULES),
-];
+const CASES: &[(&str, &str)] = &[("alloc_node(&mutIdSpaces)", SMALLER_RULES)];
 
 /// Whether `path` is a test's source inside `src/`.
 fn is_test(path: &str) -> bool {
