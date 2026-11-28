@@ -1714,34 +1714,6 @@ mod tests {
         assert_eq!(c.w, 200.0, "and it still fills a cell wider than that");
     }
 
-    /// **The root's floor is the window's minimum**, bars included, and a
-    /// window holding one button is still more than a pixel wide.
-    #[test]
-    fn the_window_minimum_is_its_root_floor() {
-        let mut host = crate::host::Host::new();
-        let def = r#"{"type":"window","w":1,"h":1,"children":[
-            {"id":2,"type":"knob","label":"k"},{"id":3,"type":"button","label":"b"}]}"#;
-        host.handle_packet(
-            clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
-                addr: crate::host::protocol::GUI_DEF.into(),
-                args: vec![
-                    clausters_core::osc::OscType::Int(1),
-                    clausters_core::osc::OscType::String(def.into()),
-                ],
-            }),
-            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
-                std::net::Ipv4Addr::LOCALHOST,
-                9000,
-            ))),
-        );
-        let (w, h) = host.window_min_px(1).expect("a window");
-        let m = *host.metrics_for(1);
-        let floor = host.window_def(1).unwrap().min_size(&m, m.ui_scale);
-        assert_eq!(w, floor.0.ceil() as u32);
-        assert!(h >= floor.1.ceil() as u32, "and the window's bars over it");
-        assert!(w as f32 >= m.knob_d && h as f32 >= m.knob_d, "{w}x{h}");
-    }
-
     /// **The lone symbols of a fixed grid shrink together**: one fit for all
     /// of them, the one at which the widest fits its cell, so a narrow symbol
     /// beside a wide one keeps its size against it; a word beside them keeps

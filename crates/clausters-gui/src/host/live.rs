@@ -748,7 +748,7 @@ pub(crate) fn refused_stream_cap(reason: &str) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::guidef::GuiNode;
     use super::*;
 
@@ -795,12 +795,12 @@ mod tests {
 
     /// Whether anything in the tree moves on a tick of its own accord or
     /// because a value fed it.
-    fn fed(tree: &Widget) -> bool {
+    pub(crate) fn fed(tree: &Widget) -> bool {
         let live = LiveNeeds::of(tree);
         live.fed || live.animated
     }
 
-    fn repaints(tree: &Widget) -> bool {
+    pub(crate) fn repaints(tree: &Widget) -> bool {
         LiveNeeds::of(tree).repaints
     }
 
@@ -811,59 +811,9 @@ mod tests {
         TimelineGroups::default()
     }
 
-    fn tree(json: &str) -> Widget {
+    pub(crate) fn tree(json: &str) -> Widget {
         let node = GuiNode::parse(json.as_bytes()).unwrap();
         Widget::from_node(1, &node, &[]).unwrap()
-    }
-
-    /// **A window that shows a playhead and nothing fed live is repainted
-    /// when the playhead's counter moves, and not otherwise.** A transport
-    /// that is stopped holds its position, so an editor's window is still
-    /// while nothing plays; a meter beside the page is fed on every frame,
-    /// and such a window is painted whatever the counter does.
-    #[test]
-    fn a_playhead_repaints_its_window_only_when_its_counter_moves() {
-        use crate::host::Host;
-        use crate::host::world::HeadClocks;
-
-        let page = tree(
-            r#"{"type":"window","children":[
-                {"id":5,"type":"score","playhead_at":0,"vb":[100,100],"prims":[]}]}"#,
-        );
-        assert!(!fed(&page), "a page is fed by nothing");
-        let metered = tree(
-            r#"{"type":"window","children":[
-                {"id":5,"type":"score","playhead_at":0,"vb":[100,100],"prims":[]},
-                {"id":6,"type":"meter","bus":0}]}"#,
-        );
-        assert!(fed(&metered), "a meter is");
-        // **Fed, and still kept**: a multitrack's meters, a `meter` and a
-        // scope are fed on every tick and drawn on their live layers, so the
-        // window keeps its picture; a shader `canvas` that follows the clock
-        // draws into the picture, and its window is drawn whole.
-        let tracks = tree(
-            r#"{"type":"window","children":[
-                {"id":5,"type":"multitrack","tracks":["one","",100,0,0,1.0,1],
-                 "meters":["one",10,12,2]},
-                {"id":7,"type":"scope","bus":3,"rate":"control"}]}"#,
-        );
-        assert!(fed(&tracks) && !repaints(&tracks));
-        assert!(!repaints(&metered), "a meter is its live layer");
-        let shaded = tree(r#"{"type":"window","children":[{"id":6,"type":"canvas"}]}"#);
-        assert!(fed(&shaded) && repaints(&shaded));
-        assert!(!repaints(&page), "a page's cursor is on its live layer");
-
-        let mut host = Host::new();
-        let at = |position: f64| HeadClocks::uniform(position);
-        assert!(host.playheads_moved(1, at(0.0)), "the first frame is drawn");
-        assert!(
-            !host.playheads_moved(1, at(0.0)),
-            "stopped: the line is where it was"
-        );
-        assert!(host.playheads_moved(1, at(480.0)), "rolling, or located");
-        assert!(!host.playheads_moved(1, at(480.0)));
-        // each window has its own line
-        assert!(host.playheads_moved(2, at(480.0)));
     }
 
     /// **A window with a piano roll in it is not, by itself, animated.** The

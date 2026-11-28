@@ -65,7 +65,7 @@ pub(crate) mod size;
 #[cfg(test)]
 mod tests;
 
-pub(super) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
+pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
 pub use element::{Claim, Element, Needs};
 pub use props::{
     Align, Anchor, Axis, DockEdge, EditorProps, Flow, GestureMap, GesturePlan, GestureStep, Group,
@@ -711,7 +711,7 @@ impl Widget {
         Ok(widget)
     }
 
-    pub(super) fn bind_pane(&mut self) {
+    pub(crate) fn bind_pane(&mut self) {
         if let WidgetKind::Pane { editor, .. } = &mut self.kind {
             editor.link = editor.link.or(self.id);
             let link = editor.link;

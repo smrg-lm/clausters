@@ -31,10 +31,7 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ("host::graphics", "host::live"),
     ("host::graphics", "host::widget"),
     ("host::layers", "host::widget"),
-    ("host::layout", "host"),
-    ("host::live", "host"),
     ("host::ruler", "host::widget"),
-    ("host::widget", "host"),
     ("host::widget", "host::elements"),
     ("host::widget", "host::menu"),
 ];

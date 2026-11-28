@@ -371,6 +371,3 @@ fn same_kind(
         _ => std::mem::discriminant(held) == std::mem::discriminant(fresh),
     }
 }
-
-#[cfg(test)]
-mod tests;

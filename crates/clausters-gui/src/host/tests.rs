@@ -2046,6 +2046,94 @@ fn the_dock_close_is_asked_of_the_client_that_quits() {
 /// **A bundle mounted by the host** draws its ids from the host's own
 /// tables (`host::bundle`, the mount).
 mod frame;
+mod reconcile;
+
+/// **A window's minimum**, read through the host (`host::layout`'s floor).
+mod window_minimum {
+    /// **The root's floor is the window's minimum**, bars included, and a
+    /// window holding one button is still more than a pixel wide.
+    #[test]
+    fn the_window_minimum_is_its_root_floor() {
+        let mut host = crate::host::Host::new();
+        let def = r#"{"type":"window","w":1,"h":1,"children":[
+            {"id":2,"type":"knob","label":"k"},{"id":3,"type":"button","label":"b"}]}"#;
+        host.handle_packet(
+            clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
+                addr: crate::host::protocol::GUI_DEF.into(),
+                args: vec![
+                    clausters_core::osc::OscType::Int(1),
+                    clausters_core::osc::OscType::String(def.into()),
+                ],
+            }),
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                9000,
+            ))),
+        );
+        let (w, h) = host.window_min_px(1).expect("a window");
+        let m = *host.metrics_for(1);
+        let floor = host.window_def(1).unwrap().min_size(&m, m.ui_scale);
+        assert_eq!(w, floor.0.ceil() as u32);
+        assert!(h >= floor.1.ceil() as u32, "and the window's bars over it");
+        assert!(w as f32 >= m.knob_d && h as f32 >= m.knob_d, "{w}x{h}");
+    }
+}
+
+/// **A playhead's window repaints when its counter moves** (`host::live`'s
+/// needs, and the host's reading of the counters).
+mod playhead_repaints {
+    use crate::host::live::tests::{fed, repaints, tree};
+
+    /// **A window that shows a playhead and nothing fed live is repainted
+    /// when the playhead's counter moves, and not otherwise.** A transport
+    /// that is stopped holds its position, so an editor's window is still
+    /// while nothing plays; a meter beside the page is fed on every frame,
+    /// and such a window is painted whatever the counter does.
+    #[test]
+    fn a_playhead_repaints_its_window_only_when_its_counter_moves() {
+        use crate::host::Host;
+        use crate::host::world::HeadClocks;
+
+        let page = tree(
+            r#"{"type":"window","children":[
+                {"id":5,"type":"score","playhead_at":0,"vb":[100,100],"prims":[]}]}"#,
+        );
+        assert!(!fed(&page), "a page is fed by nothing");
+        let metered = tree(
+            r#"{"type":"window","children":[
+                {"id":5,"type":"score","playhead_at":0,"vb":[100,100],"prims":[]},
+                {"id":6,"type":"meter","bus":0}]}"#,
+        );
+        assert!(fed(&metered), "a meter is");
+        // **Fed, and still kept**: a multitrack's meters, a `meter` and a
+        // scope are fed on every tick and drawn on their live layers, so the
+        // window keeps its picture; a shader `canvas` that follows the clock
+        // draws into the picture, and its window is drawn whole.
+        let tracks = tree(
+            r#"{"type":"window","children":[
+                {"id":5,"type":"multitrack","tracks":["one","",100,0,0,1.0,1],
+                 "meters":["one",10,12,2]},
+                {"id":7,"type":"scope","bus":3,"rate":"control"}]}"#,
+        );
+        assert!(fed(&tracks) && !repaints(&tracks));
+        assert!(!repaints(&metered), "a meter is its live layer");
+        let shaded = tree(r#"{"type":"window","children":[{"id":6,"type":"canvas"}]}"#);
+        assert!(fed(&shaded) && repaints(&shaded));
+        assert!(!repaints(&page), "a page's cursor is on its live layer");
+
+        let mut host = Host::new();
+        let at = |position: f64| HeadClocks::uniform(position);
+        assert!(host.playheads_moved(1, at(0.0)), "the first frame is drawn");
+        assert!(
+            !host.playheads_moved(1, at(0.0)),
+            "stopped: the line is where it was"
+        );
+        assert!(host.playheads_moved(1, at(480.0)), "rolling, or located");
+        assert!(!host.playheads_moved(1, at(480.0)));
+        // each window has its own line
+        assert!(host.playheads_moved(2, at(480.0)));
+    }
+}
 
 mod bundle_mount {
     use clausters_core::osc::OscType;
