@@ -24,7 +24,6 @@ commands and the plan rides the transport's clock, so one conductor's
 play/stop/locate drives every timeline on it.
 """
 
-import bisect
 import math
 import threading
 import weakref
@@ -60,13 +59,16 @@ def _panic(clocks, server) -> None:
 
 class _Entry:
     """One timed item on a timeline. A stable object so it can be `remove`d or
-    `move`d by identity after other edits shift positions."""
+    `move`d by identity after other edits shift positions. Where it is in the
+    order is the core's (`clausters._native.TimelineOrder`), which knows it
+    by ``id``; ``beat`` is where the core last put it."""
 
-    __slots__ = ("beat", "item")
+    __slots__ = ("beat", "item", "id")
 
-    def __init__(self, beat, item):
+    def __init__(self, beat, item, id):
         self.beat = beat
         self.item = item
+        self.id = id
 
 
 def item_data(item) -> "dict | None":
@@ -142,7 +144,17 @@ class Timeline:
     """
 
     def __init__(self, items=None, tempo: float = 1.0, tempo_map=None):
-        self._entries = []
+        #: Where the items are, by beat: the core's order, which knows each by
+        #: the id of its entry here.
+        self._order = _native.TimelineOrder()
+        self._items: dict = {}
+        self._next_id = 0
+        #: Held by every edit and by every read of the order with its items, so
+        #: a reader on another thread sees the timeline before an edit or after
+        #: it, never between the core's order and the items it names.
+        self._lock = threading.RLock()
+        #: The entries in order, read once after each edit.
+        self._read = None
         #: the timeline this one is an item of, or ``None``.
         self.parent = None
         self._map = tempo_map if tempo_map is not None else _native.TempoMap(float(tempo))
@@ -190,22 +202,59 @@ class Timeline:
         if isinstance(item, Timeline):
             self._check_child(item)
             item.parent = self
-        entry = _Entry(float(beat), item)
-        bisect.insort(self._entries, entry, key=lambda e: e.beat)
+        entry = self._entry(float(beat), item)
+        with self._lock:
+            self._items[entry.id] = entry
+            self._order.insert(entry.beat, entry.id)
+            self._read = None
         return entry
+
+    def _entry(self, beat, item) -> _Entry:
+        """A new entry, under an id no other entry of this timeline has had."""
+        self._next_id += 1
+        return _Entry(beat, item, self._next_id)
+
+    @property
+    def _entries(self) -> list:
+        """The entries in the order a pass meets them, read in one step: the
+        list is read again only after an edit."""
+        read = self._read
+        if read is None:
+            with self._lock:
+                read = self._read
+                if read is None:
+                    items = self._items
+                    read = self._read = [items[id] for _, id in self._order.entries()]
+        return read
+
+    def _onset_entries(self, beat: float, inclusive: bool):
+        """The next onset of a pass at ``beat``: ``(beat, [entry, ...])``, or
+        ``None`` -- read in one step with the entries it names."""
+        with self._lock:
+            onset = self._order.onset(beat, inclusive)
+            if onset is None:
+                return None
+            return onset[0], [self._items[id] for id in onset[1]]
 
     def remove(self, entry):
         """Remove an entry returned by `add` (by identity)."""
-        self._entries.remove(entry)
+        with self._lock:
+            if self._items.get(entry.id) is not entry or not self._order.remove(entry.id):
+                raise ValueError("the entry is not on this timeline")
+            del self._items[entry.id]
+            self._read = None
         if isinstance(entry.item, Timeline):
             entry.item.parent = None
         return self
 
     def move(self, entry, new_beat):
         """Move an entry to ``new_beat``, keeping the timeline sorted."""
-        self._entries.remove(entry)
-        entry.beat = float(new_beat)
-        bisect.insort(self._entries, entry, key=lambda e: e.beat)
+        with self._lock:
+            if self._items.get(entry.id) is not entry:
+                raise ValueError("the entry is not on this timeline")
+            entry.beat = float(new_beat)
+            self._order.move(entry.id, entry.beat)
+            self._read = None
         return entry
 
     def clear(self):
@@ -213,7 +262,10 @@ class Timeline:
         for e in self._entries:
             if isinstance(e.item, Timeline):
                 e.item.parent = None
-        self._entries.clear()
+        with self._lock:
+            self._order.clear()
+            self._items = {}
+            self._read = None
         return self
 
     def replace(self, items):
@@ -229,17 +281,19 @@ class Timeline:
         edit or after it -- iteration binds the list once, so a read already in
         progress finishes on the order it started with.
         """
-        entries = [_Entry(float(beat), item) for beat, item in items]
+        entries = [self._entry(float(beat), item) for beat, item in items]
         children = [e.item for e in entries if isinstance(e.item, Timeline)]
         for child in children:
             self._check_child(child, replacing=True)
-        entries.sort(key=lambda e: e.beat)
         for e in self._entries:
             if isinstance(e.item, Timeline):
                 e.item.parent = None
         for child in children:
             child.parent = self
-        self._entries = entries
+        with self._lock:
+            self._order.replace((e.beat, e.id) for e in entries)
+            self._items = {e.id: e for e in entries}
+            self._read = None
         return self
 
     def _check_child(self, item, replacing=False):
@@ -261,13 +315,8 @@ class Timeline:
         or a message is a value, and a routine item is played fresh on every
         pass anyway. It is stopped at beat 0 and has no parent."""
         new = Timeline(tempo_map=self._map.copy())
-        new._entries = [
-            _Entry(e.beat, e.item.copy() if isinstance(e.item, Timeline) else e.item)
-            for e in self._entries
-        ]
-        for e in new._entries:
-            if isinstance(e.item, Timeline):
-                e.item.parent = new
+        new.replace((e.beat, e.item.copy() if isinstance(e.item, Timeline) else e.item)
+                    for e in self._entries)
         return new
 
     def quantize(self, grid):
@@ -276,16 +325,12 @@ class Timeline:
         data-side counterpart of the piano-roll's `q` gesture (which quantizes
         in the view when the GUI runs standalone). A zero/negative grid is a
         no-op. Returns the timeline."""
-        g = float(grid)
-        if g <= 0.0:
-            return self
-        for e in self._entries:
-            # The core's snap: a beat halfway between two lines goes to the
-            # later one, as the web client and the host's gesture snap it.
-            steps = e.beat / g
-            whole = math.floor(steps)
-            e.beat = max(0.0, (whole + 1 if steps - whole >= 0.5 else whole) * g)
-        self._entries.sort(key=lambda e: e.beat)
+        with self._lock:
+            self._order.quantize(float(grid))
+            items = self._items
+            for beat, id in self._order.entries():
+                items[id].beat = beat
+            self._read = None
         return self
 
     # ---- random access by time ----
@@ -293,18 +338,22 @@ class Timeline:
     def index_at(self, beat) -> int:
         """The index of the first item at or after ``beat`` -- where a pass
         entered at ``beat`` finds its next onset."""
-        return bisect.bisect_left(self._entries, float(beat), key=lambda e: e.beat)
+        return self._order.first_unreached(float(beat), True)
 
     def range(self, t0, t1) -> list:
         """The ``(beat, item)`` pairs in the half-open beat window ``[t0, t1)``."""
-        i = self.index_at(t0)
-        j = bisect.bisect_left(self._entries, float(t1), key=lambda e: e.beat)
-        return [(e.beat, e.item) for e in self._entries[i:j]]
+        with self._lock:
+            entries = self._entries
+            i, j = self.index_at(t0), self.index_at(t1)
+            return [(e.beat, e.item) for e in entries[i:max(i, j)]]
 
     def at(self, beat) -> list:
         """The items exactly at ``beat``."""
         b = float(beat)
-        return [e.item for e in self._entries if e.beat == b]
+        with self._lock:
+            entries = self._entries
+            return [e.item for e in entries[self._order.first_unreached(b, True):
+                                            self._order.first_unreached(b, False)]]
 
     def render_events(self, until: "float | None" = None):
         """**Render the timeline into the events it plays**: a
@@ -357,7 +406,7 @@ class Timeline:
         return self._player is not None and self._player.loop is not None
 
     def __len__(self):
-        return len(self._entries)
+        return len(self._items)
 
     def __getitem__(self, i):
         e = self._entries[i]
@@ -679,10 +728,9 @@ class _Node:
                 self.children.append(_Node(self.player, child, origin, local))
 
     def _index(self):
-        """The first entry the pass has not reached, read from the list as it
+        """The first entry the pass has not reached, read from the order as it
         is now."""
-        find = bisect.bisect_left if self.inclusive else bisect.bisect_right
-        return find(self.timeline._entries, self.beat, key=lambda e: e.beat)
+        return self.timeline._order.first_unreached(self.beat, self.inclusive)
 
     def next_due(self):
         """``(seconds, action, beat)`` of the next thing to do in this subtree,
@@ -690,18 +738,13 @@ class _Node:
         the action is the root's own, and ``None`` when it has to be read
         through the maps."""
         tl = self.timeline
-        best = None
-        entries = tl._entries
-        i = self._index()
-        if i < len(entries):
-            e = entries[i]
-            best = (self.origin + tl._map.secs_at(e.beat), self._onset,
-                    e.beat if self.is_root else None)
         loop = None if self.is_root or tl._player is None else tl._player.loop
-        if loop is not None:
-            end_secs = self.origin + tl._map.secs_at(loop[1])
-            if best is None or best[0] >= end_secs:
-                best = (end_secs, self._wrap, None)
+        due = tl._order.next_due(tl._map, self.origin, self.beat, self.inclusive, loop)
+        best = None
+        if due is not None and due[0] == "onset":
+            best = (due[1], self._onset, due[2] if self.is_root else None)
+        elif due is not None:
+            best = (due[1], self._wrap, None)
         for child in self.children:
             due = child.next_due()
             if due is not None and (best is None or due[0] < best[0]):
@@ -712,21 +755,19 @@ class _Node:
         start, end = self.timeline._player.loop
         tl = self.timeline
         self.player.release(self)
-        self.origin += tl._map.secs_at(end) - tl._map.secs_at(start)
+        self.origin = _native.timeline_wrap_origin(tl._map, self.origin, start, end)
         self.enter(start)
 
     def _onset(self):
         """Play every item at the next onset, in the order they were added,
         and move the pass past that beat."""
         tl = self.timeline
-        entries = tl._entries
-        i = self._index()
-        if i >= len(entries):
+        onset = tl._onset_entries(self.beat, self.inclusive)
+        if onset is None:
             return
-        beat = entries[i].beat
-        j = bisect.bisect_right(entries, beat, key=lambda e: e.beat)
+        beat, entries = onset
         self.beat, self.inclusive = beat, False
-        for e in entries[i:j]:
+        for e in entries:
             item = e.item
             if isinstance(item, Timeline):
                 origin = self.origin + tl._map.secs_at(e.beat)

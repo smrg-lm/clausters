@@ -24,6 +24,8 @@
 // conductor's play/stop/locate drives every timeline on it.
 
 import { TempoClock } from "../base/clock.ts";
+import { requireCore } from "../base/core.ts";
+import { TimelineOrder, timelineWrapOrigin } from "../core/clausters_core_web.js";
 import type { Schedulable } from "../base/clock.ts";
 import { TempoMap } from "../base/time.ts";
 import { quantDelay } from "../base/timebase.ts";
@@ -102,12 +104,16 @@ panicParts.halt = (clocks, server) => {
 };
 
 export class Entry {
+    /** Where the core's order last put it. */
     beat: number;
     readonly item: unknown;
+    /** The id the core's order knows it by. @internal */
+    readonly id: number;
 
-    constructor(beat: number, item: unknown) {
+    constructor(beat: number, item: unknown, id = 0) {
         this.beat = beat;
         this.item = item;
+        this.id = id;
     }
 }
 
@@ -178,13 +184,25 @@ export function itemFromData(data: Record<string, unknown> | null | undefined): 
  * A timeline is stateful, so **one instance has at most one parent**: adding
  * one that already has a parent is refused (`copy` makes an independent one),
  * and so is adding an ancestor, which would be a cycle.
+ *
+ * Where its items are is the core's (their order by beat, and the pass a
+ * timeline plays by), so a timeline needs the core loaded from its first item,
+ * as its map does to read time: `await loadCore()` first in a page.
  */
 export class Timeline {
-    private entries: Entry[] = [];
+    /**
+     * Where the items are, by beat: the core's order, which knows each by the
+     * id of its entry here. Built on the first item.
+     */
+    #orderHeld: TimelineOrder | null = null;
+    #items = new Map<number, Entry>();
+    #nextId = 0;
+    /** The entries in order, read once after each edit. */
+    #read: Entry[] | null = null;
     /** The timeline this one is an item of, or `null`. */
     parent: Timeline | null = null;
-    // Built on first use, so a timeline can be written before the core is
-    // loaded: only reading its time needs the map.
+    // Built on first use, as the order is: a timeline needs the core from its
+    // first item or its first reading of time.
     private mapHeld: TempoMap | null;
     private transportHeld: Server | null = null;
     private transportObject: Transport | Server | null = null;
@@ -244,64 +262,68 @@ export class Timeline {
             this.checkChild(item, false);
             item.parent = this;
         }
-        const entry = new Entry(beat, item);
-        this.entries.splice(this.insertIndex(beat), 0, entry);
+        const entry = this.#entry(beat, item);
+        this.#items.set(entry.id, entry);
+        this.order.insert(entry.beat, entry.id);
+        this.#read = null;
         return entry;
+    }
+
+    /** A new entry, under an id no other entry of this timeline has had. */
+    #entry(beat: number, item: unknown): Entry {
+        this.#nextId += 1;
+        return new Entry(Number(beat), item, this.#nextId);
+    }
+
+    /** The core's order of the items, built on the first use. @internal */
+    get order(): TimelineOrder {
+        if (this.#orderHeld === null) {
+            requireCore("a Timeline");
+            this.#orderHeld = new TimelineOrder();
+        }
+        return this.#orderHeld;
     }
 
     /** Removes an entry returned by `add` (by identity). */
     remove(entry: Entry): this {
-        const i = this.entries.indexOf(entry);
-        if (i < 0) throw new Error("the entry is not on this timeline");
-        this.entries.splice(i, 1);
+        if (this.#items.get(entry.id) !== entry || !this.order.remove(entry.id)) {
+            throw new Error("the entry is not on this timeline");
+        }
+        this.#items.delete(entry.id);
+        this.#read = null;
         if (entry.item instanceof Timeline) entry.item.parent = null;
         return this;
     }
 
     /** Moves an entry to `newBeat`, keeping the timeline sorted. */
     move(entry: Entry, newBeat: number): Entry {
-        const i = this.entries.indexOf(entry);
-        if (i < 0) throw new Error("the entry is not on this timeline");
-        this.entries.splice(i, 1);
+        if (this.#items.get(entry.id) !== entry) throw new Error("the entry is not on this timeline");
         entry.beat = newBeat;
-        this.entries.splice(this.insertIndex(newBeat), 0, entry);
+        this.order.moveTo(entry.id, newBeat);
+        this.#read = null;
         return entry;
     }
 
-    /** Drops every item. */
     clear(): this {
-        for (const e of this.entries) if (e.item instanceof Timeline) e.item.parent = null;
-        this.entries = [];
+        for (const e of this.entryList) if (e.item instanceof Timeline) e.item.parent = null;
+        this.#orderHeld?.clear();
+        this.#items = new Map();
+        this.#read = null;
         return this;
     }
 
-    /**
-     * Replaces the whole contents with `items` (`[beat, item]` pairs), **in one
-     * step**.
-     *
-     * The step is what this is for. Clearing and re-adding leaves the timeline
-     * empty in between, which nothing here can observe -- a page has one thread --
-     * and which the Python client's event loop very much can: a rebuild that
-     * outlasts CPython's switch interval was read half-done in 87.7% of reads at
-     * 4000 notes. The verb is the same in both clients because the surfaces are
-     * one surface; what differs is only whether the language could ever have
-     * noticed.
-     */
     replace(items: Iterable<[number, unknown]>): this {
-        const entries = [...items].map(([beat, item]) => new Entry(Number(beat), item));
+        const entries = [...items].map(([beat, item]) => this.#entry(beat, item));
         const children = entries.map((e) => e.item).filter((i) => i instanceof Timeline);
         for (const child of children) this.checkChild(child, true);
-        entries.sort((a, b) => a.beat - b.beat);
-        for (const e of this.entries) if (e.item instanceof Timeline) e.item.parent = null;
+        for (const e of this.entryList) if (e.item instanceof Timeline) e.item.parent = null;
         for (const child of children) child.parent = this;
-        this.entries = entries;
+        this.order.replace(Float64Array.from(entries, (e) => e.beat), Float64Array.from(entries, (e) => e.id));
+        this.#items = new Map(entries.map((e) => [e.id, e]));
+        this.#read = null;
         return this;
     }
 
-    /**
-     * Refuses a child that already has another parent, or that is this
-     * timeline or one of its ancestors.
-     */
     private checkChild(item: Timeline, replacing: boolean): void {
         if (item.parent !== null && !(replacing && item.parent === this)) {
             throw new Error(
@@ -324,67 +346,55 @@ export class Timeline {
      */
     copy(): Timeline {
         const twin = new Timeline(undefined, { tempoMap: this.map.copy() });
-        twin.entries = this.entries.map((e) =>
-            new Entry(e.beat, e.item instanceof Timeline ? e.item.copy() : e.item));
-        for (const e of twin.entries) if (e.item instanceof Timeline) e.item.parent = twin;
+        twin.replace(this.entryList.map((e) =>
+            [e.beat, e.item instanceof Timeline ? e.item.copy() : e.item] as [number, unknown]));
         return twin;
     }
 
-    /**
-     * Snaps every placement to the nearest multiple of `grid` beats; a zero or
-     * negative grid is a no-op.
-     */
     quantize(grid: number): this {
-        if (grid <= 0) return this;
-        for (const entry of this.entries) {
-            entry.beat = Math.max(0, Math.round(entry.beat / grid) * grid);
-        }
-        this.entries.sort((a, b) => a.beat - b.beat);
+        if (this.#orderHeld === null) return this;
+        this.order.quantize(grid);
+        const flat = this.order.entries();
+        for (let i = 0; i < flat.length; i += 2) this.#items.get(flat[i + 1]!)!.beat = flat[i]!;
+        this.#read = null;
         return this;
     }
 
     // ---- random access by time ----
 
     /**
-     * The index the *last* item at `beat` would be inserted after (a stable
-     * insert), and the cursor of the first item strictly after it.
-     */
-    private insertIndex(beat: number): number {
-        let lo = 0;
-        let hi = this.entries.length;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (this.entries[mid]!.beat <= beat) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    /**
      * The index of the first item at or after `beat` -- where a pass entered at
      * `beat` finds its next onset.
      */
     indexAt(beat: number): number {
-        let lo = 0;
-        let hi = this.entries.length;
-        while (lo < hi) {
-            const mid = (lo + hi) >> 1;
-            if (this.entries[mid]!.beat < beat) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
+        return this.#orderHeld === null ? 0 : this.order.firstUnreached(beat, true);
+    }
+
+    /**
+     * The next onset of a pass at `beat`: its beat and the entries on it, in
+     * order, or `null` once the pass has met every item. @internal
+     */
+    onsetEntries(beat: number, inclusive: boolean): [number, Entry[]] | null {
+        if (this.#orderHeld === null) return null;
+        const onset = this.order.onset(beat, inclusive);
+        if (onset.length === 0) return null;
+        return [onset[0]!, [...onset.subarray(1)].map((id) => this.#items.get(id)!)];
     }
 
     /** The `(beat, item)` pairs in the half-open beat window `[t0, t1)`. */
     range(t0: number, t1: number): [number, unknown][] {
-        return this.entries
-            .slice(this.indexAt(t0), this.indexAt(t1))
+        const i = this.indexAt(t0);
+        return this.entryList
+            .slice(i, Math.max(i, this.indexAt(t1)))
             .map((e) => [e.beat, e.item] as [number, unknown]);
     }
 
     /** The items exactly at `beat`. */
     at(beat: number): unknown[] {
-        return this.entries.filter((e) => e.beat === beat).map((e) => e.item);
+        if (this.#orderHeld === null) return [];
+        return this.entryList
+            .slice(this.order.firstUnreached(beat, true), this.order.firstUnreached(beat, false))
+            .map((e) => e.item);
     }
 
     /**
@@ -426,7 +436,7 @@ export class Timeline {
      */
     duration(): number {
         let end = 0;
-        for (const e of this.entries) {
+        for (const e of this.entryList) {
             if (e.item instanceof Timeline) {
                 const child = e.item;
                 if (child.looping()) return Infinity;
@@ -446,21 +456,27 @@ export class Timeline {
 
     /** @internal */
     get entryList(): readonly Entry[] {
-        return this.entries;
+        if (this.#read === null) {
+            const flat = this.#orderHeld?.entries() ?? new Float64Array();
+            const read: Entry[] = [];
+            for (let i = 1; i < flat.length; i += 2) read.push(this.#items.get(flat[i]!)!);
+            this.#read = read;
+        }
+        return this.#read;
     }
 
     get length(): number {
-        return this.entries.length;
+        return this.#items.size;
     }
 
     /** The `(beat, item)` pair at index `i`. */
     get(i: number): [number, unknown] | undefined {
-        const entry = this.entries[i];
+        const entry = this.entryList[i];
         return entry ? [entry.beat, entry.item] : undefined;
     }
 
     *[Symbol.iterator](): Generator<[number, unknown], void, undefined> {
-        for (const entry of this.entries) yield [entry.beat, entry.item];
+        for (const entry of this.entryList) yield [entry.beat, entry.item];
     }
 
     // ---- playing ----
@@ -801,22 +817,6 @@ interface TreeDriver {
 }
 
 /**
- * The index of the first entry at or after `beat` (`inclusive`), or strictly
- * after it.
- */
-function firstUnreached(entries: readonly Entry[], beat: number, inclusive: boolean): number {
-    let lo = 0;
-    let hi = entries.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        const b = entries[mid]!.beat;
-        if (inclusive ? b < beat : b <= beat) lo = mid + 1;
-        else hi = mid;
-    }
-    return lo;
-}
-
-/**
  * One timeline of a playing tree: where its beat 0 falls on the root's axis of
  * seconds, where its pass is, and the children it has entered.
  *
@@ -871,21 +871,18 @@ class TimelineNode {
      */
     /** The first entry the pass has not reached, read from the list as it is now. */
     private index(): number {
-        return firstUnreached(this.timeline.entryList, this.beat, this.inclusive);
+        return this.timeline.order.firstUnreached(this.beat, this.inclusive);
     }
 
     nextDue(): Due | null {
         const tl = this.timeline;
         let best: Due | null = null;
-        const entry = tl.entryList[this.index()];
-        if (entry !== undefined) {
-            best = [this.origin + tl.map.secsAt(entry.beat), () => this.onset(),
-                this.isRoot ? entry.beat : null];
-        }
         const loop = this.isRoot ? null : tl.player?.loop ?? null;
-        if (loop !== null) {
-            const endSecs = this.origin + tl.map.secsAt(loop[1]);
-            if (best === null || best[0] >= endSecs) best = [endSecs, () => this.wrap(), null];
+        const due = tl.order.nextDue(tl.map, this.origin, this.beat, this.inclusive, loop?.[0], loop?.[1]);
+        if (due[0] === 1) {
+            best = [due[1]!, () => this.onset(), this.isRoot ? due[2]! : null];
+        } else if (due[0] === 2) {
+            best = [due[1]!, () => this.wrap(), null];
         }
         for (const child of this.children) {
             const due = child.nextDue();
@@ -898,7 +895,7 @@ class TimelineNode {
         const [start, end] = this.timeline.player!.loop!;
         const map = this.timeline.map;
         this.player.release(this);
-        this.origin += map.secsAt(end) - map.secsAt(start);
+        this.origin = timelineWrapOrigin(map, this.origin, start, end);
         this.enter(start);
     }
 
@@ -908,14 +905,12 @@ class TimelineNode {
      */
     private onset(): void {
         const tl = this.timeline;
-        const entries = tl.entryList;
-        const i = this.index();
-        if (i >= entries.length) return;
-        const beat = entries[i]!.beat;
-        const j = firstUnreached(entries, beat, false);
+        const onset = tl.onsetEntries(this.beat, this.inclusive);
+        if (onset === null) return;
+        const [beat, entries] = onset;
         this.beat = beat;
         this.inclusive = false;
-        for (const e of entries.slice(i, j)) {
+        for (const e of entries) {
             if (e.item instanceof Timeline) {
                 const origin = this.origin + tl.map.secsAt(e.beat);
                 this.children.push(new TimelineNode(this.player, e.item, origin, 0));

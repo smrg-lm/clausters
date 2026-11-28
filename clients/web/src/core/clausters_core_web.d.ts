@@ -903,6 +903,60 @@ export class TempoMap {
 }
 
 /**
+ * **A timeline's items, kept by beat**, each under the id the page gave it
+ * (`clausters_core::timeline::Order`).
+ */
+export class TimelineOrder {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The beat `id` is at.
+     */
+    beatOf(id: number): number | undefined;
+    clear(): void;
+    /**
+     * The items in order, as `[beat, id, beat, id, ...]`.
+     */
+    entries(): Float64Array;
+    /**
+     * The first item a pass at `beat` has not reached.
+     */
+    firstUnreached(beat: number, inclusive: boolean): number;
+    /**
+     * Insert `id` at `beat`, after every item already there.
+     */
+    insert(beat: number, id: number): void;
+    /**
+     * Move `id` to `beat`, after every item there; whether it was there.
+     */
+    moveTo(id: number, beat: number): boolean;
+    constructor();
+    /**
+     * What a pass meets next: `[]` nothing, `[1, secs, beat]` an onset,
+     * `[2, secs]` the end of its loop.
+     */
+    nextDue(map: TempoMap, origin: number, beat: number, inclusive: boolean, loop_start?: number | null, loop_end?: number | null): Float64Array;
+    /**
+     * The next onset of a pass at `beat`: `[beat, id, ...]`, empty once the
+     * pass has met every item.
+     */
+    onset(beat: number, inclusive: boolean): Float64Array;
+    /**
+     * Every beat snapped to the nearest line of `grid` beats, never below 0.
+     */
+    quantize(grid: number): void;
+    /**
+     * Take `id` out; whether it was there.
+     */
+    remove(id: number): boolean;
+    /**
+     * Every item replaced by `beats[i]`/`ids[i]`, ordered by beat and, at
+     * one beat, as given.
+     */
+    replace(beats: Float64Array, ids: Float64Array): void;
+}
+
+/**
  * A client's widget-id space, the JS face of
  * [`clausters_core::widgetids::WidgetIds`].
  */
@@ -1592,6 +1646,22 @@ export function pitch_resolve(pitch: Float64Array, scale: Float32Array): Float64
 export function pitch_set(pitch: Float64Array, key: number, value: number, scale: Float32Array, spelling: number): Float64Array;
 
 /**
+ * The sample-clock value a pass's beat 0 maps to.
+ */
+export function playheadAnchor(now: number, latency: number, sample_rate: number, at_samples: number): number;
+
+/**
+ * Whether a pass whose scan ran out has ended: `[1, since, beat]` its last
+ * item still sounds, `[0, at]` it has ended and parks at `at`.
+ */
+export function playheadEnd(position: number, end: number, rolling: boolean, tail_since: number | null | undefined, tail_beat: number | null | undefined, since: number, clock: number): Float64Array;
+
+/**
+ * Where the line stands while the last item still sounds.
+ */
+export function playheadTail(since: number, beat: number, clock: number, end: number): number;
+
+/**
  * JS face: a catalog from scan rows, `{"rows"}` in, `{"plugins", "errors"}` out.
  */
 export function plugin_catalog(request: string): string;
@@ -1794,6 +1864,12 @@ export function stftCache(samples: Float32Array, window_size: number, hop: numbe
  * list rather than an error, as the C ABI's twin does.
  */
 export function svgToDisplayList(svg: string): string;
+
+/**
+ * Where a timeline's beat 0 falls after its pass wraps from `end` back to
+ * `start`.
+ */
+export function timelineWrapOrigin(map: TempoMap, origin: number, start: number, end: number): number;
 
 /**
  * JS face: the **true peak** of one channel of an interleaved buffer, in

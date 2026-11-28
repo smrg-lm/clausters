@@ -265,6 +265,7 @@ quoted title lands here, on the link to the entry.
 - [Windows all the way: a cut refers, and what two windows share lives beside the tree](decisions/apps.md#windows-all-the-way-a-cut-refers-and-what-two-windows-share-lives-beside-the-tree)
 - [A view is configured by what it holds, and the arrangement is not the norm](decisions/apps.md#a-view-is-configured-by-what-it-holds-and-the-arrangement-is-not-the-norm)
 - [A pass ends in the playhead's data, and every view drives one transport](decisions/apps.md#a-pass-ends-in-the-playheads-data-and-every-view-drives-one-transport)
+- [A client's transport is not the applications' one, and its arithmetic is the core's (2026-11-28)](decisions/apps.md#a-clients-transport-is-not-the-applications-one-and-its-arithmetic-is-the-cores-2026-11-28)
 - [One document, and sources nothing overwrites](decisions/apps.md#one-document-and-sources-nothing-overwrites)
 - [An id names one node, and a repeated one is refused only when the two differ](decisions/apps.md#an-id-names-one-node-and-a-repeated-one-is-refused-only-when-the-two-differ)
 - [A node carries a name, and an aggregate carries the restrictions its writer put on it](decisions/apps.md#a-node-carries-a-name-and-an-aggregate-carries-the-restrictions-its-writer-put-on-it)

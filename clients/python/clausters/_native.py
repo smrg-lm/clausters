@@ -502,6 +502,30 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
                        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t]
+    # A timeline's plan and the line a pass draws (ABI v100).
+    _d, _u64, _sz, _i32 = ctypes.c_double, ctypes.c_uint64, ctypes.c_size_t, ctypes.c_int32
+    _vp, _dp, _up = ctypes.c_void_p, ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_uint64)
+    for name, res, args in (
+            ("timeline_new", _vp, []),
+            ("timeline_free", None, [_vp]),
+            ("timeline_insert", None, [_vp, _d, _u64]),
+            ("timeline_remove", _i32, [_vp, _u64]),
+            ("timeline_move", _i32, [_vp, _u64, _d]),
+            ("timeline_clear", None, [_vp]),
+            ("timeline_replace", None, [_vp, _dp, _up, _sz]),
+            ("timeline_quantize", None, [_vp, _d]),
+            ("timeline_entries", _sz, [_vp, _dp, _up, _sz]),
+            ("timeline_first_unreached", _sz, [_vp, _d, _i32]),
+            ("timeline_beat_of", _i32, [_vp, _u64, _dp]),
+            ("timeline_onset", ctypes.c_ssize_t, [_vp, _d, _i32, _dp, _up, _sz]),
+            ("timeline_next_due", _i32, [_vp, _vp, _d, _d, _i32, _i32, _d, _d, _dp]),
+            ("timeline_wrap_origin", _d, [_vp, _d, _d, _d]),
+            ("playhead_anchor", _d, [_d, _d, _d, _d]),
+            ("playhead_tail", _d, [_d, _d, _d, _d]),
+            ("playhead_end", _i32, [_d, _d, _i32, _i32, _d, _d, _d, _d, _dp])):
+        fn = getattr(lib, f"clausters_core_{name}")
+        fn.restype = res
+        fn.argtypes = args
     # A value of the document read or written by the crate (ABI v100).
     lib.clausters_document_value.restype = ctypes.c_size_t
     lib.clausters_document_value.argtypes = [
@@ -3669,6 +3693,145 @@ def _unshape(number: float, curvature: float):
     if number == 5.0:
         return curvature
     return {0.0: STEP, 1.0: LINEAR, 2.0: EXPONENTIAL}[number]
+
+
+class TimelineOrder:
+    """**A timeline's items, kept by beat** (`clausters_core::timeline::Order`):
+    each under the id its client gave it, in the order a pass meets them -- by
+    beat, two at one beat in the order they were added. The items themselves
+    are the client's; this holds where they are.
+
+    Free with `close` (``__del__`` is the backstop).
+    """
+
+    def __init__(self):
+        self._lib = lib()
+        self._handle = self._lib.clausters_core_timeline_new()
+
+    def close(self) -> None:
+        handle, self._handle = getattr(self, "_handle", None), None
+        if handle:
+            self._lib.clausters_core_timeline_free(handle)
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def insert(self, beat: float, id: int) -> None:
+        """``id`` at ``beat``, after every item already there."""
+        self._lib.clausters_core_timeline_insert(self._handle, float(beat), int(id))
+
+    def remove(self, id: int) -> bool:
+        return bool(self._lib.clausters_core_timeline_remove(self._handle, int(id)))
+
+    def move(self, id: int, beat: float) -> bool:
+        """``id`` to ``beat``, after every item there."""
+        return bool(self._lib.clausters_core_timeline_move(self._handle, int(id), float(beat)))
+
+    def clear(self) -> None:
+        self._lib.clausters_core_timeline_clear(self._handle)
+
+    def replace(self, entries) -> None:
+        """Every item replaced, in one step, by ``(beat, id)`` pairs: ordered
+        by beat and, at one beat, as given."""
+        entries = list(entries)
+        n = len(entries)
+        beats = (ctypes.c_double * n)(*(float(b) for b, _ in entries))
+        ids = (ctypes.c_uint64 * n)(*(int(i) for _, i in entries))
+        self._lib.clausters_core_timeline_replace(self._handle, beats, ids, n)
+
+    def quantize(self, grid: float) -> None:
+        """Every beat snapped to the nearest line of ``grid`` beats (halfway
+        goes to the later one), never below 0."""
+        self._lib.clausters_core_timeline_quantize(self._handle, float(grid))
+
+    def entries(self) -> list:
+        """``(beat, id)`` pairs, in order, read in one step."""
+        while True:
+            n = self._lib.clausters_core_timeline_entries(self._handle, None, None, 0)
+            beats, ids = (ctypes.c_double * n)(), (ctypes.c_uint64 * n)()
+            got = self._lib.clausters_core_timeline_entries(self._handle, beats, ids, n)
+            if got <= n:
+                return list(zip(beats[:got], ids[:got]))
+
+    def first_unreached(self, beat: float, inclusive: bool = True) -> int:
+        """The first item a pass at ``beat`` has not reached: at or after it
+        while an item at ``beat`` is still to come (``inclusive``), after it
+        once those have played."""
+        return int(self._lib.clausters_core_timeline_first_unreached(
+            self._handle, float(beat), int(bool(inclusive))))
+
+    def beat_of(self, id: int) -> "float | None":
+        out = ctypes.c_double()
+        found = self._lib.clausters_core_timeline_beat_of(self._handle, int(id), ctypes.byref(out))
+        return out.value if found else None
+
+    def onset(self, beat: float, inclusive: bool) -> "tuple | None":
+        """The next onset of a pass at ``beat``: ``(beat, [id, ...])``, or
+        ``None`` once the pass has met every item."""
+        at, cap = ctypes.c_double(), 8
+        while True:
+            ids = (ctypes.c_uint64 * cap)()
+            n = self._lib.clausters_core_timeline_onset(
+                self._handle, float(beat), int(bool(inclusive)), ctypes.byref(at), ids, cap)
+            if n < 0:
+                return None
+            if n <= cap:
+                return at.value, list(ids[:n])
+            cap = n
+
+    def next_due(self, tempo_map: "TempoMap", origin: float, beat: float, inclusive: bool,
+                 loop: "tuple | None" = None) -> "tuple | None":
+        """What a pass over the timeline meets next: ``("onset", secs, beat)``,
+        ``("wrap", secs)`` at the end of ``loop`` (``(start, end)`` beats), or
+        ``None``; seconds on the tree's axis, the timeline's beat 0 at
+        ``origin``."""
+        out = (ctypes.c_double * 2)()
+        start, end = loop if loop is not None else (0.0, 0.0)
+        kind = self._lib.clausters_core_timeline_next_due(
+            self._handle, tempo_map._handle, float(origin), float(beat), int(bool(inclusive)),
+            int(loop is not None), float(start), float(end), out)
+        if kind == 1:
+            return ("onset", out[0], out[1])
+        if kind == 2:
+            return ("wrap", out[0])
+        return None
+
+
+def timeline_wrap_origin(tempo_map: "TempoMap", origin: float, start: float, end: float) -> float:
+    """Where a timeline's beat 0 falls after its pass wraps from ``end`` back
+    to ``start`` (`clausters_core::timeline::wrap_origin`)."""
+    return float(lib().clausters_core_timeline_wrap_origin(
+        tempo_map._handle, float(origin), float(start), float(end)))
+
+
+def playhead_anchor(now: float, latency: float, sample_rate: float, at_samples: float) -> float:
+    """The sample-clock value a pass's beat 0 maps to
+    (`clausters_core::timeline::anchor`)."""
+    return float(lib().clausters_core_playhead_anchor(
+        float(now), float(latency), float(sample_rate), float(at_samples)))
+
+
+def playhead_tail(since: float, beat: float, clock: float, end: float) -> float:
+    """Where the line stands while the last item still sounds
+    (`clausters_core::timeline::tail_position`)."""
+    return float(lib().clausters_core_playhead_tail(
+        float(since), float(beat), float(clock), float(end)))
+
+
+def playhead_end(position: float, end: float, rolling: bool, tail, since: float,
+                 clock: float) -> tuple:
+    """Whether a pass whose scan ran out has ended
+    (`clausters_core::timeline::pass_end`): ``("ringing", since, beat)`` while
+    its last item sounds, ``("ended", at)`` where its cursor parks."""
+    out = (ctypes.c_double * 2)()
+    ts, tb = tail if tail is not None else (0.0, 0.0)
+    verdict = lib().clausters_core_playhead_end(
+        float(position), float(end), int(bool(rolling)), int(tail is not None),
+        float(ts), float(tb), float(since), float(clock), out)
+    return ("ringing", out[0], out[1]) if verdict == 1 else ("ended", out[0])
 
 
 class TempoMap:

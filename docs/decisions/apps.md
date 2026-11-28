@@ -255,6 +255,30 @@ one of the two copies corrected the anchor for the server's latency and the
 other did not, so its line ran early by exactly that much. A port keeps the
 shape: the arithmetic is small, but its being in one place is the point.
 
+## A client's transport is not the applications' one, and its arithmetic is the core's (2026-11-28)
+
+The arithmetic the entry above put in one place per client was in two, one per
+language: the line's anchor on the sample clock, the tail a pass rings on after
+its scan ran out, the decision that it has ended, and under them the timeline's
+plan -- its items by beat, the entry rule (an item *at* the beat a pass stands
+on is still to come or has played), the next onset, a loop's wrap. It is now
+`clausters_core::timeline`, and each client keeps what is its own: the items,
+which are its objects, the clocks that wake a pass, the composition of a tree's
+passes, and the host messages that draw the line.
+
+The other question was whether a client's transport *is* the applications'
+one, `clausters_apps::transport` over `clausters_editing::pass`, so that one of
+the two could go. It is not, and neither goes. An application's playback plays
+a document **on a server transport**: the engine holds the position, a locate is
+one command, and what the crate answers is the steps that carry a verb out. A
+client's `PlayheadSync` keeps a view's line in step with what a *script* plays,
+which is most often a timeline on the client's own clock -- a pass of language
+objects the engine never sees, with an end only the client can notice. Where a
+script plays on a server transport (`head_clock="transport"`), the two already
+meet where they should: in the transport itself, driven by the same commands.
+What would be shared beyond that is a pass of client items, and the
+applications have none.
+
 ## One document, and sources nothing overwrites
 
 Three parties touch a composition's data and each is good at a different thing.

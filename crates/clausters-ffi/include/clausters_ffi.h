@@ -49,6 +49,8 @@ typedef struct FfiRegistry FfiRegistry;
 
 typedef struct FfiStepRunner FfiStepRunner;
 
+typedef struct FfiTimeline FfiTimeline;
+
 typedef struct FfiWidgetIds FfiWidgetIds;
 
 typedef struct IdShare IdShare;
@@ -1081,6 +1083,75 @@ double clausters_core_beat_in_bar(double beats, double quant);
 uint64_t clausters_core_ntp_timetag(double ntp_secs);
 
 uint64_t clausters_core_unix_to_ntp(double unix_secs);
+
+struct FfiTimeline *clausters_core_timeline_new(void);
+
+void clausters_core_timeline_free(struct FfiTimeline *h);
+
+void clausters_core_timeline_insert(const struct FfiTimeline *h, double beat, uint64_t id);
+
+int32_t clausters_core_timeline_remove(const struct FfiTimeline *h, uint64_t id);
+
+int32_t clausters_core_timeline_move(const struct FfiTimeline *h, uint64_t id, double beat);
+
+void clausters_core_timeline_clear(const struct FfiTimeline *h);
+
+void clausters_core_timeline_replace(const struct FfiTimeline *h,
+                                     const double *beats,
+                                     const uint64_t *ids,
+                                     size_t n);
+
+void clausters_core_timeline_quantize(const struct FfiTimeline *h, double grid);
+
+size_t clausters_core_timeline_entries(const struct FfiTimeline *h,
+                                       double *beats,
+                                       uint64_t *ids,
+                                       size_t cap);
+
+size_t clausters_core_timeline_first_unreached(const struct FfiTimeline *h,
+                                               double beat,
+                                               int32_t inclusive);
+
+int32_t clausters_core_timeline_beat_of(const struct FfiTimeline *h, uint64_t id, double *out);
+
+ptrdiff_t clausters_core_timeline_onset(const struct FfiTimeline *h,
+                                        double beat,
+                                        int32_t inclusive,
+                                        double *beat_out,
+                                        uint64_t *ids,
+                                        size_t cap);
+
+int32_t clausters_core_timeline_next_due(const struct FfiTimeline *h,
+                                         const struct TempoMap *map,
+                                         double origin,
+                                         double beat,
+                                         int32_t inclusive,
+                                         int32_t looping,
+                                         double loop_start,
+                                         double loop_end,
+                                         double *out);
+
+double clausters_core_timeline_wrap_origin(const struct TempoMap *map,
+                                           double origin,
+                                           double start,
+                                           double end);
+
+double clausters_core_playhead_anchor(double now,
+                                      double latency,
+                                      double sample_rate,
+                                      double at_samples);
+
+double clausters_core_playhead_tail(double since, double beat, double clock, double end);
+
+int32_t clausters_core_playhead_end(double position,
+                                    double end,
+                                    int32_t rolling,
+                                    int32_t has_tail,
+                                    double tail_since,
+                                    double tail_beat,
+                                    double since,
+                                    double clock,
+                                    double *out);
 
 struct FfiWidgetIds *clausters_widgetids_new(int64_t base, uint64_t capacity);
 

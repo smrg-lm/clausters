@@ -174,7 +174,7 @@ third column is empty is a concept with one implementation.
 | A render pipeline built | none yet | `painter`, `spectrogram`, `canvas`, the frame's `underlay` |
 | A windowed front over winit | none yet | `host::gui` (native) and `host::web` (page), twins |
 | A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |
-| A transport's arithmetic (anchor, latency, pause, loop) | `clausters_apps::transport` for an application | the clients' `PlayheadSync` and `Timeline`, in both languages |
+| A transport's arithmetic (anchor, latency, pause, loop) | `clausters_core::timeline` for both clients' `Timeline` (its items' order by beat, a pass's next onset, its loop's wrap) and `PlayheadSync` (the line's anchor, its tail, a pass's end); `clausters_apps::transport` and `clausters_editing::pass` for an application, which plays on a server transport | |
 | The document's value types as JSON | `clausters-document` (serde): read whole and written through `clausters_document::value`, and a multitrack's structures read whole through its handle's `"whole": true`, so both clients' `document` modules name their fields and default none | the multitrack session's views (`clausters_apps::multitrack::view`), which both clients still read and write by hand |
 | A component bundle | `clausters_core::bundle` reads, validates and writes it (`bundle::write`, which both clients' `Bundle` hand their declarations to) | |
 | The command line | `clausters_core::config::cli` (the shared flags and the one parse, over `clap`) | |

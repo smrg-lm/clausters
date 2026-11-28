@@ -262,7 +262,7 @@ class PlayheadSync:
         if clock is None or not getattr(clock, "rolling", False):
             return beat
         end = beat if self.extent is None else float(self.extent())
-        return min(beat + (clock.beats() - since), max(end, beat))
+        return _native.playhead_tail(since, beat, clock.beats(), end)
 
     def refresh(self):
         """Ask the server where the transport is, and remember it; returns ``self``.
@@ -548,24 +548,26 @@ class PlayheadSync:
         ph = self._playhead
         if self._ended or ph is None or not ph.finished:
             return False
-        end = float(ph.position() if self.extent is None else self.extent())
+        position = float(ph.position())
+        end = position if self.extent is None else float(self.extent())
         clock = self._pass_clock()
-        if end > ph.position() and getattr(clock, "rolling", False):
-            if self._tail is None:
-                # From the moment the last item was *rendered* -- which is a
-                # loop pass or two before anyone noticed -- not from now.
-                since = getattr(ph, "scanned_at", None)
-                if since is None and getattr(ph, "_player", None) is not None:
-                    # A timeline's clock beat *is* its beat, and it holds the
-                    # beat its last item fell on.
-                    since = ph.position()
-                self._tail = (clock.beats() if since is None else since,
-                              ph.position())
-            if self._tail_position() < end:
-                return False       # the last clip is still sounding
+        rolling = bool(getattr(clock, "rolling", False))
+        now = clock.beats() if rolling else 0.0
+        # From the moment the last item was *rendered* -- which is a loop pass
+        # or two before anyone noticed -- not from now.
+        since = getattr(ph, "scanned_at", None)
+        if since is None and getattr(ph, "_player", None) is not None:
+            # A timeline's clock beat *is* its beat, and it holds the beat its
+            # last item fell on.
+            since = position
+        verdict = _native.playhead_end(position, end, rolling, self._tail,
+                                       now if since is None else since, now)
+        if verdict[0] == "ringing":
+            self._tail = (verdict[1], verdict[2])
+            return False           # the last clip is still sounding
         self._ended = True
         self._tail = None
-        self._at = max(end, 0.0)
+        self._at = verdict[1]
         self.cursor(self._at)
         return True
 
@@ -599,8 +601,8 @@ class PlayheadSync:
         # Items sound `latency` ahead of the time they were played at, so the
         # clock value beat 0 maps to is *now* plus that latency, less what has
         # already been played.
-        now = float(args[0]) + getattr(server, "latency", 0.0) * self.sample_rate
-        origin = now - self.beats_to_samples(at)
+        origin = _native.playhead_anchor(float(args[0]), getattr(server, "latency", 0.0),
+                                         self.sample_rate, self.beats_to_samples(at))
         for wid in self._targets():
             self.host.set(wid, playhead_at=origin)
         return True

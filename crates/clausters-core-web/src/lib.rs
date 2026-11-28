@@ -47,6 +47,7 @@ mod scale;
 mod sched;
 mod tempomap;
 mod time;
+mod timeline;
 mod widgetids;
 
 #[cfg(target_arch = "wasm32")]

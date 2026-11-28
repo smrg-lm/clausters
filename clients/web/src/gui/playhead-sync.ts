@@ -29,7 +29,7 @@
 // **A pass ends by itself.** A `Timeline` reports that it finished, so `update`
 // parks the cursor at the pass's end without the script timing it.
 
-import { secs_to_samples } from "../core/clausters_core_web.js";
+import { playheadAnchor, playheadEnd, playheadTail, secs_to_samples } from "../core/clausters_core_web.js";
 import type { TempoMap } from "../base/time.ts";
 import type { TempoClock } from "../base/clock.ts";
 import { ReplyTimeout } from "../errors.ts";
@@ -404,7 +404,7 @@ export class PlayheadSync {
         const clock = this.passClock();
         if (clock === null || !clock.rolling) return beat;
         const end = this.extent === null ? beat : Number(this.extent());
-        return Math.min(beat + (clock.beats() - since), Math.max(end, beat));
+        return playheadTail(since, beat, clock.beats(), end);
     }
 
     /** The clock the pass in flight runs on: its own (a timeline's hidden one), else ours. */
@@ -654,22 +654,23 @@ export class PlayheadSync {
     update(): boolean {
         const head = this.head;
         if (this.ended || head === null || !head.finished) return false;
-        const end = this.extent === null ? head.position() : Number(this.extent());
+        const position = head.position();
+        const end = this.extent === null ? position : Number(this.extent());
         const clock = this.passClock();
-        if (end > head.position() && clock !== null && clock.rolling) {
-            if (this.tail === null) {
-                // From the moment the last item was *rendered* -- which is a loop
-                // pass or two before anyone noticed -- not from now. A timeline's
-                // clock beat *is* its beat, and it holds the beat its last item
-                // fell on.
-                const scanned = (head as { scannedAt?: number | null }).scannedAt;
-                this.tail = [scanned ?? head.position(), head.position()];
-            }
-            if ((this.tailPosition() ?? end) < end) return false; // still ringing
+        const rolling = clock !== null && clock.rolling;
+        // From the moment the last item was *rendered* -- which is a loop pass
+        // or two before anyone noticed -- not from now. A timeline's clock beat
+        // *is* its beat, and it holds the beat its last item fell on.
+        const scanned = (head as { scannedAt?: number | null }).scannedAt;
+        const verdict = playheadEnd(position, end, rolling, this.tail?.[0], this.tail?.[1],
+            scanned ?? position, rolling ? clock.beats() : 0);
+        if (verdict[0] === 1) {
+            this.tail = [verdict[1]!, verdict[2]!];
+            return false; // still ringing
         }
         this.ended = true;
         this.tail = null;
-        this.atBeat = Math.max(end, 0.0);
+        this.atBeat = verdict[1]!;
         this.cursor(this.atBeat);
         return true;
     }
@@ -710,8 +711,8 @@ export class PlayheadSync {
         // Items sound `latency` ahead of the time they were played at, so the
         // clock value beat 0 maps to is *now* plus that latency, less what has
         // already been played.
-        const now = Number(args[0]) + target.latency * this.sampleRate;
-        const origin = now - this.beatsToSamples(at);
+        const origin = playheadAnchor(Number(args[0]), target.latency, this.sampleRate,
+            this.beatsToSamples(at));
         for (const id of this.targets()) this.host.set(id, { playheadAt: origin });
         return true;
     }

@@ -138,8 +138,6 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-11. **The clients' transport.** `C76`, the transport's arithmetic once
-    *(same)*.
 12. **The session's views.** The entry *The multitrack session's views,
     read and written by hand* *(`clients/python/PLAN.md`, "Found by use")*,
     which `C77` found: its door, in `clausters-apps`.

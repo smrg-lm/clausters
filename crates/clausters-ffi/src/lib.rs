@@ -55,6 +55,7 @@ mod sched;
 pub mod shm;
 mod tempomap;
 mod time;
+mod timeline;
 mod widgetids;
 pub mod ws;
 
