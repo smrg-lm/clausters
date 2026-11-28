@@ -69,8 +69,12 @@ pub fn unix_to_ntp(unix_secs: f64) -> OscTime {
 }
 
 /// NTP [`OscTime`] -> Unix timestamp (seconds since 1970).
+///
+/// The epoch comes off the whole seconds first, which is exact, so the one
+/// rounding is the fraction's: the result is the `f64` nearest the instant
+/// the timetag names.
 pub fn ntp_to_unix(t: OscTime) -> f64 {
-    t.seconds as f64 + t.fractional as f64 / 4_294_967_296.0 - NTP_UNIX_OFFSET
+    (t.seconds as f64 - NTP_UNIX_OFFSET) + t.fractional as f64 / 4_294_967_296.0
 }
 
 /// The server's sample counter at Unix instant `unix_secs`, given an anchor
@@ -169,6 +173,22 @@ mod tests {
         let unix = 1_700_000_000.5;
         let back = ntp_to_unix(unix_to_ntp(unix));
         assert!((unix - back).abs() < 1e-3, "{unix} vs {back}");
+    }
+
+    /// A timetag reads as the `f64` nearest the instant it names, the value
+    /// a reader that takes the epoch off the whole seconds first gets: a sum
+    /// taken at the NTP scale has one bit less to round in.
+    #[test]
+    fn a_timetag_reads_as_the_nearest_unix_seconds() {
+        let fractional = 199_983;
+        let t = OscTime {
+            seconds: 2_208_988_800 + 1_700_000_000,
+            fractional,
+        };
+        assert_eq!(
+            ntp_to_unix(t),
+            1_700_000_000.0 + fractional as f64 / 4_294_967_296.0
+        );
     }
 
     #[test]
