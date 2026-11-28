@@ -186,6 +186,21 @@ fn a_zone_of_no_members_plays_its_master_as_a_keyboard() {
     assert_eq!(note_on(&feed(&mut t, &[0x90, 69, 100])).key, 69);
 }
 
+/// **A zone's pedal is read as the decoder reads it**: a controller byte is
+/// its seven bits, so the byte 0xC0 is the sustain pedal, which the decoder
+/// beside it already passed to the zone's notes as one.
+#[test]
+fn a_zones_pedal_byte_is_read_as_its_seven_bits() {
+    let pedal = |bytes: &[u8]| {
+        feed(&mut zone(0), bytes)
+            .iter()
+            .filter(|e| e.kind == Kind::Controller && e.index == 64)
+            .count()
+    };
+    assert_eq!(pedal(&[0xB0, 64, 127]), 1);
+    assert_eq!(pedal(&[0xB0, 0xC0, 127]), 1);
+}
+
 #[test]
 fn a_zone_persists_and_restores() {
     let mut a = zone(7);

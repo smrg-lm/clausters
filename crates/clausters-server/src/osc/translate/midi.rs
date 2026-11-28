@@ -598,7 +598,7 @@ impl CmdTranslator {
         // pedal lifted after the last note-off would never arrive.
         for chunk in bytes.as_chunks::<3>().0 {
             if chunk[0] & 0xf0 == 0xb0
-                && chunk[1] == 64
+                && chunk[1] & 0x7f == 64
                 && let Some(side) = self.midi.decoder.zone_of(chunk[0] & 15)
                 && let Some(msg) = crate::midi::parse_midi1(chunk[0], chunk[1], chunk[2])
             {
