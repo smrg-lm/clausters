@@ -1760,7 +1760,7 @@ over all of them.
   - **The client books**: the next bar's sample is written once, in the
     transport chapter's worked example, and the timing chapter links it.
 
-- ⬜ **G55: One entry for each check.** Found: two wasm gates
+- ✅ **G55: One entry for each check.** Found: two wasm gates
   (`scripts/check-wasm.sh`, `crates/clausters-gui/check-wasm.sh`), which CI
   runs as two steps; the feature-matrix runner calls the host's
   `check-features.sh` and not `crates/clausters-apps/check-features.sh`,
@@ -1783,6 +1783,53 @@ over all of them.
   language's packages: kept with a reason written, or one. And the two
   wheels (`clients/python/setup.py`, `crates/clausters-editor/wheel/
   setup.py`) each write the platform-tagged wheel's class.
+
+  *Done 2026-11-28.* Each check has one entry, and the workflows call it:
+  - **`scripts/gate.sh`**, one command per gate CI applies (`lint`,
+    `lint-synth`, `test ROW`, `plugins HOST SERVER`, `gui`), with why each
+    test row excludes what it excludes written once there. `ci.yml`,
+    `release.yml` and `audit.yml` call it and write no cargo command out;
+    the books' job runs `scripts/check-docs.sh`, the same three builds and
+    code blocks a commit runs.
+  - **One wasm gate**, `scripts/check-wasm.sh`, with an `engine` and a
+    `gui` part; the host's copy is gone and its matrix calls the part.
+  - **The matrices share their helpers** (`scripts/lib/matrix.sh`: a row,
+    clippy, rustdoc, the report), and the server's runs CI's lint gate for
+    what CI covers, so the applications' `check-features.sh` is a row of it
+    now; the host's matrix takes `--no-ci` for that.
+  - **The pinned web tools** (the wasm-bindgen CLI, the applications'
+    nightly) are one composite action, `.github/actions/web-toolchain`.
+  - **Fixtures**: the document the session tests build is
+    `clausters_document::fixtures`, behind a `test-support` feature the
+    applications' tests turn on; the four WebSocket suites of the web
+    client boot their server through `tests/ws-server.ts`.
+  - **The benchmark's format** has one reader, `scripts/bench_rows.py`; the
+    two comparisons stay two, since they answer different questions (the
+    audit plan's entry, archived with its record).
+  - **The engraver's two builds** source `third_party/verovio-source.sh`
+    (the pin, the importers left out, the fetch), and both caches are keyed
+    on it.
+  - **The wheels' tag** is `clients/python/wheel_tag.py`, beside the
+    client's setup script so a copied build still finds it.
+  - **vite**: kept, with the reason written (`docs/decisions/web.md`, "The
+    code editor's page is bundled by vite, and the web client is not"): the
+    page imports npm packages at run time and the web client none.
+
+  What the gates now do differently, each a design error of a copy: the
+  weekly stable job runs CI's own `synth-only` row, which leaves the code
+  editor out as CI does (it tested the editor without its engraver); the
+  release's plugin gate runs the shared-plane test CI already ran; the
+  Python book's code blocks are checked in the books' job, by the script a
+  commit runs, rather than in the Python job; a benchmark row that says
+  nothing of `gated` is not gated in the cost gate either, as the harness
+  already read it (the bench writes the field on every row, so no run
+  changes). And a bug fix: both matrices' `--help` printed nothing when run
+  from outside their directory. Checked: `gate.sh lint` and
+  `check-wasm.sh gui` run clean, the four WebSocket suites pass, the
+  harness's contract tests pass, the cost gate's output is the same on the
+  same two runs, and the engraver's shared fetch leaves the pinned checkout
+  where it is. The feature matrix and the workflows themselves are the
+  next run's.
 
 - ⬜ **G56: The platform's folders, the stores and a prop, each read
   once.** Found: five resolvers of the platform's folders:

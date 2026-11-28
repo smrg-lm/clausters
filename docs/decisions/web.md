@@ -213,6 +213,30 @@ static assets — the things bundlers fight).
   frozen bytes; regenerating the file is an explicit act (new cases), never
   part of a test run.
 
+## The code editor's page is bundled by vite, and the web client is not (2026-11-28)
+
+The audit of things written twice found two toolchains for one language's
+packages: the web client emits with `tsc` alone (above), and the code
+editor's page (`crates/clausters-editor/page`) builds with vite. They stay
+two, because the two packages are two kinds of thing:
+
+- **The web client is a library of servable modules.** It has no run-time
+  npm dependency, its modules load its wasm and its worklet from where they
+  are, and a bundler would fight exactly that; `tsc`'s module-per-module
+  output is the package.
+- **The editor's page is an application with npm dependencies.** Its code
+  intelligence runs TypeScript's language service in a worker, its session's
+  worker parses with `acorn`, and a browser cannot load a bare
+  `import "typescript"`: something has to
+  resolve those packages and put them into files a page can serve. That is
+  what a bundler is for, and `tsc` does not do it. The web client it loads is
+  served beside it, not bundled (`vite.config.ts` says so), so the page never
+  becomes a second copy of the package.
+
+The line is the dependency, not the language: a package of this repository
+whose page imports an npm package at run time is bundled, and one that
+imports none is emitted by `tsc`.
+
 ## The web client lints with Biome, a linter that is one package
 
 *Decided 2026-11-12, extending "The web client toolchain is tsc + node:test,

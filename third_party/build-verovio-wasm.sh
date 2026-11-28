@@ -53,14 +53,11 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# verovio.pin carries VEROVIO_ORIGIN too, and sourcing it would clobber an
-# override from the environment -- so remember that one first and let it win.
-env_origin="${VEROVIO_ORIGIN:-}"
-# shellcheck source=/dev/null
-. "$here/verovio.pin"
-
-src="${VEROVIO_SRC:-$here/verovio}"
-origin="${env_origin:-${VEROVIO_ORIGIN:-https://github.com/rism-digital/verovio}}"
+# The pin, the source tree, the importers left out and the fetch, shared with
+# the native build: the two builds differ in their compiler and in nothing
+# else.
+# shellcheck source=verovio-source.sh
+. "$here/verovio-source.sh"
 out="${VEROVIO_WASM_OUT:-$here/../clients/web/vendor/verovio}"
 emsdk="${EMSDK:-$HOME/.local/lib/emsdk}"
 
@@ -75,45 +72,10 @@ done
 
 build="${VEROVIO_WASM_BUILD:-$src/build-clausters-wasm}"
 
-# --- What we build out of verovio, and what we leave out ---------------------
-# **The same three options build-verovio.sh passes**, and they are copied rather
-# than reasoned out again on purpose: the two builds differ in their compiler
-# and in nothing else. Kept: MEI (the canonical format -- the edit cycle
-# round-trips through it), MusicXML and its compressed form, Plaine & Easie and
-# ABC. Dropped: Humdrum (which vendors humlib, 148k lines), GABC and DARMS.
-#
 # The fonts are *not* trimmed, for the same reason the importers are trimmed to
 # the same list: the native prefix installs the whole SMuFL set, so cutting it
 # here would leave a page unable to engrave in a font a window engraves in.
-vrv_options=(
-  -DNO_HUMDRUM_SUPPORT=ON
-  -DNO_GABC_SUPPORT=ON
-  -DNO_DARMS_SUPPORT=ON
-)
-
-# --- Fetch the pinned commit (unless told to build the tree as-is) -----------
-if [ "${VEROVIO_SKIP_FETCH:-0}" != 1 ]; then
-  if [ ! -e "$src/.git" ]; then
-    git init -q "$src"
-    git -C "$src" remote add origin "$origin"
-  fi
-  git -C "$src" remote set-url origin "$origin" 2>/dev/null \
-    || git -C "$src" remote add origin "$origin"
-  if ! git -C "$src" cat-file -e "${VEROVIO_SHA}^{commit}" 2>/dev/null; then
-    git -C "$src" fetch --depth 1 origin "$VEROVIO_SHA"
-  fi
-  head="$(git -C "$src" rev-parse --verify -q HEAD || true)"
-  if [ "$head" != "$VEROVIO_SHA" ]; then
-    if [ -n "$head" ] && [ "${VEROVIO_ALLOW_CHECKOUT:-0}" != 1 ]; then
-      echo "error: $src is at $head, not the pinned $VEROVIO_SHA." >&2
-      echo "       It looks like a working clone; refusing to move it." >&2
-      echo "       Re-run with VEROVIO_ALLOW_CHECKOUT=1 to check out the pin," >&2
-      echo "       or VEROVIO_SKIP_FETCH=1 to build the current checkout as-is." >&2
-      exit 1
-    fi
-    git -C "$src" checkout -q --detach "$VEROVIO_SHA"
-  fi
-fi
+verovio_fetch
 
 # --- The Emscripten SDK ------------------------------------------------------
 if ! command -v emcc >/dev/null 2>&1; then

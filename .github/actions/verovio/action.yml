@@ -58,7 +58,7 @@ runs:
           ${{ inputs.prefix }}/lib/pkgconfig/verovio.pc
           ${{ inputs.prefix }}/include/verovio
           ${{ inputs.prefix }}/share/verovio
-        key: verovio-${{ env.VEROVIO_SHA }}-${{ hashFiles('third_party/build-verovio.sh') }}-${{ runner.os }}-${{ env.IMAGE_VERSION }}-v1
+        key: verovio-${{ env.VEROVIO_SHA }}-${{ hashFiles('third_party/build-verovio.sh', 'third_party/verovio-source.sh') }}-${{ runner.os }}-${{ env.IMAGE_VERSION }}-v1
 
     - name: Build libverovio from source (vendored recipe)
       if: steps.cache.outputs.cache-hit != 'true'

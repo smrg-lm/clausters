@@ -37,14 +37,9 @@ PKG = os.path.join(HERE, "clausters_editor")
 NAME = "clausters-editor"
 EXE = NAME + ".exe" if os.name == "nt" else NAME
 
-try:  # modern setuptools ships its own bdist_wheel; older defers to `wheel`.
-    from setuptools.command.bdist_wheel import bdist_wheel as _bdist_wheel
-except ImportError:  # pragma: no cover
-    try:
-        from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
-    except ImportError:  # only when building an sdist
-        _bdist_wheel = None
-
+# The wheel's platform tag, the client's (`clients/python/wheel_tag.py`).
+sys.path.insert(0, os.path.join(ROOT, "clients", "python"))
+import wheel_tag  # noqa: E402
 
 def _version():
     """The workspace's version, which the crate takes (`version.workspace`)."""
@@ -143,41 +138,9 @@ class _BuildPy(build_py):
         super().run()
 
 
-def _manylinux(plat):
-    """Map a bare ``linux_<arch>`` tag to ``manylinux_<glibc>_<arch>``: PyPI
-    rejects plain ``linux_*``, and the binary runs on the build machine's glibc
-    and later. Non-glibc or non-Linux platforms keep their tag."""
-    if not plat.startswith("linux_"):
-        return plat
-    try:
-        libc = os.confstr("CS_GNU_LIBC_VERSION")  # e.g. "glibc 2.35"
-    except (AttributeError, OSError, ValueError):
-        libc = None
-    if not libc or not libc.startswith("glibc "):
-        return plat
-    major, _, minor = libc.split()[1].partition(".")
-    return f"manylinux_{major}_{minor}_{plat[len('linux_'):]}"
-
-
 # The repository's license, where `license-files` reads it.
 _copying = os.path.join(ROOT, "COPYING")
 if os.path.exists(_copying):
     shutil.copy2(_copying, os.path.join(HERE, "COPYING"))
 
-cmdclass = {"build_py": _BuildPy}
-
-if _bdist_wheel is not None:
-
-    class _PlatformWheel(_bdist_wheel):
-        def finalize_options(self):
-            super().finalize_options()
-            self.root_is_pure = False
-
-        def get_tag(self):
-            _py, _abi, plat = super().get_tag()
-            return "py3", "none", _manylinux(plat)
-
-    cmdclass["bdist_wheel"] = _PlatformWheel
-
-
-setup(version=_version(), cmdclass=cmdclass)
+setup(version=_version(), cmdclass=wheel_tag.cmdclass(build_py=_BuildPy))

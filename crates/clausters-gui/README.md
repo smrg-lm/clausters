@@ -93,8 +93,8 @@ they link the server crate.
 
 Since CI only ever lints the default set, **`./check-features.sh`** runs the
 matrix — clippy, rustdoc, the wasm gate and the suite over the floor, each
-family alone, and both text and standalone builds — and `./check-wasm.sh` is the
-browser-readiness gate it calls.
+family alone, and both text and standalone builds — and `scripts/check-wasm.sh
+gui`, at the repository's root, is the browser-readiness gate it calls.
 
 Two standalone prototypes double as demos of the rendering machinery:
 `cargo run --release --bin waveform` (a navigable GPU waveform of a large

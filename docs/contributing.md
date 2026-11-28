@@ -126,8 +126,11 @@ the OSC path.
 ## Continuous integration
 
 GitHub Actions runs the same checks this page asks for by hand
-(`.github/workflows/ci.yml`); every job maps to a local command, so a red job
-is reproducible with the same line. Every job builds with the toolchain
+(`.github/workflows/ci.yml`), and a job's checks are the repository's own
+scripts, never commands written out in a workflow: `scripts/gate.sh` (one
+command per gate), `scripts/check-wasm.sh` and `scripts/check-docs.sh`. So a
+red job is reproducible with the same line, and a commit meets locally the
+gate it meets there. Every job builds with the toolchain
 `rust-toolchain.toml` pins, the same one `cargo` uses on a developer's
 machine: the `.github/actions/rust` composite installs what the file says, so
 no workflow names a version, a component or a target. The newest stable is
@@ -135,26 +138,28 @@ tried weekly by the `stable` job of `.github/workflows/audit.yml`; when it
 goes red, the pin is raised and whatever the new compiler reports is fixed in
 that same commit:
 
-- **lint** — `cargo fmt --check` and `cargo clippy --workspace --all-targets
-  -- -D warnings` over the workspace, then once more for `crates/clausters-gui`
-  alone (`-p clausters-gui`, so it also lints with only the features its own
-  manifest asks for), and `crates/clausters-apps/check-features.sh`. The tree
-  is clippy-clean; keep it that way.
-- **test** — `cargo test --workspace` across the def-family feature matrix:
-  default, `--no-default-features`, `--no-default-features --features synth`,
-  and default plus `embed`.
-- **plugin-host** — native Rust shared-plane, helper and server tests on Linux.
+- **lint** — `scripts/gate.sh lint`: `cargo fmt --check` and `cargo clippy
+  --workspace --all-targets -- -D warnings` over the workspace, then once more
+  for `crates/clausters-gui` alone (`-p clausters-gui`, so it also lints with
+  only the features its own manifest asks for), and
+  `crates/clausters-apps/check-features.sh`. The tree is clippy-clean; keep it
+  that way.
+- **test** — `scripts/gate.sh test ROW`, `cargo test --workspace` across the
+  def-family feature matrix: `no-features`, `synth-only`, `default` and
+  `embed` (default plus `embed`).
+- **plugin-host** — `scripts/gate.sh plugins HOST SERVER`: native Rust
+  shared-plane, helper and server tests on Linux.
   Prepare checksum-pinned external test sources first; the project-owned CLAP
   fixtures live under `crates/clausters-plugin-host/tests/fixtures`.
   CI runs CLAP alone, VST3 alone and both adapters. The release gate also
   runs their combined functional suite.
   The repository file `third_party/BUILD-PLUGINS.md` describes preparation
   and the local test commands.
-- **gui** — `cargo test` in `crates/clausters-gui` plus the two wasm build gates: the
-  GUI host's (`crates/clausters-gui/check-wasm.sh`) and the engine's
-  (`scripts/check-wasm.sh`, which also covers the shared core's codec crate).
-  Between them they compile every bundle `clients/web/build.sh` stages, so the
-  web package's build is proved here rather than in the release workflow.
+- **gui** — `scripts/gate.sh gui` (the host's tests, with its engraver, and
+  the code editor's) plus the wasm build gate, `scripts/check-wasm.sh`: the
+  engine, the shared core's codec, the NRT worker and the GUI host, every
+  bundle `clients/web/build.sh` stages, so the web package's build is proved
+  here rather than in the release workflow.
   The `cargo test` and the host gate run with the crate's **default**
   features, which is the whole of what CI knows about it: the host's own
   feature matrix (a family compiled out, `font-atlas`, `standalone`) is
@@ -166,8 +171,8 @@ that same commit:
   declared as the `dev` group in its `pyproject.toml`
   (`pip install --group ./clients/python/pyproject.toml:dev`); the package
   itself has none. On Linux the staging step also needs **patchelf**.
-- **docs** — the three mdBooks with the same mdBook version Read the Docs
-  uses, each with its own generated API pages: pydoc-markdown for the Python
+- **docs** — `scripts/check-docs.sh`: the three mdBooks and their code
+  blocks, with the same mdBook version Read the Docs uses, each with its own generated API pages: pydoc-markdown for the Python
   client book, TypeDoc for the web client book. Each is built the way its own
   Read the Docs project builds it, so a book that breaks there breaks here
   first.

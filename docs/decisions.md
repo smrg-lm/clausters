@@ -155,6 +155,7 @@ quoted title lands here, on the link to the entry.
 - [The browser bundle boot replays the persisted files over the wire; the only new artifact is a manifest](decisions/web.md#the-browser-bundle-boot-replays-the-persisted-files-over-the-wire-the-only-new-artifact-is-a-manifest)
 - [The web package is plain ES modules over per-page singletons; the canvas moves to the last-booted element](decisions/web.md#the-web-package-is-plain-es-modules-over-per-page-singletons-the-canvas-moves-to-the-last-booted-element)
 - [The web client toolchain is tsc + node:test, nothing else; OSC parity is a committed vector file](decisions/web.md#the-web-client-toolchain-is-tsc--nodetest-nothing-else-osc-parity-is-a-committed-vector-file)
+- [The code editor's page is bundled by vite, and the web client is not (2026-11-28)](decisions/web.md#the-code-editors-page-is-bundled-by-vite-and-the-web-client-is-not-2026-11-28)
 - [The web client lints with Biome, a linter that is one package](decisions/web.md#the-web-client-lints-with-biome-a-linter-that-is-one-package)
 - [The web front-end lives in one package that mirrors the Python client](decisions/web.md#the-web-front-end-lives-in-one-package-that-mirrors-the-python-client)
 - [The TypeScript graph composes by method, and the wire is what parity means](decisions/web.md#the-typescript-graph-composes-by-method-and-the-wire-is-what-parity-means)

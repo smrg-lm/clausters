@@ -24,6 +24,9 @@ import tomllib
 import venv
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The benchmark's format has one reader, beside the cost gate that also reads it.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import bench_rows  # noqa: E402
 from controls import policy_environment, validate_policy, target_for, web_preflight, receipt_environment, validate_build_contract
 
 AUDIT = Path(__file__).resolve().parents[1]
@@ -407,24 +410,14 @@ def parse_metrics(parser, output, allow_failed=False):
                 metric("tests_skipped", "count", sum(map(int, skipped))),
                 metric("tests_failed", "count", sum(map(int, re.findall(r"(\d+) failed", output))))]
     if parser == "bench":
-        try:
-            rows = json.loads(output)
-            if isinstance(rows, dict):
-                rows = [rows]
-        except ValueError:
-            rows = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
-        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-            raise ValueError("Benchmark must emit an array of records or JSONL records")
-        if not rows:
-            raise ValueError("Benchmark produced no JSON records")
+        # The format is read once, beside the cost gate (scripts/bench_rows.py).
         result = []
-        for row in rows:
-            for key, unit, direction in (("x_real_time", "ratio", "higher"),
-                                         ("peak_block", "microseconds", "lower")):
+        for row in bench_rows.rows(output):
+            for key, unit, direction in bench_rows.METRICS:
                 if row.get(key) is not None:
                     # Existing benchmark rows excluded by their own gate remain descriptive.
                     result.append(metric(row["name"] + "." + key, unit, row[key],
-                                         direction if row.get("gated") is True else "descriptive"))
+                                         direction if bench_rows.gated(row) else "descriptive"))
         if not result:
             raise ValueError("Benchmark contains no supported metric")
         return result

@@ -32,7 +32,6 @@ const CONFORMANCE: &str =
     "each answers one trait's questions, and the answers call the helpers they share";
 
 /// Where the copies are joined: the plan and the track that hold each case.
-const TOOLS: &str = "the GUI plan, \"One implementation of each thing\": one entry for each check";
 const SHARED_LEAVES: &str = "the GUI plan, \"One implementation of each thing\": the platform's folders, the stores and a prop";
 const SMALLER_RULES: &str =
     "the GUI plan, \"One implementation of each thing\": the smaller rules written twice";
@@ -79,11 +78,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "clients/python/clausters/plot.py",
         "clients/python/clausters/scope.py",
         SMALLER_RULES,
-    ),
-    (
-        "clients/python/setup.py",
-        "crates/clausters-editor/wheel/setup.py",
-        TOOLS,
     ),
     (
         "clients/web/src/defs/boxes.ts",

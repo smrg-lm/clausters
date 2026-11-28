@@ -19,14 +19,13 @@
 // several at once -- not a port. Lifting it is a measurement, not a fix.
 
 import assert from "node:assert/strict";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { spawnChild } from "./child.ts";
+import { hasServer, withServer as withWsServer } from "./ws-server.ts";
 
-import { OscWsInterface } from "../src/base/connection.ts";
 import { loadCore } from "../src/base/core.ts";
 import { Bus } from "../src/defs/bus.ts";
 import { Buffer } from "../src/defs/buffer.ts";
@@ -44,45 +43,17 @@ import {
     whiteNoise,
 } from "../src/defs/ugens/index.ts";
 
-const here = new URL(".", import.meta.url);
-const serverBin = new URL("../../../target/debug/clausters", here).pathname;
 const wsPort = 57988; // out of the default range, one per suite
 // The server's own base OSC port (`--port`): UDP and TCP alike. Distinct
 // per suite, so these servers are independent processes rather than one
 // machine-wide singleton.
 const udpPort = 57888;
 
-const hasServer = await access(serverBin).then(() => true, () => false);
-
 await loadCore();
 
-/**
- * Boots a server, runs `body` against a `Server` over its WS front, and
- * tears both down -- one process per test, which also satisfies the sandbox's
- * per-invocation network isolation.
- */
-async function withServer(body: (server: Server) => Promise<void>): Promise<void> {
-    const child = spawnChild(serverBin, ["--port", String(udpPort), "--ws", String(wsPort),
-        "--no-tcp", "--no-persist"]);
-    let connection: OscWsInterface | null = null;
-    let server: Server | null = null;
-    try {
-        // The server binds the WS listener during boot; retry until it is up.
-        for (let i = 0; i < 50 && !connection; i++) {
-            connection = await OscWsInterface.open(`ws://127.0.0.1:${wsPort}`)
-                .catch(() => null);
-            if (!connection) await sleep(100);
-        }
-        assert.ok(connection, "server WS endpoint never came up");
-        server = await new Server({ connection }).attach();
-        await body(server);
-    } finally {
-        server?.close();
-        connection?.close();
-        child.stop();
-        // The port is reused by the next test; give the OS its release.
-        await sleep(50);
-    }
+/** A server on this suite's ports, for one test. */
+function withServer(body: (server: Server) => Promise<void>): Promise<void> {
+    return withWsServer({ udp: udpPort, ws: wsPort }, body);
 }
 
 test("attach sizes its allocators from the running server", {

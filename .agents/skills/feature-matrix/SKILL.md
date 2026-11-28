@@ -65,10 +65,10 @@ It runs every configuration even when an earlier one fails, then prints a
 pass/fail table and exits non-zero if anything failed. Expect a few minutes on a
 cold `target/` — each feature combination is a distinct build.
 
-One option: `--fast` skips `cargo fmt` and the two default-feature clippy
-configurations (the ones CI already covers), leaving what CI never sees — the
-def-family matrix, the `verovio` build and both doc builds. Use when you have
-just run the ordinary clippy by hand.
+One option: `--fast` skips CI's lint gate (`scripts/gate.sh lint`, the rows CI
+already covers) and the GUI host's heavy standalone builds, leaving what CI
+never sees — the def-family matrix, the `verovio` build and the doc builds.
+Use when you have just run the ordinary clippy by hand.
 
 **The checks only read tracked source.** Dependency preparation may write
 ignored third-party trees; the checks never edit tracked files — it is the gate
@@ -83,9 +83,7 @@ under one set of `cfg`s is not always right under another.
 
 | # | Configuration | In CI? |
 |---|---------------|--------|
-| 1 | `cargo fmt --check` | yes |
-| 2 | `cargo fmt --check -p clausters-gui` | yes |
-| 3 | `cargo clippy --all-targets` (default features) | yes |
+| 1 | `scripts/gate.sh lint`: fmt, clippy over the workspace and over the GUI host alone, the applications' crate alone for its features | yes |
 | 4 | `cargo clippy --all-targets --no-default-features` | **no** |
 | 5 | `cargo clippy --all-targets --no-default-features --features synth` | **no** |
 | 6 | `cargo clippy --all-targets --no-default-features --features faust` | **no** |
@@ -96,9 +94,7 @@ under one set of `cfg`s is not always right under another.
 | 9 | `cargo doc --no-deps --workspace --no-default-features` | **no** |
 | 10 | `cargo doc --no-deps --workspace --no-default-features --features synth` | **no** |
 | 11 | `cargo doc --no-deps --workspace --no-default-features --features faust` | **no** |
-| 12 | `cargo doc --no-deps --document-private-items` in `crates/clausters-gui` | **no** |
-| 13 | `cargo clippy --workspace --all-targets` | yes |
-| 14 | `cargo clippy --all-targets` in `crates/clausters-gui` | yes |
+| 12 | `crates/clausters-gui/check-features.sh --no-ci`: the host's own matrix (its families, `font-atlas`, `standalone`, the wasm gate, rustdoc and the suite on its floor) | **no** |
 
 The native plugin infrastructure adds opt-in rows: `plugin` with no adapter,
 `clausters-plugin-host --no-default-features`, and CLAP alone, VST3 alone and
@@ -110,9 +106,10 @@ Every clippy line runs with `-- -D warnings` and every doc line with
 than something to scroll past.
 
 **The `In CI?` column is about `ci.yml`** — the per-push run, which is what
-decides whether a warning can land on `main`. Five rows say yes; the ten that
-say no are exactly what `--fast` runs, and what a release's `verify` job now
-runs on the tagged commit. So a `no` means "not watched until it is too late to
+decides whether a warning can land on `main`. The one row that says yes is
+CI's own lint gate, run through the same script CI calls; the rows that say
+no are what `--fast` runs, and what a release's `verify` job runs on the
+tagged commit. So a `no` means "not watched until it is too late to
 be cheap", not "watched by nobody".
 
 Configuration 4 is also the build that must stay green **without libfaust
@@ -144,7 +141,7 @@ library's presence. Configuration 7a is its mirror: `clausters-midi`'s C ABI
 `--workspace` unifies it back on, so the crate as those binaries build it is
 linted only here.
 
-Configurations 8–12 are the doc build, and it walks the def families for the
+Configurations 8–11 are the doc build, and it walks the def families for the
 same reason clippy does: a link whose target is compiled away by a feature
 resolves in one configuration and not in the next, and only the default one
 gets built by habit.

@@ -1,6 +1,8 @@
 # Continuous integration: the checks AGENTS.md / docs/contributing.md require
-# by hand, automated. Jobs mirror the local commands one-to-one so a red job
-# is reproducible locally with the same line.
+# by hand, automated. A job's checks are the repository's own scripts
+# (scripts/gate.sh, scripts/check-wasm.sh, scripts/check-docs.sh), never
+# commands written out here, so a red job is reproducible locally with the
+# same line and a commit meets locally the gate it meets here.
 #
 # `faust` is a default feature, so every job that links the default build set
 # (clippy, the default+embed tests, the Python client, and the standalone
@@ -70,14 +72,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: plugins-${{ matrix.cache }}
-      - run: bash third_party/prepare-clap.sh
-      - run: bash third_party/prepare-vst3-fixture.sh
-      - run: cargo fetch --locked --manifest-path crates/clausters-plugin-host/tests/fixtures/vst3/Cargo.toml
-      - run: cargo test -p clausters-core --test plugin_shm
-      - run: cargo test -p clausters-plugin-host --no-default-features --features ${{ matrix.host_features }}
-      - run: cargo build -p clausters-plugin-host --no-default-features --features ${{ matrix.host_features }}
-      - run: cargo test --no-default-features --features ${{ matrix.server_features }} --test plugin_events --test plugin_family --test plugin_offline --test plugin_scan --test plugin_state --test plugin_vst3 --test plugin_editor
-      - run: "cargo test --no-default-features --features ${{ matrix.server_features }} --lib plugin::"
+      - run: scripts/gate.sh plugins ${{ matrix.host_features }} ${{ matrix.server_features }}
 
   # Build libfaust once (or hit the cache) so the faust-linking jobs below can
   # just restore it. On a cold cache this is the long pole; downstream jobs
@@ -109,14 +104,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev clang
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check --all
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      # The host once more by itself: in the run above cargo unifies features
-      # across the workspace, and the host must also lint with only the
-      # features its own manifest asks of the crates under it.
-      - run: cargo clippy -p clausters-gui --all-targets -- -D warnings
-      - name: Isolated application features (without workspace unification)
-        run: crates/clausters-apps/check-features.sh
+      # fmt, clippy over the workspace and over the host by itself, and the
+      # applications' crate alone for its features (scripts/gate.sh says why).
+      - run: scripts/gate.sh lint
 
   test:
     name: cargo test (${{ matrix.name }})
@@ -131,28 +121,8 @@ jobs:
         # and stay fast. The faust-linking combos (the full default set, and
         # `+embed` on top of it) live in the `test-default` job below.
         #
-        # The two wasm crates sit out both rows, and that is the point of the
-        # `--exclude`s rather than an oversight. Each depends on `clausters`
-        # with `features = ["faust"]` -- for them `faust` is the def *family*
-        # and the compiler is libfaust-wasm, no native library involved -- but
-        # cargo unifies features across the workspace, so building them for the
-        # *host* turns the family back into `-lfaust` and the libfaust-free run
-        # fails to link on a runner that deliberately has no libfaust. What
-        # AGENTS.md and BUILD.md promise is the server crate's featureless build,
-        # and that is what these rows check. The wasm crates are proved where
-        # they are meant to run: `scripts/check-wasm.sh` checks all three
-        # against wasm32 in the `gui` job.
-        #
-        # The GUI host sits out for the same reason from the other side: it
-        # links the application engine with `realtime` and its default `synth`,
-        # which unified onto the server would make both rows test a server that
-        # has features they exist to test it without. The code editor links
-        # the host, so it sits out with it. Their own tests are the `gui` job's.
-        include:
-          - name: no-features
-            flags: --no-default-features --exclude clausters-web --exclude clausters-nrt-web --exclude clausters-gui --exclude clausters-editor
-          - name: synth-only
-            flags: --no-default-features --features synth --exclude clausters-web --exclude clausters-nrt-web --exclude clausters-gui --exclude clausters-editor
+        # What each row excludes, and why, is scripts/gate.sh's.
+        name: [no-features, synth-only]
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/rust
@@ -163,8 +133,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}
-      - run: bash third_party/prepare-clap.sh
-      - run: cargo test --workspace ${{ matrix.flags }}
+      - run: scripts/gate.sh test ${{ matrix.name }}
 
   gui:
     name: gui tests + wasm gates (host + engine)
@@ -189,24 +158,15 @@ jobs:
         with:
           prefix: ${{ env.VEROVIO_PREFIX }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p clausters-gui
-      # The host's engraver, the one feature of its own that links a library.
-      - run: cargo test -p clausters-gui --features score
-      # The code editor links the host, so it is tested here rather than with
-      # the server's rows, and with its default features: the score editor.
-      - run: cargo test -p clausters-editor
-      # Browser-readiness gate: the agnostic host core must keep
-      # compiling for wasm32 with the native I/O shell excluded.
-      - name: wasm build gate (GUI host)
-        working-directory: crates/clausters-gui
-        run: ./check-wasm.sh
-      # The other two bundles clients/web/build.sh stages: the engine in its
-      # browser-viable feature sets, and the shared core's codec. Without this
-      # the web package's compile was proved nowhere before the release
-      # workflow's publish-npm job -- a `#[cfg(unix)]` function called from a
-      # Drop broke it on main, and every job here stayed green.
-      - name: wasm build gate (engine + shared core)
-        run: ./scripts/check-wasm.sh
+      # The host's tests, with its engraver, and the code editor's, which
+      # links the host.
+      - run: scripts/gate.sh gui
+      # Everything clients/web/build.sh compiles for wasm32: the engine in its
+      # browser-viable feature sets, the shared core's codec and the GUI host.
+      # Without it the web package's compile is proved nowhere before the
+      # release workflow's publish-npm job.
+      - name: wasm build gate
+        run: scripts/check-wasm.sh
 
   # The web acceptance smokes: the pages that only a browser can judge -- the
   # engine live in an AudioWorklet, a standalone bundle booting in a tab, a
@@ -238,25 +198,9 @@ jobs:
       # clang aimed at wasm32 (third_party/tree-sitter-wasm/cc).
       - name: System deps
         run: sudo apt-get update && sudo apt-get install -y clang
-      # The same pinned CLI the release workflow stages, and for the same
-      # reason: the glue wasm-bindgen exchanges with the crate is a private
-      # format, so the versions must agree exactly.
-      - name: The pinned wasm-bindgen CLI
-        run: |
-          PIN=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
-          echo "staging wasm-bindgen $PIN"
-          mkdir -p "$HOME/bin"
-          curl -sSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${PIN}/wasm-bindgen-${PIN}-x86_64-unknown-linux-musl.tar.gz" \
-            | tar -xz --strip-components=1 -C "$HOME/bin" \
-              "wasm-bindgen-${PIN}-x86_64-unknown-linux-musl/wasm-bindgen"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-      # The applications' build of the GUI host (build.sh) is made with the
-      # dated nightly pinned in crates/clausters-gui/wasm-apps-toolchain: shared
-      # memory in wasm needs the standard library rebuilt with atomics.
-      - name: The applications' host toolchain
-        run: |
-          rustup toolchain install "$(tr -d '[:space:]' < crates/clausters-gui/wasm-apps-toolchain)" \
-            --profile minimal -c rust-src -t wasm32-unknown-unknown
+      # The pinned wasm-bindgen CLI and the applications' host toolchain, as
+      # the release workflow stages them.
+      - uses: ./.github/actions/web-toolchain
       - name: npm install (build.sh emits the package with tsc)
         working-directory: clients/web
         run: npm ci
@@ -336,9 +280,6 @@ jobs:
       - name: pyright
         working-directory: clients/python
         run: npx --yes pyright@1.1.414
-      # The Python book's code blocks, read by the same pyright and rules.
-      - name: The Python book's code blocks
-        run: python3 clients/docs/book_blocks.py python
       # Diagnostic for the intermittent Faust SIGILL (see docs/decisions.md):
       # capture the trapping instruction the next time it fires, so the cause
       # stops being guessed at.
@@ -404,29 +345,20 @@ jobs:
             | tar -xz -C "$HOME/bin"
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - run: pip install pydoc-markdown
-      - name: Server / workspace book
-        run: mdbook build .
-      - name: Python client book (pydoc-markdown API pages + book)
-        run: |
-          python3 clients/python/docs/gen_api.py
-          mdbook build clients/python/docs
       # TypeDoc parses with its own TypeScript, installed apart from the
       # package's; the package's own dev dependencies are installed because
-      # its tsconfig asks for the `node` type library. No wasm and no Rust:
-      # the parse is static, over the three declaration files the repository
-      # carries. This mirrors clients/web/.readthedocs.yaml step for step.
-      - name: Web client book (TypeDoc API pages + book)
+      # its tsconfig asks for the `node` type library, and the book's
+      # TypeScript blocks compile against them. No wasm and no Rust: the parse
+      # is static, over the three declaration files the repository carries.
+      # This mirrors clients/web/.readthedocs.yaml.
+      - name: TypeDoc and the web package's dependencies
         run: |
           npm install --no-save --prefix "$HOME/typedoc" \
             typedoc@0.28 typedoc-plugin-markdown@4 typescript@5.9
-          cd clients/web
-          npm ci
-          "$HOME/typedoc/node_modules/.bin/typedoc"
-          mdbook build docs
-      # The book's TypeScript blocks compile against the package: the
-      # package's own tsc, from the `npm ci` above.
-      - name: Web client book's TypeScript blocks
-        run: python3 clients/docs/book_blocks.py web
+          echo "$HOME/typedoc/node_modules/.bin" >> "$GITHUB_PATH"
+          (cd clients/web && npm ci)
+      # The three books and their code blocks, as a commit checks them.
+      - run: scripts/check-docs.sh
 
   # The faust-linking half of the def-family matrix: the full default set
   # (synth + faust + realtime/midi/pipewire/rtprio) and `+embed` on top of it.
@@ -458,9 +390,8 @@ jobs:
       # (docs/decisions/faust.md); this job is where the `auto_order`
       # occurrence landed.
       - uses: ./.github/actions/coredump
-      - run: bash third_party/prepare-clap.sh
-      - run: ulimit -c unlimited && cargo test --workspace --exclude clausters-gui --exclude clausters-editor
-      - run: ulimit -c unlimited && cargo test --workspace --exclude clausters-gui --exclude clausters-editor --features embed
+      - run: ulimit -c unlimited && scripts/gate.sh test default
+      - run: ulimit -c unlimited && scripts/gate.sh test embed
       - uses: ./.github/actions/coredump
         if: failure()
         with:

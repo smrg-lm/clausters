@@ -23,14 +23,18 @@
 # with the diff read afterwards -- not five times over five different views of
 # the code inside a script whose output you skim.
 #
-# Every configuration runs even if an earlier one fails -- a matrix that stops at
-# the first error hides how many of the others were also broken.
+# Every configuration runs even if an earlier one fails (`scripts/lib/matrix.sh`,
+# whose helpers this shares with the GUI host's matrix).
+#
+# What CI covers is run as CI's own gate (`scripts/gate.sh lint`), so this and
+# the per-push run apply the same commands.
 #
 # Usage:
 #   check.sh          # everything
 #   check.sh --fast   # only the configurations CI does not cover
 set -uo pipefail
 
+self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root"
 
@@ -46,7 +50,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --fast) fast=1 ;;
         -h | --help)
-            sed -n '2,22p' "$0"
+            sed -n '2,/^set -uo pipefail/{/^set/d;p}' "$self"
             exit 0
             ;;
         *)
@@ -57,43 +61,16 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-labels=()
-statuses=()
-failed=0
-
-run() {
-    local label="$1"
-    shift
-    printf '\n\033[1m== %s\033[0m\n' "$label"
-    printf '   $ %s\n\n' "$*"
-    if "$@"; then
-        labels+=("$label")
-        statuses+=("ok")
-    else
-        labels+=("$label")
-        statuses+=("FAIL")
-        failed=1
-    fi
-}
-
-clippy() {
-    local label="$1"
-    shift
-    run "$label" cargo clippy "$@" -- -D warnings
-}
-
-doc() {
-    local label="$1"
-    shift
-    run "$label" env RUSTDOCFLAGS="-D warnings" "$@"
-}
+# shellcheck source=../../../scripts/lib/matrix.sh
+source "$root/scripts/lib/matrix.sh"
 
 # --- Covered by CI, run unless --fast ----------------------------------------
+#
+# fmt, clippy over the workspace and over the GUI host alone, and the
+# applications' crate built by itself for its features.
 
 if [ "$fast" = 0 ]; then
-    run "fmt (workspace)" cargo fmt --check
-    run "fmt (gui)" cargo fmt --check -p clausters-gui
-    clippy "clippy: default features" --all-targets
+    run "CI's lint gate" scripts/gate.sh lint
 fi
 
 # --- The gap: the def-family matrix ------------------------------------------
@@ -192,12 +169,6 @@ doc "rustdoc: both native adapters" cargo doc --no-deps --no-default-features --
 doc "rustdoc: plugin host, no adapter" \
     cargo doc --no-deps -p clausters-plugin-host --no-default-features
 
-# --- Covered by CI, run unless --fast ----------------------------------------
-
-if [ "$fast" = 0 ]; then
-    clippy "clippy: workspace (core, ffi, midi, ...)" --workspace --all-targets
-fi
-
 # --- The GUI host's own matrix -----------------------------------------------
 #
 # That crate has a feature set of its own (its element families, `font-atlas`,
@@ -205,35 +176,17 @@ fi
 # script, run from its own directory, and reported as one row here so a single
 # command still answers "is the tree committable?". It runs *there* rather than
 # through `--manifest-path` because cargo reads `.cargo/config.toml` from the
-# current directory upward, not from the manifest's -- and it subsumes the two
-# rows this script used to spend on that crate (its clippy and its rustdoc are
-# two of its own configurations, over more of them).
+# current directory upward, not from the manifest's.
 #
-# `--fast` passes through: there it skips what CI covers and the standalone
-# builds that link the server crate.
+# What CI covers it leaves to the lint gate above (`--no-ci`); `--fast` passes
+# through, and there it also skips the standalone builds that link the server
+# crate.
 if [ "$fast" = 1 ]; then
     run "gui host: feature matrix (--fast)" crates/clausters-gui/check-features.sh --fast
 else
-    run "gui host: feature matrix" crates/clausters-gui/check-features.sh
+    run "gui host: feature matrix" crates/clausters-gui/check-features.sh --no-ci
 fi
 
 # --- Report -------------------------------------------------------------------
 
-printf '\n\033[1m== matrix\033[0m\n'
-for i in "${!labels[@]}"; do
-    if [ "${statuses[$i]}" = "ok" ]; then
-        printf '  \033[32mok  \033[0m %s\n' "${labels[$i]}"
-    else
-        printf '  \033[31mFAIL\033[0m %s\n' "${labels[$i]}"
-    fi
-done
-
-if [ "$failed" = 0 ]; then
-    printf '\n\033[32mAll %d configurations clean.\033[0m\n' "${#labels[@]}"
-else
-    printf '\n\033[31mMatrix not clean.\033[0m Zero warnings is the bar, including\n'
-    printf 'ones this change did not introduce; clear pre-existing warnings in\n'
-    printf 'their own commit (AGENTS.md, "Commit workflow").\n'
-fi
-
-exit "$failed"
+report

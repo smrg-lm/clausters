@@ -59,6 +59,7 @@ runs:
           wasm-vendor-${{ env.FAUST_SHA }}-${{ env.VEROVIO_SHA }}-emsdk${{ env.EMSDK_VERSION }}-${{
             hashFiles('third_party/build-faust-wasm.sh',
                       'third_party/build-verovio-wasm.sh',
+                      'third_party/verovio-source.sh',
                       'third_party/faust-wasm-bindings.patch',
                       'third_party/faust-wasm-esm.py') }}-${{ runner.os }}-v1
 

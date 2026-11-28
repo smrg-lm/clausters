@@ -19,7 +19,7 @@ Features: **`font-atlas`** is on by default — it adds a glyph rasterizer (skri
 
 `check-features.sh` is that matrix's runner, the sibling of the server's `.agents/skills/feature-matrix/check.sh`: clippy, rustdoc, the wasm gate and **the suite** over the floor, each family alone, `font-atlas` and `standalone`. Run it whenever you touch anything feature-gated. It includes the suite because clippy type-checks test code and never runs it, and a family gated out of the code while its tests stay in is a test that compiles and fails — which is exactly what the first run found.
 
-`check-wasm.sh` is the **build gate, not a convenience**: it compiles `--lib` for `wasm32-unknown-unknown` so no later change can silently re-couple the agnostic core to native I/O. Run it whenever you touch `src/host/`. The browser bundle itself is not built here — `clients/web/build.sh` compiles this crate's wasm-bindgen surface alongside the engine and the core codec and stages the whole servable package.
+`scripts/check-wasm.sh` (its `gui` part for the host alone) is the **build gate, not a convenience**: it compiles `--lib` for `wasm32-unknown-unknown` so no later change can silently re-couple the agnostic core to native I/O. Run it whenever you touch `src/host/`. The browser bundle itself is not built here — `clients/web/build.sh` compiles this crate's wasm-bindgen surface alongside the engine and the core codec and stages the whole servable package.
 
 ## Architecture in one screen
 
@@ -181,6 +181,6 @@ The numbers are roles of one table, a widget knows how big it wants to be, and t
 
 ## Conventions
 
-- Build and test from `crates/clausters-gui/`; keep it `cargo fmt --check`-clean and clippy-clean, native **and** `wasm32` (`check-wasm.sh`), and across the crate's own features (`check-features.sh`). Code, comments, strings and tests are English.
+- Build and test from `crates/clausters-gui/`; keep it `cargo fmt --check`-clean and clippy-clean, native **and** `wasm32` (`scripts/check-wasm.sh gui`), and across the crate's own features (`check-features.sh`). Code, comments, strings and tests are English.
 - Milestone labels stay in `crates/clausters-gui/PLAN.md` only, and this skill states no history: what shipped is the git log and the plan's records.
 - **Closing a GUI milestone** is `AGENTS.md`'s "Closing a milestone", plus what is the host's: `docs/gui-protocol.md` when the wire grew, the widget map and catalog when a widget moved, and the plan's design sections refreshed if the rationale moved (promoting anything settled to `docs/clients.md`).

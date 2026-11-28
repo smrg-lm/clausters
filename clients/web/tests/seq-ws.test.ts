@@ -19,12 +19,10 @@
 // missing, so `npm test` stays runnable from a source tree without a build.
 
 import assert from "node:assert/strict";
-import { access } from "node:fs/promises";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { spawnChild } from "./child.ts";
+import { hasServer, withServer as withWsServer } from "./ws-server.ts";
 
-import { OscWsInterface } from "../src/base/connection.ts";
 import { loadCore } from "../src/base/core.ts";
 import { Server } from "../src/defs/server/index.ts";
 import { SynthDef } from "../src/defs/synthdef.ts";
@@ -34,38 +32,17 @@ import { TempoClock } from "../src/base/clock.ts";
 import { SampleClockTimebase } from "../src/base/timebase.ts";
 import { Event, pbind, pseq, Timeline } from "../src/seq/index.ts";
 
-const here = new URL(".", import.meta.url);
-const serverBin = new URL("../../../target/debug/clausters", here).pathname;
 const wsPort = 57989; // out of the default range, one per suite
 // The server's own base OSC port (`--port`): UDP and TCP alike. Distinct
 // per suite, so these servers are independent processes rather than one
 // machine-wide singleton.
 const udpPort = 57889;
 
-const hasServer = await access(serverBin).then(() => true, () => false);
-
 await loadCore();
 
-async function withServer(body: (server: Server) => Promise<void>): Promise<void> {
-    const child = spawnChild(serverBin, ["--port", String(udpPort), "--ws", String(wsPort),
-        "--no-tcp", "--no-persist"]);
-    let connection: OscWsInterface | null = null;
-    let server: Server | null = null;
-    try {
-        for (let i = 0; i < 50 && !connection; i++) {
-            connection = await OscWsInterface.open(`ws://127.0.0.1:${wsPort}`)
-                .catch(() => null);
-            if (!connection) await sleep(100);
-        }
-        assert.ok(connection, "server WS endpoint never came up");
-        server = await new Server({ connection }).attach();
-        await body(server);
-    } finally {
-        server?.close();
-        connection?.close();
-        child.stop();
-        await sleep(50);
-    }
+/** A server on this suite's ports, for one test. */
+function withServer(body: (server: Server) => Promise<void>): Promise<void> {
+    return withWsServer({ udp: udpPort, ws: wsPort }, body);
 }
 
 /**

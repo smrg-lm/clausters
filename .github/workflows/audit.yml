@@ -80,11 +80,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: stable-canary
-      - run: bash third_party/prepare-clap.sh
-      - run: cargo fmt --check --all
       # Without libfaust: the server with the SynthDef family, and every crate
-      # but the two wasm ones, which link the Faust family (see ci.yml's `test`
-      # job for why they sit out a libfaust-free run).
-      - run: cargo clippy --workspace --all-targets --no-default-features --features synth --exclude clausters-web --exclude clausters-nrt-web --exclude clausters-gui -- -D warnings
-      - run: cargo clippy -p clausters-gui --all-targets -- -D warnings
-      - run: cargo test --workspace --no-default-features --features synth --exclude clausters-web --exclude clausters-nrt-web --exclude clausters-gui
+      # but the ones that link the Faust family or the host (scripts/gate.sh
+      # says why each sits out).
+      - run: scripts/gate.sh lint-synth
+      - run: scripts/gate.sh test synth-only

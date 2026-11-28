@@ -28,64 +28,51 @@
 # the server's matrix states -- a gate that edits the thing it is judging cannot
 # be trusted to report on it.
 #
-# Every configuration runs even if an earlier one fails: a matrix that stops at
-# the first error hides how many of the others were also broken.
+# Every configuration runs even if an earlier one fails (`scripts/lib/matrix.sh`,
+# whose helpers this shares with the server's matrix).
 #
 # `standalone` links the server crate (and `standalone-faust` needs libfaust at
 # build time, like the server matrix's faust rows). `--fast` leaves both out along
-# with everything CI already covers, which is the form to run while iterating.
+# with everything CI already covers, which is the form to run while iterating;
+# `--no-ci` leaves out only what CI covers, which is how the server's matrix
+# runs this one after running CI's lint gate itself.
 #
 # Usage:
 #   check-features.sh          # everything
+#   check-features.sh --no-ci  # skip what CI covers
 #   check-features.sh --fast   # skip what CI covers, and the heavy standalone builds
 set -uo pipefail
 
+self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")"
+root="$(cd ../.. && pwd)"
+# shellcheck source=../../scripts/lib/matrix.sh
+source "$root/scripts/lib/matrix.sh"
 
-fast=0
+ci=1
+heavy=1
 while [ $# -gt 0 ]; do
     case "$1" in
-        --fast) fast=1 ;;
+        --fast)
+            ci=0
+            heavy=0
+            ;;
+        --no-ci) ci=0 ;;
         -h | --help)
-            sed -n '2,38p' "$0"
+            sed -n '2,/^set -uo pipefail/{/^set/d;p}' "$self"
             exit 0
             ;;
         *)
-            echo "check-features.sh: unknown option '$1' (--fast)" >&2
+            echo "check-features.sh: unknown option '$1' (--fast, --no-ci)" >&2
             exit 2
             ;;
     esac
     shift
 done
 
-labels=()
-statuses=()
-failed=0
+# --- Covered by CI, run unless --fast or --no-ci ------------------------------
 
-run() {
-    local label="$1"
-    shift
-    printf '\n\033[1m== %s\033[0m\n' "$label"
-    printf '   $ %s\n\n' "$*"
-    if "$@"; then
-        labels+=("$label")
-        statuses+=("ok")
-    else
-        labels+=("$label")
-        statuses+=("FAIL")
-        failed=1
-    fi
-}
-
-clippy() {
-    local label="$1"
-    shift
-    run "$label" cargo clippy "$@" -- -D warnings
-}
-
-# --- Covered by CI, run unless --fast ----------------------------------------
-
-if [ "$fast" = 0 ]; then
+if [ "$ci" = 1 ]; then
     run "fmt" cargo fmt --check
     clippy "clippy: default features" --all-targets
 fi
@@ -105,7 +92,7 @@ clippy "clippy: font-atlas on the floor" \
     --all-targets --no-default-features --features font-atlas
 clippy "clippy: default + font-atlas" --all-targets --features font-atlas
 
-if [ "$fast" = 0 ]; then
+if [ "$heavy" = 1 ]; then
     # Links the server crate: the heaviest row here, and the only one whose
     # failure is about a *dependency's* features rather than this crate's.
     clippy "clippy: standalone" --all-targets --features standalone
@@ -121,14 +108,14 @@ clippy "draw: clippy, default + probe" -p clausters-gui-draw --all-targets --fea
 
 # --- The wasm gate, under the same axes --------------------------------------
 #
-# `check-wasm.sh` proves the agnostic core never re-couples to native I/O. Here
-# it runs three times: the default set, the floor (a family compiled out must
-# not take the browser build with it) and the profile `clients/web/build.sh`
-# actually ships.
+# `scripts/check-wasm.sh gui` proves the agnostic core never re-couples to
+# native I/O. Here it runs three times: the default set, the floor (a family
+# compiled out must not take the browser build with it) and the profile
+# `clients/web/build.sh` actually ships.
 
-run "wasm: default features" ./check-wasm.sh
-run "wasm: the floor" ./check-wasm.sh --no-default-features
-run "wasm: the browser bundle's profile" ./check-wasm.sh --features font-atlas
+run "wasm: default features" "$root/scripts/check-wasm.sh" gui
+run "wasm: the floor" "$root/scripts/check-wasm.sh" gui --no-default-features
+run "wasm: the browser bundle's profile" "$root/scripts/check-wasm.sh" gui --features font-atlas
 
 # --- rustdoc -----------------------------------------------------------------
 #
@@ -160,21 +147,4 @@ run "test: the drawing base's floor" cargo test --quiet -p clausters-gui-draw --
 
 # --- Report ------------------------------------------------------------------
 
-printf '\n\033[1m== matrix\033[0m\n'
-for i in "${!labels[@]}"; do
-    if [ "${statuses[$i]}" = "ok" ]; then
-        printf '  \033[32mok  \033[0m %s\n' "${labels[$i]}"
-    else
-        printf '  \033[31mFAIL\033[0m %s\n' "${labels[$i]}"
-    fi
-done
-
-if [ "$failed" = 0 ]; then
-    printf '\n\033[32mAll %d configurations clean.\033[0m\n' "${#labels[@]}"
-else
-    printf '\n\033[31mMatrix not clean.\033[0m Zero warnings is the bar, including\n'
-    printf 'ones this change did not introduce; clear pre-existing warnings in\n'
-    printf 'their own commit (AGENTS.md, "Commit workflow").\n'
-fi
-
-exit "$failed"
+report

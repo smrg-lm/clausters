@@ -138,11 +138,8 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-4. **The tools.** `G55`, one entry for each check
-   *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*, with "The
-   benchmark's JSON is read twice" *(`audit/PLAN.md`, Found by use)*.
 5. **The shared leaves.** `G56`, the platform's folders, the stores and a
-   prop, each read once *(`crates/clausters-gui/PLAN.md`)*.
+   prop, each read once *(`crates/clausters-gui/PLAN.md`, "G51, G53–G62")*.
 6. **Sound files.** `R13`, a sound file is read one way
    *(`crates/clausters-server/PLAN.md`, R track)*.
 7. **The server's small kernels.** `R14`, a MIDI message parsed once, and

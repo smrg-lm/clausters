@@ -15,7 +15,7 @@ through the wheel's ``scripts=`` slot fails: setuptools' ``build_scripts`` parse
 every script as Python source and chokes on the ELF.)
 
 Because the wheel ships a compiled ``.so``/``.dylib``/``.dll`` (and a native
-binary) it is *not* platform-independent: :class:`_PlatformWheel` marks it so the
+binary) it is *not* platform-independent: ``wheel_tag`` marks it so the
 wheel gets the right ``linux_x86_64`` / ``macosx_*`` / ``win_amd64`` tag instead
 of the bogus ``py3-none-any``.
 """
@@ -30,15 +30,7 @@ from setuptools.command.build_py import build_py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_docs
 import build_native
-
-try:  # modern setuptools ships its own bdist_wheel; older defers to `wheel`.
-    from setuptools.command.bdist_wheel import bdist_wheel as _bdist_wheel
-except ImportError:  # pragma: no cover
-    try:
-        from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
-    except ImportError:  # only when building an sdist
-        _bdist_wheel = None
-
+import wheel_tag
 
 class _BuildPy(build_py):
     """Stage the native cdylibs and the standalone binary before the normal
@@ -52,46 +44,4 @@ class _BuildPy(build_py):
         super().run()
 
 
-def _manylinux(plat):
-    """Map a bare ``linux_<arch>`` platform tag to ``manylinux_<glibc>``.
-
-    PyPI rejects wheels tagged plain ``linux_*``; the accepted Linux tags are
-    the ``manylinux_X_Y`` family, whose X.Y is the *oldest glibc the binaries
-    run on*. The cdylibs are built on this very machine, so the honest bound
-    is the build machine's own glibc version (PEP 600 says nothing about the
-    non-glibc shared libs they link -- libasound/libpipewire are the user's
-    system libraries, resolved at runtime like any audio app's). Non-glibc
-    (musl) or non-Linux platforms keep their tag unchanged.
-    """
-    if not plat.startswith("linux_"):
-        return plat
-    try:
-        libc = os.confstr("CS_GNU_LIBC_VERSION")  # e.g. "glibc 2.39"
-    except (AttributeError, OSError, ValueError):
-        libc = None
-    if not libc or not libc.startswith("glibc "):
-        return plat
-    major, _, minor = libc.split()[1].partition(".")
-    return f"manylinux_{major}_{minor}_{plat[len('linux_'):]}"
-
-
-cmdclass = {"build_py": _BuildPy}
-
-if _bdist_wheel is not None:
-
-    class _PlatformWheel(_bdist_wheel):
-        def finalize_options(self):
-            super().finalize_options()
-            # Has a compiled extension in spirit: force a platform-tagged wheel.
-            self.root_is_pure = False
-
-        def get_tag(self):
-            # The code is pure Python + ctypes (no CPython ABI linkage), so the
-            # wheel is platform-specific but Python-version agnostic: py3-none-<plat>.
-            _py, _abi, plat = super().get_tag()
-            return "py3", "none", _manylinux(plat)
-
-    cmdclass["bdist_wheel"] = _PlatformWheel
-
-
-setup(cmdclass=cmdclass)
+setup(cmdclass=wheel_tag.cmdclass(build_py=_BuildPy))

@@ -61,6 +61,8 @@
 pub mod clipboard;
 pub mod domain;
 pub mod events;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
 pub mod history;
 pub mod intent;
 pub mod log;

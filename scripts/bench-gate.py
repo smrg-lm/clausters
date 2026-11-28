@@ -54,8 +54,9 @@ property of the code and is gated.
 """
 
 import argparse
-import json
 import pathlib
+
+from bench_rows import METRICS, gated, rows
 import sys
 
 #: A gated row fails the build when it is this much worse than the base, per
@@ -65,8 +66,7 @@ THRESHOLDS = {"x_real_time": 0.10, "peak_block": 0.50}
 
 
 def load(path):
-    rows = json.loads(pathlib.Path(path).read_text())
-    return {row["name"]: row for row in rows}
+    return {row["name"]: row for row in rows(pathlib.Path(path).read_text())}
 
 
 def best_of(runs):
@@ -76,7 +76,8 @@ def best_of(runs):
     for run in runs:
         for name, row in run.items():
             kept = out.setdefault(name, dict(row))
-            for metric, pick in (("x_real_time", max), ("peak_block", min)):
+            for metric, _, direction in METRICS:
+                pick = max if direction == "higher" else min
                 if row.get(metric) is not None:
                     kept[metric] = (row[metric] if kept.get(metric) is None
                                     else pick(kept[metric], row[metric]))
@@ -93,12 +94,13 @@ def regressions(base, head):
         before = base.get(name)
         if before is None:
             continue  # a row this branch adds: nothing to compare it against
-        for metric, better_is_higher in (("x_real_time", True), ("peak_block", False)):
+        for metric, _, direction in METRICS:
+            better_is_higher = direction == "higher"
             a, b = before.get(metric), after.get(metric)
             if a is None or b is None or a == 0:
                 continue
             change = (b - a) / a if better_is_higher else (a - b) / a
-            out.append((name, metric, a, b, change, after.get("gated", True)))
+            out.append((name, metric, a, b, change, gated(after)))
     out.sort(key=lambda r: r[4])
     return out
 

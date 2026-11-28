@@ -131,22 +131,18 @@ jobs:
       # Every configuration runs even when an earlier one fails, and the script
       # exits non-zero if any did -- so one run reports the whole picture
       # instead of stopping at the first break.
-      - run: bash third_party/prepare-clap.sh
-      - run: bash third_party/prepare-vst3-fixture.sh
-      - run: cargo fetch --locked --manifest-path crates/clausters-plugin-host/tests/fixtures/vst3/Cargo.toml
+      # The plugin gate first: it prepares the CLAP headers and the VST3
+      # fixture the matrix lints, then tests both adapters together.
+      - run: scripts/gate.sh plugins clap,vst3 plugin-clap,plugin-vst3
       - name: The fmt + clippy + rustdoc matrix
         run: .agents/skills/feature-matrix/check.sh
-      - run: cargo test -p clausters-plugin-host --no-default-features --features clap,vst3
-      - run: cargo build -p clausters-plugin-host --no-default-features --features clap,vst3
-      - run: cargo test --no-default-features --features plugin-clap,plugin-vst3 --test plugin_events --test plugin_family --test plugin_offline --test plugin_scan --test plugin_state --test plugin_vst3 --test plugin_editor
-      - run: "cargo test --no-default-features --features plugin-clap,plugin-vst3 --lib plugin::"
       # Mirrors ci.yml's test-default invocation, including the coredump
       # capture: this is the run that has historically produced the
       # Faust SIGILL, and a release failing here is exactly when the dump is
       # worth having.
       - uses: ./.github/actions/coredump
-      - run: ulimit -c unlimited && cargo test --workspace --exclude clausters-gui --exclude clausters-editor
-      - run: ulimit -c unlimited && cargo test --workspace --exclude clausters-gui --exclude clausters-editor --features embed
+      - run: ulimit -c unlimited && scripts/gate.sh test default
+      - run: ulimit -c unlimited && scripts/gate.sh test embed
       - uses: ./.github/actions/coredump
         if: failure()
         with:
@@ -340,26 +336,9 @@ jobs:
       # clang aimed at wasm32 (third_party/tree-sitter-wasm/cc).
       - name: System deps
         run: sudo apt-get update && sudo apt-get install -y clang
-      # The three wasm bundles are staged by a wasm-bindgen CLI that must be the
-      # exact version the lockfiles pin (the glue they exchange is a private
-      # format). Taken as the prebuilt release binary rather than
-      # `cargo install`, which would rebuild it on every run.
-      - name: The pinned wasm-bindgen CLI
-        run: |
-          PIN=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
-          echo "staging wasm-bindgen $PIN"
-          mkdir -p "$HOME/bin"
-          curl -sSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${PIN}/wasm-bindgen-${PIN}-x86_64-unknown-linux-musl.tar.gz" \
-            | tar -xz --strip-components=1 -C "$HOME/bin" \
-              "wasm-bindgen-${PIN}-x86_64-unknown-linux-musl/wasm-bindgen"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-      # The applications' build of the GUI host (build.sh) is made with the
-      # dated nightly pinned in crates/clausters-gui/wasm-apps-toolchain: shared
-      # memory in wasm needs the standard library rebuilt with atomics.
-      - name: The applications' host toolchain
-        run: |
-          rustup toolchain install "$(tr -d '[:space:]' < crates/clausters-gui/wasm-apps-toolchain)" \
-            --profile minimal -c rust-src -t wasm32-unknown-unknown
+      # The pinned wasm-bindgen CLI the three wasm bundles are staged with,
+      # and the applications' host toolchain (the composite says why each).
+      - uses: ./.github/actions/web-toolchain
       # The two vendored wasm artifacts build.sh stages beside its own: the
       # Faust compiler a page JITs defs with and the engraver it lays scores
       # out with. Built from the same pins the native libraries use, because

@@ -33,3 +33,7 @@ serde_json = { workspace = true }
 # 2.0 Clip File, read and written. Pure Rust; its C ABI is a client's binding,
 # so it is left off.
 clausters-midi = { path = "../clausters-midi", default-features = false }
+
+[dev-dependencies]
+# The document's fixtures, which the session file's tests build from.
+clausters-document = { path = "../clausters-document", features = ["test-support"] }
