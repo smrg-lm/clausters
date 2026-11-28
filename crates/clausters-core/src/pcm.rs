@@ -48,6 +48,10 @@ pub enum Encoding {
     U8,
     I16,
     I24,
+    /// 24-bit samples each in a 4-byte slot, the top byte unused: a layout
+    /// some writers use, read and never written (a file asked for in
+    /// `int24` is written packed, [`Encoding::I24`]).
+    I24In4,
     I32,
     F32,
     F64,
@@ -76,7 +80,7 @@ impl Encoding {
         match self {
             Encoding::U8 => "int8",
             Encoding::I16 => "int16",
-            Encoding::I24 => "int24",
+            Encoding::I24 | Encoding::I24In4 => "int24",
             Encoding::I32 => "int32",
             Encoding::F32 => "float",
             Encoding::F64 => "double",
@@ -88,7 +92,7 @@ impl Encoding {
         match self {
             Encoding::U8 => (1, 8),
             Encoding::I16 => (1, 16),
-            Encoding::I24 => (1, 24),
+            Encoding::I24 | Encoding::I24In4 => (1, 24),
             Encoding::I32 => (1, 32),
             Encoding::F32 => (3, 32),
             Encoding::F64 => (3, 64),
@@ -101,7 +105,7 @@ impl Encoding {
             Encoding::U8 => 1,
             Encoding::I16 => 2,
             Encoding::I24 => 3,
-            Encoding::I32 | Encoding::F32 => 4,
+            Encoding::I24In4 | Encoding::I32 | Encoding::F32 => 4,
             Encoding::F64 => 8,
         }
     }
@@ -113,6 +117,10 @@ impl Encoding {
             Encoding::U8 => (b[0] as f32 - 128.0) / 128.0,
             Encoding::I16 => i16::from_le_bytes([b[0], b[1]]) as f32 / 32_768.0,
             Encoding::I24 => {
+                let v = i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8;
+                v as f32 / 8_388_608.0
+            }
+            Encoding::I24In4 => {
                 let v = i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8;
                 v as f32 / 8_388_608.0
             }
@@ -403,7 +411,7 @@ pub fn header(
     let (tag, bits) = encoding.tag_bits();
     let channels16 = u16::try_from(channels).map_err(|_| format!("{channels} channels"))?;
     let rate = sample_rate.round() as u32;
-    let block = channels16 * (bits / 8);
+    let block = channels16 * encoding.bytes() as u16;
     let mut fmt = Vec::with_capacity(16);
     fmt.extend_from_slice(&tag.to_le_bytes());
     fmt.extend_from_slice(&channels16.to_le_bytes());
@@ -488,7 +496,7 @@ pub fn encode(samples: &[f32], encoding: Encoding, out: &mut Vec<u8>) {
         Encoding::U8 => samples
             .iter()
             .for_each(|&s| out.push((quantize(s, 8) + 128) as u8)),
-        Encoding::I16 | Encoding::I24 | Encoding::I32 => {
+        Encoding::I16 | Encoding::I24 | Encoding::I24In4 | Encoding::I32 => {
             let bits = encoding.tag_bits().1;
             let width = encoding.bytes();
             for &s in samples {
@@ -606,6 +614,7 @@ fn parse_fmt(fmt: &[u8]) -> Result<(Encoding, usize, f64), String> {
     let mut tag = u16_at(0);
     let channels = u16_at(2) as usize;
     let sample_rate = u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]) as f64;
+    let block = u16_at(12) as usize;
     let bits = u16_at(14);
     // WAVE_FORMAT_EXTENSIBLE names the real format in the first two bytes of
     // its sub-format GUID.
@@ -618,6 +627,9 @@ fn parse_fmt(fmt: &[u8]) -> Result<(Encoding, usize, f64), String> {
     let encoding = match (tag, bits) {
         (1, 8) => Encoding::U8,
         (1, 16) => Encoding::I16,
+        // The block says how wide a sample's slot is: 24 bits are packed
+        // in three bytes, or kept in four.
+        (1, 24) if channels > 0 && block == 4 * channels => Encoding::I24In4,
         (1, 24) => Encoding::I24,
         (1, 32) => Encoding::I32,
         (3, 32) => Encoding::F32,
@@ -705,6 +717,34 @@ pub fn read_frames<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **24 bits in four bytes** read as the file has them: the slot's width
+    /// is the format's block, not the bit depth's.
+    #[test]
+    fn twenty_four_bits_in_four_byte_slots_read_back() {
+        let samples = [0.5f32, -0.25, 0.999, -1.0];
+        let mut body = Vec::new();
+        encode(&samples, Encoding::I24In4, &mut body);
+        assert_eq!(body.len(), samples.len() * 4);
+        let mut file = header(
+            Container::Wav,
+            2,
+            48_000.0,
+            Encoding::I24In4,
+            body.len() as u64,
+        )
+        .unwrap();
+        file.extend_from_slice(&body);
+        let mut source = std::io::Cursor::new(file);
+        let layout = Layout::parse(&mut source, "x.wav").unwrap();
+        assert_eq!(layout.encoding, Encoding::I24In4);
+        assert_eq!((layout.channels, layout.frames), (2, 2));
+        let (mut bytes, mut out) = (Vec::new(), Vec::new());
+        read_frames(&mut source, &layout, 0, 2, &mut bytes, &mut out).unwrap();
+        for (read, wrote) in out.iter().zip(samples) {
+            assert!((read - wrote).abs() < 1e-6, "{read} for {wrote}");
+        }
+    }
 
     /// A directory of this test's own, emptied first.
     fn scratch(name: &str) -> std::path::PathBuf {
