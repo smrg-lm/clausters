@@ -1283,13 +1283,13 @@ as it writes it (`clausters_core::peaks::measure`), so a file a history entry
 names is never written again. A file opened without peaks is measured once by
 reading it in blocks (`Step::Measure`), into the
 working folder, and its peaks go with its renders when it closes. The working
-folder is the core's (`clausters_core::workspace`): under the user's cache, on
+folder is the host's (`clausters_gui::host::workspace`): under the user's cache, on
 disk, since a render of hours is tens of gigabytes and the temporary directory
 is memory on many machines; held by a lock file beside it while its session
 lives, removed when it ends, and swept by the next editor to open where the
 process was killed. The folder is the application's, so it is the GUI host's
 wherever the host runs: in a page it is a folder of the origin's storage held
-by a Web Lock (`clausters_core::workspace`'s page side, through the file
+by a Web Lock (`clausters_gui::host::workspace`'s page side, through the file
 layer), swept when no tab holds it. A batch that fails deletes the renders it had written
 there (the editor's `scratch` verb names which are its own). A turn answers the renders over the new list, which the
 application's own reader feeds its engine, and the window draws the list itself, from its
@@ -2371,7 +2371,7 @@ The host is one crate, so cargo checks nothing between its modules, and measured
 | Layer | What it is | Modules |
 |---|---|---|
 | 0 | the views: what puts pixels down and the axes they share, the GPU pipelines included | `painter`, `gpu`, `view`, `viewport`, `canvas`, `spectrogram`, `waveform`, `host::ruler`, `host::scroll`, `host::bands`, `host::timeline`, `host::graphics`, `host::structures`, `host::blink`, `host::pointer`, `host::diag`, `host::values` |
-| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::type_ahead`, `host::files`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::sizes`, `host::layers`, `host::columns`, `host::menu` |
+| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::type_ahead`, `host::files`, `host::workspace`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::sizes`, `host::layers`, `host::columns`, `host::menu` |
 | 2 | the elements: the leaves, the frame that walks them, and the menus, popups and panels they open | `host::elements`, `host::frame`, `host::menubar`, `host::popup`, `host::recent`, `host::motion`, `host::panel`, `host::status`, `host::actions` |
 | 3 | the fronts: the host's root and the concerns it is split into, the gesture machine that drives it, the one front over the two shells, the shells and what only a running host does | `host`, `host::front`, `host::concerns`, `host::define`, `host::set`, `host::answer`, `host::wire`, `host::clocks`, `host::takes`, `host::scripted`, `host::dock`, `host::gui`, `host::web`, `host::native`, `host::apps`, `host::audio_app`, `host::audio_editor`, `host::winit_keys`, `host::tests`, `host::monitor_tests`, `host::dialogs`, `host::quit`, `host::file_dialog`, `native`, `demo`, `logging`, `host::ids`, `host::instance`, `host::midi`, `host::node_trees`, `host::play`, `host::readback`, `host::replies`, `host::voices`, `host::gestures`, `host::interact` |
 

@@ -259,7 +259,7 @@ thread_local! {
 }
 
 /// **The suite's check of a page's working folder**: a thread finds a folder
-/// left by no tab, makes a working folder (`clausters_core::workspace`),
+/// left by no tab, makes a working folder (`crate::host::workspace`),
 /// which sweeps the left one and holds its own by a Web Lock, and holds it
 /// until [`apps_folder_check_wake`] wakes it to let it go.
 #[wasm_bindgen]
@@ -267,10 +267,10 @@ pub fn apps_folder_check() -> Result<(), JsError> {
     use std::sync::atomic::Ordering;
     FOLDER_CHECKED.store(0, Ordering::Release);
     let spawned = clausters_core::threads::spawn("folder-check", || {
-        let held = (|| -> Result<clausters_core::workspace::Workspace, String> {
+        let held = (|| -> Result<crate::host::workspace::Workspace, String> {
             clausters_core::files::create_dir_all("clausters/work/check-left")
                 .map_err(|e| format!("a folder left behind: {e}"))?;
-            let held = clausters_core::workspace::Workspace::create("check")
+            let held = crate::host::workspace::Workspace::create("check")
                 .map_err(|e| format!("the working folder: {e}"))?;
             if clausters_core::files::exists("clausters/work/check-left") {
                 return Err("the folder no tab holds was not swept".into());

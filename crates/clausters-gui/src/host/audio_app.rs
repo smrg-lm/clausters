@@ -405,7 +405,7 @@ struct Window {
     widgets: Vec<i32>,
     /// The folder its renders are written to, held while it lives and
     /// removed when it goes, however the process ends.
-    _workspace: clausters_core::workspace::Workspace,
+    _workspace: crate::host::workspace::Workspace,
     /// The actions last said, so an unchanged set is not said again.
     actions: Option<Value>,
     /// **The title last set on it or published with its tree**, so an
@@ -916,7 +916,7 @@ impl App {
         // On disk under the user's cache, never the temporary directory: a
         // reverse of a day writes tens of gigabytes, and the temporary
         // directory is memory on many machines.
-        let workspace = clausters_core::workspace::Workspace::create("audio")
+        let workspace = crate::host::workspace::Workspace::create("audio")
             .map_err(|e| format!("the working folder: {e}"))?;
         let mut request = json!({"verb": "openAudio", "key": key,
             "workspace": workspace.path().to_string_lossy(), "title": title,
@@ -979,7 +979,7 @@ impl App {
         save_to: Option<Option<String>>,
         chrome: bool,
     ) -> Result<Vec<String>, String> {
-        let workspace = clausters_core::workspace::Workspace::create("multitrack")
+        let workspace = crate::host::workspace::Workspace::create("multitrack")
             .map_err(|e| format!("the working folder: {e}"))?;
         let rate = f64::from(
             self.app
@@ -1104,7 +1104,7 @@ impl App {
         sequence: Option<clausters_apps::notes::Shared>,
         mut request: Value,
     ) -> Result<Vec<String>, String> {
-        let workspace = clausters_core::workspace::Workspace::create("score")
+        let workspace = crate::host::workspace::Workspace::create("score")
             .map_err(|e| format!("the working folder: {e}"))?;
         request["title"] = json!(opened.title);
         for (name, size) in [("w", SCORE_SIZE.0), ("h", SCORE_SIZE.1)] {
@@ -1269,7 +1269,7 @@ impl App {
             .as_u64()
             .and_then(|m| MemberId::try_from(m).ok())
             .ok_or("the roll did not open")?;
-        let workspace = clausters_core::workspace::Workspace::create("roll")
+        let workspace = crate::host::workspace::Workspace::create("roll")
             .map_err(|e| format!("the working folder: {e}"))?;
         self.windows.insert(
             def_id,
@@ -1335,7 +1335,7 @@ impl App {
             .as_u64()
             .and_then(|m| MemberId::try_from(m).ok())
             .ok_or("the roll did not open")?;
-        let workspace = clausters_core::workspace::Workspace::create("roll")
+        let workspace = crate::host::workspace::Workspace::create("roll")
             .map_err(|e| format!("the working folder: {e}"))?;
         self.windows.insert(
             def_id,

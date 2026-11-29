@@ -32,6 +32,7 @@ pub mod docs;
 pub mod meters;
 pub mod multitrack;
 pub mod nodetree;
+pub mod oscil;
 #[cfg(feature = "patcher")]
 pub mod patch;
 pub mod piano;

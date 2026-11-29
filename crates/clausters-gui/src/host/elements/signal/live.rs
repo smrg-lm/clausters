@@ -22,7 +22,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use clausters_core::oscil;
+use crate::host::graphics::oscil;
 
 use super::{Presentation, SignalElement};
 use crate::host::graphics::signal::spectrum::SpectrumState;

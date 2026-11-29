@@ -211,7 +211,7 @@ export function apps_folder(): string;
 
 /**
  * **The suite's check of a page's working folder**: a thread finds a folder
- * left by no tab, makes a working folder (`clausters_core::workspace`),
+ * left by no tab, makes a working folder (`clausters_gui::host::workspace`),
  * which sweeps the left one and holds its own by a Web Lock, and holds it
  * until [`apps_folder_check_wake`] wakes it to let it go.
  */

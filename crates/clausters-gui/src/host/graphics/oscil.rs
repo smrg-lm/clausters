@@ -1,13 +1,7 @@
 //! The audio-rate oscilloscope's signal logic: window sizing and trigger
 //! alignment. Pure -- no GPU, no shared memory -- so it is unit-testable and
-//! shared by every drawer of a triggered trace: the GUI host's two fronts (the
-//! only difference between them being where the raw tap samples come from -- the
-//! shm segment vs `/bus_tapStream.reply` snapshots), and a client script drawing its own
-//! oscilloscope from a tap it streams itself.
-//!
-//! It lives here for the reason [`crate::fft`] does: the moment a second
-//! process computes the same trace, the algorithm has to be the one algorithm,
-//! or the two draw subtly different pictures of one signal.
+//! one for both fronts, which differ only in where the raw tap samples come
+//! from (the shm segment, or `/bus_tapStream.reply` snapshots).
 
 /// Cap on the display window in samples: half the default tap ring (the
 /// tear-free read bound) and the server's `/bus_tapStream` window cap, so the

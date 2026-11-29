@@ -49,7 +49,7 @@ pub fn root() -> PathBuf {
     if let Some(dir) = std::env::var_os(CACHE_DIR_ENV).filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    match crate::folders::cache() {
+    match clausters_core::folders::cache() {
         Some(cache) => cache.join("clausters").join("work"),
         None => std::env::temp_dir().join("clausters-work"),
     }

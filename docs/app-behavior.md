@@ -481,7 +481,7 @@ code that keeps it lives.
 ## State, history and verbs
 
 - **Renders live on disk and go with their session.** An editor's working
-  folder is under the user's cache (`clausters_core::workspace`), never the
+  folder is under the user's cache (`clausters_gui::host::workspace`), never the
   temporary directory, which is memory on many machines; it is removed when
   the window closes or the process ends, and by the next editor to open where
   the process was killed. A render that fails deletes what it had written

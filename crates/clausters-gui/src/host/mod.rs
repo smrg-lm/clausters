@@ -132,12 +132,19 @@ pub mod chrome;
 pub mod dates;
 pub mod file_dialog;
 pub mod files;
+// An application's working folder: held on disk natively, by a Web Lock
+// in a page.
 pub mod header;
 pub mod menu;
 pub mod menubar;
 pub mod popup;
 pub mod recent;
 pub mod type_ahead;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod workspace;
+#[cfg(target_arch = "wasm32")]
+#[path = "workspace_page.rs"]
+pub mod workspace;
 // A window's picture as a file, for `/gui_capture`.
 pub mod png;
 pub mod protocol;

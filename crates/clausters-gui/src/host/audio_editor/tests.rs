@@ -1305,7 +1305,7 @@ fn a_working_folder_is_on_disk_and_goes_with_its_window() {
     let def_id = opened(&mut host, &path);
     let closed = folder(&mut host, def_id);
     assert!(
-        closed.starts_with(clausters_core::workspace::root()),
+        closed.starts_with(crate::host::workspace::root()),
         "{}",
         closed.display()
     );

@@ -942,7 +942,7 @@ makes `crates/clausters-server/examples/out/`.
 ## The web client holds its working folder by what it has (2026-10-24)
 
 Context: an editor's working folder is the core's
-(`clausters_core::workspace`), held by a file lock the operating system lets
+(`clausters_gui::host::workspace`), held by a file lock the operating system lets
 go of however the process ends, and swept by the next editor when nobody holds
 it. The web client cannot bind that: wasm reaches no disk, and node has no file
 lock to hold one by.
@@ -965,7 +965,7 @@ many machines is memory, the reason the native folder moved.
 *Superseded the same day.* The audio editor's application moved into the GUI
 host, so no client holds a working folder any more: the host's application
 holds it through the core, by its file lock natively and, in a page, by a Web
-Lock through the file layer (`clausters_core::workspace`'s page side). The
+Lock through the file layer (`clausters_gui::host::workspace`'s page side). The
 web client's `src/base/workspace.ts` was removed with the clients' audio
 coordinator.
 

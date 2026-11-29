@@ -123,7 +123,6 @@ pub mod mixer;
 pub mod node_editor;
 pub mod numeric;
 pub mod osc;
-pub mod oscil;
 pub mod patch;
 pub mod pcm;
 pub mod peaks;
@@ -151,8 +150,3 @@ pub mod transport_pass;
 pub mod warp;
 pub mod widgetids;
 pub mod window;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod workspace;
-#[cfg(target_arch = "wasm32")]
-#[path = "workspace_page.rs"]
-pub mod workspace;
