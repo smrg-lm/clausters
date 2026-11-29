@@ -8,6 +8,7 @@ use clausters_core::osc::{OscMessage, OscPacket, encode};
 use clausters_net::Conn;
 use tracing::warn;
 
+use crate::host::activity::Reason;
 use crate::host::dock::call::Call;
 use crate::host::frame::Drawn;
 use crate::host::front::dock::Docked;
@@ -245,6 +246,26 @@ impl Front for App {
 /// server's segment, and a held picture is timed by the wall clock.
 impl Framed for App {
     const NO_DEVICE: &'static str = "no window is open for it";
+
+    fn reads_fed(&self, def: i32) -> bool {
+        self.shm.is_some() || self.host.source_of(def).is_some()
+    }
+
+    fn fetching(&self, def: i32) -> bool {
+        self.fetches.pending_for(def)
+    }
+
+    fn loop_reasons(&self, def: i32, visible: bool) -> Vec<Reason> {
+        let mut out = Vec::new();
+        if visible && self.window_follows_a_recording(def) {
+            out.push(Reason::Recording);
+        }
+        #[cfg(feature = "midi")]
+        if !self.host.midi_readers([def]).is_empty() {
+            out.push(Reason::Midi);
+        }
+        out
+    }
 
     fn window_render(&self, def: i32) -> Option<&WindowRender> {
         self.windows.get(&def).map(|ws| &ws.render)

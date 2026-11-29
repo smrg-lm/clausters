@@ -408,8 +408,7 @@ impl App {
     /// ([`Host::tree_demand`]) and what this front holds for it -- a clip
     /// held against an edge, a gesture timer.
     fn tick_demand(&self, def_id: i32) -> Vec<Reason> {
-        let read = self.shm.is_some() || self.host.source_of(def_id).is_some();
-        let mut out = self.host.tree_demand(def_id, read);
+        let mut out = self.host.tree_demand(def_id, self.reads_fed(def_id));
         if self.edge_scrolling(def_id) {
             out.push(Reason::EdgeScroll);
         }
@@ -583,7 +582,7 @@ impl App {
                 .map(|id| (*id, self.tick_demand(*id)))
                 .collect();
         }
-        let mut demand: HashMap<i32, Vec<Reason>> = shown
+        let demand: HashMap<i32, Vec<Reason>> = shown
             .iter()
             .map(|id| (*id, self.tick_reasons.get(id).cloned().unwrap_or_default()))
             .collect();
@@ -615,13 +614,7 @@ impl App {
             let follow = Duration::from_secs_f64(self.host.follow_block.max(0.0)).max(FRAME);
             self.next_follow = now + follow;
         }
-        let mut following = false;
-        for id in &shown {
-            if self.window_follows_a_recording(*id) {
-                following = true;
-                demand.entry(*id).or_default().push(Reason::Recording);
-            }
-        }
+        let following = shown.iter().any(|id| self.window_follows_a_recording(*id));
         if following {
             next_wake = Some(next_wake.map_or(self.next_follow, |t| t.min(self.next_follow)));
         }
@@ -669,12 +662,7 @@ impl App {
         // ask.
         self.advance_timers();
         let mut timing = self.advance_dock_timers();
-        for (id, ws) in &self.windows {
-            if ws.hand.gestures.pending() {
-                timing = true;
-                demand.entry(*id).or_default().push(Reason::Timer);
-            }
-        }
+        timing |= self.windows.values().any(|ws| ws.hand.gestures.pending());
         if timing {
             let t = now + FRAME;
             next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
@@ -769,9 +757,6 @@ impl App {
             if readers.is_empty() {
                 self.midi_in = None;
             } else {
-                for (def_id, _) in &readers {
-                    demand.entry(*def_id).or_default().push(Reason::Midi);
-                }
                 if self.midi_in.is_none() {
                     self.midi_in = clausters_midi::live::Input::open("clausters-gui");
                     if self.midi_in.is_none() && !self.midi_warned {
@@ -791,11 +776,6 @@ impl App {
         // the take appears when the pointer happens to move, which reads as a
         // picture that does not load.
         if self.fetches.pending() {
-            for id in self.windows.keys() {
-                if self.fetches.pending_for(*id) {
-                    demand.entry(*id).or_default().push(Reason::Fetching);
-                }
-            }
             let t = now + FRAME;
             next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
         }
@@ -836,8 +816,8 @@ impl App {
 
         // What each window ticks for, kept for `/gui_activity`.
         for id in self.windows.keys().copied().collect::<Vec<_>>() {
-            let reasons = demand.remove(&id).unwrap_or_default();
             let visible = shown.contains(&id);
+            let reasons = self.ticks_for(id, visible);
             if self
                 .host
                 .activity(id)

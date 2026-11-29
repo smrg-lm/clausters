@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **The two fronts report different reasons a window ticks for**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. One list of what a
-  front's loop ticks for, read alike by the desktop and the page.
-
 - ⬜ **scsynth's double-precision wrap and mod are written in the server,
   beside the core's float ones** *(`crates/clausters-server/PLAN.md`, Found
   by use)*. One implementation of each over both widths, in the core.

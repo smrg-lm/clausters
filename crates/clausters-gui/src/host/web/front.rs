@@ -318,6 +318,14 @@ impl Front for WebApp {
 impl Framed for WebApp {
     const NO_DEVICE: &'static str = "the canvas has no GPU yet";
 
+    fn reads_fed(&self, _def: i32) -> bool {
+        true
+    }
+
+    fn fetching(&self, def: i32) -> bool {
+        self.fetches.pending_for(def)
+    }
+
     fn window_render(&self, def: i32) -> Option<&WindowRender> {
         self.canvases.get(&def)?.render.as_ref()
     }

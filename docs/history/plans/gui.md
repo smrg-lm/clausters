@@ -6569,6 +6569,23 @@ over all of them.
 
 ## Found by use: the entries that were fixed
 
+- ✅ **The two fronts report different reasons a window ticks for**
+  *(found 2026-11-28, joining the fronts, `G60`)*. What `/gui_activity`
+  says a window ticks for is each front's reading of its own loop: the
+  page reports a bound widget being read back (`ReadBack`) and the
+  desktop never does; the desktop reports a recording followed and live
+  MIDI (`Recording`, `Midi`) and the page neither, though a page paints
+  live MIDI too. What is open is one list of the reasons a front's loop
+  ticks for, read the same way by both.
+  *(Fixed 2026-11-29: the list is one function, `front::window::ticks_for`,
+  which both fronts' activity calls through `Framed::ticks_for`. What was
+  wrong was the desktop's: it reads bound widgets back and queries node
+  trees on their periods and never said so, and neither front said
+  `NodeTree` at all. What stays each platform's is what only its loop
+  ticks for, `Framed::loop_reasons`: a recording followed and a MIDI port
+  drained natively, which a page has nothing to tick for, since nothing is
+  mapped there and the browser hands it MIDI as it comes.)*
+
 - ✅ **A capture of the multitrack example's window never answers, headless**
   *(found 2026-11-10, in a pass over the notes editor beside the
   multitrack)*. `editor.capture(path)` on the window

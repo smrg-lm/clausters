@@ -76,7 +76,7 @@ mod serverleg;
 mod store;
 mod threads;
 
-use crate::host::front::window::{WindowRender, tick_live};
+use crate::host::front::window::{Framed as _, WindowRender, tick_live};
 pub use bridge::{GuiBridge, bundle_boot_packets, start};
 use canvas::CanvasSlot;
 pub use serverleg::{PageServerLink, WsServerLink};
@@ -1033,30 +1033,17 @@ impl WebApp {
         let shown = self.visible_defs();
         for def in self.canvases.keys().copied().collect::<Vec<_>>() {
             let visible = shown.contains(&def);
-            let (mut reasons, streamed) = match self.host.window_def(def) {
+            let streamed = match self.host.window_def(def) {
                 Some(tree) if visible => {
                     let mut buses = Vec::new();
                     let mut taps = Vec::new();
                     live::collect_live_buses(tree, &mut buses);
                     live::collect_live_taps(tree, &mut taps);
-                    (self.host.tree_demand(def, true), buses.len() + taps.len())
+                    buses.len() + taps.len()
                 }
-                _ => (Vec::new(), 0),
+                _ => 0,
             };
-            if let Some(slot) = self.canvases.get(&def)
-                && slot.hand.gestures.pending()
-            {
-                reasons.push(Reason::Timer);
-            }
-            if self.edge_scrolling(def) {
-                reasons.push(Reason::EdgeScroll);
-            }
-            if self.fetches.pending_for(def) {
-                reasons.push(Reason::Fetching);
-            }
-            if visible && self.host.server().is_some() && self.host.reads_back(&[def]) {
-                reasons.push(Reason::ReadBack);
-            }
+            let reasons = self.ticks_for(def, visible);
             self.host.set_demand(def, reasons, visible, streamed);
         }
     }

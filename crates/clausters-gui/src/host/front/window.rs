@@ -24,7 +24,7 @@ use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
 use crate::host::BusSource;
 use crate::host::Host;
-use crate::host::activity::Count;
+use crate::host::activity::{Count, Reason};
 use crate::host::frame::{
     self, Batches, Drawn, Extent, FrameInputs, Readback, SlotAt, SpectrogramSlot, WaveformSlot,
 };
@@ -193,6 +193,54 @@ pub(crate) struct FrameParts<'a> {
     pub(crate) rate: Option<f64>,
 }
 
+/// What a front holds for a window that it ticks for, beside its tree.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Held {
+    /// Its fed elements have a source to be filled from.
+    pub fed: bool,
+    /// A gesture timer runs: a tip waiting for the pointer to rest, a held
+    /// press.
+    pub timer: bool,
+    /// A clip is held against an edge.
+    pub edge: bool,
+    /// A download for it is in flight.
+    pub fetching: bool,
+    /// A server is attached, which bound widgets are read back from and
+    /// node trees asked of.
+    pub served: bool,
+}
+
+/// **What window `def` ticks for**, the one list every front reads alike:
+/// what its tree asks for while it is seen ([`Host::tree_demand`]), a
+/// gesture timer, a clip held against an edge, a download in flight, and,
+/// while it is seen and a server is attached, a bound widget read back and
+/// a node tree queried.
+pub(crate) fn ticks_for(host: &Host, def: i32, visible: bool, held: Held) -> Vec<Reason> {
+    let mut out = if visible {
+        host.tree_demand(def, held.fed)
+    } else {
+        Vec::new()
+    };
+    if held.timer {
+        out.push(Reason::Timer);
+    }
+    if held.edge {
+        out.push(Reason::EdgeScroll);
+    }
+    if held.fetching {
+        out.push(Reason::Fetching);
+    }
+    if visible && held.served {
+        if host.reads_back(&[def]) {
+            out.push(Reason::ReadBack);
+        }
+        if !host.tree_groups(&[def]).is_empty() {
+            out.push(Reason::NodeTree);
+        }
+    }
+    out
+}
+
 /// **The frame of a window, over a platform**: where its drawing is, and
 /// what the platform does around a frame.
 pub(crate) trait Framed: super::leg::ServerLeg + Sized {
@@ -237,6 +285,37 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
 
     /// After a frame of window `def`, its playheads read at `head`.
     fn frame_ends(&mut self, _def: i32, _head: f64) {}
+
+    /// Whether window `def`'s fed elements have a source to be filled
+    /// from: the shared segment or the window's own instance natively, the
+    /// streams in a page.
+    fn reads_fed(&self, def: i32) -> bool;
+
+    /// Whether a download for window `def` is in flight.
+    fn fetching(&self, def: i32) -> bool;
+
+    /// What only this platform's loop ticks for, for window `def`: natively
+    /// a recording followed and a MIDI port drained, which a page has no
+    /// tick for (nothing is mapped, and the browser hands it MIDI).
+    fn loop_reasons(&self, _def: i32, _visible: bool) -> Vec<Reason> {
+        Vec::new()
+    }
+
+    /// **What window `def` ticks for**, as `/gui_activity` reports it:
+    /// [`ticks_for`] over what this front holds for it, and what only the
+    /// platform's loop holds ([`Framed::loop_reasons`]).
+    fn ticks_for(&self, def: i32, visible: bool) -> Vec<Reason> {
+        let held = Held {
+            fed: self.reads_fed(def),
+            timer: self.hand(def).is_some_and(|hand| hand.gestures.pending()),
+            edge: self.edge_scrolling(def),
+            fetching: self.fetching(def),
+            served: self.host().server().is_some(),
+        };
+        let mut out = ticks_for(self.host(), def, visible, held);
+        out.extend(self.loop_reasons(def, visible));
+        out
+    }
 
     /// **One frame of window `def`**: onto its surface, or -- `capture` --
     /// into a texture read back, which is always a whole one. Answers the
@@ -399,4 +478,47 @@ pub(crate) fn tick_live(
             histories,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::guidef::GuiNode;
+    use serde_json::json;
+
+    /// **A window read back and showing a node tree says it ticks for
+    /// both**, while it is seen and a server is attached -- on every front,
+    /// since they read the one list.
+    #[test]
+    fn a_bound_widget_and_a_node_tree_are_ticked_for_where_they_are_asked() {
+        let mut host = Host::new();
+        let tree = json!({"type": "window", "children": [
+            {"id": 11, "type": "slider", "bind": ["/node_set", 1000, "freq"]},
+            {"id": 12, "type": "nodes", "group": 1},
+        ]});
+        host.define(1, serde_json::from_value::<GuiNode>(tree).unwrap());
+        let served = Held {
+            served: true,
+            ..Held::default()
+        };
+        assert_eq!(
+            ticks_for(&host, 1, true, served),
+            [Reason::ReadBack, Reason::NodeTree]
+        );
+        assert!(ticks_for(&host, 1, false, served).is_empty(), "unseen");
+        assert!(
+            ticks_for(&host, 1, true, Held::default()).is_empty(),
+            "no server"
+        );
+        let held = Held {
+            timer: true,
+            fetching: true,
+            ..Held::default()
+        };
+        assert_eq!(
+            ticks_for(&host, 1, false, held),
+            [Reason::Timer, Reason::Fetching],
+            "what a front holds is ticked for, seen or not"
+        );
+    }
 }

@@ -1610,15 +1610,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The two fronts report different reasons a window ticks for**
-  *(found 2026-11-28, joining the fronts, `G60`)*. What `/gui_activity`
-  says a window ticks for is each front's reading of its own loop: the
-  page reports a bound widget being read back (`ReadBack`) and the
-  desktop never does; the desktop reports a recording followed and live
-  MIDI (`Recording`, `Midi`) and the page neither, though a page paints
-  live MIDI too. What is open is one list of the reasons a front's loop
-  ticks for, read the same way by both.
-
 - ⬜ **The post, code and docs elements take a text size unclamped**
   *(found 2026-11-29, in the closing sweep, `G62`)*. Every other element
   with a `text_size` clamps it to the legible range

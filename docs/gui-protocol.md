@@ -447,6 +447,10 @@ the front, and `/gui_activity` names the ones in force:
 | `timer`, `edge_scroll` | A tip or a held press waiting; a clip held against a lane's edge. | The gesture ends. |
 | `read_back`, `node_tree`, `midi` | A control bound to the server (read back every 200 ms), a node tree (queried again), a MIDI input port. | The window holds none. |
 
+A native host and a page name the same reasons for the same window, but for the two
+only a native host's loop ticks for: `recording`, a take it maps as it fills,
+and `midi`, a port it drains on the tick (a page is handed MIDI as it arrives).
+
 **A tick draws only what moved.** Each element answers whether what it shows
 changed, and a playhead whose counter stands is the frame already on screen:
 a meter over a steady level, or a stopped transport during its moment of
