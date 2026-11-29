@@ -2071,7 +2071,7 @@ over all of them.
   A dead function went with it (`track::draw_body_widget`). Every suite
   passed with the same tests, only their imports and their place moved.
 
-- ⬜ **G60: The two windowed fronts, one front.** The native front
+- ✅ **G60: The two windowed fronts, one front.** The native front
   (`host/gui/`) and the page's (`host/web/`) are twins over winit, and say
   so in their own comments: the dispatch of a `HostEffect` (`gui/app.rs`,
   `web/mod.rs`), the routing of a window event to a pane or to the dock's
@@ -2084,51 +2084,42 @@ over all of them.
   move, module by module, each twin deleted in the commit that moves it.
   May split.
 
-  *The design, and the first half done, 2026-11-28.* The one front is
-  `host::front`: a trait, `Front`, whose required methods are what the
-  platform has and whose provided ones are the front, written once. The
-  platform's part is the host and its windows, a window's framebuffer
-  and its heavy views' slots, the rate and the clock a gesture reads, the
-  wall clock, where a message to a client goes, how the pointer's shape
-  is set, what each effect that opens, ends, raises, titles or captures a
-  window means there, and a few hooks for what a shell does after the
-  front has (a page aims its composition field after a press and starts
-  its tick when a gesture leaves work for it). The event loop stays the
-  platform's, handed to the front as an associated type, and so does how
-  a key press becomes text (a desktop reads its key event, a page the
-  field the browser composes into). What a window's input keeps between
-  events is one struct, `Hand`: the gesture machine, the pointer, the
-  modifiers held, the pointer's shape last set, the finger driving it.
-  Each shell implements the trait in a module of its own
-  (`gui::front`, `web::front`). Moved so far, each twin deleted with it:
-  the dispatch of a `HostEffect` (both `apply`s, and the page's `asker`,
-  since the client a packet came from is now handed to every effect) and
-  the input (the native `input.rs` is gone; the page's keeps a finger,
-  its keys and which instance an event is for). No behaviour moved.
+  *Done 2026-11-28*, in four commits, no behaviour moved. The one front
+  is `host::front`: a trait, `Front`, whose required methods are what the
+  platform has and whose provided ones are the front, written once; each
+  shell implements it in a module of its own (`gui::front`,
+  `web::front`). The event loop stays the platform's, handed to the
+  front as an associated type, and so does how a key press becomes text.
+  - **The effects and the input**: every `HostEffect` read in one place
+    (the client a packet came from handed to each, so the page's `asker`
+    went), and a window's input in one struct, `Hand` (the gesture
+    machine, the pointer, the modifiers, the pointer's shape, the finger),
+    handed to the machine by the front; the native `input.rs` is gone.
+  - **The dock** (`host::front::dock`): a shell is one struct over the
+    platform's part of it, and a `Docked` trait routes an event to the
+    pane or the chrome it reaches, settles the shells after a move and
+    answers `/gui_dock`. Each `dock.rs` keeps its shell's surface, how a
+    window moves in and out, and what closing the dock means.
+  - **The server leg** (`host::front::leg`): what the replies ask a front
+    is answered once over where a window's slots are; a message for the
+    server leaves through one door. `replies::Front` stays a trait, since
+    its tests answer it with no window.
+  - **A window's state** (`host::front::window`): what a window draws
+    with is one `WindowRender` (a desktop's from the moment it opens, a
+    page's once its device resolves), one frame of it is
+    `Framed::draw_frame` over what a platform says of it, and a window's
+    live tick is one function.
+  - **The one difference**, what is asked of a window before it opens:
+    a desktop kept it and a page dropped it. Not reachable on the page
+    (its event loop resumes before any message reaches it, so no canvas
+    waits for the loop when a client asks), but the two now keep it
+    alike, through the front's `deferred` and `replay`, a picture among
+    what is kept.
 
-  The dock's routing moved next (`host::front::dock`): a shell is one
-  struct over the platform's part of it, and a `Docked` trait over the
-  front routes an event to the pane or the chrome it reaches, settles the
-  shells after a move and answers `/gui_dock`; each `dock.rs` keeps its
-  shell's surface, how a window moves in and out and what closing the
-  dock means. The modifiers a pane is told before an input are the
-  shell's, as a desktop had it, which a page's panes read anyway (they
-  share the shell's).
-
-  Then the server leg (`host::front::leg`): what the replies ask a front
-  (`replies::Front`) is answered once, for every front, over where the
-  one front says a window's slots are, and a shell says only where its
-  fetch machine is, how a resource lands in a slot and which slot to let
-  go of; a message for the server leaves through one door. The replies'
-  own trait stays, since their tests answer it with no window at all.
-
-  Left for the second half: a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
-  the histories, the frame's inputs, the tick's demand). One difference
-  to settle there as a design error or not: a desktop keeps what a client
-  asks of a window that is not open yet and does it once the window
-  opens, and a page keeps nothing (its canvases open as they are asked
-  for, but one asked for before the loop resumed waits, and what is asked
-  of it meanwhile is dropped).
+  What stays each shell's by design: its event loop and what it
+  schedules on it -- the tick's period and what wakes it, and what a
+  window ticks for as each loop reads it (filed below: the reasons the
+  two report differ). The `copies` check holds no pair of the fronts.
 
 - ✅ **G61: Scrolling, one model.** Found: what scrolls is written six
   times: the `scroll` container's view (`interact/edit.rs`), the post
@@ -2260,6 +2251,15 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **The two fronts report different reasons a window ticks for**
+  *(found 2026-11-28, joining the fronts, `G60`)*. What `/gui_activity`
+  says a window ticks for is each front's reading of its own loop: the
+  page reports a bound widget being read back (`ReadBack`) and the
+  desktop never does; the desktop reports a recording followed and live
+  MIDI (`Recording`, `Midi`) and the page neither, though a page paints
+  live MIDI too. What is open is one list of the reasons a front's loop
+  ticks for, read the same way by both.
 
 - ⬜ **An untitled multitrack's Save as timed out once under the whole
   suite** *(found 2026-11-28, a local `cargo test -p clausters-gui`)*.

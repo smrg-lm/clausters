@@ -138,12 +138,7 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-18. **The two fronts, joined.** `G60`, second half: the dock, the server
-    leg and a window's state moved over the one front (`host::front`),
-    every twin deleted; `G60` closes *(`crates/clausters-gui/PLAN.md`)*.
-    The design and what is left, with the one difference to settle (what
-    is asked of a window before it opens), are in the plan's entry.
-19. **The closing sweep.** `G62` *(same)*.
+19. **The closing sweep.** `G62` *(`crates/clausters-gui/PLAN.md`)*.
 
 ## 1. Fixes
 
@@ -151,6 +146,10 @@ Each is small, owned by its plan, and blocked by nothing.
 
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
+
+- ⬜ **The two fronts report different reasons a window ticks for**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. One list of what a
+  front's loop ticks for, read alike by the desktop and the page.
 
 - ⬜ **A stale declaration in an optional block reads as a missing
   feature** *(`clients/python/PLAN.md`, Found by use)*. A check that every
