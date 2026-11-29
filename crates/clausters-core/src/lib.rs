@@ -108,7 +108,6 @@ pub mod channel_matrix;
 pub mod clocksync;
 pub mod config;
 pub mod denormals;
-pub mod edit;
 pub mod envshape;
 pub mod event;
 pub mod event_bus;
