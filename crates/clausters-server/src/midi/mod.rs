@@ -312,9 +312,9 @@ impl MidiBinding {
 /// MIDI 2.0 resolution: a note named by its channel and key, a polyphonic
 /// pressure as that key's pressure expression, and the channel's controller,
 /// pressure, bend and program.
-pub fn to_bus_event(msg: ChannelVoiceMessage, source: u128) -> clausters_core::event_bus::BusEvent {
+pub fn to_bus_event(msg: ChannelVoiceMessage, source: u128) -> crate::dsp::event_bus::BusEvent {
+    use crate::dsp::event_bus::{BusEvent, Expression, Kind};
     use ChannelVoiceMessage::*;
-    use clausters_core::event_bus::{BusEvent, Expression, Kind};
     let event = |kind, channel: u8| BusEvent {
         channel: i16::from(channel),
         ..BusEvent::new(kind, source)

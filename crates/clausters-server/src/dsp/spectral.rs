@@ -50,8 +50,8 @@
 //! and a chain's own latency-to-content are unchanged -- and the same score
 //! yields the same ids, so RT and NRT renders stay sample-identical.
 
+use crate::dsp::pvprog::{BinCtx, PvOp, PvProgram};
 use clausters_core::fft;
-use clausters_core::pvprog::{BinCtx, PvOp, PvProgram};
 use clausters_core::window::Window;
 
 use crate::dsp::registry::UGenConfig;
@@ -1219,7 +1219,7 @@ impl UGen for PvBinShift {
 }
 
 /// The general per-frame mechanism (`PV_Kernel`): interprets a pair of
-/// compile-validated bin-expression programs (`clausters_core::pvprog`) over
+/// compile-validated bin-expression programs (`crate::dsp::pvprog`) over
 /// every bin of each fresh frame -- magnitude and phase each get one program
 /// mapping `(mag, phase, bin, nbins, binfreq, p0...)` to the bin's new value.
 /// Inputs: `[chain, p0, p1, ...]` -- the parameters are ordinary signal inputs

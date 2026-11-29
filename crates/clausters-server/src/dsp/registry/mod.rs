@@ -158,10 +158,10 @@ pub struct UGenConfig {
     pub partitions: Option<usize>,
     /// `PV_Kernel`: the compiled magnitude / phase bin-expression programs
     /// (validated at def compile time from the spec's `mag_expr`/`phase_expr`
-    /// token lists -- see `clausters_core::pvprog`). `None` means the identity.
+    /// token lists -- see `crate::dsp::pvprog`). `None` means the identity.
     /// Ignored by every other kind.
-    pub mag_prog: Option<clausters_core::pvprog::PvProgram>,
-    pub phase_prog: Option<clausters_core::pvprog::PvProgram>,
+    pub mag_prog: Option<crate::dsp::pvprog::PvProgram>,
+    pub phase_prog: Option<crate::dsp::pvprog::PvProgram>,
     /// Delay family: the longest delay this instance accepts, in
     /// **seconds**. It sizes the pre-allocated line, so like `partitions` it is
     /// static config resolved at build time, not a signal input. Ignored by

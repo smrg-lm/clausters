@@ -12,8 +12,10 @@
 pub mod buffer;
 pub mod compensation;
 pub mod denormals;
+pub mod event_bus;
 pub mod events;
 pub mod pcm;
+pub mod pvprog;
 #[cfg(unix)]
 pub mod region;
 pub mod wavetable;

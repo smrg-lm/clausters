@@ -274,7 +274,7 @@ symbolic `mag`/`phase` expressions with the operator overloads it already has
 — but the evaluation strategy is an interpreter inside one UGen, not a new
 compiler rate and not a JIT. (b) is not rejected but repositioned as the
 escalation path for kernels that outgrow a per-bin map. The design is
-implemented: `clausters_core::pvprog` (the program + evaluator), the
+implemented: `clausters::dsp::pvprog` (the program + evaluator), the
 `PV_Kernel` row, and the client's `clausters.defs.pv_expr` symbolic terms.
 
 **Decision details with non-obvious context:**
@@ -322,8 +322,11 @@ implemented: `clausters_core::pvprog` (the program + evaluator), the
   outgrows the map escalates to (b), implemented behind `synth`+`faust` only
   on demonstrated need. Every declined op remains the demand signal; this
   entry records the design so implementation can start the day one arrives.
-- **The implemented shape**: the evaluator lives in `clausters-core` as a
-  peer of `builtins` (`pvprog`); the def carries each program as a postfix
+- **The implemented shape**: the evaluator is the server's
+  (`dsp::pvprog`), over the shared `builtins` tables it takes its opcodes
+  from *(it sat in `clausters-core` beside `builtins` until 2026-11-29,
+  when it moved to the one crate that reads it: a client writes the
+  programs as names and evaluates none)*; the def carries each program as a postfix
   token list in static fields (`mag_expr`/`phase_expr` — wire surface,
   operator *names* crossing the wire like `BinaryOpUGen`'s `op`); one
   `desc_spectral` row (`SpectralRole::Filter`, the first **variadic**

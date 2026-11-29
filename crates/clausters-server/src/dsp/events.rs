@@ -9,10 +9,10 @@
 //! ever read. The list is allocated at boot; a block that writes more than it
 //! holds drops the rest and counts them.
 //!
-//! The event's shape and the JSON a client writes it in are the shared
-//! core's (`clausters_core::event_bus`).
+//! The event's shape and the JSON a client writes it in are
+//! [`super::event_bus`].
 
-pub use clausters_core::event_bus::{BusEvent, Kind};
+pub use super::event_bus::{BusEvent, Kind};
 
 /// Events every bus together holds per block.
 pub const EVENTS_PER_BLOCK: usize = 1024;

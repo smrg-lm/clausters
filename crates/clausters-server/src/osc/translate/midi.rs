@@ -18,7 +18,7 @@
 //! instance, built through [`CmdTranslator::translate`] as the same message
 //! from a client would be.
 
-use clausters_core::event_bus::{BusEvent, Expression, Kind, midi_source};
+use crate::dsp::event_bus::{BusEvent, Expression, Kind, midi_source};
 use clausters_core::midi::Message;
 use clausters_midi::mpe::{MpeEvent, Side};
 

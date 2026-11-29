@@ -31,7 +31,8 @@ pub mod instance;
 
 use serde::{Deserialize, Serialize};
 
-use clausters_core::{builtins, pvprog};
+use crate::dsp::pvprog;
+use clausters_core::builtins;
 
 use crate::dsp::registry::{
     Arity, ExecMode, OpFamily, SpectralRole, UGenConfig, UGenDescriptor, lookup,
@@ -175,7 +176,7 @@ pub struct UGenSpec {
     /// `"phase"`, `"bin"`, `"nbins"`, `"binfreq"`, `"p0"`...) or an operator wire
     /// name from the shared `clausters_core::builtins` tables (`"mul"`,
     /// `"ge"`, `"tanh"`, ...). Omitted means the identity (`["mag"]`). Validated
-    /// at compile time (see `clausters_core::pvprog`). Ignored by every other
+    /// at compile time (see `crate::dsp::pvprog`). Ignored by every other
     /// kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mag_expr: Option<Vec<PvTokenSpec>>,
@@ -187,7 +188,7 @@ pub struct UGenSpec {
 
 /// One wire token of a `PV_Kernel` bin expression: a literal number (pushes a
 /// constant) or a word (a load or an operator name -- see
-/// [`clausters_core::pvprog::parse_word`]).
+/// [`crate::dsp::pvprog::parse_word`]).
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(untagged)]
 pub enum PvTokenSpec {

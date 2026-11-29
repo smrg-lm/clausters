@@ -430,7 +430,7 @@ fn level_def() -> Value {
 #[cfg(feature = "synth")]
 #[test]
 fn three_writers_play_two_readers_and_each_releases_its_own() {
-    use clausters_core::event_bus::{BusEvent, Kind, lane_source};
+    use clausters::dsp::event_bus::{BusEvent, Kind, lane_source};
     let mut t = translator();
     t.d_recv(&[OscType::String(level_def().to_string())])
         .unwrap();

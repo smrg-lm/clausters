@@ -6,10 +6,10 @@
 
 #![cfg(feature = "synth")]
 
+use clausters::dsp::event_bus::{BusEvent, Expression, Kind};
 use clausters::osc::translate::CmdTranslator;
 use clausters::rosc::{OscMessage, OscType};
 use clausters::server::engine::Cmd;
-use clausters_core::event_bus::{BusEvent, Expression, Kind};
 use clausters_midi::mpe::{Side, zone_messages};
 
 fn send(t: &mut CmdTranslator, addr: &str, args: Vec<OscType>) -> Result<(), String> {

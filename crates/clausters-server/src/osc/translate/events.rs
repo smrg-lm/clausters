@@ -4,11 +4,11 @@
 //! whatever reads it plays them; `/node_event` gives them to one node that
 //! reads notes, as though they came from its bus, and adds what only an
 //! event addressed to one node can say -- a control by name. Both read the
-//! JSON the shared core reads (`clausters_core::event_bus::read_all`), and
+//! one JSON (`crate::dsp::event_bus::read_all`), and
 //! both run at the sample their bundle names, as any command does.
 
 use super::*;
-use clausters_core::event_bus::{Written, read_all};
+use crate::dsp::event_bus::{Written, read_all};
 
 impl CmdTranslator {
     /// `/bus_event bus json`: the events, written on event bus `bus`.

@@ -7,11 +7,11 @@
 #![cfg(feature = "synth")]
 
 use clausters::dsp::Limits;
+use clausters::dsp::event_bus::{BusEvent, Kind, midi_source};
 use clausters::midi::ChannelVoiceMessage::*;
 use clausters::osc::translate::CmdTranslator;
 use clausters::rosc::{OscMessage, OscType};
 use clausters::server::engine::{Cmd, engine_pair_full};
-use clausters_core::event_bus::{BusEvent, Kind, midi_source};
 use clausters_core::registry::NodeIdPartition;
 
 const SR: f32 = 48_000.0;

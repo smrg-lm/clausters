@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
+use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{BusUsage, ProcessCtx, ReplyKind, ReplyMsg};
 use crate::node::{ControlMap, SynthNode};
-use clausters_core::event_bus::Expression;
 use clausters_core::midi::Message;
 use clausters_core::plugin_shm::{
     Config, Event, EventKind, EventList, FRAMES, Failure, Job, MAX_DEPTH, SPANS, Span,

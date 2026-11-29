@@ -21,10 +21,10 @@
 //! on every voice and kept for the voices to come; a note's own expression
 //! is that voice's.
 
+use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{DoneAction, ProcessCtx, ReplyMsg, UGenCmd};
 use crate::node::{ControlMap, SynthNode};
-use clausters_core::event_bus::Expression;
 
 /// What a note sets on a voice, as indices of the def's controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -466,14 +466,12 @@ impl SynthNode for VoicesNode {
         // Every note with no lane named: the node is under a group its
         // transport has frozen.
         self.release_where(|source| {
-            lane.is_none_or(|n| clausters_core::event_bus::lane_of(source) == Some(n))
+            lane.is_none_or(|n| crate::dsp::event_bus::lane_of(source) == Some(n))
         });
     }
 
     fn release_transport_notes(&mut self, transport: usize, _offset: usize) {
-        self.release_where(|source| {
-            clausters_core::event_bus::transport_of(source) == Some(transport)
-        });
+        self.release_where(|source| crate::dsp::event_bus::transport_of(source) == Some(transport));
     }
 
     fn voice_map(&mut self, slot: VoiceSlot, index: Option<u32>) {

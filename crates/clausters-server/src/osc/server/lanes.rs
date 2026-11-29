@@ -35,8 +35,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::dsp::event_bus::{BusEvent, Kind, lane_source};
 use clausters_core::event::render::Arg;
-use clausters_core::event_bus::{BusEvent, Kind, lane_source};
 use clausters_core::event_lane::{
     EventLaneData, EventLaneDestination, EventLaneMidi, EventLaneUmp, Release,
 };
@@ -589,7 +589,7 @@ fn node_note(controls: &[OscType], source: u128, note_id: i32) -> Result<NodeNot
     if tuning != 0.0 {
         events.push(BusEvent {
             note_id,
-            index: clausters_core::event_bus::Expression::Tuning as u32,
+            index: crate::dsp::event_bus::Expression::Tuning as u32,
             value: tuning,
             ..BusEvent::new(Kind::Expression, source)
         });
