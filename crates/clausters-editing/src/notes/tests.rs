@@ -1152,3 +1152,17 @@ fn a_roll_in_midi_mode_edits_the_channel_chosen() {
     let new = made.events.iter().find(|e| e.at.0 == 5.0).unwrap();
     assert_eq!(new.data.0["channel"], json!(1.0));
 }
+
+/// **A slur taken away leaves the section as the document writes one**:
+/// no empty list of spanners, and no section left with nothing in it.
+#[cfg(feature = "notation")]
+#[test]
+fn a_slur_taken_away_leaves_no_empty_list() {
+    let s = written_line();
+    let ids: Vec<Value> = s.events.iter().map(|e| json!(e.id)).collect();
+    let editing = notation_editing();
+    let slurred = in_notation(&s, "slur", &ids[1..], &editing).unwrap();
+    assert!(slurred.notation.is_some());
+    let unslurred = in_notation(&slurred, "slur", &ids[1..], &editing).unwrap();
+    assert_eq!(unslurred.notation, s.notation);
+}

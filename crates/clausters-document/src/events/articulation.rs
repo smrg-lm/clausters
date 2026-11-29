@@ -157,7 +157,7 @@ pub fn spanners(sequence: &EventSequence) -> Vec<Value> {
 
 /// Writes the section's spanners: the list goes where there is none, and so
 /// does a section left empty.
-fn set_spanners(sequence: &mut EventSequence, list: Vec<Value>) {
+pub fn set_spanners(sequence: &mut EventSequence, list: Vec<Value>) {
     let mut section = match sequence.notation.take() {
         Some(Value::Object(map)) => map,
         Some(other) => {

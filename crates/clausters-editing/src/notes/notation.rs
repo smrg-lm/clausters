@@ -506,7 +506,7 @@ mod gated {
                     }
                 }
                 let before = articulation::spanners(sequence);
-                set_spanners(&mut after, spanners.clone());
+                articulation::set_spanners(&mut after, spanners.clone());
                 if tag == "slur" {
                     clausters_document::events::articulation::joins_from_page(
                         &mut after, &before, &spanners,
@@ -534,7 +534,7 @@ mod gated {
                     return Err("no slur starts or ends on what is selected".into());
                 }
                 let before = articulation::spanners(sequence);
-                set_spanners(&mut after, spanners.clone());
+                articulation::set_spanners(&mut after, spanners.clone());
                 clausters_document::events::articulation::joins_from_page(
                     &mut after, &before, &spanners,
                 );
@@ -592,17 +592,5 @@ mod gated {
                     .collect()
             })
             .unwrap_or_default()
-    }
-
-    /// The section with these spanners.
-    fn set_spanners(sequence: &mut EventSequence, spanners: Vec<Value>) {
-        let mut section = sequence
-            .notation
-            .as_ref()
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        section.insert("spanners".into(), Value::Array(spanners));
-        sequence.notation = Some(Value::Object(section));
     }
 }
