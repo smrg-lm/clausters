@@ -80,6 +80,7 @@ mod gated {
     use serde_json::{Map, Value, json};
 
     use clausters_core::event::render::{self, Type};
+    use clausters_document::events::articulation;
     use clausters_document::events::reading::Transcription;
     use clausters_document::events::{Event, EventSequence, EventsIntent, Polyphony};
     use clausters_document::{Beat, Opaque};
@@ -484,7 +485,7 @@ mod gated {
                 if from == to {
                     return Err(format!("a {tag} runs from one note to another: select two"));
                 }
-                let mut spanners = spanners(&after);
+                let mut spanners = articulation::spanners(&after);
                 let held = spanners.iter().position(|s| {
                     s.get("kind").and_then(Value::as_str) == Some(tag)
                         && s.get("from").and_then(Value::as_u64) == Some(from)
@@ -504,7 +505,7 @@ mod gated {
                         spanners.push(said);
                     }
                 }
-                let before = self::spanners(sequence);
+                let before = articulation::spanners(sequence);
                 set_spanners(&mut after, spanners.clone());
                 if tag == "slur" {
                     clausters_document::events::articulation::joins_from_page(
@@ -513,7 +514,7 @@ mod gated {
                 }
             }
             "slur_join" => {
-                let mut spanners = spanners(&after);
+                let mut spanners = articulation::spanners(&after);
                 let mut turned = false;
                 for s in &mut spanners {
                     let named = |end: &str| {
@@ -532,7 +533,7 @@ mod gated {
                 if !turned {
                     return Err("no slur starts or ends on what is selected".into());
                 }
-                let before = self::spanners(sequence);
+                let before = articulation::spanners(sequence);
                 set_spanners(&mut after, spanners.clone());
                 clausters_document::events::articulation::joins_from_page(
                     &mut after, &before, &spanners,
@@ -590,17 +591,6 @@ mod gated {
                     .map(str::to_owned)
                     .collect()
             })
-            .unwrap_or_default()
-    }
-
-    /// The section's spanners.
-    fn spanners(sequence: &EventSequence) -> Vec<Value> {
-        sequence
-            .notation
-            .as_ref()
-            .and_then(|n| n.get("spanners"))
-            .and_then(Value::as_array)
-            .cloned()
             .unwrap_or_default()
     }
 

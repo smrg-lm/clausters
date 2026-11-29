@@ -145,7 +145,7 @@ fn pairs(a: &[u64], b: &[u64]) -> Vec<(u64, u64)> {
 }
 
 /// The section's spanners, as written.
-fn spanners(sequence: &EventSequence) -> Vec<Value> {
+pub fn spanners(sequence: &EventSequence) -> Vec<Value> {
     sequence
         .notation
         .as_ref()
