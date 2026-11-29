@@ -273,7 +273,7 @@ impl AppEngine {
     }
 
     /// **Serves `segment`'s ring**: a client reaching the engine through it
-    /// is served by [`Self::serve`]. What [`Self::open_at`] does with the
+    /// is served by [`Self::serve`]. What `Self::open_at` does with the
     /// segment it opens the device over; an engine driven by hand takes one
     /// this way (a test of what a client is answered).
     pub fn attach_ring(
@@ -287,7 +287,7 @@ impl AppEngine {
     /// **Where the engine's sample 0 stands in Unix seconds**, published for
     /// a reader that cannot lock the engine (a page's worklet answering a
     /// clock anchor): the bits of an `f64`, moved whenever the server places
-    /// sample 0 again ([`Self::follow_wall`]).
+    /// sample 0 again (`Self::follow_wall`).
     pub fn unix_epoch_cell(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.epoch)
     }
