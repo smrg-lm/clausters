@@ -192,11 +192,12 @@ impl Composer {
                 // page, Ctrl+S must not save it: while this field holds the
                 // keyboard it is a widget's, not the browser's.
                 event.prevent_default();
-                let mods = super::canvas::mod_bits(
+                let mods = crate::host::front::Mods::bits(
                     event.shift_key(),
                     event.ctrl_key(),
                     event.alt_key(),
                     event.meta_key(),
+                    super::canvas::on_mac(),
                 );
                 send(host, WebEvent::ComposedKey { def_id, key, mods });
             },
@@ -278,12 +279,15 @@ impl WebApp {
     /// whatever modifiers made them (AltGr's Ctrl+Alt, a Ctrl still held), so
     /// they are pressed with none and the keyboard's come back afterwards.
     pub(super) fn on_typed(&mut self, def_id: i32, text: &str) {
-        let held = self.canvases.get(&def_id).map(|slot| slot.mods.replace(0));
+        let held = self
+            .canvases
+            .get(&def_id)
+            .map(|slot| slot.hand.mods.replace(0));
         for ch in text.chars() {
             self.on_key(def_id, &Key::Character(ch.to_string().into()));
         }
         if let (Some(held), Some(slot)) = (held, self.canvases.get(&def_id)) {
-            slot.mods.set(held);
+            slot.hand.mods.set(held);
         }
         self.aim_keyboard(def_id);
     }
@@ -296,7 +300,7 @@ impl WebApp {
     /// the pointer events.
     pub(super) fn on_composed_key(&mut self, def_id: i32, key: &str, mods: u8) {
         if let Some(slot) = self.canvases.get(&def_id) {
-            slot.mods.set(mods);
+            slot.hand.mods.set(mods);
         }
         if let Some(key) = to_winit_key(key) {
             self.on_key(def_id, &key);

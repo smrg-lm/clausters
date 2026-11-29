@@ -31,6 +31,7 @@ use wasm_bindgen::prelude::Closure;
 
 use crate::host::clipboard::SystemClipboard;
 use crate::host::dock::Which;
+use crate::host::front::Front;
 
 use super::files::{call, field};
 use super::{HostEvent, HostId, WebApp, WebEvent, web_proxy};

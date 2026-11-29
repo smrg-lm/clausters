@@ -122,8 +122,9 @@ impl Gestures {
         // Here rather than in the browser front, because the fronts must hand
         // this machine the same press -> drag -> release and the rule is the
         // machine's, not a platform's. The one thing a front still owes it is a
-        // release it can lose (`web::input`, the pointer that comes up outside
-        // the window), since without one the drag below would never end.
+        // release it can lose (`Front::released_unseen`, the pointer that
+        // comes up outside the window), since without one the drag below
+        // would never end.
         if self.dragging() {
             return out;
         }

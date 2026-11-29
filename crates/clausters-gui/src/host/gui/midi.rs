@@ -7,6 +7,7 @@
 //! -- the same walk a page's inputs feed.
 
 use super::app::App;
+use crate::host::front::Front;
 
 impl App {
     /// Drain the virtual input port and deliver each note to every element that

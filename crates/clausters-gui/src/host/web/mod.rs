@@ -31,7 +31,7 @@ use clausters_core::osc::{OscMessage, OscPacket, OscType, decode_packet, encode}
 use wasm_bindgen::prelude::*;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
+use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::Key;
 use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys, WindowExtWebSys};
@@ -47,12 +47,12 @@ use crate::waveform::WaveformData;
 use super::activity::{Count, Reason};
 use super::fetch::BufferFetches;
 use super::frame::{self, Batches, SlotAt, SpectrogramSlot, WaveformSlot};
-use super::gestures::{GestureCtx, GestureEffect, Gestures};
+use super::front::Front;
 use super::live::{self, StreamedBuses, StreamedTaps};
 
 use super::widget::Widget;
 use super::widget::element::{Live, Loaded, SlotKind};
-use super::{BusSource, ClientId, Host, HostEffect, ServerLink};
+use super::{BusSource, ClientId, Host, ServerLink};
 
 #[cfg(feature = "apps")]
 pub(crate) mod apps_engine;
@@ -68,6 +68,7 @@ mod dock;
 #[cfg(all(feature = "apps", feature = "notation"))]
 pub(crate) mod engraver;
 mod files;
+mod front;
 mod input;
 #[cfg(feature = "midi")]
 mod midi;
@@ -323,9 +324,6 @@ struct WebApp {
     /// clients** ([`GuiBridge::on_engine`]): its replies and its installs.
     #[cfg(feature = "apps")]
     engine_listener: Option<js_sys::Function>,
-    /// The client whose packet is being answered: where a reply goes
-    /// ([`HostEffect::Reply`]), the page's own script between packets.
-    asker: ClientId,
     /// **The client each window was defined by**, where its events go
     /// ([`WebApp::origin`]).
     origins: HashMap<i32, ClientId>,
@@ -473,7 +471,6 @@ impl WebApp {
             outbox,
             #[cfg(feature = "apps")]
             engine_listener: None,
-            asker: ClientId::Web(0),
             origins: HashMap::new(),
             canvases: HashMap::new(),
             by_winit: HashMap::new(),
@@ -538,9 +535,7 @@ impl WebApp {
         let from = ClientId::Web(from);
         let effects = self.host.handle_packet(packet, from);
         // what answers the packet goes to who sent it
-        self.asker = from;
-        self.apply_effects(event_loop, effects);
-        self.asker = ClientId::Web(0);
+        self.apply(event_loop, from, effects);
     }
 
     /// **The client whose window `def` is**: the one that defined it, as a
@@ -550,8 +545,6 @@ impl WebApp {
         self.origins.get(&def).copied().unwrap_or(ClientId::Web(0))
     }
 
-    /// Carries out what the host asks of this front: open or redraw a window,
-    /// queue a reply for the page to drain.
     /// **What the applications' engine said to the page's clients**, handed
     /// to the page's listener ([`GuiBridge::on_engine`]): a reply as
     /// `("reply", peer, bytes)`, an install as `("samples", token, null or
@@ -583,148 +576,6 @@ impl WebApp {
                 listener.call3(&JsValue::NULL, &JsValue::from_str(kind), &id.into(), value)
         {
             log(&format!("the engine's listener threw: {e:?}"));
-        }
-    }
-
-    fn apply_effects(&mut self, event_loop: &ActiveEventLoop, effects: Vec<HostEffect>) {
-        for effect in effects {
-            match effect {
-                HostEffect::Reply(msg) => self.queue_to(self.asker, msg),
-                HostEffect::Send { to, msg } => self.queue_to(to, msg),
-                HostEffect::Emit { def_id, message } => self.queue_to(self.origin(def_id), message),
-                HostEffect::OpenWindow(id) => {
-                    // the window's events go to the client that defined it
-                    self.origins.insert(id, self.asker);
-                    log(&format!("/gui_def {id}: opened from the page"));
-                    // a pane attached before its def knows its title now
-                    self.retitle_pane(id);
-                    // A page that fed a `/gui_def` without attaching a canvas
-                    // gets one appended, as the single-canvas host always did.
-                    if !self.canvases.contains_key(&id) {
-                        self.attach(event_loop, id, None);
-                    }
-                    // What a redefine may keep of the pictures: the slots,
-                    // and what each view read (`frame::carry_slots`).
-                    let pictures = self.canvases.get_mut(&id).map(|slot| {
-                        let reads = std::mem::take(&mut slot.reads);
-                        let slots = slot.render.as_mut().map(|render| {
-                            (
-                                std::mem::take(&mut render.waveforms),
-                                std::mem::take(&mut render.spectrograms),
-                            )
-                        });
-                        slot.clear_def_state();
-                        (reads, slots)
-                    });
-                    self.fetches.drop_def(id); // rebuild semantics on a re-/gui_def
-                    self.build_resources(id);
-                    self.request_redraw(id);
-                    let refs = self.start_bulk(id);
-                    if let Some((before, Some((waveforms, spectrograms)))) = pictures
-                        && let Some(render) =
-                            self.canvases.get_mut(&id).and_then(|s| s.render.as_mut())
-                    {
-                        let _ =
-                            frame::carry_slots(&before, &refs, waveforms, &mut render.waveforms);
-                        frame::carry_spectrograms(
-                            &before,
-                            &refs,
-                            spectrograms,
-                            &mut render.spectrograms,
-                        );
-                        for (wid, total) in
-                            frame::take_totals(&render.waveforms, &render.spectrograms)
-                        {
-                            self.host.set_take_total(wid, total);
-                        }
-                    }
-                    self.on_tree_changed();
-                }
-                // a pane, or a window taken out of the dock, is the host's:
-                // it goes with its window, as a window of the platform does
-                HostEffect::CloseWindow(id) if self.is_pane(id) || self.undocked.contains(&id) => {
-                    self.drop_own(id);
-                    self.undocked.remove(&id);
-                    self.fetches.drop_def(id);
-                    self.on_tree_changed();
-                }
-                HostEffect::CloseWindow(id) => {
-                    if let Some(slot) = self.canvases.get_mut(&id) {
-                        slot.clear_def_state();
-                        slot.request_redraw();
-                    }
-                    self.fetches.drop_def(id);
-                    self.on_tree_changed();
-                }
-                // a page's window is a canvas in it: scrolled into view
-                HostEffect::Raise(id) => {
-                    if let Some(canvas) = self.canvases.get(&id).and_then(|s| s.window.canvas()) {
-                        canvas.scroll_into_view();
-                        let _ = canvas.focus();
-                    }
-                }
-                // a page's window has no title bar: its canvas is labelled
-                HostEffect::Retitle(id) => {
-                    if let (Some(canvas), Some(title), false) = (
-                        self.canvases.get(&id).and_then(|s| s.window.canvas()),
-                        self.host.window_title(id),
-                        self.is_pane(id),
-                    ) {
-                        let _ = canvas.set_attribute("aria-label", &title);
-                    }
-                    self.retitle_pane(id);
-                }
-                HostEffect::Redraw(id) => {
-                    if self.canvases.contains_key(&id) {
-                        // A `/gui_set` may have retargeted a meter/scope `bus`:
-                        // re-derive the subscription (a no-op when unchanged).
-                        self.on_tree_changed();
-                        self.request_redraw(id);
-                    }
-                }
-                // A live prop is a reading: nothing it writes retargets a
-                // source, and the canvas' picture stands.
-                HostEffect::RedrawLive(id) => {
-                    if let Some(slot) = self.canvases.get(&id) {
-                        slot.request_redraw_live();
-                    }
-                }
-                // a script's step, said done once it is performed, so the
-                // next waits for what it asked of an application
-                HostEffect::Perform { window, verb } => {
-                    self.perform_verb(window, &verb);
-                    self.host.performed(window);
-                }
-                HostEffect::Pointer {
-                    window,
-                    kind,
-                    x,
-                    y,
-                    mods,
-                } => {
-                    self.pointer(window, kind, x, y, mods);
-                    self.host.performed(window);
-                }
-                HostEffect::Keys { window, keys, mods } => {
-                    self.keys(window, keys, mods);
-                    self.host.performed(window);
-                }
-                HostEffect::Capture { window, path } => self.capture(window, path),
-                // a page reaches a server over a WebSocket, as
-                // `GuiBridge.connectServer` attaches one; a segment is the
-                // native host's
-                HostEffect::Server { addr, .. } => {
-                    if addr.starts_with("ws://") || addr.starts_with("wss://") {
-                        self.connect_server(&addr);
-                    } else {
-                        log(&format!(
-                            "/gui_server {addr}: a page reaches its server over ws:// or its own engine"
-                        ));
-                    }
-                }
-                HostEffect::Dock { seq, call } => self.dock_call(event_loop, seq, call),
-                HostEffect::DockClose(close) => self.dock_closed(close),
-            }
         }
     }
 
@@ -1157,7 +1008,7 @@ impl WebApp {
                 }
             }
         }
-        self.advance_edge_scroll();
+        self.advance_edge_scroll(f64::from(live::STREAM_PERIOD_MS) / 1000.0);
         self.advance_timers();
         self.advance_dock_timers();
         // **A tick that found the page settled stops itself**: a meter that
@@ -1184,12 +1035,8 @@ impl WebApp {
     fn tick_wanted(&self) -> bool {
         self.demand().animated
             || self.dock_waiting()
-            || self.canvases.values().any(|slot| {
-                slot.gestures.pending()
-                    || slot
-                        .cursor
-                        .is_some_and(|(cx, _)| slot.gestures.edge_scrolling(cx))
-            })
+            || self.timers_pending()
+            || self.canvases.keys().any(|def| self.edge_scrolling(*def))
     }
 
     /// What each canvas ticks for and streams, kept for `/gui_activity`.
@@ -1207,16 +1054,13 @@ impl WebApp {
                 }
                 _ => (Vec::new(), 0),
             };
-            if let Some(slot) = self.canvases.get(&def) {
-                if slot.gestures.pending() {
-                    reasons.push(Reason::Timer);
-                }
-                if slot
-                    .cursor
-                    .is_some_and(|(cx, _)| slot.gestures.edge_scrolling(cx))
-                {
-                    reasons.push(Reason::EdgeScroll);
-                }
+            if let Some(slot) = self.canvases.get(&def)
+                && slot.hand.gestures.pending()
+            {
+                reasons.push(Reason::Timer);
+            }
+            if self.edge_scrolling(def) {
+                reasons.push(Reason::EdgeScroll);
             }
             if self.fetches.pending_for(def) {
                 reasons.push(Reason::Fetching);
@@ -1225,34 +1069,6 @@ impl WebApp {
                 reasons.push(Reason::ReadBack);
             }
             self.host.set_demand(def, reasons, visible, streamed);
-        }
-    }
-
-    /// The frame step of a clip drag held against a lane's edge: pans the view
-    /// and carries the clip with it. The tick's own period is the `dt`, so the
-    /// scroll runs at the same speed whatever else the frame is doing.
-    fn advance_edge_scroll(&mut self) {
-        let dt = f64::from(live::STREAM_PERIOD_MS) / 1000.0;
-        let dragging: Vec<i32> = self
-            .canvases
-            .iter()
-            .filter(|(_, slot)| {
-                // No cursor is not a cursor at the far left: a canvas the
-                // pointer is not over edge-scrolls nothing.
-                slot.cursor
-                    .is_some_and(|(cx, _)| slot.gestures.edge_scrolling(cx))
-            })
-            .map(|(def, _)| *def)
-            .collect();
-        for def in dragging {
-            let Some((ctx, (cx, cy))) = self.gesture_ctx(def) else {
-                continue;
-            };
-            let Some(slot) = self.canvases.get_mut(&def) else {
-                continue;
-            };
-            let effects = slot.gestures.tick(&mut self.host, &ctx, cx, cy, dt);
-            self.apply_gesture_effects(effects);
         }
     }
 }
@@ -1391,7 +1207,7 @@ impl WebApp {
             WebEvent::ReadBack => self.read_back_now(),
             WebEvent::HostEffects => {
                 let effects = self.host.take_effects();
-                self.apply_effects(event_loop, effects);
+                self.apply(event_loop, ClientId::Web(0), effects);
                 #[cfg(feature = "apps")]
                 self.tell_engine_clients();
             }

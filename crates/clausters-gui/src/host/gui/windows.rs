@@ -27,6 +27,7 @@ use crate::view::Renderers;
 
 use super::app::{App, WindowState};
 use super::{Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN};
+use crate::host::front::{Front, Hand};
 
 /// What a `/gui_def` builds for a window that already exists: the bulk slots,
 /// the canvases, and the buffer references its fetches will fill. Named because
@@ -40,18 +41,8 @@ type DefResources = (
 );
 
 /// What a window carries when it opens again elsewhere (into or out of the
-/// dock): its owner, its cursor, its shift, ctrl and alt, whether its
-/// modifiers were named, its gesture machine and its bus histories.
-pub(super) type Carried = (
-    ClientId,
-    Option<(f64, f64)>,
-    bool,
-    bool,
-    bool,
-    bool,
-    crate::host::gestures::Gestures,
-    HashMap<i32, crate::host::live::BusHistory>,
-);
+/// dock): its owner, its hand and its bus histories.
+pub(super) type Carried = (ClientId, Hand, HashMap<i32, crate::host::live::BusHistory>);
 
 impl App {
     /// Opens the window a window-rooted GuiDef asks for -- **or brings the one
@@ -108,16 +99,7 @@ impl App {
                     window.set_title(&title);
                 }
                 ws.repaint();
-                let carried = (
-                    ws.origin,
-                    ws.cursor,
-                    ws.shift,
-                    ws.ctrl,
-                    ws.alt,
-                    ws.unnamed,
-                    ws.gestures,
-                    ws.histories,
-                );
+                let carried = (ws.origin, ws.hand, ws.histories);
                 (ws.gpu, ws.renderers, ws.batches, Some(carried))
             }
             None => {
@@ -191,19 +173,14 @@ impl App {
         }
         let reads = frame::reads_of(&buffer_refs);
 
-        let (origin, cursor, shift, ctrl, alt, unnamed, gestures, histories) =
-            state.take().unwrap_or((
-                origin,
-                // A window that has just opened has not been pointed at yet, which
-                // is *no cursor* rather than a cursor at the origin.
-                None,
-                false,
-                false,
-                false,
-                false,
-                Default::default(),
-                HashMap::new(),
-            ));
+        // A window that has just opened has not been pointed at yet, which is
+        // *no cursor* rather than a cursor at the origin.
+        let (origin, mut hand, histories) =
+            state
+                .take()
+                .unwrap_or((origin, Hand::default(), HashMap::new()));
+        // the shape is set anew on the window it opens as
+        hand.shown_pointer = crate::host::pointer::Pointer::Default;
         self.windows.insert(
             id,
             WindowState {
@@ -214,19 +191,13 @@ impl App {
                 renderers,
                 batches,
                 origin,
-                cursor,
-                shift,
-                ctrl,
-                alt,
-                unnamed,
-                gestures,
+                hand,
                 histories,
                 frames: super::app::FrameTally::default(),
                 occluded: false,
                 asked: std::cell::Cell::new(None),
                 reads,
                 min_px: None,
-                shown_pointer: crate::host::pointer::Pointer::Default,
             },
         );
         if let Some(ws) = self.windows.get(&id) {
@@ -454,12 +425,10 @@ impl App {
             (
                 ws.origin,
                 // the pointer is somewhere else in a window that opens
-                None,
-                ws.shift,
-                ws.ctrl,
-                ws.alt,
-                ws.unnamed,
-                ws.gestures,
+                Hand {
+                    cursor: None,
+                    ..ws.hand
+                },
                 ws.histories,
             ),
         );
@@ -545,9 +514,9 @@ impl App {
     /// **A window whose owner asks first is not closed here** (`ask_close`):
     /// the owner is told, and frees it once nothing is left to lose.
     pub(super) fn user_close(&mut self, id: i32, lp: Loop) {
-        let ctx = self.gesture_ctx(id);
-        if let Some(ws) = self.windows.get_mut(&id)
-            && let Some(effects) = ws.gestures.close(&mut self.host, &ctx)
+        if let Some(ctx) = self.window_ctx(id)
+            && let Some(ws) = self.windows.get_mut(&id)
+            && let Some(effects) = ws.hand.gestures.close(&mut self.host, &ctx)
         {
             self.apply_gesture_effects(effects);
             return;

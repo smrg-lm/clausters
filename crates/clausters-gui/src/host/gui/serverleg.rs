@@ -541,7 +541,7 @@ impl Front for App {
     fn held(&self) -> Vec<i32> {
         self.windows
             .values()
-            .filter_map(|ws| ws.gestures.holding())
+            .filter_map(|ws| ws.hand.gestures.holding())
             .collect()
     }
 }

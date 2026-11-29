@@ -31,9 +31,9 @@ impl WebApp {
     /// views owe, the reads are asked for at once, and it is written once
     /// nothing more is owed ([`Front::awaits_picture`]), or after
     /// [`CAPTURE_WAIT_MS`].
-    pub(super) fn capture(&mut self, def: i32, path: String) {
+    pub(super) fn capture(&mut self, def: i32, path: String, from: ClientId) {
         let until = canvas::now_ms() + CAPTURE_WAIT_MS;
-        self.capturing.push((def, path, until, self.asker));
+        self.capturing.push((def, path, until, from));
         self.finish_captures();
     }
 

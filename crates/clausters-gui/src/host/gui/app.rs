@@ -8,13 +8,12 @@ use std::net::UdpSocket;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_net::Inflight;
 use clausters_net::tcp::TcpConn;
 use clausters_net::ws::WsConn;
-use clausters_net::{Conn, Inflight};
 use tracing::warn;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::WindowId;
@@ -25,14 +24,13 @@ use crate::host::activity::{Count, Reason};
 use crate::host::fetch::BufferFetches;
 use crate::host::frame::Batches;
 use crate::host::frame::{self, SlotAt, SpectrogramSlot, WaveformSlot};
-use crate::host::gestures::{Gestures, Wheel, WheelDelta};
+use crate::host::front::{Asked, Front, Hand};
 use crate::host::live::{self, TickFrame};
 use crate::host::pointer::pointer_px;
-use crate::host::widget::Widget;
 use crate::host::widget::element::Live;
-use crate::host::winit_keys::{command, to_key};
+use crate::host::winit_keys::to_key;
 use crate::host::world::World;
-use crate::host::{BusSource, ClientId, Host, HostEffect};
+use crate::host::{BusSource, ClientId, Host};
 use crate::view::Renderers;
 
 use super::{FRAME, Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN, UserEvent};
@@ -54,31 +52,9 @@ pub(super) struct WindowState {
     /// The flat geometry, in the three batches the heavy views go between.
     pub(super) batches: Batches,
     pub(super) origin: ClientId,
-    /// **Where the pointer is in this window, or `None` when it is not over
-    /// it** -- and an `Option` rather than a pair for exactly that reason.
-    ///
-    /// It used to be a pair with `(-1.0, -1.0)` standing in for *not here*,
-    /// which is a sentinel in the field that means *a position*. Everything
-    /// reading it as one got a point a hand cannot be at: the edge auto-scroll
-    /// saw a cursor to the left of every lane and pulled the view to the start
-    /// of the timeline at full tilt, so a clip dragged across the window
-    /// manager's own border jumped to the beginning. Absent and *at minus one*
-    /// are different facts, and only one of them is a coordinate.
-    pub(super) cursor: Option<(f64, f64)>,
-    /// Whether Shift is held (Shift+drag pans a timeline view; plain drag
-    /// selects).
-    pub(super) shift: bool,
-    /// Whether Ctrl is held (Ctrl+click adds/removes a `bpf` breakpoint) --
-    /// **Command on a Mac** (`winit_keys::command`).
-    pub(super) ctrl: bool,
-    /// Whether the modifier the host has no name for is held -- Control on a
-    /// Mac, the logo key elsewhere. A key pressed with it reaches nothing.
-    pub(super) unnamed: bool,
-    /// Whether Alt is held (Alt+click toggles a piano-roll note in/out of the
-    /// multi-note selection).
-    pub(super) alt: bool,
-    /// This window's gesture state (the shared machine's in-progress drag).
-    pub(super) gestures: Gestures,
+    /// What the window's input keeps between events: its gesture machine,
+    /// the pointer, the modifiers held.
+    pub(super) hand: Hand,
     /// The retained history of every bus this window's tree declares a
     /// `retention` span on -- the addressable past a forward-only source has
     /// none of. Keyed by **bus**: one history, however many views read it.
@@ -99,8 +75,6 @@ pub(super) struct WindowState {
     /// The smallest size the platform was last told this window may be made
     /// ([`crate::gpu::keep_min_size`]).
     pub(super) min_px: Option<(u32, u32)>,
-    /// The pointer's shape set on the window, last ([`App::show_pointer`]).
-    pub(super) shown_pointer: crate::host::pointer::Pointer,
 }
 
 /// **How long a frame may go unanswered before its window counts as hidden.**
@@ -196,23 +170,11 @@ impl WindowState {
     }
 }
 
-/// What a client asked of a window before it was open.
-pub(super) enum Asked {
-    Verb(String),
-    Pointer {
-        kind: crate::host::PointerKind,
-        x: f64,
-        y: f64,
-        mods: crate::host::PointerMods,
-    },
-    Keys {
-        keys: Vec<crate::host::widget::element::Key>,
-        mods: crate::host::PointerMods,
-    },
-    Capture {
-        path: String,
-        from: ClientId,
-    },
+/// What a client asked of a window before it was open: of its hand, or a
+/// picture of it.
+pub(super) enum Ask {
+    Hand(Asked),
+    Capture { path: String, from: ClientId },
 }
 
 pub(super) struct App {
@@ -244,7 +206,7 @@ pub(super) struct App {
     /// `/gui_capture` -- done once it opens, in the order it was asked: a
     /// script that opens a window and asks it for a verb and a picture at
     /// once must not lose either to the event loop's start.
-    pub(super) pending_asks: Vec<(i32, Asked)>,
+    pub(super) pending_asks: Vec<(i32, Ask)>,
     /// **Captures waiting for their picture to be read**: the window, the
     /// path, who asked and when to give up waiting (`capture::CAPTURE_WAIT`).
     pub(super) capturing: Vec<(i32, String, ClientId, Instant)>,
@@ -513,167 +475,10 @@ impl App {
     fn tick_demand(&self, def_id: i32) -> Vec<Reason> {
         let read = self.shm.is_some() || self.host.source_of(def_id).is_some();
         let mut out = self.host.tree_demand(def_id, read);
-        if self.window_is_edge_scrolling(def_id) {
+        if self.edge_scrolling(def_id) {
             out.push(Reason::EdgeScroll);
         }
         out
-    }
-
-    pub(super) fn apply(&mut self, lp: Loop, from: ClientId, effects: Vec<HostEffect>) {
-        for effect in effects {
-            match effect {
-                HostEffect::Reply(msg) => self.send(from, msg),
-                HostEffect::Send { to, msg } => self.send(to, msg),
-                HostEffect::Emit { def_id, message } => self.emit(def_id, message),
-                HostEffect::OpenWindow(id) => {
-                    if self.resumed {
-                        self.open_window(lp, id, from);
-                    } else {
-                        self.pending.push((id, from));
-                    }
-                }
-                HostEffect::CloseWindow(id) => {
-                    self.drop_window(id);
-                    // An owner that frees the last window of a standalone host
-                    // -- a close it was asked for -- ends it, as the close
-                    // mark does.
-                    if self.standalone && self.windows.is_empty() {
-                        lp.exit();
-                    }
-                }
-                HostEffect::Raise(id) => {
-                    if let Some(window) = self.windows.get(&id).and_then(|ws| ws.gpu.window()) {
-                        window.set_minimized(false);
-                        window.focus_window();
-                    }
-                }
-                HostEffect::Retitle(id) => {
-                    if let (Some(window), Some(title)) = (
-                        self.windows.get(&id).and_then(|ws| ws.gpu.window()),
-                        self.host.window_title(id),
-                    ) {
-                        window.set_title(&title);
-                    }
-                    self.retitle_pane(id);
-                }
-                HostEffect::Redraw(id) => {
-                    if let Some(ws) = self.windows.get(&id) {
-                        ws.repaint();
-                    }
-                }
-                HostEffect::RedrawLive(id) => {
-                    if let Some(ws) = self.windows.get(&id) {
-                        ws.repaint_live();
-                    }
-                }
-                // a script's step, said done once it is performed, so the
-                // next waits for what it asked of an application
-                HostEffect::Perform { window, verb } => {
-                    self.perform_verb(window, &verb);
-                    self.host.performed(window);
-                }
-                HostEffect::Pointer {
-                    window,
-                    kind,
-                    x,
-                    y,
-                    mods,
-                } => {
-                    self.pointer(window, kind, x, y, mods);
-                    self.host.performed(window);
-                }
-                HostEffect::Keys { window, keys, mods } => {
-                    self.keys(window, keys, mods);
-                    self.host.performed(window);
-                }
-                HostEffect::Capture { window, path } => self.capture(window, path, from),
-                HostEffect::Server { addr, shm } => self.attach_server(&addr, shm),
-                HostEffect::Dock { seq, call } => self.dock_call(lp, from, seq, call),
-                HostEffect::DockClose(close) => self.dock_closed(close, lp),
-            }
-        }
-    }
-
-    /// Encodes and sends one message to `to`, over the transport it belongs to.
-    pub(super) fn send(&self, to: ClientId, msg: OscMessage) {
-        // An application in the process is handed the message as it was
-        // built: no bytes cross between the two.
-        if to == ClientId::Local {
-            return match &self.local {
-                Some(local) => local(OscPacket::Message(msg)),
-                None => warn!("reply {} to a local application with none linked", msg.addr),
-            };
-        }
-        let addr = msg.addr.clone();
-        let bytes = match encode(&OscPacket::Message(msg)) {
-            Ok(bytes) => bytes,
-            Err(e) => return warn!("failed to encode {addr}: {e}"),
-        };
-        match to {
-            ClientId::Udp(to) => {
-                // Port 0 is **nobody**: what a def opened by this binary itself
-                // carries (a session, a standalone bundle), where there is no
-                // script to answer. Sending there fails on every event, which
-                // is a warning a second rather than a fact worth reporting.
-                if to.port() == 0 {
-                    return;
-                }
-                if let Err(e) = self.socket.send_to(&bytes, to) {
-                    warn!("failed to send {addr} to {to}: {e}");
-                }
-            }
-            // Back on the originating connection, or nowhere if it has since
-            // closed (its Disconnected event prunes it); a client that stopped
-            // reading is dropped rather than waited for.
-            ClientId::Tcp(id) => {
-                if let Some(conn) = self.tcp_conns.get(&id) {
-                    conn.reply(id, &bytes);
-                }
-            }
-            ClientId::Ws(id) => {
-                if let Some(conn) = self.ws_conns.get(&id) {
-                    conn.reply(id, &bytes);
-                }
-            }
-            // The wasm front never reaches the native event loop.
-            ClientId::Web(_) => warn!("reply {addr} to a web client on the native front"),
-            // taken before the encoding, above
-            ClientId::Local => {}
-        }
-    }
-
-    /// Emits `/gui_event widget_id seq version <args...>` to the window's script.
-    ///
-    /// The stamp and the version are the **second and third** arguments, before
-    /// any tag, so one rule reads every event whatever its payload: a control's
-    /// bare value and a roll's variable-length note list are both
-    /// `<id> <seq> <version> ...`. A `seq` of zero means the event is not an edit
-    /// anyone will acknowledge; a `version` of zero means the host cannot say
-    /// what state it drew, which is what an owner that never speaks of versions
-    /// leaves it with.
-    ///
-    /// The message is built by [`Host::event_message`], the one place both
-    /// fronts build an event, and a host that owns the window was offered it
-    /// first ([`Host::deliver`]).
-    pub(super) fn emit(&self, def_id: i32, message: OscMessage) {
-        let Some(ws) = self.windows.get(&def_id) else {
-            return;
-        };
-        self.send(ws.origin, message);
-    }
-
-    /// The framebuffer size of a window.
-    pub(super) fn fb(&self, def_id: i32) -> (u32, u32) {
-        self.windows
-            .get(&def_id)
-            .map(|w| (w.gpu.config.width.max(1), w.gpu.config.height.max(1)))
-            .unwrap_or((1, 1))
-    }
-
-    pub(super) fn redraw(&self, def_id: i32) {
-        if let Some(ws) = self.windows.get(&def_id) {
-            ws.repaint();
-        }
     }
 
     /// Renders window `def_id` through the shared frame path ([`frame::render`]),
@@ -743,7 +548,7 @@ impl App {
         // Disjoint field borrows: the tree (host), the bus (shm), the node trees,
         // and the window's GPU resources are separate fields of `self`.
         let tree = self.host.window_def(def_id)?;
-        let cursor = self.windows.get(&def_id).and_then(|w| w.cursor);
+        let cursor = self.windows.get(&def_id).and_then(|w| w.hand.cursor);
         // Held for the length of the frame it feeds: the log is the host's, and
         // a front that copied it would be a second log.
         let statuses = self.host.statuses();
@@ -790,7 +595,7 @@ impl App {
             grab: self
                 .windows
                 .get(&def_id)
-                .map_or(frame::Grab::None, |w| w.gestures.grab()),
+                .map_or(frame::Grab::None, |w| w.hand.gestures.grab()),
             status: statuses.get(&def_id),
             popups: self.host.popups(def_id),
             float: self.host.floating_area(def_id),
@@ -882,10 +687,8 @@ impl App {
         }
         for (id, asked) in std::mem::take(&mut self.pending_asks) {
             match asked {
-                Asked::Verb(verb) => self.perform_verb(id, &verb),
-                Asked::Pointer { kind, x, y, mods } => self.pointer(id, kind, x, y, mods),
-                Asked::Keys { keys, mods } => self.keys(id, keys, mods),
-                Asked::Capture { path, from } => self.capture(id, path, from),
+                Ask::Hand(asked) => self.replay(id, asked),
+                Ask::Capture { path, from } => self.capture(id, path, from),
             }
         }
         // Standalone: a GuiDef pre-loaded into the host before the loop started
@@ -983,7 +786,7 @@ impl App {
         let mut next_wake: Option<Instant> = None;
         // a window keeping its frame is looked at again a frame later
         for def_id in self.hold.holding() {
-            crate::host::replies::Front::redraw_window(self, def_id);
+            self.redraw(def_id);
             next_wake = Some(now + Duration::from_millis(16));
         }
 
@@ -1111,7 +914,7 @@ impl App {
         self.advance_timers();
         let mut timing = self.advance_dock_timers();
         for (id, ws) in &self.windows {
-            if ws.gestures.pending() {
+            if ws.hand.gestures.pending() {
                 timing = true;
                 demand.entry(*id).or_default().push(Reason::Timer);
             }
@@ -1183,7 +986,7 @@ impl App {
                     let frame = self.host.window_def(*id).map_or(TickFrame::None, |tree| {
                         live::tick_frame(tree, moved.contains(id), heads)
                     });
-                    let edge = self.window_is_edge_scrolling(*id);
+                    let edge = self.edge_scrolling(*id);
                     let Some(ws) = self.windows.get(id) else {
                         continue;
                     };
@@ -1356,18 +1159,14 @@ impl App {
         def_id: i32,
         event: WindowEvent,
     ) {
+        if self.on_input(def_id, &event) {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => self.user_close(def_id, Loop::Shown(event_loop)),
             // **The window came back, or went**: an owner that asked is told,
             // which is when an editor checks its files on disk.
-            WindowEvent::Focused(active) => {
-                let ctx = self.gesture_ctx(def_id);
-                if let Some(ws) = self.windows.get_mut(&def_id)
-                    && let Some(effects) = ws.gestures.activated(&mut self.host, &ctx, active)
-                {
-                    self.apply_gesture_effects(effects);
-                }
-            }
+            WindowEvent::Focused(active) => self.activate(def_id, active),
             WindowEvent::Resized(size) => {
                 if let Some(ws) = self.windows.get_mut(&def_id) {
                     ws.gpu.resize(size.width, size.height);
@@ -1400,117 +1199,18 @@ impl App {
                     ws.repaint();
                 }
             }
-            WindowEvent::ModifiersChanged(mods) => {
-                if let Some(ws) = self.windows.get_mut(&def_id) {
-                    ws.shift = mods.state().shift_key();
-                    let state = mods.state();
-                    (ws.ctrl, ws.unnamed) = command(
-                        state.control_key(),
-                        state.super_key(),
-                        cfg!(target_os = "macos"),
-                    );
-                    ws.alt = state.alt_key();
-                }
-            }
-            WindowEvent::CursorLeft { .. } => {
-                if let Some(ws) = self.windows.get_mut(&def_id) {
-                    // **A drag owns the pointer until the button comes up.** A
-                    // press captures it, so crossing onto the window manager's
-                    // chrome -- a resize border, the title bar -- is the
-                    // platform saying the pointer left the *content*, not that
-                    // it stopped belonging to this gesture: motion keeps
-                    // arriving and the drag keeps following. Forgetting the
-                    // position there is what made a held clip jump.
-                    if !ws.gestures.dragging() {
-                        // Off-window: the cursor readout hides (nothing
-                        // contains it).
-                        ws.cursor = None;
-                        ws.repaint();
-                        // ...and so does whatever the pointer was lighting up:
-                        // the hovered control, a tip, a title of the bar.
-                        self.on_leave(def_id);
-                    }
-                }
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                if let Some(ws) = self.windows.get_mut(&def_id) {
-                    ws.cursor = Some((position.x, position.y));
-                }
-                let dragging = self
-                    .windows
-                    .get(&def_id)
-                    .is_some_and(|w| w.gestures.dragging());
-                if dragging {
-                    self.on_drag(def_id, position.x, position.y);
-                } else {
-                    // **Motion with no button held is the machine's too**: it
-                    // lights the row of an open list, the title of the bar and
-                    // the control under the pointer, and starts a tip's wait.
-                    // It repaints only when one of those changes.
-                    self.on_motion(def_id, position.x, position.y);
-                    if self
-                        .host
-                        .window_def(def_id)
-                        .is_some_and(Widget::has_hover_readout)
-                    {
-                        // The hover readout follows the pointer, so it needs a
-                        // frame per move -- a static window (a plot's) has no
-                        // other frame source.
-                        self.redraw(def_id);
-                    }
-                }
-            }
-            // **The secondary button asks for a context menu.** Only its press:
-            // the menu it opens is walked with the primary button, like every
-            // other list.
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Right,
-                ..
-            } => self.on_context(def_id),
-            // **The middle button pastes the primary selection** into a field
-            // under the pointer -- the desktop's, which another program may
-            // have made. Only its press, as on every desktop.
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Middle,
-                ..
-            } => self.on_middle(def_id),
-            WindowEvent::MouseInput {
-                state,
-                button: MouseButton::Left,
-                ..
-            } => match state {
-                ElementState::Pressed => self.on_press(def_id),
-                ElementState::Released => self.on_release(def_id),
-            },
-            WindowEvent::MouseWheel { delta, .. } => {
-                // The shell translates its own event; how many steps that is
-                // belongs to the wheel and is written once (NATIVE).
-                let delta = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => WheelDelta::Lines(y as f64),
-                    MouseScrollDelta::PixelDelta(p) => WheelDelta::Pixels(p.y),
-                };
-                let steps = Wheel::NATIVE.steps(delta, self.host.ui_scale(def_id) as f64);
-                self.on_wheel(def_id, steps);
-            }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 // The letter under a chord, the typed character otherwise --
                 // see `key_pressed`.
-                let pressed = key_pressed(&event, self.ctrl(def_id) || self.alt(def_id));
+                let (shift, ctrl, alt) = self
+                    .windows
+                    .get(&def_id)
+                    .map_or((false, false, false), |ws| ws.hand.mods.held());
+                let pressed = key_pressed(&event, ctrl || alt);
                 tracing::debug!(
-                    "key: pressed={pressed:?} logical={:?} ctrl={} shift={}",
+                    "key: pressed={pressed:?} logical={:?} ctrl={ctrl} shift={shift}",
                     event.logical_key,
-                    self.ctrl(def_id),
-                    self.shift(def_id)
                 );
-                // A chord with the modifier the host has no name for is none of
-                // the host's: Control+E on a Mac is not a bare `e`.
-                if self.windows.get(&def_id).is_some_and(|ws| ws.unnamed) {
-                    return;
-                }
-                // A key takes a tip down, whoever ends up answering it.
-                self.key_began(def_id);
                 // **One dispatch, both fronts**: the focus, the key table and
                 // the verbs it names are the gesture machine's. What is left
                 // here is what only a desktop window has -- Escape with nothing
@@ -1527,12 +1227,8 @@ impl App {
                         .collect(),
                     _ => to_key(&pressed).into_iter().collect(),
                 };
-                let mut consumed = false;
-                for key in keys {
-                    consumed |= self.press_key(def_id, key);
-                }
                 // a pane is not a window of the desktop's: Escape is not its
-                if !consumed
+                if self.key_typed(def_id, keys) == Some(false)
                     && matches!(pressed, Key::Named(NamedKey::Escape))
                     && !self.is_pane(def_id)
                 {

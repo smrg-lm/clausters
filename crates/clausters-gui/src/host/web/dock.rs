@@ -38,7 +38,7 @@ pub(super) struct WebShell {
     /// What the browser says of the buttons and the modifiers over the
     /// canvas, shared with every pane's slot (`CanvasSlot::buttons`).
     buttons: Rc<Cell<u16>>,
-    mods: Rc<Cell<u8>>,
+    mods: crate::host::front::Mods,
     _listener: Option<PointerListener>,
     /// Ctrl+V let through to the browser on the shell's canvas, its paste
     /// the pane the keyboard goes to (`clipboard`).
@@ -147,8 +147,8 @@ impl WebApp {
             }
         };
         let buttons = Rc::new(Cell::new(0));
-        let mods = Rc::new(Cell::new(0));
-        let listener = watch_buttons(&window, &buttons, &mods);
+        let mods = crate::host::front::Mods::default();
+        let listener = watch_buttons(&window, &buttons, mods.cell());
         let paster = window.canvas().and_then(|c| {
             let to = super::clipboard::PasteTo::Shell(which);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
@@ -256,7 +256,7 @@ impl WebApp {
         self.host.set_ui_scale(def_id, shell.scale);
         let mut slot = CanvasSlot::new(shell.window.clone());
         slot.buttons = shell.buttons.clone();
-        slot.mods = shell.mods.clone();
+        slot.hand.mods = shell.mods.clone();
         slot.composer = compose::Composer::attach(self.id, def_id);
         self.canvases.insert(def_id, slot);
         log(&format!("def {def_id}: a pane of the dock"));
@@ -488,7 +488,7 @@ impl WebApp {
             let cursor = shell.layout.pointer_shape(|def| {
                 canvases
                     .get(&def)
-                    .map_or(Pointer::Default, |slot| slot.gestures.pointer())
+                    .map_or(Pointer::Default, |slot| slot.hand.gestures.pointer())
             });
             if cursor != shell.cursor {
                 shell.cursor = cursor;
@@ -535,7 +535,7 @@ impl WebApp {
     fn close_by_hand(&mut self, def: i32) {
         if let Some(ctx) = self.window_ctx(def)
             && let Some(slot) = self.canvases.get_mut(&def)
-            && let Some(effects) = slot.gestures.close(&mut self.host, &ctx)
+            && let Some(effects) = slot.hand.gestures.close(&mut self.host, &ctx)
         {
             self.apply_gesture_effects(effects);
             return;
@@ -617,7 +617,7 @@ impl WebApp {
             .canvases
             .get_mut(&def)
             .ok_or_else(|| format!("no window {def}"))?;
-        let gestures = std::mem::take(&mut old.gestures);
+        let gestures = std::mem::take(&mut old.hand.gestures);
         let histories = std::mem::take(&mut old.histories);
         self.drop_own(def);
         if into {
@@ -627,7 +627,7 @@ impl WebApp {
         }
         self.attach(event_loop, def, None);
         if let Some(slot) = self.canvases.get_mut(&def) {
-            slot.gestures = gestures;
+            slot.hand.gestures = gestures;
             slot.histories = histories;
         }
         self.start_bulk(def);
@@ -864,7 +864,13 @@ impl WebApp {
     /// **A call to the dock** (`/gui_dock`), carried out and answered: a
     /// move of the layout, a hand on the surface, the picture (answered
     /// once it is written).
-    pub(super) fn dock_call(&mut self, event_loop: &ActiveEventLoop, seq: i32, call: Call) {
+    pub(super) fn dock_call(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        from: ClientId,
+        seq: i32,
+        call: Call,
+    ) {
         let refused = |e: String| ("command".to_string(), e);
         let answer = match (self.dock.is_some(), call) {
             (_, Call::Undock(def)) => self
@@ -905,7 +911,7 @@ impl WebApp {
                     path,
                     panel: Some(def),
                 },
-            ) => match self.dock_capture(Which::Float(def), seq, path) {
+            ) => match self.dock_capture(Which::Float(def), seq, path, from) {
                 Ok(()) => return,
                 Err(e) => Err(("runtime".to_string(), e)),
             },
@@ -918,10 +924,12 @@ impl WebApp {
                 self.hand_over(event_loop, handed);
                 Ok(self.dock_state())
             }
-            (true, Call::Capture { path, .. }) => match self.dock_capture(Which::Main, seq, path) {
-                Ok(()) => return,
-                Err(e) => Err(("runtime".to_string(), e)),
-            },
+            (true, Call::Capture { path, .. }) => {
+                match self.dock_capture(Which::Main, seq, path, from) {
+                    Ok(()) => return,
+                    Err(e) => Err(("runtime".to_string(), e)),
+                }
+            }
             (true, call) => {
                 let answer = match self.dock.as_mut() {
                     Some(shell) => shell.layout.apply(&call),
@@ -931,7 +939,7 @@ impl WebApp {
                 answer.map(|_| self.dock_state())
             }
         };
-        self.queue_to(self.asker, call::reply(seq, answer));
+        self.queue_to(from, call::reply(seq, answer));
     }
 
     /// The dock as it stands, with the windows taken out of it.
@@ -971,7 +979,13 @@ impl WebApp {
     /// texture, composed with the chrome into a texture of the surface's
     /// size, and written into the page's storage once the card has it --
     /// answered then.
-    fn dock_capture(&mut self, which: Which, seq: i32, path: String) -> Result<(), String> {
+    fn dock_capture(
+        &mut self,
+        which: Which,
+        seq: i32,
+        path: String,
+        from: ClientId,
+    ) -> Result<(), String> {
         let shown: Vec<i32> = shell_mut!(self, which)
             .map(|s| s.layout.placed().map(|(def, _)| def).collect())
             .unwrap_or_default();
@@ -987,7 +1001,6 @@ impl WebApp {
         self.still = false;
         let clear = divider_color(&self.host.theme);
         let host_id = self.id;
-        let asker = self.asker;
         let WebApp {
             dock,
             floats,
@@ -1010,7 +1023,7 @@ impl WebApp {
         let readback = composer.capture(gpu, clear, &views, &chrome, &dialogs)?;
         wasm_bindgen_futures::spawn_local(super::capture::finish(
             host_id,
-            CaptureOf::Dock(seq, asker),
+            CaptureOf::Dock(seq, from),
             path,
             readback,
             gpu.device.clone(),

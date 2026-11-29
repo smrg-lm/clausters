@@ -20,18 +20,20 @@
 //! a `<canvas>` surface and the rest is unchanged.
 //!
 //! The module is split by role, all methods on the one [`app::App`]:
-//! [`app`] owns the state and the winit handler, [`windows`] the window
-//! lifecycle, [`capture`] a window's picture written to a file, [`clipboard`] the desktop's clipboard, [`serverleg`] the audio-server client leg, [`input`] the thin
-//! adapters onto the shared gesture machine ([`crate::host::gestures`], which
-//! owns all interaction logic), and `midi` the MIDI input port -- in
-//! backticks because that one is behind a feature, and a link into a module a
-//! configuration compiles out resolves in one build and not the next.
+//! [`app`] owns the state and the winit handler, [`front`] is the desktop
+//! under the one front ([`crate::host::front`], which reads the host's
+//! effects and hands the input to the gesture machine), [`windows`] the
+//! window lifecycle, [`capture`] a window's picture written to a file,
+//! [`clipboard`] the desktop's clipboard, [`serverleg`] the audio-server
+//! client leg, and `midi` the MIDI input port -- in backticks because that
+//! one is behind a feature, and a link into a module a configuration
+//! compiles out resolves in one build and not the next.
 
 mod app;
 mod capture;
 mod clipboard;
 mod dock;
-mod input;
+mod front;
 #[cfg(feature = "midi")]
 mod midi;
 mod serverleg;

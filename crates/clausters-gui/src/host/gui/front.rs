@@ -1,0 +1,241 @@
+//! **The desktop under the one front** ([`crate::host::front`]): a window's
+//! hand lives in its [`WindowState`](super::app::WindowState), a message to
+//! a client leaves over the transport it came in by, the clock is this
+//! process's, and an effect that opens or ends a window is carried out on
+//! winit's loop (or the headless one).
+
+use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_net::Conn;
+use tracing::warn;
+
+use crate::host::dock::call::Call;
+use crate::host::front::{Asked, Front, Hand, Slots};
+use crate::host::gestures::Wheel;
+use crate::host::pointer::{Pointer, pointer_px};
+use crate::host::{BusSource, ClientId, DockClose, Host};
+
+use super::Loop;
+use super::app::{App, Ask};
+
+impl Front for App {
+    type Loop<'a> = Loop<'a>;
+
+    const WHEEL: Wheel = Wheel::NATIVE;
+
+    fn host(&self) -> &Host {
+        &self.host
+    }
+
+    fn host_mut(&mut self) -> &mut Host {
+        &mut self.host
+    }
+
+    fn window_open(&self, def: i32) -> bool {
+        self.windows.contains_key(&def)
+    }
+
+    fn hand_defs(&self) -> Vec<i32> {
+        self.windows.keys().copied().collect()
+    }
+
+    fn hand(&self, def: i32) -> Option<&Hand> {
+        self.windows.get(&def).map(|ws| &ws.hand)
+    }
+
+    fn hand_mut(&mut self, def: i32) -> Option<&mut Hand> {
+        self.windows.get_mut(&def).map(|ws| &mut ws.hand)
+    }
+
+    fn hand_and_host(&mut self, def: i32) -> Option<(&mut Hand, &mut Host)> {
+        let ws = self.windows.get_mut(&def)?;
+        Some((&mut ws.hand, &mut self.host))
+    }
+
+    fn fb(&self, def: i32) -> (u32, u32) {
+        self.windows
+            .get(&def)
+            .map(|w| (w.gpu.config.width.max(1), w.gpu.config.height.max(1)))
+            .unwrap_or((1, 1))
+    }
+
+    fn slots(&self, def: i32) -> Option<Slots<'_>> {
+        let ws = self.windows.get(&def)?;
+        Some((&ws.waveforms, &ws.spectrograms))
+    }
+
+    fn sample_rate(&self) -> f64 {
+        self.shm.as_ref().map_or(0.0, |s| s.sample_rate())
+    }
+
+    fn clock_source(&self) -> Option<&dyn BusSource> {
+        self.shm.as_deref()
+    }
+
+    /// Measured from when this front started, since the gesture machine
+    /// wants elapsed time and not a date.
+    fn now_ms(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
+    }
+
+    fn on_mac(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn warn(&self, msg: &str) {
+        warn!("{msg}");
+    }
+
+    fn redraw(&self, def: i32) {
+        if let Some(ws) = self.windows.get(&def) {
+            ws.repaint();
+        }
+    }
+
+    fn redraw_live(&self, def: i32) {
+        if let Some(ws) = self.windows.get(&def) {
+            ws.repaint_live();
+        }
+    }
+
+    /// Encodes and sends one message to `to`, over the transport it belongs to.
+    fn send(&self, to: ClientId, msg: OscMessage) {
+        // An application in the process is handed the message as it was
+        // built: no bytes cross between the two.
+        if to == ClientId::Local {
+            return match &self.local {
+                Some(local) => local(OscPacket::Message(msg)),
+                None => warn!("reply {} to a local application with none linked", msg.addr),
+            };
+        }
+        let addr = msg.addr.clone();
+        let bytes = match encode(&OscPacket::Message(msg)) {
+            Ok(bytes) => bytes,
+            Err(e) => return warn!("failed to encode {addr}: {e}"),
+        };
+        match to {
+            ClientId::Udp(to) => {
+                // Port 0 is **nobody**: what a def opened by this binary itself
+                // carries (a session, a standalone bundle), where there is no
+                // script to answer. Sending there fails on every event, which
+                // is a warning a second rather than a fact worth reporting.
+                if to.port() == 0 {
+                    return;
+                }
+                if let Err(e) = self.socket.send_to(&bytes, to) {
+                    warn!("failed to send {addr} to {to}: {e}");
+                }
+            }
+            // Back on the originating connection, or nowhere if it has since
+            // closed (its Disconnected event prunes it); a client that stopped
+            // reading is dropped rather than waited for.
+            ClientId::Tcp(id) => {
+                if let Some(conn) = self.tcp_conns.get(&id) {
+                    conn.reply(id, &bytes);
+                }
+            }
+            ClientId::Ws(id) => {
+                if let Some(conn) = self.ws_conns.get(&id) {
+                    conn.reply(id, &bytes);
+                }
+            }
+            // The wasm front never reaches the native event loop.
+            ClientId::Web(_) => warn!("reply {addr} to a web client on the native front"),
+            // taken before the encoding, above
+            ClientId::Local => {}
+        }
+    }
+
+    /// Sends `/gui_event widget_id seq version <args...>` to the window's
+    /// script.
+    ///
+    /// The stamp and the version are the **second and third** arguments, before
+    /// any tag, so one rule reads every event whatever its payload: a control's
+    /// bare value and a roll's variable-length note list are both
+    /// `<id> <seq> <version> ...`. A `seq` of zero means the event is not an edit
+    /// anyone will acknowledge; a `version` of zero means the host cannot say
+    /// what state it drew, which is what an owner that never speaks of versions
+    /// leaves it with.
+    ///
+    /// The message is built by [`Host::event_message`], the one place an
+    /// event is built, and a host that owns the window was offered it first
+    /// ([`Host::deliver`]).
+    fn emit(&self, def: i32, msg: OscMessage) {
+        let Some(ws) = self.windows.get(&def) else {
+            return;
+        };
+        self.send(ws.origin, msg);
+    }
+
+    fn set_pointer(&mut self, def: i32, pointer: Pointer) {
+        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.gpu.window()) {
+            let px = pointer_px(window.scale_factor() as f32);
+            window.set_cursor(self.cursors.cursor(pointer, px));
+        }
+    }
+
+    fn in_shell(&self, def: i32) -> bool {
+        App::in_shell(self, def)
+    }
+
+    fn on_open(&mut self, lp: Loop<'_>, def: i32, from: ClientId) {
+        if self.resumed {
+            self.open_window(lp, def, from);
+        } else {
+            self.pending.push((def, from));
+        }
+    }
+
+    fn on_close(&mut self, lp: Loop<'_>, def: i32) {
+        self.drop_window(def);
+        // An owner that frees the last window of a standalone host -- a close
+        // it was asked for -- ends it, as the close mark does.
+        if self.standalone && self.windows.is_empty() {
+            lp.exit();
+        }
+    }
+
+    fn on_raise(&mut self, def: i32) {
+        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.gpu.window()) {
+            window.set_minimized(false);
+            window.focus_window();
+        }
+    }
+
+    fn on_retitle(&mut self, def: i32) {
+        if let (Some(window), Some(title)) = (
+            self.windows.get(&def).and_then(|ws| ws.gpu.window()),
+            self.host.window_title(def),
+        ) {
+            window.set_title(&title);
+        }
+        self.retitle_pane(def);
+    }
+
+    fn on_capture(&mut self, def: i32, path: String, from: ClientId) {
+        self.capture(def, path, from);
+    }
+
+    fn on_server(&mut self, addr: &str, shm: Option<String>) {
+        self.attach_server(addr, shm);
+    }
+
+    fn on_dock(&mut self, lp: Loop<'_>, from: ClientId, seq: i32, call: Call) {
+        self.dock_call(lp, from, seq, call);
+    }
+
+    fn on_dock_close(&mut self, lp: Loop<'_>, close: DockClose) {
+        self.dock_closed(close, lp);
+    }
+
+    /// A window asked for before the loop started opens with it, and what
+    /// is asked of it waits too: a script that opens a window and asks it
+    /// for a verb and a picture at once must not lose either to the event
+    /// loop's start.
+    fn deferred(&self, def: i32) -> bool {
+        !self.windows.contains_key(&def) && self.pending.iter().any(|(id, _)| *id == def)
+    }
+
+    fn defer(&mut self, def: i32, asked: Asked) {
+        self.pending_asks.push((def, Ask::Hand(asked)));
+    }
+}

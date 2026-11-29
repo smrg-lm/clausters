@@ -4,10 +4,11 @@
 
 use std::time::{Duration, Instant};
 
+use crate::host::front::Front as _;
 use crate::host::replies::Front;
 use crate::host::{ClientId, captured, png};
 
-use super::app::{App, Asked};
+use super::app::{App, Ask};
 
 /// How long a capture waits for its window's picture to be read before it
 /// is written as it stands.
@@ -27,7 +28,7 @@ impl App {
     pub(super) fn capture(&mut self, def_id: i32, path: String, from: ClientId) {
         if !self.windows.contains_key(&def_id) && self.pending.iter().any(|(id, _)| *id == def_id) {
             self.pending_asks
-                .push((def_id, Asked::Capture { path, from }));
+                .push((def_id, Ask::Capture { path, from }));
             return;
         }
         self.capturing

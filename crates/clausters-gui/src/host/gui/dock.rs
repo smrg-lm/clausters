@@ -17,6 +17,7 @@
 //! its bar ([`Dock::floating`]) -- so it is a shell like the dock's, with
 //! one pane and no pages ([`Which::Float`]).
 
+use crate::host::front::Front;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -368,7 +369,7 @@ impl App {
             let cursor = shell.layout.pointer_shape(|id| {
                 windows
                     .get(&id)
-                    .map_or(Pointer::Default, |ws| ws.gestures.pointer())
+                    .map_or(Pointer::Default, |ws| ws.hand.gestures.pointer())
             });
             if cursor != shell.cursor {
                 shell.cursor = cursor;

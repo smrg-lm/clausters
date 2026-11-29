@@ -478,7 +478,7 @@ impl Front for WebApp {
     fn held(&self) -> Vec<i32> {
         self.canvases
             .values()
-            .filter_map(|slot| slot.gestures.holding())
+            .filter_map(|slot| slot.hand.gestures.holding())
             .collect()
     }
 }

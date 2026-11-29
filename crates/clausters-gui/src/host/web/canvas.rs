@@ -10,6 +10,7 @@
 //! the desktop calls, which is what makes the two pixel-faithful.
 
 use super::*;
+use crate::host::front::{Hand, Mods};
 use crate::host::world::World;
 
 /// The per-canvas GPU resources.
@@ -61,15 +62,20 @@ pub(super) struct CanvasSlot {
     /// Whether a frame was asked for since the last one: what a pane of the
     /// dock is drawn for, since the dock's frame is asked by all of them.
     pub(super) owed: Cell<bool>,
-    /// **Where the pointer is on this canvas, or `None` when it is not over
-    /// it** -- the page's half of the same invariant the desktop keeps
-    /// (`gui::app::WindowState::cursor`), and an `Option` for the same reason:
-    /// *absent* is not a coordinate. A canvas nobody has pointed at yet used to
-    /// report a cursor at its own top-left corner, which the readout drew as a
-    /// hand that was never there.
-    pub(super) cursor: Option<(f64, f64)>,
-    /// The pointer's shape set on the canvas, last (`WebApp::show_pointer`).
-    pub(super) shown_pointer: crate::host::pointer::Pointer,
+    /// What the canvas' input keeps between events: its gesture machine, the
+    /// pointer, the modifiers held, the finger driving it.
+    ///
+    /// **The modifiers are read off the pointer events**, as the browser
+    /// reported them on the last pointer or wheel event over this canvas,
+    /// rather than tracked from winit's `ModifiersChanged`, which a page gets
+    /// only while the canvas has DOM focus (`window_target.rs`:
+    /// `has_focus.get() && ...`). A reader who has not clicked the canvas yet
+    /// holds Shift and pans nothing; one who releases it after clicking away
+    /// leaves the front believing it is still down, and a plain drag pans.
+    /// Every pointer event carries `shiftKey`/`ctrlKey`/`altKey` whatever has
+    /// focus, which is the same fact without the gap -- the reason
+    /// [`CanvasSlot::buttons`] is read the same way.
+    pub(super) hand: Hand,
     /// **Which mouse buttons the browser says are down**, as of the last
     /// pointer event on this canvas -- the bitmask of `PointerEvent.buttons`.
     ///
@@ -91,29 +97,6 @@ pub(super) struct CanvasSlot {
     /// Kept alive for as long as the canvas is: dropping it removes the
     /// listener that fills it.
     pub(super) pointer_listener: Option<PointerListener>,
-    /// The finger currently driving this canvas, if any.
-    ///
-    /// The gesture machine is single-pointer -- one press, one drag, one release
-    /// -- so the **first** touch owns the gesture and the rest are ignored until
-    /// it lifts. A second finger landing mid-drag would otherwise teleport the
-    /// value being dragged.
-    pub(super) touch: Option<u64>,
-    /// This canvas' gesture state -- the shared machine both fronts drive.
-    pub(super) gestures: Gestures,
-    /// **Which modifier keys are down**, as the browser reported them on the
-    /// last pointer or wheel event over this canvas: shift, ctrl, alt, in that
-    /// bit order. Snapshotted into each [`GestureCtx`] so Shift-pan /
-    /// Ctrl-edit / Alt-select work as on the desktop.
-    ///
-    /// Read from the **event** rather than tracked from winit's
-    /// `ModifiersChanged`, which a page gets only while the canvas has DOM
-    /// focus (`window_target.rs`: `has_focus.get() && ...`). A reader who has not
-    /// clicked the canvas yet holds Shift and pans nothing; one who releases it
-    /// after clicking away leaves the front believing it is still down, and a
-    /// plain drag pans. Every pointer event carries `shiftKey`/`ctrlKey`/
-    /// `altKey` whatever has focus, which is the same fact without the gap --
-    /// the reason [`CanvasSlot::buttons`] is read the same way.
-    pub(super) mods: Rc<Cell<u8>>,
     /// The retained history per watched **bus** -- the browser half of
     /// `retention`, filled from the `/bus_tapStream.reply` store exactly as the
     /// native tick fills it from the segment. What each *view* makes of a
@@ -155,15 +138,6 @@ impl Drop for PointerListener {
     }
 }
 
-/// **The modifier bits a page keeps** (see [`CanvasSlot::mods`]): Shift,
-/// the host's Ctrl, Alt, and the modifier it has no name for -- with Ctrl read
-/// as the platform's command key, Command when the page runs on a Mac
-/// (`winit_keys::command`), as the native front reads it on one.
-pub(super) fn mod_bits(shift: bool, control: bool, alt: bool, logo: bool) -> u8 {
-    let (ctrl, unnamed) = crate::host::winit_keys::command(control, logo, on_mac());
-    u8::from(shift) | u8::from(ctrl) << 1 | u8::from(alt) << 2 | u8::from(unnamed) << 3
-}
-
 /// Whether the page runs on a Mac (an iPad or an iPhone with a keyboard reads
 /// Command the same way), asked of the browser once.
 pub(super) fn on_mac() -> bool {
@@ -176,19 +150,6 @@ pub(super) fn on_mac() -> bool {
 }
 
 impl CanvasSlot {
-    /// Shift, ctrl, alt as of the last pointer or wheel event (see
-    /// [`CanvasSlot::mods`]).
-    pub(super) fn modifiers(&self) -> (bool, bool, bool) {
-        let m = self.mods.get();
-        (m & 1 != 0, m & 2 != 0, m & 4 != 0)
-    }
-
-    /// Whether the modifier the host has no name for is held -- Control on a
-    /// Mac, the logo key elsewhere: a key pressed with it reaches nothing.
-    pub(super) fn unnamed(&self) -> bool {
-        self.mods.get() & 8 != 0
-    }
-
     pub(super) fn new(window: Arc<Window>) -> Self {
         Self {
             window,
@@ -199,13 +160,9 @@ impl CanvasSlot {
             pending_size: None,
             visible: true,
             owed: Cell::new(true),
-            cursor: None,
-            shown_pointer: crate::host::pointer::Pointer::Default,
+            hand: Hand::default(),
             buttons: Rc::new(Cell::new(0)),
-            mods: Rc::new(Cell::new(0)),
             pointer_listener: None,
-            touch: None,
-            gestures: Gestures::default(),
             histories: HashMap::new(),
             pending_bulk: Vec::new(),
             composer: None,
@@ -223,7 +180,7 @@ impl CanvasSlot {
     /// whose target is not this canvas is another canvas' (or the page's) and
     /// is left alone.
     fn watch_buttons(&mut self) {
-        self.pointer_listener = watch_buttons(&self.window, &self.buttons, &self.mods);
+        self.pointer_listener = watch_buttons(&self.window, &self.buttons, self.hand.mods.cell());
     }
 
     /// Forgets everything derived from a def's tree, keeping the canvas itself
@@ -308,11 +265,12 @@ pub(super) fn watch_buttons(
                 if let Some(pointer) = event.dyn_ref::<web_sys::PointerEvent>() {
                     buttons.set(pointer.buttons());
                 }
-                mods.set(mod_bits(
+                mods.set(Mods::bits(
                     event.shift_key(),
                     event.ctrl_key(),
                     event.alt_key(),
                     event.meta_key(),
+                    on_mac(),
                 ));
             }
         });
@@ -574,7 +532,7 @@ impl WebApp {
                 server_attached,
                 sample_rate: self.server_rate,
                 clocks: self.host.head_clocks(def, Some(self.buses.as_ref())),
-                cursor: slot.cursor,
+                cursor: slot.hand.cursor,
                 timelines,
                 node_trees: self.host.node_trees(),
             },
@@ -583,7 +541,7 @@ impl WebApp {
             header,
             // The page draws what the desktop draws: a held clip keeps its
             // grip and nothing else lights up, whichever front is driving.
-            grab: slot.gestures.grab(),
+            grab: slot.hand.gestures.grab(),
             status: statuses.get(&def),
             popups: self.host.popups(def),
             float: self.host.floating_area(def),

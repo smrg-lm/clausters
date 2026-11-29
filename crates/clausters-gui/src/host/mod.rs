@@ -153,6 +153,9 @@ pub mod live;
 pub mod replies;
 // The winit key both shells read, mapped once.
 pub mod winit_keys;
+// What the two windowed shells do with a window, written once over the
+// platform under each.
+pub(crate) mod front;
 // The pointer's shape both shells set, named once.
 pub mod pointer;
 

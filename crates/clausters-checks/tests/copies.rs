@@ -82,18 +82,8 @@ const KNOWN: &[(&str, &str, &str)] = &[
         CONFORMANCE,
     ),
     (
-        "crates/clausters-gui/src/host/gui/app.rs",
-        "crates/clausters-gui/src/host/web/mod.rs",
-        FRONTS,
-    ),
-    (
         "crates/clausters-gui/src/host/gui/dock.rs",
         "crates/clausters-gui/src/host/web/dock.rs",
-        FRONTS,
-    ),
-    (
-        "crates/clausters-gui/src/host/gui/input.rs",
-        "crates/clausters-gui/src/host/web/input.rs",
         FRONTS,
     ),
     (
