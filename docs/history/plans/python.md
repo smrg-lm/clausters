@@ -6741,3 +6741,21 @@ lives in each language. These are value and time written in both.
   changed place). The plans' records keep the paths they were written
   with. The default and GUI test rows, the plugin host, clippy, rustdoc
   and the wasm gate pass.
+
+- ✅ **The shared core's own description is stale** *(found 2026-11-29,
+  reading the crate as a whole)*. `clausters-core`'s crate documentation
+  lists 30 of its 56 modules (none of `replies`, `timeline`, `pcm`, `midi`,
+  `mixer`, `folders`, `records`, which the one-implementation track put
+  there), still says JavaScript comes later, and its manifest's
+  description names only the builtins, the generator and the timing and
+  OSC math; `oscil` gives as its reason a client drawing its own trace,
+  which the clients never do.
+  *Fixed 2026-11-29*, after the core's modules were grouped. The crate's
+  page says what the core is (every rule more than one crate or client
+  reads, linked as Rust and bound through the C ABI and wasm), what the
+  audio thread may call and what is native only, and lists the ten
+  groups, each group's page listing its modules; the manifest's
+  description names the same groups. `oscil`'s claim went with it to the
+  host. The `clausters-gui` skill's table named a `bytes` module of the
+  host's crate root that is the core's (`formats::bytes`); the row is
+  gone.

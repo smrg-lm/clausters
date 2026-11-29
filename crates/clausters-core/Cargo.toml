@@ -3,7 +3,7 @@ name = "clausters-core"
 version.workspace = true
 edition = "2024"
 license = "GPL-3.0-or-later"
-description = "Shared native core for Clausters: numeric builtins, seeded RNG and timing/OSC math, used by the server and every client binding."
+description = "Shared core of Clausters: every rule more than one crate or client reads, written once (numbers, signal processing and analysis, time, the OSC and shared-memory wire, file formats, the platform's files and folders, events, node graphs)."
 
 [dependencies]
 # Only the `osc` module needs it; the builtins/rng/tempoclock hot paths are

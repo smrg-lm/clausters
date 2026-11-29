@@ -1,9 +1,14 @@
-//! **Where a program runs**: its files, folders, records and threads, natively and in a page.
+//! **Where a program runs**: its files, folders, records and threads, natively
+//! and in a page.
 //!
-//! - [`files`] -- a file by its path: the disk natively, the origin's storage (OPFS) in a page.
-//! - [`folders`] -- the platform's folders: home, configuration, data and cache.
-//! - [`records`] -- a named record kept as a file: its name, its atomic write, its directory read back.
-//! - [`threads`] -- an application's own thread: `std::thread` natively, a worker in a page.
+//! - [`files`] -- a file by its path: the disk natively, the origin's storage
+//!   (OPFS) in a page.
+//! - [`folders`] -- the platform's folders: home, configuration, data and
+//!   cache.
+//! - [`records`] -- a named record kept as a file: its name, its atomic write,
+//!   its directory read back.
+//! - [`threads`] -- an application's own thread: `std::thread` natively, a
+//!   worker in a page.
 
 pub mod files;
 pub mod folders;

@@ -90,7 +90,6 @@ What is written **once against `wgpu`/WGSL** runs natively and in the browser un
 | `waveform` | the audio data (raw samples + a peak pyramid per channel) and a navigable view's vertical state. **No pipeline**: its picture is triangles through `host::graphics::signal::trace`, the one renderer of a signal against time, and the render regimes are a per-frame *data* choice |
 | `gpu` | device/surface bring-up shared by every front; WebGPU with the WebGL2 fallback on wasm |
 | `view` | the `TimelineView` trait both heavy views implement |
-| `bytes` (crate-private) | the flat little-endian `f32` cache layout, mmap-ready |
 
 ### The graphics knowledge that governs them
 

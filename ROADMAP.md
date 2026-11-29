@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **The shared core's own description is stale**
-  *(`clients/python/PLAN.md`, Found by use)*. Written over the groups the
-  core is now.
-
 - ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
   *(`clients/web/PLAN.md`, Found by use)*. Passes alone; what is open is
   which of the two is late under load.

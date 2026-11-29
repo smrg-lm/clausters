@@ -1,32 +1,46 @@
-//! Clausters shared native core.
+//! **The shared core**: every rule that more than one crate or client reads,
+//! written once.
 //!
-//! The single source of truth for the value- and time-level computations that
-//! must agree between the server (`clausters`) and every client (Python now,
-//! JavaScript later). The builtins/rng/tempoclock hot paths (and [`dsp::fft`]) are
-//! allocation-free so the audio thread can call them directly; the server
-//! refactors its native UGens onto them, which makes client-side results match
-//! the server **by construction** for the operations the server computes
-//! natively. See `clients/python/PLAN.md`.
+//! The server, the GUI host and the applications link it as Rust; the Python
+//! client binds it through the C ABI (`clausters-ffi`) and the web client
+//! through wasm (`clausters-core-web`), so a value, a time or a format means
+//! the same thing in every one of them **by construction**. What is here is a
+//! rule, never a program's own state: a module that comes to have one reader
+//! moves to that reader's crate, or says in its own page why it stays.
 //!
-//! Boundary rule (project-wide): only flat data crosses any binding --
-//! `f32`/`f64`/integers and slices of them, never a library type. The C ABI
-//! over this crate lives in the sibling `clausters-ffi` crate.
+//! What the audio thread calls (the operators, the generator, the FFT, the
+//! clock's arithmetic) allocates nothing, locks nothing and does no I/O, and
+//! what is native only (the configuration file's parser, the platform's
+//! folders) is gated off `wasm32`. Only flat data crosses a binding --
+//! `f32`/`f64`/integers and slices of them, never a library type.
 //!
 //! # Modules
 //!
-//! The modules are grouped by what each one is, and each group's page lists
-//! its own:
+//! Grouped by what each module is; each group's page lists its own.
 //!
-//! - [`math`] -- numbers.
-//! - [`dsp`] -- signal processing.
-//! - [`analysis`] -- what a signal measures.
-//! - [`timing`] -- time.
-//! - [`wire`] -- what crosses between processes.
-//! - [`formats`] -- formats kept in files.
-//! - [`platform`] -- where a program runs.
-//! - [`events`] -- events.
-//! - [`graphs`] -- programs as nodes and defs.
-//! - [`takes`] -- a take's parts, as arithmetic.
+//! - [`math`] -- numbers: the operators the server computes and every client
+//!   binds, the numeric functions, the seeded generator, exact ratios, warps
+//!   and envelope shapes.
+//! - [`dsp`] -- signal processing the audio thread and the analyses share: the
+//!   FFT, its windows, resampling, the denormals policy, a channel matrix.
+//! - [`analysis`] -- what a signal measures, as every view and meter reads it:
+//!   peaks, the short-time transform, spectral summaries, loudness, the stereo
+//!   field, the frequency scales.
+//! - [`timing`] -- where a beat, a second, a sample and a timetag stand to each
+//!   other: a time on an axis, the tempo map, the clock's arithmetic, a
+//!   transport's pass, a timeline's plan.
+//! - [`wire`] -- what crosses between processes: OSC, the server's replies,
+//!   MIDI, the shared memory's layouts and the id spaces.
+//! - [`formats`] -- formats kept in files: sound files, the component bundle,
+//!   the configuration, the caches' bytes.
+//! - [`platform`] -- where a program runs: its files, folders, records and
+//!   threads, natively and in a page.
+//! - [`events`] -- what a note's keys mean, and the lanes and graphs it plays
+//!   in.
+//! - [`graphs`] -- programs as nodes and defs: the editors' node systems, a
+//!   node's generic editor, the patcher's pass, a plugin def's recipe.
+//! - [`takes`] -- which frame of a source a frame of a segment list or a track
+//!   reads.
 
 pub mod analysis;
 pub mod dsp;

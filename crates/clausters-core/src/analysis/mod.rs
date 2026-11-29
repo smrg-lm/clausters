@@ -1,12 +1,16 @@
 //! **What a signal measures**, as every view and meter reads it.
 //!
-//! - [`peaks`] -- the min/max peak pyramid of a navigable waveform, with its memory-mappable cache.
+//! - [`peaks`] -- the min/max peak pyramid of a navigable waveform, with its
+//!   memory-mappable cache.
 //! - [`stft`] -- the short-time transform of a take, with its cache.
 //! - [`spectra`] -- a file's spectral summary, folded from its levels.
-//! - [`spectrum`] -- the per-frame magnitude curve in decibels a spectrum display reads.
+//! - [`spectrum`] -- the per-frame magnitude curve in decibels a spectrum
+//!   display reads.
 //! - [`loudness`] -- BS.1770 loudness and EBU R 128's readings over it.
-//! - [`measure`] -- the stereo-field measurements (correlation, the goniometer's projection).
-//! - [`scale`] -- the perceptual frequency scales: hertz <-> mel and hertz <-> bark.
+//! - [`measure`] -- the stereo-field measurements (correlation, the
+//!   goniometer's projection).
+//! - [`scale`] -- the perceptual frequency scales: hertz <-> mel and hertz <->
+//!   bark.
 
 pub mod loudness;
 pub mod measure;
