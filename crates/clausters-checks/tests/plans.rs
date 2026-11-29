@@ -48,7 +48,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     (
         "docs/history/plans/gui.md",
         "**Open -- unify the follow rules.**",
-        "the GUI plan's track \"One implementation of each thing\"",
+        "taken: a window follows what is written through one pan",
     ),
     (
         "docs/history/plans/gui.md",

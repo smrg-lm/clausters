@@ -85,8 +85,7 @@ nobody took. That is written down, as an open item, and the bug is not. Closing
 a checkbox that was **already** open is the other case and stays right: that
 entry was pending, and it keeps the record of what was wrong.
 
-Section 0 is the one sequence taken first. The three sections after it,
-and the line between them:
+The three sections, and the line between them:
 
 1. **Fixes** — something is wrong, missing or duplicated, and what to do about
    it is already known. No decision stands in front of the work.
@@ -95,50 +94,6 @@ and the line between them:
    one kind of work nothing in CI does and nothing in a plan's checkbox implies.
 3. **Milestones left hanging** — numbered milestones in a plan whose track is
    otherwise closed, split by whether a decision comes first.
-
-## 0. Before anything else: one implementation of each thing
-
-*Decided 2026-11-27 with the user: this sequence, whole, is taken before
-any other entry of this file.* The audit (`crates/clausters-gui/PLAN.md`,
-`G51`) found the same thing written twice across the host, the shared
-crates, the server, the clients and the tools, and the milestones that
-remove it are spread over several plans; this is their one order. Each
-keeps what a hand, a client or a file sees as it was, but for a bug fix
-or a design error named as one. The rules and their checks come first, so
-the rest is done under them; then the notes and the tools; then the cases,
-from the lowest layer up; the two windowed fronts, the largest, last.
-
-**Taken in stages, one at a time.** The milestones are grouped below
-into stages, each one a piece of work that fits a working session: a
-large milestone is a stage of its own, or two, and small ones that touch
-the same layer share one. **How a stage is worked:**
-
-1. **Start** by reading the stage's entries in their plans and checking
-   that each case still stands as written (the tree moves; a case already
-   gone is said so in the record, not redone).
-2. **Do** the work under `G53`'s rules: callers moved and copies deleted
-   in the same commit, the existing suites passing with no test edited, a
-   bench before and after where the audio thread or the command path is
-   touched, a bug fix or a design error in a commit of its own and named
-   as one. A case joined leaves the list of `clausters-checks`' `names` or
-   `copies` that held it, in the same commit (the check fails until it
-   does).
-3. **Close** each milestone the stage finishes as every milestone closes:
-   its checkbox ticked with the record in its plan, the docs it touches,
-   fmt, clippy, the checks and the suites the change reaches, committed.
-4. **Drop the stage from this list** in the closing commit, so what is
-   left here is only what is open, and say in the next stage's lines
-   anything the work found that changes it.
-5. **Summarize, and go on.** The stage ends with a summary in the
-   conversation of what is left: the next stage, its milestones, and any
-   decision or case the work turned up; then the next stage starts. The
-   conversation is compacted (`/compact`, the user's) only once it has
-   grown past half its room, and the stage after that starts from this
-   list and the last summary, never from memory of the one before.
-
-**The stages:**
-
-19. **The closing sweep.** `G62` *(`crates/clausters-gui/PLAN.md`)*.
 
 ## 1. Fixes
 
@@ -150,6 +105,14 @@ already carry it.
 - ⬜ **The two fronts report different reasons a window ticks for**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. One list of what a
   front's loop ticks for, read alike by the desktop and the page.
+
+- ⬜ **scsynth's double-precision wrap and mod are written in the server,
+  beside the core's float ones** *(`crates/clausters-server/PLAN.md`, Found
+  by use)*. One implementation of each over both widths, in the core.
+
+- ⬜ **A plugin's probe is written once per format**
+  *(`crates/clausters-server/PLAN.md`, Found by use)*. One probe over the
+  instance a format loads, and a failure that names what failed in both.
 
 - ⬜ **A stale declaration in an optional block reads as a missing
   feature** *(`clients/python/PLAN.md`, Found by use)*. A check that every
@@ -247,6 +210,11 @@ Numbered milestones whose track is otherwise closed. Each is owned and written i
 its plan; the plan is where its acceptance is read.
 
 ### Waiting on a decision
+
+- ⬜ **The post, code and docs elements take a text size unclamped**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. **The decision:** the
+  one legible range, and whether its floor comes down to the code
+  editor's smallest size or that size goes up to it.
 
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside
   `/buffer_getRange`, for a host that cannot map the engine's memory (a page,
