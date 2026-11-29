@@ -120,14 +120,11 @@ impl Element for Label {
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "text" => v.as_str().map(|s| self.text = s.to_string()).is_some(),
-            "text_size" => v
-                .as_f64()
-                .filter(|n| *n > 0.0)
-                .map(|n| {
-                    self.text_size = n as f32;
-                    self.sized = true;
-                })
-                .is_some(),
+            "text_size" => {
+                let set = parse::set_size(&mut self.text_size, v);
+                self.sized |= set;
+                set
+            }
             "wrap" => parse::truthy(v).map(|b| self.wrap = b).is_some(),
             "live" => parse::truthy(v).map(|b| self.live = b).is_some(),
             "dot" => {
@@ -392,5 +389,15 @@ mod tests {
         assert!(l.set("align", &Value::from("end")));
         assert_eq!(l.align, Align::End);
         assert!(!l.set("nonesuch", &Value::from(1)));
+    }
+
+    /// **A `text_size` set live is the one its def would give**: clamped to the
+    /// legible range, as every element's is.
+    #[test]
+    fn a_live_text_size_is_clamped_as_the_defs() {
+        let from_def = from_props(&props(r#"{"text":"hi","text_size":40}"#));
+        let mut live = from_props(&props(r#"{"text":"hi"}"#));
+        assert!(live.set("text_size", &serde_json::json!(40)));
+        assert_eq!(live.text_size, from_def.text_size);
     }
 }
