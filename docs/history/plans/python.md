@@ -6685,3 +6685,31 @@ lives in each language. These are value and time written in both.
   the crate writes them; the views' skip predicates are
   `clausters_document::value`'s, made public for it. Both clients' view
   classes keep their fields and default none.)*
+
+- ✅ **Modules of the shared core with one user and no reason written**
+  *(found 2026-11-29, the same reading)*. The core is where a rule more
+  than one crate or client reads is written once, and eight modules have
+  one reader: `event_bus` and `pvprog` the server, `edit` none at all (its
+  last caller, the server's buffer edits, is gone), `oscil`, `time` and
+  `workspace` the host, `event_graph` the editing crate, `channel_matrix`
+  and `spectrum` other modules of the core. Each moves to the crate that
+  reads it, or says why it stays.
+  *Fixed 2026-11-29.* Read again with every use counted (a grouped
+  import, a re-export, a doc comment set aside), ten modules had one
+  reader or none. What moved, unchanged but for the paths it names:
+  - `edit` had none: its last caller, the server's buffer edits, went
+    with 0511c1cf9 on 2026-10-29. It is gone, with its tests.
+  - `event_bus` and `pvprog` are the server's (`dsp::event_bus`, beside
+    the buses, and `dsp::pvprog`); the clients write the events' JSON and
+    the bin programs by name and read neither. The decision that placed
+    the evaluator in the core says where it is now.
+  - `oscil` and `workspace` are the host's (`host::graphics::oscil`,
+    `host::workspace`); `oscil`'s reason for the core was a client drawing
+    its own trace.
+  What stays, and why, written in each module where it is not plain:
+  `event_graph`, since the server's lane tests build the graphs they
+  play and the server sits below the editing crate; `time`, since its
+  decision puts the ticks inside the applications too; `channel_matrix`,
+  `spectrum`, `audio_editor` and `bytes`, read by other modules of the
+  core (the segments, regions and mixer; the transform; the mixer; the
+  caches and the OSC score).

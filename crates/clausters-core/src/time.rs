@@ -24,6 +24,11 @@
 //! rate `r` covers the ticks from [`Time::of_frame`]`(f, r)` up to the next
 //! frame's. A wall-clock instant is not one either: it stays a timetag, and a
 //! time is measured from one.
+//!
+//! **Why the core holds it**, though only the GUI host reads it so far: the
+//! decision ("Time is NTP ticks on every axis") puts the ticks inside the
+//! applications as well as the host, and the applications' crates sit
+//! below the host.
 
 use std::ops::{Add, AddAssign, Neg, Sub, SubAssign};
 

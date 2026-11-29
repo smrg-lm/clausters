@@ -102,11 +102,9 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **The shared core's own description is stale**, **Modules of the
-  shared core with one user and no reason written** and **The shared core
-  is 56 modules side by side** *(`clients/python/PLAN.md`, Found by use)*.
-  Taken together: the modules with one reader first, then the grouping,
-  then the description of what is left.
+- ⬜ **The shared core is 56 modules side by side** and **The shared
+  core's own description is stale** *(`clients/python/PLAN.md`, Found by
+  use)*. The grouping first, then the description of what it leaves.
 
 - ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
   *(`clients/web/PLAN.md`, Found by use)*. Passes alone; what is open is

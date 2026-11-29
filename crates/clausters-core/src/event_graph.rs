@@ -27,6 +27,11 @@
 //! **shape** of note it holds ([`Shape`]: the def, the controls it is started
 //! with, its own curves, the channel's), and the graphs are named by what they
 //! hold (`note_name`, `channel_name`) -- the same content is the same def.
+//!
+//! **Why the core holds it**, though the editing crate alone builds these
+//! graphs: the server plays them, and its tests of a lane build the graphs
+//! they play from here; the server sits below the editing crate and cannot
+//! read it.
 
 use serde_json::{Map, Value, json};
 
