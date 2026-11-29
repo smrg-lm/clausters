@@ -3337,6 +3337,30 @@ the plan's "Found by use".
 
 ## Found by use: the entries that were fixed
 
+- ✅ **The GUI sweep vectors stopped at the value ruler, and hide builders
+  the web client lacks** *(found 2026-11-28, regenerating the vectors while
+  the OSC codec moved to the core)*. `tests/gen-gui-vectors.py` sweeps every
+  Python builder's options, and it fails on `valueruler`, whose `rules` is
+  required and is not in the generator's `REQUIRED` table, so every run since
+  that builder landed has written nothing and `gui-sweep-vectors.json` still
+  holds the sweep from before. Given `REQUIRED = {"valueruler": {"rules":
+  1}}` it writes 237 more lines, and `tests/gui-parity.test.ts` then fails:
+  the web client has no `file_dialog` and no `path_bar` builder, and its
+  `valueruler` drops the `color` option the Python builder writes. What is
+  open: the generator's table, the builders the web client is missing (or
+  the reason each is the Python client's alone, written where the
+  non-divergence rule asks), and the vectors regenerated and committed with
+  the suite passing.
+  *(Fixed 2026-11-29: the generator's `REQUIRED` gives `valueruler` its
+  `rules`, and the sweep now holds 523 options over 44 builders. Two of the
+  three gaps were the test's, not the client's: the web client has
+  `pathBar` and `fileDialog`, and the sweep looked a builder up by its
+  Python name only; it now tries the camel-cased name too, and takes
+  `path_bar`'s and `file_dialog`'s path and `valueruler`'s `rules` as
+  their subject. The third was the client's: the web `valueruler` takes
+  `color` now, as the Python one does.)*
+
+
 - ✅ **A formatter rounds an exact tie differently in the two clients** *(found
   2026-10-07, writing the test for a status with no clock: `4.25` printed
   `4.3% peak` here and `4.2% peak` in the Python client)*. Every record prints

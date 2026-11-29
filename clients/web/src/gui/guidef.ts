@@ -4002,13 +4002,18 @@ export function valueruler(
         dir?: string;
         /** A theme group over the strip. */
         theme?: Record<string, string>;
+        /** The color of its marks and labels. */
+        color?: string;
     } = {},
 ): View {
-    const { dir, theme, ...rest } = options;
+    const { dir, theme, color, ...rest } = options;
     return node("field", {
         ...rest,
         axes: { y: { rules, ...drop([["dir", dir]]) } },
-        ...drop([["theme", theme]]),
+        ...drop([
+            ["theme", theme],
+            ["color", color],
+        ]),
     });
 }
 

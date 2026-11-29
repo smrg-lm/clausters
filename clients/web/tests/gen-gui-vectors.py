@@ -284,7 +284,7 @@ def cases():
 NOT_SWEPT = {"id", "name", "children", "clips", "control"}
 
 #: What a builder needs before it builds anything, whatever is being swept.
-REQUIRED: dict = {}
+REQUIRED: dict = {"valueruler": {"rules": 1}}
 
 #: What one builder means by an option every other builder spells otherwise.
 #:

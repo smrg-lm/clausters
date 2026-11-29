@@ -247,6 +247,15 @@
  },
  {
   "builder": "button",
+  "option": "chord",
+  "value": "q",
+  "tree": {
+   "type": "button",
+   "chord": "q"
+  }
+ },
+ {
+  "builder": "button",
   "option": "text_size",
   "value": 3.5,
   "tree": {
@@ -587,6 +596,81 @@
   }
  },
  {
+  "builder": "file_dialog",
+  "option": "path",
+  "value": "q",
+  "tree": {
+   "type": "file_dialog",
+   "path": "q",
+   "mode": "open"
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "mode",
+  "value": "gate",
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "gate"
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "all_files",
+  "value": true,
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "open",
+   "all_files": 1
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "multiple",
+  "value": true,
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "open",
+   "multiple": 1
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "title",
+  "value": "q",
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "open",
+   "title": "q"
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "accept",
+  "value": "q",
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "open",
+   "accept": "q"
+  }
+ },
+ {
+  "builder": "file_dialog",
+  "option": "open",
+  "value": true,
+  "tree": {
+   "type": "file_dialog",
+   "path": ".",
+   "mode": "open",
+   "open": 1
+  }
+ },
+ {
   "builder": "files",
   "option": "path",
   "value": "q",
@@ -619,6 +703,42 @@
    "type": "files",
    "path": ".",
    "multiple": 1
+  }
+ },
+ {
+  "builder": "files",
+  "option": "parent",
+  "value": true,
+  "tree": {
+   "type": "files",
+   "path": ".",
+   "parent": 1
+  }
+ },
+ {
+  "builder": "files",
+  "option": "sort",
+  "value": [
+   1,
+   "down"
+  ],
+  "tree": {
+   "type": "files",
+   "path": ".",
+   "sort": [
+    1,
+    "down"
+   ]
+  }
+ },
+ {
+  "builder": "files",
+  "option": "show_hidden",
+  "value": true,
+  "tree": {
+   "type": "files",
+   "path": ".",
+   "show_hidden": 1
   }
  },
  {
@@ -1193,6 +1313,17 @@
  },
  {
   "builder": "meter",
+  "option": "reading",
+  "value": true,
+  "tree": {
+   "type": "meter",
+   "bus": 0,
+   "rate": "audio",
+   "reading": 1
+  }
+ },
+ {
+  "builder": "meter",
   "option": "peak",
   "value": "q",
   "tree": {
@@ -1693,6 +1824,35 @@
   "tree": {
    "type": "plane",
    "color": "q"
+  }
+ },
+ {
+  "builder": "path_bar",
+  "option": "path",
+  "value": "q",
+  "tree": {
+   "type": "path_bar",
+   "path": "q"
+  }
+ },
+ {
+  "builder": "path_bar",
+  "option": "root",
+  "value": "q",
+  "tree": {
+   "type": "path_bar",
+   "path": "/",
+   "root": "q"
+  }
+ },
+ {
+  "builder": "path_bar",
+  "option": "chord",
+  "value": "q",
+  "tree": {
+   "type": "path_bar",
+   "path": "/",
+   "chord": "q"
   }
  },
  {
@@ -4484,6 +4644,65 @@
   }
  },
  {
+  "builder": "valueruler",
+  "option": "rules",
+  "value": 7,
+  "tree": {
+   "type": "field",
+   "axes": {
+    "y": {
+     "rules": 7
+    }
+   }
+  }
+ },
+ {
+  "builder": "valueruler",
+  "option": "dir",
+  "value": "q",
+  "tree": {
+   "type": "field",
+   "axes": {
+    "y": {
+     "rules": 1,
+     "dir": "q"
+    }
+   }
+  }
+ },
+ {
+  "builder": "valueruler",
+  "option": "theme",
+  "value": {
+   "accent": "#ff8800"
+  },
+  "tree": {
+   "type": "field",
+   "axes": {
+    "y": {
+     "rules": 1
+    }
+   },
+   "theme": {
+    "accent": "#ff8800"
+   }
+  }
+ },
+ {
+  "builder": "valueruler",
+  "option": "color",
+  "value": "q",
+  "tree": {
+   "type": "field",
+   "axes": {
+    "y": {
+     "rules": 1
+    }
+   },
+   "color": "q"
+  }
+ },
+ {
   "builder": "view",
   "option": "title",
   "value": "q",
@@ -4658,6 +4877,15 @@
   "tree": {
    "type": "window",
    "dock_tab": 1
+  }
+ },
+ {
+  "builder": "view",
+  "option": "dock_fold",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "dock_fold": 1
   }
  },
  {
@@ -5490,6 +5718,15 @@
   "tree": {
    "type": "window",
    "dock_tab": 1
+  }
+ },
+ {
+  "builder": "window",
+  "option": "dock_fold",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "dock_fold": 1
   }
  },
  {

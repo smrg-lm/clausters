@@ -216,19 +216,3 @@ finished work, where a pending item reads as done.
   were the job cancelled by the process-group reap, since fixed), and twenty
   runs of the case in a row pass locally. The entry stays open on the same
   terms: the next timeout's output names the step.
-
-
-- ⬜ **The GUI sweep vectors stopped at the value ruler, and hide builders
-  the web client lacks** *(found 2026-11-28, regenerating the vectors while
-  the OSC codec moved to the core)*. `tests/gen-gui-vectors.py` sweeps every
-  Python builder's options, and it fails on `valueruler`, whose `rules` is
-  required and is not in the generator's `REQUIRED` table, so every run since
-  that builder landed has written nothing and `gui-sweep-vectors.json` still
-  holds the sweep from before. Given `REQUIRED = {"valueruler": {"rules":
-  1}}` it writes 237 more lines, and `tests/gui-parity.test.ts` then fails:
-  the web client has no `file_dialog` and no `path_bar` builder, and its
-  `valueruler` drops the `color` option the Python builder writes. What is
-  open: the generator's table, the builders the web client is missing (or
-  the reason each is the Python client's alone, written where the
-  non-divergence rule asks), and the vectors regenerated and committed with
-  the suite passing.

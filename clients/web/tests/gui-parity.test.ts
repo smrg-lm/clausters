@@ -348,6 +348,9 @@ const SUBJECT: Record<string, { option: string; blank: unknown }> = {
     phasescope: { option: "bus", blank: 0 },
     spectrum: { option: "bus", blank: 0 },
     canvas: { option: "shader", blank: undefined },
+    path_bar: { option: "path", blank: "/" },
+    file_dialog: { option: "path", blank: "." },
+    valueruler: { option: "rules", blank: 1 },
 };
 
 /** What a builder needs before it builds anything -- `gen-gui-vectors.py`'s. */
@@ -373,7 +376,7 @@ const builders = guidef as unknown as Record<
 
 for (const one of swept) {
     test(`GuiDef parity: ${one.builder}(${one.option})`, () => {
-        const build = builders[one.builder];
+        const build = builders[one.builder] ?? builders[camel(one.builder)];
         assert.ok(build, `the web client has no ${one.builder} builder`);
         const bag = { ...REQUIRED[one.builder], [camel(one.option)]: one.value };
         const subject = SUBJECT[one.builder];

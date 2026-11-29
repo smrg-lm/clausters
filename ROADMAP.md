@@ -119,12 +119,6 @@ already carry it.
   reports the step it stopped at and the page's console; what is open is the
   diagnosis, from the next timeout's output.
 
-- ⬜ **The GUI sweep vectors stopped at the value ruler, and hide builders
-  the web client lacks** *(`clients/web/PLAN.md`, Found by use)*. The
-  generator fails on a required argument; fixed, the sweep shows
-  `file_dialog`, `path_bar` and the value ruler's `color` missing from the
-  web client.
-
 - ⬜ **An untitled multitrack's Save as timed out once under the whole
   suite** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Passes alone;
   perhaps the entry below.
