@@ -345,20 +345,17 @@ pub fn window(roll: Map<String, Value>, widget: i32, title: &str, size: (i64, i6
     let mut picture = roll;
     picture.insert("type".into(), json!("notes"));
     picture.insert("id".into(), json!(widget));
-    json!({
-        "type": "window",
-        "title": title,
-        "w": size.0,
-        "h": size.1,
-        "margin": crate::chrome::SPACING,
-        "gap": crate::chrome::SPACING,
-        "flow": "col",
-        // **The space bar is the application's**: it plays the sequence
-        // through the editor's own playback, so the host's monitor stays out.
-        "plays": true,
-        // the roll's own verbs, and the scope of the key table they are in
-        "keys": [verbs::NOTES_SCOPE],
-        "verbs": verbs::declaration(&[(verbs::NOTES_SCOPE, verbs::NOTES)]),
-        "children": [Value::Object(picture)],
-    })
+    crate::chrome::window(
+        title,
+        size,
+        json!({
+            // **The space bar is the application's**: it plays the sequence
+            // through the editor's own playback, so the host's monitor stays out.
+            "plays": true,
+            // the roll's own verbs, and the scope of the key table they are in
+            "keys": [verbs::NOTES_SCOPE],
+            "verbs": verbs::declaration(&[(verbs::NOTES_SCOPE, verbs::NOTES)]),
+            "children": [Value::Object(picture)],
+        }),
+    )
 }

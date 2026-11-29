@@ -334,26 +334,23 @@ fn rule_take(picture: &mut Value) {
 
 /// The window around `body`: its keys and verbs, its chrome and its dialogs.
 fn dressed(w: &Window<'_>, body: Vec<Value>) -> Value {
-    let mut window = json!({
-        "type": "window",
-        "title": w.title,
-        "w": w.size.0,
-        "h": w.size.1,
-        "margin": crate::chrome::SPACING,
-        "gap": crate::chrome::SPACING,
-        "flow": "col",
-        // **The space bar and `L` are the application's**: it plays its own
-        // take through its own playback, so the host's monitor stays out.
-        "plays": true,
-        // **The window coming back is told**, which is when the files it
-        // reads are looked at on disk.
-        "activation": true,
-        "keys": [clausters_editing::verbs::AUDIO_SCOPE],
-        "verbs": clausters_editing::verbs::declaration(&[(
-            clausters_editing::verbs::AUDIO_SCOPE, clausters_editing::verbs::AUDIO,
-        )]),
-        "children": body,
-    });
+    let mut window = crate::chrome::window(
+        w.title,
+        w.size,
+        json!({
+            // **The space bar and `L` are the application's**: it plays its own
+            // take through its own playback, so the host's monitor stays out.
+            "plays": true,
+            // **The window coming back is told**, which is when the files it
+            // reads are looked at on disk.
+            "activation": true,
+            "keys": [clausters_editing::verbs::AUDIO_SCOPE],
+            "verbs": clausters_editing::verbs::declaration(&[(
+                clausters_editing::verbs::AUDIO_SCOPE, clausters_editing::verbs::AUDIO,
+            )]),
+            "children": body,
+        }),
+    );
     if !w.bare {
         let mut menu = crate::chrome::menu(crate::chrome::App::Audio, true, true);
         crate::chrome::channel_entries(&mut menu, w.channels);

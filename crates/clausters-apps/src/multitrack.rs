@@ -214,20 +214,17 @@ pub fn window(w: &Window<'_>) -> Value {
     if let Some(held) = w.dialogs {
         children.extend(held.iter().cloned());
     }
-    let mut window = json!({
-        "type": "window",
-        "title": w.title,
-        "w": w.size.0,
-        "h": w.size.1,
-        "margin": crate::chrome::SPACING,
-        "gap": crate::chrome::SPACING,
-        "flow": "col",
-        "ask_close": crate::closing::asks(w.asks, w.close_form.is_some()),
-        // the window's own verbs, and the scope of the key table they are in
-        "keys": [editor::KEYS],
-        "verbs": editor::verbs(),
-        "children": children,
-    });
+    let mut window = crate::chrome::window(
+        w.title,
+        w.size,
+        json!({
+            "ask_close": crate::closing::asks(w.asks, w.close_form.is_some()),
+            // the window's own verbs, and the scope of the key table they are in
+            "keys": [editor::KEYS],
+            "verbs": editor::verbs(),
+            "children": children,
+        }),
+    );
     // **The chrome**: the menu bar, and the toolbar on top -- the transport
     // first, where the multitrack can be heard, then the edit tools
     if !w.bare {

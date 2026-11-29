@@ -163,16 +163,13 @@ pub fn window(
     picture.insert("ruler".into(), json!("time"));
     picture.insert("ruler_y".into(), json!("value"));
     picture.insert("sample_rate".into(), json!(1.0));
-    json!({
-        "type": "window",
-        "title": title,
-        "w": size.0,
-        "h": size.1,
-        "margin": crate::chrome::SPACING,
-        "gap": crate::chrome::SPACING,
-        "flow": "col",
-        "children": [Value::Object(picture), controls(ids.shape)],
-    })
+    crate::chrome::window(
+        title,
+        size,
+        json!({
+            "children": [Value::Object(picture), controls(ids.shape)],
+        }),
+    )
 }
 
 /// **The window's widget ids**, which are the caller's: the curve's, and the

@@ -234,29 +234,26 @@ pub fn window(w: Window<'_>) -> Value {
         .chain(line)
         .chain(dialogs.into_iter().flatten())
         .collect();
-    let mut window = json!({
-        "type": "window",
-        "title": title,
-        "w": size.0,
-        "h": size.1,
-        "margin": crate::chrome::SPACING,
-        "gap": crate::chrome::SPACING,
-        "flow": "col",
-        // **The space bar is the application's**: it plays the score through
-        // the editor's own playback, so the host's monitor stays out.
-        "plays": true,
-        // **The keys are the editor's in its scopes**: `N` everywhere in the
-        // window, and the letters, the arrows and the digits in note entry.
-        "keys": keys,
-        // **...and the window brings them**, bare or not: the scopes, their
-        // chords and their words are the application's, and the host lays
-        // them under what the user bound
-        "verbs": keys::verbs(),
-        // **asked before it closes** only where it is the score's one holder
-        // ([`crate::closing`])
-        "ask_close": ask_close,
-        "children": children,
-    });
+    let mut window = crate::chrome::window(
+        title,
+        size,
+        json!({
+            // **The space bar is the application's**: it plays the score through
+            // the editor's own playback, so the host's monitor stays out.
+            "plays": true,
+            // **The keys are the editor's in its scopes**: `N` everywhere in the
+            // window, and the letters, the arrows and the digits in note entry.
+            "keys": keys,
+            // **...and the window brings them**, bare or not: the scopes, their
+            // chords and their words are the application's, and the host lays
+            // them under what the user bound
+            "verbs": keys::verbs(),
+            // **asked before it closes** only where it is the score's one holder
+            // ([`crate::closing`])
+            "ask_close": ask_close,
+            "children": children,
+        }),
+    );
     // **With its menu it is the application**, alone on a page of its own
     // in a dock and opening at the size it was last left at; with none, a
     // view among the panels

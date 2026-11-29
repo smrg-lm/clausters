@@ -323,18 +323,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         edit.push(sep());
         edit.push(sub(
             "Curves",
-            [
-                "curve_cc1",
-                "curve_cc11",
-                "curve_bend",
-                "curve_pressure",
-                "note_bend",
-                "note_pressure",
-                "note_timbre",
-                "curve_remove",
-            ]
-            .map(|v| entry(app, v))
-            .to_vec(),
+            clausters_editing::notes::lanes::CURVE_VERBS
+                .iter()
+                .map(|v| entry(app, v))
+                .collect(),
         ));
         // how a gesture edits a line: the window's, like the snap switch
         edit.extend([sep(), entry(app, "monophonic")]);
@@ -579,6 +571,26 @@ pub fn toolbar(app: App, lead: Option<Vec<Value>>) -> Value {
 /// window read as panels and the work keeps the room. A window a script
 /// composes keeps the host's spacing; this is the applications' alone.
 pub const SPACING: f64 = 1.0;
+
+/// **An application's window**: its `title` and `size`, the [`SPACING`]
+/// every application's window keeps and its children in a column, with
+/// what the application adds (`rest`, an object: its keys, its verbs, its
+/// children).
+pub fn window(title: &str, size: (i64, i64), rest: Value) -> Value {
+    let mut window = json!({
+        "type": "window",
+        "title": title,
+        "w": size.0,
+        "h": size.1,
+        "margin": SPACING,
+        "gap": SPACING,
+        "flow": "col",
+    });
+    if let (Some(window), Value::Object(rest)) = (window.as_object_mut(), rest) {
+        window.extend(rest);
+    }
+    window
+}
 
 /// **Dresses `window`**: the menu bar, the toolbar on top of what it holds
 /// (none for `null`), the outlines the tools are drawn with, and the view
