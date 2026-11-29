@@ -18,12 +18,14 @@ documentation and the code intelligence respond even while code is running.
 
 import ast
 import builtins
+import inspect
 import io
 import json
 import linecache
 import os
 import pydoc
 import queue
+import re
 import signal
 import sys
 import textwrap
@@ -170,6 +172,12 @@ def describe(req):
     except Exception:
         return None
     names = [n for n in names if n.type != "keyword"]
+    attribute = _attribute(script, req)
+    if attribute is not None:
+        # The value's documentation, when the attribute has none of its own.
+        if not attribute["doc"] and names:
+            attribute["doc"] = names[0].docstring(raw=True) or ""
+        return _clipped(attribute)
     if not names:
         return None
     n = names[0]
@@ -180,16 +188,105 @@ def describe(req):
         sigs = n.get_signatures()
     except Exception:
         sigs = []
-    doc = n.docstring(raw=True) or ""
-    return {
+    return _clipped({
         "name": n.name,
         "qualname": qualname,
         "fullname": full,
         "kind": n.type,
         "signature": sigs[0].to_string() if sigs else "",
         "params": [p.to_string() for p in sigs[0].params] if sigs else None,
-        "doc": doc if len(doc) <= _MAX_DOC else doc[:_MAX_DOC] + "\n...",
+        "doc": n.docstring(raw=True) or "",
+    })
+
+
+def _clipped(described):
+    doc = described["doc"]
+    if len(doc) > _MAX_DOC:
+        described["doc"] = doc[:_MAX_DOC] + "\n..."
+    return described
+
+
+def _attribute(script, req):
+    """**An attribute of a class, described as itself**: what `r.clock` or
+    `clock.tempo` names is the attribute, documented where its class declares
+    it -- not the value it holds now, whose type is some other thing (`None`,
+    a float). The class that declares it is found along the live class's MRO,
+    so `Routine`'s `clock` is `Stream.clock`, where the books write it. None
+    when the name is not an attribute of a class."""
+    try:
+        found = script.goto(*_at(req), follow_imports=True)
+    except Exception:
+        return None
+    if not found or found[0].type in ("function", "class", "module", "param"):
+        return None
+    n = found[0]
+    full, module = n.full_name or "", n.module_name or ""
+    owner = sys.modules.get(module)
+    if owner is None or not full.startswith(module + "."):
+        return None
+    *path, attr = full[len(module) + 1:].split(".")
+    cls = None
+    for part in path:
+        owner = getattr(owner, part, None)
+        if isinstance(owner, type):
+            cls = owner
+        elif not callable(owner):  # a method a statement sits in (`__init__`)
+            return None
+    if cls is None:
+        return None
+    declared = next((c for c in cls.__mro__ if attr in vars(c) or attr in _annotations(c)), cls)
+    static = inspect.getattr_static(declared, attr, None)
+    if inspect.isroutine(static) or isinstance(static, (type, classmethod, staticmethod)):
+        return None  # a method or a class: described as itself already
+    if isinstance(static, property):
+        kind, doc = "property", inspect.getdoc(static) or ""
+    else:
+        kind, doc = "attribute", _comment_above(declared, attr, n)
+    qualname = f"{declared.__qualname__}.{attr}"
+    return {
+        "name": attr,
+        "qualname": qualname,
+        "fullname": f"{declared.__module__}.{qualname}",
+        "kind": kind,
+        "signature": "",
+        "params": None,
+        "doc": doc,
     }
+
+
+def _annotations(cls):
+    try:
+        return inspect.get_annotations(cls)
+    except Exception:
+        return {}
+
+
+def _comment_above(cls, attr, name):
+    """The `#:` comment an attribute is documented with, above where `cls`
+    declares it -- in its body, else where a method of it assigns
+    `self.<attr>` -- and else above where Jedi found it. The convention the
+    API reference reads too, so the hover says what the book says."""
+    def above(lines, at):
+        doc = []
+        at -= 1
+        while 0 <= at < len(lines) and lines[at].strip().startswith("#:"):
+            doc.insert(0, lines[at].strip()[2:].strip())
+            at -= 1
+        return " ".join(doc)
+
+    try:
+        lines = inspect.getsourcelines(cls)[0]
+    except Exception:
+        lines = []
+    name_re = re.escape(attr)
+    for pattern in (rf"\s*{name_re}\s*[:=]", rf"\s*self\.{name_re}\s*[:=]"):
+        for at, line in enumerate(lines):
+            if re.match(pattern, line) and (doc := above(lines, at)):
+                return doc
+    try:
+        return above(linecache.getlines(str(name.module_path)), (name.line or 0) - 1)
+    except Exception:
+        return ""
 
 
 def signatures(req):

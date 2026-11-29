@@ -13,11 +13,19 @@
 
 use std::collections::HashMap;
 
+use super::markdown::Slugs;
+
 /// A section of a document: the text from one heading to the next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub path: String,
     pub heading: Option<String>,
+    /// The id its heading takes in the page (`markdown::Slugs`); none before
+    /// the first heading.
+    pub anchor: Option<String>,
+    /// What the headings it sits under name, the outermost first: the class
+    /// a method's entry is written under, in an API page.
+    pub within: Vec<String>,
     pub text: String,
 }
 
@@ -26,6 +34,8 @@ pub struct Section {
 pub struct Hit {
     pub path: String,
     pub heading: Option<String>,
+    /// The id of its heading in the page.
+    pub anchor: Option<String>,
     /// The section's first line that holds a word that matched.
     pub line: String,
     /// The words of the section that matched, as the index holds them.
@@ -55,8 +65,13 @@ pub fn sections(path: &str, source: &str) -> Vec<Section> {
     let mut current = Section {
         path: path.to_string(),
         heading: None,
+        anchor: None,
+        within: Vec::new(),
         text: String::new(),
     };
+    let mut slugs = Slugs::default();
+    // the headings open: each one's level and what it names
+    let mut open: Vec<(usize, String)> = Vec::new();
     let mut in_fence = false;
     for line in source.lines() {
         if fence(line) {
@@ -67,11 +82,17 @@ pub fn sections(path: &str, source: &str) -> Vec<Section> {
                 if !current.text.trim().is_empty() || current.heading.is_some() {
                     out.push(current);
                 }
+                let plain = unescape(&title.replace('`', ""));
+                let level = line.bytes().take_while(|b| *b == b'#').count();
+                open.retain(|(l, _)| *l < level);
                 current = Section {
                     path: path.to_string(),
-                    heading: Some(title.replace('`', "").trim().to_string()),
+                    anchor: Some(slugs.next(&plain)),
+                    within: open.iter().map(|(_, name)| name.clone()).collect(),
+                    heading: Some(plain.trim().to_string()),
                     text: String::new(),
                 };
+                open.push((level, entry_name(&plain).to_string()));
             }
             None => {
                 current.text.push_str(line);
@@ -83,6 +104,21 @@ pub fn sections(path: &str, source: &str) -> Vec<Section> {
         out.push(current);
     }
     out
+}
+
+/// **What an API entry's heading names**: `play()` names `play`,
+/// `abstract Stream` names `Stream`, `Server.boot` itself.
+fn entry_name(heading: &str) -> &str {
+    let heading = heading.trim();
+    let heading = match heading.find('(') {
+        Some(at) if heading.ends_with(')') => &heading[..at],
+        _ => heading,
+    };
+    heading
+        .split_whitespace()
+        .last()
+        .unwrap_or("")
+        .trim_end_matches('?')
 }
 
 /// The words of `text`, lower case: what lies between spaces and
@@ -277,6 +313,7 @@ impl Index {
                 Hit {
                     path: s.path.clone(),
                     heading: s.heading.clone(),
+                    anchor: s.anchor.clone(),
                     line: line_with(&s.text, &terms),
                     terms,
                 }
@@ -303,6 +340,8 @@ pub struct Named {
     pub path: String,
     /// The section's heading; none before the first.
     pub heading: Option<String>,
+    /// The id of its heading in the page.
+    pub anchor: Option<String>,
     pub score: u32,
     /// Whether the heading *is* the name: an API reference's entry for it.
     pub named: bool,
@@ -338,9 +377,10 @@ fn unescape(text: &str) -> String {
 }
 
 /// **The sections of `docs` that talk about `term`**, the best first: a
-/// heading that is the name (`## Server`, or one that ends in `.Server`),
-/// then by score -- a heading that holds it as a word weighs more than
-/// code, and code more than prose; one section a document, at most ten.
+/// heading that is the name (`## Server`, one that ends in `.Server`, or --
+/// for `Server.boot` -- an entry `boot()` written under a heading that names
+/// `Server`), then by score -- a heading that holds it as a word weighs more
+/// than code, and code more than prose; one section a document, at most ten.
 pub fn talking_about<'a>(
     docs: impl IntoIterator<Item = (&'a str, &'a str)>,
     term: &str,
@@ -351,42 +391,36 @@ pub fn talking_about<'a>(
     }
     let mut hits = Vec::new();
     for (path, text) in docs {
-        let mut sections: Vec<(Option<String>, u32, bool)> = vec![(None, 0, false)];
-        let mut in_fence = false;
-        for line in text.lines() {
-            if fence(line) {
-                in_fence = !in_fence;
-                continue;
-            }
-            let trimmed = line.trim_start();
-            if !in_fence && trimmed.starts_with('#') {
-                let title = trimmed.trim_start_matches('#').trim().to_string();
-                let plain = unescape(&title.replace('`', ""));
-                let score = if plain == term || plain.ends_with(&format!(".{term}")) {
-                    300
-                } else if word_matches(&plain, term).next().is_some() {
-                    100
-                } else {
-                    0
-                };
-                sections.push((Some(title), score, score >= 300));
-                continue;
-            }
-            let section = sections.last_mut().expect("a first section");
-            for i in word_matches(line, term) {
-                let in_code = line[..i].matches('`').count() % 2 == 1;
-                section.1 += if in_fence || in_code { 10 } else { 1 };
-            }
-        }
-        if let Some((heading, score, named)) = sections
+        let best = sections(path, text)
             .into_iter()
+            .map(|section| {
+                let (mut score, named) = match section.heading.as_deref() {
+                    Some(h) if names(h, &section.within, term) => (300, true),
+                    Some(h) if word_matches(h, term).next().is_some() => (100, false),
+                    _ => (0, false),
+                };
+                let mut in_fence = false;
+                for line in section.text.lines() {
+                    if fence(line) {
+                        in_fence = !in_fence;
+                        continue;
+                    }
+                    for i in word_matches(line, term) {
+                        let in_code = line[..i].matches('`').count() % 2 == 1;
+                        score += if in_fence || in_code { 10 } else { 1 };
+                    }
+                }
+                (section, score, named)
+            })
             .rev()
-            .max_by_key(|(_, score, named)| (*named, *score))
+            .max_by_key(|(_, score, named)| (*named, *score));
+        if let Some((section, score, named)) = best
             && score > 0
         {
             hits.push(Named {
                 path: path.to_string(),
-                heading,
+                heading: section.heading,
+                anchor: section.anchor,
                 score,
                 named,
             });
@@ -399,4 +433,17 @@ pub fn talking_about<'a>(
     });
     hits.truncate(10);
     hits
+}
+
+/// Whether the heading `title`, written under headings naming `within`, is
+/// the entry for `term`.
+fn names(title: &str, within: &[String], term: &str) -> bool {
+    if title == term || title.ends_with(&format!(".{term}")) {
+        return true;
+    }
+    let Some((owner, member)) = term.rsplit_once('.') else {
+        return false;
+    };
+    let owner = owner.rsplit('.').next().unwrap_or(owner);
+    entry_name(title) == member && within.iter().any(|w| w == owner)
 }

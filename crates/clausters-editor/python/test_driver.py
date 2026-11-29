@@ -8,12 +8,14 @@ library only, so it runs wherever the driver does:
     python3 -m unittest discover -s crates/clausters-editor/python -p 'test_*.py'
 """
 
+import importlib.util
 import json
 import os
 import queue
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -82,6 +84,26 @@ class Driver:
                 self.proc.wait()
         self.proc.stdout.close()
         self.proc.stderr.close()
+
+
+SHAPES = """\
+class Base:
+    #: How many sides it has.
+    sides: int = 0
+
+    @property
+    def area(self):
+        \"\"\"Its area.\"\"\"
+        return 0
+
+
+class Square(Base):
+    def __init__(self):
+        self.sides = 4
+
+    def grow(self):
+        \"\"\"Grows.\"\"\"
+"""
 
 
 def text(messages, kind):
@@ -158,6 +180,32 @@ class TheDriver(unittest.TestCase):
             answer = self.driver.next()
         self.assertEqual((answer["type"], answer["id"]), ("complete", 1))
         self.assertIsInstance(answer["data"], list)
+
+    @unittest.skipUnless(importlib.util.find_spec("jedi"), "needs jedi")
+    def test_an_attribute_is_described_where_its_class_declares_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "shapes.py"), "w") as f:
+                f.write(SHAPES)
+            self.driver.send(id=1, op="eval", line=1, code=(
+                f"import sys\nsys.path.insert(0, {folder!r})\n"
+                "from shapes import Square\ns = Square()"))
+            self.driver.until_done(1)
+            source = "s.sides\ns.area\ns.grow()\n"
+            described = {}
+            for id, (line, column) in enumerate([(1, 7), (2, 6), (3, 6)], 2):
+                self.driver.send(id=id, op="inspect", source=source, line=line, column=column)
+                answer = self.driver.next()
+                while answer["type"] == "info":
+                    answer = self.driver.next()
+                described[id] = answer["data"]
+        sides, area, grow = described[2], described[3], described[4]
+        self.assertEqual((sides["qualname"], sides["fullname"], sides["kind"]),
+                         ("Base.sides", "shapes.Base.sides", "attribute"),
+                         "the attribute, not the int it holds")
+        self.assertEqual(sides["doc"], "How many sides it has.")
+        self.assertEqual((area["qualname"], area["kind"], area["doc"]),
+                         ("Base.area", "property", "Its area."))
+        self.assertEqual((grow["qualname"], grow["kind"]), ("Square.grow", "function"))
 
     def test_a_request_that_is_not_json_is_reported(self):
         self.driver.proc.stdin.write("not json\n")

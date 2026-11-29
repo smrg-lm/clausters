@@ -99,6 +99,26 @@ pub fn slugify(s: &str) -> String {
     kept.split_whitespace().collect::<Vec<_>>().join("-")
 }
 
+/// **The ids of one document's headings**, each unique as mdBook makes
+/// them: the first heading of a title is its [`slugify`], a later one with
+/// the same title takes `-1`, `-2`... -- so an API page with a `play()` under
+/// every class still says which one a link means.
+#[derive(Debug, Default)]
+pub struct Slugs(std::collections::HashMap<String, usize>);
+
+impl Slugs {
+    /// The id of the next heading titled `text`.
+    pub fn next(&mut self, text: &str) -> String {
+        let slug = slugify(text);
+        let seen = self.0.entry(slug.clone()).or_default();
+        *seen += 1;
+        match *seen {
+            1 => slug,
+            n => format!("{slug}-{}", n - 1),
+        }
+    }
+}
+
 /// The text of `runs`, as plain text.
 pub fn plain(runs: &[Run]) -> String {
     runs.iter().map(|r| r.text.as_str()).collect()
@@ -132,6 +152,8 @@ struct Reader {
     code: Option<(String, String)>,
     /// The image being read: its address and its description so far.
     image: Option<(String, String)>,
+    /// The ids the document's headings took so far.
+    slugs: Slugs,
 }
 
 enum Frame {
@@ -213,6 +235,7 @@ pub fn parse(source: &str) -> Vec<Block> {
         table: None,
         code: None,
         image: None,
+        slugs: Slugs::default(),
     };
     for event in Parser::new_ext(source, options) {
         match event {
@@ -284,7 +307,7 @@ pub fn parse(source: &str) -> Vec<Block> {
                 TagEnd::Paragraph => r.flush(),
                 TagEnd::Heading(level) => {
                     let runs = std::mem::take(&mut r.runs);
-                    let id = slugify(&plain(&runs));
+                    let id = r.slugs.next(&plain(&runs));
                     let level = match level {
                         HeadingLevel::H1 => 1,
                         HeadingLevel::H2 => 2,

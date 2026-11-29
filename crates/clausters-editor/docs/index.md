@@ -72,9 +72,13 @@ brought in, an object's attributes after its `.`, what a call returns
 it is installed with the editor's package and in every environment the editor
 creates; in another environment, `pip install jedi` turns it on.
 
-When `Ctrl+D` finds no `.md` with the name it looks for, it shows the `pydoc`
-help taken from the live session, so it also works with your own functions and
-imported modules.
+`Ctrl+D` opens the entry for the name in the books: `r.play` on a routine is
+`Stream.play`, the method its class inherits, and `r.clock` is the attribute
+as the class declares it, not whatever value it holds right now. A method or an
+attribute is looked for as itself and never by its bare name, so `play` after a
+`.` never opens the `play` verb. When no book has an entry for it, `Ctrl+D`
+shows the `pydoc` help taken from the live session, so it also works with your
+own functions and imported modules.
 
 The documentation is hidden with the x on its bar (or View → Documentation) and
 comes back with `F1` or `Ctrl+D`. `F1` and the house button open its start page,

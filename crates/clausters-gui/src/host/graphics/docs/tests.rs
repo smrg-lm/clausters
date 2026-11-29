@@ -197,6 +197,33 @@ fn help_finds_the_entry_named() {
     assert!(!hits[1].named);
 }
 
+/// **A method's entry is the one under its class**: an API page that
+/// titles every method `play()` under the class it belongs to names
+/// `Routine.play` by the one under `Routine`, and gives it the id that
+/// heading takes in the page, where the same title repeats.
+#[test]
+fn help_finds_a_method_under_its_class() {
+    let page = "# API\n\n## Classes\n\n### Clock\n\n#### Methods\n\n##### play()\n\nPlays a clock.\n\n\
+                ### `abstract` Routine\n\n#### Methods\n\n##### play()\n\nPlays a routine.\n";
+    let hits = talking_about([("api.md", page)], "Routine.play");
+    assert!(hits[0].named);
+    assert_eq!(hits[0].anchor.as_deref(), Some("play-1"));
+    let ids: Vec<String> = parse(page)
+        .into_iter()
+        .filter_map(|b| match b {
+            Block::Heading { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert!(ids.contains(&"play".to_string()) && ids.contains(&"play-1".to_string()));
+    assert!(
+        !talking_about([("api.md", page)], "Stream.play")
+            .first()
+            .is_some_and(|h| h.named),
+        "a play under no Stream is not Stream.play"
+    );
+}
+
 /// **A code line that ends under the copy button can still be read to its
 /// end**: it is cut short of the button, so the block scrolls across far
 /// enough to bring its end out from under it, even when the line itself

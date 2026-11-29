@@ -569,8 +569,8 @@ impl DocsView {
                     if let Some(heading) = &h.heading {
                         title.push_str(&format!(" \u{203A} {heading}"));
                     }
-                    let target = match &h.heading {
-                        Some(heading) => format!("{}#{}", h.path, slugify(heading)),
+                    let target = match &h.anchor {
+                        Some(anchor) => format!("{}#{anchor}", h.path),
                         None => h.path.clone(),
                     };
                     let mut item = vec![Block::Para(vec![Run {
@@ -993,8 +993,15 @@ impl DocsView {
         Events::none()
     }
 
-    /// **Help on a name**: the section that is it, a document named after
-    /// it, the section that says it most -- or the text the owner sent.
+    /// **Help on a name**: the entry anchored by its full name (an API
+    /// page writes `<a id="module.Class.member">`), the section that is it,
+    /// a document named after it, the section that says it most -- or the
+    /// text the owner sent.
+    ///
+    /// A qualified name (`Stream.play`, or one whose full name says its
+    /// module) is looked for as itself and never guessed at: a section about
+    /// some other `play`, or one that only mentions it, is not help on this
+    /// one, and the owner's text is.
     fn help(&mut self, v: &Value) {
         let text_of = |k: &str| {
             v.get(k)
@@ -1007,55 +1014,66 @@ impl DocsView {
         if name.is_empty() {
             return;
         }
-        let mut terms: Vec<&str> = Vec::new();
-        for t in [qualname.as_str(), name.as_str()] {
-            if !t.is_empty() && !terms.contains(&t) {
-                terms.push(t);
-            }
-        }
+        let term = if qualname.is_empty() {
+            &name
+        } else {
+            &qualname
+        };
+        let qualified = term.contains('.') || fullname.contains('.');
+        let anchored = (!fullname.is_empty())
+            .then(|| {
+                let tag = format!("<a id=\"{fullname}\">");
+                let mut paths: Vec<&String> = self.documents.keys().collect();
+                paths.sort();
+                paths.into_iter().find(|p| {
+                    self.documents[*p]
+                        .lines()
+                        .any(|l| l.trim_start().starts_with(&tag))
+                })
+            })
+            .flatten();
         let docs: Vec<(&str, &str)> = self
             .documents
             .iter()
             .map(|(p, s)| (p.as_str(), s.as_str()))
             .collect();
-        let searches: Vec<_> = terms
-            .iter()
-            .map(|t| talking_about(docs.iter().copied(), t))
-            .collect();
+        let hits = talking_about(docs.iter().copied(), term);
         let open = |hit: &crate::host::graphics::docs::index::Named| Page::Doc {
             path: hit.path.clone(),
-            anchor: hit.heading.as_deref().map(slugify),
+            anchor: hit.anchor.clone(),
         };
-        let page = if let Some(hits) = searches.iter().find(|h| h.first().is_some_and(|x| x.named))
-        {
-            open(&hits[0])
-        } else {
-            let file = format!(
-                "{}.md",
-                name.rsplit('.').next().unwrap_or(&name).to_lowercase()
-            );
+        let named_file = || {
+            let file = format!("{}.md", term.to_lowercase());
             let mut paths: Vec<&String> = self.documents.keys().collect();
             paths.sort();
-            match paths
+            paths
                 .into_iter()
                 .find(|d| d.to_lowercase().rsplit('/').next() == Some(file.as_str()))
-            {
-                Some(path) => Page::Doc {
+                .map(|path| Page::Doc {
                     path: path.clone(),
                     anchor: None,
+                })
+        };
+        let page = if let Some(path) = anchored {
+            Page::Doc {
+                path: path.clone(),
+                anchor: Some(fullname.clone()),
+            }
+        } else if let Some(hit) = hits.first().filter(|h| h.named) {
+            open(hit)
+        } else if let Some(page) = (!qualified).then(named_file).flatten() {
+            page
+        } else if let Some(hit) = hits.first().filter(|_| !qualified) {
+            open(hit)
+        } else {
+            Page::Text {
+                title: if fullname.is_empty() {
+                    name.clone()
+                } else {
+                    fullname
                 },
-                None => match searches.iter().find(|h| !h.is_empty()) {
-                    Some(hits) => open(&hits[0]),
-                    None => Page::Text {
-                        title: if fullname.is_empty() {
-                            name.clone()
-                        } else {
-                            fullname
-                        },
-                        text: text_of("text"),
-                        source: text_of("source"),
-                    },
-                },
+                text: text_of("text"),
+                source: text_of("source"),
             }
         };
         self.go(page);

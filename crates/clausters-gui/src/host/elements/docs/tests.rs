@@ -213,6 +213,49 @@ fn help_opens_the_entry_or_the_owners_text() {
     assert_eq!(page(&v), "text:zzz");
 }
 
+/// **Help on a qualified name is about that name**: the entry its full name
+/// anchors first, and never a section about some other thing with its last
+/// part -- the owner's text instead.
+#[test]
+fn help_on_a_qualified_name_never_falls_to_its_last_part() {
+    let mut v = panel();
+    v.set(
+        "documents",
+        &serde_json::json!({
+            "verbs.md": "# Verbs\n\n## play\n\nThe verb, and `verb` said.\n",
+            "api.md": "# api\n\n## Stream\n\n<a id=\"pkg.Stream.clock\"></a>\n\n#### clock\n\nIts clock.\n",
+        }),
+    );
+    v.set(
+        "help",
+        &Value::from(
+            r#"{"name": "clock", "qualname": "Stream.clock", "fullname": "pkg.Stream.clock"}"#,
+        ),
+    );
+    assert_eq!(page(&v), "doc:api.md#pkg.Stream.clock");
+    v.set(
+        "help",
+        &Value::from(
+            r#"{"name": "play", "qualname": "Stream.play", "fullname": "pkg.Stream.play", "text": "Help on play.", "source": "pydoc"}"#,
+        ),
+    );
+    assert_eq!(page(&v), "text:pkg.Stream.play");
+    v.set(
+        "help",
+        &Value::from(r#"{"name": "verb", "qualname": "verb", "fullname": "pkg.verb", "text": "Help on verb."}"#),
+    );
+    assert_eq!(
+        page(&v),
+        "text:pkg.verb",
+        "a page that only mentions it is no help"
+    );
+    v.set(
+        "help",
+        &Value::from(r#"{"name": "play", "qualname": "play"}"#),
+    );
+    assert_eq!(page(&v), "doc:verbs.md#play");
+}
+
 /// **A code block's copy button copies its code**, through the window's
 /// copy.
 #[test]
