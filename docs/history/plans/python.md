@@ -6759,3 +6759,18 @@ lives in each language. These are value and time written in both.
   host. The `clausters-gui` skill's table named a `bytes` module of the
   host's crate root that is the core's (`formats::bytes`); the row is
   gone.
+
+- ✅ The FFI-overhead threshold at which the scalar builtin uses a pure-language fallback instead of crossing the boundary.
+  *Answered 2026-11-29: there is no threshold, and no fallback at any
+  size.* A builtin computed in Python would be a second implementation
+  of a rule the core holds, which the standing rule forbids ("The logic
+  is in Rust, and there is one of it", `AGENTS.md`), and it would not even
+  be the same number: Python's `float` is `f64` and the server computes
+  the operators in `f32`, so a fallback below some size would answer one
+  value for a scalar and another for the same input inside a list. The
+  client already crosses once per call whatever it holds
+  (`_native.unary` and its siblings hand the core a flat slice, a scalar
+  being a slice of one), and the web client calls the core through wasm
+  the same way, with no local formula. Should one crossing per scalar
+  ever be measured too slow, the answer is a cheaper crossing (more
+  values per call), never the rule written again.

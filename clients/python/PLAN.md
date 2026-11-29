@@ -211,8 +211,6 @@ finished work, where a pending item reads as done.
 
 - ⬜ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).
 
-- ⬜ The FFI-overhead threshold at which the scalar builtin uses a pure-language fallback instead of crossing the boundary.
-
 ## Future directions (a design that is not a fix)
 
 Every entry carries a checkbox, like "Found by use" above: an open direction has
