@@ -2216,6 +2216,26 @@ have a seam".
 
 ## Found by use: the entries that were fixed
 
+- ✅ **scsynth's double-precision wrap and mod are written in the server,
+  beside the core's float ones** *(found 2026-11-29, in the GUI plan's
+  closing sweep of "One implementation of each thing")*. The transport's
+  phase wraps with a `f64` `sc_wrap` of `dsp::phase`, and the chaotic maps
+  take their modulo with a `f64` `sc_mod` of `dsp::chaos`; the core's
+  `builtins` has the same two rules in `f32` (`wrap`, and the private
+  `sc_mod` of the `%` operator), which the float copy of `sc_wrap` now
+  calls. The double `sc_mod` also lacks the float one's empty range (a
+  zero modulus gives `NaN` where the float one gives `0`), which no map
+  reaches today: the one caller floors its modulus at 0.001. What is
+  open: one implementation of each rule over both widths in the core,
+  and the server calling it.
+  *(Fixed 2026-11-29: each rule is written once in the core's `builtins`,
+  as a macro that states it at one width, and stated twice: `wrap` and
+  `wrap_f64`, the private `sc_mod` of the `%` operator and `mod_f64`. The
+  transport's phase and the chaotic maps call the `f64` ones. The double
+  `sc_mod` gains the float one's empty range, which its one caller never
+  reaches.)*
+
+
 - ✅ **The embedded engine runs without the SIGXCPU guard** *(found
   2026-10-15, by the first audit: the Python suite's embed tests were killed by
   SIGXCPU in the PipeWire callback, on a debug build sharing ten CPUs with

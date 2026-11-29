@@ -458,63 +458,96 @@ impl UnaryOp {
 /// operator table exists for.
 const SQRT2_MINUS_1: f32 = (core::f64::consts::SQRT_2 - 1.0) as f32;
 
-/// Wraps `x` into `[lo, hi)`, scsynth's `sc_wrap` -- including its two
-/// single-shift fast paths, which are not merely an optimization: the general
-/// branch below runs on the *already shifted* value, so a faithful port has to
-/// keep the same shape.
-#[inline]
-pub fn wrap(x: f32, lo: f32, hi: f32) -> f32 {
-    let range = hi - lo;
-    let x = if x >= hi {
-        let shifted = x - range;
-        if shifted < hi {
-            return shifted;
+/// **scsynth's `sc_wrap` at one width**: it writes the rule for `float`
+/// and again for `double`, and so does this, once.
+macro_rules! sc_wrap_at {
+    ($(#[$doc:meta])* $vis:vis fn $name:ident($t:ty)) => {
+        $(#[$doc])*
+        #[inline]
+        $vis fn $name(x: $t, lo: $t, hi: $t) -> $t {
+            let range = hi - lo;
+            let x = if x >= hi {
+                let shifted = x - range;
+                if shifted < hi {
+                    return shifted;
+                }
+                shifted
+            } else if x < lo {
+                let shifted = x + range;
+                if shifted >= lo {
+                    return shifted;
+                }
+                shifted
+            } else {
+                return x;
+            };
+            if hi == lo {
+                return lo;
+            }
+            x - range * ((x - lo) / range).floor()
         }
-        shifted
-    } else if x < lo {
-        let shifted = x + range;
-        if shifted >= lo {
-            return shifted;
-        }
-        shifted
-    } else {
-        return x;
     };
-    if hi == lo {
-        return lo;
-    }
-    x - range * ((x - lo) / range).floor()
 }
 
-/// Floored modulo into `[0, hi)`, scsynth's `sc_mod`, two fast paths and
-/// all: the result is `in` shifted by one `hi` where one shift lands it, and
-/// the floor division only past that. Ported as written rather than as
-/// `in - hi * floor(in / hi)`, which rounds differently on the shifted paths.
-/// A zero `hi` gives `0`; a negative `hi` follows the same code, as
-/// scsynth's does.
-#[inline]
-fn sc_mod(x: f32, hi: f32) -> f32 {
-    let lo = 0.0;
-    let x = if x >= hi {
-        let shifted = x - hi;
-        if shifted < hi {
-            return shifted;
+sc_wrap_at!(
+    /// Wraps `x` into `[lo, hi)`, scsynth's `sc_wrap` -- including its two
+    /// single-shift fast paths, which are not merely an optimization: the
+    /// general branch below runs on the *already shifted* value, so a
+    /// faithful port has to keep the same shape.
+    pub fn wrap(f32)
+);
+
+sc_wrap_at!(
+    /// [`wrap`] in `f64`, scsynth's `double` `sc_wrap`: what a position too
+    /// long for a float's precision wraps with (a phase counted in frames).
+    pub fn wrap_f64(f64)
+);
+
+/// **scsynth's `sc_mod` at one width**, written once as `sc_wrap_at` is.
+macro_rules! sc_mod_at {
+    ($(#[$doc:meta])* $vis:vis fn $name:ident($t:ty)) => {
+        $(#[$doc])*
+        #[inline]
+        $vis fn $name(x: $t, hi: $t) -> $t {
+            let lo = 0.0;
+            let x = if x >= hi {
+                let shifted = x - hi;
+                if shifted < hi {
+                    return shifted;
+                }
+                shifted
+            } else if x < lo {
+                let shifted = x + hi;
+                if shifted >= lo {
+                    return shifted;
+                }
+                shifted
+            } else {
+                return x;
+            };
+            if hi == lo {
+                return lo;
+            }
+            x - hi * (x / hi).floor()
         }
-        shifted
-    } else if x < lo {
-        let shifted = x + hi;
-        if shifted >= lo {
-            return shifted;
-        }
-        shifted
-    } else {
-        return x;
     };
-    if hi == lo {
-        return lo;
-    }
-    x - hi * (x / hi).floor()
 }
+
+sc_mod_at!(
+    /// Floored modulo into `[0, hi)`, scsynth's `sc_mod`, two fast paths and
+    /// all: the result is `in` shifted by one `hi` where one shift lands it,
+    /// and the floor division only past that. Ported as written rather than
+    /// as `in - hi * floor(in / hi)`, which rounds differently on the shifted
+    /// paths. A zero `hi` gives `0`; a negative `hi` follows the same code,
+    /// as scsynth's does.
+    fn sc_mod(f32)
+);
+
+sc_mod_at!(
+    /// `sc_mod` in `f64`, scsynth's `double` one: what a chaotic map's
+    /// state, kept in `f64`, is taken modulo with.
+    pub fn mod_f64(f64)
+);
 
 /// Folds `x` into `[lo, hi]`, scsynth's `sc_fold` -- reflecting at both ends as
 /// many times as needed. Note the general branch measures from the **original**

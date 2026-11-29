@@ -1894,19 +1894,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **scsynth's double-precision wrap and mod are written in the server,
-  beside the core's float ones** *(found 2026-11-29, in the GUI plan's
-  closing sweep of "One implementation of each thing")*. The transport's
-  phase wraps with a `f64` `sc_wrap` of `dsp::phase`, and the chaotic maps
-  take their modulo with a `f64` `sc_mod` of `dsp::chaos`; the core's
-  `builtins` has the same two rules in `f32` (`wrap`, and the private
-  `sc_mod` of the `%` operator), which the float copy of `sc_wrap` now
-  calls. The double `sc_mod` also lacks the float one's empty range (a
-  zero modulus gives `NaN` where the float one gives `0`), which no map
-  reaches today: the one caller floors its modulus at 0.001. What is
-  open: one implementation of each rule over both widths in the core,
-  and the server calling it.
-
 - ⬜ **A plugin's probe is written once per format** *(found 2026-11-29,
   the same sweep)*. `clap::scan` and `vst3::scan` each list their
   plugins, then probe each one the same way through `FormatInstance`

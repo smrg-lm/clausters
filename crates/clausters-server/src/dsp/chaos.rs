@@ -2,6 +2,8 @@
 //! `ChaosUGens.cpp`: iterated functions sampled at a rate, whose output is
 //! deterministic from its initial state and sensitive to it.
 
+use clausters_core::builtins::mod_f64;
+
 use crate::dsp::{ProcessCtx, UGen, at, interp};
 
 /// `Logistic(chaos_param, freq, init)`: the logistic map `y = r y (1 - y)`,
@@ -139,26 +141,6 @@ fn mod2pi(x: f64) -> f64 {
     }
 }
 
-/// scsynth's `double` `sc_mod` into `[0, m)`.
-#[inline]
-fn sc_mod(x: f64, m: f64) -> f64 {
-    if x >= m {
-        let y = x - m;
-        if y < m {
-            return y;
-        }
-        y - m * (y / m).floor()
-    } else if x < 0.0 {
-        let y = x + m;
-        if y >= 0.0 {
-            return y;
-        }
-        y - m * (y / m).floor()
-    } else {
-        x
-    }
-}
-
 /// The chaotic maps of scsynth's `ChaosUGens.cpp`, one engine for the
 /// twenty-four: a map stepped `freq` times a second (input 0; at the sample
 /// rate and above, every sample), its value held, joined by lines or by a
@@ -273,7 +255,7 @@ impl Chaos {
                 s[0] = (y * p[2]).sin() + p[3] * (x * p[2]).sin();
                 s[1] = (x * p[1]).sin() + p[4] * (y * p[1]).sin();
             }
-            ChaosMap::LinCong => s[0] = sc_mod(s[0] * p[1] + p[2], p[3].max(0.001)),
+            ChaosMap::LinCong => s[0] = mod_f64(s[0] * p[1] + p[2], p[3].max(0.001)),
             ChaosMap::Lorenz => {
                 let (sg, r, b, h) = (p[1], p[2], p[3], p[4]);
                 let (x, y, z) = (s[0], s[1], s[2]);

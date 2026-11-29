@@ -54,6 +54,8 @@
 //! they are modulation sources, meant to be read at control rate and to have
 //! exact corners.
 
+use clausters_core::builtins::wrap_f64;
+
 use crate::dsp::{ProcessCtx, TransportCtx, UGen, at};
 
 /// The fourth-order PolyBLEP residual over `x`, the distance from the
@@ -597,7 +599,7 @@ impl UGen for Phasor {
             }
             self.prev_trig = t;
             for (i, s) in output.iter_mut().enumerate() {
-                self.pos = sc_wrap(self.pos, at(start, i) as f64, at(end, i) as f64);
+                self.pos = wrap_f64(self.pos, at(start, i) as f64, at(end, i) as f64);
                 *s = self.pos as f32;
                 self.pos += at(rate, i) as f64;
             }
@@ -616,31 +618,9 @@ impl UGen for Phasor {
             }
             self.prev_trig = t;
             *s = self.pos as f32;
-            self.pos = sc_wrap(self.pos + r, at(start, i) as f64, at(end, i) as f64);
+            self.pos = wrap_f64(self.pos + r, at(start, i) as f64, at(end, i) as f64);
         }
     }
-}
-
-/// scsynth's `sc_wrap`: `x` wrapped into `[lo, hi)`, with a single
-/// subtraction for the common case of one range out, and `lo` when the range
-/// is empty.
-#[inline]
-pub(crate) fn sc_wrap(x: f64, lo: f64, hi: f64) -> f64 {
-    let range = hi - lo;
-    let y = if x >= hi {
-        x - range
-    } else if x < lo {
-        x + range
-    } else {
-        return x;
-    };
-    if (lo..hi).contains(&y) {
-        return y;
-    }
-    if hi == lo {
-        return lo;
-    }
-    y - range * ((y - lo) / range).floor()
 }
 
 /// The **transport's position**, as a signal -- what a buffer

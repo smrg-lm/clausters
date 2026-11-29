@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **scsynth's double-precision wrap and mod are written in the server,
-  beside the core's float ones** *(`crates/clausters-server/PLAN.md`, Found
-  by use)*. One implementation of each over both widths, in the core.
-
 - ⬜ **A plugin's probe is written once per format**
   *(`crates/clausters-server/PLAN.md`, Found by use)*. One probe over the
   instance a format loads, and a failure that names what failed in both.
