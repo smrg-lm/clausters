@@ -9,12 +9,13 @@ use std::time::Instant;
 use clausters_core::osc::{OscMessage, OscPacket, OscType};
 use tracing::{debug, warn};
 
-use crate::host::Host;
 #[cfg(feature = "standalone")]
 use crate::host::ServerLink;
 use crate::host::activity::Count;
 use crate::host::fetch::{BufferFetches, WaveWant};
-use crate::host::frame::{self, Owed};
+use crate::host::frame;
+use crate::host::front::SlotsMut;
+use crate::host::front::leg::ServerLeg;
 use crate::host::instance::Leg;
 use crate::host::replies::Front;
 use crate::host::widget::element::{Loaded, SlotKey, SlotKind};
@@ -167,25 +168,6 @@ impl App {
         }
     }
 
-    /// Sends one fetch-machine message over the client leg (`/buffer_query`,
-    /// `/buffer_getRange`), warning instead of failing when no server is attached.
-    fn send_to_server(&self, msg: OscMessage) {
-        // **A list's questions are the host's to answer**, with or without a
-        // server attached.
-        if crate::host::disk::list_key_of(&msg).is_some() {
-            return self.host.ask_disk(msg);
-        }
-        let Some(server) = self.host.server() else {
-            return warn!(
-                "waveform references a server buffer but no audio server is attached (--server)"
-            );
-        };
-        let addr = msg.addr.clone();
-        if let Err(e) = server.send(msg) {
-            warn!("failed to send {addr} to the audio server: {e}");
-        }
-    }
-
     /// Pops every pending reply from an embedded server and routes it, the
     /// embed counterpart of the UDP reply thread. Only built with the
     /// `standalone` feature (the only way to get an embed link); otherwise a
@@ -259,7 +241,8 @@ impl App {
     }
 
     /// Asks the server for what every bound widget of the open windows writes
-    /// ([`Host::read_back_asks`]); the answers come back as replies.
+    /// ([`crate::host::Host::read_back_asks`]); the answers come back as
+    /// replies.
     ///
     /// Of the windows in `open`, each counted for the pass it asked for.
     pub(super) fn read_back(&mut self, open: &[i32]) {
@@ -451,34 +434,14 @@ impl App {
     }
 }
 
-/// The native front's side of the replies read once for both fronts: a
-/// window's slots live in its `WindowState`, and a message leaves over the
-/// client leg.
-impl Front for App {
-    fn host(&self) -> &Host {
-        &self.host
-    }
-
-    fn host_mut(&mut self) -> &mut Host {
-        &mut self.host
-    }
+/// The native front's part of the server leg: a window's slots live in
+/// its `WindowState`, and a resource lands in one at once.
+impl ServerLeg for App {
+    const NO_SERVER: &'static str =
+        "waveform references a server buffer but no audio server is attached (--server)";
 
     fn fetches(&mut self) -> &mut BufferFetches {
         &mut self.fetches
-    }
-
-    fn to_server(&self, msg: OscMessage) {
-        self.send_to_server(msg);
-    }
-
-    fn redraw_window(&self, def_id: i32) {
-        if let Some(ws) = self.windows.get(&def_id) {
-            ws.repaint();
-        }
-    }
-
-    fn window_open(&self, def_id: i32) -> bool {
-        self.windows.contains_key(&def_id)
     }
 
     fn place_slot(&mut self, def_id: i32, at: (i32, SlotKey), data: Loaded) -> Option<usize> {
@@ -493,55 +456,8 @@ impl Front for App {
         )
     }
 
-    fn release_slot(&mut self, def_id: i32, widget_id: i32, key: SlotKey) {
-        if let Some(slot) = self
-            .windows
-            .get_mut(&def_id)
-            .and_then(|ws| ws.waveforms.get_mut(&(widget_id, key)))
-        {
-            slot.view.release_data();
-        }
-    }
-
-    fn stale_columns(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool {
-        let Some(ws) = self.windows.get(&def_id) else {
-            return false;
-        };
-        let slots = &ws.spectrograms;
-        slots
-            .get(&at)
-            .is_some_and(|slot| slot.keeps_columns(frames))
-    }
-
-    fn picture_frames(&self, def_id: i32, widget_id: i32) -> Option<usize> {
-        self.windows
-            .get(&def_id)?
-            .waveforms
-            .get(&(widget_id, SlotKey::SELF))
-            .map(|slot| slot.view.total_samples())
-    }
-
-    fn take_owed(&self, def_id: i32) -> Vec<(i32, SlotKey, Owed)> {
-        let Some(ws) = self.windows.get(&def_id) else {
-            return Vec::new();
-        };
-        ws.waveforms
-            .iter()
-            .filter_map(|((widget_id, key), slot)| slot.owed.take().map(|o| (*widget_id, *key, o)))
-            .chain(
-                ws.spectrograms
-                    .iter()
-                    .filter_map(|((widget_id, key), slot)| {
-                        slot.owed.take().map(|o| (*widget_id, *key, o))
-                    }),
-            )
-            .collect()
-    }
-
-    fn held(&self) -> Vec<i32> {
-        self.windows
-            .values()
-            .filter_map(|ws| ws.hand.gestures.holding())
-            .collect()
+    fn slots_mut(&mut self, def_id: i32) -> Option<SlotsMut<'_>> {
+        let ws = self.windows.get_mut(&def_id)?;
+        Some((&mut ws.waveforms, &mut ws.spectrograms))
     }
 }

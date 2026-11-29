@@ -11,9 +11,10 @@
 //!
 //! What a front differs in is small, and it is the [`Front`] trait: where a
 //! widget's GPU slot lives and how it lets go of its samples, how a window is
-//! asked to draw again, and how a message leaves for the server. Everything
-//! else is the provided methods here, so a fix to one reply is a fix in both
-//! builds.
+//! asked to draw again, and how a message leaves for the server. The one
+//! front answers it for both shells ([`crate::host::front::leg`]), and a
+//! test answers it with no window at all. Everything else is the provided
+//! methods here, so a fix to one reply is a fix in both builds.
 //!
 //! What a placement says is `info`, which a release build keeps: which route a
 //! take took -- downloaded, drawn from its summary, a span read back -- is what

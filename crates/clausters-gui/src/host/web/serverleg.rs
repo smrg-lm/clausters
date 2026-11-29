@@ -15,7 +15,9 @@
 //! its canvases in one synchronous pass (`WebApp::schedule_stream_sync`).
 
 use super::*;
-use crate::host::frame::Owed;
+
+use crate::host::front::SlotsMut;
+use crate::host::front::leg::ServerLeg;
 use crate::host::replies::Front;
 use crate::host::widget::element::SlotKey;
 
@@ -207,8 +209,8 @@ impl WebApp {
 
     /// Routes one decoded OSC packet from the audio server (the WS leg): the
     /// streamed `/bus_stream.reply` snapshots into [`StreamedBuses`], the buffer replies
-    /// into the shared fetch machine. The browser twin of the native
-    /// `handle_server_packet`.
+    /// into the shared fetch machine, as the native `handle_server_packet`
+    /// routes what its carriers bring.
     pub(super) fn on_server_inbound(&mut self, bytes: &[u8]) {
         let packet = match decode_packet(bytes) {
             Ok(p) => p,
@@ -358,23 +360,6 @@ impl WebApp {
         }
     }
 
-    /// Sends one fetch-machine message over the WS leg (`/buffer_query`, `/buffer_getRange`),
-    /// logging instead of failing when no server is attached.
-    pub(super) fn send_to_server(&self, msg: OscMessage) {
-        // **A list's questions are the host's to answer**, with or without a
-        // server connected.
-        if crate::host::disk::list_key_of(&msg).is_some() {
-            return self.host.ask_disk(msg);
-        }
-        let Some(server) = self.host.server() else {
-            return log("waveform references a server buffer but no --ws server is connected");
-        };
-        let addr = msg.addr.clone();
-        if let Err(e) = server.send(msg) {
-            log(&format!("failed to send {addr} to the audio server: {e}"));
-        }
-    }
-
     /// Encodes `msg` and pushes it to the outbox for client `to` to drain
     /// ([`ClientId::Web`]): the page's own script's goes to every client of
     /// the page, as a page with one client had it. Also logs a short summary
@@ -392,32 +377,15 @@ impl WebApp {
     }
 }
 
-/// The browser front's side of the replies read once for both fronts: a
-/// canvas's slots live in its render state (or wait for it, while its GPU
-/// comes up), and a message leaves over the page's server leg.
-impl Front for WebApp {
-    fn host(&self) -> &Host {
-        &self.host
-    }
-
-    fn host_mut(&mut self) -> &mut Host {
-        &mut self.host
-    }
+/// The browser front's part of the server leg: a canvas's slots live in
+/// its render state, and a resource that lands before its GPU is up waits
+/// for it.
+impl ServerLeg for WebApp {
+    const NO_SERVER: &'static str =
+        "waveform references a server buffer but no --ws server is connected";
 
     fn fetches(&mut self) -> &mut BufferFetches {
         &mut self.fetches
-    }
-
-    fn to_server(&self, msg: OscMessage) {
-        self.send_to_server(msg);
-    }
-
-    fn redraw_window(&self, def_id: i32) {
-        self.request_redraw(def_id);
-    }
-
-    fn window_open(&self, def_id: i32) -> bool {
-        self.canvases.contains_key(&def_id)
     }
 
     fn place_slot(&mut self, def_id: i32, at: (i32, SlotKey), data: Loaded) -> Option<usize> {
@@ -425,60 +393,8 @@ impl Front for WebApp {
         None
     }
 
-    fn release_slot(&mut self, def_id: i32, widget_id: i32, key: SlotKey) {
-        if let Some(slot) = self
-            .canvases
-            .get_mut(&def_id)
-            .and_then(|c| c.render.as_mut())
-            .and_then(|r| r.waveforms.get_mut(&(widget_id, key)))
-        {
-            slot.view.release_data();
-        }
-    }
-
-    fn stale_columns(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool {
-        let Some(render) = self.canvases.get(&def_id).and_then(|c| c.render.as_ref()) else {
-            return false;
-        };
-        let slots = &render.spectrograms;
-        slots
-            .get(&at)
-            .is_some_and(|slot| slot.keeps_columns(frames))
-    }
-
-    fn picture_frames(&self, def_id: i32, widget_id: i32) -> Option<usize> {
-        self.canvases
-            .get(&def_id)?
-            .render
-            .as_ref()?
-            .waveforms
-            .get(&(widget_id, SlotKey::SELF))
-            .map(|slot| slot.view.total_samples())
-    }
-
-    fn take_owed(&self, def_id: i32) -> Vec<(i32, SlotKey, Owed)> {
-        let Some(render) = self.canvases.get(&def_id).and_then(|c| c.render.as_ref()) else {
-            return Vec::new();
-        };
-        render
-            .waveforms
-            .iter()
-            .filter_map(|((widget_id, key), slot)| slot.owed.take().map(|o| (*widget_id, *key, o)))
-            .chain(
-                render
-                    .spectrograms
-                    .iter()
-                    .filter_map(|((widget_id, key), slot)| {
-                        slot.owed.take().map(|o| (*widget_id, *key, o))
-                    }),
-            )
-            .collect()
-    }
-
-    fn held(&self) -> Vec<i32> {
-        self.canvases
-            .values()
-            .filter_map(|slot| slot.hand.gestures.holding())
-            .collect()
+    fn slots_mut(&mut self, def_id: i32) -> Option<SlotsMut<'_>> {
+        let render = self.canvases.get_mut(&def_id)?.render.as_mut()?;
+        Some((&mut render.waveforms, &mut render.spectrograms))
     }
 }

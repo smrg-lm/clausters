@@ -17,6 +17,7 @@
 //! JSON over OSC.
 
 use super::*;
+use crate::host::front::leg::ServerLeg;
 use crate::host::widget::element::{Bulk, SlotKey};
 
 /// Every element's **declared** bulk resource, as fetches to start -- and the

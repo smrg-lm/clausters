@@ -2115,9 +2115,14 @@ over all of them.
   shell's, as a desktop had it, which a page's panes read anyway (they
   share the shell's).
 
-  Left for the second half: the server leg (the two `serverleg.rs`, and
-  `replies::Front`, which stays a trait of its own because the replies'
-  tests implement it), and a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
+  Then the server leg (`host::front::leg`): what the replies ask a front
+  (`replies::Front`) is answered once, for every front, over where the
+  one front says a window's slots are, and a shell says only where its
+  fetch machine is, how a resource lands in a slot and which slot to let
+  go of; a message for the server leaves through one door. The replies'
+  own trait stays, since their tests answer it with no window at all.
+
+  Left for the second half: a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
   the histories, the frame's inputs, the tick's demand). One difference
   to settle there as a design error or not: a desktop keeps what a client
   asks of a window that is not open yet and does it once the window

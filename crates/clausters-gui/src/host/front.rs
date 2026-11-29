@@ -23,6 +23,9 @@
 //!   becomes text is the platform's (a desktop reads its key event, a page
 //!   the field the browser composes into), and both hand the keys to
 //!   [`Front::key_typed`].
+//! - **The server leg** ([`leg`]): what a front sends the audio server,
+//!   and the replies' questions answered once over where a window's slots
+//!   are.
 //! - **The dock** ([`dock`]): a shell's routing of an event to the pane it
 //!   reaches or to its chrome, what a pane is told as the layout moves, and
 //!   the answers to `/gui_dock`, over what each platform's shell is.
@@ -33,6 +36,7 @@
 //! nothing ([`Front::settled`], [`Front::gesture_effects_end`]).
 
 pub(crate) mod dock;
+pub(crate) mod leg;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -150,6 +154,12 @@ pub(crate) struct Hand {
 pub(crate) type Slots<'a> = (
     &'a HashMap<SlotAt, WaveformSlot>,
     &'a HashMap<SlotAt, SpectrogramSlot>,
+);
+
+/// [`Slots`], mutably.
+pub(crate) type SlotsMut<'a> = (
+    &'a mut HashMap<SlotAt, WaveformSlot>,
+    &'a mut HashMap<SlotAt, SpectrogramSlot>,
 );
 
 /// **What a client asked of a window's hand before the window was open**: a

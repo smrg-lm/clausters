@@ -39,6 +39,7 @@ use winit::window::{Window, WindowId};
 
 use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
+use crate::host::front::leg::ServerLeg as _;
 use crate::peaks::MultiPyramid;
 use crate::spectrogram::Stft;
 use crate::view::Renderers;
