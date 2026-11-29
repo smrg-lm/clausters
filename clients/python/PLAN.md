@@ -213,6 +213,31 @@ finished work, where a pending item reads as done.
 
 - ⬜ The FFI-overhead threshold at which the scalar builtin uses a pure-language fallback instead of crossing the boundary.
 
+- ⬜ **The shared core's own description is stale** *(found 2026-11-29,
+  reading the crate as a whole)*. `clausters-core`'s crate documentation
+  lists 30 of its 56 modules (none of `replies`, `timeline`, `pcm`, `midi`,
+  `mixer`, `folders`, `records`, which the one-implementation track put
+  there), still says JavaScript comes later, and its manifest's
+  description names only the builtins, the generator and the timing and
+  OSC math; `oscil` gives as its reason a client drawing its own trace,
+  which the clients never do.
+
+- ⬜ **Modules of the shared core with one user and no reason written**
+  *(found 2026-11-29, the same reading)*. The core is where a rule more
+  than one crate or client reads is written once, and eight modules have
+  one reader: `event_bus` and `pvprog` the server, `edit` none at all (its
+  last caller, the server's buffer edits, is gone), `oscil`, `time` and
+  `workspace` the host, `event_graph` the editing crate, `channel_matrix`
+  and `spectrum` other modules of the core. Each moves to the crate that
+  reads it, or says why it stays.
+
+- ⬜ **The shared core is 56 modules side by side** *(found 2026-11-29,
+  the same reading)*. A numeric operator, the shared segment's layout, a
+  sound file's header, the multitrack's node system and the widget ids sit
+  at one level, so what the crate holds is read off a list rather than off
+  its shape. Grouped by what each module is, with every path that names
+  one moved in the same change.
+
 ## Future directions (a design that is not a fix)
 
 Every entry carries a checkbox, like "Found by use" above: an open direction has
