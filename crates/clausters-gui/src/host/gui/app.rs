@@ -267,14 +267,9 @@ pub(super) struct App {
     /// a frame ([`App::tick_demand`]).
     tick_reasons: HashMap<i32, Vec<Reason>>,
     /// **The dock**, once a window opened as a pane of it
-    /// (`Host::dock`): its window, its surface and its panes.
-    pub(super) dock: Option<super::dock::Shell>,
-    /// The windows taken out of the dock into windows of their own, which
-    /// stay out until they are put back.
-    pub(super) undocked: std::collections::HashSet<i32>,
-    /// **The floating panels**: each window taken out of the dock, drawn
-    /// under its panel's bar in a window of its own.
-    pub(super) floats: HashMap<i32, super::dock::Shell>,
+    /// (`Host::dock`), and the floating panels, each a window taken out of
+    /// it: their windows, their surfaces and their panes.
+    pub(super) shells: crate::host::front::dock::Shells<super::dock::Own>,
     /// The pointer's shapes drawn from an icon, made per size.
     pub(super) cursors: crate::host::pointer::Cursors,
     /// What a window moving into or out of the dock carries to the window it
@@ -334,9 +329,7 @@ impl App {
             midi_warned: false,
             tick_clock: Default::default(),
             tick_reasons: HashMap::new(),
-            dock: None,
-            undocked: Default::default(),
-            floats: HashMap::new(),
+            shells: Default::default(),
             cursors: Default::default(),
             carried: HashMap::new(),
         }
@@ -1132,7 +1125,7 @@ impl ApplicationHandler<UserEvent> for App {
         // the dock's window holds panes, each a window with no surface, and
         // so does a floating panel's
         if let Some(which) = self.shell_of(window_id) {
-            if let Some(scale) = self.shell_scale(which) {
+            if let Some(scale) = self.shells.get(which).map(|s| s.scale) {
                 self.cursors.make(event_loop, pointer_px(scale));
             }
             self.dock_event(event_loop, which, event);
@@ -1146,24 +1139,19 @@ impl ApplicationHandler<UserEvent> for App {
             let px = pointer_px(window.scale_factor() as f32);
             self.cursors.make(event_loop, px);
         }
-        self.def_event(event_loop, def_id, event);
+        self.def_event(Loop::Shown(event_loop), def_id, event);
     }
 }
 
 impl App {
     /// **What the platform said of window `def_id`**: its own window's event,
     /// or one the dock handed the pane it reached, in the pane's pixels.
-    pub(super) fn def_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        def_id: i32,
-        event: WindowEvent,
-    ) {
+    pub(super) fn def_event(&mut self, lp: Loop<'_>, def_id: i32, event: WindowEvent) {
         if self.on_input(def_id, &event) {
             return;
         }
         match event {
-            WindowEvent::CloseRequested => self.user_close(def_id, Loop::Shown(event_loop)),
+            WindowEvent::CloseRequested => self.user_close(def_id, lp),
             // **The window came back, or went**: an owner that asked is told,
             // which is when an editor checks its files on disk.
             WindowEvent::Focused(active) => self.activate(def_id, active),
@@ -1230,9 +1218,9 @@ impl App {
                 // a pane is not a window of the desktop's: Escape is not its
                 if self.key_typed(def_id, keys) == Some(false)
                     && matches!(pressed, Key::Named(NamedKey::Escape))
-                    && !self.is_pane(def_id)
+                    && !self.shells.is_pane(def_id)
                 {
-                    self.user_close(def_id, Loop::Shown(event_loop));
+                    self.user_close(def_id, lp);
                 }
             }
             // **What cannot be seen is not drawn.** The platform says when a

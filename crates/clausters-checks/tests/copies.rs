@@ -31,9 +31,6 @@ const FAUST_APIS: &str =
 const CONFORMANCE: &str =
     "each answers one trait's questions, and the answers call the helpers they share";
 
-/// Where the copies are joined: the plan and the track that hold each case.
-const FRONTS: &str = "the GUI plan, \"One implementation of each thing\": the two windowed fronts";
-
 /// **The pairs of files that share a run today**, as `(file, file, why)`,
 /// the two in the order a failure prints them.
 ///
@@ -80,11 +77,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "crates/clausters-gui/src/host/elements/number.rs",
         "crates/clausters-gui/src/host/elements/slider.rs",
         CONFORMANCE,
-    ),
-    (
-        "crates/clausters-gui/src/host/gui/dock.rs",
-        "crates/clausters-gui/src/host/web/dock.rs",
-        FRONTS,
     ),
     (
         "crates/clausters-server/src/dsp/features.rs",

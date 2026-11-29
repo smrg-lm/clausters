@@ -10,6 +10,7 @@
 //! the desktop calls, which is what makes the two pixel-faithful.
 
 use super::*;
+use crate::host::front::dock::Docked;
 use crate::host::front::{Hand, Mods};
 use crate::host::world::World;
 
@@ -304,13 +305,13 @@ impl WebApp {
         }
         // **With a dock, a window is a pane of it**, whatever canvas
         // the page offered for it -- or, taken out of it, a floating panel's.
-        if self.dock.is_some() {
+        if self.shells.main.is_some() {
             if canvas.is_some() {
                 log(&format!(
                     "def {def_id}: a pane of the dock; the canvas offered for it is left empty"
                 ));
             }
-            if self.undocked.contains(&def_id) {
+            if self.shells.undocked.contains(&def_id) {
                 self.open_float(event_loop, def_id);
             } else {
                 self.attach_pane(crate::host::dock::Which::Main, def_id);
@@ -408,7 +409,7 @@ impl WebApp {
         {
             self.by_winit.remove(&slot.window.id());
         }
-        self.detach_pane(def_id);
+        self.unplace_pane(def_id);
         self.pending_attach.retain(|(id, _)| *id != def_id);
         self.fetches.drop_def(def_id);
         self.on_tree_changed();
@@ -477,7 +478,7 @@ impl WebApp {
         let whole = capture || self.canvases.get(&def).is_none_or(CanvasSlot::whole_wanted);
         // the canvas is never made smaller than its root's floor
         // (a pane's floor is the dock's to keep, not its canvas')
-        if whole && !self.is_pane(def) {
+        if whole && !self.shells.is_pane(def) {
             let min = self.host.window_min_px(def);
             if let Some(slot) = self.canvases.get_mut(&def) {
                 let window = slot.window.clone();

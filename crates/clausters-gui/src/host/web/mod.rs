@@ -31,7 +31,7 @@ use clausters_core::osc::{OscMessage, OscPacket, OscType, decode_packet, encode}
 use wasm_bindgen::prelude::*;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
-use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
+use winit::event::{ElementState, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::Key;
 use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys, WindowExtWebSys};
@@ -340,16 +340,11 @@ struct WebApp {
     pending_attach: Vec<(i32, Option<web_sys::HtmlCanvasElement>)>,
     /// **The dock**, once the page handed it a canvas
     /// ([`GuiBridge::dock`](bridge::GuiBridge)): every window a pane of
-    /// it.
-    dock: Option<dock::WebShell>,
+    /// it; and the floating panels, each a window taken out of it, in a
+    /// canvas of its own.
+    shells: crate::host::front::dock::Shells<dock::Own>,
     /// The dock's canvas, handed over before the loop resumed.
     pending_dock: Option<web_sys::HtmlCanvasElement>,
-    /// The windows taken out of the dock into canvases of their own, which
-    /// stay out until they are put back.
-    undocked: std::collections::HashSet<i32>,
-    /// **The floating panels**: each window taken out of the dock, drawn
-    /// under its panel's bar in a canvas of its own.
-    floats: HashMap<i32, dock::WebShell>,
     /// The pointer's shapes drawn from an icon, made once: a page's cursor
     /// picture is in CSS pixels, one size at every density.
     cursors: crate::host::pointer::Cursors,
@@ -477,10 +472,8 @@ impl WebApp {
             capturing: Vec::new(),
             resumed: false,
             pending_attach: Vec::new(),
-            dock: None,
+            shells: Default::default(),
             pending_dock: None,
-            undocked: Default::default(),
-            floats: HashMap::new(),
             cursors: Default::default(),
             buses: Arc::new(StreamedBuses::default()),
             streamed: Vec::new(),
@@ -1034,7 +1027,7 @@ impl WebApp {
     /// edge.
     fn tick_wanted(&self) -> bool {
         self.demand().animated
-            || self.dock_waiting()
+            || self.shells.waiting()
             || self.timers_pending()
             || self.canvases.keys().any(|def| self.edge_scrolling(*def))
     }

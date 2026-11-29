@@ -27,6 +27,7 @@ use crate::view::Renderers;
 
 use super::app::{App, WindowState};
 use super::{Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN};
+use crate::host::front::dock::Docked;
 use crate::host::front::{Front, Hand};
 
 /// What a `/gui_def` builds for a window that already exists: the bulk slots,
@@ -107,7 +108,7 @@ impl App {
                     // a pane of the dock, on its device, or -- taken out of
                     // it -- a floating panel's
                     _ if self.host.dock => {
-                        let gpu = if self.undocked.contains(&id) {
+                        let gpu = if self.shells.undocked.contains(&id) {
                             self.open_float(lp, id, (width, height))
                         } else {
                             self.open_pane(lp, id)
@@ -405,13 +406,7 @@ impl App {
         if !self.host.dock {
             return Err("this host has no dock".into());
         }
-        if self.is_pane(id) == into {
-            return Err(if into {
-                format!("window {id} is a pane already")
-            } else {
-                format!("window {id} is not a pane")
-            });
-        }
+        self.movable(id, into)?;
         let ws = self
             .windows
             .remove(&id)
@@ -434,12 +429,12 @@ impl App {
         );
         self.fetches.drop_def(id);
         if into {
-            self.undocked.remove(&id);
+            self.shells.undocked.remove(&id);
         } else {
-            self.undocked.insert(id);
+            self.shells.undocked.insert(id);
         }
         // out of the dock, or out of its floating panel
-        self.close_pane(id);
+        self.unplace_pane(id);
         self.open_window(lp, id, origin);
         self.carried.remove(&id);
         if self.windows.contains_key(&id) {
@@ -458,7 +453,7 @@ impl App {
     }
 
     pub(super) fn drop_window(&mut self, id: i32) {
-        self.undocked.remove(&id);
+        self.shells.undocked.remove(&id);
         self.carried.remove(&id);
         // **Closing lets go of what the window ticked for**: its def may stay
         // with the host until its owner frees it, and nothing is done for it
@@ -469,7 +464,7 @@ impl App {
         {
             self.by_winit.remove(&window.id());
         }
-        self.close_pane(id);
+        self.unplace_pane(id);
         // the size it was left at is kept as it closes
         self.host.sizes.save();
         // Drop any pending buffer wants this window had, so a finished fetch does

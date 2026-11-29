@@ -9,6 +9,7 @@ use super::input::{PAGE_POINTER_PX, at_fit};
 use super::*;
 use crate::host::DockClose;
 use crate::host::dock::call::Call;
+use crate::host::front::dock::Docked;
 use crate::host::front::{Front, Hand, Settled, Slots};
 use crate::host::gestures::Wheel;
 use crate::host::pointer::Pointer;
@@ -107,7 +108,7 @@ impl Front for WebApp {
     }
 
     fn in_shell(&self, def: i32) -> bool {
-        WebApp::in_shell(self, def)
+        self.shells.in_shell(def)
     }
 
     fn on_open(&mut self, event_loop: &ActiveEventLoop, id: i32, from: ClientId) {
@@ -153,9 +154,9 @@ impl Front for WebApp {
     fn on_close(&mut self, _: &ActiveEventLoop, id: i32) {
         // a pane, or a window taken out of the dock, is the host's: it goes
         // with its window, as a window of the platform does
-        if self.is_pane(id) || self.undocked.contains(&id) {
+        if self.shells.is_pane(id) || self.shells.undocked.contains(&id) {
             self.drop_own(id);
-            self.undocked.remove(&id);
+            self.shells.undocked.remove(&id);
         } else if let Some(slot) = self.canvases.get_mut(&id) {
             slot.clear_def_state();
             slot.request_redraw();
@@ -177,7 +178,7 @@ impl Front for WebApp {
         if let (Some(canvas), Some(title), false) = (
             self.canvases.get(&id).and_then(|s| s.window.canvas()),
             self.host.window_title(id),
-            self.is_pane(id),
+            self.shells.is_pane(id),
         ) {
             let _ = canvas.set_attribute("aria-label", &title);
         }

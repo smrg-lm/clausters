@@ -245,7 +245,7 @@ impl WebApp {
     pub(super) fn paste_window(&self, to: PasteTo) -> Option<i32> {
         match to {
             PasteTo::Window(def) => Some(def),
-            PasteTo::Shell(which) => self.shell_focus(which),
+            PasteTo::Shell(which) => self.shells.focus(which),
         }
     }
 

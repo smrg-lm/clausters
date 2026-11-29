@@ -9,6 +9,7 @@ use clausters_net::Conn;
 use tracing::warn;
 
 use crate::host::dock::call::Call;
+use crate::host::front::dock::Docked;
 use crate::host::front::{Asked, Front, Hand, Slots};
 use crate::host::gestures::Wheel;
 use crate::host::pointer::{Pointer, pointer_px};
@@ -174,7 +175,7 @@ impl Front for App {
     }
 
     fn in_shell(&self, def: i32) -> bool {
-        App::in_shell(self, def)
+        self.shells.in_shell(def)
     }
 
     fn on_open(&mut self, lp: Loop<'_>, def: i32, from: ClientId) {

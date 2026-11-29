@@ -23,11 +23,16 @@
 //!   becomes text is the platform's (a desktop reads its key event, a page
 //!   the field the browser composes into), and both hand the keys to
 //!   [`Front::key_typed`].
+//! - **The dock** ([`dock`]): a shell's routing of an event to the pane it
+//!   reaches or to its chrome, what a pane is told as the layout moves, and
+//!   the answers to `/gui_dock`, over what each platform's shell is.
 //!
 //! Where a shell needs to do something after the front has -- a page aims
 //! its composition field after a press, and starts its tick when a gesture
 //! leaves work for it -- the front calls a hook with a default that does
 //! nothing ([`Front::settled`], [`Front::gesture_effects_end`]).
+
+pub(crate) mod dock;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -61,6 +66,18 @@ impl Mods {
     pub(crate) fn bits(shift: bool, control: bool, alt: bool, logo: bool, mac: bool) -> u8 {
         let (ctrl, unnamed) = crate::host::winit_keys::command(control, logo, mac);
         u8::from(shift) | u8::from(ctrl) << 1 | u8::from(alt) << 2 | u8::from(unnamed) << 3
+    }
+
+    /// The bits for the modifiers winit reports.
+    pub(crate) fn of(mods: &winit::event::Modifiers, mac: bool) -> u8 {
+        let state = mods.state();
+        Self::bits(
+            state.shift_key(),
+            state.control_key(),
+            state.alt_key(),
+            state.super_key(),
+            mac,
+        )
     }
 
     /// The bits a script's hand holds ([`PointerMods`]): it has no name for
@@ -781,14 +798,7 @@ pub(crate) trait Front {
     fn on_input(&mut self, def: i32, event: &WindowEvent) -> bool {
         match event {
             WindowEvent::ModifiersChanged(mods) => {
-                let state = mods.state();
-                let bits = Mods::bits(
-                    state.shift_key(),
-                    state.control_key(),
-                    state.alt_key(),
-                    state.super_key(),
-                    self.on_mac(),
-                );
+                let bits = Mods::of(mods, self.on_mac());
                 if let Some(hand) = self.hand(def) {
                     hand.mods.set(bits);
                 }

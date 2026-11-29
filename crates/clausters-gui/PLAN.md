@@ -2106,10 +2106,18 @@ over all of them.
   the input (the native `input.rs` is gone; the page's keeps a finger,
   its keys and which instance an event is for). No behaviour moved.
 
-  Left for the second half: the dock's routing (the two `dock.rs`), the
-  server leg (the two `serverleg.rs`, and `replies::Front`, which stays a
-  trait of its own until then because the replies' tests implement it),
-  and a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
+  The dock's routing moved next (`host::front::dock`): a shell is one
+  struct over the platform's part of it, and a `Docked` trait over the
+  front routes an event to the pane or the chrome it reaches, settles the
+  shells after a move and answers `/gui_dock`; each `dock.rs` keeps its
+  shell's surface, how a window moves in and out and what closing the
+  dock means. The modifiers a pane is told before an input are the
+  shell's, as a desktop had it, which a page's panes read anyway (they
+  share the shell's).
+
+  Left for the second half: the server leg (the two `serverleg.rs`, and
+  `replies::Front`, which stays a trait of its own because the replies'
+  tests implement it), and a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
   the histories, the frame's inputs, the tick's demand). One difference
   to settle there as a design error or not: a desktop keeps what a client
   asks of a window that is not open yet and does it once the window
