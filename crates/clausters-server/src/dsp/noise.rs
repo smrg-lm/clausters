@@ -28,6 +28,8 @@
 //! - **Impulsive and chaotic** -- `Dust`/`Dust2` (random impulses at a mean
 //!   density) and `Crackle` (a chaotic map from a random start).
 
+use clausters_core::builtins::wrap;
+
 use crate::dsp::interp::cubic;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
@@ -548,26 +550,6 @@ pub enum LfdShape {
     Cubic,
 }
 
-/// scsynth's `float` `sc_wrap` into `[lo, hi)`.
-#[inline]
-pub(crate) fn sc_wrap(x: f32, lo: f32, hi: f32) -> f32 {
-    let range = hi - lo;
-    let y = if x >= hi {
-        x - range
-    } else if x < lo {
-        x + range
-    } else {
-        return x;
-    };
-    if (lo..hi).contains(&y) {
-        y
-    } else if hi == lo {
-        lo
-    } else {
-        y - range * ((y - lo) / range).floor()
-    }
-}
-
 /// `LFDNoise0`, `LFDClipNoise`, `LFDNoise1`, `LFDNoise3`: a random value
 /// `freq` times a second, held, joined by lines or by a cubic -- the
 /// **dynamic** forms of the `LFNoise` family. Their position in the segment
@@ -628,7 +610,7 @@ impl UGen for LfdNoise {
         for (i, s) in output.iter_mut().enumerate() {
             self.phase -= at(freq, i).abs() * dur;
             if self.phase < 0.0 {
-                self.phase = sc_wrap(self.phase, 0.0, 1.0);
+                self.phase = wrap(self.phase, 0.0, 1.0);
                 let v = &mut self.v;
                 match self.shape {
                     LfdShape::Step => v[0] = self.rand.draw(|g| g.frand2()),

@@ -24,9 +24,9 @@
 
 use crate::dsp::buffer::Buffer;
 use crate::dsp::interp::cubic;
-use crate::dsp::noise::sc_wrap;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
+use clausters_core::builtins::wrap;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 // --- the window --------------------------------------------------------------
@@ -129,7 +129,7 @@ fn pan_gain(pan: f32, n: usize, chan: usize) -> Option<f32> {
         return Some(1.0);
     }
     let (first, angle) = if n > 2 {
-        let p = sc_wrap(pan * 0.5, 0.0, 1.0);
+        let p = wrap(pan * 0.5, 0.0, 1.0);
         let c = n as f32 * p + 0.5;
         let i = c.floor();
         ((i as usize) % n, ((c - i) as f64) * FRAC_PI_2)
