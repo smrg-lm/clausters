@@ -273,3 +273,69 @@ def test_declared_types_match_the_header(surfaces):
             wrong.append(f"{name}: returns {ret}, declared {got}")
     assert not wrong, "ctypes types disagree with the C ABI:\n" + "\n".join(wrong)
 
+
+
+# What an optional block of the binding declares: `lib.<symbol>.restype` or
+# `.argtypes`.
+DECLARED = re.compile(r"\blib\.(\w+)\.(?:restype|argtypes)\b")
+# The feature each optional block's flag says the library was built with.
+FLAG_FEATURE = {"_HAS_NOTATION": "notation", "_HAS_ENGRAVER": "verovio"}
+
+
+def optional_blocks(source: str) -> list[tuple[str, list[str]]]:
+    """`[(flag, [symbol])]`: each `try:` of the binding whose
+    `except AttributeError:` returns and leaves a flag unset, with the
+    symbols its body declares."""
+    lines = source.splitlines()
+    blocks = []
+    for i, line in enumerate(lines):
+        if line.strip() != "try:":
+            continue
+        indent = line[: len(line) - len(line.lstrip())]
+        end = next(
+            j
+            for j in range(i + 1, len(lines))
+            if lines[j].strip() and not lines[j].startswith(indent + " ")
+        )
+        tail = [lines[j].strip() for j in range(end, min(end + 3, len(lines)))]
+        if tail[:2] != ["except AttributeError:", "return"]:
+            continue
+        flag = re.fullmatch(r"(_HAS_\w+) = True", tail[2])
+        if flag is None:
+            continue
+        body = "\n".join(lines[i + 1 : end])
+        blocks.append((flag.group(1), sorted(set(DECLARED.findall(body)))))
+    return blocks
+
+
+def test_every_name_an_optional_block_declares_is_the_crates_under_its_feature():
+    """**A stale declaration in an optional block reads as a missing feature.**
+
+    A block that catches `AttributeError` is how a library built without the
+    notation or the engraver is told apart, so a symbol the C ABI removed but
+    the block still declares takes the same exit, and the feature reads as
+    absent from a library that carries it. The binding never reaches that
+    name, so the parity checks above, which read what it reached, cannot see
+    it: this one reads the binding's source instead, and holds every name an
+    optional block declares to an export of the crate gated by that block's
+    feature.
+    """
+    if not FFI_SRC.is_dir():
+        pytest.skip("no crates/clausters-ffi source next to the package")
+    crate = exports()
+    blocks = optional_blocks(pathlib.Path(_native.__file__).read_text())
+    assert {flag for flag, _ in blocks} == set(FLAG_FEATURE), (
+        "an optional block's flag names its feature in FLAG_FEATURE"
+    )
+    wrong = []
+    for flag, names in blocks:
+        feature = FLAG_FEATURE[flag]
+        assert names, f"the {feature} block declares nothing this reads"
+        for name in names:
+            if name not in crate:
+                wrong.append(f"{name}: in the {feature} block, exported by no crate source")
+            elif crate[name][1] != feature:
+                wrong.append(
+                    f"{name}: in the {feature} block, gated by {crate[name][1] or 'nothing'}"
+                )
+    assert not wrong, "\n".join(wrong)

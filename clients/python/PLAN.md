@@ -340,18 +340,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A stale declaration in an optional block reads as a missing
-  feature** *(found 2026-11-28)*. `_native.py` binds the notation and the
-  engraver in blocks that catch `AttributeError` and leave the feature off,
-  which is how a library built without them is told apart. A symbol the
-  C ABI removed but the block still declared took the same exit: the
-  engraver read as absent from a library that carried it, and every score
-  was refused. The parity test (`test_native_parity.py`) compares what the
-  binding *reached* with the crate, so a name the block never reached is
-  invisible to it. What is open is a check that tells the two apart: every
-  name an optional block declares exists in the crate under that block's
-  feature, read from the source rather than from the loaded library.
-
 - ⬜ Acceptable equivalence level for higher math vs Faust (a concrete tolerance).
 
 - ⬜ Whether a separate `cdylib` for `clausters-ffi` is preferable, or exposing its C-ABI from the same `libclausters` (initial preference: separate, so as not to couple client and server embed).

@@ -2984,6 +2984,25 @@ Client milestones **with no fixed sequential order**, to be tackled when appropr
 
 ## Found by use: the entries that were fixed
 
+- ✅ **A stale declaration in an optional block reads as a missing
+  feature** *(found 2026-11-28)*. `_native.py` binds the notation and the
+  engraver in blocks that catch `AttributeError` and leave the feature off,
+  which is how a library built without them is told apart. A symbol the
+  C ABI removed but the block still declared took the same exit: the
+  engraver read as absent from a library that carried it, and every score
+  was refused. The parity test (`test_native_parity.py`) compares what the
+  binding *reached* with the crate, so a name the block never reached is
+  invisible to it. What is open is a check that tells the two apart: every
+  name an optional block declares exists in the crate under that block's
+  feature, read from the source rather than from the loaded library.
+  *(Fixed 2026-11-29: `test_native_parity.py` reads each optional block out
+  of the binding's source -- a `try:` whose `except AttributeError:`
+  returns before its `_HAS_*` flag is set -- and holds every name it
+  declares to an export of the crate gated by that block's feature,
+  `notation` or `verovio`. A name the crate no longer exports, or one
+  under another feature, fails it with the name and the block.)*
+
+
 - ✅ **A notebook example that writes files cannot run cell by cell in an
   interactive session** *(found 2026-10-14, fixed 2026-10-15)*. Every example
   resolves its output directory from `__file__`, and `clausters-editor`'s

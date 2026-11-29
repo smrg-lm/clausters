@@ -110,10 +110,6 @@ already carry it.
   *(`crates/clausters-server/PLAN.md`, Found by use)*. One probe over the
   instance a format loads, and a failure that names what failed in both.
 
-- ⬜ **A stale declaration in an optional block reads as a missing
-  feature** *(`clients/python/PLAN.md`, Found by use)*. A check that every
-  name the binding's optional blocks declare is in the crate.
-
 - ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
   *(`clients/web/PLAN.md`, Found by use)*. Passes alone; what is open is
   which of the two is late under load.
