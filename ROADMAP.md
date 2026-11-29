@@ -131,6 +131,10 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.
 
+- ⬜ **The editor page's suite fails five file dialog checks**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. On `HEAD` too; test or
+  dialog, still to tell.
+
 - ⬜ **A date in a file dialog is in UTC on Windows**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The local offset is
   wired on a Unix and in a page; Windows needs its own call, checked on a
