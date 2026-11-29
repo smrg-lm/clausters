@@ -605,6 +605,10 @@ try {
   // The documentation: the editor's book and the package's.
   const documents = await host(`return (await host.query(${DOCS})).props.documents`);
   check(documents > 3, "the documentation holds the editor's book and the package's");
+  const books = await host(`return (await host.query(${DOCS})).props.books`);
+  const own = (typeof books === "string" ? JSON.parse(books) : books).find((b) => b.prefix === "");
+  const chapters = own.parts.flatMap((p) => p.chapters.map((c) => c.path));
+  check(chapters.join() === "page.md,editor.md", "the editor's book is the page's: its start and the editor, not the desktop's Python chapters");
 
   // An application the bar opens is on a page of its own, where the bar
   // shows its menu: the session's tools, entries of the editor's menu, go

@@ -10,7 +10,8 @@ draws on the same host.
 What the page has not, the menus do not offer: environments (its session is
 the page's worker), a documentation folder of your own, the system's fonts,
 and Quit (the browser closes the tab, and asks first when a file has changes
-that are not saved).
+that are not saved). The keys, the documentation and the window are the
+editor's, the same as on the desktop: [The editor](editor.md).
 
 ## The session
 
@@ -33,6 +34,26 @@ greeting("world")
 - `console.log` and what a timer or a promise writes after its evaluation has
   ended go to the post window; so does an error nothing catches.
 - **Restart** starts a new worker and clears every name.
+
+With Session → Evaluate Contiguous Lines as a Block, `Ctrl+Enter` takes the
+lines around the cursor that no blank line separates, as one block:
+
+```javascript
+const a = 1;
+const b = 2;
+a + b
+```
+
+A document with **cells**, lines starting with `// %%`, is evaluated a cell at
+a time:
+
+```javascript
+// %% Setup
+const x = 10;
+
+// %% Use it
+x * 2
+```
 
 The page keeps the engine and the GUI host, and the session reaches them with
 no address named, as a Python session reaches the local server. The engine is
@@ -113,7 +134,8 @@ Completions, signatures, hover help and `Ctrl+D` come from the TypeScript
 language service, in a worker of its own, which reads the document, the
 startup code and the type declarations of the clausters package; they answer
 from the page's start, before the session has. A helper file of the page's
-storage it does not read.
+storage it does not read. `Ctrl+D` on a name no book documents shows what the
+language service says of it.
 
 ## Serving the page
 
@@ -133,4 +155,4 @@ and open the address it prints. The page loads the clausters package from
 `VITE_CLAUSTERS` loads it from that address instead. `npm test` drives the
 page in headless Chrome (`npm test -- firefox` in Firefox).
 
-[Back to the start](index.md#shortcuts)
+More: [The editor](editor.md)

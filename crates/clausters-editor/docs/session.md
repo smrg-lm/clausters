@@ -63,4 +63,4 @@ The hook is called only when the package is already imported, so the key never
 imports anything; one that fails is reported in the post window and does not
 stop the others.
 
-[Back to the start](index.md#shortcuts)
+[Back to the start](index.md), and [the editor](editor.md)

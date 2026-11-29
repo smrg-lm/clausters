@@ -52,7 +52,10 @@ npm test          # drives it in headless Chrome (-- firefox: in Firefox)
 The page is served cross-origin isolated (`Cross-Origin-Opener-Policy:
 same-origin`, `Cross-Origin-Embedder-Policy: require-corp`): only then does it
 load the GUI host with the applications, so a server of its own sends the two
-headers too. `docs/page.md` is its user documentation.
+headers too. Its user documentation is a book of its own from the same
+`docs/`: the chapters `page/SUMMARY.md` lists (`docs/page.md` and the
+editor's shared `docs/editor.md`), which the build copies beside the page,
+so the desktop's Python chapters stay out of it.
 
 ## Installing for the user
 
