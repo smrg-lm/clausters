@@ -43,7 +43,6 @@ clausters-gui = { path = "../clausters-gui" }
 # Named here only for where its library is (`build.rs`): a link argument
 # reaches the package that links, and this one links the editor's binary.
 clausters-verovio = { path = "../clausters-verovio", optional = true }
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { workspace = true }
 shell-words = "1.1.1"
 # The desktop's light or dark preference and its changes, asked of the

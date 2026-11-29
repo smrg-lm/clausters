@@ -57,12 +57,7 @@ fn file_arg(arg: &str) -> Result<PathBuf, String> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
-        )
-        .init();
+    clausters_gui::logging::init("clausters_editor", 0);
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

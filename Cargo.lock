@@ -874,7 +874,6 @@ dependencies = [
  "serde_json",
  "shell-words",
  "tracing",
- "tracing-subscriber",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

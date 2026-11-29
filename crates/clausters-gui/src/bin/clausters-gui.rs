@@ -268,7 +268,7 @@ fn log_panics() {
 fn main() -> ExitCode {
     log_panics();
     let (verbosity, rest) = cli::verbosity(std::env::args().skip(1));
-    init_logging(verbosity);
+    clausters_gui::logging::init("clausters_gui", verbosity);
 
     match run(&rest) {
         Ok(()) => ExitCode::SUCCESS,
@@ -927,27 +927,6 @@ fn resolve(spec: &str) -> Result<SocketAddr, String> {
         .map_err(|e| format!("--server {spec}: {e}"))?
         .next()
         .ok_or_else(|| format!("--server {spec}: no address resolved"))
-}
-
-fn init_logging(verbosity: i8) {
-    use tracing_subscriber::{EnvFilter, fmt};
-    let level = match verbosity {
-        i if i <= -1 => "error",
-        0 => "warn",
-        1 => "info",
-        2 => "debug",
-        _ => "trace",
-    };
-    // RUST_LOG wins if set, like the server; otherwise the -v level applies.
-    // sctk-adwaita (winit's Wayland window decorations) logs a benign ERROR
-    // when the XDG settings portal misses its 100 ms color-scheme query (it
-    // just falls back to the default theme), so it is muted by default.
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(format!("clausters_gui={level},sctk_adwaita=off,warn")));
-    let _ = fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
 }
 
 /// Overlays a `[gui.keys]` table on `keys`: its rows, and each sub-table into
