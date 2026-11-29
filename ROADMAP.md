@@ -138,12 +138,11 @@ the same layer share one. **How a stage is worked:**
 
 **The stages:**
 
-17. **The two fronts, designed.** `G60`, first half: what is the
-    platform's behind a trait, the one front over it, and the first
-    twins moved (the effects' dispatch, the input) *(same)*.
 18. **The two fronts, joined.** `G60`, second half: the dock, the server
-    leg and a window's state moved, every twin deleted; `G60` closes
-    *(same)*.
+    leg and a window's state moved over the one front (`host::front`),
+    every twin deleted; `G60` closes *(`crates/clausters-gui/PLAN.md`)*.
+    The design and what is left, with the one difference to settle (what
+    is asked of a window before it opens), are in the plan's entry.
 19. **The closing sweep.** `G62` *(same)*.
 
 ## 1. Fixes

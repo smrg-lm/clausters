@@ -2084,6 +2084,39 @@ over all of them.
   move, module by module, each twin deleted in the commit that moves it.
   May split.
 
+  *The design, and the first half done, 2026-11-28.* The one front is
+  `host::front`: a trait, `Front`, whose required methods are what the
+  platform has and whose provided ones are the front, written once. The
+  platform's part is the host and its windows, a window's framebuffer
+  and its heavy views' slots, the rate and the clock a gesture reads, the
+  wall clock, where a message to a client goes, how the pointer's shape
+  is set, what each effect that opens, ends, raises, titles or captures a
+  window means there, and a few hooks for what a shell does after the
+  front has (a page aims its composition field after a press and starts
+  its tick when a gesture leaves work for it). The event loop stays the
+  platform's, handed to the front as an associated type, and so does how
+  a key press becomes text (a desktop reads its key event, a page the
+  field the browser composes into). What a window's input keeps between
+  events is one struct, `Hand`: the gesture machine, the pointer, the
+  modifiers held, the pointer's shape last set, the finger driving it.
+  Each shell implements the trait in a module of its own
+  (`gui::front`, `web::front`). Moved so far, each twin deleted with it:
+  the dispatch of a `HostEffect` (both `apply`s, and the page's `asker`,
+  since the client a packet came from is now handed to every effect) and
+  the input (the native `input.rs` is gone; the page's keeps a finger,
+  its keys and which instance an event is for). No behaviour moved.
+
+  Left for the second half: the dock's routing (the two `dock.rs`), the
+  server leg (the two `serverleg.rs`, and `replies::Front`, which stays a
+  trait of its own until then because the replies' tests implement it),
+  and a window's state (`gui/windows.rs`, `web/canvas.rs`: the slots,
+  the histories, the frame's inputs, the tick's demand). One difference
+  to settle there as a design error or not: a desktop keeps what a client
+  asks of a window that is not open yet and does it once the window
+  opens, and a page keeps nothing (its canvases open as they are asked
+  for, but one asked for before the loop resumed waits, and what is asked
+  of it meanwhile is dropped).
+
 - ✅ **G61: Scrolling, one model.** Found: what scrolls is written six
   times: the `scroll` container's view (`interact/edit.rs`), the post
   window's rows, the code element's offset, the documentation page's
