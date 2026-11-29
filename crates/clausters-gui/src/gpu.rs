@@ -238,6 +238,35 @@ impl Gpu {
         self.shown.as_ref().map(|(_, surface)| surface)
     }
 
+    /// **The surface's next drawable**, or `None` when it has none this turn
+    /// -- outdated or timed out, as when the compositor stopped consuming a
+    /// covered window's frames -- and then the surface is configured again,
+    /// so the next ask finds one. `None` offscreen, where nothing is
+    /// presented.
+    pub(crate) fn next_frame(&self) -> Option<wgpu::SurfaceTexture> {
+        let surface = self.surface()?;
+        match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Some(f),
+            _ => {
+                surface.configure(&self.device, &self.config);
+                None
+            }
+        }
+    }
+
+    /// **Presents `frame`, under the window system's contract**: winit is
+    /// told first, so it attaches the compositor's frame callback to this
+    /// commit and later `request_redraw`s are delivered (and throttled)
+    /// correctly -- without it, Wayland redraw delivery can stall on an
+    /// unfocused or covered window until the compositor repaints it anyway.
+    pub(crate) fn present(&self, frame: wgpu::SurfaceTexture) {
+        if let Some(window) = self.window() {
+            window.pre_present_notify();
+        }
+        frame.present();
+    }
+
     /// Asks the window for a frame; offscreen there is no window to ask, and
     /// a frame is drawn when a capture wants one.
     pub(crate) fn request_redraw(&self) {

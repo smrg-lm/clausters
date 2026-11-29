@@ -107,16 +107,8 @@ impl State {
         );
         self.painter
             .upload(&self.gpu.device, &self.gpu.queue, &mesh, w, h);
-        let Some(surface) = self.gpu.surface() else {
+        let Some(frame) = self.gpu.next_frame() else {
             return;
-        };
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => {
-                surface.configure(&self.gpu.device, &self.gpu.config);
-                return;
-            }
         };
         let view = frame
             .texture

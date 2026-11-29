@@ -737,24 +737,18 @@ pub(crate) fn render(
     }
     // Offscreen there is nothing to present: the batches hold the frame, and
     // a capture draws it into a texture of its own.
-    let Some(surface) = gpu.surface() else {
+    if gpu.surface().is_none() {
         batches.asked.drawn();
         return drawn;
-    };
+    }
     let acquiring = web_time::Instant::now();
-    let frame = match surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-        _ => {
-            // No drawable this turn (outdated/timed-out surface -- e.g. the
-            // compositor stopped consuming a covered window's frames):
-            // reconfigure and ask for another redraw, so the frame that was
-            // requested is not silently dropped and the window never shows
-            // stale state once it is presentable again. What it was asked for
-            // stands: the batches already hold it.
-            surface.configure(&gpu.device, &gpu.config);
-            gpu.request_redraw();
-            return Drawn::Owed;
-        }
+    let Some(frame) = gpu.next_frame() else {
+        // No drawable this turn: ask for another redraw, so the frame that
+        // was requested is not silently dropped and the window never shows
+        // stale state once it is presentable again. What it was asked for
+        // stands: the batches already hold it.
+        gpu.request_redraw();
+        return Drawn::Owed;
     };
     let acquired = acquiring.elapsed();
     let encoding = web_time::Instant::now();
@@ -773,14 +767,7 @@ pub(crate) fn render(
     gpu.queue.submit(std::iter::once(encoder.finish()));
     batches.cost.encode = encoding.elapsed();
     let presenting = web_time::Instant::now();
-    // The winit present contract: lets winit attach the compositor frame
-    // callback to this commit, so later `request_redraw`s are delivered (and
-    // throttled) correctly -- without it, Wayland redraw delivery can stall on
-    // an unfocused or covered window until the compositor repaints it anyway.
-    if let Some(window) = gpu.window() {
-        window.pre_present_notify();
-    }
-    frame.present();
+    gpu.present(frame);
     batches.cost.present = acquired + presenting.elapsed();
     batches.asked.drawn();
     drawn

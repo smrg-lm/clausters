@@ -622,17 +622,12 @@ impl WebApp {
         let Some((gpu, composer)) = shell.own.render.as_mut() else {
             return;
         };
-        let Some(surface) = gpu.surface() else {
+        if gpu.surface().is_none() {
             return;
-        };
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => {
-                surface.configure(&gpu.device, &gpu.config);
-                shell.own.window.request_redraw();
-                return;
-            }
+        }
+        let Some(frame) = gpu.next_frame() else {
+            shell.own.window.request_redraw();
+            return;
         };
         let target = frame
             .texture
@@ -646,7 +641,7 @@ impl WebApp {
         let dialogs = dialog_views(&shell.layout, batches);
         composer.compose(gpu, &mut encoder, &target, clear, &views, &chrome, &dialogs);
         gpu.queue.submit(std::iter::once(encoder.finish()));
-        frame.present();
+        gpu.present(frame);
     }
 
     /// **The dock's picture at `path`**: every shown pane drawn into its

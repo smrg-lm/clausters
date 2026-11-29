@@ -424,19 +424,13 @@ impl App {
             return;
         };
         let Own { gpu, composer } = &mut shell.own;
-        let Some(surface) = gpu.surface() else {
+        if gpu.surface().is_none() {
             return;
-        };
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => {
-                // no drawable this turn: configured again and asked again,
-                // as a window of its own does
-                surface.configure(&gpu.device, &gpu.config);
-                gpu.request_redraw();
-                return;
-            }
+        }
+        let Some(frame) = gpu.next_frame() else {
+            // no drawable this turn: asked again, as a window of its own is
+            gpu.request_redraw();
+            return;
         };
         let target = frame
             .texture
@@ -457,10 +451,7 @@ impl App {
             });
         composer.compose(gpu, &mut encoder, &target, clear, &views, &chrome, &dialogs);
         gpu.queue.submit(std::iter::once(encoder.finish()));
-        if let Some(window) = gpu.window() {
-            window.pre_present_notify();
-        }
-        frame.present();
+        gpu.present(frame);
     }
 
     /// **A shell's picture at `path`**: every shown pane drawn into its
