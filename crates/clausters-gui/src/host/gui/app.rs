@@ -18,20 +18,15 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::WindowId;
 
-use crate::canvas::CanvasView;
-use crate::gpu::Gpu;
 use crate::host::activity::{Count, Reason};
 use crate::host::fetch::BufferFetches;
-use crate::host::frame::Batches;
-use crate::host::frame::{self, SlotAt, SpectrogramSlot, WaveformSlot};
+use crate::host::frame;
+use crate::host::front::window::{Framed, WindowRender, tick_live};
 use crate::host::front::{Asked, Front, Hand};
 use crate::host::live::{self, TickFrame};
 use crate::host::pointer::pointer_px;
-use crate::host::widget::element::Live;
 use crate::host::winit_keys::to_key;
-use crate::host::world::World;
 use crate::host::{BusSource, ClientId, Host};
-use crate::view::Renderers;
 
 use super::{FRAME, Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN, UserEvent};
 
@@ -40,17 +35,10 @@ use super::{FRAME, Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN, UserEvent};
 /// rolling history. The widget tree itself lives in the [`Host`] (single source
 /// of truth).
 pub(super) struct WindowState {
-    pub(super) gpu: Gpu,
-    pub(super) waveforms: HashMap<SlotAt, WaveformSlot>,
-    /// Per-`spectrogram` GPU resources (one STFT view per channel lane).
-    pub(super) spectrograms: HashMap<SlotAt, SpectrogramSlot>,
-    /// Per-`canvas` GPU resources (the compiled user shader + uniforms).
-    pub(super) canvases: HashMap<i32, CanvasView>,
-    /// The heavy views' shared pipelines -- one set per window, drawing every
-    /// waveform and spectrogram slot above.
-    pub(super) renderers: Renderers,
-    /// The flat geometry, in the three batches the heavy views go between.
-    pub(super) batches: Batches,
+    /// What the window draws with: its device and surface (or a pane's
+    /// texture), its pipelines and batches, its heavy views' slots and its
+    /// `canvas` views.
+    pub(super) render: WindowRender,
     pub(super) origin: ClientId,
     /// What the window's input keeps between events: its gesture machine,
     /// the pointer, the modifiers held.
@@ -94,7 +82,7 @@ pub(super) struct FrameTally {
 }
 
 impl FrameTally {
-    fn count(&mut self, def_id: i32, drawn: frame::Drawn, took: Duration) {
+    pub(super) fn count(&mut self, def_id: i32, drawn: frame::Drawn, took: Duration) {
         let kind = match drawn {
             frame::Drawn::Whole => 0,
             frame::Drawn::Live => 1,
@@ -129,7 +117,7 @@ impl WindowState {
     /// **The window's picture changed**: asks for a whole frame. What every
     /// redraw of this front is, but a tick's that found only a line moved.
     pub(super) fn repaint(&self) {
-        self.batches.want_whole();
+        self.render.batches.want_whole();
         self.ask();
     }
 
@@ -137,7 +125,7 @@ impl WindowState {
     /// reading written as a live prop: asks for a frame that may keep the
     /// window's picture and draw its live layers again.
     pub(super) fn repaint_live(&self) {
-        self.batches.want_live();
+        self.render.batches.want_live();
         self.ask();
     }
 
@@ -145,7 +133,7 @@ impl WindowState {
         if self.asked.get().is_none() {
             self.asked.set(Some(Instant::now()));
         }
-        self.gpu.request_redraw();
+        self.render.gpu.request_redraw();
     }
 
     /// **Whether the window's frames have stopped being answered** -- the one
@@ -168,13 +156,6 @@ impl WindowState {
         self.asked.set(None);
         hidden
     }
-}
-
-/// What a client asked of a window before it was open: of its hand, or a
-/// picture of it.
-pub(super) enum Ask {
-    Hand(Asked),
-    Capture { path: String, from: ClientId },
 }
 
 pub(super) struct App {
@@ -206,7 +187,7 @@ pub(super) struct App {
     /// `/gui_capture` -- done once it opens, in the order it was asked: a
     /// script that opens a window and asks it for a verb and a picture at
     /// once must not lose either to the event loop's start.
-    pub(super) pending_asks: Vec<(i32, Ask)>,
+    pub(super) pending_asks: Vec<(i32, Asked)>,
     /// **Captures waiting for their picture to be read**: the window, the
     /// path, who asked and when to give up waiting (`capture::CAPTURE_WAIT`).
     pub(super) capturing: Vec<(i32, String, ClientId, Instant)>,
@@ -362,42 +343,12 @@ impl App {
             let Some(tree) = self.host.window_def_mut(*def_id) else {
                 continue;
             };
-            // **No source still ticks what moves on its own.** Nothing can be
-            // read off a bus, but an element that animates by itself -- an
-            // indeterminate progress bar -- asked for the tick and has to get
-            // it; it used to stand still in a window with no server behind it.
-            let Some(shm) = source else {
-                if live::tick_tree(
-                    tree,
-                    &Live {
-                        bus: None,
-                        sample_rate: 0.0,
-                        dt,
-                        histories: &ws.histories,
-                    },
-                ) {
-                    moved.push(*def_id);
-                }
-                continue;
-            };
-            let sample_rate = shm.sample_rate();
-            let window = live::retention_window(sample_rate, shm.window_limit());
-            live::update_retention(
-                tree,
-                sample_rate,
-                window,
-                |bus, out| shm.read_bus_at(bus, out),
-                &mut ws.histories,
-            );
-            if live::tick_tree(
-                tree,
-                &Live {
-                    bus: Some(shm.as_ref()),
-                    sample_rate,
-                    dt,
-                    histories: &ws.histories,
-                },
-            ) {
+            // **No source still ticks what moves on its own**: an element
+            // that animates by itself -- an indeterminate progress bar --
+            // asked for the tick and has to get it, with no server behind
+            // the window.
+            let source = source.as_deref().map(|s| (s, s.sample_rate()));
+            if tick_live(tree, &mut ws.histories, source, dt) {
                 moved.push(*def_id);
             }
         }
@@ -428,24 +379,15 @@ impl App {
         // reload was served would fill from nothing and leave the stale picture
         // on the card.
         self.reload_bulk_for(def_id);
-        let mut extents: Vec<(i32, frame::Extent)> = Vec::new();
         // Disjoint field borrows: the tree is the host's, the slots the
         // window's.
         if let (Some(ws), Some(tree)) = (
             self.windows.get_mut(&def_id),
             self.host.window_def_mut(def_id),
         ) {
-            frame::fill_slots(
-                tree,
-                None,
-                &ws.gpu,
-                &ws.renderers,
-                &mut ws.waveforms,
-                &mut ws.spectrograms,
-                &mut extents,
-            );
+            let extents = ws.render.fill_slots(tree);
+            self.host.apply_extents(extents);
         }
-        self.host.apply_extents(extents);
     }
 
     /// The windows that can be seen: open and not occluded. Only these are
@@ -481,192 +423,16 @@ impl App {
         if let Some(ws) = self.windows.get(&def_id)
             && ws.answered()
         {
-            ws.batches.want_whole();
+            ws.render.batches.want_whole();
         }
-        self.draw(def_id, false);
+        self.draw_frame(def_id, false);
     }
 
     /// **The picture of window `def_id`, drawn offscreen** (`/gui_capture`):
     /// a whole frame through the same path the screen's takes, read back.
     pub(super) fn capture_frame(&mut self, def_id: i32) -> Result<frame::Readback, String> {
-        self.draw(def_id, true)
+        self.draw_frame(def_id, true)
             .unwrap_or_else(|| Err("no window is open for it".into()))
-    }
-
-    /// One frame of window `def_id`: onto the screen, or -- `capture` -- into
-    /// a texture read back, which is always a whole one.
-    fn draw(&mut self, def_id: i32, capture: bool) -> Option<Result<frame::Readback, String>> {
-        tracing::trace!("rendering window {def_id}");
-        // What this frame was asked for: the window's picture, or only what
-        // moves over the one it kept.
-        let whole = capture
-            || self
-                .windows
-                .get(&def_id)
-                .is_none_or(|ws| ws.batches.whole_wanted());
-        // Whatever an element has for its slot reaches the card before the
-        // frame that draws it.
-        if whole {
-            self.refresh_slots_for(def_id);
-            // the window is never made smaller than its root's floor
-            let min = self.host.window_min_px(def_id);
-            if let Some(ws) = self.windows.get_mut(&def_id)
-                && let Some(window) = ws.gpu.window().cloned()
-            {
-                crate::gpu::keep_min_size(&window, &mut ws.min_px, min);
-            }
-        }
-        // a picture of the take before an edit is not drawn on its axis
-        if whole && !capture {
-            let stale = crate::host::replies::Front::draws_stale_picture(self, def_id);
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
-            if self.hold.keeps(def_id, stale, now) {
-                return None;
-            }
-        }
-        // what opens over the window comes in on the front's clock; a
-        // capture draws it standing and leaves its coming in alone
-        let still = capture || self.still;
-        if !still {
-            let now_ms = self.started.elapsed().as_secs_f64() * 1000.0;
-            self.host.entrance_begin(def_id, now_ms, false);
-        }
-        let server_attached = self.host.server().is_some();
-        // A window reads its own source where it has one (an application's
-        // engine), the segment otherwise.
-        let own = self.host.source_of(def_id);
-        let source = own.as_deref().or(self.shm.as_deref());
-        // Disjoint field borrows: the tree (host), the bus (shm), the node trees,
-        // and the window's GPU resources are separate fields of `self`.
-        let tree = self.host.window_def(def_id)?;
-        let cursor = self.windows.get(&def_id).and_then(|w| w.hand.cursor);
-        // Held for the length of the frame it feeds: the log is the host's, and
-        // a front that copied it would be a second log.
-        let statuses = self.host.statuses();
-        let inputs = frame::FrameInputs {
-            clipboard: Some(&self.host.clipboard),
-            selected: self.host.window_selected(def_id),
-            metrics: self.host.metrics_for(def_id),
-            world: World {
-                bus: source,
-                node_trees: self.host.node_trees(),
-                server_attached,
-                sample_rate: source.map_or(0.0, |s| s.sample_rate()),
-                clocks: {
-                    let clocks = self.host.head_clocks(def_id, self.shm.as_deref());
-                    let now = clocks.window;
-                    // Once a second, and only under `debug`: what the head is
-                    // being drawn from. A line that does not move is either a
-                    // transport that is not rolling or a segment nobody is
-                    // publishing into, and from the outside those look the same.
-                    if tracing::enabled!(tracing::Level::DEBUG) {
-                        let whole = now as u64 / 48_000;
-                        if self.head_said != whole {
-                            self.head_said = whole;
-                            tracing::debug!("playhead clock: {now}");
-                        }
-                    }
-                    clocks
-                },
-                cursor,
-                timelines: self.host.timelines(),
-            },
-            focused: self
-                .host
-                .focused()
-                .filter(|(d, _)| *d == def_id)
-                .map(|(_, id)| id),
-            ring: self.host.focus_ring(def_id),
-            header: {
-                let (fb_w, fb_h) = self.fb(def_id);
-                self.host.header_place(def_id, fb_w, fb_h)
-            },
-            // What this window's drag is holding: while one is in flight the
-            // grips are its own and nothing else lights up.
-            grab: self
-                .windows
-                .get(&def_id)
-                .map_or(frame::Grab::None, |w| w.hand.gestures.grab()),
-            status: statuses.get(&def_id),
-            popups: self.host.popups(def_id),
-            float: self.host.floating_area(def_id),
-            caret: self
-                .host
-                .caret_shown(def_id, self.started.elapsed().as_secs_f64() * 1000.0),
-            entrance: if still {
-                None
-            } else {
-                self.host.entrance(def_id)
-            },
-        };
-        let ws = self.windows.get_mut(&def_id)?;
-        if capture {
-            return Some(frame::capture(
-                &mut ws.gpu,
-                &mut ws.renderers,
-                &mut ws.batches,
-                &mut ws.waveforms,
-                &mut ws.spectrograms,
-                &mut ws.canvases,
-                tree,
-                &inputs,
-                &self.host.theme,
-            ));
-        }
-        // Timed always: what a window's frames come to is counted for
-        // `/gui_activity`, and said once a second under `debug`.
-        let started = Instant::now();
-        let drawn = frame::render(
-            &mut ws.gpu,
-            &mut ws.renderers,
-            &mut ws.batches,
-            &mut ws.waveforms,
-            &mut ws.spectrograms,
-            &mut ws.canvases,
-            tree,
-            &inputs,
-            &self.host.theme,
-            whole,
-        );
-        let took = started.elapsed();
-        drop(statuses);
-        if !still {
-            self.host
-                .entrance_end(def_id, matches!(drawn, frame::Drawn::Whole));
-        }
-        if tracing::enabled!(tracing::Level::DEBUG) {
-            ws.frames.count(def_id, drawn, took);
-        }
-        let counted = match drawn {
-            frame::Drawn::Whole => Some(Count::Whole(took)),
-            frame::Drawn::Live => Some(Count::Live(took)),
-            frame::Drawn::Still => Some(Count::Still),
-            frame::Drawn::Owed => None,
-        };
-        let cost =
-            matches!(drawn, frame::Drawn::Whole | frame::Drawn::Live).then(|| ws.batches.cost());
-        if let Some(what) = counted {
-            self.host.count(def_id, what);
-        }
-        if let Some(cost) = cost {
-            self.host.count(def_id, Count::Cost(cost));
-        }
-        if self.host.asks_next_frame(def_id, drawn)
-            && let Some(ws) = self.windows.get(&def_id)
-        {
-            ws.repaint_live();
-        }
-        // a part still coming in asks for the next frame at the display's
-        // pace, and one standing asks for none
-        let now_ms = self.started.elapsed().as_secs_f64() * 1000.0;
-        if self.host.entering(now_ms).contains(&def_id)
-            && let Some(ws) = self.windows.get(&def_id)
-        {
-            ws.repaint();
-        }
-        None
     }
 }
 
@@ -679,10 +445,7 @@ impl App {
             self.open_window(lp, id, origin);
         }
         for (id, asked) in std::mem::take(&mut self.pending_asks) {
-            match asked {
-                Ask::Hand(asked) => self.replay(id, asked),
-                Ask::Capture { path, from } => self.capture(id, path, from),
-            }
+            self.replay(id, asked);
         }
         // Standalone: a GuiDef pre-loaded into the host before the loop started
         // (no `/gui_def` over the wire) is opened now. Its events have no script
@@ -1135,7 +898,11 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         };
         // the pointer's pictures at the window's size, before a gesture asks
-        if let Some(window) = self.windows.get(&def_id).and_then(|ws| ws.gpu.window()) {
+        if let Some(window) = self
+            .windows
+            .get(&def_id)
+            .and_then(|ws| ws.render.gpu.window())
+        {
             let px = pointer_px(window.scale_factor() as f32);
             self.cursors.make(event_loop, px);
         }
@@ -1157,7 +924,7 @@ impl App {
             WindowEvent::Focused(active) => self.activate(def_id, active),
             WindowEvent::Resized(size) => {
                 if let Some(ws) = self.windows.get_mut(&def_id) {
-                    ws.gpu.resize(size.width, size.height);
+                    ws.render.gpu.resize(size.width, size.height);
                     ws.repaint();
                 }
                 self.host.window_resized(def_id, (size.width, size.height));
@@ -1176,7 +943,7 @@ impl App {
                 if self.host.set_ui_scale(def_id, scale_factor as f32)
                     && let Some(ws) = self.windows.get_mut(&def_id)
                 {
-                    let Some(window) = ws.gpu.window() else {
+                    let Some(window) = ws.render.gpu.window() else {
                         return;
                     };
                     let logical = window.inner_size().to_logical::<f64>(previous);

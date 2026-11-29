@@ -71,9 +71,9 @@ impl Docked for App {
 
     fn pane_fit(&mut self, def: i32, w: u32, h: u32) {
         if let Some(ws) = self.windows.get_mut(&def)
-            && (ws.gpu.config.width, ws.gpu.config.height) != (w, h)
+            && (ws.render.gpu.config.width, ws.render.gpu.config.height) != (w, h)
         {
-            ws.gpu.resize(w, h);
+            ws.render.gpu.resize(w, h);
             ws.repaint();
         }
     }
@@ -444,10 +444,10 @@ impl App {
         let clock = host
             .motion()
             .then(|| started.elapsed().as_secs_f64() * 1000.0);
-        let batches = |id: i32| windows.get(&id).map(|ws| &ws.batches);
+        let batches = |id: i32| windows.get(&id).map(|ws| &ws.render.batches);
         let chrome = picture(&mut shell.layout, batches, host, clock);
         let views = pane_views(&shell.layout, |id| {
-            windows.get(&id).and_then(|ws| ws.gpu.pane_view())
+            windows.get(&id).and_then(|ws| ws.render.gpu.pane_view())
         });
         let dialogs = dialog_views(&shell.layout, batches);
         let mut encoder = gpu
@@ -476,7 +476,7 @@ impl App {
         self.still = true;
         for &id in &shown {
             if let Some(ws) = self.windows.get(&id) {
-                ws.batches.want_whole();
+                ws.render.batches.want_whole();
             }
             self.render(id);
         }
@@ -489,10 +489,10 @@ impl App {
             ..
         } = self;
         let shell = shells.get_mut(which).ok_or("the dock closed")?;
-        let batches = |id: i32| windows.get(&id).map(|ws| &ws.batches);
+        let batches = |id: i32| windows.get(&id).map(|ws| &ws.render.batches);
         let chrome = picture(&mut shell.layout, batches, host, None);
         let views = pane_views(&shell.layout, |id| {
-            windows.get(&id).and_then(|ws| ws.gpu.pane_view())
+            windows.get(&id).and_then(|ws| ws.render.gpu.pane_view())
         });
         let dialogs = dialog_views(&shell.layout, batches);
         let Own { gpu, composer } = &mut shell.own;

@@ -15,7 +15,6 @@ use winit::window::Window;
 use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
 use crate::host::elements::signal;
-use crate::host::frame::Batches;
 use crate::host::frame::{self, SlotAt, SpectrogramSlot, WaveformSlot};
 use crate::host::native::bulk::MmapLoader;
 use crate::host::widget::Widget;
@@ -28,6 +27,7 @@ use crate::view::Renderers;
 use super::app::{App, WindowState};
 use super::{Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN};
 use crate::host::front::dock::Docked;
+use crate::host::front::window::WindowRender;
 use crate::host::front::{Front, Hand};
 
 /// What a `/gui_def` builds for a window that already exists: the bulk slots,
@@ -89,19 +89,19 @@ impl App {
         // view read.
         let pictures = held.as_mut().map(|ws| {
             (
-                std::mem::take(&mut ws.waveforms),
-                std::mem::take(&mut ws.spectrograms),
+                std::mem::take(&mut ws.render.waveforms),
+                std::mem::take(&mut ws.render.spectrograms),
                 std::mem::take(&mut ws.reads),
             )
         });
-        let (gpu, renderers, batches, mut state) = match held {
+        let (mut render, mut state) = match held {
             Some(ws) => {
-                if let Some(window) = ws.gpu.window() {
+                if let Some(window) = ws.render.gpu.window() {
                     window.set_title(&title);
                 }
                 ws.repaint();
                 let carried = (ws.origin, ws.hand, ws.histories);
-                (ws.gpu, ws.renderers, ws.batches, Some(carried))
+                (ws.render, Some(carried))
             }
             None => {
                 let gpu = match lp {
@@ -139,10 +139,6 @@ impl App {
                         }
                     }
                 };
-                // The window's shared pipelines come first: a spectrogram slot
-                // binds its textures against their layout.
-                let renderers = Renderers::new(&gpu.device, gpu.target());
-                let batches = Batches::new(&gpu.device, gpu.target());
                 if gpu.pane_view().is_some() {
                     info!(
                         "gui_def {id}: opened window \"{title}\" as a pane at {}x{}",
@@ -155,12 +151,12 @@ impl App {
                     );
                 }
                 // a window moving into or out of the dock keeps its state
-                (gpu, renderers, batches, self.carried.remove(&id))
+                (WindowRender::new(gpu), self.carried.remove(&id))
             }
         };
 
         let (mut waveforms, mut spectrograms, canvases, buffer_refs) =
-            self.load_def_resources(id, &gpu, &renderers);
+            self.load_def_resources(id, &render.gpu, &render.renderers);
         if opened {
             info!("gui_def {id}: redefined window \"{title}\" in place");
         }
@@ -173,6 +169,9 @@ impl App {
             }
         }
         let reads = frame::reads_of(&buffer_refs);
+        render.waveforms = waveforms;
+        render.spectrograms = spectrograms;
+        render.canvases = canvases;
 
         // A window that has just opened has not been pointed at yet, which is
         // *no cursor* rather than a cursor at the origin.
@@ -185,12 +184,7 @@ impl App {
         self.windows.insert(
             id,
             WindowState {
-                gpu,
-                waveforms,
-                spectrograms,
-                canvases,
-                renderers,
-                batches,
+                render,
                 origin,
                 hand,
                 histories,
@@ -357,7 +351,7 @@ impl App {
         let Some(ws) = self.windows.get(&def_id) else {
             return;
         };
-        let (gpu, renderers) = (&ws.gpu, &ws.renderers);
+        let (gpu, renderers) = (&ws.render.gpu, &ws.render.renderers);
         if let Some(tree) = self.host.window_def_mut(def_id) {
             load_bulk(
                 tree,
@@ -384,13 +378,13 @@ impl App {
                 if at.1 == SlotKey::SELF {
                     self.host.set_take_total(at.0, slot.view.total_samples());
                 }
-                ws.waveforms.insert(at, slot);
+                ws.render.waveforms.insert(at, slot);
             }
             for (at, slot) in spectrograms {
                 if at.1 == SlotKey::SELF {
                     self.host.set_take_total(at.0, slot.total_samples());
                 }
-                ws.spectrograms.insert(at, slot);
+                ws.render.spectrograms.insert(at, slot);
             }
             ws.reads.extend(frame::reads_of(&buffer_refs));
         }
@@ -411,7 +405,7 @@ impl App {
             .windows
             .remove(&id)
             .ok_or_else(|| format!("no window {id}"))?;
-        if let Some(window) = ws.gpu.window() {
+        if let Some(window) = ws.render.gpu.window() {
             self.by_winit.remove(&window.id());
         }
         let origin = ws.origin;
@@ -460,7 +454,7 @@ impl App {
         // meanwhile.
         self.host.set_demand(id, Vec::new(), false, 0);
         if let Some(ws) = self.windows.remove(&id)
-            && let Some(window) = ws.gpu.window()
+            && let Some(window) = ws.render.gpu.window()
         {
             self.by_winit.remove(&window.id());
         }

@@ -26,6 +26,8 @@
 //! - **The server leg** ([`leg`]): what a front sends the audio server,
 //!   and the replies' questions answered once over where a window's slots
 //!   are.
+//! - **A window's drawing** ([`window`]): what a window draws with, and
+//!   one frame of it, from the uploads before it to what it came to.
 //! - **The dock** ([`dock`]): a shell's routing of an event to the pane it
 //!   reaches or to its chrome, what a pane is told as the layout moves, and
 //!   the answers to `/gui_dock`, over what each platform's shell is.
@@ -37,6 +39,7 @@
 
 pub(crate) mod dock;
 pub(crate) mod leg;
+pub(crate) mod window;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -162,14 +165,11 @@ pub(crate) type SlotsMut<'a> = (
     &'a mut HashMap<SlotAt, SpectrogramSlot>,
 );
 
-/// **What a client asked of a window's hand before the window was open**: a
-/// verb, a pointer's event, keys. Kept by a shell whose windows open later
-/// than they are asked for ([`Front::deferred`]) and done once it opens, in
-/// the order it was asked ([`Front::replay`]).
-///
-/// A page opens its canvases as they are asked for and keeps none of these,
-/// so in its build they are made and never read.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+/// **What a client asked of a window before the window was open**: a verb,
+/// a pointer's event, keys, its picture. Kept by a shell whose window opens
+/// later than it is asked for -- one asked for before the event loop started
+/// ([`Front::deferred`]) -- and done once it opens, in the order it was asked
+/// ([`Front::replay`]).
 pub(crate) enum Asked {
     Verb(String),
     Pointer {
@@ -181,6 +181,10 @@ pub(crate) enum Asked {
     Keys {
         keys: Vec<Key>,
         mods: PointerMods,
+    },
+    Capture {
+        path: String,
+        from: ClientId,
     },
 }
 
@@ -384,7 +388,7 @@ pub(crate) trait Front {
                     self.keys(window, keys, mods);
                     self.host_mut().performed(window);
                 }
-                HostEffect::Capture { window, path } => self.on_capture(window, path, from),
+                HostEffect::Capture { window, path } => self.capture_asked(window, path, from),
                 HostEffect::Server { addr, shm } => self.on_server(&addr, shm),
                 HostEffect::Dock { seq, call } => self.on_dock(lp, from, seq, call),
                 HostEffect::DockClose(close) => self.on_dock_close(lp, close),
@@ -393,13 +397,22 @@ pub(crate) trait Front {
     }
 
     /// Does what was asked of window `def` before it opened.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn replay(&mut self, def: i32, asked: Asked) {
         match asked {
             Asked::Verb(verb) => self.perform_verb(def, &verb),
             Asked::Pointer { kind, x, y, mods } => self.pointer(def, kind, x, y, mods),
             Asked::Keys { keys, mods } => self.keys(def, keys, mods),
+            Asked::Capture { path, from } => self.capture_asked(def, path, from),
         }
+    }
+
+    /// **A client asked for window `def`'s picture at `path`**
+    /// (`/gui_capture`), answered to `from` once it is written.
+    fn capture_asked(&mut self, def: i32, path: String, from: ClientId) {
+        if self.deferred(def) {
+            return self.defer(def, Asked::Capture { path, from });
+        }
+        self.on_capture(def, path, from);
     }
 
     /// **The gesture context of window `def`**: its framebuffer, the

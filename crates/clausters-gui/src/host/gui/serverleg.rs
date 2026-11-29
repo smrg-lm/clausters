@@ -126,8 +126,11 @@ impl App {
                     (window_size, hop, wintype),
                     rate,
                 );
-                if let Some(slot) = frame::spectrogram_slot(stfts, &ws.gpu, &ws.renderers) {
-                    ws.spectrograms
+                if let Some(slot) =
+                    frame::spectrogram_slot(stfts, &ws.render.gpu, &ws.render.renderers)
+                {
+                    ws.render
+                        .spectrograms
                         .insert((want.widget_id, SlotKey::SELF), slot);
                 }
                 ws.repaint();
@@ -149,7 +152,7 @@ impl App {
                 })
                 .clone();
             if matches!(slot, Some(SlotKind::Geometry { .. })) {
-                ws.waveforms.insert(
+                ws.render.waveforms.insert(
                     (want.widget_id, SlotKey::SELF),
                     frame::waveform_slot(data.clone()),
                 );
@@ -394,7 +397,7 @@ impl App {
             if let Some(slot) = self
                 .windows
                 .get_mut(&def_id)
-                .and_then(|ws| ws.waveforms.get_mut(&(widget_id, SlotKey::SELF)))
+                .and_then(|ws| ws.render.waveforms.get_mut(&(widget_id, SlotKey::SELF)))
             {
                 slot.view.release_data();
             }
@@ -445,19 +448,10 @@ impl ServerLeg for App {
     }
 
     fn place_slot(&mut self, def_id: i32, at: (i32, SlotKey), data: Loaded) -> Option<usize> {
-        let ws = self.windows.get_mut(&def_id)?;
-        frame::place_in_slot(
-            data,
-            at,
-            &ws.gpu,
-            &ws.renderers,
-            &mut ws.waveforms,
-            &mut ws.spectrograms,
-        )
+        self.windows.get_mut(&def_id)?.render.place(at, data)
     }
 
     fn slots_mut(&mut self, def_id: i32) -> Option<SlotsMut<'_>> {
-        let ws = self.windows.get_mut(&def_id)?;
-        Some((&mut ws.waveforms, &mut ws.spectrograms))
+        Some(self.windows.get_mut(&def_id)?.render.slots_mut())
     }
 }

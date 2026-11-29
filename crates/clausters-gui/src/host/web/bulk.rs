@@ -297,14 +297,7 @@ impl WebApp {
         // The shared placement: a pyramid fills a geometry slot, analyses fill a
         // texture slot, and the desktop puts a mapped file in exactly the same
         // place (`frame::place_in_slot`).
-        let total = frame::place_in_slot(
-            data,
-            (widget_id, key),
-            &render.gpu,
-            &render.renderers,
-            &mut render.waveforms,
-            &mut render.spectrograms,
-        );
+        let total = render.place((widget_id, key), data);
         // The loaded extent joins the widget's navigation group.
         if key == SlotKey::SELF
             && let Some(total) = total

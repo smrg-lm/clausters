@@ -11,30 +11,14 @@
 
 use super::*;
 use crate::host::front::dock::Docked;
+use crate::host::front::window::{Framed, WindowRender};
 use crate::host::front::{Hand, Mods};
-use crate::host::world::World;
-
-/// The per-canvas GPU resources.
-pub(super) struct WindowRender {
-    pub(super) gpu: Gpu,
-    /// The heavy views' shared pipelines, one set per canvas -- the browser twin
-    /// of the native front's per-window set.
-    pub(super) renderers: Renderers,
-    /// The flat geometry, in the three batches the heavy views go between.
-    pub(super) batches: Batches,
-    pub(super) waveforms: HashMap<SlotAt, WaveformSlot>,
-    pub(super) spectrograms: HashMap<SlotAt, SpectrogramSlot>,
-    /// One compiled view per `canvas` widget -- the script's own shader, and
-    /// the pipeline it became. Kept here for the reason the two above are: it
-    /// is a GPU resource of this surface, and rebuilding it per frame would
-    /// recompile a shader thirty times a second.
-    pub(super) canvases: HashMap<i32, CanvasView>,
-}
 
 /// One canvas: a `window`-rooted GuiDef's drawing surface and everything that
-/// follows it. The browser twin of the native front's `WindowState` -- the
-/// desktop already keeps one of these per window-rooted def, and a document
-/// holds N canvases for the same reason a desktop holds N windows.
+/// follows it: what the native front's `WindowState` is to a desktop window
+/// -- a desktop keeps one per window-rooted def, and a document holds N
+/// canvases for the same reason a desktop holds N windows -- around the same
+/// [`WindowRender`], once the canvas' device resolved.
 ///
 /// The host learns nothing about HTML from it: the page says *this def draws
 /// into this canvas, at this size, and right now it is (not) visible*.
@@ -196,10 +180,7 @@ impl CanvasSlot {
     }
 
     pub(super) fn fb(&self) -> (u32, u32) {
-        self.render
-            .as_ref()
-            .map(|r| (r.gpu.config.width.max(1), r.gpu.config.height.max(1)))
-            .unwrap_or((1, 1))
+        self.render.as_ref().map_or((1, 1), WindowRender::fb)
     }
 
     /// **The canvas' picture changed**: asks for a whole frame. What every
@@ -221,14 +202,6 @@ impl CanvasSlot {
         }
         self.owed.set(true);
         self.window.request_redraw();
-    }
-
-    /// Whether the frame about to be drawn has to be a whole one. A canvas
-    /// whose GPU has not arrived has kept nothing, so its first is.
-    pub(super) fn whole_wanted(&self) -> bool {
-        self.render
-            .as_ref()
-            .is_none_or(|render| render.batches.whole_wanted())
     }
 }
 
@@ -436,16 +409,7 @@ impl WebApp {
         render.waveforms.clear();
         render.spectrograms.clear();
         frame::slots_dropped(tree);
-        let mut extents = Vec::new();
-        frame::fill_slots(
-            tree,
-            None,
-            &render.gpu,
-            &render.renderers,
-            &mut render.waveforms,
-            &mut render.spectrograms,
-            &mut extents,
-        );
+        let extents = render.fill_slots(tree);
         self.host.apply_extents(extents);
     }
 
@@ -454,189 +418,15 @@ impl WebApp {
     /// scopes their tick-fed histories); the node tree stays empty until a
     /// browser node-tree path exists.
     pub(super) fn draw(&mut self, def: i32) {
-        self.draw_into(def, false);
+        self.draw_frame(def, false);
     }
 
     /// **The picture of canvas `def`, drawn offscreen** (`/gui_capture`): a
     /// whole frame through the same path the screen's takes, copied into a
     /// buffer on its way back.
     pub(super) fn capture_frame(&mut self, def: i32) -> Result<frame::Readback, String> {
-        self.draw_into(def, true)
+        self.draw_frame(def, true)
             .unwrap_or_else(|| Err("no canvas holds that window".into()))
-    }
-
-    /// One frame of canvas `def`: onto the page, or -- `capture` -- into a
-    /// texture read back, which is always a whole one.
-    fn draw_into(&mut self, def: i32, capture: bool) -> Option<Result<frame::Readback, String>> {
-        // **First, whatever was told to read itself again.** A `reload` is the
-        // element forgetting what it resolved, so a fill that ran before the
-        // reload was served would fill from nothing and leave the stale picture
-        // on the canvas.
-        self.reload_bulk(def);
-        // What this frame was asked for: the canvas' picture, or only what
-        // moves over the one it kept.
-        let whole = capture || self.canvases.get(&def).is_none_or(CanvasSlot::whole_wanted);
-        // the canvas is never made smaller than its root's floor
-        // (a pane's floor is the dock's to keep, not its canvas')
-        if whole && !self.shells.is_pane(def) {
-            let min = self.host.window_min_px(def);
-            if let Some(slot) = self.canvases.get_mut(&def) {
-                let window = slot.window.clone();
-                crate::gpu::keep_min_size(&window, &mut slot.min_px, min);
-            }
-        }
-        // Whatever an element has for its slot reaches the card before the
-        // frame that draws it -- a canvas with nothing live in it never ticks.
-        if whole
-            && let (Some(slot), Some(tree)) =
-                (self.canvases.get_mut(&def), self.host.window_def_mut(def))
-        {
-            let extents = refresh_slots(slot, tree);
-            self.host.apply_extents(extents);
-        }
-        // a picture of the take before an edit is not drawn on its axis
-        if whole && !capture {
-            let stale = crate::host::replies::Front::draws_stale_picture(self, def);
-            if self.hold.keeps(def, stale, now_ms()) {
-                // what the picture waits on is asked as a drawn frame asks
-                // it, and the canvas is looked at again a frame later
-                self.fetch_wanted_spans(def);
-                self.request_redraw(def);
-                return None;
-            }
-        }
-        // what opens over the canvas comes in on the page's clock; a capture
-        // draws it standing and leaves its coming in alone
-        let still = capture || self.still;
-        if !still {
-            self.host.entrance_begin(def, js_sys::Date::now(), false);
-        }
-        let server_attached = self.host.server().is_some();
-        let focused = self
-            .host
-            .focused()
-            .filter(|(d, _)| *d == def)
-            .map(|(_, id)| id);
-        let timelines = self.host.timelines();
-        let statuses = self.host.statuses();
-        let theme = &self.host.theme;
-        let tree = self.host.window_def(def)?;
-        let (fb_w, fb_h) = self.canvases.get(&def)?.fb();
-        let header = self.host.header_place(def, fb_w, fb_h);
-        let slot = self.canvases.get_mut(&def)?;
-        let inputs = frame::FrameInputs {
-            clipboard: Some(&self.host.clipboard),
-            selected: self.host.window_selected(def),
-            metrics: self.host.metrics_for(def),
-            world: World {
-                bus: Some(self.buses.as_ref() as &dyn BusSource),
-                server_attached,
-                sample_rate: self.server_rate,
-                clocks: self.host.head_clocks(def, Some(self.buses.as_ref())),
-                cursor: slot.hand.cursor,
-                timelines,
-                node_trees: self.host.node_trees(),
-            },
-            focused,
-            ring: self.host.focus_ring(def),
-            header,
-            // The page draws what the desktop draws: a held clip keeps its
-            // grip and nothing else lights up, whichever front is driving.
-            grab: slot.hand.gestures.grab(),
-            status: statuses.get(&def),
-            popups: self.host.popups(def),
-            float: self.host.floating_area(def),
-            caret: self.host.caret_shown(def, js_sys::Date::now()),
-            entrance: if still { None } else { self.host.entrance(def) },
-        };
-        let Some(render) = slot.render.as_mut() else {
-            return capture.then(|| Err("the canvas has no GPU yet".into()));
-        };
-        // **A `canvas` widget needs a view before the frame can draw it.** The
-        // frame only ever looks one up; building it is the front's, and the
-        // desktop does it once when it opens a window. A page has no such
-        // moment -- its GPU arrives after the tree and a def can be replaced
-        // under a live canvas -- so the map is topped up here instead, which
-        // costs a walk and compiles only what is missing. Without it the whole
-        // widget was silent: it laid out, drew its label, and left its own
-        // rectangle empty, on a page with no error anywhere.
-        // (A frame of what moves alone draws no view it did not already have.)
-        for widget in tree.descendants().filter(|_| whole) {
-            if let Some(SlotKind::Shader { source }) = widget.kind.needs().slot
-                && let Some(id) = widget.id
-                && !render.canvases.contains_key(&id)
-            {
-                render.canvases.insert(
-                    id,
-                    CanvasView::new(&render.gpu.device, render.gpu.target(), &source),
-                );
-            }
-        }
-        if capture {
-            return Some(frame::capture(
-                &mut render.gpu,
-                &mut render.renderers,
-                &mut render.batches,
-                &mut render.waveforms,
-                &mut render.spectrograms,
-                &mut render.canvases,
-                tree,
-                &inputs,
-                theme,
-            ));
-        }
-        let started = now_ms();
-        let drawn = frame::render(
-            &mut render.gpu,
-            &mut render.renderers,
-            &mut render.batches,
-            &mut render.waveforms,
-            &mut render.spectrograms,
-            &mut render.canvases,
-            tree,
-            &inputs,
-            theme,
-            whole,
-        );
-        let took = std::time::Duration::from_secs_f64((now_ms() - started).max(0.0) / 1000.0);
-        // The frame is drawn: the host's status log can be let go of, so the
-        // fetch below has this canvas' host to itself. (`inputs` borrows it
-        // and holds nothing to release; its borrow ended at the render.)
-        drop(statuses);
-        if !still {
-            self.host
-                .entrance_end(def, matches!(drawn, frame::Drawn::Whole));
-        }
-        let counted = match drawn {
-            frame::Drawn::Whole => Some(Count::Whole(took)),
-            frame::Drawn::Live => Some(Count::Live(took)),
-            frame::Drawn::Still => Some(Count::Still),
-            frame::Drawn::Owed => None,
-        };
-        let cost = matches!(drawn, frame::Drawn::Whole | frame::Drawn::Live)
-            .then(|| render.batches.cost());
-        if let Some(what) = counted {
-            self.host.count(def, what);
-        }
-        if let Some(cost) = cost {
-            self.host.count(def, Count::Cost(cost));
-        }
-        if self.host.asks_next_frame(def, drawn)
-            && let Some(slot) = self.canvases.get(&def)
-        {
-            slot.request_redraw_live();
-        }
-        // a part still coming in asks for the next animation frame, and one
-        // standing asks for none
-        if self.host.entering(js_sys::Date::now()).contains(&def) {
-            self.request_redraw(def);
-        }
-        // **What this frame could not draw.** A view zoomed finer than its
-        // summary left the span it was asked for on its slot; a page cannot
-        // map the samples, so it reads exactly that span back -- which is what
-        // makes the picture resolve to the sample here as it does natively.
-        self.fetch_wanted_spans(def);
-        None
     }
 
     /// Schedules a repaint of one canvas through winit's redraw request

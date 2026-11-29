@@ -10,9 +10,11 @@ use super::*;
 use crate::host::DockClose;
 use crate::host::dock::call::Call;
 use crate::host::front::dock::Docked;
-use crate::host::front::{Front, Hand, Settled, Slots};
+use crate::host::front::window::{FrameParts, Framed, WindowRender};
+use crate::host::front::{Asked, Front, Hand, Settled, Slots};
 use crate::host::gestures::Wheel;
 use crate::host::pointer::Pointer;
+use crate::host::replies::PictureHold;
 
 impl Front for WebApp {
     type Loop<'a> = &'a ActiveEventLoop;
@@ -53,8 +55,7 @@ impl Front for WebApp {
     }
 
     fn slots(&self, def: i32) -> Option<Slots<'_>> {
-        let render = self.canvases.get(&def)?.render.as_ref()?;
-        Some((&render.waveforms, &render.spectrograms))
+        Some(self.canvases.get(&def)?.render.as_ref()?.slots())
     }
 
     fn sample_rate(&self) -> f64 {
@@ -209,6 +210,16 @@ impl Front for WebApp {
         self.dock_closed(close);
     }
 
+    /// A canvas asked for before the loop resumed opens with it, and what
+    /// is asked of it waits too, as a desktop's window does.
+    fn deferred(&self, def: i32) -> bool {
+        !self.canvases.contains_key(&def) && self.pending_attach.iter().any(|(id, _)| *id == def)
+    }
+
+    fn defer(&mut self, def: i32, asked: Asked) {
+        self.pending_asks.push((def, asked));
+    }
+
     /// The subscriptions, the tick and the listings follow the trees.
     fn tree_changed(&mut self) {
         self.on_tree_changed();
@@ -296,5 +307,94 @@ impl Front for WebApp {
         self.canvases
             .get(&def)
             .is_some_and(|slot| slot.buttons.get() & 1 == 0)
+    }
+}
+
+/// **A page's canvas under the one frame**: its drawing waits for the
+/// canvas' device, it reads the buses the page streams, and what it reads
+/// is clocked by the page's monotonic clock. Before a frame the canvas reads
+/// again what it was told to, and after one it asks for what it could not
+/// draw: a page cannot map the samples, so it reads exactly that span back.
+impl Framed for WebApp {
+    const NO_DEVICE: &'static str = "the canvas has no GPU yet";
+
+    fn window_render(&self, def: i32) -> Option<&WindowRender> {
+        self.canvases.get(&def)?.render.as_ref()
+    }
+
+    fn frame_parts(&mut self, def: i32) -> Option<FrameParts<'_>> {
+        let WebApp {
+            host,
+            canvases,
+            buses,
+            server_rate,
+            ..
+        } = self;
+        let slot = canvases.get_mut(&def)?;
+        let bus: &dyn BusSource = &**buses;
+        Some(FrameParts {
+            host,
+            render: slot.render.as_mut(),
+            hand: &slot.hand,
+            own: None,
+            bus: Some(bus),
+            clock: Some(bus),
+            rate: Some(*server_rate),
+        })
+    }
+
+    fn picture_hold(&mut self) -> &mut PictureHold {
+        &mut self.hold
+    }
+
+    fn hold_ms(&self) -> f64 {
+        super::canvas::now_ms()
+    }
+
+    fn frame_ms() -> f64 {
+        super::canvas::now_ms()
+    }
+
+    fn still(&self) -> bool {
+        self.still
+    }
+
+    fn refresh_window(&mut self, def: i32) {
+        if let (Some(slot), Some(tree)) =
+            (self.canvases.get_mut(&def), self.host.window_def_mut(def))
+            && let Some(render) = slot.render.as_mut()
+        {
+            let extents = render.fill_slots(tree);
+            self.host.apply_extents(extents);
+        }
+    }
+
+    /// A pane's floor is the dock's to keep, not its canvas'.
+    fn keep_min_size(&mut self, def: i32, min: Option<(u32, u32)>) {
+        if !self.shells.is_pane(def)
+            && let Some(slot) = self.canvases.get_mut(&def)
+        {
+            let window = slot.window.clone();
+            crate::gpu::keep_min_size(&window, &mut slot.min_px, min);
+        }
+    }
+
+    /// **First, whatever was told to read itself again.** A `reload` is the
+    /// element forgetting what it resolved, so a fill that ran before the
+    /// reload was served would fill from nothing and leave the stale picture
+    /// on the canvas.
+    fn frame_begins(&mut self, def: i32) {
+        self.reload_bulk(def);
+    }
+
+    /// What the picture waits on is asked as a drawn frame asks it, and the
+    /// canvas is looked at again a frame later.
+    fn frame_held(&mut self, def: i32) {
+        self.fetch_wanted_spans(def);
+        self.request_redraw(def);
+    }
+
+    fn frame_ends(&mut self, def: i32, _head: f64) {
+        self.fetch_wanted_spans(def);
     }
 }

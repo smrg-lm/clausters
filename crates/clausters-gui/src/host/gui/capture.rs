@@ -8,7 +8,7 @@ use crate::host::front::Front as _;
 use crate::host::replies::Front;
 use crate::host::{ClientId, captured, png};
 
-use super::app::{App, Ask};
+use super::app::App;
 
 /// How long a capture waits for its window's picture to be read before it
 /// is written as it stands.
@@ -26,11 +26,6 @@ impl App {
     /// and the picture is written once nothing more is owed
     /// ([`Front::awaits_picture`]), or after [`CAPTURE_WAIT`].
     pub(super) fn capture(&mut self, def_id: i32, path: String, from: ClientId) {
-        if !self.windows.contains_key(&def_id) && self.pending.iter().any(|(id, _)| *id == def_id) {
-            self.pending_asks
-                .push((def_id, Ask::Capture { path, from }));
-            return;
-        }
         self.capturing
             .push((def_id, path, from, Instant::now() + CAPTURE_WAIT));
         self.finish_captures();
@@ -76,7 +71,7 @@ impl App {
             .windows
             .get(&def_id)
             .ok_or("no window is open for it")?;
-        readback.wait(&ws.gpu.device)?;
+        readback.wait(&ws.render.gpu.device)?;
         let (width, height, rgba) = readback.pixels();
         std::fs::write(path, png::encode_rgba(width, height, &rgba)).map_err(|e| e.to_string())
     }

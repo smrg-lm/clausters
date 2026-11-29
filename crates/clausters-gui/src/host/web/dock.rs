@@ -347,14 +347,7 @@ impl WebApp {
             return;
         }
         let gpu = Gpu::pane(gpu, rect.w, rect.h);
-        slot.render = Some(WindowRender {
-            renderers: Renderers::new(&gpu.device, gpu.target()),
-            batches: Batches::new(&gpu.device, gpu.target()),
-            gpu,
-            waveforms: HashMap::new(),
-            spectrograms: HashMap::new(),
-            canvases: HashMap::new(),
-        });
+        slot.render = Some(WindowRender::new(gpu));
         let pending = std::mem::take(&mut slot.pending_bulk);
         self.build_resources(def);
         for (at, data) in pending {

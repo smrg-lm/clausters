@@ -1,12 +1,12 @@
 //! The browser entry point: a live GUI host driven over the binding surface and
 //! WebSocket.
 //!
-//! This is the wasm twin of the native windowed front (`gui`, which this build
-//! does not compile). It runs
+//! This is the page's shell under the one front ([`crate::host::front`]),
+//! as `gui` (which this build does not compile) is the desktop's. It runs
 //! the **real** [`Host`] (the same protocol dispatch, tree, bindings and
-//! `forward`), renders through the shared [`super::frame::render`], and handles
-//! pointer interaction through the shared [`super::interact`] primitives -- so a
-//! browser window opens, updates and emits events exactly as the desktop does.
+//! `forward`), draws through the one frame ([`super::frame::render`]), and
+//! hands its input to the one gesture machine -- so a browser window opens,
+//! updates and emits events exactly as the desktop does.
 //! Only the carrier and the page glue are new:
 //!
 //! - a **binding surface** ([`GuiBridge`]) the in-page JS feeds OSC packets into
@@ -37,22 +37,20 @@ use winit::keyboard::Key;
 use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys, WindowExtWebSys};
 use winit::window::{Window, WindowId};
 
-use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
 use crate::host::front::leg::ServerLeg as _;
 use crate::peaks::MultiPyramid;
 use crate::spectrogram::Stft;
-use crate::view::Renderers;
 use crate::waveform::WaveformData;
 
 use super::activity::{Count, Reason};
 use super::fetch::BufferFetches;
-use super::frame::{self, Batches, SlotAt, SpectrogramSlot, WaveformSlot};
+use super::frame;
 use super::front::Front;
 use super::live::{self, StreamedBuses, StreamedTaps};
 
 use super::widget::Widget;
-use super::widget::element::{Live, Loaded, SlotKind};
+use super::widget::element::Loaded;
 use super::{BusSource, ClientId, Host, ServerLink};
 
 #[cfg(feature = "apps")]
@@ -78,8 +76,9 @@ mod serverleg;
 mod store;
 mod threads;
 
+use crate::host::front::window::{WindowRender, tick_live};
 pub use bridge::{GuiBridge, bundle_boot_packets, start};
-use canvas::{CanvasSlot, WindowRender};
+use canvas::CanvasSlot;
 pub use serverleg::{PageServerLink, WsServerLink};
 
 /// The default canvas size; a fed GuiDef lays out into it (the layout uses the
@@ -339,6 +338,9 @@ struct WebApp {
     /// so an `attach` that arrives first waits here.
     resumed: bool,
     pending_attach: Vec<(i32, Option<web_sys::HtmlCanvasElement>)>,
+    /// What was asked of a canvas waiting for the loop, done once it opens
+    /// ([`Front::deferred`](crate::host::front::Front::deferred)).
+    pending_asks: Vec<(i32, crate::host::front::Asked)>,
     /// **The dock**, once the page handed it a canvas
     /// ([`GuiBridge::dock`](bridge::GuiBridge)): every window a pane of
     /// it; and the floating panels, each a window taken out of it, in a
@@ -473,6 +475,7 @@ impl WebApp {
             capturing: Vec::new(),
             resumed: false,
             pending_attach: Vec::new(),
+            pending_asks: Vec::new(),
             shells: Default::default(),
             pending_dock: None,
             cursors: Default::default(),
@@ -917,23 +920,15 @@ impl WebApp {
                 buses: self.buses.clone(),
                 taps: self.taps.clone(),
             };
-            live::update_retention(
+            let moved = tick_live(
                 tree,
-                self.server_rate,
-                live::retention_window(self.server_rate, 0),
-                |tap, out| source.read_bus_at(tap, out),
                 &mut slot.histories,
+                Some((&source, self.server_rate)),
+                dt,
             );
-            let moved = live::tick_tree(
-                tree,
-                &Live {
-                    bus: Some(&source),
-                    sample_rate: self.server_rate,
-                    dt,
-                    histories: &slot.histories,
-                },
-            );
-            extents.extend(refresh_slots(slot, tree));
+            if let Some(render) = slot.render.as_mut() {
+                extents.extend(render.fill_slots(tree));
+            }
             ticked.push((def, moved));
         }
         self.host.apply_extents(extents);
@@ -1081,6 +1076,10 @@ impl WebApp {
         for (def_id, canvas) in std::mem::take(&mut self.pending_attach) {
             self.attach(event_loop, def_id, canvas);
         }
+        // what was asked of them meanwhile, in the order it was asked
+        for (def_id, asked) in std::mem::take(&mut self.pending_asks) {
+            self.replay(def_id, asked);
+        }
     }
 
     fn on_user_event(&mut self, event_loop: &ActiveEventLoop, event: WebEvent) {
@@ -1153,20 +1152,11 @@ impl WebApp {
                     slot.pending_size.unwrap_or((size.width, size.height))
                 };
                 gpu.resize(w, h);
-                let renderers = Renderers::new(&gpu.device, gpu.target());
-                let batches = Batches::new(&gpu.device, gpu.target());
                 log(&format!(
                     "def {def_id}: GPU device ready on {}; surface {}x{}",
                     gpu.adapter, gpu.config.width, gpu.config.height
                 ));
-                slot.render = Some(WindowRender {
-                    gpu: *gpu,
-                    renderers,
-                    batches,
-                    waveforms: HashMap::new(),
-                    spectrograms: HashMap::new(),
-                    canvases: HashMap::new(),
-                });
+                slot.render = Some(WindowRender::new(*gpu));
                 let pending = std::mem::take(&mut slot.pending_bulk);
                 self.build_resources(def_id);
                 // Bulk data that finished downloading while the device was
@@ -1499,28 +1489,4 @@ pub fn apps_said(host: u32) {
 /// The proxy every instance-side closure reaches the loop through.
 fn web_proxy() -> Option<EventLoopProxy<HostEvent>> {
     WEB_PROXY.with(|p| p.borrow().clone())
-}
-
-/// Uploads whatever this canvas' tree has for its GPU slots this tick -- the
-/// columns a waterfall just analyzed, the picture an element that got its data
-/// rebuilt -- and only what moved, so a still page costs no upload.
-///
-/// The browser twin of the desktop front's own pass, kept beside the tick that
-/// advances the elements rather than inside the render, since an upload is not
-/// a drawing decision.
-fn refresh_slots(slot: &mut CanvasSlot, tree: &mut Widget) -> Vec<(i32, frame::Extent)> {
-    let mut extents = Vec::new();
-    let Some(render) = slot.render.as_mut() else {
-        return extents;
-    };
-    frame::fill_slots(
-        tree,
-        None,
-        &render.gpu,
-        &render.renderers,
-        &mut render.waveforms,
-        &mut render.spectrograms,
-        &mut extents,
-    );
-    extents
 }

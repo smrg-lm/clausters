@@ -394,7 +394,6 @@ impl ServerLeg for WebApp {
     }
 
     fn slots_mut(&mut self, def_id: i32) -> Option<SlotsMut<'_>> {
-        let render = self.canvases.get_mut(&def_id)?.render.as_mut()?;
-        Some((&mut render.waveforms, &mut render.spectrograms))
+        Some(self.canvases.get_mut(&def_id)?.render.as_mut()?.slots_mut())
     }
 }

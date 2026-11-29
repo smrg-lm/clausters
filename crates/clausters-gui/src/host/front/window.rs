@@ -1,0 +1,402 @@
+//! **A window's drawing under the one front**: what a window draws with,
+//! and one frame of it, written once over where each platform keeps them.
+//!
+//! What a window draws with is the same on every platform -- a device and
+//! its surface (or a pane's texture), the heavy views' pipelines, the
+//! batches the frame keeps, the slots its waveforms and spectrograms are
+//! uploaded into and the views a `canvas` element compiled -- and it is a
+//! [`WindowRender`]: a desktop's window holds one from the moment it opens,
+//! a page's canvas once its device resolved.
+//!
+//! One frame of a window ([`Framed::draw_frame`]) is the same steps on both:
+//! what the elements hold for their slots uploaded, the window kept at its
+//! floor, a picture of a take before an edit held back, what the frame reads
+//! gathered ([`frame::FrameInputs`]), the frame drawn or captured, and what
+//! it came to counted. A shell says what is its platform's: where the
+//! window's drawing and hand are, which clocks it reads, what the bus is,
+//! and what it does around the frame (a page reads again what it was told
+//! to before every frame, and asks for what a frame could not draw after
+//! it).
+
+use std::collections::HashMap;
+
+use crate::canvas::CanvasView;
+use crate::gpu::Gpu;
+use crate::host::BusSource;
+use crate::host::Host;
+use crate::host::activity::Count;
+use crate::host::frame::{
+    self, Batches, Drawn, Extent, FrameInputs, Readback, SlotAt, SpectrogramSlot, WaveformSlot,
+};
+use crate::host::live::{self, BusHistory};
+use crate::host::replies::PictureHold;
+use crate::host::widget::Widget;
+use crate::host::widget::element::{Live, Loaded, SlotKey, SlotKind};
+use crate::host::world::World;
+use crate::view::Renderers;
+
+use super::{Hand, Slots, SlotsMut};
+
+/// **What a window draws with**: its device, the pipelines and batches of
+/// its frame, and what its heavy views are uploaded into.
+pub(crate) struct WindowRender {
+    pub(crate) gpu: Gpu,
+    /// The heavy views' shared pipelines, one set per window.
+    pub(crate) renderers: Renderers,
+    /// The flat geometry, in the three batches the heavy views go between.
+    pub(crate) batches: Batches,
+    pub(crate) waveforms: HashMap<SlotAt, WaveformSlot>,
+    pub(crate) spectrograms: HashMap<SlotAt, SpectrogramSlot>,
+    /// One compiled view per `canvas` widget -- the script's own shader, and
+    /// the pipeline it became. Kept for the reason the slots are: it is a GPU
+    /// resource of this surface, and rebuilding it per frame would recompile
+    /// a shader thirty times a second.
+    pub(crate) canvases: HashMap<i32, CanvasView>,
+}
+
+impl WindowRender {
+    /// What `gpu` draws a window with, nothing uploaded yet. The pipelines
+    /// come first: a spectrogram slot binds its textures against their
+    /// layout.
+    pub(crate) fn new(gpu: Gpu) -> Self {
+        Self {
+            renderers: Renderers::new(&gpu.device, gpu.target()),
+            batches: Batches::new(&gpu.device, gpu.target()),
+            gpu,
+            waveforms: HashMap::new(),
+            spectrograms: HashMap::new(),
+            canvases: HashMap::new(),
+        }
+    }
+
+    /// The window's framebuffer, never empty.
+    pub(crate) fn fb(&self) -> (u32, u32) {
+        (self.gpu.config.width.max(1), self.gpu.config.height.max(1))
+    }
+
+    pub(crate) fn slots(&self) -> Slots<'_> {
+        (&self.waveforms, &self.spectrograms)
+    }
+
+    pub(crate) fn slots_mut(&mut self) -> SlotsMut<'_> {
+        (&mut self.waveforms, &mut self.spectrograms)
+    }
+
+    /// **Uploads whatever `tree` has for its slots** -- the columns a
+    /// waterfall just analyzed, the picture an element that got its data
+    /// rebuilt -- and only what moved, answering the extents that loaded.
+    pub(crate) fn fill_slots(&mut self, tree: &mut Widget) -> Vec<(i32, Extent)> {
+        let mut extents = Vec::new();
+        frame::fill_slots(
+            tree,
+            None,
+            &self.gpu,
+            &self.renderers,
+            &mut self.waveforms,
+            &mut self.spectrograms,
+            &mut extents,
+        );
+        extents
+    }
+
+    /// Puts `data` into slot `at`, answering the extent it loaded
+    /// ([`frame::place_in_slot`]).
+    pub(crate) fn place(&mut self, at: (i32, SlotKey), data: Loaded) -> Option<usize> {
+        frame::place_in_slot(
+            data,
+            at,
+            &self.gpu,
+            &self.renderers,
+            &mut self.waveforms,
+            &mut self.spectrograms,
+        )
+    }
+
+    /// **A view for every `canvas` element of `tree` that has none**: the
+    /// frame only looks one up. A page builds them here, since its device
+    /// arrives after the tree and a def can be replaced under a live canvas;
+    /// it costs a walk and compiles only what is missing.
+    pub(crate) fn top_up_canvases(&mut self, tree: &Widget) {
+        for widget in tree.descendants() {
+            if let Some(SlotKind::Shader { source }) = widget.kind.needs().slot
+                && let Some(id) = widget.id
+                && !self.canvases.contains_key(&id)
+            {
+                self.canvases.insert(
+                    id,
+                    CanvasView::new(&self.gpu.device, self.gpu.target(), &source),
+                );
+            }
+        }
+    }
+
+    /// One frame of `tree` onto the surface ([`frame::render`]).
+    fn draw(
+        &mut self,
+        tree: &Widget,
+        inputs: &FrameInputs,
+        theme: &clausters_gui_draw::theme::Theme,
+        whole: bool,
+    ) -> Drawn {
+        frame::render(
+            &mut self.gpu,
+            &mut self.renderers,
+            &mut self.batches,
+            &mut self.waveforms,
+            &mut self.spectrograms,
+            &mut self.canvases,
+            tree,
+            inputs,
+            theme,
+            whole,
+        )
+    }
+
+    /// One whole frame of `tree` into a texture read back
+    /// ([`frame::capture`]).
+    fn capture(
+        &mut self,
+        tree: &Widget,
+        inputs: &FrameInputs,
+        theme: &clausters_gui_draw::theme::Theme,
+    ) -> Result<Readback, String> {
+        frame::capture(
+            &mut self.gpu,
+            &mut self.renderers,
+            &mut self.batches,
+            &mut self.waveforms,
+            &mut self.spectrograms,
+            &mut self.canvases,
+            tree,
+            inputs,
+            theme,
+        )
+    }
+}
+
+/// **What one frame of a window reads of its platform**, borrowed at once:
+/// the host, the window's drawing (none while a page's device comes up) and
+/// hand, the bus it reads and the one its playheads are clocked by, and the
+/// rate of what it reads.
+pub(crate) struct FrameParts<'a> {
+    pub(crate) host: &'a Host,
+    pub(crate) render: Option<&'a mut WindowRender>,
+    pub(crate) hand: &'a Hand,
+    /// The window's own source, where it has one (an application's engine).
+    pub(crate) own: Option<std::sync::Arc<dyn BusSource>>,
+    /// The front's bus, which the window reads where it has no source of
+    /// its own.
+    pub(crate) bus: Option<&'a dyn BusSource>,
+    /// The bus the playheads are clocked by.
+    pub(crate) clock: Option<&'a dyn BusSource>,
+    /// The rate of what the window reads, `None` for the bus's own.
+    pub(crate) rate: Option<f64>,
+}
+
+/// **The frame of a window, over a platform**: where its drawing is, and
+/// what the platform does around a frame.
+pub(crate) trait Framed: super::leg::ServerLeg + Sized {
+    /// Why a capture is refused while the window's device is not up.
+    const NO_DEVICE: &'static str;
+
+    /// Window `def`'s drawing, once it has one.
+    fn window_render(&self, def: i32) -> Option<&WindowRender>;
+
+    /// What one frame of window `def` reads, or `None` with no window.
+    fn frame_parts(&mut self, def: i32) -> Option<FrameParts<'_>>;
+
+    /// The picture each window holds back while a take is edited.
+    fn picture_hold(&mut self) -> &mut PictureHold;
+
+    /// The clock a held picture is timed by, in milliseconds.
+    fn hold_ms(&self) -> f64;
+
+    /// The clock a frame is timed by, in milliseconds (`/gui_activity`):
+    /// read with the window's drawing borrowed, so it reads no front.
+    fn frame_ms() -> f64;
+
+    /// Whether frames are drawn at rest, as a capture draws them.
+    fn still(&self) -> bool;
+
+    /// **Whatever an element of window `def` has for its slots, uploaded**
+    /// before a whole frame draws it.
+    fn refresh_window(&mut self, def: i32);
+
+    /// Keeps window `def` from being made smaller than its root's floor,
+    /// where the window is the platform's to size.
+    fn keep_min_size(&mut self, def: i32, min: Option<(u32, u32)>);
+
+    /// Before any frame of window `def`.
+    fn frame_begins(&mut self, _def: i32) {}
+
+    /// Window `def` kept its last frame, its picture held back.
+    fn frame_held(&mut self, _def: i32) {}
+
+    /// Window `def` drew a frame that came to `drawn`, in `took`.
+    fn frame_counted(&mut self, _def: i32, _drawn: Drawn, _took: std::time::Duration) {}
+
+    /// After a frame of window `def`, its playheads read at `head`.
+    fn frame_ends(&mut self, _def: i32, _head: f64) {}
+
+    /// **One frame of window `def`**: onto its surface, or -- `capture` --
+    /// into a texture read back, which is always a whole one. Answers the
+    /// capture's picture, or `None` for a frame drawn (or held back, or
+    /// with no window to draw).
+    fn draw_frame(&mut self, def: i32, capture: bool) -> Option<Result<Readback, String>> {
+        self.frame_begins(def);
+        // What this frame was asked for: the window's picture, or only what
+        // moves over the one it kept. A window with nothing to draw with has
+        // kept nothing.
+        let whole = capture
+            || self
+                .window_render(def)
+                .is_none_or(|render| render.batches.whole_wanted());
+        if whole {
+            // Whatever an element has for its slot reaches the card before
+            // the frame that draws it -- a window with nothing live in it
+            // never ticks.
+            self.refresh_window(def);
+            // the window is never made smaller than its root's floor
+            let min = self.host().window_min_px(def);
+            self.keep_min_size(def, min);
+        }
+        // a picture of the take before an edit is not drawn on its axis
+        if whole && !capture {
+            let stale = crate::host::replies::Front::draws_stale_picture(self, def);
+            let now = self.hold_ms();
+            if self.picture_hold().keeps(def, stale, now) {
+                self.frame_held(def);
+                return None;
+            }
+        }
+        // what opens over the window comes in on the front's clock; a
+        // capture draws it standing and leaves its coming in alone
+        let still = capture || self.still();
+        let now = self.now_ms();
+        if !still {
+            self.host_mut().entrance_begin(def, now, false);
+        }
+        let fb = self.fb(def);
+        let parts = self.frame_parts(def)?;
+        let host = parts.host;
+        let tree = host.window_def(def)?;
+        let bus = parts.own.as_deref().or(parts.bus);
+        let clocks = host.head_clocks(def, parts.clock);
+        let head = clocks.window;
+        // Held for the length of the frame it feeds: the log is the host's,
+        // and a front that copied it would be a second log.
+        let statuses = host.statuses();
+        let inputs = FrameInputs {
+            clipboard: Some(&host.clipboard),
+            selected: host.window_selected(def),
+            metrics: host.metrics_for(def),
+            world: World {
+                bus,
+                node_trees: host.node_trees(),
+                server_attached: host.server().is_some(),
+                sample_rate: parts
+                    .rate
+                    .unwrap_or_else(|| bus.map_or(0.0, |s| s.sample_rate())),
+                clocks,
+                cursor: parts.hand.cursor,
+                timelines: host.timelines(),
+            },
+            focused: host.focused().filter(|(d, _)| *d == def).map(|(_, id)| id),
+            ring: host.focus_ring(def),
+            header: host.header_place(def, fb.0, fb.1),
+            // What this window's drag is holding: while one is in flight the
+            // grips are its own and nothing else lights up.
+            grab: parts.hand.gestures.grab(),
+            status: statuses.get(&def),
+            popups: host.popups(def),
+            float: host.floating_area(def),
+            caret: host.caret_shown(def, now),
+            entrance: if still { None } else { host.entrance(def) },
+        };
+        let Some(render) = parts.render else {
+            return capture.then(|| Err(Self::NO_DEVICE.into()));
+        };
+        // A frame of what moves alone draws no view it did not already have.
+        if whole {
+            render.top_up_canvases(tree);
+        }
+        if capture {
+            return Some(render.capture(tree, &inputs, &host.theme));
+        }
+        let started = Self::frame_ms();
+        let drawn = render.draw(tree, &inputs, &host.theme, whole);
+        let cost = matches!(drawn, Drawn::Whole | Drawn::Live).then(|| render.batches.cost());
+        drop(statuses);
+        let took =
+            std::time::Duration::from_secs_f64((Self::frame_ms() - started).max(0.0) / 1000.0);
+        if !still {
+            self.host_mut()
+                .entrance_end(def, matches!(drawn, Drawn::Whole));
+        }
+        self.frame_counted(def, drawn, took);
+        let counted = match drawn {
+            Drawn::Whole => Some(Count::Whole(took)),
+            Drawn::Live => Some(Count::Live(took)),
+            Drawn::Still => Some(Count::Still),
+            Drawn::Owed => None,
+        };
+        if let Some(what) = counted {
+            self.host_mut().count(def, what);
+        }
+        if let Some(cost) = cost {
+            self.host_mut().count(def, Count::Cost(cost));
+        }
+        if self.host().asks_next_frame(def, drawn) && self.window_open(def) {
+            self.redraw_live(def);
+        }
+        // a part still coming in asks for the next frame at the display's
+        // pace, and one standing asks for none
+        let now = self.now_ms();
+        if self.host().entering(now).contains(&def) {
+            self.redraw(def);
+        }
+        self.frame_ends(def, head);
+        None
+    }
+}
+
+/// **One window's live tick**: what its retained buses keep, read off
+/// `source` at `rate` (its own rate, or the one a page's leg says), then what
+/// moves in its tree. With no source nothing is read, and what moves on its
+/// own -- an indeterminate progress bar -- still moves. Answers whether
+/// anything moved.
+pub(crate) fn tick_live(
+    tree: &mut Widget,
+    histories: &mut HashMap<i32, BusHistory>,
+    source: Option<(&dyn BusSource, f64)>,
+    dt: f64,
+) -> bool {
+    let Some((source, rate)) = source else {
+        return live::tick_tree(
+            tree,
+            &Live {
+                bus: None,
+                sample_rate: 0.0,
+                dt,
+                histories,
+            },
+        );
+    };
+    let window = live::retention_window(rate, source.window_limit());
+    live::update_retention(
+        tree,
+        rate,
+        window,
+        |bus, out| source.read_bus_at(bus, out),
+        histories,
+    );
+    live::tick_tree(
+        tree,
+        &Live {
+            bus: Some(source),
+            sample_rate: rate,
+            dt,
+            histories,
+        },
+    )
+}

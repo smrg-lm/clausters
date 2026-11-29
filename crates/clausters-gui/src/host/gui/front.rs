@@ -9,14 +9,17 @@ use clausters_net::Conn;
 use tracing::warn;
 
 use crate::host::dock::call::Call;
+use crate::host::frame::Drawn;
 use crate::host::front::dock::Docked;
+use crate::host::front::window::{FrameParts, Framed, WindowRender};
 use crate::host::front::{Asked, Front, Hand, Slots};
 use crate::host::gestures::Wheel;
 use crate::host::pointer::{Pointer, pointer_px};
+use crate::host::replies::PictureHold;
 use crate::host::{BusSource, ClientId, DockClose, Host};
 
 use super::Loop;
-use super::app::{App, Ask};
+use super::app::App;
 
 impl Front for App {
     type Loop<'a> = Loop<'a>;
@@ -53,15 +56,11 @@ impl Front for App {
     }
 
     fn fb(&self, def: i32) -> (u32, u32) {
-        self.windows
-            .get(&def)
-            .map(|w| (w.gpu.config.width.max(1), w.gpu.config.height.max(1)))
-            .unwrap_or((1, 1))
+        self.windows.get(&def).map_or((1, 1), |ws| ws.render.fb())
     }
 
     fn slots(&self, def: i32) -> Option<Slots<'_>> {
-        let ws = self.windows.get(&def)?;
-        Some((&ws.waveforms, &ws.spectrograms))
+        Some(self.windows.get(&def)?.render.slots())
     }
 
     fn sample_rate(&self) -> f64 {
@@ -168,7 +167,7 @@ impl Front for App {
     }
 
     fn set_pointer(&mut self, def: i32, pointer: Pointer) {
-        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.gpu.window()) {
+        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.render.gpu.window()) {
             let px = pointer_px(window.scale_factor() as f32);
             window.set_cursor(self.cursors.cursor(pointer, px));
         }
@@ -196,7 +195,7 @@ impl Front for App {
     }
 
     fn on_raise(&mut self, def: i32) {
-        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.gpu.window()) {
+        if let Some(window) = self.windows.get(&def).and_then(|ws| ws.render.gpu.window()) {
             window.set_minimized(false);
             window.focus_window();
         }
@@ -204,7 +203,7 @@ impl Front for App {
 
     fn on_retitle(&mut self, def: i32) {
         if let (Some(window), Some(title)) = (
-            self.windows.get(&def).and_then(|ws| ws.gpu.window()),
+            self.windows.get(&def).and_then(|ws| ws.render.gpu.window()),
             self.host.window_title(def),
         ) {
             window.set_title(&title);
@@ -237,6 +236,99 @@ impl Front for App {
     }
 
     fn defer(&mut self, def: i32, asked: Asked) {
-        self.pending_asks.push((def, Ask::Hand(asked)));
+        self.pending_asks.push((def, asked));
+    }
+}
+
+/// **A desktop's window under the one frame**: its drawing is in its
+/// `WindowState` from the moment it opens, it reads its own source or the
+/// server's segment, and a held picture is timed by the wall clock.
+impl Framed for App {
+    const NO_DEVICE: &'static str = "no window is open for it";
+
+    fn window_render(&self, def: i32) -> Option<&WindowRender> {
+        self.windows.get(&def).map(|ws| &ws.render)
+    }
+
+    fn frame_parts(&mut self, def: i32) -> Option<FrameParts<'_>> {
+        let App {
+            host, windows, shm, ..
+        } = self;
+        let ws = windows.get_mut(&def)?;
+        // A window reads its own source where it has one (an application's
+        // engine), the segment otherwise; its playheads are clocked by the
+        // segment.
+        Some(FrameParts {
+            own: host.source_of(def),
+            host,
+            render: Some(&mut ws.render),
+            hand: &ws.hand,
+            bus: shm.as_deref(),
+            clock: shm.as_deref(),
+            rate: None,
+        })
+    }
+
+    fn picture_hold(&mut self) -> &mut PictureHold {
+        &mut self.hold
+    }
+
+    fn hold_ms(&self) -> f64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+    }
+
+    fn frame_ms() -> f64 {
+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        ORIGIN
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_secs_f64()
+            * 1000.0
+    }
+
+    fn still(&self) -> bool {
+        self.still
+    }
+
+    fn refresh_window(&mut self, def: i32) {
+        self.refresh_slots_for(def);
+    }
+
+    /// A pane's floor is the dock's to keep: it has no window of its own.
+    fn keep_min_size(&mut self, def: i32, min: Option<(u32, u32)>) {
+        if let Some(ws) = self.windows.get_mut(&def)
+            && let Some(window) = ws.render.gpu.window().cloned()
+        {
+            crate::gpu::keep_min_size(&window, &mut ws.min_px, min);
+        }
+    }
+
+    fn frame_begins(&mut self, def: i32) {
+        tracing::trace!("rendering window {def}");
+    }
+
+    /// What a window's frames come to is said once a second under `debug`.
+    fn frame_counted(&mut self, def: i32, drawn: Drawn, took: std::time::Duration) {
+        if tracing::enabled!(tracing::Level::DEBUG)
+            && let Some(ws) = self.windows.get_mut(&def)
+        {
+            ws.frames.count(def, drawn, took);
+        }
+    }
+
+    /// Once a second, and only under `debug`: what the head is being drawn
+    /// from. A line that does not move is either a transport that is not
+    /// rolling or a segment nobody is publishing into, and from the outside
+    /// those look the same.
+    fn frame_ends(&mut self, _def: i32, head: f64) {
+        if tracing::enabled!(tracing::Level::DEBUG) {
+            let whole = head as u64 / 48_000;
+            if self.head_said != whole {
+                self.head_said = whole;
+                tracing::debug!("playhead clock: {head}");
+            }
+        }
     }
 }
