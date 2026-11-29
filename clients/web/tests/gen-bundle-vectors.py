@@ -10,7 +10,7 @@ writes bundles too, so this vector holds both halves of the agreement:
 - **the resolution** of what was written, for a given allocation, which the
   browser's wasm door must reproduce exactly.
 
-Both sides call one pass (`clausters_core::bundle`), so a mismatch in the
+Both sides call one pass (`clausters_core::formats::bundle`), so a mismatch in the
 second means a binding drifted, which is the only thing that can drift there;
 a mismatch in the first means the two writers have grown apart, which is what
 the standing non-divergence rule forbids.

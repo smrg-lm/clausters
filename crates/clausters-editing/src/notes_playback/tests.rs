@@ -1,4 +1,4 @@
-use clausters_core::ids::{IdShare, ServerShape};
+use clausters_core::wire::ids::{IdShare, ServerShape};
 use clausters_document::events::Event;
 use serde_json::json;
 
@@ -247,7 +247,7 @@ fn a_stop_goes_back_and_a_close_frees_the_lane() {
 /// back, and with none left the refusal says what to do.
 #[test]
 fn each_playback_takes_a_transport_and_a_close_gives_it_back() {
-    use clausters_core::ids::{FIXED_TRANSPORTS, Space};
+    use clausters_core::wire::ids::{FIXED_TRANSPORTS, Space};
 
     let mut ids = ids();
     let mut a = NotesPlayback::new();

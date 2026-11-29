@@ -648,7 +648,7 @@ written three times before it was written once. `envshape`'s exponential shape,
 `envshape`'s bent one and `dsp::line`'s `XLine` each carried their own formula
 and their own answer to the levels an exponential has none for.
 
-`clausters_core::warp` is that act, once. Its shape is what keeps it that way:
+`clausters_core::math::warp` is that act, once. Its shape is what keeps it that way:
 a map **reads** a position out of one range and **writes** it into another, each
 half in the same three flavours (linear, exponential, bent), so the eight names
 SuperCollider gives the family — `linlin`, `linexp`, `explin`, `expexp`,
@@ -897,7 +897,7 @@ each instance a generator of its own, seeded from a run of seeds the synth
 reserved; the answer now is scsynth's, a stream shared and drawn in turn, which
 keeps the property for the same reason (`tests/offline/seeds.rs`).
 
-`clausters_core::rng::WhiteNoise` is the server's stream, generator for
+`clausters_core::math::rng::WhiteNoise` is the server's stream, generator for
 generator, so a client can reproduce a server's noise; the rest of the shaping
 -- the dice, the walks, the interpolation -- lives in the server.
 
@@ -913,7 +913,7 @@ can: restarting a sequence on purpose, or giving one group a stream of its own.
 table of 64 generators (`dsp::rand`); every random UGen draws from the one its
 synth selects, `RandID` selects it, `RandSeed` reseeds it, and the draws and
 their shaping are scsynth's `NoiseUGens.cpp` over scsynth's `taus88`
-(`clausters_core::rng::RGen`, held to scsynth's own stream). One seed seeds the
+(`clausters_core::math::rng::RGen`, held to scsynth's own stream). One seed seeds the
 table -- generator `i` from the seed's low word plus `i` -- and comes from
 `--seed`, the `[server]` key, `/server_seed`, a render's configuration, or
 entropy, reported either way.
@@ -1327,7 +1327,7 @@ here precisely *because* it was measured: the number is written down, so the nex
 person to have the idea starts from evidence instead of from scratch.
 
 What was kept is the part that stands on its own: the three now live in
-`clausters_core::builtins` beside `binary_slice` (`mul_add_slice`, `sum3_slice`,
+`clausters_core::math::builtins` beside `binary_slice` (`mul_add_slice`, `sum3_slice`,
 `sum4_slice`), which is where `dsp::fused`'s module doc already claimed the math
 lived — a client folding `a*b + c` off the RT path can now actually call it. They
 get no C ABI export yet: additive as that would be, it waits until a client asks

@@ -19,10 +19,10 @@
 //! does not draw and skips, and at that level a group carries the two modes it
 //! runs under between its name and its children, skipped the same way; the host
 //! asks for 1. The reply is read by the core's one reader of it
-//! (`clausters_core::replies::query_tree`), the one both clients read it
+//! (`clausters_core::wire::replies::query_tree`), the one both clients read it
 //! with; a short or malformed reply is `None`, never a panic.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::controls::body_rect;
 use clausters_gui_draw::draw::Draw;
@@ -77,7 +77,7 @@ impl NodeTree {
     /// Parses a `/group_queryTree.reply` argument list into a tree, or `None` if the
     /// reply is short or malformed (a corrupt reply must not panic the host).
     pub fn parse(args: &[OscType]) -> Option<NodeTree> {
-        let tree = clausters_core::replies::query_tree(args).ok()?;
+        let tree = clausters_core::wire::replies::query_tree(args).ok()?;
         Some(NodeTree {
             group: tree.info.id,
             name: tree.info.name,
@@ -101,8 +101,8 @@ impl NodeTree {
 
 /// One entry of the core's tree as this view draws it: a control the server
 /// has no name for is shown by its index, `#<index>`.
-fn entry(tree: clausters_core::replies::Tree) -> NodeEntry {
-    use clausters_core::replies::ControlKey;
+fn entry(tree: clausters_core::wire::replies::Tree) -> NodeEntry {
+    use clausters_core::wire::replies::ControlKey;
     let info = tree.info;
     let body = if info.is_group {
         NodeBody::Group {

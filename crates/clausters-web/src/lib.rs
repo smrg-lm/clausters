@@ -657,7 +657,7 @@ fn json_paths(paths: &[String]) -> String {
 /// the frames the render comes to after each run.
 ///
 /// It is the native render (`server::render::render_to_wav_with`), and like
-/// it the render reads and writes its files through `clausters_core::files`:
+/// it the render reads and writes its files through `clausters_core::platform::files`:
 /// its streams served between two runs, its output written as it goes. The
 /// Worker that calls it answers each file call synchronously, through
 /// `globalThis.claustersRenderFileCall` over the files it opened before the
@@ -676,7 +676,7 @@ pub fn render_file(
     progress: &js_sys::Function,
 ) -> Result<String, JsErrorish> {
     use clausters::server::render::{OscScore, RenderConfig};
-    clausters::clausters_core::files::set_bridge(worker_file);
+    clausters::clausters_core::platform::files::set_bridge(worker_file);
     let score = OscScore::from_bytes(score).map_err(err)?;
     let cfg = RenderConfig {
         sample_rate,
@@ -729,7 +729,9 @@ extern "C" {
 /// **A render's file call, carried to the Worker it runs in**: the request
 /// answered synchronously, since the Worker holds the files open.
 #[cfg(target_arch = "wasm32")]
-fn worker_file(request: &clausters::clausters_core::files::Request) -> std::io::Result<()> {
+fn worker_file(
+    request: &clausters::clausters_core::platform::files::Request,
+) -> std::io::Result<()> {
     render_file_call(request as *const _ as u32).map_err(|e| {
         std::io::Error::other(
             e.as_string()

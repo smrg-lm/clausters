@@ -245,7 +245,7 @@ def cpsoct(x): return _unop(_UnaryOp.CPSOCT, x)
 # SuperCollider names a conversion (``<from><to>``, hertz spelled ``cps``), so
 # they read beside ``midicps`` and ``cpsoct`` above. They are **not** members of
 # the server's unary-op table -- no UGen computes a mel -- so they come from
-# ``clausters_core::scale`` in **f64**, which is also what the GUI host's ruler
+# ``clausters_core::analysis::scale`` in **f64**, which is also what the GUI host's ruler
 # and the spectrogram shader read: a headless script gets the number the window
 # is drawing.
 
@@ -276,7 +276,7 @@ def barkcps(x):
 #
 # sclang's functions on a number that no UGen computes, so they are not in the
 # operator table and not f32: computed in f64 as sclang computes them, once, in
-# ``clausters_core::numeric``. Each takes a number or a sequence for its first
+# ``clausters_core::math::numeric``. Each takes a number or a sequence for its first
 # argument; the rest are plain numbers.
 
 _Calc = _native.Calc
@@ -643,7 +643,7 @@ def pyramidg(values, pattern_type=1):
 #
 # Reading a value out of one range and writing it into another, which is what a
 # control's position, a spec and an envelope's curve all are. The formulas live
-# once in ``clausters_core::warp``, so a value mapped here, the same map on the
+# once in ``clausters_core::math::warp``, so a value mapped here, the same map on the
 # audio thread and the curve the GUI host draws are one curve.
 #
 # ``clip`` says what an out-of-range input is trimmed to before it is mapped:

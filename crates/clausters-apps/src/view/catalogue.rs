@@ -21,7 +21,7 @@
 //! the widgets a script appends beside the picture and which id a widget gets
 //! are none of this module's business, and neither is where a number came from:
 //! a curve's axis is [`crate::view`]'s caller's to keep between redraws
-//! (`clausters_core::envshape::curve_axis` widens it), and the unit a position is
+//! (`clausters_core::math::envshape::curve_axis` widens it), and the unit a position is
 //! measured in is the caller's bridge.
 //!
 //! What *is* here is the part a second implementation would have to guess:

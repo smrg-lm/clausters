@@ -445,8 +445,9 @@ impl SignalElement {
                     let run: Vec<f32> = (0..bucket)
                         .map(|f| samples[(at + f) * channels + ch])
                         .collect();
-                    let (lo, hi) = clausters_core::peaks::min_max(&run).unwrap_or((0.0, 0.0));
-                    let ms = clausters_core::peaks::mean_square(&run).unwrap_or(0.0);
+                    let (lo, hi) =
+                        clausters_core::analysis::peaks::min_max(&run).unwrap_or((0.0, 0.0));
+                    let ms = clausters_core::analysis::peaks::mean_square(&run).unwrap_or(0.0);
                     stats.extend_from_slice(&[lo, hi, ms]);
                 }
             }
@@ -721,7 +722,7 @@ mod tests {
         );
         take.take(Loaded::Peaks(Arc::new(
             crate::waveform::WaveformData::with_multi_pyramid(
-                clausters_core::peaks::MultiPyramid::empty(1024, 1, 256),
+                clausters_core::analysis::peaks::MultiPyramid::empty(1024, 1, 256),
             ),
         )));
         let span: Vec<f32> = (0..512)
@@ -815,7 +816,7 @@ mod tests {
 
         struct Cells(Mutex<Vec<f32>>);
 
-        impl clausters_core::peaks::Source for Cells {
+        impl clausters_core::analysis::peaks::Source for Cells {
             fn len(&self) -> usize {
                 self.0.lock().unwrap().len()
             }
@@ -830,7 +831,10 @@ mod tests {
 
         let cells = Arc::new(Cells(Mutex::new(vec![0.1f32; 4_000])));
         let shared = Arc::new(crate::waveform::WaveformData::from_sources(
-            vec![Arc::clone(&cells) as Arc<dyn clausters_core::peaks::Source + Send + Sync>],
+            vec![Arc::clone(&cells)
+                as Arc<
+                    dyn clausters_core::analysis::peaks::Source + Send + Sync,
+                >],
             256,
         ));
         let mut take =

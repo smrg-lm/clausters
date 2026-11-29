@@ -2,13 +2,13 @@
 //!
 //! The bundle mount, opened to the page: a persisted bundle is a template, and the
 //! page turns it into N non-colliding instances. The pass itself is
-//! `clausters_core::bundle` -- pure, natively tested, and the same one the native
+//! `clausters_core::formats::bundle` -- pure, natively tested, and the same one the native
 //! `--standalone` leg runs -- so these three are only the JSON boundary. The
 //! page allocates between `bundle_requirements` and `bundle_resolve`, from its
 //! own `Server`/`GuiHost` allocators; nothing here allocates or keeps state.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::bundle;
+use clausters_core::formats::bundle;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -51,7 +51,7 @@ pub fn bundle_validate(request: &str) -> Result<(), JsError> {
 }
 
 /// JS face: a bundle written from what its author declared
-/// (`clausters_core::bundle::write::answer`): the request's JSON in, the
+/// (`clausters_core::formats::bundle::write::answer`): the request's JSON in, the
 /// manifest, the record or the files (or `{"error"}`) as JSON out.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]

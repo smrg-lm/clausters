@@ -1,12 +1,12 @@
 //! The OSC codec: a message encoded from JS tagged pairs, a packet decoded
 //! into plain values, and a bundle assembled with its timetag -- through the
-//! same `clausters_core::osc` the server and every client encode with.
+//! same `clausters_core::wire::osc` the server and every client encode with.
 
-use clausters_core::osc;
-use clausters_core::osc::OscMessage;
-use clausters_core::osc::OscPacket;
-use clausters_core::osc::OscType;
-use clausters_core::osc::encode;
+use clausters_core::wire::osc;
+use clausters_core::wire::osc::OscMessage;
+use clausters_core::wire::osc::OscPacket;
+use clausters_core::wire::osc::OscType;
+use clausters_core::wire::osc::encode;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -212,7 +212,7 @@ pub fn osc_encode_bundle(unix_secs: f64, messages: js_sys::Array) -> Result<Vec<
 /// JS face: a bundle stamped at `secs` **from the start of a render** -> the
 /// bundle an NRT score is made of. The same packing as [`osc_encode_bundle`]
 /// on a different epoch: a score's time is not a wall clock, so nothing is
-/// added to it (`clausters_core::osc::pack_timetag`, the rule every client
+/// added to it (`clausters_core::wire::osc::pack_timetag`, the rule every client
 /// shares -- the Python client packs it through `clausters_core_ntp_timetag`
 /// and bundles its packets through `clausters_core_osc_encode_bundle`).
 #[cfg(target_arch = "wasm32")]
@@ -268,7 +268,7 @@ pub fn osc_score(times: &[f64], bundles: js_sys::Array) -> Result<Vec<u8>, JsErr
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use clausters_core::osc::{OscBundle, OscTime};
+    use clausters_core::wire::osc::{OscBundle, OscTime};
 
     /// The shell encodes through the shared core: a known message round-trips
     /// and its bytes match the OSC 1.0 layout by hand.
@@ -337,7 +337,7 @@ mod tests {
         };
         let unix = 1_700_000_000.5_f64;
         let inner = OscPacket::Bundle(OscBundle {
-            timetag: clausters_core::osc::unix_to_ntp(unix),
+            timetag: clausters_core::wire::osc::unix_to_ntp(unix),
             content: vec![msg("/inner")],
         });
         let outer = OscPacket::Bundle(OscBundle {

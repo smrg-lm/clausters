@@ -205,7 +205,7 @@ impl Host {
 
 #[cfg(test)]
 mod tests {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     use super::*;
     use crate::host::protocol::{ClientId, GUI_DEF};

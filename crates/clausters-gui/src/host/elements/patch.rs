@@ -21,7 +21,7 @@
 //! and a move leaves as one `"move" index x y` per box in canvas units -- the
 //! driver adds the cord or the position and sends back a fresh drawing.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::patch::{self, PatchDraw, Port, Side};

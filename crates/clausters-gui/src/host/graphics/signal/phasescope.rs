@@ -5,7 +5,7 @@
 //! goniometer, where a mono signal draws a vertical line, an anti-phase one a
 //! horizontal line, and a wide stereo field fills the lozenge. The coordinate
 //! transform itself is general audio geometry, so it lives once in
-//! `clausters_core::measure` (the [`lissajous_point`]); this module is only the
+//! `clausters_core::analysis::measure` (the [`lissajous_point`]); this module is only the
 //! **display** -- persistence trail, the framed field, and a correlation readout
 //! ([`correlation`]) as companion chrome. Pure (no GPU, no shm), so both fronts
 //! share it and it is unit-testable.
@@ -14,7 +14,7 @@
 //! the element itself (its `live` state, filled by the tick); the render draws
 //! that verbatim, so a `hold` phasescope simply keeps its last window.
 
-use clausters_core::measure::{correlation, lissajous_point};
+use clausters_core::analysis::measure::{correlation, lissajous_point};
 
 use crate::host::graphics::controls::body_rect;
 use crate::host::graphics::meters;

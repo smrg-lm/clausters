@@ -6,7 +6,7 @@ that a script written against SuperCollider's numbers gets SuperCollider's
 numbers. They are computed in the shared core, in f32, so a value mapped here
 and the same map on the audio thread agree by construction.
 
-The formulas live in `clausters_core::warp` and nowhere else, which is what
+The formulas live in `clausters_core::math::warp` and nowhere else, which is what
 makes the envelope curves, the server's `XLine` and these one curve instead of
 three.
 """

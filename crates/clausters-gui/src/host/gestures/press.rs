@@ -21,7 +21,7 @@ use super::super::widget::{Claim, GestureStep, WidgetKind};
 use super::effects::*;
 use super::nav::*;
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element, focus};
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 /// The reasons the two sample-editing arms give, written once because both give
 /// them and a reason spelled twice is a reason that will be spelled two ways.

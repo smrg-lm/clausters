@@ -879,7 +879,7 @@ fn the_door_reads_calls_and_answers_the_state() {
 fn the_composed_picture_is_each_panes_own_picture() {
     use std::collections::HashMap;
 
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     use crate::gpu::Gpu;
     use crate::host::frame::{self, Batches, FrameInputs, clear_color};
@@ -1242,7 +1242,7 @@ fn the_middle_button_closes_a_tab() {
 fn a_textured_view_in_a_panes_dialog_is_drawn_over_it() {
     use std::collections::HashMap;
 
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     use crate::canvas::CanvasView;
     use crate::gpu::Gpu;

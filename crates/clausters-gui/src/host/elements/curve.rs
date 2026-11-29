@@ -16,7 +16,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::bpf::{self, Axes};
 use crate::host::graphics::controls;
@@ -485,8 +485,8 @@ impl Curve {
         let shape = segment
             .and_then(|i| self.points.get(i))
             .map(|p| match p.shape {
-                clausters_core::envshape::SHAPE_CURVE => format!("  curve {:+.2}", p.curve),
-                shape => format!("  {}", clausters_core::envshape::shape_name(shape)),
+                clausters_core::math::envshape::SHAPE_CURVE => format!("  curve {:+.2}", p.curve),
+                shape => format!("  {}", clausters_core::math::envshape::shape_name(shape)),
             });
         Some(format!(
             "{head}{}  {} [{}, {}]{}",

@@ -6,8 +6,8 @@
 /// where the one becomes the other -- the same line each client draws for its own
 /// transport.
 #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-pub(crate) fn atom(value: &clausters_core::osc::OscType) -> serde_json::Value {
-    use clausters_core::osc::OscType;
+pub(crate) fn atom(value: &clausters_core::wire::osc::OscType) -> serde_json::Value {
+    use clausters_core::wire::osc::OscType;
     match value {
         OscType::String(s) => serde_json::Value::String(s.clone()),
         OscType::Float(v) => serde_json::json!(f64::from(*v)),

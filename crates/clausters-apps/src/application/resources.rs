@@ -224,7 +224,7 @@ impl Resources {
         }
         retiring.waiting = true;
         let steps = {
-            use clausters_core::osc::{OscMessage, OscType};
+            use clausters_core::wire::osc::{OscMessage, OscType};
             use clausters_editing::apply::{Step, steps_json};
             steps_json(&[
                 Step::Send(OscMessage {

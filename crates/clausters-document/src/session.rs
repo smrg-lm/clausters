@@ -54,7 +54,7 @@
 
 use std::collections::BTreeMap;
 
-use clausters_core::tempomap::{TempoChange, TempoMap};
+use clausters_core::timing::tempomap::{TempoChange, TempoMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -383,7 +383,7 @@ pub struct Part {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub fade_out: u64,
     /// **The shape of each fade**, as an envelope segment's
-    /// (`clausters_core::envshape`), and its curvature: linear unless stated.
+    /// (`clausters_core::math::envshape`), and its curvature: linear unless stated.
     /// A seam a join makes out of a region's edge keeps the shape that edge
     /// was drawn with, so the join sounds as the box looked.
     #[serde(default, skip_serializing_if = "SeamShape::is_linear")]
@@ -422,7 +422,7 @@ pub struct SeamShape {
 impl Default for SeamShape {
     fn default() -> Self {
         Self {
-            shape: clausters_core::envshape::SHAPE_LINEAR,
+            shape: clausters_core::math::envshape::SHAPE_LINEAR,
             curve: 0.0,
         }
     }
@@ -443,7 +443,7 @@ impl SeamShape {
 /// A seam's shape number written as its name, and read back from it -- an
 /// unknown name is linear rather than a session that will not open.
 mod seam_shape_name {
-    use clausters_core::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP, shape_name};
+    use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP, shape_name};
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(shape: &i32, out: S) -> Result<S::Ok, S::Error> {

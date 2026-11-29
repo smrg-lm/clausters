@@ -6,7 +6,7 @@ use crate::host::bind::*;
 use crate::host::protocol::int_arg;
 use crate::host::protocol::{ClientId, GUI_BIND};
 use crate::host::{HostEffect, diag};
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 impl Host {
     /// `/gui_bind <id> "server" <addr> <prefix...>` -- forward this widget's value

@@ -69,7 +69,7 @@ pub unsafe extern "C" fn clausters_rng_next_u64(state: *mut u64) -> u64 {
 }
 
 /// Advances `*state` and returns one draw from distribution `draw` (a
-/// `clausters_core::rng::Draw`) with its arguments `a` and `b` -- `rand`,
+/// `clausters_core::math::rng::Draw`) with its arguments `a` and `b` -- `rand`,
 /// `rrand`, `exprand`, `linrand`, `coin`, `irand`, `gauss` and the rest, one
 /// door for the whole table. NaN on an unknown distribution or a null `state`.
 ///
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn clausters_rng_next_u64(state: *mut u64) -> u64 {
 /// `state` must be a valid pointer to a `u64` (or null).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn clausters_rng_draw(state: *mut u64, draw: u32, a: f64, b: f64) -> f64 {
-    let Some(draw) = clausters_core::rng::Draw::from_u32(draw) else {
+    let Some(draw) = clausters_core::math::rng::Draw::from_u32(draw) else {
         return f64::NAN;
     };
     if state.is_null() {

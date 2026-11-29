@@ -1,6 +1,6 @@
 //! **A track as its reader reads it**: the regions of its active take lane,
 //! each placed on the track's frames at a rate, as the arithmetic the core
-//! reads a region with ([`clausters_core::regions`]).
+//! reads a region with ([`clausters_core::takes::regions`]).
 //!
 //! A multitrack plays each track as one take the application reads from
 //! disk: every region that sounds, summed where they overlap, through its
@@ -17,9 +17,9 @@
 
 use std::collections::HashMap;
 
-use clausters_core::mixer;
-use clausters_core::regions::{Curve, RegionCut};
-use clausters_core::segments::FadeShape;
+use clausters_core::graphs::mixer;
+use clausters_core::takes::regions::{Curve, RegionCut};
+use clausters_core::takes::segments::FadeShape;
 
 use crate::multitrack::{Content, Multitrack, Track};
 use crate::{NodeId, SourceId};

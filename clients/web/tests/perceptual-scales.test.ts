@@ -1,6 +1,6 @@
 // The two perceptual frequency scales, against the Python client's own values.
 //
-// `cpsmel`/`cpsbark` and their inverses bind the same `clausters_core::scale`
+// `cpsmel`/`cpsbark` and their inverses bind the same `clausters_core::analysis::scale`
 // the GUI host's ruler and the spectrogram shader read, so the facts asserted
 // here are the ones `clients/python/tests/test_base.py` asserts, in the same
 // order. Unlike every other builtin these are **f64**: they are not entries in

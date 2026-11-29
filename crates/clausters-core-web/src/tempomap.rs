@@ -1,16 +1,16 @@
 //! The multitrack's beat<->second time map, as an object a page holds.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempomap::Extent;
+use clausters_core::timing::tempomap::Extent;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempomap::Shape;
+use clausters_core::timing::tempomap::Shape;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// The multitrack's beat<->second time map, the JS face of
-/// [`clausters_core::tempomap::TempoMap`].
+/// [`clausters_core::timing::tempomap::TempoMap`].
 ///
 /// A beat is a logical coordinate, not a unit of time; this is the function
 /// that turns one into the other under a tempo that changes along the multitrack.
@@ -60,9 +60,9 @@ impl JsTempoMap {
             ramp: bool,
         }
         let parsed: Vec<Change> = serde_json::from_str(changes).ok()?;
-        let changes: Vec<clausters_core::tempomap::TempoChange> = parsed
+        let changes: Vec<clausters_core::timing::tempomap::TempoChange> = parsed
             .into_iter()
-            .map(|c| clausters_core::tempomap::TempoChange {
+            .map(|c| clausters_core::timing::tempomap::TempoChange {
                 beats: c.beats,
                 tempo: c.tempo,
                 ramp: c.ramp,

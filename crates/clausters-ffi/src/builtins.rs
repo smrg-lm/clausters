@@ -1,9 +1,9 @@
 //! The numeric builtins: the op tables, noise, smoothing windows, the peak-pyramid caches and the stereo-field measurements.
 
 use super::*;
-use clausters_core::builtins::{self, BinaryOp, BoundOp, UnaryOp};
-use clausters_core::measure;
-use clausters_core::warp;
+use clausters_core::analysis::measure;
+use clausters_core::math::builtins::{self, BinaryOp, BoundOp, UnaryOp};
+use clausters_core::math::warp;
 
 /// Applies unary `op` to `input` (broadcast if `in_len == 1`) into `out`,
 /// writing `n` samples. Returns 0 on success, -1 on an unknown op, -2 on a
@@ -63,7 +63,7 @@ pub unsafe extern "C" fn clausters_core_binary(
     0
 }
 
-/// Applies list function `op` (a `clausters_core::numeric::ListOp`:
+/// Applies list function `op` (a `clausters_core::math::numeric::ListOp`:
 /// `normalize`, `normalizesum`, `integrate`, `differentiate`, `resamp0`,
 /// `resamp1`, `asrandomtable`) to the `n` values at `list` with its arguments
 /// `a` and `b`, writing `out_n` values -- which must be the op's
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn clausters_core_list(
     out: *mut f64,
     out_n: usize,
 ) -> i32 {
-    let Some(op) = clausters_core::numeric::ListOp::from_u32(op) else {
+    let Some(op) = clausters_core::math::numeric::ListOp::from_u32(op) else {
         return -1;
     };
     if (list.is_null() && n > 0) || (out.is_null() && out_n > 0) || out_n != op.output_len(n, a) {
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn clausters_core_list(
     } else {
         unsafe { std::slice::from_raw_parts_mut(out, out_n) }
     };
-    clausters_core::numeric::apply_list(op, l, a, b, o);
+    clausters_core::math::numeric::apply_list(op, l, a, b, o);
     0
 }
 
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn clausters_core_list(
 /// unknown `op`.
 #[unsafe(no_mangle)]
 pub extern "C" fn clausters_core_list_len(op: u32, n: usize, a: f64) -> isize {
-    match clausters_core::numeric::ListOp::from_u32(op) {
+    match clausters_core::math::numeric::ListOp::from_u32(op) {
         Some(op) => op.output_len(n, a) as isize,
         None => -1,
     }
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn clausters_core_blendat(
     }
     // SAFETY: caller guarantees the range above.
     let l = unsafe { std::slice::from_raw_parts(list, n) };
-    clausters_core::numeric::blend_at(l, index, method)
+    clausters_core::math::numeric::blend_at(l, index, method)
 }
 
 /// Applies two-bound operator `op` (`clip`/`wrap`/`fold`, a `BoundOp`) to `x`
@@ -181,7 +181,7 @@ pub unsafe extern "C" fn clausters_core_bound(
     0
 }
 
-/// Applies numeric function `op` (a `clausters_core::numeric::Calc`) to the
+/// Applies numeric function `op` (a `clausters_core::math::numeric::Calc`) to the
 /// `n` arguments at `args` -- `degrad`, `erf`, `snap`, `bilin` and the rest of
 /// the sclang functions that are not operators, in `f64`. NaN on an unknown
 /// function, a null `args` or fewer arguments than the function reads.
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn clausters_core_bound(
 /// `args` must be readable for `n` `f64`s (or null).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn clausters_core_calc(op: u32, args: *const f64, n: usize) -> f64 {
-    let Some(op) = clausters_core::numeric::Calc::from_u32(op) else {
+    let Some(op) = clausters_core::math::numeric::Calc::from_u32(op) else {
         return f64::NAN;
     };
     if args.is_null() {
@@ -198,10 +198,10 @@ pub unsafe extern "C" fn clausters_core_calc(op: u32, args: *const f64, n: usize
     }
     // SAFETY: caller guarantees the range above.
     let a = unsafe { std::slice::from_raw_parts(args, n) };
-    clausters_core::numeric::apply_calc(op, a)
+    clausters_core::math::numeric::apply_calc(op, a)
 }
 
-/// Applies scale function `op` (a `clausters_core::numeric::ScaleCalc`:
+/// Applies scale function `op` (a `clausters_core::math::numeric::ScaleCalc`:
 /// `degkey`, `keydeg`, `nearestinscale`, `nearestinlist`) to `x` over the `n`
 /// values at `list`, `steps` to the octave. NaN on an unknown function or an
 /// empty or null list.
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn clausters_core_scale_calc(
     n: usize,
     steps: f64,
 ) -> f64 {
-    let Some(op) = clausters_core::numeric::ScaleCalc::from_u32(op) else {
+    let Some(op) = clausters_core::math::numeric::ScaleCalc::from_u32(op) else {
         return f64::NAN;
     };
     if list.is_null() {
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn clausters_core_scale_calc(
     }
     // SAFETY: caller guarantees the range above.
     let l = unsafe { std::slice::from_raw_parts(list, n) };
-    clausters_core::numeric::apply_scale_calc(op, x, l, steps)
+    clausters_core::math::numeric::apply_scale_calc(op, x, l, steps)
 }
 
 /// Applies range map `op` to `input` (broadcast if `in_len == 1`) into `out`,
@@ -285,7 +285,7 @@ pub unsafe extern "C" fn clausters_core_whitenoise(seed: u64, out: *mut f32, n: 
 }
 
 /// Fills `out` (`n` samples) with the smoothing window of type `wintype` -- the
-/// **same** `clausters_core::window::Window` the server's `FFT`/`IFFT` UGens
+/// **same** `clausters_core::dsp::window::Window` the server's `FFT`/`IFFT` UGens
 /// apply, so a client that pre-windows audio matches the server bit for bit.
 /// `wintype`: -1 rectangular, 0 Hann, 1 sine, 2 Welch, 3 Hamming, 4 Blackman
 /// (any other value falls back to Hann, as the server does).
@@ -404,7 +404,7 @@ pub extern "C" fn clausters_core_stft_cache_size(
     window_size: usize,
     hop: usize,
 ) -> usize {
-    clausters_core::stft::cache_size(n, window_size, hop)
+    clausters_core::analysis::stft::cache_size(n, window_size, hop)
 }
 
 /// Analyzes `samples` (`n` mono `f32`s) into the **spectrogram cache** a
@@ -434,7 +434,9 @@ pub unsafe extern "C" fn clausters_core_stft_build(
     }
     // SAFETY: caller guarantees `samples` is readable for `n` `f32`s.
     let s = unsafe { std::slice::from_raw_parts(samples, n) };
-    let Some(stft) = clausters_core::stft::Stft::analyze(s, window_size, hop, sample_rate) else {
+    let Some(stft) =
+        clausters_core::analysis::stft::Stft::analyze(s, window_size, hop, sample_rate)
+    else {
         return 0;
     };
     let cache = stft.to_bytes();

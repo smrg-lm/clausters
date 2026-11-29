@@ -22,10 +22,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use clausters_core::event::render::Type;
-use clausters_core::ids::{IdError, IdSpaces};
-use clausters_core::osc::OscType;
-use clausters_core::tempoclock::{samples_to_secs, secs_to_samples};
+use clausters_core::events::event::render::Type;
+use clausters_core::timing::tempoclock::{samples_to_secs, secs_to_samples};
+use clausters_core::wire::ids::{IdError, IdSpaces};
+use clausters_core::wire::osc::OscType;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::{NodeId, SourceId};
@@ -541,8 +541,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// Ops that allocate nothing, carried out in the medium.
     fn plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
         let mut none = IdSpaces::new(
-            clausters_core::ids::ServerShape::DEFAULT,
-            clausters_core::ids::IdShare::WHOLE,
+            clausters_core::wire::ids::ServerShape::DEFAULT,
+            clausters_core::wire::ids::IdShare::WHOLE,
         );
         self.applier.apply(ops, &mut none).unwrap_or_default()
     }
@@ -670,7 +670,7 @@ pub fn meters_json(playback: &MultitrackPlayback) -> String {
 mod tests {
     use super::*;
     use crate::apply::send;
-    use clausters_core::ids::{IdShare, ServerShape};
+    use clausters_core::wire::ids::{IdShare, ServerShape};
     use clausters_document::multitrack::{Tempo, Track};
     use clausters_document::{Beat, NodeId};
 
@@ -1096,7 +1096,9 @@ mod tests {
                 Step::Send(m)
                     if m.addr == "/graph_addSlot"
                         && m.args.get(1)
-                            == Some(&OscType::String(clausters_core::mixer::VOICE_SLOT.into())) =>
+                            == Some(&OscType::String(
+                                clausters_core::graphs::mixer::VOICE_SLOT.into(),
+                            )) =>
                 {
                     Some(m.args.clone())
                 }

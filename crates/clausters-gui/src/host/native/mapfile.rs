@@ -6,7 +6,7 @@
 //! buffer (or its prebuilt peak cache) that a client wrote, or the audio server
 //! exported, without it crossing a UDP datagram or being re-sent per frame. A
 //! `waveform` names a file (`path` = raw little-endian `f32` samples, `cache` =
-//! a `peaks` pyramid built by [`clausters_core::peaks`]); the host maps it
+//! a `peaks` pyramid built by [`clausters_core::analysis::peaks`]); the host maps it
 //! read-only here and reads it once, zero-copy. This is the same `libc::mmap`
 //! the shared-segment reader uses ([`super::shm`]), over an arbitrary file
 //! rather than the server's segment.
@@ -82,7 +82,7 @@ impl MappedFile {
     pub fn channel0_f32(&self, channels: usize) -> Vec<f32> {
         let channels = channels.max(1);
         let frames = (self.len / 4) / channels;
-        clausters_core::osc::blob_samples(self.bytes())
+        clausters_core::wire::osc::blob_samples(self.bytes())
             .step_by(channels)
             .take(frames)
             .collect()
@@ -125,7 +125,7 @@ mod tests {
         // Interleaved stereo: L,R,L,R...
         let frames = [(0.0f32, 1.0f32), (0.25, -1.0), (0.5, 0.0)];
         let interleaved: Vec<f32> = frames.iter().flat_map(|(l, r)| [*l, *r]).collect();
-        let bytes = clausters_core::osc::sample_blob(&interleaved);
+        let bytes = clausters_core::wire::osc::sample_blob(&interleaved);
         let path = write_temp("stereo", &bytes);
         let map = MappedFile::open(&path).unwrap();
         assert_eq!(map.channel0_f32(2), vec![0.0, 0.25, 0.5], "channel 0 only");

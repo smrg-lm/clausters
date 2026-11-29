@@ -222,7 +222,7 @@ pub fn props(
 /// its compass is in hertz; its window is fitted in pitch, where the air
 /// around the notes is semitones, since a log frequency is a linear pitch.
 fn y_axis(props: &mut Map<String, Value>, notes: &[f64], domain: &YDomain) {
-    use clausters_core::scale::hz_to_midi;
+    use clausters_core::analysis::scale::hz_to_midi;
 
     let hz = domain.ruler == "hz";
     let row = |value: f64| {

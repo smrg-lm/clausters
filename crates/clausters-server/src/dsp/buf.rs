@@ -120,7 +120,7 @@ impl<'a> Reader<'a> {
         }
         // **The one linear reading**, the core's, so that what this produces
         // and what a drawing of it claims are the same arithmetic.
-        clausters_core::resample::Interpolator::played(
+        clausters_core::dsp::resample::Interpolator::played(
             self.run.sample(f0, channel),
             self.run.sample(f1, channel),
             frac,

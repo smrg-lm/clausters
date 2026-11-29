@@ -343,13 +343,13 @@ spaces kept apart by arithmetic are two spaces that eventually overlap.
 | `clausters_core_bundle_requirements` | `bundle_requirements` | |
 | `clausters_core_bundle_resolve` | `bundle_resolve` | |
 | `clausters_core_bundle_validate` | `bundle_validate` | |
-| `clausters_core_bundle_write` | `bundle_write` | `idiom` — **a bundle written from what its author declared**: the manifest, the GuiDef record or every file of the directory as canonical JSON text (`clausters_core::bundle::write`). Both clients' `Bundle` keep only the declarations. C sizes and fills a buffer from a JSON request; wasm takes the request's JSON string and returns the answer's |
+| `clausters_core_bundle_write` | `bundle_write` | `idiom` — **a bundle written from what its author declared**: the manifest, the GuiDef record or every file of the directory as canonical JSON text (`clausters_core::formats::bundle::write`). Both clients' `Bundle` keep only the declarations. C sizes and fills a buffer from a JSON request; wasm takes the request's JSON string and returns the answer's |
 | `clausters_core_patch_compile` | `patch_compile` | the cord→bus pass, one bus per connected net. Reached from a page since the multitrack editor was ported: a logical aggregate draws as a directed patch, and a cord drawn there is compiled by this rather than by a second answer written in TypeScript |
 
 ## Native plugins
 
 What a plugin is as data, its catalog and a plugin def's reference
-(`clausters_core::plugin_catalog`). Each door is one JSON request and one JSON
+(`clausters_core::graphs::plugin_catalog`). Each door is one JSON request and one JSON
 answer in both bindings, the same documents: a client reads and searches a
 catalog and builds a reference through these, so the vocabulary, the search
 and the port rule are the core's.
@@ -409,7 +409,7 @@ apply → snapshot → free, and pays the serialization where it asked for it.
 | `clausters_domain_edit` | `domain_edit` | applying a payload to a structure held **as its own state**, answering what it now is and the payload that puts it back — both in one call, since the inverse has to be read before the edit lands. The other half of the row above: the coalesce sentence and the inverse are one vocabulary's rule, and a client computing the second itself is what the first was given a door to prevent. Two domains answer nothing on purpose — the multitrack's tree (it needs a version and a grid, and has `clausters_document_apply`) and a span of samples (a borrowed view whose frames are in a buffer, never in a string) |
 | `clausters_domain_edit_all` | `domain_edit_all` | the edits one gesture came to, applied **as one: all of them or none**, with the payload that puts back each that landed. The rule is the crate's so no handler spells it: an edit refused, or unreadable, refuses the whole gesture and hands the state back unchanged, and a gesture half applied is never left standing. The same two domains answer nothing |
 | `clausters_session_format` | `session_format` | the session format this build writes (the crate's `session::FORMAT`). Both clients keep the number as a literal, because a `Session` is plain data and writing one must not need a native load or an `await loadCore()` — so what keeps the two literals the crate's is a **test** in each client that asks this and compares. That check did not exist when joins moved the format to 2 and both clients went on stamping 1 onto files that could carry a source whose samples are spans of other sources |
-| `clausters_core_timeline_new` | `JsTimelineOrder.new` | `idiom` — C returns a handle; wasm wraps the order in an object. **A timeline's items, kept by beat** (`clausters_core::timeline::Order`), each under the id its client gave it, in the order a pass meets them; both clients' `Timeline` keep the items and hand the order here |
+| `clausters_core_timeline_new` | `JsTimelineOrder.new` | `idiom` — C returns a handle; wasm wraps the order in an object. **A timeline's items, kept by beat** (`clausters_core::timing::timeline::Order`), each under the id its client gave it, in the order a pass meets them; both clients' `Timeline` keep the items and hand the order here |
 | `clausters_core_timeline_free` | — | `n/a` — wasm frees by `Drop` |
 | `clausters_core_timeline_insert` | `JsTimelineOrder.insert` | |
 | `clausters_core_timeline_remove` | `JsTimelineOrder.remove` | |
@@ -558,9 +558,9 @@ signature or wasm export changes.
 ## OSC
 
 Every byte of OSC either client writes or reads is the core's: the encoder,
-the one decoder (`clausters_core::osc::decode_packet`, the door every reader
+the one decoder (`clausters_core::wire::osc::decode_packet`, the door every reader
 of the wire goes through), a bundle of packets already encoded and an OSC
-score file (`clausters_core::osc::score`). What each client keeps is its
+score file (`clausters_core::wire::osc::score`). What each client keeps is its
 language's half -- which OSC type a value of its own is sent as -- and the
 shape its arguments cross in: tagged pairs as JS values in wasm, and in C a
 **typed flat buffer**, the tags one ASCII letter each and the values packed
@@ -570,19 +570,19 @@ packer writes and reads (`clausters.base._osclib` over `struct`).
 | C ABI | wasm | Note |
 |---|---|---|
 | `clausters_core_osc_encode_message` | `osc_encode_message` | `idiom` — C takes the address and the arguments as typed flat data and sizes and fills a buffer; wasm takes `[tag, value]` pairs and returns the bytes |
-| `clausters_core_osc_decode_packet` | `osc_decode_packet_timed` | `idiom` — every message of a packet with the time of the bundle that held it (`clausters_core::osc::timed_messages`, the rule both clients' responders read): C answers it in the typed flat form, `NaN` for no time, and wasm as `{addr, args, time}` objects. A boolean is itself, a timetag Unix seconds, and an array or a type this wire never carries (infinitum, a char, a color, a MIDI message) is one nil |
+| `clausters_core_osc_decode_packet` | `osc_decode_packet_timed` | `idiom` — every message of a packet with the time of the bundle that held it (`clausters_core::wire::osc::timed_messages`, the rule both clients' responders read): C answers it in the typed flat form, `NaN` for no time, and wasm as `{addr, args, time}` objects. A boolean is itself, a timetag Unix seconds, and an array or a type this wire never carries (infinitum, a char, a color, a MIDI message) is one nil |
 | — | `osc_decode_packet` | `n/a` — the page's untimed read; C has the one timed door, and a reader that wants no time drops it |
-| `clausters_core_osc_encode_bundle` | `osc_encode_score_bundle_of` | `idiom` — a bundle of packets already encoded, framed as they are (`clausters_core::osc::bundle_of`). C takes any timetag's 64 bits, which the Python client packs through `clausters_core_unix_to_ntp`, `clausters_core_ntp_timetag` or as the immediate tag, and bundles every packet it sends that way; JavaScript has no `u64`, and the page's one bundle of packets it already holds is the score carrier's wrapping of a raw packet, at a score's time |
+| `clausters_core_osc_encode_bundle` | `osc_encode_score_bundle_of` | `idiom` — a bundle of packets already encoded, framed as they are (`clausters_core::wire::osc::bundle_of`). C takes any timetag's 64 bits, which the Python client packs through `clausters_core_unix_to_ntp`, `clausters_core_ntp_timetag` or as the immediate tag, and bundles every packet it sends that way; JavaScript has no `u64`, and the page's one bundle of packets it already holds is the score carrier's wrapping of a raw packet, at a score's time |
 | — | `osc_encode_bundle` | `n/a` — the page's bundles are of messages, in one crossing: this one at a wall-clock instant, the next two at the immediate tag and at a score's time; C bundles the packets the Python client encoded (`clausters_core_osc_encode_bundle`) |
 | — | `osc_encode_immediate_bundle` | `n/a` — as above |
 | — | `osc_encode_score_bundle` | `n/a` — as above; the NRT score's epoch (seconds from the render's start) |
-| `clausters_core_osc_score` | `osc_score` | an OSC score file of bundles already encoded, each after its byte count, in the order of their times (`clausters_core::osc::score::frame`). C sizes and fills a buffer; wasm returns the bytes |
+| `clausters_core_osc_score` | `osc_score` | an OSC score file of bundles already encoded, each after its byte count, in the order of their times (`clausters_core::wire::osc::score::frame`). C sizes and fills a buffer; wasm returns the bytes |
 
 ## The server's replies
 
 What the server answers about its resources -- a node's record, the node
 tree, a def's control surface, a UGen kind, the buffer list -- is read once,
-by `clausters_core::replies`, which the GUI host calls typed and both clients
+by `clausters_core::wire::replies`, which the GUI host calls typed and both clients
 reach through one JSON door: the reply's kind and its arguments in, the
 record out. The records each client keeps (`defs/info.py`, `defs/info.ts`)
 are built over that answer. A number JSON cannot write crosses as its
@@ -596,8 +596,8 @@ JavaScript spelling (`"NaN"`, `"Infinity"`, `"-Infinity"`), both ways.
 
 Where the user's configuration file is -- `$CLAUSTERS_CONFIG`, else
 `clausters/config.toml` in the platform's configuration folder -- is the
-core's rule (`clausters_core::config::user_config_path`, over
-`clausters_core::folders`), which the server and the GUI host follow; the
+core's rule (`clausters_core::formats::config::user_config_path`, over
+`clausters_core::platform::folders`), which the server and the GUI host follow; the
 Python client asks it rather than knowing the platforms itself.
 
 | C ABI | wasm | Note |
@@ -654,7 +654,7 @@ fixtures in the browser stack and compares the drawing primitive by primitive.
 ## A MIDI message
 
 A MIDI 1.0 channel-voice message is taken apart once,
-`clausters_core::midi::Message::parse`: the reader the server's live input,
+`clausters_core::wire::midi::Message::parse`: the reader the server's live input,
 its plugins, the MPE decoder and the MIDI files share, and the one both
 clients' responders and their sequences read a message with. It crosses as
 four integers (`Message::flat`): the kind, the channel and the data.

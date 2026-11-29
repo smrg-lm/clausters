@@ -1,18 +1,18 @@
 //! **A PCM file read at any frame**: the container parser, the reader and
-//! the writer are `clausters_core::pcm`, shared with the GUI host, which
+//! the writer are `clausters_core::formats::pcm`, shared with the GUI host, which
 //! reads a list's files with the same code the server's streams do. This
 //! module names them where the engine has always found them.
 
-pub use clausters_core::pcm::*;
+pub use clausters_core::formats::pcm::*;
 
 /// **A file a decoder reads**, through the files the platform has
-/// (`clausters_core::files`): a symphonia source over it.
-pub struct Source(clausters_core::files::File);
+/// (`clausters_core::platform::files`): a symphonia source over it.
+pub struct Source(clausters_core::platform::files::File);
 
 impl Source {
     /// Opens the file at `path` to decode.
     pub fn open(path: &str) -> std::io::Result<Source> {
-        clausters_core::files::File::open(path).map(Source)
+        clausters_core::platform::files::File::open(path).map(Source)
     }
 }
 

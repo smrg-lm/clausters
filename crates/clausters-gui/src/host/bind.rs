@@ -27,7 +27,7 @@
 //! keep growing (binding to the script with a transform, say) without changing
 //! the protocol.
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::Value;
 
 /// The destination keyword selecting the audio server (see the module docs for

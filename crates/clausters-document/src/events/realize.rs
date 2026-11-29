@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use clausters_core::event::render as keys_of;
+use clausters_core::events::event::render as keys_of;
 use clausters_notation::Interpretation;
 
 use super::reading::Transcription;
@@ -157,7 +157,7 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::*;
-    use clausters_core::ratio::Ratio;
+    use clausters_core::math::ratio::Ratio;
     use clausters_notation::{Item, Marks, Pitch, Sheet, Spanner, Voice, voice_to_sheet};
 
     /// Four quarters: a staccato under `p`, a slur that joins the next two,

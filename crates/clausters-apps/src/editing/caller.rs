@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::coordinator::AudioAction;
 use super::{Editing, Member, MemberId};
 use crate::takes::Header;
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 
 /// **What the caller does for a member's run**, at once: the I/O and the
 /// threads are the caller's, never the application's.

@@ -10,7 +10,7 @@
 //! conventions every player reads with.
 
 use crate::model::Grid;
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 /// One measure as it is played: which measure, and where its pass starts in
 /// the performance, in whole notes.

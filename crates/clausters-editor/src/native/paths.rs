@@ -1,5 +1,5 @@
 //! **Where the editor keeps what it keeps**: the platform's ordinary folders
-//! (`clausters_core::folders`) under the program's name --
+//! (`clausters_core::platform::folders`) under the program's name --
 //! `$XDG_CONFIG_HOME/clausters-editor`, `$XDG_DATA_HOME/clausters-editor` and
 //! `$XDG_CACHE_HOME/clausters-editor` on Linux, and what each platform names
 //! elsewhere.
@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use clausters_core::folders;
+use clausters_core::platform::folders;
 
 /// The folders' name: the program's.
 pub const NAME: &str = "clausters-editor";

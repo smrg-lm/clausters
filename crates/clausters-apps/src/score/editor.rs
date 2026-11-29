@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use clausters_core::ratio::Ratio;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::math::ratio::Ratio;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::Opaque;
 use clausters_document::events::transcription::{self, Transcription};
 use clausters_document::events::writeback::write_back;

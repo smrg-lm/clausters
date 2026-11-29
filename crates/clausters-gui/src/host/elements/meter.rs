@@ -35,7 +35,7 @@
 //!   level alone reaching the top, which is exact for exceeding full scale and
 //!   blind to how many samples did.
 
-use clausters_core::measure::{Ballistics, CLIP_CEILING, ClipLatch, floor_db_for_bits};
+use clausters_core::analysis::measure::{Ballistics, CLIP_CEILING, ClipLatch, floor_db_for_bits};
 use serde_json::{Map, Value};
 
 use crate::host::graphics::meters::{self, ChannelRead, MeterAxis, MeterView, Zones};
@@ -178,7 +178,7 @@ fn floor_of(props: &Map<String, Value>) -> f32 {
     }
     match props.get("bits").and_then(Value::as_u64) {
         Some(bits) => floor_db_for_bits(bits as u32),
-        None => clausters_core::measure::METER_FLOOR_DB,
+        None => clausters_core::analysis::measure::METER_FLOOR_DB,
     }
 }
 
@@ -194,7 +194,12 @@ fn from_props(props: &Map<String, Value>) -> Meter {
         channels,
         axis,
         hold: parse::number(props, "hold", HOLD).max(0.0),
-        decay: parse::number(props, "decay", clausters_core::measure::METER_FALL_DB).max(0.0),
+        decay: parse::number(
+            props,
+            "decay",
+            clausters_core::analysis::measure::METER_FALL_DB,
+        )
+        .max(0.0),
         clip: props.get("clip").and_then(Value::as_i64).map(|b| b as i32),
         ruler: ruler_of(props, axis),
         readout: props.get("readout").and_then(parse::truthy).unwrap_or(true),
@@ -264,8 +269,8 @@ impl Meter {
             // specification's, since a converter, a rate conversion and an
             // encoder downstream each move the peak by a fraction of a decibel.
             MeterAxis::Decibels { .. } if self.reads_true_peak() => {
-                clausters_core::measure::amplitude_of_db(
-                    clausters_core::resample::TRUE_PEAK_CEILING_DBTP,
+                clausters_core::analysis::measure::amplitude_of_db(
+                    clausters_core::dsp::resample::TRUE_PEAK_CEILING_DBTP,
                 )
             }
             MeterAxis::Decibels { .. } => CLIP_CEILING,
@@ -711,7 +716,7 @@ mod tests {
         );
         assert_eq!(m.clip, None);
         assert_eq!(m.hold, HOLD);
-        assert_eq!(m.decay, clausters_core::measure::METER_FALL_DB);
+        assert_eq!(m.decay, clausters_core::analysis::measure::METER_FALL_DB);
     }
 
     /// **A level is an amplitude**: an audio bus is read in decibels, a control
@@ -737,7 +742,10 @@ mod tests {
             MeterAxis::Decibels { floor_db } => floor_db,
             MeterAxis::Linear { .. } => panic!("expected a decibel axis"),
         };
-        assert_eq!(floor("{}"), clausters_core::measure::METER_FLOOR_DB);
+        assert_eq!(
+            floor("{}"),
+            clausters_core::analysis::measure::METER_FLOOR_DB
+        );
         assert_eq!(floor(r#"{"floor_db":-90}"#), -90.0);
         assert!((floor(r#"{"bits":16}"#) + 96.3).abs() < 0.1);
         assert!((floor(r#"{"bits":24}"#) + 144.5).abs() < 0.1);
@@ -970,7 +978,7 @@ mod tests {
     /// sample reading of the same number would leave dark.
     #[test]
     fn a_true_peak_meter_lights_at_minus_one_dbtp() {
-        let near = clausters_core::measure::amplitude_of_db(-0.5);
+        let near = clausters_core::analysis::measure::amplitude_of_db(-0.5);
         assert_eq!(
             from_props(&props("{}")).peak,
             Peak::Sample,
@@ -995,7 +1003,7 @@ mod tests {
     /// level the engine publishes is the largest sample and nothing else.
     #[test]
     fn an_audio_meter_cannot_be_told_it_reads_a_true_peak() {
-        let near = clausters_core::measure::amplitude_of_db(-0.5);
+        let near = clausters_core::analysis::measure::amplitude_of_db(-0.5);
         let mut m = from_props(&props(r#"{"peak":"true"}"#));
         assert!(!m.reads_true_peak());
         tick(&mut m, &Fixed(near, 0.0), 0.1);

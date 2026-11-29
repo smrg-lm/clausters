@@ -6,7 +6,7 @@
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::Buffer;
 use clausters::dsp::wavetable::{GenCommand, GenFlags, signal_to_wavetable, wt_interp};
 use clausters::node::{AddAction, ROOT_NODE_ID};

@@ -6,9 +6,9 @@
 use crate::format::*;
 use crate::mapping::Mapping;
 use crate::protocol::{self, Handshake, Request, Response};
-use clausters_core::plugin_shm::{Config, Failure, Producer};
+use clausters_core::wire::plugin_shm::{Config, Failure, Producer};
 #[cfg(any(feature = "clap", feature = "vst3"))]
-use clausters_core::plugin_shm::{EventList, FRAMES};
+use clausters_core::wire::plugin_shm::{EventList, FRAMES};
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -453,17 +453,17 @@ impl AudioInstance {
     pub fn receive(
         &mut self,
         output: &mut [f32],
-        events: &mut clausters_core::plugin_shm::EventList,
+        events: &mut clausters_core::wire::plugin_shm::EventList,
     ) -> bool {
         self.producer.receive(output, events)
     }
     /// Publish one complete staged block without allocating.
-    pub fn publish(&mut self, job: &clausters_core::plugin_shm::Job, input: &[f32]) {
+    pub fn publish(&mut self, job: &clausters_core::wire::plugin_shm::Job, input: &[f32]) {
         self.producer.publish(job, input);
     }
     /// Publish and wait for completion outside RT, retaining the normal due time.
     /// A hang or process exit latches failure instead of leaving a silent render.
-    pub fn publish_offline(&mut self, job: &clausters_core::plugin_shm::Job, input: &[f32]) {
+    pub fn publish_offline(&mut self, job: &clausters_core::wire::plugin_shm::Job, input: &[f32]) {
         self.producer.publish(job, input);
         let start = std::time::Instant::now();
         while self.failure() == 0 && !self.producer.last_completed() {
@@ -907,7 +907,7 @@ fn audio_worker(
     let thread = std::thread::Builder::new()
         .name("plugin-audio".into())
         .spawn(move || {
-            clausters_core::denormals::flush_to_zero();
+            clausters_core::dsp::denormals::flush_to_zero();
             let Ok(view) = mapping.view() else {
                 return;
             };

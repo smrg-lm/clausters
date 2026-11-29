@@ -95,7 +95,7 @@ fn naive_pulse(freq: f32, width: f64, n: usize) -> Vec<f32> {
 fn measured_f0(x: &[f32]) -> f32 {
     let n = x.len();
     let mut mags = vec![0.0f32; n / 2];
-    assert!(clausters_core::fft::rfft_magnitudes_into(x, &mut mags));
+    assert!(clausters_core::dsp::fft::rfft_magnitudes_into(x, &mut mags));
     let (b, _) = mags
         .iter()
         .enumerate()

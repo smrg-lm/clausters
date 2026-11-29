@@ -17,6 +17,8 @@
 
 #define FileHead_BYTES 40
 
+#define Head_BYTES ((4 + 4) + (6 * 8))
+
 #define Parameter_STEPPED 1
 
 #define Parameter_HIDDEN (1 << 2)
@@ -26,8 +28,6 @@
 #define Parameter_AUTOMATABLE (1 << 5)
 
 #define Parameter_LIST (1 << 16)
-
-#define Head_BYTES ((4 + 4) + (6 * 8))
 
 typedef struct FadeShape FadeShape;
 

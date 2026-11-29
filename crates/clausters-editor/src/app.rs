@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Value, json};
 
 use clausters_apps::closing;

@@ -35,7 +35,7 @@
 //! frame per slice.
 //!
 //! The transforms and the windows are the single-sourced
-//! [`clausters_core::fft`] / [`clausters_core::window`], shared with the clients
+//! [`clausters_core::dsp::fft`] / [`clausters_core::dsp::window`], shared with the clients
 //! for bit-identical analysis. Every per-hop transform reuses pre-allocated
 //! scratch, so nothing here allocates on the audio thread.
 //!
@@ -51,8 +51,8 @@
 //! yields the same ids, so RT and NRT renders stay sample-identical.
 
 use crate::dsp::pvprog::{BinCtx, PvOp, PvProgram};
-use clausters_core::fft;
-use clausters_core::window::Window;
+use clausters_core::dsp::fft;
+use clausters_core::dsp::window::Window;
 
 use crate::dsp::registry::UGenConfig;
 use crate::dsp::{

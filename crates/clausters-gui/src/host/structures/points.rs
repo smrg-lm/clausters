@@ -15,8 +15,8 @@
 //! those fractions land in pixels is `graphics::bpf`'s, and the two meet at the
 //! fraction.
 
-use clausters_core::envshape::{SHAPE_CURVE, SHAPE_LINEAR, shape_value};
-use clausters_core::osc::OscType;
+use clausters_core::math::envshape::{SHAPE_CURVE, SHAPE_LINEAR, shape_value};
+use clausters_core::wire::osc::OscType;
 use serde_json::Value;
 
 use crate::viewport::{Axis, Unit};
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn discontinuities_cover_coincident_points_hold_and_step() {
-        use clausters_core::envshape::{SHAPE_HOLD, SHAPE_STEP};
+        use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_STEP};
         // A smooth envelope has none.
         assert!(discontinuities(&pts(), 0.0).is_empty());
         // Two points on the same time: the jump spans their values.

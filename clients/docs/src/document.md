@@ -1709,7 +1709,7 @@ built-in `default` has one; a def without it sounds where it was written to,
 past the track. A MIDI message or a command in a box goes where it names, and
 no strip reaches it — a muted track leaves those out instead.
 
-The multitracks of it are named once, in `clausters_core::mixer`, and both clients
+The multitracks of it are named once, in `clausters_core::graphs::mixer`, and both clients
 bind the same names: `gain`, `pan`, `width`, `mute`, and a box's own `at`,
 `span` and `start`. **The knob in the header, the automation curve and a
 `/node_set` all write the same port of the same instance** -- that is what makes

@@ -49,7 +49,7 @@ use clausters::osc::translate::{CmdTranslator, Control};
 use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
-use clausters_core::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
+use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 use clausters_editing::apply::{Handles, MULTITRACK_TRANSPORT, Medium, Step};
 use clausters_editing::instance::{Op, Ports};
 
@@ -763,9 +763,9 @@ const RING_REST: std::time::Duration = std::time::Duration::from_millis(32);
 #[cfg(not(target_arch = "wasm32"))]
 pub fn serve_ring(
     engine: &Arc<Mutex<AppEngine>>,
-) -> std::io::Result<clausters_core::threads::Spawned> {
+) -> std::io::Result<clausters_core::platform::threads::Spawned> {
     let weak = Arc::downgrade(engine);
-    clausters_core::threads::spawn("app-engine-ring", move || {
+    clausters_core::platform::threads::spawn("app-engine-ring", move || {
         let mut rest = RING_BUSY;
         loop {
             let Some(engine) = weak.upgrade() else {

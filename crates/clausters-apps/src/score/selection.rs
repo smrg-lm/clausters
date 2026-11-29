@@ -175,7 +175,7 @@ pub fn describe(sheet: &Sheet, found: &Attachment) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_core::ratio::Ratio;
+    use clausters_core::math::ratio::Ratio;
     use clausters_notation::{Control, Pitch, Spanner, Staff, Step, Voice};
 
     fn sheet() -> Sheet {

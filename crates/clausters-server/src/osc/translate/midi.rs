@@ -19,7 +19,7 @@
 //! from a client would be.
 
 use crate::dsp::event_bus::{BusEvent, Expression, Kind, midi_source};
-use clausters_core::midi::Message;
+use clausters_core::wire::midi::Message;
 use clausters_midi::mpe::{MpeEvent, Side};
 
 use super::*;

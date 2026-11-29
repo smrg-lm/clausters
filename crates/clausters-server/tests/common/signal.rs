@@ -28,8 +28,8 @@
 // here rather than per function.
 #![allow(dead_code)]
 
-use clausters_core::fft;
-use clausters_core::window::Window;
+use clausters_core::dsp::fft;
+use clausters_core::dsp::window::Window;
 
 /// Root mean square of a block -- the amplitude measure to compare against an
 /// analytic gain. A sine of peak amplitude `a` has an RMS of `a / sqrt(2)`.
@@ -172,7 +172,7 @@ pub fn coherent_freq(target: f32, sr: f32, n: usize) -> f32 {
 /// everything else below Nyquist -- the standard figure for how much an
 /// oscillator aliases. Higher is cleaner.
 ///
-/// `x.len()` must be a size [`clausters_core::fft`] supports and `f0` must come
+/// `x.len()` must be a size [`clausters_core::dsp::fft`] supports and `f0` must come
 /// from [`coherent_freq`] at that same size; both are checked, because either
 /// one silently violated turns the result into a measurement of the analysis
 /// rather than of the signal. DC is excluded (a waveform's offset is not

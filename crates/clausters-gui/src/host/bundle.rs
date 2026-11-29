@@ -18,21 +18,21 @@
 //! The second half is the **mount** ([`mount`], [`allocate`]): a bundle
 //! whose manifest declares the component contract is a *template*, and mounting
 //! it means allocating its symbols and resolving its holes
-//! ([`clausters_core::bundle`]). That is the same pass the browser runs, so one
+//! ([`clausters_core::formats::bundle`]). That is the same pass the browser runs, so one
 //! directory behaves identically on all three legs -- and a bundle written
 //! before the contract existed (or with no manifest at all) mounts verbatim,
 //! which is what keeps today's bundles running.
 
-use clausters_core::bundle::{
+use clausters_core::formats::bundle::{
     Allocation, BusRate, Error as BundleError, Manifest, ParamInput, Requirements, Resolved,
 };
-use clausters_core::ids::{IdError, IdSpaces, Space};
-use clausters_core::widgetids::WidgetIds;
+use clausters_core::wire::ids::{IdError, IdSpaces, Space};
+use clausters_core::wire::widgetids::WidgetIds;
 
 /// The GuiDef template a mount fills, re-exported so a caller that has one
 /// spells it here rather than reaching into the core for it.
-pub use clausters_core::bundle::Template;
-use clausters_core::osc::{OscMessage, OscPacket, OscType, encode};
+pub use clausters_core::formats::bundle::Template;
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
 use serde_json::Value;
 
 /// The ordered OSC packets that boot a bundle on an audio server, from the
@@ -157,7 +157,7 @@ pub fn boot_messages(tree_json: &[u8]) -> Vec<OscMessage> {
 /// with nothing left to allocate.
 #[derive(Debug)]
 pub enum MountError {
-    /// The manifest or the template is wrong ([`clausters_core::bundle`]).
+    /// The manifest or the template is wrong ([`clausters_core::formats::bundle`]).
     Bundle(BundleError),
     /// A node id, a bus or a buffer the manifest declares could not be
     /// allocated.
@@ -270,11 +270,11 @@ pub fn mount(
     widgets: &mut WidgetIds,
     params: &ParamInput,
 ) -> Result<Mount, MountError> {
-    let requirements = clausters_core::bundle::requirements_for(manifest, Some(template));
+    let requirements = clausters_core::formats::bundle::requirements_for(manifest, Some(template));
     let allocation = allocate(&requirements, ids, widgets)?;
     let Resolved {
         def_id, tree, boot, ..
-    } = clausters_core::bundle::resolve(manifest, template, &allocation, params)?;
+    } = clausters_core::formats::bundle::resolve(manifest, template, &allocation, params)?;
 
     let mut messages = Vec::new();
     // The samples first, so a boot message can already play one.
@@ -336,7 +336,7 @@ fn value_to_osc(v: &Value) -> Option<OscType> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use clausters_core::osc::decode_packet;
+    use clausters_core::wire::osc::decode_packet;
 
     fn decode(packets: &[Vec<u8>]) -> Vec<OscMessage> {
         packets

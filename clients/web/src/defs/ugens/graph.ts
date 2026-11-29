@@ -75,7 +75,7 @@ export const BOUND_UGEN: Readonly<Record<string, string>> = {
 };
 /**
  * @internal -- the random draws over a signal, composed as a `RandOpUGen` whose
- * `op` is the distribution's name (`clausters_core::rng::Draw`) -- sclang's
+ * `op` is the distribution's name (`clausters_core::math::rng::Draw`) -- sclang's
  * `sig.rand`, `sig.rrand(hi)` ... -- one new value every sample.
  */
 export const DRAW_OPS = new Set([

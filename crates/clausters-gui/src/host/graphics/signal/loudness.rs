@@ -21,7 +21,7 @@
 //! picture's own, which is the only difference between drawing this and drawing
 //! a waveform.
 
-use clausters_core::loudness::Profile;
+use clausters_core::analysis::loudness::Profile;
 use std::sync::Arc;
 
 use crate::host::graphics::signal::trace::{self, Trace, TraceStyle};
@@ -333,7 +333,7 @@ pub struct LoudnessLayer {
     /// The measured curve, or `None` until there is something to measure it
     /// from -- no loudness measure asked for, no samples, or no sample rate
     /// stated (a 400 ms window means nothing without one).
-    pub profile: Option<Arc<clausters_core::loudness::Profile>>,
+    pub profile: Option<Arc<clausters_core::analysis::loudness::Profile>>,
     /// The aggregates over the span the read-out names, kept with the span
     /// they were measured over so a selection that has not moved is not
     /// measured again.
@@ -363,7 +363,7 @@ impl Default for LoudnessLayer {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoudnessFrame {
     /// The measured curve, when the element has one.
-    pub profile: Option<Arc<clausters_core::loudness::Profile>>,
+    pub profile: Option<Arc<clausters_core::analysis::loudness::Profile>>,
     /// The scale's bounds in LUFS, bottom first.
     pub domain: (f32, f32),
     /// The target line, in LUFS.
@@ -384,7 +384,7 @@ pub struct LoudnessSummary {
     /// twice, and so a stale figure can never be drawn as a current one.
     pub span: (u64, u64),
     /// The gated integrated loudness, the range and the two maxima.
-    pub loudness: clausters_core::loudness::Loudness,
+    pub loudness: clausters_core::analysis::loudness::Loudness,
     /// The true peak of the span, in dBTP -- the other half of R 128, and what
     /// makes the peak-to-loudness ratio beside it.
     pub true_peak_db: f32,

@@ -42,7 +42,7 @@ mod storage;
 pub(crate) use crate::host::recent::Shared as Recent;
 pub(crate) use hosting::Presented;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value, json};
 
 use crate::host::elements::path_bar::{EDIT, GO};

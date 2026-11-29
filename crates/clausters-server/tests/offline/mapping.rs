@@ -9,7 +9,7 @@ use crate::sine;
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::node::{AddAction, ROOT_NODE_ID, SynthNode};
 use clausters::server::engine::{BLOCK_SIZE, Cmd, Engine, EngineHandle, engine_pair};
 use clausters::synthdef::instance::UGenSynth;

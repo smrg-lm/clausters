@@ -2,7 +2,7 @@
 //! by name, the way `BinaryOpUGen` carries an operator.
 //!
 //! **There is one implementation of these curves and it is not here.**
-//! `clausters_core::warp` holds the eight maps a client already computes
+//! `clausters_core::math::warp` holds the eight maps a client already computes
 //! values with (`linlin`, `linexp`, `explin`, `expexp`, `lincurve`,
 //! `curvelin`, `range`, `exprange`); this file is the plumbing that lets a
 //! *signal* through the same function, so a def that maps an LFO onto a
@@ -18,7 +18,7 @@
 //! whole preparation per sample; that is the price of modulating a range, and
 //! it is charged only to the def that asks for it.
 
-use clausters_core::warp::{Clip, Map, MapOp};
+use clausters_core::math::warp::{Clip, Map, MapOp};
 
 use crate::dsp::{ProcessCtx, UGen, at};
 

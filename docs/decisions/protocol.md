@@ -47,7 +47,7 @@ the server's own `/synth_new -1` and MIDI-voice counters wrapped `i32` in releas
 builds; the client bus allocator reused freed runs only at exact width and
 would hand out the GraphDef reserved top of the bus space.
 
-The fix is one shared implementation, `clausters_core::registry::Registry` —
+The fix is one shared implementation, `clausters_core::wire::registry::Registry` —
 a bounded occupancy map with a next-fit hint (releases are reusable and runs
 coalesce by construction; a double release or foreign id is refused, not
 absorbed; exhaustion is an explicit `None`) — used by the server's reserved

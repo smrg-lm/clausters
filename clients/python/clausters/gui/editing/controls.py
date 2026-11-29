@@ -3,7 +3,7 @@ gets without anybody writing one.
 
 ``edit(node)`` reads the node's def (``/node_query`` names it, ``/def_query``
 describes its controls, the same record in every family) and hands the
-description to the shared core (``clausters_core::node_editor``), which
+description to the shared core (``clausters_core::graphs::node_editor``), which
 decides what each control becomes -- a slider, one with detents, a toggle, a
 list -- what range it is drawn over and how a large def is grouped and paged.
 What comes back is an ordinary GuiDef, opened like any other.

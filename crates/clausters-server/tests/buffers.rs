@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::Buffer;
 use clausters::node::{AddAction, ROOT_NODE_ID};
 use clausters::rosc::OscType;

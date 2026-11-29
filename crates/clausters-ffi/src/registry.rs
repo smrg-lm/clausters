@@ -1,11 +1,11 @@
 //! The finite-resource id registry: node ids, buses, buffers.
 
 use super::*;
-use clausters_core::registry::{self, NodeIdPartition, Registry, ReleaseError};
+use clausters_core::wire::registry::{self, NodeIdPartition, Registry, ReleaseError};
 
 // --- Finite-resource registry (ABI v10) ---------------------------------
 //
-// The shared id allocator model (`clausters_core::registry`): node ids, buses
+// The shared id allocator model (`clausters_core::wire::registry`): node ids, buses
 // and buffers are finite boot-time resources, the registry is the occupancy
 // map. Handles are internally locked -- a client's clock thread allocates
 // while its reply thread releases on `/node_end` -- and the registry is passive:
@@ -157,12 +157,12 @@ pub extern "C" fn clausters_registry_graph_control_reserved(control_buses: usize
 
 // --- The id spaces a client allocates from ---------------------------------
 //
-// `clausters_core::ids::IdSpaces`: the five spaces sized from the server and
+// `clausters_core::wire::ids::IdSpaces`: the five spaces sized from the server and
 // sliced by a share, the policy every endpoint used to restate over its own
 // registries. Internally locked for the same reason a registry is: a client
 // allocates on one thread and takes a node back on its reply thread.
 
-use clausters_core::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
+use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 
 /// The id-spaces handle.
 pub struct FfiIdSpaces(pub(crate) Mutex<IdSpaces>);
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn clausters_ids_share_of(
     if out.is_null() {
         return -1;
     }
-    let (first, width) = clausters_core::ids::share_of(base, span as usize, share);
+    let (first, width) = clausters_core::wire::ids::share_of(base, span as usize, share);
     // SAFETY: caller guarantees `out` is writable for two i64.
     unsafe {
         *out = first;

@@ -1,7 +1,7 @@
 //! The reconcile, driven the way a client drives it: two `/gui_def`s over one
 //! window, with the host having moved things in between.
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use crate::host::Host;
 use crate::host::protocol::{ClientId, GUI_DEF};

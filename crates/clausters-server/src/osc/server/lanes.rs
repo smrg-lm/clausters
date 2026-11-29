@@ -36,8 +36,8 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::dsp::event_bus::{BusEvent, Kind, lane_source};
-use clausters_core::event::render::Arg;
-use clausters_core::event_lane::{
+use clausters_core::events::event::render::Arg;
+use clausters_core::events::event_lane::{
     EventLaneData, EventLaneDestination, EventLaneMidi, EventLaneUmp, Release,
 };
 use clausters_midi::mpe::{Decoder, MpeEvent, Side};
@@ -160,7 +160,7 @@ struct EventLane {
     note_nodes: HashMap<u32, i32>,
 }
 
-/// Reads a lane's data (`clausters_core::event_lane::EventLaneData`, the JSON
+/// Reads a lane's data (`clausters_core::events::event_lane::EventLaneData`, the JSON
 /// `/lane_set` carries) into its events, sorted by position.
 fn parse_events(json: &[u8], zones: Decoder) -> Result<Vec<(u64, EventLaneEvent)>, String> {
     let data = EventLaneData::from_json(json)?;

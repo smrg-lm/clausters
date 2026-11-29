@@ -239,7 +239,7 @@ impl JsMultitrack {
 ///
 /// `widths` is a JSON array of `[source channels, track channels]` pairs and
 /// `master` the multitrack's own width. What a track and a clip *are* on the server
-/// is `clausters_core::mixer`'s and there is one of it: two clients writing
+/// is `clausters_core::graphs::mixer`'s and there is one of it: two clients writing
 /// their own channel strips is two mixers, which is how the same multitrack comes to
 /// sound different in two places.
 #[cfg(target_arch = "wasm32")]
@@ -248,7 +248,7 @@ pub fn mixer_defs(widths: &str, master: usize) -> String {
     let Ok(widths) = serde_json::from_str::<Vec<(usize, usize)>>(widths) else {
         return String::new();
     };
-    let Ok(defs) = clausters_core::mixer::defs_for(&widths, master) else {
+    let Ok(defs) = clausters_core::graphs::mixer::defs_for(&widths, master) else {
         return String::new();
     };
     serde_json::to_string(&serde_json::json!({
@@ -256,12 +256,12 @@ pub fn mixer_defs(widths: &str, master: usize) -> String {
         "graph": defs.graph,
         // The one def a caller instantiates by name rather than by the plan:
         // a curve is a node of the caller's own, beside the multitrack.
-        "curve": clausters_core::mixer::curve_name(),
+        "curve": clausters_core::graphs::mixer::curve_name(),
         // **How long a meter's mark waits**, in seconds: a meter is added by
         // the caller (it is the caller who allocated the buses it writes), and
         // the level and the mark are the same def with this as the difference.
         // A number, so it is not the same taste twice in two clients.
-        "meterHold": clausters_core::mixer::METER_HOLD,
+        "meterHold": clausters_core::graphs::mixer::METER_HOLD,
     }))
     .unwrap_or_default()
 }

@@ -16,7 +16,7 @@ const RATE: f64 = 48_000.0;
 /// A mono float file of `samples`, at `RATE`.
 fn mono(dir: &std::path::Path, name: &str, samples: &[f32]) -> String {
     let path = dir.join(name).to_string_lossy().into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, 1, RATE, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 1, RATE, "float").unwrap();
     w.write(samples).unwrap();
     w.finalize().unwrap();
     path
@@ -34,8 +34,8 @@ fn part(path: &str, start: u64, frames: u64, source_frames: u64) -> SegmentPart 
 
 /// The samples of the mono file at `path`.
 fn read(path: &str) -> Vec<f32> {
-    let layout = clausters_core::pcm::Layout::open(path).unwrap();
-    let mut reader = clausters_core::pcm::Reader::open(&layout).unwrap();
+    let layout = clausters_core::formats::pcm::Layout::open(path).unwrap();
+    let mut reader = clausters_core::formats::pcm::Reader::open(&layout).unwrap();
     let mut out = Vec::new();
     reader.read(0, layout.frames as usize, &mut out).unwrap();
     out
@@ -119,7 +119,8 @@ fn file(
     value: impl Fn(usize, usize) -> f32,
 ) -> String {
     let path = dir.join(name).to_string_lossy().into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, channels, RATE, "float").unwrap();
+    let mut w =
+        clausters_core::formats::pcm::Writer::create(&path, channels, RATE, "float").unwrap();
     let samples: Vec<f32> = (0..frames)
         .flat_map(|f| (0..channels).map(move |c| (f, c)))
         .map(|(f, c)| value(f, c))
@@ -172,10 +173,10 @@ fn run(step: Step) -> Vec<f32> {
     if path.is_empty() {
         return Vec::new();
     }
-    let layout = clausters_core::pcm::Layout::open(&path).unwrap();
+    let layout = clausters_core::formats::pcm::Layout::open(&path).unwrap();
     let mut file = std::fs::File::open(&path).unwrap();
     let (mut bytes, mut out) = (Vec::new(), Vec::new());
-    clausters_core::pcm::read_frames(
+    clausters_core::formats::pcm::read_frames(
         &mut file,
         &layout,
         0,
@@ -199,7 +200,7 @@ fn a_file_opened_without_peaks_is_measured_and_nothing_else_is_written() {
     });
     let peaks = dir.join("take.peaks").to_string_lossy().into_owned();
     assert!(run(renders::measure(&whole(&take, 30_000, 2), &peaks, "")).is_empty());
-    let pyramid = clausters_core::peaks::MultiPyramid::read_cache(&peaks)
+    let pyramid = clausters_core::analysis::peaks::MultiPyramid::read_cache(&peaks)
         .unwrap()
         .expect("a peaks file");
     assert_eq!((pyramid.frames(), pyramid.num_channels()), (30_000, 2));
@@ -408,11 +409,12 @@ fn an_editor_applies_a_curve_by_rendering_the_list_and_undo_names_the_take_again
     assert_eq!(now.len(), 1, "the list is the render");
     let rendered = now[0]["path"].as_str().unwrap().to_string();
     assert!(rendered.starts_with(&work));
-    let layout = clausters_core::pcm::Layout::open(&rendered).unwrap();
+    let layout = clausters_core::formats::pcm::Layout::open(&rendered).unwrap();
     assert_eq!(layout.frames, 800);
     let mut f = std::fs::File::open(&rendered).unwrap();
     let (mut bytes, mut samples) = (Vec::new(), Vec::new());
-    clausters_core::pcm::read_frames(&mut f, &layout, 0, 800, &mut bytes, &mut samples).unwrap();
+    clausters_core::formats::pcm::read_frames(&mut f, &layout, 0, 800, &mut bytes, &mut samples)
+        .unwrap();
     for frame in 0..800 {
         // the list's frame, past the cut, under a ramp from 0 to 1
         let source = if frame < 300 { frame } else { frame + 200 };

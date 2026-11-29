@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use clausters::rosc::OscType;
 use clausters::server::nrtsession::{NrtSession, SessionConfig};
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::multitrack::Window;
 use clausters_document::multitrack::nodes::SourceInfo;
 use clausters_document::multitrack::{Content, Fade, Multitrack, Region, Track};
@@ -325,7 +325,7 @@ fn under_a_tracks_gain_curve(curves: Vec<clausters_editing::notes_playback::Plac
 /// past the box's end.
 #[test]
 fn a_box_of_notes_fades_at_its_own_edges() {
-    let linear = clausters_core::envshape::SHAPE_LINEAR;
+    let linear = clausters_core::math::envshape::SHAPE_LINEAR;
     let left = a_note_in_a_box(Vec::new(), |multitrack| {
         let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
         region.length = Second(0.2);
@@ -494,8 +494,9 @@ fn a_region_fades_in_and_out_at_its_own_edges() {
     );
     // In: equal power, the default shape. Out: a straight line, chosen.
     region.fade_in = Some(Fade::of(Second(secs(fade))));
-    region.fade_out =
-        Some(Fade::of(Second(secs(fade))).shaped(clausters_core::envshape::SHAPE_LINEAR, 0.0));
+    region.fade_out = Some(
+        Fade::of(Second(secs(fade))).shaped(clausters_core::math::envshape::SHAPE_LINEAR, 0.0),
+    );
     multitrack.tracks[0].take_lanes[0].place(region);
     let sources = HashMap::from([(
         SourceId(1),

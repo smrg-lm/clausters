@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use clausters::osc::server::{OscServer, ServerInfo};
     use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
     use clausters::server::engine::{Cmd, engine_pair};
-    use clausters_core::plugin_catalog::{Route, reference};
+    use clausters_core::graphs::plugin_catalog::{Route, reference};
     use std::net::UdpSocket;
     use std::time::Duration;
     struct Source {

@@ -3,7 +3,7 @@
 //!
 //! A curve acts on a channel (a curve of the sequence) or on one note (its own
 //! expression), and the two are two graphs one inside the other
-//! (`clausters_core::event_graph`): an instance per channel that has a note
+//! (`clausters_core::events::event_graph`): an instance per channel that has a note
 //! a curve shapes, reading the channel's curves once, and a slot of it per such
 //! note. A note no curve reaches is a plain synth, as it always was.
 //!
@@ -25,9 +25,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use clausters_core::event::render::Type;
-use clausters_core::event_graph::{self, BEND, Shape};
-use clausters_core::mixer::{AT, BUF, CURVE_STEP};
+use clausters_core::events::event::render::Type;
+use clausters_core::events::event_graph::{self, BEND, Shape};
+use clausters_core::graphs::mixer::{AT, BUF, CURVE_STEP};
 use clausters_document::multitrack::nodes::{tabulate, value_at};
 use clausters_document::{Point, Second};
 use serde_json::{Value, json};

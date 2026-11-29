@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{Header, Item, Marks, Pitch, Sheet, Step};
 use super::{edit, operators};
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 /// What part of the score an operation applies to.
 ///

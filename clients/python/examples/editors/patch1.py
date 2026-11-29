@@ -9,7 +9,7 @@ bus**; there a box is a **UGen** and a cord is an **internal wire**.
 A `clausters.defs.GraphPatch` is the **programmatic** level-1 patcher: boxes
 (whole defs) with typed **inlets** (top) and **outlets** (bottom), and a **cord**
 per ``outlet -> inlet``. A cord *is* a bus, but you never number one: `compile`
-runs the shared cord->bus pass (`clausters_core::patch`, in Rust) that names one
+runs the shared cord->bus pass (`clausters_core::graphs::patch`, in Rust) that names one
 bus per connected net -- its writers **sum** -- and `to_graphdef` hands back a
 `GraphDef` ready to send. That is the whole model, and it needs no GUI:
 

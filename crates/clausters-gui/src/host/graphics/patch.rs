@@ -7,7 +7,7 @@
 //! (a control feeding an `In` is an inlet, one feeding an `Out` an outlet), so
 //! drawing it directed is honest. The same widget draws **level 1** -- a GraphDef,
 //! whole-node boxes wired by server buses (a cord *is* a bus the client's
-//! cord->bus pass names, `clausters_core::patch`; audio/control only) -- and
+//! cord->bus pass names, `clausters_core::graphs::patch`; audio/control only) -- and
 //! **level 2** -- a SynthDef/FaustDef, UGen boxes wired by internal cords (never a
 //! bus; `ir` joins the cord types). The rate is the only thing that differs; the
 //! geometry, hit-testing and cords are one implementation.
@@ -15,7 +15,7 @@
 //! Pure over a [`Mesh`], like the rest of the flat views: layout, hit-test and
 //! drawing are unit-testable without a window.
 
-use clausters_core::patch::Rate;
+use clausters_core::graphs::patch::Rate;
 
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;

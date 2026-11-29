@@ -212,7 +212,7 @@ mod tests {
                 "window_size":256,"hop":128,"buffer":3}"#,
         );
         let mut data = crate::waveform::WaveformData::with_multi_pyramid(
-            clausters_core::peaks::MultiPyramid::empty(48_000, 1, 256),
+            clausters_core::analysis::peaks::MultiPyramid::empty(48_000, 1, 256),
         );
         let run: Vec<f32> = (0..4_096).map(|k| (k as f32 * 0.1).sin()).collect();
         assert!(data.set_window(20_000, 1, &run));

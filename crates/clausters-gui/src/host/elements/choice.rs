@@ -19,7 +19,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::choice::{self, Part, View};
 use crate::host::menu::Entry;

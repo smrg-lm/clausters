@@ -54,7 +54,7 @@
 //! they are modulation sources, meant to be read at control rate and to have
 //! exact corners.
 
-use clausters_core::builtins::wrap_f64;
+use clausters_core::math::builtins::wrap_f64;
 
 use crate::dsp::{ProcessCtx, TransportCtx, UGen, at};
 

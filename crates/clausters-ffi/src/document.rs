@@ -438,7 +438,7 @@ pub unsafe extern "C" fn clausters_document_resolve(
     h: *mut FfiDocument,
     selection: *const u8,
     selection_len: usize,
-    tempo: *const clausters_core::tempomap::TempoMap,
+    tempo: *const clausters_core::timing::tempomap::TempoMap,
     frames_per_second: f64,
     in_beats: i32,
     out: *mut u8,
@@ -577,7 +577,7 @@ pub unsafe extern "C" fn clausters_view_props(
 ///
 /// `widths` is a JSON array of `[source channels, track channels]` pairs and
 /// `master` the multitrack's own width. What a track and a clip *are* on the server
-/// is [`clausters_core::mixer`]'s and there is one of it: two clients writing
+/// is [`clausters_core::graphs::mixer`]'s and there is one of it: two clients writing
 /// their own channel strips is two mixers, which is how the same multitrack comes to
 /// sound different in two places.
 ///
@@ -605,7 +605,7 @@ pub unsafe extern "C" fn clausters_mixer_defs(
     let Ok(widths) = serde_json::from_str::<Vec<(usize, usize)>>(&widths) else {
         return 0;
     };
-    let Ok(defs) = clausters_core::mixer::defs_for(&widths, master) else {
+    let Ok(defs) = clausters_core::graphs::mixer::defs_for(&widths, master) else {
         return 0;
     };
     let Ok(answer) = serde_json::to_string(&serde_json::json!({
@@ -613,12 +613,12 @@ pub unsafe extern "C" fn clausters_mixer_defs(
         "graph": defs.graph,
         // The one def a caller instantiates by name rather than by the plan:
         // a curve is a node of the caller's own, beside the multitrack.
-        "curve": clausters_core::mixer::curve_name(),
+        "curve": clausters_core::graphs::mixer::curve_name(),
         // **How long a meter's mark waits**, in seconds: a meter is added by
         // the caller (it is the caller who allocated the buses it writes), and
         // the level and the mark are the same def with this as the difference.
         // A number, so it is not the same taste twice in two clients.
-        "meterHold": clausters_core::mixer::METER_HOLD,
+        "meterHold": clausters_core::graphs::mixer::METER_HOLD,
     })) else {
         return 0;
     };
@@ -1078,7 +1078,7 @@ mod tests {
             "range":{"start":480000,"end":672000}}}}]}}"#,
         );
         let selection = r#"{"start":144000.0,"len":48000.0}"#;
-        let tempo = clausters_core::tempomap::TempoMap::new(1.0);
+        let tempo = clausters_core::timing::tempomap::TempoMap::new(1.0);
         let raw = sized(|out, cap| unsafe {
             clausters_document_resolve(
                 doc.0,
@@ -1109,7 +1109,7 @@ mod tests {
             "source":{"source":100,"lifetime":"external","generation":1}}}]}}"#,
         );
         let selection = r#"{"start":3.0,"len":3.0}"#;
-        let mut tempo = clausters_core::tempomap::TempoMap::new(1.0);
+        let mut tempo = clausters_core::timing::tempomap::TempoMap::new(1.0);
         tempo.push(4.0, 2.0).unwrap();
         let raw = sized(|out, cap| unsafe {
             clausters_document_resolve(
@@ -1152,7 +1152,7 @@ mod tests {
                 doc.0,
                 selection.as_ptr(),
                 selection.len(),
-                &clausters_core::tempomap::TempoMap::new(1.0),
+                &clausters_core::timing::tempomap::TempoMap::new(1.0),
                 48_000.0,
                 1,
                 std::ptr::null_mut(),

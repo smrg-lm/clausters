@@ -57,7 +57,7 @@
 
 use std::collections::HashMap;
 
-use clausters_core::time::Time;
+use clausters_core::timing::time::Time;
 
 use crate::viewport::{TimeWindow, View};
 

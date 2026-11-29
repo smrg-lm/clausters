@@ -96,8 +96,11 @@ impl Host {
             .map(str::to_string);
         if let Some(share) = string_arg(args, 2).filter(|s| !s.is_empty()) {
             let parsed = share.split_once('/').and_then(|(i, of)| {
-                clausters_core::ids::IdShare::new(i.trim().parse().ok()?, of.trim().parse().ok()?)
-                    .ok()
+                clausters_core::wire::ids::IdShare::new(
+                    i.trim().parse().ok()?,
+                    of.trim().parse().ok()?,
+                )
+                .ok()
             });
             match parsed {
                 Some(share) => {

@@ -8,7 +8,7 @@
 //! **WebSocket** ([`clausters_net::ws`], opt-in with `--ws` -- one OSC packet per
 //! binary message, the browser's carrier into a native host). Every inbound
 //! byte string decodes through the single shared
-//! [`clausters_core::osc::decode_packet`] door, is handed to [`Host`], and the
+//! [`clausters_core::wire::osc::decode_packet`] door, is handed to [`Host`], and the
 //! replies go back to the requester over the transport it came in on. The
 //! serve loop blocks on the UDP socket; a TCP/WS reader thread wakes it with a
 //! **zero-length datagram** to the host's own address the moment a frame is
@@ -18,7 +18,7 @@ use crate::host::diag;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 
-use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
 
 use std::sync::Arc;
 
@@ -125,7 +125,7 @@ fn handle(
     tcp: &Option<TcpHub>,
     ws: &Option<WsHub>,
 ) {
-    let packet = match clausters_core::osc::decode_packet(bytes) {
+    let packet = match clausters_core::wire::osc::decode_packet(bytes) {
         Ok(packet) => packet,
         Err(e) => return diag::warn!("malformed OSC packet from {from}: {e}"),
     };

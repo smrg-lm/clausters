@@ -18,7 +18,7 @@ use super::super::widget::{Axis, WidgetKind};
 use super::effects::*;
 use super::nav::*;
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 impl Gestures {
     /// Advances an edge-held drag by `dt` seconds: pans the group's window in
@@ -495,8 +495,8 @@ impl Gestures {
                         OscType::String("draw".into()),
                         OscType::Int(channel as i32),
                         OscType::Long(held.start as i64),
-                        OscType::Blob(clausters_core::osc::sample_blob(&held.values)),
-                        OscType::Blob(clausters_core::osc::sample_blob(&held.previous)),
+                        OscType::Blob(clausters_core::wire::osc::sample_blob(&held.values)),
+                        OscType::Blob(clausters_core::wire::osc::sample_blob(&held.previous)),
                     ],
                 );
             }

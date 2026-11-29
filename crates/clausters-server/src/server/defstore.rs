@@ -66,8 +66,8 @@ pub const EPHEMERAL_DIR: &str = "clausters-tmpdefs";
 
 /// Resolves the data directory: an explicit `--data-dir`, then
 /// `$CLAUSTERS_DATA_DIR`, then `clausters` in the platform's data folder --
-/// the one the GUI host's store resolves too (`clausters_core::folders`).
-pub use clausters_core::folders::data_dir as resolve_data_dir;
+/// the one the GUI host's store resolves too (`clausters_core::platform::folders`).
+pub use clausters_core::platform::folders::data_dir as resolve_data_dir;
 
 /// Which kind of def a name currently holds -- the argument to
 /// [`DefStore::remove_other_kinds`].
@@ -256,7 +256,7 @@ impl DefStore {
 }
 
 /// The record's file and its safe writes, shared with the GUI host's store
-/// (`clausters_core::records`).
-pub use clausters_core::records::{
+/// (`clausters_core::platform::records`).
+pub use clausters_core::platform::records::{
     atomic_write, file_name, read_json_files, sanitize_name, temp_sibling,
 };

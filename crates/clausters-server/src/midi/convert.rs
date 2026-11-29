@@ -16,7 +16,10 @@
 /// (12-TET, A4 = note 69 = 440 Hz).
 #[inline]
 pub fn midi2freq(note: f32) -> f32 {
-    clausters_core::builtins::apply_unary(clausters_core::builtins::UnaryOp::Midicps, note)
+    clausters_core::math::builtins::apply_unary(
+        clausters_core::math::builtins::UnaryOp::Midicps,
+        note,
+    )
 }
 
 /// **Note on/off** -- 16-bit velocity (0..=65535) to linear amplitude (0..=1).

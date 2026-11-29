@@ -252,7 +252,8 @@ impl WebApp {
                 if let (Some(OscType::Int(tap)), Some(OscType::Blob(bytes))) =
                     (msg.args.first(), msg.args.get(2))
                 {
-                    let samples: Vec<f32> = clausters_core::osc::blob_samples(bytes).collect();
+                    let samples: Vec<f32> =
+                        clausters_core::wire::osc::blob_samples(bytes).collect();
                     // The position the window ends at: what retention appends
                     // by, so a slow tick never stretches the history.
                     let at = match msg.args.get(1) {

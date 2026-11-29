@@ -2,7 +2,7 @@
 //! distribution by name the way `RangeMapUGen` carries a map -- sclang's
 //! `sig.rand`, `sig.rrand(hi)`, `sig.coin` and their neighbours on a signal.
 //!
-//! **The distributions are not here.** `clausters_core::rng::Draw` holds them,
+//! **The distributions are not here.** `clausters_core::math::rng::Draw` holds them,
 //! and a client draws a value with the same function; this is the plumbing
 //! that lets a signal through it. Unlike every other operator kind it draws:
 //! from the synth's generator, like every random UGen ([`crate::dsp::rand`]).
@@ -14,7 +14,7 @@
 //! the range, where sclang's `rrand` -- and this, and the client's -- is
 //! uniform between the two.
 
-use clausters_core::rng::Draw;
+use clausters_core::math::rng::Draw;
 
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};

@@ -1,4 +1,4 @@
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use serde_json::{Map, json};
 
 use super::*;
@@ -348,7 +348,7 @@ fn a_scoped_plan_names_its_graphs_for_its_lane() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|m| m["def"] == clausters_core::event_graph::curve_name()),
+            .any(|m| m["def"] == clausters_core::events::event_graph::curve_name()),
         "a channel curve's reader plays the shared reader, which is sent unscoped"
     );
 }

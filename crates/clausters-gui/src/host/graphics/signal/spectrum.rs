@@ -6,7 +6,7 @@
 //! feeds a [`SpectrumState`] the raw tap window and the render draws the stored
 //! curve, so the browser is pixel-faithful. The whole per-frame analysis -- the
 //! Hann window, the FFT and the normalized decibel curve -- comes from
-//! `clausters_core::spectrum` (the same code the spectrogram and a client
+//! `clausters_core::analysis::spectrum` (the same code the spectrogram and a client
 //! drawing its own curve read), so every spectrum in the system agrees bin for
 //! bin; only what plotting needs is computed here.
 //!
@@ -17,8 +17,8 @@
 //! geometry the spectrogram and its rulers share) with one curve point per
 //! pixel column (never finer than the screen).
 
-use clausters_core::spectrum as analysis;
-use clausters_core::window::Window;
+use clausters_core::analysis::spectrum as analysis;
+use clausters_core::dsp::window::Window;
 
 use crate::spectrogram::FreqScale;
 

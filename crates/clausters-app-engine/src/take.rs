@@ -28,13 +28,13 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-use clausters_core::threads::Spawned;
+use clausters_core::platform::threads::Spawned;
 
 use clausters::dsp::ListWrap;
 use clausters::dsp::fed::{Fed, Feeder, feed};
-use clausters_core::pcm::{Layout, Reader};
-use clausters_core::regions::RegionSpan;
-use clausters_core::segments::{Cut, FadeShape, PartSpan, rate_between};
+use clausters_core::formats::pcm::{Layout, Reader};
+use clausters_core::takes::regions::RegionSpan;
+use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
 use clausters_document::clipboard::SegmentPart;
 use clausters_document::parts::tree::Node;
 use clausters_document::parts::{FileList, TakeFile, Tree, contributed};
@@ -243,7 +243,7 @@ impl ReadList {
         let id = part.source.source;
         let (file, layout) = (self.files.get(&id)?, self.layouts.get(&id)?);
         let range = part.source.range?;
-        let map = clausters_core::segments::channel_map(
+        let map = clausters_core::takes::segments::channel_map(
             part.channels.as_deref(),
             file.channels as usize,
             self.channels,
@@ -742,7 +742,7 @@ impl TakeFeed {
         let pace = Arc::new(Pace::default());
         let reader = {
             let (placed, stop, pace) = (Arc::clone(&placed), Arc::clone(&stop), Arc::clone(&pace));
-            clausters_core::threads::spawn("take-reader", move || {
+            clausters_core::platform::threads::spawn("take-reader", move || {
                 serve(feeders, placed, stop, &pace)
             })
             .expect("failed to spawn a take's reader")

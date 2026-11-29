@@ -27,7 +27,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::score::{ScoreColors, ScoreData, ScoreDrag, TextEditing};
 use crate::host::graphics::textedit;

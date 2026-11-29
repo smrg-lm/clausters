@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::files::{call, field};

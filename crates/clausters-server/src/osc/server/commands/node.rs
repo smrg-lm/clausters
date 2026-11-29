@@ -6,7 +6,7 @@
 //! the engine directly.
 
 use super::super::*;
-use clausters_core::node_editor;
+use clausters_core::graphs::node_editor;
 
 impl OscServer {
     /// Immediate form of every translator-covered command: translate (which

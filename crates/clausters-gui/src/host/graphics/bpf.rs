@@ -3,7 +3,7 @@
 //! The model is a sorted breakpoint list `(time, value)` plus a per-segment
 //! **shape** using the server's own envelope shape numbers -- the segment
 //! leaving point `i` interpolates to point `i + 1` through
-//! [`clausters_core::envshape::shape_value`], the very function the server's
+//! [`clausters_core::math::envshape::shape_value`], the very function the server's
 //! `EnvGen` plays, so what the editor draws is exactly what the server plays.
 //!
 //! The model is deliberately more general than an amplitude envelope, so the

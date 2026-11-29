@@ -225,7 +225,7 @@ because it is not the default. The client had this right all along —
 unpredictable until `main.seed(n)` says otherwise — so the server was the odd one
 out, and the asymmetry showed up as soon as it was named.
 
-So a render with no seed draws one (`clausters_core::rng::entropy_seed`), and a
+So a render with no seed draws one (`clausters_core::math::rng::entropy_seed`), and a
 booted server starts its sequence there too. What makes that usable rather than
 merely honest is the other half: **whoever draws a seed reports it**.
 `RenderStats::seed`, the `--nrt` summary line, `--stats`'s JSON, `stats.seed` in
@@ -507,7 +507,7 @@ control buses against a server that had had 16 384 for months — wrong, unused
 and invisible, because a client maps the *file's* length and only a
 documentation constant was derived from the number.
 
-**Decision.** `clausters_core::shm` is the definition: the header, the rings,
+**Decision.** `clausters_core::wire::shm` is the definition: the header, the rings,
 the directory row, every offset derived from the header, and a `View` carrying
 the whole data plane — the clocks, the control-plane claim, the buses and
 levels, the tap rings with their tear-free read, the directory with its
@@ -651,7 +651,7 @@ Three choices that are not obvious from the code:
 - **The binding's half.** An instrument binding still makes its node -- a
   `Voices` node of 16 voices, or a plugin's node -- on a bus of its own from
   the top half of the event buses; a client allocates from the bottom half
-  (`clausters_core::ids::binding_event_reserved`). A GraphDef binding keeps a
+  (`clausters_core::wire::ids::binding_event_reserved`). A GraphDef binding keeps a
   voice slot per note, because its notes are its slots, not voices of one
   def.
 - **A voice's legato is one held voice.** A `pvoice` line on a node is one

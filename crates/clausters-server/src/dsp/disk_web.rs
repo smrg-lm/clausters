@@ -151,7 +151,7 @@ thread_local! {
 /// read yet is waited for, never played as silence (`dsp::disk::wait_for`).
 /// A page's engine cannot wait inside a block, but the thread an offline
 /// render runs on can read a file synchronously (a Worker's sync access
-/// handle, through `clausters_core::files`), so the render hands one of
+/// handle, through `clausters_core::platform::files`), so the render hands one of
 /// these over for its length ([`install_files`], `server::render`'s
 /// `page_streams`) and the input streams read through it the moment they
 /// need to: a `DiskIn` its next run. What is

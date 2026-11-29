@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use clausters::server::engine::{BLOCK_SIZE, engine_pair};
 use clausters_app_engine::{AppEngine, EngineMedium};
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::events::{Event, EventSequence};
 use clausters_editing::notes_playback::NotesPlayback;
 use serde_json::json;

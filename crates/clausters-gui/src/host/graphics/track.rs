@@ -15,7 +15,7 @@
 //! track's clips through the same [`View`], so a clip at offset 8 lines up
 //! across tracks. Placement/geometry is display logic -- this stays gui-side.
 
-use clausters_core::measure;
+use clausters_core::analysis::measure;
 
 use super::meters::{self, fraction};
 use super::signal::layers::Stack;
@@ -67,7 +67,7 @@ pub struct Header {
     pub curves: Option<bool>,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
-    /// left them ([`clausters_core::measure::Ballistics`]).
+    /// left them ([`clausters_core::analysis::measure::Ballistics`]).
     ///
     /// Empty when the track is not metered, which is the ordinary case: a multitrack
     /// nobody is playing has no meters to read. The *length* is what the layout
@@ -352,7 +352,7 @@ pub fn draw_meters(d: &mut Draw, rect: Rect, header: &Header, indent: f32) {
 /// than of the description, which is why it is worth the strip: everything else
 /// in a header says what was asked for, and this says what came out.
 ///
-/// The column stands in decibels ([`clausters_core::measure::meter_fraction`])
+/// The column stands in decibels ([`clausters_core::analysis::measure::meter_fraction`])
 /// and is drawn by [`meters::draw_column`], the one column in this host -- so a
 /// track's meter, a `meter` widget and a mixer's strip read alike, down to
 /// where the green becomes red.
@@ -575,7 +575,7 @@ pub fn draw_clip(d: &mut Draw, cr: Rect, selected: bool) {
 }
 
 /// One fade as a box draws it: how long, in the box's own frames, and the
-/// envelope segment's shape (`clausters_core::envshape` number and curvature).
+/// envelope segment's shape (`clausters_core::math::envshape` number and curvature).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FadeEdge {
     pub length: f64,
@@ -586,7 +586,7 @@ pub struct FadeEdge {
 /// **The silenced part of a box's fades, veiled**: above each one's envelope
 /// segment -- from the silent corner to full level for the fade in, from full
 /// level to the silent corner for the fade out -- traced through
-/// `clausters_core::envshape::shape_value`, the function the reader plays it
+/// `clausters_core::math::envshape::shape_value`, the function the reader plays it
 /// with. The segment itself, with the corners a hand drags, is the box's
 /// `fade:` layer, a curve drawn over this. `local` is the box's own
 /// window over `[0, dur]` (`clip_local_view`), so a box scrolled half off
@@ -615,7 +615,8 @@ pub fn draw_clip_fades(
         }
         let y = |x: f32| {
             let t = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
-            let level = clausters_core::envshape::shape_value(fade.shape, fade.curve, from, to, t);
+            let level =
+                clausters_core::math::envshape::shape_value(fade.shape, fade.curve, from, to, t);
             bottom - level.clamp(0.0, 1.0) * cr.h
         };
         let (a, b) = (x0.max(left), x1.min(right));

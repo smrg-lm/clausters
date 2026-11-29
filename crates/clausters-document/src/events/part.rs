@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use clausters_core::event::render::Type;
+use clausters_core::events::event::render::Type;
 
 use super::{EventSequence, MidiSpec};
 

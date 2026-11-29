@@ -11,8 +11,8 @@ use crate::editor::{self, Timer, Window, WindowEvent};
 use crate::format::*;
 use ::vst3::Steinberg::Linux::*;
 use ::vst3::{Class, ComPtr, ComWrapper, Interface, Steinberg::Vst::*, Steinberg::*};
-use clausters_core::midi::Message;
-use clausters_core::plugin_shm::{
+use clausters_core::wire::midi::Message;
+use clausters_core::wire::plugin_shm::{
     Config, EVENTS, Event as WireEvent, EventKind, EventList, FRAMES, Span,
 };
 use std::any::Any;
@@ -1676,8 +1676,8 @@ impl FormatProcessor for Processor {
                 }
             }
         }
-        let mut in_ptrs = [ptr::null_mut(); clausters_core::plugin_shm::CHANNELS as usize];
-        let mut out_ptrs = [ptr::null_mut(); clausters_core::plugin_shm::CHANNELS as usize];
+        let mut in_ptrs = [ptr::null_mut(); clausters_core::wire::plugin_shm::CHANNELS as usize];
+        let mut out_ptrs = [ptr::null_mut(); clausters_core::wire::plugin_shm::CHANNELS as usize];
         for (channel, p) in in_ptrs
             .iter_mut()
             .enumerate()

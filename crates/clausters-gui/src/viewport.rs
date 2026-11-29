@@ -83,19 +83,19 @@ impl View {
 /// where [`View`] is the same window in the frames of one rate, which is what
 /// a view of samples draws with.
 ///
-/// [`Time`]: clausters_core::time::Time
+/// [`Time`]: clausters_core::timing::time::Time
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimeWindow {
     /// The time at its left edge.
-    pub start: clausters_core::time::Time,
+    pub start: clausters_core::timing::time::Time,
     /// How long it spans.
-    pub len: clausters_core::time::Time,
+    pub len: clausters_core::timing::time::Time,
 }
 
 impl TimeWindow {
     /// The window `view` is in frames at `rate`.
     pub fn of_frames(view: View, rate: f64) -> Self {
-        use clausters_core::time::Time;
+        use clausters_core::timing::time::Time;
         let start = Time::from_frames(view.start, rate);
         Self {
             start,

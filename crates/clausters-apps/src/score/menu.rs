@@ -14,7 +14,7 @@
 
 use serde_json::{Value, json};
 
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{PAPERS, View};
 
 use super::dialogs::Form;

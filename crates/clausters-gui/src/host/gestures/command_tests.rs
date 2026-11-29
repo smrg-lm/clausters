@@ -2,7 +2,7 @@
 //! menu -- each performed as the key bound to it would be, on the view the
 //! window's focus or its `main` names.
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use clausters_editing::verbs::ActionTarget;
 

@@ -1,5 +1,5 @@
 //! Ownership, capacity, validation and scheduled-output rules of the plugin plane.
-use clausters_core::plugin_shm::*;
+use clausters_core::wire::plugin_shm::*;
 use std::alloc::{Layout, alloc_zeroed, dealloc};
 
 struct Memory {

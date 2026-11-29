@@ -16,14 +16,14 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use clausters_core::records::{atomic_write, read_json_files};
+use clausters_core::platform::records::{atomic_write, read_json_files};
 
 /// The record and the file name, kept in the store every platform shares.
 pub use super::super::guistore::{SavedGuiDef, sanitize_name};
 
 /// Resolves the data directory the same way the server does, by the same
-/// function (`clausters_core::folders::data_dir`).
-pub use clausters_core::folders::data_dir as resolve_data_dir;
+/// function (`clausters_core::platform::folders::data_dir`).
+pub use clausters_core::platform::folders::data_dir as resolve_data_dir;
 
 /// The GuiDef store under `<data_dir>/defs/guidefs`, with read access to the
 /// sibling SynthDef/GraphDef spec directories the standalone boot needs.
@@ -118,7 +118,7 @@ pub use super::super::bundle::boot_messages;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_core::osc::OscType;
+    use clausters_core::wire::osc::OscType;
 
     fn temp_dir() -> PathBuf {
         let mut p = std::env::temp_dir();

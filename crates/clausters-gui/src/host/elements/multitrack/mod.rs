@@ -21,7 +21,7 @@
 //! reaches the samples or the notes a box reads; editing those is another
 //! application's, opened on its own.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};

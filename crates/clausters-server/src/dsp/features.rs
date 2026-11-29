@@ -16,7 +16,7 @@
 //! rate -- so the measure follows the chain. The departures from scsynth's
 //! code are named where they are made.
 
-use clausters_core::window::Window;
+use clausters_core::dsp::window::Window;
 
 use crate::dsp::registry::UGenConfig;
 use crate::dsp::spectral::{

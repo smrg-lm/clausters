@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
 use clausters_document::multitrack::nodes::PlannedFeed;
 use clausters_document::multitrack::read::{PlacedRegion, track_reads};
@@ -157,7 +157,8 @@ impl Editing {
         caller: &mut dyn Caller,
         ran: &mut Ran,
     ) -> Result<Value, String> {
-        let bytes = clausters_core::files::read(path).map_err(|e| format!("{path}: {e}"))?;
+        let bytes =
+            clausters_core::platform::files::read(path).map_err(|e| format!("{path}: {e}"))?;
         let session: crate::multitrack::session::MultitrackSession =
             crate::multitrack::session::MultitrackSession::read_slice(&bytes)
                 .map_err(|e| format!("{path}: not a session: {e}"))?;
@@ -181,8 +182,10 @@ impl Editing {
             .unwrap_or_default();
         let mut resolved = sources::resolve(&session, &folder, &mut |file| caller.header(file));
         if !resolved.measure.is_empty() {
-            let _ =
-                clausters_core::files::create_dir_all(sources::located(&folder, sources::PEAKS));
+            let _ = clausters_core::platform::files::create_dir_all(sources::located(
+                &folder,
+                sources::PEAKS,
+            ));
         }
         let unresolved: Vec<Value> = resolved
             .unresolved

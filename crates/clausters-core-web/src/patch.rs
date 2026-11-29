@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = patchCompile)]
 pub fn patch_compile(patch: &str) -> Result<String, JsError> {
-    use clausters_core::patch::{Patch, compile};
+    use clausters_core::graphs::patch::{Patch, compile};
 
     let parsed: Patch =
         serde_json::from_str(patch).map_err(|e| JsError::new(&format!("patch: {e}")))?;

@@ -4,7 +4,7 @@
 //! score is what is written: exact values, voices on staves, marks. [`read`]
 //! makes the second from the first, and **decides only what the events do not
 //! say**. An event that carries its notation keys
-//! (`clausters_core::event::notation`) is written as they say, and a sequence
+//! (`clausters_core::events::event::notation`) is written as they say, and a sequence
 //! rendered from a score also carries what is no note's in its `notation`
 //! section, so that one is read back with nothing to decide. Everything else
 //! is a decision, and each is a rule here:
@@ -58,10 +58,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use clausters_core::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP};
-use clausters_core::event::notation::{fifths_of, key_of, spell_in};
-use clausters_core::event::render::{self, Type};
-use clausters_core::ratio::Ratio;
+use clausters_core::events::event::notation::{fifths_of, key_of, spell_in};
+use clausters_core::events::event::render::{self, Type};
+use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP};
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{
     Control, Grid, Interpretation, Item, Marks, Pitch, Sheet, Spanner, Staff, Step, Voice,
 };
@@ -149,7 +149,7 @@ fn key_found(notes: &[Heard]) -> &'static str {
 }
 
 /// A MIDI number spelled in a key, as the core spells it
-/// (`clausters_core::event::notation::spell_in`).
+/// (`clausters_core::events::event::notation::spell_in`).
 fn spell(midi: i32, fifths: i32) -> Pitch {
     let (step, alter, octave) = spell_in(midi, fifths);
     Pitch {

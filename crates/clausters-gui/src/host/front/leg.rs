@@ -17,7 +17,7 @@
 //! a desktop maps the server's segment and drains an embedded server, a
 //! page streams the buses and the taps over its socket.
 
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 
 use super::{Front, SlotsMut};
 use crate::host::Host;

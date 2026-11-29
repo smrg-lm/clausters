@@ -31,7 +31,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb as ActionVerb};
 
 use crate::host::graphics::controls;

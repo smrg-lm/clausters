@@ -162,7 +162,7 @@ serde_json = { workspace = true }
 # the test that generates both clients' builders from them.
 toml = "0.8"
 
-# The command line's shared flags and parser (`clausters_core::config::cli`),
+# The command line's shared flags and parser (`clausters_core::formats::config::cli`),
 # for the binary; a page has no command line.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 clausters-core = { path = "../clausters-core", features = ["cli"] }

@@ -358,7 +358,7 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
     // bucket -- which is what "zoomed out" means for this question.
     let (bucket, frames) = (256usize, 256 * 4_000);
     let told = WaveformView::new(WaveformData::with_multi_pyramid(
-        clausters_core::peaks::MultiPyramid::empty(frames, 1, bucket),
+        clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
     ));
     let wide = View {
         start: 0.0,
@@ -382,9 +382,9 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
 
     // A run over the view alone is asked again: a pan would leave it
     // at once, so what is held reaches a quarter of a view past it.
-    let mut data = WaveformData::with_multi_pyramid(clausters_core::peaks::MultiPyramid::empty(
-        frames, 1, bucket,
-    ));
+    let mut data = WaveformData::with_multi_pyramid(
+        clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
+    );
     assert!(data.set_window(1_000, 1, &vec![0.0; 2_000]));
     let edge = WaveformView::new(data);
     assert_eq!(
@@ -393,9 +393,9 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
     );
 
     // The same view once the run asked has arrived: nothing more is owed.
-    let mut data = WaveformData::with_multi_pyramid(clausters_core::peaks::MultiPyramid::empty(
-        frames, 1, bucket,
-    ));
+    let mut data = WaveformData::with_multi_pyramid(
+        clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
+    );
     assert!(data.set_window(0, 1, &vec![0.0; 4_000]));
     let covered = WaveformView::new(data);
     assert_eq!(owed(&covered, &close, 800.0, None), None);
@@ -419,7 +419,7 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
     use crate::waveform::WaveformData;
     let (bucket, frames) = (256usize, 256 * 4_000usize);
     let summary = || {
-        WaveformData::with_multi_pyramid(clausters_core::peaks::MultiPyramid::empty(
+        WaveformData::with_multi_pyramid(clausters_core::analysis::peaks::MultiPyramid::empty(
             frames, 1, bucket,
         ))
     };
@@ -444,7 +444,7 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
         len: long as f64,
     };
     let told = WaveformView::new(WaveformData::with_multi_pyramid(
-        clausters_core::peaks::MultiPyramid::empty(long, 1, bucket),
+        clausters_core::analysis::peaks::MultiPyramid::empty(long, 1, bucket),
     ));
     let middle = long / 2 - TEXTURE_SPAN / 2;
     assert_eq!(
@@ -454,9 +454,9 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
             b: middle + TEXTURE_SPAN
         })
     );
-    let mut data = WaveformData::with_multi_pyramid(clausters_core::peaks::MultiPyramid::empty(
-        long, 1, bucket,
-    ));
+    let mut data = WaveformData::with_multi_pyramid(
+        clausters_core::analysis::peaks::MultiPyramid::empty(long, 1, bucket),
+    );
     assert!(data.set_window(middle, 1, &vec![0.0; TEXTURE_SPAN]));
     assert_eq!(
         texture_owed(&WaveformView::new(data), &all, None),
@@ -481,7 +481,7 @@ fn a_recording_asks_for_the_span_behind_its_frontier_and_no_further() {
     use crate::waveform::WaveformData;
     let (bucket, frames) = (256usize, 256 * 4_000);
     let told = WaveformView::new(WaveformData::with_multi_pyramid(
-        clausters_core::peaks::MultiPyramid::empty(frames, 1, bucket),
+        clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
     ));
     let close = View {
         start: 1_000.0,
@@ -523,7 +523,7 @@ fn a_zoom_past_the_summary_asks_for_a_finer_grid_and_not_for_the_samples() {
     use crate::waveform::WaveformData;
     let (bucket, frames) = (256usize, 256 * 4_000);
     let told = WaveformView::new(WaveformData::with_multi_pyramid(
-        clausters_core::peaks::MultiPyramid::empty(frames, 1, bucket),
+        clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
     ));
     // 800 px over 256 000 frames: 320 samples a pixel, coarser than the
     // bucket, and the summary is already the answer.

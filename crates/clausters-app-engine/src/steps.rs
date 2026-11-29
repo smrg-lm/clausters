@@ -44,7 +44,7 @@ pub fn carry_while(
                 (score.duration() * job.rate).round().max(0.0) as u64
             }),
             Step::Measure { path, .. } => {
-                clausters_core::pcm::Layout::open(path).map_or(0, |layout| layout.frames)
+                clausters_core::formats::pcm::Layout::open(path).map_or(0, |layout| layout.frames)
             }
             _ => 0,
         })
@@ -78,7 +78,7 @@ pub fn carry_while(
 /// land. A move that cannot be undone says where the file is.
 fn put_back(moved: Vec<(&str, &str)>, mut reason: String) -> String {
     for (from, to) in moved.into_iter().rev() {
-        if let Err(e) = clausters_core::files::move_file(to, from) {
+        if let Err(e) = clausters_core::platform::files::move_file(to, from) {
             tracing::error!("app engine: {from} is at {to}: {e}");
             reason = format!("{reason}; {from} is at {to}: {e}");
         }
@@ -107,14 +107,14 @@ fn carry_one<'a>(
             *before += frames;
         }
         Step::Measure { path, peaks, label } => {
-            clausters_core::peaks::measure::file(path, peaks, live, |done, _| {
+            clausters_core::analysis::peaks::measure::file(path, peaks, live, |done, _| {
                 progress(label, (*before + done).min(total), total.max(1))
             })
             .map_err(|e| failed(path, e))?;
             *before += frames;
         }
         Step::Move { from, to } => {
-            clausters_core::files::move_file(from, to)
+            clausters_core::platform::files::move_file(from, to)
                 .map_err(|e| format!("moving {from} to {to} failed: {e}"))?;
             moved.push((from.as_str(), to.as_str()));
         }
@@ -136,10 +136,10 @@ fn carry_one<'a>(
 /// that once it is, so a write that fails leaves the file it would replace.
 fn store(path: &str, contents: &[u8]) -> std::io::Result<()> {
     let writing = format!("{path}.writing");
-    let written = clausters_core::files::write(&writing, contents)
-        .and_then(|()| clausters_core::files::rename(&writing, path));
+    let written = clausters_core::platform::files::write(&writing, contents)
+        .and_then(|()| clausters_core::platform::files::rename(&writing, path));
     if written.is_err() {
-        let _ = clausters_core::files::remove_file(&writing);
+        let _ = clausters_core::platform::files::remove_file(&writing);
     }
     written
 }
@@ -190,8 +190,8 @@ pub fn render_while(
             log: Vec::new(),
         });
     }
-    let mut measure =
-        (!job.peaks.is_empty()).then(|| clausters_core::peaks::measure::Measure::new(cfg.channels));
+    let mut measure = (!job.peaks.is_empty())
+        .then(|| clausters_core::analysis::peaks::measure::Measure::new(cfg.channels));
     // **The lists it reads, read by this application**: each fed into its
     // buffers by a take's reader, the one that feeds the engine it plays
     // on, for as long as the render runs
@@ -450,9 +450,9 @@ mod tests {
             label: String::new(),
         };
         let stats = render(&job, |_, _| {}).unwrap();
-        let written = clausters_core::pcm::Layout::open(&path).unwrap();
+        let written = clausters_core::formats::pcm::Layout::open(&path).unwrap();
         assert_eq!(written.frames, stats.frames);
-        let measured = clausters_core::peaks::MultiPyramid::read_cache(&peaks)
+        let measured = clausters_core::analysis::peaks::MultiPyramid::read_cache(&peaks)
             .unwrap()
             .expect("the peaks, beside");
         assert_eq!(
@@ -460,7 +460,7 @@ mod tests {
             (stats.frames, 2)
         );
         assert!(
-            std::path::Path::new(&clausters_core::spectra::beside_peaks(&peaks)).exists(),
+            std::path::Path::new(&clausters_core::analysis::spectra::beside_peaks(&peaks)).exists(),
             "and the spectral summary"
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -26,7 +26,7 @@
 
 use std::collections::VecDeque;
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 use crate::apply::Step;
 

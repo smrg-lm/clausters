@@ -46,7 +46,7 @@ fn take(dir: &Path, name: &str, frames: u64, hz: f64) -> String {
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > frames * 4) {
         return path;
     }
-    let mut w = clausters_core::pcm::Writer::create(&path, 1, SR, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 1, SR, "float").unwrap();
     let mut block = vec![0.0f32; 1 << 16];
     let mut at = 0u64;
     while at < frames {

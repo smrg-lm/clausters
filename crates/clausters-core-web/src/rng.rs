@@ -6,12 +6,12 @@
 //! crosses to JS, which keeps the surface free of BigInt.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::rng::Rng;
+use clausters_core::math::rng::Rng;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// A resumable seeded value stream, the JS face of
-/// [`clausters_core::rng::Rng`].
+/// [`clausters_core::math::rng::Rng`].
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = Rng)]
 pub struct JsRng(Rng);
@@ -34,9 +34,9 @@ impl JsRng {
 
     /// One draw from the distribution named `draw` (`"rand"`, `"rrand"`,
     /// `"exprand"`, `"coin"`, `"irand"`, `"gauss"` ...) with its arguments `a`
-    /// and `b` -- `clausters_core::rng::Draw`, by name.
+    /// and `b` -- `clausters_core::math::rng::Draw`, by name.
     pub fn draw(&mut self, draw: &str, a: f64, b: f64) -> Result<f64, JsError> {
-        let d = clausters_core::rng::Draw::from_name(draw)
+        let d = clausters_core::math::rng::Draw::from_name(draw)
             .ok_or_else(|| JsError::new(&format!("unknown distribution '{draw}'")))?;
         Ok(self.0.draw(d, a, b))
     }

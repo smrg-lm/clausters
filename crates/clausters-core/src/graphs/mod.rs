@@ -1,0 +1,13 @@
+//! **Programs as nodes and defs**: the node systems the applications run on the server, and the defs the host builds.
+//!
+//! - [`audio_editor`] -- the audio editor's node system.
+//! - [`mixer`] -- the multitrack's node system, and the def that reads a take.
+//! - [`node_editor`] -- a node's generic editor, generated as a GuiDef.
+//! - [`patch`] -- the patcher's cord -> bus pass.
+//! - [`plugin_catalog`] -- a native plugin as data, and the recipe a plugin def is built from.
+
+pub mod audio_editor;
+pub mod mixer;
+pub mod node_editor;
+pub mod patch;
+pub mod plugin_catalog;

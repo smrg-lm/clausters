@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 
 fn sequence() -> EventSequence {
     EventSequence::new(vec![

@@ -470,7 +470,7 @@ impl App {
         }
         match event {
             UserEvent::Osc { from, bytes } => {
-                let packet = match clausters_core::osc::decode_packet(&bytes) {
+                let packet = match clausters_core::wire::osc::decode_packet(&bytes) {
                     Ok(p) => p,
                     Err(e) => return warn!("malformed OSC packet from {from}: {e}"),
                 };
@@ -482,7 +482,7 @@ impl App {
                 self.tcp_conns.insert(id, conn);
             }
             UserEvent::TcpOsc { id, bytes } => {
-                let packet = match clausters_core::osc::decode_packet(&bytes) {
+                let packet = match clausters_core::wire::osc::decode_packet(&bytes) {
                     Ok(p) => p,
                     Err(e) => return warn!("malformed OSC packet from tcp client {id}: {e}"),
                 };
@@ -497,7 +497,7 @@ impl App {
                 self.ws_conns.insert(id, conn);
             }
             UserEvent::WsOsc { id, bytes } => {
-                let packet = match clausters_core::osc::decode_packet(&bytes) {
+                let packet = match clausters_core::wire::osc::decode_packet(&bytes) {
                     Ok(p) => p,
                     Err(e) => return warn!("malformed OSC packet from ws client {id}: {e}"),
                 };
@@ -508,11 +508,12 @@ impl App {
             UserEvent::WsDisconnected { id } => {
                 self.ws_conns.remove(&id);
             }
-            UserEvent::ServerOsc { leg, bytes } => match clausters_core::osc::decode_packet(&bytes)
-            {
-                Ok(packet) => self.handle_server_packet(packet, leg),
-                Err(e) => warn!("malformed OSC reply from the audio server: {e}"),
-            },
+            UserEvent::ServerOsc { leg, bytes } => {
+                match clausters_core::wire::osc::decode_packet(&bytes) {
+                    Ok(packet) => self.handle_server_packet(packet, leg),
+                    Err(e) => warn!("malformed OSC reply from the audio server: {e}"),
+                }
+            }
             // the turn after this event takes what the application said
             UserEvent::AppSaid => {}
             // **What the application in the process asks**: a packet as it

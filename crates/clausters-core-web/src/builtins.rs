@@ -2,11 +2,11 @@
 //!
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::builtins;
+use clausters_core::analysis::measure;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::measure;
+use clausters_core::analysis::peaks::MultiPyramid;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::peaks::MultiPyramid;
+use clausters_core::math::builtins;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -44,10 +44,10 @@ pub fn bound(op: &str, x: f64, lo: f64, hi: f64) -> Result<f64, JsError> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn list(op: &str, list: &[f64], a: f64, b: f64) -> Result<Vec<f64>, JsError> {
-    let o = clausters_core::numeric::ListOp::from_name(op)
+    let o = clausters_core::math::numeric::ListOp::from_name(op)
         .ok_or_else(|| JsError::new(&format!("unknown list function '{op}'")))?;
     let mut out = vec![0.0; o.output_len(list.len(), a)];
-    clausters_core::numeric::apply_list(o, list, a, b, &mut out);
+    clausters_core::math::numeric::apply_list(o, list, a, b, &mut out);
     Ok(out)
 }
 
@@ -59,7 +59,7 @@ pub fn list(op: &str, list: &[f64], a: f64, b: f64) -> Result<Vec<f64>, JsError>
 pub fn blend_at(list: &[f64], index: f64, method: &str) -> Result<f64, JsError> {
     let m = builtins::BoundOp::from_name(method)
         .ok_or_else(|| JsError::new(&format!("unknown blend method '{method}'")))?;
-    Ok(clausters_core::numeric::blend_at(list, index, m))
+    Ok(clausters_core::math::numeric::blend_at(list, index, m))
 }
 
 /// JS face: one numeric function by name (`"degrad"`, `"erf"`, `"snap"`,
@@ -67,9 +67,9 @@ pub fn blend_at(list: &[f64], index: f64, method: &str) -> Result<f64, JsError> 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn calc(op: &str, args: &[f64]) -> Result<f64, JsError> {
-    let c = clausters_core::numeric::Calc::from_name(op)
+    let c = clausters_core::math::numeric::Calc::from_name(op)
         .ok_or_else(|| JsError::new(&format!("unknown numeric function '{op}'")))?;
-    Ok(clausters_core::numeric::apply_calc(c, args))
+    Ok(clausters_core::math::numeric::apply_calc(c, args))
 }
 
 /// JS face: one scale function by name (`"degkey"`, `"keydeg"`,
@@ -78,9 +78,11 @@ pub fn calc(op: &str, args: &[f64]) -> Result<f64, JsError> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = scaleCalc)]
 pub fn scale_calc(op: &str, x: f64, list: &[f64], steps: f64) -> Result<f64, JsError> {
-    let c = clausters_core::numeric::ScaleCalc::from_name(op)
+    let c = clausters_core::math::numeric::ScaleCalc::from_name(op)
         .ok_or_else(|| JsError::new(&format!("unknown scale function '{op}'")))?;
-    Ok(clausters_core::numeric::apply_scale_calc(c, x, list, steps))
+    Ok(clausters_core::math::numeric::apply_scale_calc(
+        c, x, list, steps,
+    ))
 }
 
 /// JS face: one range map by name (`"linlin"`, `"linexp"`, `"lincurve"`, ...),
@@ -100,11 +102,11 @@ pub fn map(
     out_hi: f64,
     curve: f64,
 ) -> Result<f64, JsError> {
-    let op = clausters_core::warp::MapOp::from_name(op)
+    let op = clausters_core::math::warp::MapOp::from_name(op)
         .ok_or_else(|| JsError::new(&format!("unknown range map '{op}'")))?;
-    let clip = clausters_core::warp::Clip::from_name(clip)
+    let clip = clausters_core::math::warp::Clip::from_name(clip)
         .ok_or_else(|| JsError::new(&format!("unknown clip mode '{clip}'")))?;
-    Ok(clausters_core::warp::apply_map(
+    Ok(clausters_core::math::warp::apply_map(
         op,
         x as f32,
         in_lo as f32,
@@ -152,12 +154,12 @@ pub fn stft_cache(
     hop: usize,
     sample_rate: f32,
 ) -> Option<Vec<u8>> {
-    clausters_core::stft::Stft::analyze(samples, window_size, hop, sample_rate)
+    clausters_core::analysis::stft::Stft::analyze(samples, window_size, hop, sample_rate)
         .map(|stft| stft.to_bytes())
 }
 
 /// A built min/max peak pyramid, the JS face of
-/// [`clausters_core::peaks::MultiPyramid`] -- the summary a waveform view is
+/// [`clausters_core::analysis::peaks::MultiPyramid`] -- the summary a waveform view is
 /// drawn from, so the drawing costs the width of the window rather than the
 /// length of the buffer. Built (or filled from `/buffer_stream` reports) here
 /// and handed to the GUI host, which draws it; the readers below answer **what

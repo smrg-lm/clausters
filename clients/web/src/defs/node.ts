@@ -805,7 +805,7 @@ export class NodeIdAllocator {
     /**
      * The node-id space of a client's {@link IdSpaces}: the partition's client
      * range sliced by the share, unbounded for a score. The range and the
-     * slicing are the core's (`clausters_core::ids`), so every endpoint hands
+     * slicing are the core's (`clausters_core::wire::ids`), so every endpoint hands
      * out node ids by one rule.
      */
     constructor(spaces: IdSpaces) {

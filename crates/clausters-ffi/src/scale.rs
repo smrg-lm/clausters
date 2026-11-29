@@ -1,6 +1,6 @@
 //! Perceptual frequency scales.
 
-use clausters_core::scale;
+use clausters_core::analysis::scale;
 
 /// Hertz -> mel (O'Shaughnessy), the perceptual frequency scale shared with the
 /// GUI spectrogram axis.

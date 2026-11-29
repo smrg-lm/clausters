@@ -34,8 +34,8 @@ use std::sync::Arc;
 
 use std::collections::BTreeMap;
 
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::segments::{Cut, FadeShape, PartSpan, rate_between};
+use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
+use clausters_core::wire::osc::{OscMessage, OscType};
 use clausters_document::parts::tree::Placed;
 use clausters_document::parts::{FileList, TakeFile, Tree};
 use clausters_document::session::Part;
@@ -330,7 +330,7 @@ impl List {
         let file = self.files.get(&placed.part.source.source)?;
         let part = placed.part;
         let range = part.source.range?;
-        let map = clausters_core::segments::channel_map(
+        let map = clausters_core::takes::segments::channel_map(
             part.channels.as_deref(),
             file.channels as usize,
             self.channels,

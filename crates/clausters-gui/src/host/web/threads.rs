@@ -1,7 +1,7 @@
 //! **The application's threads in a page**: a worker each, over the module
 //! and its shared memory (the applications' build only).
 //!
-//! `clausters_core::threads` spawns through the spawner this registers: the
+//! `clausters_core::platform::threads` spawns through the spawner this registers: the
 //! body is boxed into the shared memory, the page's `__claustersApps.spawn`
 //! makes a worker that instantiates the module over that memory, and the
 //! worker hands the box back to [`apps_thread_run`], which runs it on the
@@ -47,13 +47,13 @@ thread_local! {
 }
 
 /// **Registers the page's workers as the application's threads, and its
-/// storage as their files**: from now on `clausters_core::threads::spawn`
-/// makes a worker and `clausters_core::files` reads and writes the origin's
+/// storage as their files**: from now on `clausters_core::platform::threads::spawn`
+/// makes a worker and `clausters_core::platform::files` reads and writes the origin's
 /// storage from one.
 #[cfg(feature = "apps")]
 pub(super) fn register() {
-    clausters_core::threads::set_spawner(spawn);
-    clausters_core::files::set_bridge(file);
+    clausters_core::platform::threads::set_spawner(spawn);
+    clausters_core::platform::files::set_bridge(file);
 }
 
 /// **What wakes host `host`'s loop** when one of its applications has said
@@ -66,7 +66,7 @@ pub(super) fn wake(host: u32) -> std::sync::Arc<dyn Fn() + Send + Sync> {
 
 /// One call into the page's storage, made from a worker.
 #[cfg(feature = "apps")]
-fn file(request: &clausters_core::files::Request) -> io::Result<()> {
+fn file(request: &clausters_core::platform::files::Request) -> io::Result<()> {
     if !WORKER.with(|w| w.get()) {
         return Err(io::Error::new(
             io::ErrorKind::WouldBlock,
@@ -105,7 +105,7 @@ static CHECKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new
 
 thread_local! {
     /// The thread the suite's check spawned, to wake.
-    static CHECK: std::cell::RefCell<Option<clausters_core::threads::Spawned>> =
+    static CHECK: std::cell::RefCell<Option<clausters_core::platform::threads::Spawned>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -116,7 +116,7 @@ thread_local! {
 pub fn apps_thread_check() -> Result<(), JsError> {
     use std::sync::atomic::Ordering;
     CHECKED.store(0, Ordering::Release);
-    let spawned = clausters_core::threads::spawn("check", || {
+    let spawned = clausters_core::platform::threads::spawn("check", || {
         CHECKED.store(1, Ordering::Release);
         while CHECKED.load(Ordering::Acquire) == 1 {
             std::thread::park();
@@ -153,18 +153,18 @@ static FILES_FAILED: std::sync::Mutex<String> = std::sync::Mutex::new(String::ne
 
 /// **The suite's check of a page's files** (`clients/web/tests/apps.html`):
 /// a thread makes a folder, writes a file, reads part of it back from where
-/// it sought, lists, moves and removes, through `clausters_core::files` --
+/// it sought, lists, moves and removes, through `clausters_core::platform::files` --
 /// and the main thread is refused one.
 #[wasm_bindgen]
 pub fn apps_files_check() -> Result<(), JsError> {
-    use clausters_core::files;
+    use clausters_core::platform::files;
     use std::io::{Read, Seek, SeekFrom};
     use std::sync::atomic::Ordering;
     if files::create_dir_all("clausters/check").is_ok() {
         return Err(JsError::new("the main thread was let touch a file"));
     }
     FILES_CHECKED.store(0, Ordering::Release);
-    clausters_core::threads::spawn("files-check", || {
+    clausters_core::platform::threads::spawn("files-check", || {
         let steps = || -> Result<(), String> {
             let fail = |what: &str, e: std::io::Error| format!("{what}: {e}");
             let _ = files::remove_dir_all("clausters/check");
@@ -254,7 +254,7 @@ static FOLDER: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 thread_local! {
     /// The thread the folder check spawned, to wake.
-    static FOLDER_CHECK: std::cell::RefCell<Option<clausters_core::threads::Spawned>> =
+    static FOLDER_CHECK: std::cell::RefCell<Option<clausters_core::platform::threads::Spawned>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -266,13 +266,13 @@ thread_local! {
 pub fn apps_folder_check() -> Result<(), JsError> {
     use std::sync::atomic::Ordering;
     FOLDER_CHECKED.store(0, Ordering::Release);
-    let spawned = clausters_core::threads::spawn("folder-check", || {
+    let spawned = clausters_core::platform::threads::spawn("folder-check", || {
         let held = (|| -> Result<crate::host::workspace::Workspace, String> {
-            clausters_core::files::create_dir_all("clausters/work/check-left")
+            clausters_core::platform::files::create_dir_all("clausters/work/check-left")
                 .map_err(|e| format!("a folder left behind: {e}"))?;
             let held = crate::host::workspace::Workspace::create("check")
                 .map_err(|e| format!("the working folder: {e}"))?;
-            if clausters_core::files::exists("clausters/work/check-left") {
+            if clausters_core::platform::files::exists("clausters/work/check-left") {
                 return Err("the folder no tab holds was not swept".into());
             }
             Ok(held)

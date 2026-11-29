@@ -2,7 +2,7 @@
 //! `ChaosUGens.cpp`: iterated functions sampled at a rate, whose output is
 //! deterministic from its initial state and sensitive to it.
 
-use clausters_core::builtins::mod_f64;
+use clausters_core::math::builtins::mod_f64;
 
 use crate::dsp::{ProcessCtx, UGen, at, interp};
 

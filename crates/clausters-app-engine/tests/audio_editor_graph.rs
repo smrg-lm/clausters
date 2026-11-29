@@ -1,6 +1,6 @@
 //! **The audio editor's node system, heard rather than inspected.**
 //!
-//! `clausters_core::audio_editor` says what the editor is as nodes, and
+//! `clausters_core::graphs::audio_editor` says what the editor is as nodes, and
 //! `clausters_editing::audio_playback` what steps make them; these carry the
 //! steps out on an offline server and measure what came out: the take is
 //! heard, past its end the output is exactly zero, and neither a play nor a
@@ -11,7 +11,7 @@
 
 use clausters::rosc::OscType;
 use clausters::server::nrtsession::{NrtSession, SessionConfig};
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_editing::apply::{Endpoint, Step};
 use clausters_editing::audio_playback::AudioEditorPlayback;
 use clausters_editing::pass::Pass;

@@ -39,19 +39,19 @@
 //! in seconds: [`placed`] places a sequence through its own tempo map, and a
 //! multitrack places each sequence its boxes read at the box's place on the
 //! timeline (`crate::multitrack::placed_notes`). [`data`] writes placed events
-//! as the lane's data (`clausters_core::event_lane::EventLaneData`), each event rendered
-//! by the core -- a note by `clausters_core::event::render::synth`, so its def,
+//! as the lane's data (`clausters_core::events::event_lane::EventLaneData`), each event rendered
+//! by the core -- a note by `clausters_core::events::event::render::synth`, so its def,
 //! its controls and how it is released are the core's reading of its keys; a
 //! MIDI event by `render::midi`, as the message the server plays through the
 //! channel's binding; an OSC event as the message it names.
 
-use clausters_core::event::render::{self, Arg, Type};
-use clausters_core::event_lane::{
+use clausters_core::events::event::render::{self, Arg, Type};
+use clausters_core::events::event_lane::{
     EventLaneData, EventLaneDestination, EventLaneMessage, EventLaneMidi, EventLaneNote, Release,
 };
-use clausters_core::ids::{IdError, IdSpaces};
-use clausters_core::osc::OscType;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::wire::ids::{IdError, IdSpaces};
+use clausters_core::wire::osc::OscType;
 use clausters_document::{EventSequence, Point, Second};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -518,8 +518,8 @@ impl<M: Medium> NotesPlayback<M> {
     /// Ops that allocate nothing, carried out in the medium.
     fn plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
         let mut none = IdSpaces::new(
-            clausters_core::ids::ServerShape::DEFAULT,
-            clausters_core::ids::IdShare::WHOLE,
+            clausters_core::wire::ids::ServerShape::DEFAULT,
+            clausters_core::wire::ids::IdShare::WHOLE,
         );
         self.applier.apply(ops, &mut none).unwrap_or_default()
     }

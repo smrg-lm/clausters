@@ -877,7 +877,7 @@ class NodeIdAllocator:
     recycle from).
 
     It carries no range of its own: the client range and the share a second
-    client takes of it are the core's (`clausters_core::ids`), so a script, a
+    client takes of it are the core's (`clausters_core::wire::ids`), so a script, a
     page and the GUI host hand out node ids by one rule."""
 
     def __init__(self, spaces: "_native.IdSpaces"):

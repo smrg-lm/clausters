@@ -13,7 +13,7 @@
 //! [`ws`]) -- the carrier a browser-less binding uses to reach a `--ws` server,
 //! sharing the server's WebSocket implementation (`tungstenite`) instead of
 //! re-implementing the framing per language. OSC bundle assembly stays in
-//! `clausters_core::osc` (Rust-tested).
+//! `clausters_core::wire::osc` (Rust-tested).
 //!
 //! Two optional features widen that surface, both off by default: `notation`
 //! adds the notation layer's pure half (see `clausters_notation`), and
@@ -21,13 +21,13 @@
 //! that links libverovio, so it stays opt-in the way the Faust family does in
 //! the server.
 
-use clausters_core::clocksync::SampleClockModel;
+use clausters_core::timing::clocksync::SampleClockModel;
 use std::sync::Mutex;
 
-use clausters_core::peaks::{self, MultiPyramid, Pyramid};
-use clausters_core::rng::{Rng, WhiteNoise};
-use clausters_core::tempoclock::{self, Scheduler};
-use clausters_core::window::Window;
+use clausters_core::analysis::peaks::{self, MultiPyramid, Pyramid};
+use clausters_core::dsp::window::Window;
+use clausters_core::math::rng::{Rng, WhiteNoise};
+use clausters_core::timing::tempoclock::{self, Scheduler};
 
 mod apps;
 mod builtins;

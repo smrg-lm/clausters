@@ -9,7 +9,7 @@
 //! samples; amplitude in normalized/percent/integer sample units; zoomed-in
 //! frequency spans), a binary/bar ladder on the musical `beats` axis (labels
 //! `bar:beat` off the client's quant grid, via the shared
-//! `clausters_core::tempoclock::bar`/`beat_in_bar`), a fixed mirrored dB rung
+//! `clausters_core::timing::tempoclock::bar`/`beat_in_bar`), a fixed mirrored dB rung
 //! list on the dBFS amplitude axis, a regular step in decibels on a meter's,
 //! and decade ticks on the wide frequency axis -- and the layout picks the
 //! smallest step whose **measured labels fit**: each candidate is tried
@@ -19,7 +19,7 @@
 //! so a zoom on either axis reveals finer rungs. The frequency ticks are
 //! placed with the **identical** display->bin geometry the spectrogram shader
 //! uses (linear, log, mel or bark; the perceptual forms from
-//! `clausters_core::scale`), so a tick labeled 1 kHz sits exactly on the
+//! `clausters_core::analysis::scale`), so a tick labeled 1 kHz sits exactly on the
 //! 1 kHz row of pixels.
 //!
 //! **A scale does not know which way it is drawn.** What the axis changes is
@@ -30,11 +30,11 @@
 //! drawing's ([`super::draw`]). No GPU, no widget types: positions come out
 //! as fractions of the visible span.
 
-use clausters_core::scale::{
+use clausters_core::analysis::scale::{
     bark_to_hz, hz_to_bark, hz_to_mel, hz_to_midi_tuned, mel_to_hz, midi_to_hz_tuned, note_name,
 };
-use clausters_core::tempoclock;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempoclock;
+use clausters_core::timing::tempomap::TempoMap;
 
 use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
@@ -709,7 +709,7 @@ pub(crate) const NOTE_SPAN: f64 = 127.0;
 /// not disagree about where a hertz sits.
 pub(crate) fn axis_floor(scale: FreqScale, a4: f64, nyquist: f64) -> f64 {
     let floor = match scale {
-        FreqScale::Note => clausters_core::scale::midi_to_hz_tuned(0.0, a4),
+        FreqScale::Note => clausters_core::analysis::scale::midi_to_hz_tuned(0.0, a4),
         _ => 20.0f64.min(nyquist * 0.5).max(1.0),
     };
     (floor / nyquist.max(1.0)).clamp(1e-5, 0.5)
@@ -752,7 +752,7 @@ pub(super) fn note_ticks(
     let semitone = (to_frac(midi_to_hz_tuned(70.0, a4)) - to_frac(midi_to_hz_tuned(69.0, a4)))
         .abs()
         * height_px;
-    let natural = |m: i32| !clausters_core::scale::is_black_key(m);
+    let natural = |m: i32| !clausters_core::analysis::scale::is_black_key(m);
     let named = |m: i32| {
         let class = m.rem_euclid(12);
         if semitone * 12.0 < gap_l {

@@ -19,8 +19,8 @@
 use crate::host::diag;
 use std::sync::Arc;
 
-use clausters_core::tempomap::TempoMap;
-use clausters_core::warp;
+use clausters_core::math::warp;
+use clausters_core::timing::tempomap::TempoMap;
 use serde_json::Value;
 
 use super::WidgetKind;

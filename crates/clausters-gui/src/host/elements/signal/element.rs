@@ -219,7 +219,7 @@ impl Element for SignalElement {
         if self.wants_loudness() && self.source.bus().is_some_and(|bus| bus.rate.is_audio()) {
             needs.retention = needs
                 .retention
-                .max(clausters_core::loudness::SHORT_TERM_SECONDS as f32);
+                .max(clausters_core::analysis::loudness::SHORT_TERM_SECONDS as f32);
         }
         needs.live = self.on_live_layer();
         if let Source::Bus(bus) = &self.source {

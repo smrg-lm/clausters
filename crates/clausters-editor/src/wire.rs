@@ -7,7 +7,7 @@
 
 use std::cell::Cell;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 use serde_json::Value;
 
 /// What carries a message to the host: `false` once the host has gone.

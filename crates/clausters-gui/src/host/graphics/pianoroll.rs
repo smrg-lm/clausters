@@ -24,9 +24,9 @@
 //! Everything here is **display logic** (pixel mapping, hit-testing, drag
 //! clamps): it stays gui-side per the placement rule. The one multitrack of general
 //! musical knowledge -- the MIDI-note <-> name/black-key spelling drawn on the
-//! keyboard and the pitch ruler -- lives in `clausters_core::scale`.
+//! keyboard and the pitch ruler -- lives in `clausters_core::analysis::scale`.
 
-use clausters_core::scale;
+use clausters_core::analysis::scale;
 
 use crate::host::bands::Bands;
 use crate::host::structures::boxes::{self, Part};

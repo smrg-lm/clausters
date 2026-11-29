@@ -11,7 +11,7 @@
 //! audio editor's file, a multitrack's track. Handing a take over again
 //! after an edit is a reference.
 
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 
 use crate::editing::MemberId;
 use crate::takes::HeldTake;

@@ -6,7 +6,7 @@
 //! immediately instead of round-tripping through the audio thread.
 
 use super::*;
-use clausters_core::node_editor::Control;
+use clausters_core::graphs::node_editor::Control;
 #[cfg(any(
     feature = "faust",
     all(
@@ -14,7 +14,7 @@ use clausters_core::node_editor::Control;
         target_os = "linux"
     )
 ))]
-use clausters_core::node_editor::ControlDisplay;
+use clausters_core::graphs::node_editor::ControlDisplay;
 
 impl CmdTranslator {
     /// `/def_query.reply` arguments for `/def_query`, one vector per def -- the
@@ -516,7 +516,7 @@ fn faust_controls(def: &FaustDef) -> Vec<Control> {
 /// numLabels, label...`. A def that declares no range reports `min` and `max`
 /// equal (both zero); `step` zero is continuous; an empty `warp` is linear, an
 /// empty `unit` none, an empty `label` the name and an empty `group` none.
-/// `flags` are a plugin parameter's ([`clausters_core::plugin_catalog::Parameter`]'s
+/// `flags` are a plugin parameter's ([`clausters_core::graphs::plugin_catalog::Parameter`]'s
 /// bits) and zero elsewhere, and the labels name a list's steps.
 fn push_control(args: &mut Vec<OscType>, c: &Control) {
     let (min, max) = c.display.min.zip(c.display.max).unwrap_or((0.0, 0.0));

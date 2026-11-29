@@ -262,7 +262,7 @@ language: the line's anchor on the sample clock, the tail a pass rings on after
 its scan ran out, the decision that it has ended, and under them the timeline's
 plan -- its items by beat, the entry rule (an item *at* the beat a pass stands
 on is still to come or has played), the next onset, a loop's wrap. It is now
-`clausters_core::timeline`, and each client keeps what is its own: the items,
+`clausters_core::timing::timeline`, and each client keeps what is its own: the items,
 which are its objects, the clocks that wake a pass, the composition of a tree's
 passes, and the host messages that draw the line.
 
@@ -840,7 +840,7 @@ reader was the one player not spelling it.
 **One ratio, three consumers.** How many frames of its source one sample of a
 box is:
 
-- **The reader that sounds** (`clausters_core::mixer::reader_def`) crosses its
+- **The reader that sounds** (`clausters_core::graphs::mixer::reader_def`) crosses its
   phase by `BufRateScale(buf) * rate` and its window's start by
   `BufSampleRate(buf)`. Both come off the buffer, so the audio path needs
   nothing said by a client: what travels is the region's `playrate`, the half of
@@ -1071,7 +1071,7 @@ is.
 **The voices are not members of the clip.** The obvious shape — the note as a
 slot of its box's graph — is not available: a slot's members are fixed by its
 def, and what plays a note is whatever its events name. So the clip is the
-strip over a **bus** (`clausters_core::mixer::voices_graph`), the bus is the
+strip over a **bus** (`clausters_core::graphs::mixer::voices_graph`), the bus is the
 client's to allocate, and a voice is told it as its `out`: the control an
 event's `out` key already sets, which makes it a convention a def either
 follows or not rather than a new one. A def without the control sounds where
@@ -1169,10 +1169,10 @@ So the datum is one and each destination realizes it. On the server the core's
 event render reads two keys a voice writes as it plays: a note that `continues`
 a node sets that node instead of starting a synth, and a `held` note schedules
 no release -- one synth across the joined notes, as `Pmono` has it, by one rule
-for both clients (`clausters_core::event::render::synth`). On MIDI the joined
+for both clients (`clausters_core::events::event::render::synth`). On MIDI the joined
 notes simply overlap. Rendered into an `EventSequence`, the recorder hands each
 note an index as its node, so the next note's `continues` names it; those joins
-go to `clausters_core::event::notation::articulation`, which says which are
+go to `clausters_core::events::event::notation::articulation`, which says which are
 ties (one pitch held) and which runs are slurs, and the render writes both: the
 `tie` key and a slur spanner over event ids in the sequence's notation. The
 sequence keeps the `legato` too -- both shapes, as the user asked.
@@ -1332,7 +1332,7 @@ to free a buffer immediately.
 
 An audio editor copies a potentially large range on the server. Moving its samples through the client and host would add two bulk transfers; naming only a buffer number instead lets another server or a recycled id be mistaken for the copy. A source window also cannot own a copy that must survive its close. The application exchange therefore owns an immutable publication scoped by connection incarnation and publication identity, using the common resource service for clipboard and pending-reader roots. A paste copies into destination-owned samples, whose ordinary history may spill to disk or OPFS. Replacing the publication releases it after its readers finish and cannot release a destination's undo sources.
 
-Copy is published after server completion; Cut records removal only after publication and a matching original-target checkpoint. The checkpoint crosses language adapters as opaque serialized text, avoiding numeric normalization of its contents by JavaScript. General operation scheduling and failure rollback remain separate work. Server-backed copies across connections are explicitly refused rather than silently transferring samples or trusting matching endpoint addresses. Channel conversions and resampling likewise require explicit domain operations; insertion preserves a source rate through the existing parts ratio, while mixing requires matching rates. *(Superseded in part 2026-10-28: a paste of another width now goes by a rule decided with the user, duplicating a mono block, mixing into a mono take and laying channels in one by one otherwise, through `clausters_core::channel_matrix`. Resampling is still never implicit.)*
+Copy is published after server completion; Cut records removal only after publication and a matching original-target checkpoint. The checkpoint crosses language adapters as opaque serialized text, avoiding numeric normalization of its contents by JavaScript. General operation scheduling and failure rollback remain separate work. Server-backed copies across connections are explicitly refused rather than silently transferring samples or trusting matching endpoint addresses. Channel conversions and resampling likewise require explicit domain operations; insertion preserves a source rate through the existing parts ratio, while mixing requires matching rates. *(Superseded in part 2026-10-28: a paste of another width now goes by a rule decided with the user, duplicating a mono block, mixing into a mono take and laying channels in one by one otherwise, through `clausters_core::dsp::channel_matrix`. Resampling is still never implicit.)*
 
 The host mirrors typed publication as text and remembers the observed platform value. An unchanged mirror preserves the typed payload; newly observed external text is always text, including text that resembles clipboard JSON. Remote publication ownership is reconciled on the next application clipboard action rather than by background polling. This can retain one unused publication per endpoint until the next action or endpoint disposal; a pending reader can additionally retain a replaced publication until completion. A browser host uses the same policy without acquiring platform clipboard access.
 
@@ -1643,7 +1643,7 @@ their files into a fed stream per channel of the track, as it reads an audio
 file's parts, and the engine plays that stream with one reader per channel
 (`mt.feed`). What a region does to what it reads -- its place, its window,
 its playrate, a loop around its source, its edges and its gain curve -- is
-the core's arithmetic, once (`clausters_core::regions`), heard against the
+the core's arithmetic, once (`clausters_core::takes::regions`), heard against the
 old clip reader to 1e-4. So an edit of a track's regions hands the engine a
 new take and makes no node, a session opens in the time its headers take,
 and the process does not grow with its takes.

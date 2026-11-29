@@ -28,10 +28,10 @@ use serde::{Deserialize, Serialize};
 /// of each bus space so it never collides with client-allocated buses. The
 /// base is `bus_count - reserved`, computed from the live counts in
 /// `CmdTranslator::new` (so it tracks `--audio-buses`/`--control-buses`).
-/// The constants live in `clausters_core::registry` -- the shared resource
+/// The constants live in `clausters_core::wire::registry` -- the shared resource
 /// model -- so client allocators subtract the same reservation they were built
 /// against. Documented in `docs/schemas.md`.
-pub use clausters_core::registry::{graph_audio_reserved, graph_control_reserved};
+pub use clausters_core::wire::registry::{graph_audio_reserved, graph_control_reserved};
 
 /// Rate of an internal GraphDef bus.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, Debug)]

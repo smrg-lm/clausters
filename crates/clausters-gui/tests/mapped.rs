@@ -1,7 +1,7 @@
 //! The host against a **real** segment: one the server wrote, and the samples
 //! beside it.
 //!
-//! The layout itself is `clausters_core::shm` now, tested there -- so what is
+//! The layout itself is `clausters_core::wire::shm` now, tested there -- so what is
 //! left to check here is the part that is genuinely this crate's: that a host
 //! maps what a server published, reads the planes it draws from, and edits the
 //! samples in place. Gated on `standalone`, the feature that links the server,

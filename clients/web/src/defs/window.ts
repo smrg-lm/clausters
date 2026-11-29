@@ -3,7 +3,7 @@
  * a `uCmd` on a running FFT sets (mirrors `clausters._native.Window`, which
  * `clausters.defs` exports).
  *
- * The values are `clausters_core::window::Window`'s, so a number the server
+ * The values are `clausters_core::dsp::window::Window`'s, so a number the server
  * reads names the same window in every client.
  *
  * @module

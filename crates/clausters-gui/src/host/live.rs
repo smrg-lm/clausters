@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use clausters_core::transport_pass::{TransportPass, TransportReading};
+use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
 
 pub use super::graphics::meters::TapWindow;
 use super::seams::BusSource;
@@ -543,8 +543,10 @@ impl StreamedBuses {
 /// (`playing`, `loopStart`/`loopEnd`, `endSample`). `None` for a reply that
 /// does not carry them all.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // browser-front only
-pub(crate) fn transport_reading(args: &[clausters_core::osc::OscType]) -> Option<TransportReading> {
-    use clausters_core::osc::OscType::{Int, Long};
+pub(crate) fn transport_reading(
+    args: &[clausters_core::wire::osc::OscType],
+) -> Option<TransportReading> {
+    use clausters_core::wire::osc::OscType::{Int, Long};
     let long = |i: usize| match args.get(i) {
         Some(Long(v)) => Some(*v),
         _ => None,
@@ -738,7 +740,7 @@ pub(crate) mod tests {
     /// `/transport_query.reply`, the way the segment publishes them.
     #[test]
     fn a_transport_reply_is_a_whole_reading() {
-        use clausters_core::osc::OscType::{Double, Int, Long};
+        use clausters_core::wire::osc::OscType::{Double, Int, Long};
         let reply = |playing: i32, loop_span: (i64, i64), end: i64| {
             vec![
                 Long(0),

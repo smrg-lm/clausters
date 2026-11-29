@@ -14,7 +14,7 @@
 //! of the window's bar, a button that carries a `menu`, and the request for a
 //! context menu -- the secondary button, or a press held still.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::menu::{self, Entry, EntryKind};

@@ -491,7 +491,7 @@ impl super::Host {
 #[cfg(test)]
 mod glide_tests {
     use super::Glide;
-    use clausters_core::transport_pass::{TransportPass, TransportReading};
+    use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
     use web_time::{Duration, Instant};
 
     const RATE: f64 = 48_000.0;

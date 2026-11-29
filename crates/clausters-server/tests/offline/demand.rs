@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::Buffer;
 use clausters::dsp::demand::{Drandom, RandKind};
 use clausters::dsp::{

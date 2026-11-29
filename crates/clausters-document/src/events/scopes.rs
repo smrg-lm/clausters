@@ -16,7 +16,7 @@
 
 use serde_json::{Value, json};
 
-use clausters_core::event::render;
+use clausters_core::events::event::render;
 
 use super::{CurveKind, EventSequence, MidiSpec};
 use crate::multitrack::Automation;

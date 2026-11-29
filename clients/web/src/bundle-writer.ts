@@ -41,7 +41,7 @@
 // The bytes are canonical
 // -----------------------
 //
-// The writing itself is the core's (`clausters_core::bundle::write`), which
+// The writing itself is the core's (`clausters_core::formats::bundle::write`), which
 // both clients' `Bundle` hand what was declared: a bundle authored in either
 // language is the *same directory*, byte for byte, because one writer emits
 // it, as canonical JSON (keys sorted, no space between tokens, two spaces of

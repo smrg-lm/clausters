@@ -13,7 +13,7 @@
 //!   sounding keys are the interpreter's (`perform`): `midinote`, the written
 //!   length as `dur`, the held one as `sustain`, the level as `amp`. Beside
 //!   them it carries what it is on the page, in the notation keys
-//!   (`clausters_core::event::notation`): `pitches`, `value`, `staff`,
+//!   (`clausters_core::events::event::notation`): `pitches`, `value`, `staff`,
 //!   `voice` and its marks -- so an event still says the F flat it was.
 //! - **A voice is a channel.** Each voice of each staff renders on a channel
 //!   of its own, counted from the top, and an event names its `channel`: what
@@ -63,8 +63,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::envshape::SHAPE_HOLD;
-use clausters_core::ratio::Ratio;
+use clausters_core::math::envshape::SHAPE_HOLD;
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{
     DynamicsAs, Interpretation, Item, Pitch, Sheet, heard_beats, levels, performance,
 };

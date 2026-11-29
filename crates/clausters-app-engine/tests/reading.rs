@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use clausters::server::engine::{BLOCK_SIZE, Engine, engine_pair};
 use clausters_app_engine::take::{Headers, ReadList, TakeFeed, TakeRead};
 use clausters_app_engine::{AppEngine, EngineMedium};
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::clipboard::SegmentPart;
 use clausters_editing::audio_playback::AudioEditorPlayback;
 use clausters_editing::pass::Pass;

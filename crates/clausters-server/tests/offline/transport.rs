@@ -16,7 +16,7 @@ use clausters::server::ipc::Segment;
 use std::sync::Arc;
 
 #[cfg(feature = "synth")]
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 #[cfg(feature = "synth")]
 use clausters::node::{AddAction, Group, MAX_GROUP_CHILDREN, Place, ROOT_NODE_ID};
 #[cfg(feature = "synth")]
@@ -1749,7 +1749,7 @@ fn the_segment_publishes_each_transport() {
 /// bounded by it.
 #[test]
 fn each_transport_publishes_the_pass_it_is_on() {
-    use clausters::clausters_core::transport_pass::{TransportPass, TransportReading};
+    use clausters::clausters_core::timing::transport_pass::{TransportPass, TransportReading};
     use clausters::server::engine::EndMark;
     let segment = Segment::in_memory();
     let limits = Limits {

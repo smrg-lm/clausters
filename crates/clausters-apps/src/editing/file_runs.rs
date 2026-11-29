@@ -4,7 +4,7 @@
 //! whole first. One run for every such window, the score editor's and the
 //! roll's alike, each reached through [`FileMember`].
 
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 use serde_json::json;
 
 use super::roll_runs::{Roll, effect};
@@ -305,8 +305,8 @@ impl Editing {
                 path: None,
             },
             FileChange::Open(path) => {
-                let bytes =
-                    clausters_core::files::read(path).map_err(|e| format!("{path}: {e}"))?;
+                let bytes = clausters_core::platform::files::read(path)
+                    .map_err(|e| format!("{path}: {e}"))?;
                 Command::Replace {
                     contents: editor
                         .read_file(&bytes)

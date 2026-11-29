@@ -9,7 +9,7 @@
 //! server's memory.
 //!
 //! **The layout is not mirrored here any more.** It is
-//! [`clausters_core::shm`], the one definition every process links, and this
+//! [`clausters_core::wire::shm`], the one definition every process links, and this
 //! module is what is genuinely the *host's*: getting the memory (a mapped file,
 //! or a borrow of an in-process server's own segment), and choosing which
 //! counter a window's playhead draws. That split is not tidiness -- a mirror of
@@ -29,7 +29,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use clausters_core::shm::View;
+use clausters_core::wire::shm::View;
 
 /// Who owns the memory this reads.
 enum Backing {
@@ -219,7 +219,7 @@ impl SharedSegment {
     /// buffer is live*, it *names the region file* beside the segment (which is
     /// where the samples actually are -- see [`crate::host::native::mapped`]), and it
     /// is a *seqlock* the shared reader retries under.
-    pub fn buffer_info(&self, bufnum: usize) -> Option<clausters_core::shm::BufferShape> {
+    pub fn buffer_info(&self, bufnum: usize) -> Option<clausters_core::wire::shm::BufferShape> {
         self.view.buffer_info(bufnum)
     }
 
@@ -293,7 +293,7 @@ impl super::super::BusSource for SharedSegment {
     fn transport_reading(
         &self,
         transport: usize,
-    ) -> Option<clausters_core::transport_pass::TransportReading> {
+    ) -> Option<clausters_core::timing::transport_pass::TransportReading> {
         self.view.transport_reading(transport)
     }
 }

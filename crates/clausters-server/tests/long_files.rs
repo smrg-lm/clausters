@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::peaks::MultiPyramid;
+use clausters::clausters_core::analysis::peaks::MultiPyramid;
 use clausters::server::nrt::read_audio;
 use clausters::server::render::{OscScore, RenderConfig, render_to_wav};
 use rosc::{OscMessage, OscType};
@@ -117,7 +117,7 @@ fn assert_peaks_match(samples: &[f32], channels: usize, peaks: &str) {
 /// column for column: the one measured from the file against the one folded
 /// from its samples.
 fn assert_spectra_match(samples: &[f32], channels: usize, peaks: &str) {
-    use clausters::clausters_core::spectra::{Accumulator, Spectra, beside_peaks};
+    use clausters::clausters_core::analysis::spectra::{Accumulator, Spectra, beside_peaks};
     let mut acc = Accumulator::new(channels);
     acc.set_channels(channels);
     let mut columns = Vec::new();
@@ -154,7 +154,7 @@ fn a_render_writes_every_container_and_its_measure_is_its_summary() {
         let back = read_audio(path.to_str().unwrap(), 0, 0).unwrap();
         assert_eq!((back.channels(), back.frames()), (2, 62_400), "{name}");
         let samples = back.to_vec();
-        clausters::clausters_core::peaks::measure::file(
+        clausters::clausters_core::analysis::peaks::measure::file(
             path.to_str().unwrap(),
             peaks,
             &std::sync::atomic::AtomicBool::new(true),

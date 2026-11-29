@@ -1,7 +1,7 @@
 //! The widget-id table: a widget id that names what it draws.
 
 use super::*;
-use clausters_core::widgetids::WidgetIds;
+use clausters_core::wire::widgetids::WidgetIds;
 
 use crate::out::text;
 

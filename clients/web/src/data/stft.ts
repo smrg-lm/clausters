@@ -3,7 +3,7 @@
 // A spectrogram is drawn from a short-time Fourier transform -- a windowed
 // FFT every `hop` samples, the magnitudes normalized over a fixed decibel
 // range -- and the transform is a **cache**, like the peak pyramid: computed
-// once and handed on. The analysis is `clausters_core::stft`, reached through
+// once and handed on. The analysis is `clausters_core::analysis::stft`, reached through
 // the core's wasm door: the same code the GUI host analyzes with, and the
 // same format it reads and the Python client writes. A cache built here and
 // the transform the host computes from the samples are the same bytes.

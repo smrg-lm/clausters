@@ -94,7 +94,7 @@ impl EmbedServer {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use clausters_core::osc::{OscMessage, OscPacket, OscType, encode};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
 
     /// The wire-up nothing else covers: an embedded server's own segment, read
     /// as a `BusSource`, reports **the multitrack's position** -- so a window drawing

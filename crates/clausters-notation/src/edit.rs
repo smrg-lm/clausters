@@ -26,7 +26,7 @@
 //! at all.
 
 use super::model::{Header, Item, Marks, Pitch, Sheet, Spanner, Step};
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 /// Where a new item goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

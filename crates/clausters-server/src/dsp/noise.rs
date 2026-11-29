@@ -28,7 +28,7 @@
 //! - **Impulsive and chaotic** -- `Dust`/`Dust2` (random impulses at a mean
 //!   density) and `Crackle` (a chaotic map from a random start).
 
-use clausters_core::builtins::wrap;
+use clausters_core::math::builtins::wrap;
 
 use crate::dsp::interp::cubic;
 use crate::dsp::rand::SynthRand;

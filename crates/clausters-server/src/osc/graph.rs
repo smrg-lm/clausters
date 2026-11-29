@@ -168,7 +168,7 @@ fn static_value(
         }
         InputRef::Wire(u) => {
             let ugen = def.ugens.get(u)?;
-            use clausters_core::builtins::{BinaryOp, apply_binary};
+            use clausters_core::math::builtins::{BinaryOp, apply_binary};
             let op = match ugen.desc.name {
                 "Add" => BinaryOp::Add,
                 "Sub" => BinaryOp::Sub,

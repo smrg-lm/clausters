@@ -1,6 +1,6 @@
 //! **The multitrack's node system, heard rather than inspected.**
 //!
-//! `clausters_core::mixer` says what a multitrack *is* as nodes and groups, and a
+//! `clausters_core::graphs::mixer` says what a multitrack *is* as nodes and groups, and a
 //! def that is only read back as JSON proves nothing: what has to be true is
 //! that the whole nest -- multitrack, track, clip, reader -- compiles, instantiates and
 //! makes the sound the multitrack describes. So these render it offline and measure
@@ -17,7 +17,7 @@
 
 use clausters::rosc::OscType;
 use clausters::server::nrtsession::{NrtSession, SessionConfig};
-use clausters_core::mixer;
+use clausters_core::graphs::mixer;
 
 const SR: f64 = 48_000.0;
 const BLOCK: usize = 64;

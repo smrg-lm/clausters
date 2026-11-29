@@ -16,7 +16,7 @@ use super::*;
 /// `bucket` frames from `first_frame`, bucket-major and channel-minor, min,
 /// max and mean square each, as little-endian `f32`.
 ///
-/// The arithmetic is [`clausters_core::peaks::overview`] -- the same function
+/// The arithmetic is [`clausters_core::analysis::peaks::overview`] -- the same function
 /// that folds the result on the other end reads it here, so the layout is
 /// stated once -- and the buffer is read a bucket at a time through
 /// [`crate::dsp::buffer::Buffer::channel`], never copied.
@@ -33,16 +33,17 @@ pub(in crate::osc::server) fn overview_blob(
     // The whole buckets, then a last one the take's end cuts short, over the
     // frames it holds -- `overview` would read the rest of it as silence.
     let whole = buckets.min(buffer.frames().saturating_sub(first_frame) / bucket);
-    let mut stats = clausters_core::peaks::overview(&sources, first_frame, bucket, whole);
+    let mut stats = clausters_core::analysis::peaks::overview(&sources, first_frame, bucket, whole);
     if whole < buckets {
         let at = first_frame + whole * bucket;
         let mut held = vec![0.0f32; buffer.frames().saturating_sub(at).min(bucket)];
         for source in &sources {
-            clausters_core::peaks::Source::read_into(*source, at, &mut held);
-            stats.extend_from_slice(&clausters_core::peaks::SpanStats::of(&held).bucket());
+            clausters_core::analysis::peaks::Source::read_into(*source, at, &mut held);
+            stats
+                .extend_from_slice(&clausters_core::analysis::peaks::SpanStats::of(&held).bucket());
         }
     }
-    clausters_core::osc::sample_blob(&stats)
+    clausters_core::wire::osc::sample_blob(&stats)
 }
 
 impl OscServer {
@@ -327,7 +328,7 @@ impl OscServer {
             let Some(end) = segment.tap_read_latest(tap, &mut self.tap_buf) else {
                 continue;
             };
-            let bytes = clausters_core::osc::sample_blob(&self.tap_buf);
+            let bytes = clausters_core::wire::osc::sample_blob(&self.tap_buf);
             self.reply(
                 client,
                 "/bus_tapStream.reply",
@@ -498,9 +499,8 @@ fn tap_window_cap(to: ClientId, max_frame: usize, buses: usize) -> usize {
             max_frame.saturating_sub(256) / 4
         }
         ClientId::Udp(_) => MAX_TAP_WINDOW,
-        ClientId::Ring(_) => {
-            (clausters_core::shm::RING_CAPACITY / 2 / 4 / buses.max(1)).clamp(1, MAX_TAP_WINDOW)
-        }
+        ClientId::Ring(_) => (clausters_core::wire::shm::RING_CAPACITY / 2 / 4 / buses.max(1))
+            .clamp(1, MAX_TAP_WINDOW),
     }
 }
 
@@ -520,10 +520,12 @@ mod tests {
         assert_eq!(two, one / 2, "one budget, split over the buses of a turn");
         let bytes = |frames: usize, buses: usize| frames * 4 * buses;
         assert!(
-            bytes(two, 2) <= clausters_core::shm::RING_CAPACITY / 2,
+            bytes(two, 2) <= clausters_core::wire::shm::RING_CAPACITY / 2,
             "a turn's snapshots fit in half the ring, leaving room for the rest"
         );
-        assert!(bytes(tap_window_cap(ring, 0, 8), 8) <= clausters_core::shm::RING_CAPACITY / 2);
+        assert!(
+            bytes(tap_window_cap(ring, 0, 8), 8) <= clausters_core::wire::shm::RING_CAPACITY / 2
+        );
         assert!(tap_window_cap(ring, 0, 64) >= 1, "never zero");
     }
 

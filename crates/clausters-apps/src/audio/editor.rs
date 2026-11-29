@@ -44,7 +44,7 @@ use serde_json::{Value, json};
 
 use crate::view::NOT_AN_EDIT;
 use crate::view::layers::Stack;
-use clausters_core::tempoclock::{samples_to_secs, secs_to_samples};
+use clausters_core::timing::tempoclock::{samples_to_secs, secs_to_samples};
 use clausters_document::clipboard::{Clipboard, Content, HeldCopy, SegmentPart};
 use clausters_document::parts::{self, PARTS};
 use clausters_document::session::Part;

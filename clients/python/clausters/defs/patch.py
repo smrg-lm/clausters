@@ -8,7 +8,7 @@ levels, one directed-cord grammar apart by what a box *is* and what the patch is
 - **`GraphPatch`** (level 1): a box is a **whole def** (a SynthDef/FaustDef the
   server has) -- itself a graph -- and the patch compiles to a **`GraphDef`**,
   whole nodes wired by server buses. A cord *is* a bus, but you never number one:
-  `compile` runs the shared cord->bus pass (`clausters_core::patch`, via
+  `compile` runs the shared cord->bus pass (`clausters_core::graphs::patch`, via
   `clausters._native`) that names one bus per connected net (its writers
   summing).
 - **`DefPatch`** (level 2): a box is a single **UGen** (or a Faust signal op) and

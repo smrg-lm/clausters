@@ -30,11 +30,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::pcm::Layout;
-use clausters_core::peaks::compose::{Ends, PartSamples, list_span};
-use clausters_core::peaks::{FileHead, SpanStats, aligned_blocks};
-use clausters_core::spectra;
+use clausters_core::analysis::peaks::compose::{Ends, PartSamples, list_span};
+use clausters_core::analysis::peaks::{FileHead, SpanStats, aligned_blocks};
+use clausters_core::analysis::spectra;
+use clausters_core::formats::pcm::Layout;
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 use clausters_document::parts::tree::{Node, Placed};
 
@@ -182,7 +182,7 @@ struct Peaks {
     checked: u64,
 }
 
-/// **The spectral summary beside a file's peaks** (`clausters_core::spectra`):
+/// **The spectral summary beside a file's peaks** (`clausters_core::analysis::spectra`):
 /// its age, its head and the blocks of columns read of it.
 #[derive(Default)]
 struct SpectraFile {
@@ -503,7 +503,7 @@ impl Answerer {
                     return;
                 };
                 let values: Vec<f32> = match bytes {
-                    Ok(b) => clausters_core::osc::blob_samples(&b).collect(),
+                    Ok(b) => clausters_core::wire::osc::blob_samples(&b).collect(),
                     Err(e) => {
                         crate::host::diag::warn!("peaks {path}: {e}");
                         peaks.head = Some(Err(e));
@@ -743,7 +743,7 @@ impl Answerer {
                 OscType::Int(key),
                 OscType::Long(first as i64),
                 OscType::Int(bucket as i32),
-                OscType::Blob(clausters_core::osc::sample_blob(&stats)),
+                OscType::Blob(clausters_core::wire::osc::sample_blob(&stats)),
             ],
         })
     }
@@ -794,7 +794,7 @@ impl Answerer {
             args: vec![
                 OscType::Int(key),
                 crate::host::fetch::index_arg(start),
-                OscType::Blob(clausters_core::osc::sample_blob(&values)),
+                OscType::Blob(clausters_core::wire::osc::sample_blob(&values)),
             ],
         })
     }
@@ -840,7 +840,7 @@ impl Answerer {
         }
         .max(1);
         let wintype = args.get(5).and_then(as_i64).unwrap_or(0) as i32;
-        if !clausters_core::fft::supports_analysis(window) || columns == 0 {
+        if !clausters_core::dsp::fft::supports_analysis(window) || columns == 0 {
             return Answer::None;
         }
         let channels = list.channels.max(1);
@@ -1023,7 +1023,7 @@ impl Answerer {
             return None;
         }
         let bins = window / 2;
-        let (hann, gain) = clausters_core::stft::analysis_window_of(window, wintype);
+        let (hann, gain) = clausters_core::analysis::stft::analysis_window_of(window, wintype);
         let (mut windowed, mut spectrum) = (vec![0.0f32; window], vec![0.0f32; bins]);
         let (mut frame, mut column) = (vec![0.0f32; window], vec![0.0f32; bins]);
         let mut out = Vec::with_capacity(channels);
@@ -1031,7 +1031,7 @@ impl Answerer {
             for (i, x) in frame.iter_mut().enumerate() {
                 *x = values[i * channels + ch];
             }
-            clausters_core::stft::column_into(
+            clausters_core::analysis::stft::column_into(
                 &frame,
                 &hann,
                 gain,
@@ -1042,7 +1042,7 @@ impl Answerer {
             out.push(
                 column
                     .iter()
-                    .map(|m| clausters_core::stft::quantize(*m))
+                    .map(|m| clausters_core::analysis::stft::quantize(*m))
                     .collect(),
             );
         }
@@ -1238,7 +1238,7 @@ fn middles(from: usize, to: usize, n: usize, grid: usize) -> (usize, usize) {
 /// in steps of a stored magnitude: by its largest gain there, which is one
 /// where any of the span is outside both fades. [`u8::MAX`] where the gain is
 /// nothing.
-fn fade_shift(span: &clausters_core::segments::PartSpan, i0: usize, i1: usize) -> u8 {
+fn fade_shift(span: &clausters_core::takes::segments::PartSpan, i0: usize, i1: usize) -> u8 {
     if !span.faded() || i1 <= i0 {
         return 0;
     }
@@ -1251,7 +1251,7 @@ fn fade_shift(span: &clausters_core::segments::PartSpan, i0: usize, i1: usize) -
         return u8::MAX;
     }
     let db = 20.0 * gain.log10();
-    let steps = (db / clausters_core::stft::REF_FLOOR * 255.0).round();
+    let steps = (db / clausters_core::analysis::stft::REF_FLOOR * 255.0).round();
     steps.clamp(0.0, 254.0) as u8
 }
 
@@ -1327,11 +1327,11 @@ impl Answerer {
             if needs.len() > before {
                 return Composed::Need;
             }
-            let (hann, gain) = clausters_core::stft::analysis_window_of(window, wintype);
+            let (hann, gain) = clausters_core::analysis::stft::analysis_window_of(window, wintype);
             let mut windowed = vec![0.0f32; window];
             let mut spectrum = vec![0.0f32; bins];
             let mut magnitudes = vec![0.0f32; bins];
-            clausters_core::stft::column_into(
+            clausters_core::analysis::stft::column_into(
                 &frame,
                 &hann,
                 gain,
@@ -1341,7 +1341,7 @@ impl Answerer {
             );
             let column: Arc<[u8]> = magnitudes
                 .iter()
-                .map(|m| clausters_core::stft::quantize(*m))
+                .map(|m| clausters_core::analysis::stft::quantize(*m))
                 .collect();
             self.samples_read += window;
             self.columns_analyzed += 1;

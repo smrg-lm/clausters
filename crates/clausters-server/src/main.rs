@@ -1,5 +1,5 @@
 use clausters::server::render::{OscScore, RenderConfig, render_to_wav_with};
-use clausters_core::config::cli;
+use clausters_core::formats::config::cli;
 
 const USAGE: &str = "\
 usage:
@@ -340,7 +340,7 @@ fn nrt_main(args: &[String]) -> Result<(), String> {
 #[cfg(feature = "realtime")]
 fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use clausters::osc::server::{DEFAULT_PORT, OscServer, ServerInfo};
-    use clausters_core::config::MidiSetting;
+    use clausters_core::formats::config::MidiSetting;
 
     use clausters::dsp::Limits;
     use clausters::server::defstore::{DefStore, resolve_data_dir};
@@ -354,7 +354,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // defaults; the flags on the line override them, and a still-unset field
     // falls back to the compiled default. Precedence: flag > project > user >
     // default.
-    let cfg = clausters_core::config::Config::load().server;
+    let cfg = clausters_core::formats::config::Config::load().server;
     let fronts = &line.fronts;
     let workers = line.workers.or(cfg.workers).unwrap_or(0);
     let seed: Option<u64> = line.seed.or(cfg.seed);
@@ -604,7 +604,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     // The generators start from the configured seed, or from entropy -- and
     // either way the seed is said, so a take worth keeping can be had again.
-    let seed = seed.unwrap_or_else(clausters_core::rng::entropy_seed);
+    let seed = seed.unwrap_or_else(clausters_core::math::rng::entropy_seed);
     if handle
         .send(clausters::server::engine::Cmd::Seed(seed))
         .is_err()

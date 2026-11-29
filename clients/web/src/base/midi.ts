@@ -65,7 +65,7 @@ export interface MidiMessage {
     [field: string]: number | string;
 }
 
-// The core's message kinds (`clausters_core::midi::Message`, in the order its
+// The core's message kinds (`clausters_core::wire::midi::Message`, in the order its
 // flat form numbers them) -> (message type name, data-field names). A parsed
 // message is `{type, channel, ...}` in the style of mido / the responder layer,
 // so `MidiFunc` matches on `type`.
@@ -90,7 +90,7 @@ const asBytes = (message: ArrayLike<number>): Uint8Array =>
  * Decodes raw channel-voice bytes into a message object (`{type, channel, ...}`),
  * or `null` for a non-channel-voice / malformed message.
  *
- * The bytes are taken apart by the core (`clausters_core::midi::Message`, the
+ * The bytes are taken apart by the core (`clausters_core::wire::midi::Message`, the
  * reader the server and the MIDI files share): `pitchwheel` combines the two
  * 7-bit data bytes into a single 14-bit `pitch` (0..16383, centre 8192); every
  * other field is a 7-bit value, a data byte read as its seven bits. A message

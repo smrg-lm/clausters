@@ -8,7 +8,7 @@
 //! else), as scsynth's constructor sizes it; `knum`, how many of them the
 //! cycle runs through, may move at run time within it.
 
-use clausters_core::builtins::fold;
+use clausters_core::math::builtins::fold;
 
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};

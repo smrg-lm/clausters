@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use clausters_apps::editing::MemberId;
 use clausters_apps::editing::held::HeldEngine;
 use clausters_apps::takes::HeldTake;
-use clausters_core::ids::{IdSpaces, Space};
+use clausters_core::wire::ids::{IdSpaces, Space};
 use clausters_editing::apply::Medium;
 
 use crate::take::{Counts, Headers, PlacedRead, ReadList, TakeFeed, TakeRead};

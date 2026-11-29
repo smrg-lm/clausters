@@ -2,7 +2,7 @@
 //
 // A bundle's GuiDef record is a **template** -- `@symbol` where an id goes,
 // `$param` where a value does -- so mounting means allocating what its manifest
-// declares and resolving the holes. That pass is `clausters_core::bundle`,
+// declares and resolving the holes. That pass is `clausters_core::formats::bundle`,
 // reached here through the core's wasm door, and it is the same one the native
 // `--standalone` leg runs: one directory, three legs, one behaviour. The
 // format is documented in docs/clients.md.

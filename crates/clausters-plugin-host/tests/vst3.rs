@@ -1,7 +1,7 @@
 //! Isolated COM hosting acceptance with an independently loaded repository binary.
 #![cfg(all(target_os = "linux", feature = "vst3"))]
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
-use clausters_core::plugin_shm::{
+use clausters_core::wire::plugin_shm::{
     Config, DEFAULT_DEPTH, Event, EventKind, EventList, FRAMES, Job, Span,
 };
 use clausters_plugin_host::{

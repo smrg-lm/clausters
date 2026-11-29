@@ -8,7 +8,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;

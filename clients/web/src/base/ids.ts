@@ -59,7 +59,7 @@ export function shareOf(
     if (!Number.isInteger(index) || index < 0 || index >= of) {
         throw new RangeError(`id share ${index} is outside a split of ${of}`);
     }
-    // The slicing is the core's (`clausters_core::ids::share_of`), the one every
+    // The slicing is the core's (`clausters_core::wire::ids::share_of`), the one every
     // endpoint's allocators stand on; the checks above keep this client's
     // `RangeError` for a share that is not one.
     const [first, width] = coreShareOf(base, span, index, of);

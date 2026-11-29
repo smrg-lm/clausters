@@ -29,8 +29,8 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # The node system: `multitrack::nodes` says what a piece is as nodes and
 # groups, which means it needs the tempo map that turns a beat into a second
-# (`clausters_core::tempomap`) and the def and port names a piece is wired with
-# (`clausters_core::mixer`). Both are the shared rule rather than a second one,
+# (`clausters_core::timing::tempomap`) and the def and port names a piece is wired with
+# (`clausters_core::graphs::mixer`). Both are the shared rule rather than a second one,
 # which is the whole reason to depend on it instead of restating them here.
 clausters-core = { path = "../clausters-core" }
 # The notation model, for the `notation` feature alone.

@@ -1,8 +1,8 @@
-//! **A MIDI 1.0 message taken apart** -- `clausters_core::midi::Message`
+//! **A MIDI 1.0 message taken apart** -- `clausters_core::wire::midi::Message`
 //! over the C ABI, the one reader of a message's bytes.
 
 /// **Takes the message `bytes` begin with apart**
-/// (`clausters_core::midi::Message::parse`), as it was sent, or as it is
+/// (`clausters_core::wire::midi::Message::parse`), as it was sent, or as it is
 /// played when `played` is non-zero (a note-on of velocity 0 is then the
 /// note-off it stands for). Writes `[kind, channel, first, second]` into
 /// `out` (`Message::flat`) and returns 1; returns 0, writing nothing, for
@@ -24,7 +24,7 @@ pub unsafe extern "C" fn clausters_core_midi_parse(
         // SAFETY: the caller's guarantee.
         unsafe { std::slice::from_raw_parts(bytes, len) }
     };
-    let Some(message) = clausters_core::midi::Message::parse(bytes) else {
+    let Some(message) = clausters_core::wire::midi::Message::parse(bytes) else {
         return 0;
     };
     let message = if played != 0 {

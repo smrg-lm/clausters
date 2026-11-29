@@ -17,7 +17,7 @@
 //! `midi2-clip` crate is a v0.1.0 stub -- `write_clip_file` is `todo!()` -- so
 //! the clip container is built here.)
 
-use clausters_core::midi::{Message, data_len};
+use clausters_core::wire::midi::{Message, data_len};
 use midi2::channel_voice2::{NoteOff, NoteOn};
 use midi2::prelude::*;
 use midi2::ump_stream::{EndOfClip, StartOfClip};
@@ -223,7 +223,7 @@ pub fn read_smf(bytes: &[u8]) -> Result<ReadSmf, String> {
 // are widened to 16 bits, so a clip carries them at full resolution.
 
 // The same widening the server applies to live MIDI 1.0 input.
-use clausters_core::midi::widen_7_to_16;
+use clausters_core::wire::midi::widen_7_to_16;
 
 /// The two UMP words of a MIDI 2.0 Channel Voice note on/off from a MIDI 1.0
 /// status byte and data. `None` for non-note status (the client's MIDI

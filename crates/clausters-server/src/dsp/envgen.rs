@@ -17,7 +17,7 @@
 // The segment interpolation itself (the SC shape curves) lives once in the
 // shared core, so a client drawing an envelope evaluates exactly what this
 // UGen plays.
-use clausters_core::envshape::{Segment, shape_value};
+use clausters_core::math::envshape::{Segment, shape_value};
 
 use crate::dsp::{DoneAction, ProcessCtx, UGen, at};
 
@@ -290,7 +290,7 @@ impl UGen for EnvGen {
 /// **One envelope segment, read at a position**: `phase` in `[0, 1]`
 /// (clamped) through the segment from level `from` to level `to`, with the
 /// shape number and curvature an `EnvGen` segment takes -- evaluated by
-/// `clausters_core::envshape::shape_value`, the function `EnvGen` plays and a
+/// `clausters_core::math::envshape::shape_value`, the function `EnvGen` plays and a
 /// view draws.
 ///
 /// `EnvGen` runs on time: it starts on a gate and moves at its own pace. This

@@ -45,7 +45,7 @@ package, never the wire.
 
    - **The ABI counters bump whenever their boundary changes — per commit is
      correct, and gaps are free.** Both are compared by **equality and nothing
-     else** (`header.abi_version != ABI_VERSION` in `clausters-core/src/shm.rs`,
+     else** (`header.abi_version != ABI_VERSION` in `clausters-core/src/wire/shm.rs`,
      `got != CORE_ABI_VERSION` in `clients/python/clausters/_native.py`).
      Nothing subtracts them, orders them or counts them, so "distance" was a
      quantity with no consumer. What per-commit bumping *does* buy is real: in
@@ -106,7 +106,7 @@ its own commit first, then release.
 
    The script **searches** for each constant instead of naming its path, and
    that is the point rather than tidiness: `ABI_VERSION` has already moved file
-   once (`crates/clausters-server/src/server/ipc.rs` → `crates/clausters-core/src/shm.rs`), and the
+   once (`crates/clausters-server/src/server/ipc.rs` → `crates/clausters-core/src/wire/shm.rs`), and the
    hardcoded `git show <tag>:crates/clausters-server/src/server/ipc.rs | grep ABI_VERSION` this step
    used to be went on returning an empty string afterwards — which reads
    exactly like "did not move". A check whose failure mode is silence is not a

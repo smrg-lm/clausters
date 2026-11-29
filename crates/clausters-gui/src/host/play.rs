@@ -4,7 +4,7 @@
 //! A buffer is data, and data does not sound: what sounds is an instrument
 //! reading it (`docs/decisions.md`). A host that draws a take therefore needs
 //! nodes of its own to hear one, and they are the audio editor's, written once
-//! ([`clausters_core::audio_editor`]) and made by the playback every endpoint
+//! ([`clausters_core::graphs::audio_editor`]) and made by the playback every endpoint
 //! holds ([`AudioEditorPlayback`]): a reader per channel following the
 //! transport, gated to the take, into a pass and an output that meters it and
 //! declicks it on the way to the hardware. A window whose owner plays its own
@@ -38,7 +38,7 @@
 //! playhead. A lane at another rate than the one pointed at is left out,
 //! since one transport cannot place both.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_editing::apply::Step;
 #[cfg(doc)]
 use clausters_editing::audio_playback::AudioEditorPlayback;

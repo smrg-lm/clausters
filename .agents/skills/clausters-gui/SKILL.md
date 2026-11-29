@@ -32,7 +32,7 @@ Three legs, then: script ↔ audio server (the ordinary OSC control), script ↔
 
 ### The protocol invariants (these are what you must not break)
 
-- **OSC is the single encoding everywhere**, through the one `clausters_core::osc::decode_packet` door. Never a second decoder, never a side channel.
+- **OSC is the single encoding everywhere**, through the one `clausters_core::wire::osc::decode_packet` door. Never a second decoder, never a side channel.
 - **A GuiDef is JSON inside one OSC argument**, exactly as a SynthDef rides `/def_send synth`: JSON is the payload, OSC is the framing. serde's number handling keeps ids `i32` and control values `f32` across the wire — preserve that int/float distinction on the client side too, or a widget silently reads the wrong type.
 - **Construction is declarative, updates are incremental.** A GUI is a *def*: the whole tree is built in one message, then live widgets are mutated one at a time. No per-widget construction chatter.
 - **A widget is added by extension, never by protocol change.** `host::guidef` parses the *generic* node (`{id, type, props, children}`) and keeps it open; `host::widget` is the *renderer's* typed interpretation of it. Adding a widget is one object implementing `Element` and one row in a table (`docs/architecture.md`, "Adding a widget", is the recipe; `WidgetKind` is only the containers) — but check first whether it is a widget at all: a new view *of a signal* is a configuration of `host::elements::signal` (another presentation, source or capability), not a new kind. An unknown type is laid out but not painted, which is exactly the behavior an older host should have against a newer script. If a change seems to need a new `/gui_*` address, that is the signal to reconsider: new event *payloads* on `/gui_event` are the established way (the edit-back pattern in [[gui-widgets]]).
@@ -85,8 +85,8 @@ What is written **once against `wgpu`/WGSL** runs natively and in the browser un
 | Module | Role |
 |---|---|
 | `viewport::View` | the visible window in `f64` sample units — `full`/`zoom(factor, anchor, total)`/`pan`/clamp; pure, unit-tested, renderer-agnostic |
-| `peaks` (re-export of `clausters_core::peaks`) | resolution-matched peak LOD + its cache: `Pyramid`, the multichannel `MultiPyramid`, `level_for(spp)`, `column` (min/max) and `column_ms` (the per-bucket mean square, stored as energy so levels combine exactly — `has_mean_square` is false for a cache written before CLPK v3), the CLPK cache format (one file for all channels, a mono cache being one channel) |
-| `spectrogram::Stft` | windowed-FFT time-frequency analysis (FFT from `clausters_core::fft`) with the same cache shape, plus `FreqScale`, the renderer and the view |
+| `peaks` (re-export of `clausters_core::analysis::peaks`) | resolution-matched peak LOD + its cache: `Pyramid`, the multichannel `MultiPyramid`, `level_for(spp)`, `column` (min/max) and `column_ms` (the per-bucket mean square, stored as energy so levels combine exactly — `has_mean_square` is false for a cache written before CLPK v3), the CLPK cache format (one file for all channels, a mono cache being one channel) |
+| `spectrogram::Stft` | windowed-FFT time-frequency analysis (FFT from `clausters_core::dsp::fft`) with the same cache shape, plus `FreqScale`, the renderer and the view |
 | `waveform` | the audio data (raw samples + a peak pyramid per channel) and a navigable view's vertical state. **No pipeline**: its picture is triangles through `host::graphics::signal::trace`, the one renderer of a signal against time, and the render regimes are a per-frame *data* choice |
 | `gpu` | device/surface bring-up shared by every front; WebGPU with the WebGL2 fallback on wasm |
 | `view` | the `TimelineView` trait both heavy views implement |

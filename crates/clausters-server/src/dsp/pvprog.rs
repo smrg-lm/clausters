@@ -2,7 +2,7 @@
 //!
 //! A [`PvProgram`] is a small postfix program evaluated once per bin on each
 //! fresh spectral frame -- the `PV_Kernel` UGen's payload. Its opcodes are the
-//! shared [`builtins`](clausters_core::builtins) operator tables plus a handful of
+//! shared [`builtins`](clausters_core::math::builtins) operator tables plus a handful of
 //! per-bin loads (`mag`, `phase`, `bin`, `nbins`, `binfreq`, `p0`...), so a
 //! client authors bin expressions with the *same* operator vocabulary it
 //! already uses for value math and UGen graphs, and the server evaluates them
@@ -20,7 +20,7 @@
 //! remapping stay with the curated `PV_*` implementations (see
 //! `docs/decisions.md`, the per-frame-mechanism entry).
 
-use clausters_core::builtins::{BinaryOp, UnaryOp, apply_binary, apply_unary};
+use clausters_core::math::builtins::{BinaryOp, UnaryOp, apply_binary, apply_unary};
 
 /// Hard cap on a program's opcode count: bounds the per-hop work a def can
 /// request (the whole program runs `nbins` times on the hop's block) and the
@@ -55,7 +55,7 @@ pub enum PvOp {
 
 /// Resolves one wire word to its opcode: a load name (`"mag"`, `"phase"`,
 /// `"bin"`, `"nbins"`, `"binfreq"`, `"p0"`...`"p31"`) or an operator wire name
-/// from the shared [`builtins`](clausters_core::builtins) tables (which keep unary and
+/// from the shared [`builtins`](clausters_core::math::builtins) tables (which keep unary and
 /// binary names disjoint). Constants are numbers on the wire, not words.
 pub fn parse_word(word: &str) -> Option<PvOp> {
     match word {

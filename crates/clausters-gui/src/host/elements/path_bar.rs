@@ -16,7 +16,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::button::chord_of;
 use crate::host::graphics::controls;

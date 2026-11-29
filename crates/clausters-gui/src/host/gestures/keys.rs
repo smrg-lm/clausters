@@ -22,7 +22,7 @@ use super::super::Host;
 use super::super::interact::Hit;
 use super::super::protocol::frames_arg;
 use crate::host::diag;
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_editing::pass::space;
 
 use super::super::clipboard::Clip;

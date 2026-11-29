@@ -1,6 +1,6 @@
 //! An event's keys.
 //!
-//! `clausters_core::event`, with each family crossing as the C ABI carries it:
+//! `clausters_core::events::event`, with each family crossing as the C ABI carries it:
 //! `[freq, midinote, degree, alter, octave, root]` and `[amp, velocity, db]`,
 //! NaN for a key the event does not hold, a key named by its index (`6` the
 //! scale). An edit returns the rewritten family rather than writing in place.
@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn degree_to_midinote(degree: f64, alter: f64, octave: f64, root: f64, scale: &[f32]) -> f64 {
-    clausters_core::event::degree_to_midinote(degree, alter, octave, root, scale)
+    clausters_core::events::event::degree_to_midinote(degree, alter, octave, root, scale)
 }
 
 /// JS face: MIDI note -> `[degree, alter]`; `spelling` below zero is flat.
@@ -28,12 +28,12 @@ pub fn midinote_to_degree(
     scale: &[f32],
     spelling: i32,
 ) -> Vec<f64> {
-    let (degree, alter) = clausters_core::event::midinote_to_degree(
+    let (degree, alter) = clausters_core::events::event::midinote_to_degree(
         midinote,
         octave,
         root,
         scale,
-        clausters_core::event::Spelling::from_i32(spelling),
+        clausters_core::events::event::Spelling::from_i32(spelling),
     );
     vec![degree, alter]
 }
@@ -42,7 +42,7 @@ pub fn midinote_to_degree(
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn split_degree(degree: f64) -> Vec<f64> {
-    let (whole, alter) = clausters_core::event::split_degree(degree);
+    let (whole, alter) = clausters_core::events::event::split_degree(degree);
     vec![whole, alter]
 }
 
@@ -59,7 +59,7 @@ fn keys<const N: usize>(values: &[f64]) -> [f64; N] {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn pitch_resolve(pitch: &[f64], scale: &[f32]) -> Vec<f64> {
-    let pitch = clausters_core::event::Pitch::from_array(keys(pitch));
+    let pitch = clausters_core::events::event::Pitch::from_array(keys(pitch));
     vec![pitch.midinote(scale), pitch.freq(scale)]
 }
 
@@ -74,14 +74,14 @@ pub fn pitch_set(
     scale: &[f32],
     spelling: i32,
 ) -> Result<Vec<f64>, JsError> {
-    let key = clausters_core::event::PitchKey::from_index(key)
+    let key = clausters_core::events::event::PitchKey::from_index(key)
         .ok_or_else(|| JsError::new(&format!("no pitch key {key}")))?;
-    let mut p = clausters_core::event::Pitch::from_array(keys(pitch));
+    let mut p = clausters_core::events::event::Pitch::from_array(keys(pitch));
     p.set(
         key,
         value,
         scale,
-        clausters_core::event::Spelling::from_i32(spelling),
+        clausters_core::events::event::Spelling::from_i32(spelling),
     );
     Ok(p.to_array().to_vec())
 }
@@ -90,7 +90,7 @@ pub fn pitch_set(
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn level_resolve(level: &[f64]) -> Vec<f64> {
-    let level = clausters_core::event::Level::from_array(keys(level));
+    let level = clausters_core::events::event::Level::from_array(keys(level));
     vec![level.amp(), level.velocity()]
 }
 
@@ -99,9 +99,9 @@ pub fn level_resolve(level: &[f64]) -> Vec<f64> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn level_set(level: &[f64], key: u32, value: f64) -> Result<Vec<f64>, JsError> {
-    let key = clausters_core::event::LevelKey::from_index(key)
+    let key = clausters_core::events::event::LevelKey::from_index(key)
         .ok_or_else(|| JsError::new(&format!("no level key {key}")))?;
-    let mut l = clausters_core::event::Level::from_array(keys(level));
+    let mut l = clausters_core::events::event::Level::from_array(keys(level));
     l.set(key, value);
     Ok(l.to_array().to_vec())
 }
@@ -110,28 +110,33 @@ pub fn level_set(level: &[f64], key: u32, value: f64) -> Result<Vec<f64>, JsErro
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn amp_of_velocity(velocity: f64) -> f64 {
-    clausters_core::event::amp_of_velocity(velocity)
+    clausters_core::events::event::amp_of_velocity(velocity)
 }
 
 /// JS face: a linear amplitude as a note-on's velocity (1..127).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn velocity_of_amp(amp: f64) -> f64 {
-    clausters_core::event::velocity_of_amp(amp)
+    clausters_core::events::event::velocity_of_amp(amp)
 }
 
 /// JS face: beats to the next event (`delta` NaN when not stated).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn event_delta(dur: f64, stretch: f64, delta: f64) -> f64 {
-    clausters_core::event::delta(dur, stretch, (!delta.is_nan()).then_some(delta))
+    clausters_core::events::event::delta(dur, stretch, (!delta.is_nan()).then_some(delta))
 }
 
 /// JS face: beats the event sounds (`sustain` NaN when not stated).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn event_sustain(dur: f64, legato: f64, stretch: f64, sustain: f64) -> f64 {
-    clausters_core::event::sustain(dur, legato, stretch, (!sustain.is_nan()).then_some(sustain))
+    clausters_core::events::event::sustain(
+        dur,
+        legato,
+        stretch,
+        (!sustain.is_nan()).then_some(sustain),
+    )
 }
 
 /// JS face: a note event as its synth's messages, `{"start", "release",
@@ -143,7 +148,7 @@ pub fn event_sustain(dur: f64, legato: f64, stretch: f64, sustain: f64) -> f64 {
 pub fn event_synth(event: &str, node: i32) -> String {
     let keys = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(event)
         .unwrap_or_default();
-    match clausters_core::event::render::synth(&keys, node) {
+    match clausters_core::events::event::render::synth(&keys, node) {
         Some(s) => s.to_json().to_string(),
         None => serde_json::json!({"error": "only a note renders a synth"}).to_string(),
     }
@@ -157,7 +162,7 @@ pub fn event_synth(event: &str, node: i32) -> String {
 pub fn event_node_note(event: &str, note: i32) -> String {
     let keys = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(event)
         .unwrap_or_default();
-    match clausters_core::event::render::node_note(&keys, note) {
+    match clausters_core::events::event::render::node_note(&keys, note) {
         Some(s) => s.to_json().to_string(),
         None => {
             serde_json::json!({"error": "only a note on a node renders a node note"}).to_string()
@@ -172,7 +177,7 @@ pub fn event_node_note(event: &str, note: i32) -> String {
 pub fn event_midi(event: &str, channel: u8) -> String {
     let keys = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(event)
         .unwrap_or_default();
-    match clausters_core::event::render::midi(&keys, channel) {
+    match clausters_core::events::event::render::midi(&keys, channel) {
         Ok(messages) => serde_json::json!({
             "messages": messages
                 .iter()
@@ -188,15 +193,15 @@ pub fn event_midi(event: &str, channel: u8) -> String {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn event_of_midi(bytes: &[u8]) -> String {
-    serde_json::Value::Object(clausters_core::event::render::from_midi(bytes)).to_string()
+    serde_json::Value::Object(clausters_core::events::event::render::from_midi(bytes)).to_string()
 }
 
 /// JS face: the notation keys, as JSON -- the table of what an event says
-/// about the page it is written on (`clausters_core::event::notation::KEYS`).
+/// about the page it is written on (`clausters_core::events::event::notation::KEYS`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn event_notation_keys() -> String {
-    clausters_core::event::notation::keys_json()
+    clausters_core::events::event::notation::keys_json()
 }
 
 /// JS face: the MIDI note a `pitches` value sounds -- the notation key's JSON
@@ -206,6 +211,6 @@ pub fn event_notation_keys() -> String {
 pub fn event_written_midinote(pitches: &str) -> f64 {
     serde_json::from_str::<serde_json::Value>(pitches)
         .ok()
-        .and_then(|value| clausters_core::event::notation::written_midinote(&value))
+        .and_then(|value| clausters_core::events::event::notation::written_midinote(&value))
         .unwrap_or(f64::NAN)
 }

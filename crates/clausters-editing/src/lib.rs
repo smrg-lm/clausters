@@ -19,7 +19,7 @@
 //! # Why this is not `clausters-core` either
 //!
 //! The numeric and drawing *rules* are there and stay there -- this crate asks
-//! [`clausters_core::envshape::curve_axis`] rather than restating it. What is
+//! [`clausters_core::math::envshape::curve_axis`] rather than restating it. What is
 //! here is the step after: assembling a rule's answer into the payload an
 //! endpoint reads. The core cannot hold that for the projections that come
 //! next, because those are over the document's types and the core does not

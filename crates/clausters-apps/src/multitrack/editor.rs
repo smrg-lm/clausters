@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::view::NOT_AN_EDIT;
-use clausters_core::tempoclock::samples_to_secs;
+use clausters_core::timing::tempoclock::samples_to_secs;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::edit::{MULTITRACK, MultitrackIntent};
 use clausters_document::{Opaque, SourceId, domain};

@@ -54,7 +54,7 @@ fn what_an_audio_bus_costs_a_block() {
         // A track spends four private buses (its mix and its post, stereo) and
         // a mono clip one more, so this is what the private half is worth in
         // the unit a person cares about.
-        let tracks = clausters_core::registry::graph_audio_reserved(buses) / 4;
+        let tracks = clausters_core::wire::registry::graph_audio_reserved(buses) / 4;
         println!(
             "{buses:>7}  {:>7} KB  {idle:>8.0} ns  {:>8.2} %  {tracks:>10}",
             bytes / 1024,

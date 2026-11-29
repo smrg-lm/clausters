@@ -25,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use clausters_core::registry::Registry;
+use clausters_core::wire::registry::Registry;
 use serde::{Deserialize, Serialize};
 
 pub mod convert;
@@ -34,7 +34,7 @@ pub mod live;
 pub mod ump;
 
 // MIDI-spawned voices get node IDs from a reserved range of the node-id
-// partition (`clausters_core::registry::NodeIdPartition`), disjoint from the
+// partition (`clausters_core::wire::registry::NodeIdPartition`), disjoint from the
 // client ID space and the `/synth_new -1` auto range, every range scaled from
 // `--max-nodes`. The range is a registry: ids return on `/node_end`.
 
@@ -78,7 +78,7 @@ pub enum ChannelVoiceMessage {
     },
 }
 
-pub use clausters_core::midi::{Message, widen_7_to_16, widen_7_to_32, widen_14_to_32};
+pub use clausters_core::wire::midi::{Message, widen_7_to_16, widen_7_to_32, widen_14_to_32};
 
 impl From<Message> for ChannelVoiceMessage {
     /// A MIDI 1.0 message widened to MIDI 2.0 resolution, as it is played: a

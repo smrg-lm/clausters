@@ -401,7 +401,7 @@ impl Buffer {
     ///
     /// Interleaved storage puts a channel's frames `channels` apart, so
     /// de-interleaving one to summarize it would copy the take; a
-    /// [`clausters_core::peaks::Source`] reads a caller-sized window instead,
+    /// [`clausters_core::analysis::peaks::Source`] reads a caller-sized window instead,
     /// which is what lets a ten-minute take be summarized a bucket at a time.
     pub fn channel(&self, channel: usize) -> BufferChannel<'_> {
         BufferChannel {
@@ -449,7 +449,7 @@ pub struct BufferChannel<'a> {
     channel: usize,
 }
 
-impl clausters_core::peaks::Source for BufferChannel<'_> {
+impl clausters_core::analysis::peaks::Source for BufferChannel<'_> {
     fn len(&self) -> usize {
         if self.channel >= self.buffer.channels() {
             return 0;

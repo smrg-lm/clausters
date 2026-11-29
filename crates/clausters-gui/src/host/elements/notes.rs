@@ -25,7 +25,7 @@
 //! and paints what comes back ([`Element::midi`]), keeping the held keys and
 //! the step cursor that used to live in two maps on the native front.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::pianoroll::{self, Pitches};
@@ -500,7 +500,7 @@ impl Notes {
     /// that is the same axis).
     fn row_of(&self, value: f64) -> f32 {
         if self.hz() {
-            clausters_core::scale::hz_to_midi(value.max(1e-3)) as f32
+            clausters_core::analysis::scale::hz_to_midi(value.max(1e-3)) as f32
         } else {
             value as f32
         }
@@ -509,7 +509,7 @@ impl Notes {
     /// The value of the domain a row is -- what is reported.
     fn value_of(&self, row: f32) -> f32 {
         if self.hz() {
-            clausters_core::scale::midi_to_hz(f64::from(row)) as f32
+            clausters_core::analysis::scale::midi_to_hz(f64::from(row)) as f32
         } else {
             row
         }
@@ -560,7 +560,7 @@ impl Notes {
     /// wide zoom lands on 440 rather than 437.23, and a close zoom gives finer
     /// steps -- and back to its pitch, inside the window.
     fn round_hz(&self, pitch: f32, axis: Pitches, grid: Rect) -> f32 {
-        use clausters_core::scale::{hz_to_midi, midi_to_hz};
+        use clausters_core::analysis::scale::{hz_to_midi, midi_to_hz};
 
         let per_px = f64::from(axis.span()) / f64::from(grid.h.max(1.0));
         let hz = midi_to_hz(f64::from(pitch));
@@ -1361,7 +1361,7 @@ impl Element for Notes {
         Some(PointTip {
             text: format!(
                 "{}, velocity {}",
-                clausters_core::scale::note_name(note.pitch.round() as i32),
+                clausters_core::analysis::scale::note_name(note.pitch.round() as i32),
                 note.velocity
             ),
             anchor,

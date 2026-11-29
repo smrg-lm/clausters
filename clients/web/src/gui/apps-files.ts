@@ -3,14 +3,14 @@
  * the application's threads' calls into the origin's storage (OPFS).
  *
  * A thread of the application (`apps-thread.ts`) reads and writes files
- * synchronously, as natively, through `clausters_core::files`: it writes a
+ * synchronously, as natively, through `clausters_core::platform::files`: it writes a
  * request into the shared memory, posts its address here and waits on it.
  * This worker does the work with the storage's sync access handles, writes
  * the answer into the request and wakes the thread. A file is one sync
  * handle, shared by every thread that has it open, since the storage gives a
  * file one at a time; each thread keeps its own position on its side.
  *
- * The request's layout is `clausters_core::files::Request`
+ * The request's layout is `clausters_core::platform::files::Request`
  * (`../base/file-requests.ts`).
  *
  * @module

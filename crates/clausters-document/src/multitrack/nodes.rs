@@ -1,6 +1,6 @@
 //! **From a multitrack to the nodes that play it** -- the instance plan.
 //!
-//! [`clausters_core::mixer`] says what a track and a clip *are* on the server;
+//! [`clausters_core::graphs::mixer`] says what a track and a clip *are* on the server;
 //! this says which of them a given [`Multitrack`] needs, wired to which
 //! buffers, at which frames, with which levels. Between the two there is
 //! nothing left for a client to decide, which is the point: a multitrack plays the
@@ -30,8 +30,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use clausters_core::mixer;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::graphs::mixer;
+use clausters_core::timing::tempomap::TempoMap;
 
 use crate::multitrack::{Automation, Content, Multitrack, Track};
 use crate::timebase::Axis;
@@ -91,7 +91,7 @@ pub struct PlannedReader {
     #[serde(default)]
     pub fade_out: f64,
     /// The two fades' segment shapes and curvatures, `(shape, curve)` --
-    /// `clausters_core::envshape` numbers (`mixer::FADE_IN_SHAPE` ...).
+    /// `clausters_core::math::envshape` numbers (`mixer::FADE_IN_SHAPE` ...).
     #[serde(default = "equal_power")]
     pub fade_in_shape: (i32, f64),
     #[serde(default = "equal_power")]
@@ -117,7 +117,7 @@ pub struct PlannedEdges {
 }
 
 fn equal_power() -> (i32, f64) {
-    (clausters_core::envshape::SHAPE_WELCH, 0.0)
+    (clausters_core::math::envshape::SHAPE_WELCH, 0.0)
 }
 
 /// One curve, ready to be heard: the port it drives and the table a reader
@@ -221,7 +221,7 @@ pub struct Plan {
     /// The tracks, in the order the document shows them.
     pub tracks: Vec<PlannedTrack>,
     /// Every `(source width, track width)` pair the multitrack uses, which is what
-    /// [`clausters_core::mixer::defs_for`] is handed.
+    /// [`clausters_core::graphs::mixer::defs_for`] is handed.
     pub widths: Vec<(usize, usize)>,
 }
 
@@ -240,7 +240,7 @@ pub fn curve_port<T: Axis>(automation: &Automation<T>) -> Option<&str> {
 /// What a break-point curve says at `at`, holding its ends.
 ///
 /// **Each segment as its first point shapes it**, through
-/// [`clausters_core::envshape::shape_value`] -- the function the GUI host draws
+/// [`clausters_core::math::envshape::shape_value`] -- the function the GUI host draws
 /// the same curve with, so what is heard is what is on screen. The shape rides
 /// in [`crate::Point::data`] as the multitrack editor writes it (`shape`, an
 /// envelope shape number, and `curve`); a point that states none is linear.
@@ -268,9 +268,9 @@ pub fn value_at<T: Axis>(points: &[crate::Point<T>], at: T) -> f64 {
                     .and_then(serde_json::Value::as_f64)
             };
             let shape =
-                number("shape").map_or(clausters_core::envshape::SHAPE_LINEAR, |s| s as i32);
+                number("shape").map_or(clausters_core::math::envshape::SHAPE_LINEAR, |s| s as i32);
             let curve = number("curve").unwrap_or(0.0) as f32;
-            return f64::from(clausters_core::envshape::shape_value(
+            return f64::from(clausters_core::math::envshape::shape_value(
                 shape,
                 curve,
                 a.value as f32,
@@ -481,10 +481,10 @@ pub fn track_mute(multitrack: &Multitrack, track: &Track) -> f32 {
 /// refuses to invent one -- that would be the format deciding a musical
 /// question. So the default arrives from the caller, in beats per second.
 pub fn tempo_map(multitrack: &Multitrack, default_tempo: f64) -> TempoMap {
-    let changes: Vec<clausters_core::tempomap::TempoChange> = multitrack
+    let changes: Vec<clausters_core::timing::tempomap::TempoChange> = multitrack
         .tempo
         .iter()
-        .map(|t| clausters_core::tempomap::TempoChange {
+        .map(|t| clausters_core::timing::tempomap::TempoChange {
             beats: t.at.get(),
             tempo: t.tempo,
             ramp: t.ramp,
@@ -1182,7 +1182,7 @@ mod curve_tests {
         let plan = plan(&multitrack, 48_000.0, &HashMap::new());
         let table = &plan.tracks[0].curves[0].table;
         let middle = table[table.len() / 2];
-        let drawn = clausters_core::envshape::shape_value(5, 4.0, 0.0, 1.0, 0.5);
+        let drawn = clausters_core::math::envshape::shape_value(5, 4.0, 0.0, 1.0, 0.5);
         assert!(
             (middle - drawn).abs() < 0.02,
             "the table follows the drawn shape: {middle} against {drawn}"

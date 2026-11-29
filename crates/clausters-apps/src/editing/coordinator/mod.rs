@@ -68,7 +68,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 use clausters_editing::apply::{Medium, Step};
 use clausters_editing::audio_playback::AudioEditorPlayback;
 use serde_json::{Value, json};

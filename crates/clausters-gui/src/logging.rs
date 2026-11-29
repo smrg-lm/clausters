@@ -33,7 +33,7 @@ pub fn directives(own: &str, level: &str) -> String {
 
 /// The level a line's verbosity asks for: `-q` and below `error`, none
 /// `warn`, then `info`, `debug` and `trace` for each `-v`
-/// (`clausters_core::config::cli::verbosity` reads the count).
+/// (`clausters_core::formats::config::cli::verbosity` reads the count).
 pub fn level(verbosity: i8) -> &'static str {
     match verbosity {
         i if i <= -1 => "error",

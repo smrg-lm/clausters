@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::{BLOCK_SIZE, Buses, ControlBuses, ProcessCtx};
 use clausters::node::SynthNode;
 use clausters::synthdef::instance::UGenSynth;
@@ -218,12 +218,12 @@ fn deferred_s3_operators_resolve_and_compute() {
 
 /// The map a def runs and the map a client computes a value with are one
 /// function, so a mapped signal lands exactly where the same map lands off the
-/// audio thread. Asserted against `clausters_core::warp` rather than against a
+/// audio thread. Asserted against `clausters_core::math::warp` rather than against a
 /// number typed here, which would be a second implementation of the thing this
 /// UGen exists not to have.
 #[test]
 fn range_map_ugen_maps_a_signal_through_the_shared_map() {
-    use clausters::clausters_core::warp::{self, Clip, MapOp};
+    use clausters::clausters_core::math::warp::{self, Clip, MapOp};
     for (op, curve) in [
         (MapOp::Linlin, 0.0f32),
         (MapOp::Linexp, 0.0),
@@ -279,7 +279,7 @@ fn range_map_ugen_takes_the_clip_by_name() {
 /// place. Driven by a ramp so the bounds really move within the block.
 #[test]
 fn range_map_ugen_follows_a_bound_that_moves() {
-    use clausters::clausters_core::warp::{self, Clip, MapOp};
+    use clausters::clausters_core::math::warp::{self, Clip, MapOp};
     let json = r#"{
         "name": "mm",
         "ugens": [
@@ -307,7 +307,7 @@ fn range_map_ugen_follows_a_bound_that_moves() {
 /// with, by name -- the same contract the older ones keep.
 #[test]
 fn scsynth_operators_render_through_the_shared_table() {
-    use clausters::clausters_core::builtins::{self, BinaryOp, UnaryOp};
+    use clausters::clausters_core::math::builtins::{self, BinaryOp, UnaryOp};
     let unary = |name: &str, x: f32| {
         render_const(&format!(
             r#"{{"name": "u", "ugens": [
@@ -361,10 +361,10 @@ fn op_value(name: &str, a: f32, b: f32) -> f32 {
 }
 
 /// `Clip`, `Wrap` and `Fold` keep a signal inside two bounds through
-/// `clausters_core::builtins::apply_bound`.
+/// `clausters_core::math::builtins::apply_bound`.
 #[test]
 fn bound_ugens_keep_a_signal_inside_two_bounds() {
-    use clausters::clausters_core::builtins::{BoundOp, apply_bound};
+    use clausters::clausters_core::math::builtins::{BoundOp, apply_bound};
     for (kind, op) in [
         ("Clip", BoundOp::Clip),
         ("Wrap", BoundOp::Wrap),
@@ -381,12 +381,12 @@ fn bound_ugens_keep_a_signal_inside_two_bounds() {
     }
 }
 
-/// `RandOpUGen` draws through `clausters_core::rng::Draw` from a stream seeded
+/// `RandOpUGen` draws through `clausters_core::math::rng::Draw` from a stream seeded
 /// like any other stochastic UGen: the same seed walk gives the same block,
 /// two draws in one graph are two streams, and every value is in its range.
 #[test]
 fn rand_op_ugen_draws_per_sample_from_its_own_stream() {
-    use clausters::clausters_core::rng::Draw;
+    use clausters::clausters_core::math::rng::Draw;
     let def = |op: &str, inputs: &str| {
         let spec: SynthDefSpec = serde_json::from_str(&format!(
             r#"{{"name": "r", "ugens": [
@@ -425,7 +425,7 @@ fn rand_op_ugen_draws_per_sample_from_its_own_stream() {
     // The stream is the first generator of a table seeded with the synth's
     // seed, through the core's distribution.
     let mut g =
-        clausters::clausters_core::rng::RGen::new((SEED_STRIDE ^ (SEED_STRIDE >> 32)) as u32);
+        clausters::clausters_core::math::rng::RGen::new((SEED_STRIDE ^ (SEED_STRIDE >> 32)) as u32);
     let want: Vec<f32> = (0..BLOCK_SIZE)
         .map(|_| Draw::Rrand.sample(&mut g, 200.0, 800.0) as f32)
         .collect();

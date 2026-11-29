@@ -15,7 +15,7 @@
 //
 // What is being held is the cross-language contract of the *format*: a bundle
 // authored in either language is one directory, and it mounts in a tab to what
-// its author saw. Both sides call the one pass (`clausters_core::bundle`), so
+// its author saw. Both sides call the one pass (`clausters_core::formats::bundle`), so
 // what can drift is a binding or a writer -- which is what this catches.
 //
 // Needs the core wasm staged (`./build.sh`); run with `npm test`.

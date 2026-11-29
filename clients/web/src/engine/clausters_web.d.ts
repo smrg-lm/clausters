@@ -304,7 +304,7 @@ export function render(score: Uint8Array, sample_rate: number, channels: number,
  * the frames the render comes to after each run.
  *
  * It is the native render (`server::render::render_to_wav_with`), and like
- * it the render reads and writes its files through `clausters_core::files`:
+ * it the render reads and writes its files through `clausters_core::platform::files`:
  * its streams served between two runs, its output written as it goes. The
  * Worker that calls it answers each file call synchronously, through
  * `globalThis.claustersRenderFileCall` over the files it opened before the

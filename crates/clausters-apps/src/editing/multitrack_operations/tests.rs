@@ -2,7 +2,7 @@ use super::*;
 use crate::editing::held::HeldEngine;
 use crate::multitrack::session::MultitrackSession;
 use crate::takes::{Header, HeldTake};
-use clausters_core::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::{Document, Lifetime, session::Source};
 use clausters_editing::apply::{Applier, Endpoint, Medium, Step};
 use std::sync::atomic::{AtomicU64, Ordering};

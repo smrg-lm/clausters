@@ -737,7 +737,7 @@ padding, the byte order). A decoded packet comes back in the same form,
 each message with the time of the bundle that held it, and Python reads it
 out with `struct` again. A bundle of packets already encoded is framed by
 the core as they are, and an OSC score file is the core's
-(`clausters_core::osc::score`), which the server reads and the
+(`clausters_core::wire::osc::score`), which the server reads and the
 applications, the Python client and the web client write.
 
 **What stays in a client is its language's half**: which OSC type a value

@@ -6,7 +6,7 @@
 
 use super::super::*;
 use crate::osc::translate::{allocated, mirror_buffer, readable};
-use clausters_core::osc::{push_sample, sample_blob};
+use clausters_core::wire::osc::{push_sample, sample_blob};
 
 impl OscServer {
     /// `/buffer_attach bufnum` -- map the shared buffer `bufnum` out of the

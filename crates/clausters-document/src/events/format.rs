@@ -59,7 +59,7 @@ impl EventSequence {
     }
 
     /// **A copy of the sequence as its performance, written for `spec`**:
-    /// every notation key of its events (`clausters_core::event::notation`)
+    /// every notation key of its events (`clausters_core::events::event::notation`)
     /// and its `notation` section left out, and what sounds kept -- a note
     /// that sounded its written pitch states it as a `midinote`. MIDI has no
     /// join, so a join into the same pitch is one note and every other join
@@ -70,7 +70,7 @@ impl EventSequence {
     /// When a curve the sequence holds has no spelling in `spec`, as
     /// [`super::EventsIntent::Midi`] refuses one.
     pub fn as_midi(&self, spec: MidiSpec) -> Result<Self, String> {
-        let notation = clausters_core::event::notation::names();
+        let notation = clausters_core::events::event::notation::names();
         let mut copy = self.clone();
         for event in &mut copy.events {
             let Value::Object(keys) = &mut event.data.0 else {
@@ -79,7 +79,7 @@ impl EventSequence {
             if !SOUNDING_PITCH.iter().any(|key| keys.contains_key(*key))
                 && let Some(midinote) = keys
                     .get("pitches")
-                    .and_then(clausters_core::event::notation::written_midinote)
+                    .and_then(clausters_core::events::event::notation::written_midinote)
             {
                 keys.insert("midinote".into(), midinote.into());
             }

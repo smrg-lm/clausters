@@ -344,7 +344,7 @@ export function formatNumber(value: number): string {
 type Fields = Record<string, unknown>;
 
 /**
- * **A server reply read by the core** (`clausters_core::replies`), the one
+ * **A server reply read by the core** (`clausters_core::wire::replies`), the one
  * reader the GUI host and the Python client read it with too: `reply` names
  * which (`"node"`, `"tree"`, `"def"`, `"buffers"`, `"ugen"`). A number JSON
  * cannot write crosses as `"NaN"`, `"Infinity"` or `"-Infinity"`, both ways,

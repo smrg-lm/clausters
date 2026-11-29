@@ -34,8 +34,8 @@ use roxmltree::{Document, Node};
 
 use super::key_alteration;
 use super::model::{Grid, Header, Item, Marks, Meter, Pitch, Sheet, Spanner, Staff, Step, Voice};
-use clausters_core::event::notation::key_of;
-use clausters_core::ratio::Ratio;
+use clausters_core::events::event::notation::key_of;
+use clausters_core::math::ratio::Ratio;
 
 /// Read a normalized MEI document into the score model.
 ///

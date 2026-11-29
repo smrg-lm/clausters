@@ -23,7 +23,7 @@ use crate::host::scroll::{self, Notch};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::controls::{self, ButtonLook, ToggleView};

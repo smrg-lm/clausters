@@ -11,7 +11,7 @@ the whole change these tests were rewritten for: the layout used to be
 transcribed into this client and asserted against a number transcribed into the
 test, which is a mirror checked against itself -- and it passed happily while
 this binding declared 1024 control buses against a server that had had 16 384
-for months. `clausters_core::shm` writes the header now, through
+for months. `clausters_core::wire::shm` writes the header now, through
 `_native.shm_init`, so a segment a test builds is a segment a server would.
 """
 

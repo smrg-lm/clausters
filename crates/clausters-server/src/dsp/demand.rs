@@ -52,9 +52,9 @@
 //! - [`Demand`], [`Duty`] and [`DemandEnvGen`] -- the drivers, which turn
 //!   pulls into samples.
 
-use clausters_core::builtins::fold;
+use clausters_core::math::builtins::fold;
 
-use clausters_core::envshape::Segment;
+use clausters_core::math::envshape::Segment;
 
 use crate::dsp::rand::SynthRand;
 use crate::dsp::registry::UGenConfig;
@@ -1343,7 +1343,7 @@ const SHAPE_LINEAR: i32 = 1;
 ///   level and its done action fires.
 ///
 /// A segment's shape is `EnvGen`'s, evaluated by the same function
-/// (`clausters_core::envshape`), and the output follows `EnvGen`'s convention:
+/// (`clausters_core::math::envshape`), and the output follows `EnvGen`'s convention:
 /// a segment's first sample is its start level and its end level is the next
 /// segment's first. The departures from scsynth's code, each a fault of it:
 ///

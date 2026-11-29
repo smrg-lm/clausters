@@ -345,7 +345,7 @@ mod tests {
     /// opened, and read back out of what verovio hands back.
     #[test]
     fn every_element_survives_the_engravers_round_trip() {
-        use clausters_core::ratio::Ratio;
+        use clausters_core::math::ratio::Ratio;
         use clausters_notation::{
             Control, Group, Item, Marks, Meter, Sheet, add_spanner, mei_to_sheet, sheet_to_mei,
             stack, voice_to_sheet,
@@ -497,7 +497,7 @@ mod tests {
     /// as one rest come back out of the engraver as what they hold.
     #[test]
     fn the_repeat_signs_and_a_numbered_rest_survive_the_engraver() {
-        use clausters_core::ratio::Ratio;
+        use clausters_core::math::ratio::Ratio;
         use clausters_notation::{Item, Sheet, concat, mei_to_sheet, sheet_to_mei, voice_to_sheet};
         let quarters = |n: usize| {
             let voice: Vec<Slot> = (0..n)
@@ -864,7 +864,7 @@ mod tests {
     /// insert between two tied notes leaves no tie the engraver cannot match.
     #[test]
     fn a_tie_the_barline_made_is_not_the_items_and_an_insert_keeps_the_written_ones() {
-        use clausters_core::ratio::Ratio;
+        use clausters_core::math::ratio::Ratio;
         use clausters_notation::{Item, Op, Sheet, mei_to_sheet, sheet_to_mei, voice_to_sheet};
 
         // three quarters, a half across the barline, and two tied quarters

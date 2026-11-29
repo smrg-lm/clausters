@@ -25,7 +25,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Instant;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 use clausters_gui::host::graphics::table as table_rows;
 use clausters_gui::host::{ClientId, Host};
 

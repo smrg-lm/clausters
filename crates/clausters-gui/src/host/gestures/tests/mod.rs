@@ -1,7 +1,7 @@
 //! The gesture machine's tests: one press -> drag -> release sequence per
 //! gesture, driven over a hand-built widget tree with no window and no GPU.
 
-use clausters_core::osc::{OscMessage, OscPacket};
+use clausters_core::wire::osc::{OscMessage, OscPacket};
 
 use super::super::interact;
 use super::super::protocol::{ClientId, GUI_DEF, GUI_SET};

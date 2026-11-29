@@ -95,7 +95,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use std::path::{Path, PathBuf};

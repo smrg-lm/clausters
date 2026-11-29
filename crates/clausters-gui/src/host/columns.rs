@@ -23,7 +23,7 @@
 //! dragged through a dozen values used to analyze the whole take at each of
 //! them, one after the other, long after the hand had stopped.
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 use crate::host::widget::element::SlotKey;
 use crate::spectrogram::Stft;

@@ -146,8 +146,8 @@ fn a_dragged_sample_leaves_as_one_absolute_intent() {
         OscPacket::Message(OscMessage {
             addr: crate::host::protocol::GUI_ACK.into(),
             args: vec![
-                clausters_core::osc::OscType::Int(seq),
-                clausters_core::osc::OscType::Int(1),
+                clausters_core::wire::osc::OscType::Int(seq),
+                clausters_core::wire::osc::OscType::Int(1),
             ],
         }),
         crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((

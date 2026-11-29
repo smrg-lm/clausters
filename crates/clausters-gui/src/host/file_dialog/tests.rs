@@ -1,6 +1,6 @@
 use super::*;
 use crate::host::{ClientId, GUI_SET, Host, HostEffect};
-use clausters_core::osc::{OscMessage, OscPacket};
+use clausters_core::wire::osc::{OscMessage, OscPacket};
 use serde_json::json;
 
 fn request(props: Value) -> Request {

@@ -9,7 +9,7 @@
 
 #![cfg(feature = "synth")]
 
-use clausters::clausters_core::rng::RGen;
+use clausters::clausters_core::math::rng::RGen;
 use clausters::server::render::{OscScore, RenderConfig, render_to_vec};
 use rosc::{OscMessage, OscType};
 use serde_json::{Value, json};

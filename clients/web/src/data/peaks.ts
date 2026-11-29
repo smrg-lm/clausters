@@ -7,7 +7,7 @@
 // and the work is proportional to the width of the view rather than to the
 // length of the buffer.
 //
-// The reduction itself is `clausters_core::peaks`, reached through the core's
+// The reduction itself is `clausters_core::analysis::peaks`, reached through the core's
 // wasm door: the same code the GUI host reduces with, and the same cache
 // format it maps and the Python client writes. A cache built here and a cache
 // mapped over there are the same bytes.

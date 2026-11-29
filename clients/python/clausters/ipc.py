@@ -57,7 +57,7 @@ from .errors import (
 ABI_VERSION = 14
 
 #: The stride between successive stochastic-UGen seeds within one render --
-#: ``SEED_STRIDE`` in ``clausters_core::rng``. A client needs it to reproduce a
+#: ``SEED_STRIDE`` in ``clausters_core::math::rng``. A client needs it to reproduce a
 #: server-side noise stream; it is **not** a starting seed (a render with no
 #: seed draws a fresh one, and reports it).
 SEED_STRIDE = 0x9E37_79B9_7F4A_7C15
@@ -67,7 +67,7 @@ _EMBED_NAMES = ("libclausters.so", "libclausters.dylib", "clausters.dll")
 
 # ---- segment layout ---------------------------------------------------------
 #
-# There is none here, and that is the point. `clausters_core::shm` is the one
+# There is none here, and that is the point. `clausters_core::wire::shm` is the one
 # definition of the segment's layout; this client maps the file and asks it for
 # every offset and count (`_native.shm_shape`), for the buffer directory's
 # seqlock and for the ring's framing. What used to sit here was a copy of the

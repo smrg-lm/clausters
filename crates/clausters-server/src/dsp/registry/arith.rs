@@ -4,11 +4,11 @@
 //! `super::FAMILIES` concatenates them all.
 
 use super::*;
-use clausters_core::builtins::BoundOp;
+use clausters_core::math::builtins::BoundOp;
 
 pub(super) static UGENS: &[UGenDescriptor] = &[
     // --- arithmetic: the generic op UGens, selected by a core opcode
-    //     index; every math need is one more `clausters_core::builtins` entry,
+    //     index; every math need is one more `clausters_core::math::builtins` entry,
     //     not a new kind. `Add`/`Sub`/`Mul`/`Div` stay as thin aliases below
     //     for back-compat with existing defs. ---
     desc_op("BinaryOpUGen", Fixed(2), I_AB, OpFamily::Binary, |c, _| {
@@ -17,7 +17,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     desc_op("UnaryOpUGen", Fixed(1), I_A, OpFamily::Unary, |c, _| {
         Box::new(UnaryOp::from_index(c.op.unwrap_or(0)))
     }),
-    // The range maps (`clausters_core::warp`), one generic kind carrying the
+    // The range maps (`clausters_core::math::warp`), one generic kind carrying the
     // map by name -- the same argument `BinaryOpUGen` makes, and the same
     // function a client computes a *value* with, so a mapped signal and a
     // mapped fader position cannot drift. `clip` rides as static config beside
@@ -25,7 +25,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
     desc_op("RangeMapUGen", Fixed(6), I_MAP, OpFamily::Map, |c, _| {
         Box::new(RangeMap::from_index(c.op.unwrap_or(0), c.clip.unwrap_or(0)))
     }),
-    // A random draw per sample from `clausters_core::rng::Draw`, by name --
+    // A random draw per sample from `clausters_core::math::rng::Draw`, by name --
     // the distribution a client draws a value from. Seeded like every
     // stochastic UGen.
     desc_draws(desc_op(
@@ -35,7 +35,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         OpFamily::Draw,
         |c, ctx| Box::new(RandOp::new(c.op.unwrap_or(0), ctx.rand())),
     )),
-    // An input kept inside `lo..hi`: `clausters_core::builtins::apply_bound`,
+    // An input kept inside `lo..hi`: `clausters_core::math::builtins::apply_bound`,
     // the function a client clips, wraps or folds a value with.
     desc(
         "Clip",

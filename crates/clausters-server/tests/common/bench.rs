@@ -31,7 +31,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::Buffer;
 use clausters::dsp::{BLOCK_SIZE, Buses, ControlBuses, ProcessCtx};
 use clausters::node::SynthNode;
@@ -165,7 +165,7 @@ pub fn all_subjects() -> Vec<(String, Subject)> {
 pub fn source_signal(kind: &str, n: usize, hz: f32) -> Vec<f32> {
     match kind {
         "noise" => {
-            let mut rng = clausters_core::rng::WhiteNoise::from_seed(0x5EED);
+            let mut rng = clausters_core::math::rng::WhiteNoise::from_seed(0x5EED);
             (0..n).map(|_| rng.next_sample()).collect()
         }
         "impulse" => {

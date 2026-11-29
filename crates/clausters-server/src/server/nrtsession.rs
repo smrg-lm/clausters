@@ -200,7 +200,9 @@ impl NrtSession {
         // session that answered `/clock_query` with the wall clock would be
         // reporting a time nothing here advances.
         let mut server = OscServer::headless(info, handle, 0.0);
-        let seed = cfg.seed.unwrap_or_else(clausters_core::rng::entropy_seed);
+        let seed = cfg
+            .seed
+            .unwrap_or_else(clausters_core::math::rng::entropy_seed);
         server.set_seed(seed);
         // This driver owns the clock.
         server.drive_offline();

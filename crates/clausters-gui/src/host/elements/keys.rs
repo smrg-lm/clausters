@@ -20,7 +20,7 @@
 //! it, and the host starts or gates the synth: what only the front can do,
 //! named in what the element returns.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::piano;

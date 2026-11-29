@@ -19,7 +19,7 @@
 //! duration of the call: that is the caller's, and it is the only thing asked
 //! of them.
 
-use clausters_core::shm::{Role, Shape, View};
+use clausters_core::wire::shm::{Role, Shape, View};
 
 /// Attaching failed: the magic, the version or the size (see
 /// [`clausters_core_shm_shape`]).
@@ -33,7 +33,7 @@ pub const SHM_TOO_SMALL: i32 = -3;
 /// against the header before anything else.
 #[unsafe(no_mangle)]
 pub extern "C" fn clausters_core_shm_abi_version() -> u32 {
-    clausters_core::shm::ABI_VERSION
+    clausters_core::wire::shm::ABI_VERSION
 }
 
 /// Validates the segment at (`base`, `len`) and writes its **shape**: every
@@ -73,7 +73,7 @@ pub extern "C" fn clausters_core_shm_segment_size(
     tap_frames: usize,
     buffers: usize,
 ) -> usize {
-    clausters_core::shm::segment_size(control_buses, audio_buses, taps, tap_frames, buffers)
+    clausters_core::wire::shm::segment_size(control_buses, audio_buses, taps, tap_frames, buffers)
 }
 
 /// Writes a fresh header over (`base`, `len`), making it a segment.
@@ -98,7 +98,14 @@ pub unsafe extern "C" fn clausters_core_shm_init(
     tap_frames: usize,
 ) -> i32 {
     if base.is_null()
-        || len < clausters_core::shm::segment_size(control_buses, audio_buses, taps, tap_frames, 0)
+        || len
+            < clausters_core::wire::shm::segment_size(
+                control_buses,
+                audio_buses,
+                taps,
+                tap_frames,
+                0,
+            )
     {
         return SHM_TOO_SMALL;
     }
@@ -164,7 +171,7 @@ pub unsafe extern "C" fn clausters_core_shm_region_suffix(
     out: *mut u8,
     cap: usize,
 ) -> i32 {
-    let suffix = clausters_core::shm::region_suffix(bufnum, generation);
+    let suffix = clausters_core::wire::shm::region_suffix(bufnum, generation);
     let bytes = suffix.as_bytes();
     if out.is_null() || cap <= bytes.len() {
         return SHM_TOO_SMALL;

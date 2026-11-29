@@ -35,7 +35,7 @@ _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dl
 class ShmShape(ctypes.Structure):
     """Where everything is in a mapped segment, as the shared core reports it.
 
-    Mirrors ``clausters_core::shm::Shape`` -- and mirroring *this* one struct is
+    Mirrors ``clausters_core::wire::shm::Shape`` -- and mirroring *this* one struct is
     the whole point: every other number a reader needs is derived from it, so a
     binding carries one declaration instead of a transcription of the layout.
     """
@@ -67,7 +67,7 @@ class ShmShape(ctypes.Structure):
 
 
 class BinaryOp(IntEnum):
-    """Binary operators; discriminants match ``clausters_core::builtins``."""
+    """Binary operators; discriminants match ``clausters_core::math::builtins``."""
 
     ADD = 0
     SUB = 1
@@ -118,7 +118,7 @@ class BinaryOp(IntEnum):
 
 
 class UnaryOp(IntEnum):
-    """Unary operators; discriminants match ``clausters_core::builtins``."""
+    """Unary operators; discriminants match ``clausters_core::math::builtins``."""
 
     NEG = 0
     ABS = 1
@@ -168,7 +168,7 @@ class UnaryOp(IntEnum):
 
 class BoundOp(IntEnum):
     """The operators with two bounds; discriminants match
-    ``clausters_core::builtins::BoundOp``."""
+    ``clausters_core::math::builtins::BoundOp``."""
 
     CLIP = 0
     WRAP = 1
@@ -176,7 +176,7 @@ class BoundOp(IntEnum):
 
 
 class MapOp(IntEnum):
-    """Range maps; values match ``clausters_core::warp::MapOp``."""
+    """Range maps; values match ``clausters_core::math::warp::MapOp``."""
 
     LINLIN = 0
     LINEXP = 1
@@ -190,7 +190,7 @@ class MapOp(IntEnum):
 
 class Clip(IntEnum):
     """What an out-of-range input is trimmed to before it is mapped; values
-    match ``clausters_core::warp::Clip``."""
+    match ``clausters_core::math::warp::Clip``."""
 
     MINMAX = 0
     MIN = 1
@@ -199,7 +199,7 @@ class Clip(IntEnum):
 
 
 class Window(IntEnum):
-    """Smoothing-window types; values match ``clausters_core::window::Window``
+    """Smoothing-window types; values match ``clausters_core::dsp::window::Window``
     and the ``wintype`` an ``FFT``/``IFFT`` UGen carries."""
 
     RECTANGULAR = -1
@@ -1124,7 +1124,7 @@ def _json_call(fn, payload: dict, what: str) -> dict:
 
 def bundle_write(request: dict) -> dict:
     """A bundle written from what its author declared, by the core
-    (`clausters_core::bundle::write`): ``{"write": "manifest" | "record" |
+    (`clausters_core::formats::bundle::write`): ``{"write": "manifest" | "record" |
     "files", "draft": {...}}`` (``files`` with a ``runtime`` and an optional
     ``tag``) in, ``{"manifest"}``, ``{"record"}`` or ``{"files": {path:
     text}}`` out. Raises `ValueError` with the reason a bundle is refused."""
@@ -1133,7 +1133,7 @@ def bundle_write(request: dict) -> dict:
 
 def bundle_requirements(manifest: dict, template: dict | None = None) -> dict:
     """What one instance of a bundle needs allocated: ``{"widgets", "nodes",
-    "buses", "buffers"}``, through the shared `clausters_core::bundle` pass.
+    "buses", "buffers"}``, through the shared `clausters_core::formats::bundle` pass.
 
     Pass ``template`` for a bundle written before the manifest carried a widget
     count -- its id block is then measured from the ids the tree actually uses.
@@ -1187,7 +1187,7 @@ def bundle_validate(manifest: dict, template: dict, defs: list | None = None) ->
 
 def compile_patch(patch: dict) -> dict:
     """Compile a **directed patch** into its GraphDef bus wiring via the shared
-    `clausters_core::patch` pass -- the one door every client's patcher uses, so a
+    `clausters_core::graphs::patch` pass -- the one door every client's patcher uses, so a
     patch translates identically everywhere.
 
     ``patch`` is ``{"boxes": [...], "cords": [...]}``: each box a
@@ -2806,7 +2806,7 @@ def binary(op: int, a, b):
 
 class Calc(IntEnum):
     """The numeric functions that are not operators; values match
-    ``clausters_core::numeric::Calc``."""
+    ``clausters_core::math::numeric::Calc``."""
 
     DEGRAD = 0
     RADDEG = 1
@@ -2841,7 +2841,7 @@ class Calc(IntEnum):
 
 class ScaleCalc(IntEnum):
     """The functions that read a scale or a sorted list; values match
-    ``clausters_core::numeric::ScaleCalc``."""
+    ``clausters_core::math::numeric::ScaleCalc``."""
 
     DEGKEY = 0
     KEYDEG = 1
@@ -2852,7 +2852,7 @@ class ScaleCalc(IntEnum):
 
 
 class ListOp(IntEnum):
-    """The list functions; values match ``clausters_core::numeric::ListOp``."""
+    """The list functions; values match ``clausters_core::math::numeric::ListOp``."""
 
     NORMALIZE = 0
     NORMALIZESUM = 1
@@ -3242,13 +3242,13 @@ def plugin_catalog(rows: list) -> dict:
     """A catalog from `/plugin_scan` rows: ``{"plugins": [entry, ...],
     "errors": [{"path", "error"}, ...]}``, each entry the plugin's metadata
     with ``key``, ``kind``, ``tags``, ``channels`` and ``controls``
-    (``clausters_core::plugin_catalog::catalog_request``)."""
+    (``clausters_core::graphs::plugin_catalog::catalog_request``)."""
     return _json_call(lib().clausters_core_plugin_catalog, {"rows": rows}, "plugin catalog")
 
 
 def plugin_find(plugins: list, query: dict) -> int:
     """The one catalog entry a query names, as an index, or `ValueError` naming
-    the candidates (``clausters_core::plugin_catalog::search_request``)."""
+    the candidates (``clausters_core::graphs::plugin_catalog::search_request``)."""
     answer = _json_call(lib().clausters_core_plugin_search,
                         {"plugins": plugins, "query": query, "one": True}, "plugin search")
     return int(answer["index"])
@@ -3256,7 +3256,7 @@ def plugin_find(plugins: list, query: dict) -> int:
 
 def plugin_filter(plugins: list, query: dict) -> list:
     """The catalog entries a query holds for, as indices
-    (``clausters_core::plugin_catalog::search_request``)."""
+    (``clausters_core::graphs::plugin_catalog::search_request``)."""
     answer = _json_call(lib().clausters_core_plugin_search,
                         {"plugins": plugins, "query": query, "one": False}, "plugin search")
     return [int(i) for i in answer["indices"]]
@@ -3266,7 +3266,7 @@ def plugin_reference(plugin: dict, inputs, outputs, state=None) -> dict:
     """A plugin def's reference to ``plugin`` (a catalog entry), its ports
     routed by ``inputs`` and ``outputs`` -- ``None``, a first bus, or
     ``{port: bus}`` -- with optional initial ``state`` bytes
-    (``clausters_core::plugin_catalog::reference_request``)."""
+    (``clausters_core::graphs::plugin_catalog::reference_request``)."""
     payload = {"plugin": plugin, "inputs": inputs, "outputs": outputs,
                "state": None if state is None else list(state)}
     return _json_call(lib().clausters_core_plugin_reference, payload, "plugin reference")
@@ -3276,7 +3276,7 @@ def node_editor(node: int, name: str, controls: list, query: str = "", page: int
     """The generic editor of ``node``, whose def is called ``name`` and has
     ``controls`` (dicts as `ControlInfo.description` writes them): the window,
     the page of controls that match ``query``, and the pages there are
-    (``clausters_core::node_editor::editor_request``)."""
+    (``clausters_core::graphs::node_editor::editor_request``)."""
     payload = {"node": node, "name": name, "controls": controls, "query": query,
                "page": page}
     return _json_call(lib().clausters_core_node_editor, payload, "node editor")
@@ -3299,7 +3299,7 @@ def event_of_midi(message: bytes) -> dict:
 
 def midi_parse(message: bytes, played: bool = False) -> "tuple | None":
     """The MIDI 1.0 message ``message`` begins with, taken apart by the core
-    (`clausters_core::midi::Message`): ``(kind, channel, first, second)``,
+    (`clausters_core::wire::midi::Message`): ``(kind, channel, first, second)``,
     the kind numbered note-off, note-on, polyphonic pressure, control change,
     program change, channel pressure, bend from 0, as sent or, with
     ``played``, as played (a note-on of velocity 0 is a note-off). ``None``
@@ -3314,7 +3314,7 @@ def midi_parse(message: bytes, played: bool = False) -> "tuple | None":
 
 def config_user_path() -> "str | None":
     """The user's configuration file, by the one rule the server and the GUI
-    host follow (`clausters_core::config::user_config_path`):
+    host follow (`clausters_core::formats::config::user_config_path`):
     ``$CLAUSTERS_CONFIG``, else ``clausters/config.toml`` in the platform's
     configuration folder. ``None`` when the platform names none."""
     fn = lib().clausters_core_config_user_path
@@ -3335,7 +3335,7 @@ def _spelled(arg):
 
 def reply_read(reply: str, args) -> Any:
     """A server reply's arguments read into its record by the core
-    (`clausters_core::replies`): ``reply`` is ``"node"``, ``"tree"``,
+    (`clausters_core::wire::replies`): ``reply`` is ``"node"``, ``"tree"``,
     ``"def"``, ``"buffers"`` or ``"ugen"``. The record is plain data, its
     numbers that JSON cannot write spelled ``"NaN"``, ``"Infinity"`` or
     ``"-Infinity"`` (``float`` reads each). Raises `ValueError` on a reply
@@ -3390,7 +3390,7 @@ def rng_seed(seed: int) -> int:
 
 
 class Draw(IntEnum):
-    """The random distributions; values match ``clausters_core::rng::Draw``."""
+    """The random distributions; values match ``clausters_core::math::rng::Draw``."""
 
     RAND = 0
     RAND2 = 1
@@ -3692,7 +3692,7 @@ def _unshape(number: float, curvature: float):
 
 
 class TimelineOrder:
-    """**A timeline's items, kept by beat** (`clausters_core::timeline::Order`):
+    """**A timeline's items, kept by beat** (`clausters_core::timing::timeline::Order`):
     each under the id its client gave it, in the order a pass meets them -- by
     beat, two at one beat in the order they were added. The items themselves
     are the client's; this holds where they are.
@@ -3798,21 +3798,21 @@ class TimelineOrder:
 
 def timeline_wrap_origin(tempo_map: "TempoMap", origin: float, start: float, end: float) -> float:
     """Where a timeline's beat 0 falls after its pass wraps from ``end`` back
-    to ``start`` (`clausters_core::timeline::wrap_origin`)."""
+    to ``start`` (`clausters_core::timing::timeline::wrap_origin`)."""
     return float(lib().clausters_core_timeline_wrap_origin(
         tempo_map._handle, float(origin), float(start), float(end)))
 
 
 def playhead_anchor(now: float, latency: float, sample_rate: float, at_samples: float) -> float:
     """The sample-clock value a pass's beat 0 maps to
-    (`clausters_core::timeline::anchor`)."""
+    (`clausters_core::timing::timeline::anchor`)."""
     return float(lib().clausters_core_playhead_anchor(
         float(now), float(latency), float(sample_rate), float(at_samples)))
 
 
 def playhead_tail(since: float, beat: float, clock: float, end: float) -> float:
     """Where the line stands while the last item still sounds
-    (`clausters_core::timeline::tail_position`)."""
+    (`clausters_core::timing::timeline::tail_position`)."""
     return float(lib().clausters_core_playhead_tail(
         float(since), float(beat), float(clock), float(end)))
 
@@ -3820,7 +3820,7 @@ def playhead_tail(since: float, beat: float, clock: float, end: float) -> float:
 def playhead_end(position: float, end: float, rolling: bool, tail, since: float,
                  clock: float) -> tuple:
     """Whether a pass whose scan ran out has ended
-    (`clausters_core::timeline::pass_end`): ``("ringing", since, beat)`` while
+    (`clausters_core::timing::timeline::pass_end`): ``("ringing", since, beat)`` while
     its last item sounds, ``("ended", at)`` where its cursor parks."""
     out = (ctypes.c_double * 2)()
     ts, tb = tail if tail is not None else (0.0, 0.0)

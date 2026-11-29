@@ -879,7 +879,7 @@ sorting is what keeps that out of the comparison instead of coupling one
 client's builder to the other's.
 
 Nothing downstream reads a type out of the spelling. A parameter declares
-`"type": "float"` and the core's resolver coerces an integer to it (`clausters_core::bundle`); a
+`"type": "float"` and the core's resolver coerces an integer to it (`clausters_core::formats::bundle`); a
 def payload's `{"const": 1}` deserializes into an `f32` field; the native leg's
 `boot_messages` is the one place a JSON integer means something — it becomes an
 OSC `Int` rather than a `Float` — and the server's own reader accepts an int
@@ -1013,8 +1013,8 @@ what was heard; read back through the editor's meter it read zero.
 
 Decision: wherever the engine has threads -- natively, and in a page whose
 build has `target_feature = "atomics"` -- `TransportDiskIn` is the native
-reader (`dsp::stream`), its thread spawned through `clausters_core::threads`
-(a worker in a page) and its files read through `clausters_core::files`, and
+reader (`dsp::stream`), its thread spawned through `clausters_core::platform::threads`
+(a worker in a page) and its files read through `clausters_core::platform::files`, and
 the I/O thread's account and offline waits are one module both build
 (`dsp::io_thread`, which counts its naps where a page has no clock). Only a
 page whose engine has no threads, a client's, keeps the host-fed reader. So

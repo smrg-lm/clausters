@@ -4,7 +4,7 @@ use super::*;
 use crate::host::values::RulerY;
 use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
@@ -821,7 +821,7 @@ fn a_note_axis_names_the_notes_at_its_tuning() {
         assert!((tuning_of(nyq, floor) - a4).abs() < 1e-6);
         // **MIDI 0 at the bottom, 127 at the top, an even step apiece**
         for (m, d) in [(0.0, 0.0), (69.0, 69.0 / 127.0), (127.0, 1.0)] {
-            let f = clausters_core::scale::midi_to_hz_tuned(m, a4);
+            let f = clausters_core::analysis::scale::midi_to_hz_tuned(m, a4);
             assert!((hz_to_display(f, nyq, FreqScale::Note, floor) - d).abs() < 1e-9);
             assert!((display_to_hz(d, nyq, FreqScale::Note, floor) - f).abs() < 1e-6);
         }
@@ -847,13 +847,13 @@ fn a_note_axis_names_the_notes_at_its_tuning() {
         assert!(near(a4));
         // zoomed in to an octave around A4, the naturals are named
         let c4 = hz_to_display(
-            clausters_core::scale::midi_to_hz_tuned(60.0, a4),
+            clausters_core::analysis::scale::midi_to_hz_tuned(60.0, a4),
             nyq,
             FreqScale::Note,
             floor,
         );
         let c5 = hz_to_display(
-            clausters_core::scale::midi_to_hz_tuned(72.0, a4),
+            clausters_core::analysis::scale::midi_to_hz_tuned(72.0, a4),
             nyq,
             FreqScale::Note,
             floor,

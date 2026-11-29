@@ -9,7 +9,7 @@
 //! gives resolution-matched down-sampling when zoomed out, so we never draw more
 //! than the screen needs.
 
-pub use clausters_core::stft::{
+pub use clausters_core::analysis::stft::{
     REF_FLOOR, Stft, analysis_window, column_into, hop_capped, max_frames, quantize,
 };
 
@@ -31,7 +31,7 @@ pub const MAX_ROLLING_FRAMES: usize = MAX_FRAMES / 2;
 /// Frequency axis mapping for the spectrogram's vertical axis. Beyond the
 /// classic linear/log pair, the two perceptual scales (mel and bark) map the
 /// display coordinate through the shared closed forms in
-/// `clausters_core::scale` -- the shader carries the identical formulas.
+/// `clausters_core::analysis::scale` -- the shader carries the identical formulas.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FreqScale {
     Linear,
@@ -1068,7 +1068,7 @@ impl TimelineView for SpectrogramView {
 mod tests {
     use super::*;
 
-    // The analysis is tested where it lives (`clausters_core::stft`); here,
+    // The analysis is tested where it lives (`clausters_core::analysis::stft`); here,
     // what a view puts on the card of it.
 
     /// **What is on the card is what the screen can show of what it shows.**

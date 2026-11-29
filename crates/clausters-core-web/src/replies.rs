@@ -1,4 +1,4 @@
-//! **The server's replies, read once** -- `clausters_core::replies` for the
+//! **The server's replies, read once** -- `clausters_core::wire::replies` for the
 //! page.
 
 #[cfg(target_arch = "wasm32")]
@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn reply_read(request: &str) -> String {
     match serde_json::from_str(request) {
-        Ok(request) => clausters_core::replies::answer(&request).to_string(),
+        Ok(request) => clausters_core::wire::replies::answer(&request).to_string(),
         Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
     }
 }

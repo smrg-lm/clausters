@@ -64,7 +64,7 @@ fn file_arg(arg: &str) -> Result<PathBuf, String> {
 /// Reads a line (without the program's name): the log's verbosity first, as
 /// the server and the host read it, then the editor's own flags.
 fn read_line(args: impl IntoIterator<Item = String>) -> Result<(i8, Cli), clap::Error> {
-    let (verbosity, rest) = clausters_core::config::cli::verbosity(args);
+    let (verbosity, rest) = clausters_core::formats::config::cli::verbosity(args);
     let cli = Cli::try_parse_from(std::iter::once("clausters-editor".to_string()).chain(rest))?;
     Ok((verbosity, cli))
 }
@@ -120,7 +120,7 @@ fn run(cli: Cli) -> Result<(), String> {
     // what a hand used is the host's list, kept where every program of the
     // project keeps it, and a headless editor's hand is a script's
     if !cli.headless
-        && let Some(dir) = clausters_core::folders::data_dir(None)
+        && let Some(dir) = clausters_core::platform::folders::data_dir(None)
     {
         host.keep_recent(Box::new(clausters_gui::host::recent::DiskKeep::under(&dir)));
     }
@@ -135,7 +135,7 @@ fn run(cli: Cli) -> Result<(), String> {
     let files = cli.files;
     // a session's client reaches this host over TCP as it reaches any, on
     // the same port, so a large tree is not bounded by a datagram
-    let frame = clausters_core::osc::DEFAULT_MAX_FRAME;
+    let frame = clausters_core::wire::osc::DEFAULT_MAX_FRAME;
     let tcp = socket.local_addr().ok().map(|addr| (addr, frame));
     // and a client that speaks only WebSocket, on a port of its own
     let ws = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))

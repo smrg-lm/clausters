@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use super::{Hairpin, Interpretation, dynamic_map, placed_of, prevailing, spanners};
 use crate::model::Sheet;
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 /// One break-point of a staff's level.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]

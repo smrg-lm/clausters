@@ -395,7 +395,7 @@ test("a cache says what it is, and nothing about what it holds", () => {
     // Those five are the whole reading surface, and deliberately: what a cell
     // holds is a question a *drawing* asks, and the GUI host is what draws.
     // The reduction itself is asserted above against the Python client's
-    // bytes, and in `clausters_core::peaks`, where the code lives.
+    // bytes, and in `clausters_core::analysis::peaks`, where the code lives.
     peaks.free();
 });
 

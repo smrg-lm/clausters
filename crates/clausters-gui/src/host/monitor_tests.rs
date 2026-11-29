@@ -11,7 +11,7 @@ use std::time::Duration;
 /// The transport the monitor plays on in these tests: the first one a host
 /// with the whole of the default space takes, above the one addressed by
 /// number.
-const MONITOR: i32 = clausters_core::ids::FIXED_TRANSPORTS as i32;
+const MONITOR: i32 = clausters_core::wire::ids::FIXED_TRANSPORTS as i32;
 
 /// The session's own picture, in miniature: a take drawn **twice** -- as a
 /// clip in a lane, and as the navigable editor under it -- both naming the
@@ -125,7 +125,7 @@ const PASS: [&str; 4] = [
 fn received(server: &UdpSocket) -> Option<OscMessage> {
     let mut buf = [0u8; 4096];
     let (len, _) = server.recv_from(&mut buf).ok()?;
-    match clausters_core::osc::decode_packet(&buf[..len]).ok()? {
+    match clausters_core::wire::osc::decode_packet(&buf[..len]).ok()? {
         OscPacket::Message(m) => Some(m),
         _ => None,
     }

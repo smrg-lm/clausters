@@ -14,7 +14,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Fixed(3),
         &[
             inp("signal", 0.0),
-            inp_opt("decay", clausters_core::measure::METER_FALL_DB),
+            inp_opt("decay", clausters_core::analysis::measure::METER_FALL_DB),
             inp_opt("hold", 0.0),
         ],
         Kr,
@@ -31,7 +31,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Fixed(3),
         &[
             inp("signal", 0.0),
-            inp_opt("decay", clausters_core::measure::METER_FALL_DB),
+            inp_opt("decay", clausters_core::analysis::measure::METER_FALL_DB),
             inp_opt("hold", 0.0),
         ],
         Kr,
@@ -48,8 +48,8 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Fixed(3),
         &[
             inp("signal", 0.0),
-            inp_opt("ceiling", clausters_core::measure::CLIP_CEILING),
-            inp_opt("run", clausters_core::measure::CLIP_RUN as f32),
+            inp_opt("ceiling", clausters_core::analysis::measure::CLIP_CEILING),
+            inp_opt("run", clausters_core::analysis::measure::CLIP_RUN as f32),
         ],
         Kr,
         R_KR_AR,

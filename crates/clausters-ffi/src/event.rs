@@ -1,4 +1,4 @@
-//! What an event's keys mean -- `clausters_core::event` over the C ABI.
+//! What an event's keys mean -- `clausters_core::events::event` over the C ABI.
 //!
 //! A family crosses as a fixed array of `f64`, NaN for a key the event does
 //! not hold: the pitch keys as `[freq, midinote, degree, alter, octave, root]`
@@ -9,7 +9,7 @@
 //! keys, and the answer is the messages its destination plays, or
 //! `{"error": ...}`.
 
-use clausters_core::event::{
+use clausters_core::events::event::{
     self, Level, LevelKey, Pitch, PitchKey, Spelling, amp_of_velocity, render, velocity_of_amp,
 };
 use serde_json::{Map, Value, json};
@@ -269,7 +269,7 @@ fn event_of(req: &Map<String, Value>) -> Map<String, Value> {
 /// A note event as the messages of its synth: `{"event": {...}, "node": n}`
 /// in, `{"start": [..], "release": [..], "sustain": beats}` out, each message a
 /// list of `[tag, value]` arguments with the address first
-/// (`clausters_core::event::render::synth`).
+/// (`clausters_core::events::event::render::synth`).
 ///
 /// # Safety
 /// `request` must be readable for `len` bytes, `out` null or writable for
@@ -297,7 +297,7 @@ pub unsafe extern "C" fn clausters_core_event_synth(
 /// it: `{"event": {...}, "note": id}` in, `{"start": [..], "release": [..],
 /// "sustain": beats}` out, each message a `/node_event` as a list of
 /// `[tag, value]` arguments with the address first
-/// (`clausters_core::event::render::node_note`).
+/// (`clausters_core::events::event::render::node_note`).
 ///
 /// # Safety
 /// `request` must be readable for `len` bytes, `out` null or writable for
@@ -381,7 +381,7 @@ pub unsafe extern "C" fn clausters_core_event_of_midi(
 
 /// **The notation keys**, as JSON: the table of what an event says about the
 /// page it is written on -- each key's `name`, what it `holds`, its `unit`
-/// and which way it `reads` (`clausters_core::event::notation::KEYS`). Size
+/// and which way it `reads` (`clausters_core::events::event::notation::KEYS`). Size
 /// query, then fill; the byte count it needs is returned either way.
 ///
 /// One table for every client: the keys a client lists as notation are these,
@@ -391,14 +391,14 @@ pub unsafe extern "C" fn clausters_core_event_of_midi(
 /// `out` must be null or writable for `out_cap` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn clausters_core_event_notation_keys(out: *mut u8, out_cap: usize) -> usize {
-    let json = clausters_core::event::notation::keys_json();
+    let json = clausters_core::events::event::notation::keys_json();
     // SAFETY: caller guarantees `out` is writable for `out_cap` bytes.
     unsafe { fill(json.as_bytes(), out, out_cap) }
 }
 
 /// **The MIDI note a `pitches` value sounds** -- the notation key's JSON, a
 /// list of written pitches -- or NaN when it is no list holding one
-/// (`clausters_core::event::notation::written_midinote`). What a client asks
+/// (`clausters_core::events::event::notation::written_midinote`). What a client asks
 /// when an event states no sounding pitch, so its own `midinote` and what its
 /// synth is sent agree.
 ///
@@ -412,7 +412,7 @@ pub unsafe extern "C" fn clausters_core_event_written_midinote(
     // SAFETY: forwarded from the caller.
     unsafe { text(pitches, len) }
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|value| clausters_core::event::notation::written_midinote(&value))
+        .and_then(|value| clausters_core::events::event::notation::written_midinote(&value))
         .unwrap_or(f64::NAN)
 }
 
@@ -525,7 +525,7 @@ mod tests {
             .iter()
             .filter_map(|key| key["name"].as_str())
             .collect();
-        assert_eq!(names, clausters_core::event::notation::names());
+        assert_eq!(names, clausters_core::events::event::notation::names());
 
         let pitches = br#"[{"step": "e", "alter": -1, "octave": 4}]"#;
         // SAFETY: the slice is readable for its length.

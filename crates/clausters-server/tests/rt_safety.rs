@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::node::{AddAction, Group, MAX_GROUP_CHILDREN, Place, ROOT_NODE_ID, SynthNode};
 use clausters::server::engine::{BLOCK_SIZE, Cmd, engine_pair};
 use clausters::synthdef::instance::UGenSynth;
@@ -955,7 +955,7 @@ fn typed_controls_do_not_allocate_on_the_audio_thread() {
 
 /// Operator UGens: the generic `UnaryOpUGen`/`BinaryOpUGen` selected by an
 /// opcode index and the fused `MulAdd`/`Sum3`/`Sum4` must stay allocation-free
-/// on the audio thread. They only call `clausters_core::builtins`, which writes
+/// on the audio thread. They only call `clausters_core::math::builtins`, which writes
 /// into caller-provided slices, so there is nothing to allocate -- this guards
 /// that the wiring keeps it so.
 #[test]

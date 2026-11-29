@@ -46,7 +46,7 @@ pub extern "C" fn clausters_core_unix_to_sample(
     anchor_sample: i64,
     sample_rate: f64,
 ) -> i64 {
-    clausters_core::osc::unix_to_sample(unix_secs, anchor_unix, anchor_sample, sample_rate)
+    clausters_core::wire::osc::unix_to_sample(unix_secs, anchor_unix, anchor_sample, sample_rate)
 }
 
 /// Beats to wait so a routine starts on the next `quant` boundary of a grid
@@ -77,14 +77,14 @@ pub extern "C" fn clausters_core_beat_in_bar(beats: f64, quant: f64) -> f64 {
 /// every client shares.
 #[unsafe(no_mangle)]
 pub extern "C" fn clausters_core_ntp_timetag(ntp_secs: f64) -> u64 {
-    clausters_core::osc::timetag_bits(clausters_core::osc::pack_timetag(ntp_secs))
+    clausters_core::wire::osc::timetag_bits(clausters_core::wire::osc::pack_timetag(ntp_secs))
 }
 
 /// A Unix timestamp -> the 64 NTP timetag bits (adds the 1900->1970 offset,
 /// then packs like [`clausters_core_ntp_timetag`]).
 #[unsafe(no_mangle)]
 pub extern "C" fn clausters_core_unix_to_ntp(unix_secs: f64) -> u64 {
-    clausters_core::osc::timetag_bits(clausters_core::osc::unix_to_ntp(unix_secs))
+    clausters_core::wire::osc::timetag_bits(clausters_core::wire::osc::unix_to_ntp(unix_secs))
 }
 
 #[cfg(test)]

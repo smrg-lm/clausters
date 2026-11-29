@@ -7,9 +7,9 @@
 //! server.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::osc;
+use clausters_core::timing::tempoclock;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempoclock;
+use clausters_core::wire::osc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 

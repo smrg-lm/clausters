@@ -331,8 +331,11 @@ pub fn with_out(mut state: Value, out: &[i32]) -> Value {
 }
 
 /// **The dock's answer**, as `/gui_dock_reply` carries it.
-pub fn reply(seq: i32, answer: Result<Value, (String, String)>) -> clausters_core::osc::OscMessage {
-    use clausters_core::osc::{OscMessage, OscType};
+pub fn reply(
+    seq: i32,
+    answer: Result<Value, (String, String)>,
+) -> clausters_core::wire::osc::OscMessage {
+    use clausters_core::wire::osc::{OscMessage, OscType};
     let doc = match answer {
         Ok(value) => json!({"ok": value}),
         Err((kind, message)) => json!({"error": {"type": kind, "message": message}}),

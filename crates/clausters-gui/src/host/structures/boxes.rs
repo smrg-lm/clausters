@@ -38,7 +38,7 @@
 
 use std::sync::Arc;
 
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 
 /// Which part of a box a press grabbed: its body (move) or one of its edges
 /// (resize).

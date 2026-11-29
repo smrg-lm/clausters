@@ -6,7 +6,7 @@ use super::super::held::HeldEngine;
 use super::*;
 use crate::editing::{Caller, Ran};
 use crate::takes::{Header, HeldTake};
-use clausters_core::ids::{IdShare, ServerShape, Space};
+use clausters_core::wire::ids::{IdShare, ServerShape, Space};
 use clausters_editing::apply::{Applier, Endpoint};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

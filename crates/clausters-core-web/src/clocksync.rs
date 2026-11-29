@@ -7,12 +7,12 @@
 //! the WebSocket carrier's tracker drives.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::clocksync::SampleClockModel;
+use clausters_core::timing::clocksync::SampleClockModel;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// The local-time <-> sample regression, the JS face of
-/// [`clausters_core::clocksync::SampleClockModel`].
+/// [`clausters_core::timing::clocksync::SampleClockModel`].
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = SampleClockModel)]
 pub struct JsSampleClockModel(SampleClockModel);

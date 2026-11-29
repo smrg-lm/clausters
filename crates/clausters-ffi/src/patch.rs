@@ -1,8 +1,8 @@
 //! The patcher's cord-to-bus compile: a patch JSON in, its GraphDef wiring out.
 
 /// The GUI patcher's **cord -> bus pass**: a directed
-/// [`Patch`](clausters_core::patch::Patch) as JSON in (`patch`/`patch_len`), its
-/// [`Compiled`](clausters_core::patch::Compiled) bus wiring as JSON written to
+/// [`Patch`](clausters_core::graphs::patch::Patch) as JSON in (`patch`/`patch_len`), its
+/// [`Compiled`](clausters_core::graphs::patch::Compiled) bus wiring as JSON written to
 /// `out` (capacity `out_cap`). Returns the number of bytes the output JSON needs
 /// -- written iff it fit, so a caller sizes with a first call (a null/small `out`)
 /// then fills -- or `0` when the input is not readable JSON for a `Patch`.
@@ -22,7 +22,7 @@ pub unsafe extern "C" fn clausters_core_patch_compile(
     out: *mut u8,
     out_cap: usize,
 ) -> usize {
-    use clausters_core::patch::{Patch, compile};
+    use clausters_core::graphs::patch::{Patch, compile};
 
     if patch.is_null() {
         return 0;

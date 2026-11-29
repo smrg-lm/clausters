@@ -19,7 +19,7 @@ use std::sync::Arc;
 use crate::dsp::rand::Generators;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use clausters_core::transport_pass::{TransportPass, TransportReading};
+use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
 pub use crate::dsp::BLOCK_SIZE;
@@ -96,7 +96,7 @@ pub enum Cmd {
         id: i32,
         generation: u64,
         source: u128,
-        event: clausters_core::plugin_shm::Event,
+        event: clausters_core::wire::plugin_shm::Event,
     },
     /// The shared beat grid's tempo, converted to BPM off RT.
     PluginTempo {
@@ -633,7 +633,7 @@ fn level_release(sample_rate: f32) -> f32 {
 
 /// Release rate of a held bus level, in dB per second: the shared core's, so
 /// the level a bus publishes falls at the rate every meter drawing it falls at.
-pub const LEVEL_RELEASE_DB_PER_SEC: f32 = clausters_core::measure::METER_FALL_DB;
+pub const LEVEL_RELEASE_DB_PER_SEC: f32 = clausters_core::analysis::measure::METER_FALL_DB;
 
 /// Audio-thread half. `process_block` does not allocate, lock or do I/O.
 pub struct Engine {
@@ -834,7 +834,7 @@ pub fn engine_pair_full(
     let node_costs = Arc::clone(tree.costs());
     let tap_buses = vec![-1i32; ipc.as_ref().map_or(0, |s| s.taps())];
     let segment = ipc.clone();
-    let generators = Generators::seeded(clausters_core::rng::entropy_seed());
+    let generators = Generators::seeded(clausters_core::math::rng::entropy_seed());
     let engine = Engine {
         generators: Arc::clone(&generators),
         sample_rate,

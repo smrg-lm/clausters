@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use clausters_core::osc::{ntp_to_unix, unix_to_ntp};
+use clausters_core::wire::osc::{ntp_to_unix, unix_to_ntp};
 use rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, encoder};
 use tracing::{error, info, warn};
 

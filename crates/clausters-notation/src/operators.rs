@@ -22,7 +22,7 @@
 
 use super::model::{Grid, Item, Meter, Pitch, Sheet, Staff, Step, Voice};
 use super::ops::Span;
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 /// Split a run of items at `t`, measured from the run's start.
 ///

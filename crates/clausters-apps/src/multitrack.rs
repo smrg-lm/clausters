@@ -28,8 +28,8 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use clausters_core::tempoclock::secs_to_samples;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempoclock::secs_to_samples;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::Multitrack;
 use clausters_editing::multitrack::{self as projection, Look};
 

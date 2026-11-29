@@ -51,7 +51,7 @@ pub(crate) struct AudioHost {
     from_app: Receiver<FromApp>,
     /// Its other end, for the thread.
     out: Said,
-    thread: Option<clausters_core::threads::Spawned>,
+    thread: Option<clausters_core::platform::threads::Spawned>,
     windows: HashMap<i32, AudioWindow>,
     /// What the windows' meters and play cursors read: the engine's own,
     /// once it is open.
@@ -170,7 +170,7 @@ impl BusSource for EngineSource {
     fn transport_reading(
         &self,
         transport: usize,
-    ) -> Option<clausters_core::transport_pass::TransportReading> {
+    ) -> Option<clausters_core::timing::transport_pass::TransportReading> {
         self.0.transport_reading(transport)
     }
 }

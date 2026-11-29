@@ -10,7 +10,7 @@
 //! frame a caller counts in, crossed to the transport's samples by the
 //! function it hands in.
 
-use clausters_core::ids::{IdError, IdSpaces, Space};
+use clausters_core::wire::ids::{IdError, IdSpaces, Space};
 use serde::{Deserialize, Serialize};
 
 use crate::instance::Op;

@@ -316,7 +316,7 @@ pub struct Limits {
     pub max_ugen_inputs: usize,
     /// Independent transports (`--transports`), each with its own governed
     /// group, clocks, position, loop, end mark and scheduling queue. Clamped
-    /// to `1..=`[`clausters_core::shm::MAX_TRANSPORTS`]; transport 0 is the
+    /// to `1..=`[`clausters_core::wire::shm::MAX_TRANSPORTS`]; transport 0 is the
     /// one a server has always had.
     pub transports: usize,
     /// Event buses (`--event-buses`): the notes and channel messages a
@@ -358,7 +358,7 @@ impl Limits {
             max_ugen_inputs: self.max_ugen_inputs.clamp(1, MAX_UGEN_INPUTS),
             transports: self
                 .transports
-                .clamp(1, clausters_core::shm::MAX_TRANSPORTS),
+                .clamp(1, clausters_core::wire::shm::MAX_TRANSPORTS),
             event_buses: self.event_buses.max(1),
         }
     }
@@ -1610,7 +1610,7 @@ pub fn ugen_cmd_selector(name: &str) -> u32 {
 
 /// Reads input `i` from a block or a single-sample slice: the core's, which
 /// the client's value functions broadcast a slice with too.
-pub use clausters_core::builtins::at;
+pub use clausters_core::math::builtins::at;
 
 /// scsynth's interpolation of a **control-rate parameter** across an audio
 /// slice: where a UGen derives something from a control (a gain from a pan

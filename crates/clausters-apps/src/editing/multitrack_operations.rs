@@ -51,7 +51,7 @@ impl Editing {
         run: u64,
         result: Result<(), String>,
         caller: &mut dyn Caller,
-        ids: &mut clausters_core::ids::IdSpaces,
+        ids: &mut clausters_core::wire::ids::IdSpaces,
     ) -> Ran {
         let mut ran = Ran::default();
         let Some(work) = self.multitrack_waits.get(&run) else {
@@ -81,7 +81,7 @@ impl Editing {
         &mut self,
         dispatch: Dispatch<Commit, multitrack::Outcome>,
         caller: &mut dyn Caller,
-        ids: &mut clausters_core::ids::IdSpaces,
+        ids: &mut clausters_core::wire::ids::IdSpaces,
         ran: &mut Ran,
     ) {
         let settled = super::settle_operation(

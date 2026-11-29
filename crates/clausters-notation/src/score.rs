@@ -639,13 +639,13 @@ impl<E: Engraver> Score<E> {
             let mut spans: std::collections::HashMap<
                 u64,
                 (
-                    clausters_core::ratio::Ratio,
-                    clausters_core::ratio::Ratio,
+                    clausters_core::math::ratio::Ratio,
+                    clausters_core::math::ratio::Ratio,
                     usize,
                 ),
             > = std::collections::HashMap::new();
             for voice in sheet.voices() {
-                let mut t = clausters_core::ratio::Ratio::ZERO;
+                let mut t = clausters_core::math::ratio::Ratio::ZERO;
                 for item in &voice.items {
                     spans.insert(item.id(), (t, item.dur(), item.pitches().len()));
                     t = t + item.dur();

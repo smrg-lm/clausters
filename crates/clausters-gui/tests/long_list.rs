@@ -12,8 +12,8 @@
 
 use std::time::Instant;
 
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::peaks::MultiPyramid;
+use clausters_core::analysis::peaks::MultiPyramid;
+use clausters_core::wire::osc::{OscMessage, OscType};
 use clausters_gui::host::disk::List;
 use clausters_gui::host::disk::answer::{Answer, Answerer, Got, SAMPLE_BLOCK};
 use clausters_gui::host::disk::native::Disk;
@@ -27,9 +27,10 @@ const COLUMNS: usize = 760;
 /// Writes an hour of stereo as a float W64, its peaks and the spectral
 /// summary beside them, a minute at a time, so none is ever held whole.
 fn write_take(path: &str, peaks: &str) {
-    let mut w = clausters_core::pcm::Writer::create(path, CHANNELS, SR as f64, "float").unwrap();
+    let mut w =
+        clausters_core::formats::pcm::Writer::create(path, CHANNELS, SR as f64, "float").unwrap();
     let mut stats = Vec::with_capacity(FRAMES.div_ceil(256) * CHANNELS * 3);
-    let mut spectra = clausters_core::spectra::Accumulator::new(CHANNELS);
+    let mut spectra = clausters_core::analysis::spectra::Accumulator::new(CHANNELS);
     spectra.set_channels(CHANNELS);
     let mut columns = Vec::new();
     let mut s = 1u32;
@@ -66,9 +67,9 @@ fn write_take(path: &str, peaks: &str) {
     assert!(pyramid.write_buckets(0, 256, &stats));
     pyramid.write_cache(peaks).unwrap();
     spectra.finish(&mut |col: &[u8]| columns.extend_from_slice(col));
-    clausters_core::spectra::Spectra::from_columns(FRAMES, CHANNELS, &columns)
+    clausters_core::analysis::spectra::Spectra::from_columns(FRAMES, CHANNELS, &columns)
         .unwrap()
-        .write(clausters_core::spectra::beside_peaks(peaks))
+        .write(clausters_core::analysis::spectra::beside_peaks(peaks))
         .unwrap();
 }
 
@@ -166,7 +167,7 @@ fn an_hour_is_opened_edited_and_zoomed_by_what_its_window_resolves() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("hour.w64").to_string_lossy().into_owned();
     let peaks = dir.join("hour.peaks").to_string_lossy().into_owned();
-    let spectra = clausters_core::spectra::beside_peaks(&peaks);
+    let spectra = clausters_core::analysis::spectra::beside_peaks(&peaks);
     if !std::path::Path::new(&spectra).exists() {
         let t = Instant::now();
         write_take(&path, &peaks);
@@ -279,14 +280,14 @@ fn an_hour_is_opened_edited_and_zoomed_by_what_its_window_resolves() {
                 OscType::Long((columns * hop) as i64),
                 OscType::Int(hop as i32),
                 OscType::Int((COLUMNS - columns) as i32),
-                OscType::Int(clausters_core::spectra::WINDOW as i32),
+                OscType::Int(clausters_core::analysis::spectra::WINDOW as i32),
             ],
         };
         let reply = ask(&mut answerer, &mut disk, &msg, &mut spectrum);
         let OscType::Blob(blob) = &reply.args[5] else {
             panic!("{reply:?}");
         };
-        let came = blob.len() / (CHANNELS * clausters_core::spectra::BINS);
+        let came = blob.len() / (CHANNELS * clausters_core::analysis::spectra::BINS);
         assert!(came > 0, "an answer of no columns");
         columns += came;
     }

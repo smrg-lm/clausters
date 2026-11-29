@@ -333,7 +333,7 @@ impl Domain {
                 // MIDI note 0 to the top of hearing: past the highest MIDI
                 // note, which a frequency is free to be.
                 "hz" => Some(YDomain::hz(
-                    clausters_core::scale::midi_to_hz(0.0),
+                    clausters_core::analysis::scale::midi_to_hz(0.0),
                     20_000.0,
                 )),
                 _ => None,

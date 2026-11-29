@@ -41,7 +41,7 @@
 //! a window would call belongs in `clausters-core`; a user-written function
 //! belongs to the user. Neither belongs here.
 
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{Beats, Body, Document, Member, Node, NodeId, Range, Selection, SourceId, TimeUnit};

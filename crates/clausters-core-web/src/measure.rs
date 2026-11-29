@@ -10,11 +10,11 @@
 //! here keeps state except the peak pyramid, which is a cache by definition.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::loudness;
+use clausters_core::analysis::loudness;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::measure;
+use clausters_core::analysis::measure;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::resample;
+use clausters_core::dsp::resample;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 

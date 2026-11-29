@@ -3,7 +3,7 @@
 
 use crate::host::Host;
 use crate::host::activity::*;
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 impl Host {
     /// Counts `what` against window `def_id`.
@@ -311,7 +311,7 @@ mod editor_tests {
     use crate::host::protocol::{ClientId, GUI_DEF, GUI_FREE, GUI_SET};
     use crate::host::world::HeadClock;
     use clausters_apps::audio::editor::new_json;
-    use clausters_core::osc::OscPacket;
+    use clausters_core::wire::osc::OscPacket;
     use std::net::{Ipv4Addr, SocketAddr};
     use std::time::Duration;
 
@@ -394,7 +394,7 @@ mod editor_tests {
     /// server reports its own.
     #[test]
     fn an_application_window_ticks_while_its_own_transport_rolls() {
-        use clausters_core::transport_pass::{TransportPass, TransportReading};
+        use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
         struct Engine(std::sync::Mutex<bool>);
         impl crate::host::seams::BusSource for Engine {
             fn control(&self, _index: usize) -> f32 {

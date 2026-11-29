@@ -22,7 +22,7 @@ from .. import _native
 from .moment import Moment
 
 
-# The core's message kinds (`clausters_core::midi::Message`, in the order its
+# The core's message kinds (`clausters_core::wire::midi::Message`, in the order its
 # flat form numbers them) -> (message type name, data-field names). A parsed
 # message is a dict ``{'type', 'channel', <fields...>}`` in the style of mido /
 # sc3's responder layer, so `MidiFunc` matches on ``type``.
@@ -43,7 +43,7 @@ def parse_midi(message) -> dict | None:
     """Decode raw channel-voice bytes into a message dict (``{'type',
     'channel', ...}``), or ``None`` for a non-channel-voice / malformed message.
 
-    The bytes are taken apart by the core (`clausters_core::midi::Message`, the
+    The bytes are taken apart by the core (`clausters_core::wire::midi::Message`, the
     reader the server and the MIDI files share): ``pitchwheel`` combines the
     two 7-bit data bytes into a single 14-bit ``pitch`` (0..16383, centre
     8192); every other field is a 7-bit value, a data byte read as its seven

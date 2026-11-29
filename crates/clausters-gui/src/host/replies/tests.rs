@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use super::Front;
 use crate::host::Host;
@@ -159,7 +159,7 @@ impl Probe {
                 };
                 let (start, count) = (index(start), index(count));
                 let n = count.min(take.saturating_sub(start));
-                let blob = clausters_core::osc::sample_blob(&vec![value; n]);
+                let blob = clausters_core::wire::osc::sample_blob(&vec![value; n]);
                 self.on_server_reply(
                     Leg::Server,
                     &OscMessage {
@@ -360,14 +360,14 @@ fn ramp_file(dir: &std::path::Path, name: &str, frames: usize) -> (String, Strin
         .join(format!("{name}.w64"))
         .to_string_lossy()
         .into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
     w.write(&samples).unwrap();
     w.finalize().unwrap();
     let peaks = dir
         .join(format!("{name}.peaks"))
         .to_string_lossy()
         .into_owned();
-    clausters_core::peaks::MultiPyramid::build_interleaved(&samples, 1, 256)
+    clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&samples, 1, 256)
         .write_cache(&peaks)
         .unwrap();
     (path, peaks)
@@ -509,14 +509,14 @@ fn sine_file(
         .join(format!("{name}.w64"))
         .to_string_lossy()
         .into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
     w.write(&samples).unwrap();
     w.finalize().unwrap();
     let peaks = dir
         .join(format!("{name}.peaks"))
         .to_string_lossy()
         .into_owned();
-    clausters_core::peaks::MultiPyramid::build_interleaved(&samples, 1, 256)
+    clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&samples, 1, 256)
         .write_cache(&peaks)
         .unwrap();
     (path, peaks, samples)
@@ -655,7 +655,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             })
         })
     };
-    let (hann, gain) = clausters_core::stft::analysis_window(512);
+    let (hann, gain) = clausters_core::analysis::stft::analysis_window(512);
     let (mut w, mut sp, mut col) = (vec![0.0; 512], vec![0.0; 256], vec![0.0; 256]);
     for c in 0..stft.n_frames() {
         let mut want = vec![0u8; 256];
@@ -671,15 +671,17 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
                     .map(|f| if f < 2 * frames { played(f) } else { 0.0 })
                     .collect(),
             };
-            clausters_core::stft::column_into(&frame, &hann, gain, &mut w, &mut sp, &mut col);
+            clausters_core::analysis::stft::column_into(
+                &frame, &hann, gain, &mut w, &mut sp, &mut col,
+            );
             for (o, m) in want.iter_mut().zip(&col) {
-                *o = (*o).max(clausters_core::stft::quantize(*m));
+                *o = (*o).max(clausters_core::analysis::stft::quantize(*m));
             }
         }
         let got: Vec<u8> = stft
             .column(c)
             .iter()
-            .map(|m| clausters_core::stft::quantize(*m))
+            .map(|m| clausters_core::analysis::stft::quantize(*m))
             .collect();
         assert_eq!(got, want, "column {c}");
     }
@@ -799,8 +801,8 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     // **A whole take analyzed as the file's spectral summary is asked a
     // summary column apart at least**, so it is read from the summary.
     let summary = (
-        clausters_core::spectra::WINDOW,
-        clausters_core::spectra::HOP,
+        clausters_core::analysis::spectra::WINDOW,
+        clausters_core::analysis::spectra::HOP,
         0,
     );
     let owed = crate::host::frame::columns_owed_of(stft, Some(stft), None, &nav, 200.0, summary)
@@ -810,7 +812,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     };
     assert_eq!(whole.start, 0);
     assert!(
-        whole.hop >= clausters_core::spectra::COLUMN_FRAMES,
+        whole.hop >= clausters_core::analysis::spectra::COLUMN_FRAMES,
         "{whole:?}"
     );
     // **Another analysis owes what is shown again**: a window, a hop or a

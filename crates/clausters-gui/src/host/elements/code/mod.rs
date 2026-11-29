@@ -51,7 +51,7 @@ mod help;
 use bar::{Bar, Field, Mode, Part};
 use help::{Completing, Help, call_head};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use serde_json::{Map, Value};
 use unicode_segmentation::UnicodeSegmentation;

@@ -27,7 +27,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType, decode_packet, encode};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, decode_packet, encode};
 use wasm_bindgen::prelude::*;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -1271,7 +1271,7 @@ impl WebApp {
                 self.host.msaa = samples.max(1);
             }
             WebEvent::IdShare(index, of) => {
-                let narrowed = clausters_core::ids::IdShare::new(index, of)
+                let narrowed = clausters_core::wire::ids::IdShare::new(index, of)
                     .and_then(|share| self.host.set_id_share(share));
                 if let Err(e) = narrowed {
                     log(&format!("the host cannot take id share {index}/{of}: {e}"));

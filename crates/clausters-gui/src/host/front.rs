@@ -45,7 +45,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 
 use crate::host::dock::call::Call;

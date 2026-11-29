@@ -1222,7 +1222,7 @@ fn named_def_persists_and_gui_load_reinstantiates_it() {
 
 #[test]
 fn bundle_is_unwrapped_in_order() {
-    use clausters_core::osc::{IMMEDIATE, OscBundle};
+    use clausters_core::wire::osc::{IMMEDIATE, OscBundle};
     let mut host = Host::new();
     let bundle = OscPacket::Bundle(OscBundle {
         timetag: IMMEDIATE,
@@ -1352,7 +1352,7 @@ fn bind_msg(id: i32, target: Vec<OscType>) -> OscPacket {
 
 #[test]
 fn bound_widget_forwards_to_the_audio_server_and_unbinds() {
-    use clausters_core::osc::decode_packet;
+    use clausters_core::wire::osc::decode_packet;
     use std::net::UdpSocket;
     use std::time::Duration;
 
@@ -1935,7 +1935,7 @@ fn a_client_points_a_running_host_at_its_server() {
     );
     assert_eq!(
         host.ids().share(),
-        clausters_core::ids::IdShare::new(1, 2).unwrap()
+        clausters_core::wire::ids::IdShare::new(1, 2).unwrap()
     );
     // with neither a segment nor a share: the leg alone
     let effects = host.handle_packet(
@@ -2058,11 +2058,11 @@ mod window_minimum {
         let def = r#"{"type":"window","w":1,"h":1,"children":[
             {"id":2,"type":"knob","label":"k"},{"id":3,"type":"button","label":"b"}]}"#;
         host.handle_packet(
-            clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
+            clausters_core::wire::osc::OscPacket::Message(clausters_core::wire::osc::OscMessage {
                 addr: crate::host::protocol::GUI_DEF.into(),
                 args: vec![
-                    clausters_core::osc::OscType::Int(1),
-                    clausters_core::osc::OscType::String(def.into()),
+                    clausters_core::wire::osc::OscType::Int(1),
+                    clausters_core::wire::osc::OscType::String(def.into()),
                 ],
             }),
             crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
@@ -2136,12 +2136,12 @@ mod playhead_repaints {
 }
 
 mod bundle_mount {
-    use clausters_core::osc::OscType;
+    use clausters_core::wire::osc::OscType;
     use serde_json::Value;
 
     use super::super::bundle::tests::symbolic;
     use super::super::bundle::{Mount, mount};
-    use clausters_core::bundle::ParamInput;
+    use clausters_core::formats::bundle::ParamInput;
 
     /// The milestone's whole point on this leg: one bundle, mounted twice, with
     /// nothing shared between the instances.
@@ -2194,6 +2194,6 @@ mod bundle_mount {
         assert_ne!(later, node_of(&second));
         // ...and the bundle's widgets are in the host's own window, which no
         // client of this host allocates from.
-        assert!(i64::from(first.def_id) >= clausters_core::widgetids::HOST_BASE);
+        assert!(i64::from(first.def_id) >= clausters_core::wire::widgetids::HOST_BASE);
     }
 }

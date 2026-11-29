@@ -1,10 +1,10 @@
 //! Format-independent discovery, metadata, lifecycle and processing interface.
 
-pub use clausters_core::plugin_catalog::{
+pub use clausters_core::graphs::plugin_catalog::{
     AudioPort, MAX_LABELS, MAX_PARAMETERS, MAX_PLUGINS, MAX_PORTS, NOTE_CHANNELS, NotePort,
     Parameter, PluginInfo, ScanEntry,
 };
-use clausters_core::plugin_shm::{Config, EventList, Span};
+use clausters_core::wire::plugin_shm::{Config, EventList, Span};
 use serde::{Deserialize, Serialize};
 use std::any::Any;
 

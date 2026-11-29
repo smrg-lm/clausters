@@ -121,7 +121,7 @@ pub const MAX_PARTITIONS: usize = 256;
 /// read by `Conv`: `data[0] = L` (partition length), `data[1] = P`
 /// (partition count), then `P` frames of `N = 2L` floats -- each partition
 /// zero-padded to `N` and packed by
-/// [`fft::rfft_into`](clausters_core::fft::rfft_into)
+/// [`fft::rfft_into`](clausters_core::dsp::fft::rfft_into)
 /// (`[dc, nyquist, re1, im1, ...]`).
 pub mod layout {
     /// Header length in samples (`[L, P]`).
@@ -143,7 +143,7 @@ mod ugen {
     use crate::dsp::registry::UGenConfig;
     use crate::dsp::spectral::resolve_fft_size;
     use crate::dsp::{ProcessCtx, ReplyKind, ReplyMsg, UGen, at};
-    use clausters_core::fft;
+    use clausters_core::dsp::fft;
 
     /// Which scsynth name a [`Conv`] serves, which says where its inputs
     /// are and where its kernel comes from.

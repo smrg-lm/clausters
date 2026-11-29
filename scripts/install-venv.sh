@@ -79,7 +79,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # The local state, where the server, the client and the editor resolve it
-# (crates/clausters-core/src/config.rs, crates/clausters-server/src/server/defstore.rs, the shared
+# (crates/clausters-core/src/formats/config.rs, crates/clausters-server/src/server/defstore.rs, the shared
 # memory segments of src/shm, and the editor's folders under its name,
 # crates/clausters-editor/src/native/paths.rs -- with the webview
 # application's under its old identifier, if any are left).

@@ -6,7 +6,7 @@
 // def** (a SynthDef/FaustDef the server has) -- itself a graph -- and the patch
 // compiles to a **GraphDef**, whole nodes wired by server buses. A cord *is* a
 // bus, but you never number one: `compile` runs the shared cord->bus pass
-// (`clausters_core::patch`, through the core's wasm door) that names one bus per
+// (`clausters_core::graphs::patch`, through the core's wasm door) that names one bus per
 // connected net, its writers summing.
 //
 // A box has typed **inlets** and **outlets**; a **cord** runs an outlet to an

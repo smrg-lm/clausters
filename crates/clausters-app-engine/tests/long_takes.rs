@@ -17,7 +17,7 @@
 
 use std::time::Instant;
 
-use clausters::clausters_core::pcm::{Container, Encoding, header};
+use clausters::clausters_core::formats::pcm::{Container, Encoding, header};
 use clausters_apps::audio::editor::{AudioEditor, call_json, new_json};
 use clausters_apps::turn::Event;
 use clausters_editing::apply::{Step, steps_from_json};

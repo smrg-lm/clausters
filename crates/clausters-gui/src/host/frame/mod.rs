@@ -35,7 +35,7 @@ mod underlay;
 pub(crate) use underlay::Copier;
 
 use crate::host::diag;
-use clausters_core::spectra;
+use clausters_core::analysis::spectra;
 use draw::*;
 pub(crate) use draw::{
     draw_stack, draw_time_ruler, draw_tip, marker_at, ruler_strip, ruler_strip_body,

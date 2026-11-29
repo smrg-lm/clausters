@@ -10,7 +10,7 @@
 //! which link it came in on. Nothing blocks a frame: the steps queue, and the
 //! reply path drains them.
 
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 use clausters_editing::apply::Step;
 use clausters_editing::run::{Reply, Runner, Server};
 

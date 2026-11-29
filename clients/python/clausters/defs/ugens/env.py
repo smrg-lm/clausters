@@ -366,7 +366,7 @@ def env_gen_args(env) -> list:
     then a ``(level, time, shape, curve)`` quad per segment.
 
     The server evaluates it with the same shape maths `env_gen` plays
-    (``clausters_core::envshape``), so a buffer filled this way and an `EnvGen`
+    (``clausters_core::math::envshape``), so a buffer filled this way and an `EnvGen`
     reading the same envelope agree. Segment times are **relative** here -- only
     their proportions matter, since what maps the buffer onto real time is
     whatever reads it. Takes an `Env` or a `Bpf`.
@@ -452,7 +452,7 @@ class Bpf:
     It is a **specification and nothing else** -- no buffer, no bus, no
     server. Rendering a control curve to something a node can read is the
     multitrack's job and it is done in the shared crate
-    (``clausters_core::mixer``), once, for every client.
+    (``clausters_core::graphs::mixer``), once, for every client.
 
     Usage::
 

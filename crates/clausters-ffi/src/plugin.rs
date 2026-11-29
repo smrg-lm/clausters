@@ -1,5 +1,5 @@
-//! The plugin catalog's doors (`clausters_core::plugin_catalog`) and a node's
-//! generic editor (`clausters_core::node_editor`): one JSON request in, one
+//! The plugin catalog's doors (`clausters_core::graphs::plugin_catalog`) and a node's
+//! generic editor (`clausters_core::graphs::node_editor`): one JSON request in, one
 //! JSON answer out, the same documents the wasm build takes.
 
 use crate::event::json_door;
@@ -21,7 +21,7 @@ pub unsafe extern "C" fn clausters_core_plugin_catalog(
     // SAFETY: forwarded from the caller.
     unsafe {
         json_door(request, len, out, out_cap, |req| {
-            clausters_core::plugin_catalog::catalog_request(&Value::Object(req.clone()))
+            clausters_core::graphs::plugin_catalog::catalog_request(&Value::Object(req.clone()))
         })
     }
 }
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn clausters_core_plugin_search(
     // SAFETY: forwarded from the caller.
     unsafe {
         json_door(request, len, out, out_cap, |req| {
-            clausters_core::plugin_catalog::search_request(&Value::Object(req.clone()))
+            clausters_core::graphs::plugin_catalog::search_request(&Value::Object(req.clone()))
         })
     }
 }
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn clausters_core_plugin_reference(
     // SAFETY: forwarded from the caller.
     unsafe {
         json_door(request, len, out, out_cap, |req| {
-            clausters_core::plugin_catalog::reference_request(&Value::Object(req.clone()))
+            clausters_core::graphs::plugin_catalog::reference_request(&Value::Object(req.clone()))
         })
     }
 }
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn clausters_core_node_editor(
     // SAFETY: forwarded from the caller.
     unsafe {
         json_door(request, len, out, out_cap, |req| {
-            clausters_core::node_editor::editor_request(&Value::Object(req.clone()))
+            clausters_core::graphs::node_editor::editor_request(&Value::Object(req.clone()))
         })
     }
 }

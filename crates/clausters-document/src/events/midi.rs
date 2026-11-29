@@ -26,9 +26,9 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::envshape::SHAPE_STEP;
-use clausters_core::event::render;
-use clausters_core::midi::Message;
+use clausters_core::events::event::render;
+use clausters_core::math::envshape::SHAPE_STEP;
+use clausters_core::wire::midi::Message;
 
 use super::{CurveKind, Event, EventSequence, MidiSpec};
 use crate::multitrack::Automation;

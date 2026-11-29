@@ -89,7 +89,7 @@ pub fn resolve(
                         let peaks = peaks_for(folder, &path);
                         let file = TakeFile {
                             path: path.as_str().into(),
-                            peaks: clausters_core::files::exists(&peaks)
+                            peaks: clausters_core::platform::files::exists(&peaks)
                                 .then(|| peaks.as_str().into()),
                             channels: info.channels,
                             frames: info.frames,

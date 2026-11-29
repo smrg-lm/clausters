@@ -25,8 +25,8 @@ use std::time::Instant;
 
 use clausters_apps::audio::editor::{AudioEditor, call_json, new_json};
 use clausters_apps::turn::Event;
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::peaks::MultiPyramid;
+use clausters_core::analysis::peaks::MultiPyramid;
+use clausters_core::wire::osc::{OscMessage, OscType};
 use clausters_gui::host::disk::answer::{Answer, Answerer};
 use clausters_gui::host::disk::native::Disk;
 use clausters_gui::host::disk::{List, receive};
@@ -42,7 +42,8 @@ const COLUMNS: usize = 760;
 /// Twenty seconds of stereo as a float W64, and its peaks where the editor
 /// keeps the peaks of a file it opened.
 fn write_take(path: &str, peaks: &str) {
-    let mut w = clausters_core::pcm::Writer::create(path, CHANNELS, SR as f64, "float").unwrap();
+    let mut w =
+        clausters_core::formats::pcm::Writer::create(path, CHANNELS, SR as f64, "float").unwrap();
     let mut s = 1u32;
     let mut block = vec![0.0f32; FRAMES * CHANNELS];
     for x in block.iter_mut() {

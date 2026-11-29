@@ -330,7 +330,7 @@ pub fn users_folder() -> Option<String> {
     if !files::STORAGE_IS_THE_DISK {
         return None;
     }
-    clausters_core::folders::home().map(|home| home.to_string_lossy().into_owned())
+    clausters_core::platform::folders::home().map(|home| home.to_string_lossy().into_owned())
 }
 
 /// A recent file as a list shows it: its name, and its folder beside it,
@@ -386,7 +386,9 @@ impl Keep for DiskKeep {
             .file
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| clausters_core::records::atomic_write(&self.file, &to_bytes(list)));
+            .and_then(|()| {
+                clausters_core::platform::records::atomic_write(&self.file, &to_bytes(list))
+            });
         if let Err(e) = written {
             crate::host::diag::warn!(
                 "{}: the files used recently are not kept: {e}",

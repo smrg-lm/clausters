@@ -9,7 +9,7 @@
 //! the pointer there and the press would otherwise fall through to whatever
 //! the container's plan does with empty space.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::chrome;

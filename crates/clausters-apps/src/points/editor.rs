@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use clausters_core::tempoclock::samples_to_secs;
+use clausters_core::timing::tempoclock::samples_to_secs;
 use clausters_document::history::Editable;
 use clausters_document::multitrack::Automation;
 use clausters_document::points::{self as vocabulary, POINTS, Points};

@@ -214,7 +214,9 @@ mod workers {
                         .map(|(control, native, value)| {
                             let text = match native {
                                 Some(native) => admin.value_text(native, value, None)?.1,
-                                None => clausters_core::node_editor::format_value(value, ""),
+                                None => {
+                                    clausters_core::graphs::node_editor::format_value(value, "")
+                                }
                             };
                             Ok((control, text))
                         })

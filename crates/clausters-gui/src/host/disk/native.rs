@@ -10,7 +10,7 @@ use std::fs::File;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 
 use super::answer::{Answer, Answerer, Got, Need, Stat};
 use super::{DiskLink, List};

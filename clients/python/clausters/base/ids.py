@@ -67,7 +67,7 @@ def share_of(base: int, span: int, share: "IdShare | None" = None):
     so, which is the failure this whole mechanism exists to make loud.
     """
     share = WHOLE if share is None else share
-    # The slicing is the core's (`clausters_core::ids::share_of`), the one every
+    # The slicing is the core's (`clausters_core::wire::ids::share_of`), the one every
     # endpoint's allocators stand on.
     from .. import _native
     return _native.ids_share_of(base, span, share.index, share.of)

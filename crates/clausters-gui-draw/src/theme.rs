@@ -321,15 +321,15 @@ theme_roles! {
     /// the next.
     meter_field = [0.078, 0.078, 0.078, 1.0];
     /// A meter's column below the alignment level
-    /// (`clausters_core::measure::METER_WARN_DB`): the level a mix works at.
+    /// (`clausters_core::analysis::measure::METER_WARN_DB`): the level a mix works at.
     meter_low = [0.24, 0.78, 0.44, 1.0];
     /// Its column from the alignment level to the hot end
-    /// (`clausters_core::measure::METER_HOT_DB`): headroom being used. Held
+    /// (`clausters_core::analysis::measure::METER_HOT_DB`): headroom being used. Held
     /// across the middle of that span, with a short blend
     /// (`METER_BLEND_DB`) at each end, so a column at -12 dB reads amber
     /// rather than a yellow-green on its way to red.
     meter_mid = [0.95, 0.80, 0.25, 1.0];
-    /// Its column from the hot end (`clausters_core::measure::METER_HOT_DB`)
+    /// Its column from the hot end (`clausters_core::analysis::measure::METER_HOT_DB`)
     /// to the top: the last decibels, where a peak that grows any further
     /// clips. Reached at -6 and held to the top, or the column would read
     /// amber at -6 and red only at full scale, which says the opposite of what

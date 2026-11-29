@@ -11,7 +11,7 @@ which buses its ports use and the state it starts from, which is what the
 server stores and what a `Synth` instantiates.
 
 The vocabulary, the search and the port rule are the shared core's
-(`clausters_core::plugin_catalog`), so every client reads a catalog the same
+(`clausters_core::graphs::plugin_catalog`), so every client reads a catalog the same
 way and a def that does not fit its plugin is refused before it is sent.
 """
 import json

@@ -2,7 +2,7 @@
 
 use crate::host::Host;
 use crate::host::disk::*;
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 use std::sync::Arc;
 
 impl Host {

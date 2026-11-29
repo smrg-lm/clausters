@@ -7,12 +7,12 @@
 //! them impossible to collide.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::widgetids::WidgetIds;
+use clausters_core::wire::widgetids::WidgetIds;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// A client's widget-id space, the JS face of
-/// [`clausters_core::widgetids::WidgetIds`].
+/// [`clausters_core::wire::widgetids::WidgetIds`].
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = WidgetIds)]
 pub struct JsWidgetIds(WidgetIds);

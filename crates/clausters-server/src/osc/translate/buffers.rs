@@ -407,10 +407,10 @@ pub fn parse_buffer_gen(
             let [OscType::Int(fft_size), OscType::Int(src_buf)] = rest else {
                 return Err("prepare_partconv expects: fftSize, srcBufnum".into());
             };
-            if *fft_size < 0 || !clausters_core::fft::supports(*fft_size as usize) {
+            if *fft_size < 0 || !clausters_core::dsp::fft::supports(*fft_size as usize) {
                 return Err(format!(
                     "prepare_partconv: unsupported fftSize {fft_size}; use one of {:?}",
-                    clausters_core::fft::SUPPORTED_SIZES
+                    clausters_core::dsp::fft::SUPPORTED_SIZES
                 ));
             }
             let Some(src) = mirror_buffer(mirror, *src_buf) else {
@@ -562,7 +562,7 @@ fn parse_set_runs(args: &[OscType]) -> Result<Vec<SampleWrite>, String> {
                     bytes.len()
                 ));
             }
-            let values = clausters_core::osc::blob_samples(bytes).collect();
+            let values = clausters_core::wire::osc::blob_samples(bytes).collect();
             Ok(SampleWrite::flat(at, values))
         })
         .collect()

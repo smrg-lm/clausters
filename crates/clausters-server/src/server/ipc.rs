@@ -12,7 +12,7 @@
 //!   calling into the cdylib.
 //!
 //! **The layout itself is not here.** It is
-//! [`clausters_core::shm`], because four processes read
+//! [`clausters_core::wire::shm`], because four processes read
 //! it and a layout mirrored by hand in each of them is a layout that drifts --
 //! which it did, twice, in ways a version number cannot catch. What this module
 //! owns is what is genuinely the *server's*: getting the memory (a mapped file
@@ -43,12 +43,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
-use clausters_core::shm::{self, View};
-use clausters_core::transport_pass::{TransportPass, TransportReading};
+use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
+use clausters_core::wire::shm::{self, View};
 
 use crate::dsp::{BLOCK_SIZE, ControlBuses, NUM_AUDIO_BUSES, NUM_CONTROL_BUSES};
 
-pub use clausters_core::shm::{
+pub use clausters_core::wire::shm::{
     ABI_VERSION, BufferShape, DEFAULT_PEER, DEFAULT_TAP_FRAMES, DEFAULT_TAPS, MAGIC, RING_CAPACITY,
     Role,
 };
@@ -212,7 +212,7 @@ pub struct Segment {
 }
 
 // SAFETY: the shared state is atomics and ring bytes accessed under the SPSC
-// cursor protocol (`clausters_core::shm`); the raw pointer inside `Backing` is
+// cursor protocol (`clausters_core::wire::shm`); the raw pointer inside `Backing` is
 // the mapping this value owns and unmaps exactly once.
 unsafe impl Send for Segment {}
 unsafe impl Sync for Segment {}

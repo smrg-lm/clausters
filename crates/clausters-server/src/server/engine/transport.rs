@@ -10,7 +10,7 @@
 use std::ops::Range;
 use std::sync::atomic::AtomicU64;
 
-use clausters_core::transport_pass::TransportPass;
+use clausters_core::timing::transport_pass::TransportPass;
 
 use super::{Cmd, Engine, Garbage, LANE_CAPACITY, SCHED_CAPACITY, cmd_target_nodes};
 use crate::dsp::{BLOCK_SIZE, ProcessCtx, TransportCtx};

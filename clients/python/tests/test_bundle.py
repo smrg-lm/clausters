@@ -4,7 +4,7 @@ through.
 The writer's job is that a written bundle *mounts* -- so most of these assert
 what it refuses, not just what it emits: a hole baked into a def payload, a
 default that does not type-check, a symbol declared twice. The mount itself is
-tested in Rust (`clausters_core::bundle`) and in the browser
+tested in Rust (`clausters_core::formats::bundle`) and in the browser
 (`clients/web/tests/components.html`); what is checked here is the file the
 three legs read.
 """

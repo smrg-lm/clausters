@@ -31,7 +31,7 @@
 use std::net::UdpSocket;
 use std::sync::Arc;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_gui::element::{Claim, Ctx, Input};
 use clausters_gui::host::Host;
 use clausters_gui::{Element, register, tree};

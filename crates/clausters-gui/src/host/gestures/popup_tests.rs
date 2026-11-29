@@ -2,7 +2,7 @@
 //! its three places, and what the wheel, the keys and pointer motion do while
 //! one is open.
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use super::super::Host;
 use super::super::popup::Owner;

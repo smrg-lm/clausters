@@ -4,7 +4,7 @@
 //! process's, and an effect that opens or ends a window is carried out on
 //! winit's loop (or the headless one).
 
-use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
 use clausters_net::Conn;
 use tracing::warn;
 

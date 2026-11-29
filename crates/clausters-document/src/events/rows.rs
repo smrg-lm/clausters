@@ -12,7 +12,7 @@
 //! As the event means it, not as it happens to spell it. A note written by
 //! its `degree`, its `freq` or only its `pitches` still has a `midinote`, and
 //! one that states a `velocity` still has an `amp`: the pitch and the level
-//! are families (`clausters_core::event`) and a row reads through them, as
+//! are families (`clausters_core::events::event`) and a row reads through them, as
 //! `sustain` is read through `dur` and `legato`. `at` and `id` are the
 //! event's own place and identity. Any other key is the value the event
 //! holds, and a key it does not hold is null.
@@ -39,7 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::event::render::{self, Type};
+use clausters_core::events::event::render::{self, Type};
 
 use super::{CurveKind, Event, EventSequence, MidiSpec};
 

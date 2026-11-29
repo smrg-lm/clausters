@@ -19,7 +19,7 @@
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::scale::note_name;
+use clausters_core::analysis::scale::note_name;
 use clausters_document::EventSequence;
 use clausters_editing::conversation::Correction;
 use clausters_editing::events::label_of;
@@ -150,11 +150,11 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
             row.extend((0..if notation { 4 } else { 3 }).map(|_| json!("")));
             row
         } else {
-            let pitch = clausters_core::event::render::pitch_of(&keys)
-                .midinote(&clausters_core::event::render::scale_of(&keys));
-            let level = clausters_core::event::render::level_of(&keys);
+            let pitch = clausters_core::events::event::render::pitch_of(&keys)
+                .midinote(&clausters_core::events::event::render::scale_of(&keys));
+            let level = clausters_core::events::event::render::level_of(&keys);
             let channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0);
-            let held = clausters_core::event::render::sustain_of(&keys);
+            let held = clausters_core::events::event::render::sustain_of(&keys);
             let mut row = vec![
                 json!(at),
                 json!("note"),

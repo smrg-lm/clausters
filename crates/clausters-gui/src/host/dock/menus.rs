@@ -76,8 +76,8 @@ impl Host {
                         widget_id: id,
                         seq,
                         args: vec![
-                            clausters_core::osc::OscType::String("menu_from".into()),
-                            clausters_core::osc::OscType::Int(from.unwrap_or(id)),
+                            clausters_core::wire::osc::OscType::String("menu_from".into()),
+                            clausters_core::wire::osc::OscType::Int(from.unwrap_or(id)),
                         ],
                     });
                 }
@@ -132,7 +132,7 @@ mod tests {
     use super::*;
     use crate::host::menubar;
     use crate::host::{ClientId, GUI_DEF};
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     fn def(host: &mut Host, id: i32, json: &str) {
         host.handle_packet(

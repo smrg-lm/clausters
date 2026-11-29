@@ -7,7 +7,7 @@
 //! rather than at each gesture.
 
 use crate::host::diag;
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::status;
 use super::super::{Host, HostEffect};

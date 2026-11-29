@@ -12,7 +12,7 @@
 //! Every call answers by size-then-fill ([`out`]); an answer of 0 is a refusal
 //! (no OSC packet and no decoded answer is empty).
 
-use clausters_core::osc::{self, OscMessage, OscPacket, OscTime, OscType};
+use clausters_core::wire::osc::{self, OscMessage, OscPacket, OscTime, OscType};
 
 use super::*;
 
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn clausters_core_osc_encode_message(
 /// [`clausters_core_unix_to_ntp`] or [`clausters_core_ntp_timetag`] pack
 /// them; `1` is the immediate tag) **of `n` packets already encoded**, held
 /// back to back in `data`, `lens[i]` bytes each, framed as they are
-/// (`clausters_core::osc::bundle_of`). Returns the bundle's byte count,
+/// (`clausters_core::wire::osc::bundle_of`). Returns the bundle's byte count,
 /// written to `out` when it fits; 0 refuses lengths that do not add up to
 /// `data_len`.
 ///
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn clausters_core_osc_encode_bundle(
 
 /// **Decodes one OSC packet** through the core's one decoder, into every
 /// message it holds, in order, with the time of the bundle that held it
-/// (`clausters_core::osc::timed_messages`). The answer: a `u32` count of
+/// (`clausters_core::wire::osc::timed_messages`). The answer: a `u32` count of
 /// messages, then each as its time (an `f64` of Unix seconds, `NaN` for a
 /// bare message and an immediate bundle), its address and its tags (each a
 /// `u32` byte count and the bytes) and its arguments in the module's typed
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn clausters_core_osc_decode_packet(
 /// count, in the order of their times (`times[i]`, seconds from the start of
 /// the render; stable, so two at one instant keep theirs): the bundles held
 /// back to back in `data`, `lens[i]` bytes each
-/// (`clausters_core::osc::score::frame`). Returns the file's byte count,
+/// (`clausters_core::wire::osc::score::frame`). Returns the file's byte count,
 /// written to `out` when it fits; an empty score is 0 bytes, so 0 is also
 /// the refusal of lengths that do not add up to `data_len`.
 ///

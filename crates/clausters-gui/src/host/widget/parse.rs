@@ -7,7 +7,7 @@
 //! element in [`elements`](crate::host::elements) parses the same props from
 //! outside the module; those are `pub(crate)`.
 
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -363,7 +363,7 @@ pub(crate) fn inline_samples(
                 blob.len()
             ));
         }
-        let samples: Vec<f32> = clausters_core::osc::blob_samples(blob).collect();
+        let samples: Vec<f32> = clausters_core::wire::osc::blob_samples(blob).collect();
         return Ok(samples.into());
     }
     // A `buffer` (audio-server fetch) or a `path`/`cache` (mapped local

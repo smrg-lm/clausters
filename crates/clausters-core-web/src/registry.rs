@@ -1,22 +1,22 @@
 //! The registry: node ids, buses, buffers.
 //!
-//! The client-side allocators are all one model (`clausters_core::registry`),
+//! The client-side allocators are all one model (`clausters_core::wire::registry`),
 //! so they cross to JS as one class rather than three. The JS names are
 //! camelCase because wasm-bindgen renames methods for the language it lands
 //! in; the semantics are the Rust ones verbatim -- exhaustion is `undefined`
 //! (never a wrap), and a refused release reports instead of corrupting the map.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::registry;
+use clausters_core::wire::registry;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::registry::NodeIdPartition;
+use clausters_core::wire::registry::NodeIdPartition;
 #[cfg(target_arch = "wasm32")]
-use clausters_core::registry::Registry;
+use clausters_core::wire::registry::Registry;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// A registry of one finite id space, the JS face of
-/// [`clausters_core::registry::Registry`].
+/// [`clausters_core::wire::registry::Registry`].
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = Registry)]
 pub struct JsRegistry(Registry);
@@ -86,20 +86,20 @@ impl JsRegistry {
 
 // ---- the id spaces a client allocates from ----
 //
-// `clausters_core::ids::IdSpaces`: the five spaces sized from the server and
+// `clausters_core::wire::ids::IdSpaces`: the five spaces sized from the server and
 // sliced by a share. The page's allocators and its component pools all stand on
 // this, so the policy -- the outputs at the bottom of the audio space, the
 // GraphDef windows at the top of both bus spaces, the slice a share takes -- is
 // the Rust one and not a restatement of it.
 
-/// A client's id spaces, the JS face of [`clausters_core::ids::IdSpaces`].
+/// A client's id spaces, the JS face of [`clausters_core::wire::ids::IdSpaces`].
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = IdSpaces)]
-pub struct JsIdSpaces(pub(crate) clausters_core::ids::IdSpaces);
+pub struct JsIdSpaces(pub(crate) clausters_core::wire::ids::IdSpaces);
 
 #[cfg(target_arch = "wasm32")]
-fn js_space(name: &str) -> Result<clausters_core::ids::Space, JsError> {
-    clausters_core::ids::Space::parse(name)
+fn js_space(name: &str) -> Result<clausters_core::wire::ids::Space, JsError> {
+    clausters_core::wire::ids::Space::parse(name)
         .ok_or_else(|| JsError::new(&format!("no id space called {name:?}")))
 }
 
@@ -124,9 +124,9 @@ impl JsIdSpaces {
         index: u32,
         of: u32,
     ) -> Result<JsIdSpaces, JsError> {
-        let share = clausters_core::ids::IdShare::new(index, of)
+        let share = clausters_core::wire::ids::IdShare::new(index, of)
             .map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(JsIdSpaces(clausters_core::ids::IdSpaces::new(
+        Ok(JsIdSpaces(clausters_core::wire::ids::IdSpaces::new(
             js_shape(
                 max_nodes,
                 audio_buses,
@@ -151,7 +151,7 @@ impl JsIdSpaces {
         transports: u32,
         event_buses: u32,
     ) -> JsIdSpaces {
-        JsIdSpaces(clausters_core::ids::IdSpaces::score(js_shape(
+        JsIdSpaces(clausters_core::wire::ids::IdSpaces::score(js_shape(
             max_nodes,
             audio_buses,
             outputs,
@@ -183,7 +183,7 @@ impl JsIdSpaces {
     /// Takes share `index` of `of` of every space, keeping what is allocated;
     /// throws, changing nothing, when something held lies outside the slice.
     pub fn narrow(&mut self, index: u32, of: u32) -> Result<(), JsError> {
-        let share = clausters_core::ids::IdShare::new(index, of)
+        let share = clausters_core::wire::ids::IdShare::new(index, of)
             .map_err(|e| JsError::new(&e.to_string()))?;
         self.0
             .narrow(share)
@@ -217,8 +217,8 @@ fn js_shape(
     buffers: u32,
     transports: u32,
     event_buses: u32,
-) -> clausters_core::ids::ServerShape {
-    clausters_core::ids::ServerShape {
+) -> clausters_core::wire::ids::ServerShape {
+    clausters_core::wire::ids::ServerShape {
         max_nodes: max_nodes as usize,
         audio_buses: audio_buses as usize,
         outputs: outputs as usize,
@@ -233,9 +233,9 @@ fn js_shape(
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = shareOf)]
 pub fn share_of(base: f64, span: u32, index: u32, of: u32) -> Result<Vec<f64>, JsError> {
-    let share =
-        clausters_core::ids::IdShare::new(index, of).map_err(|e| JsError::new(&e.to_string()))?;
-    let (first, width) = clausters_core::ids::share_of(base as i64, span as usize, share);
+    let share = clausters_core::wire::ids::IdShare::new(index, of)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    let (first, width) = clausters_core::wire::ids::share_of(base as i64, span as usize, share);
     Ok(vec![first as f64, width as f64])
 }
 

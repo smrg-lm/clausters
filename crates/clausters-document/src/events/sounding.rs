@@ -20,8 +20,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use clausters_core::envshape::SHAPE_LINEAR;
-use clausters_core::event::render::{self, Type};
+use clausters_core::events::event::render::{self, Type};
+use clausters_core::math::envshape::SHAPE_LINEAR;
 
 use super::{CurveKind, EventSequence};
 use crate::Point;

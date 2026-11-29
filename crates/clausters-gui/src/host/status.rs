@@ -70,7 +70,7 @@
 
 use std::collections::VecDeque;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::protocol::string_arg;
 use super::widget::{Widget, WidgetKind};

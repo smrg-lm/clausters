@@ -6,14 +6,14 @@
 //! block (`InRange`'s bounds, `InRect`'s rectangle), which gives the same
 //! output for a control-rate input and keeps an audio-rate one's timing.
 
-use clausters_core::warp::{Clip, Map, MapOp};
+use clausters_core::math::warp::{Clip, Map, MapOp};
 
 use crate::dsp::{ProcessCtx, Ramp, UGen, at};
 
 /// `LinExp(in, srclo, srchi, dstlo, dsthi)`: `in` mapped linearly from the
 /// source range to an exponential destination, `dstlo * (dsthi/dstlo)^t`,
 /// unclipped -- scsynth's `LinExp` extrapolates as this does. The map is
-/// `clausters_core::warp`'s `linexp`, the one `RangeMapUGen` and a client's
+/// `clausters_core::math::warp`'s `linexp`, the one `RangeMapUGen` and a client's
 /// value functions compute, with its rule for an end at zero.
 pub struct LinExp;
 
@@ -235,7 +235,7 @@ impl UGen for Hasher {
 
     fn process(&mut self, _ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
         for (i, s) in output.iter_mut().enumerate() {
-            let h = clausters_core::rng::sc_hash(at(inputs[0], i).to_bits() as i32) as u32;
+            let h = clausters_core::math::rng::sc_hash(at(inputs[0], i).to_bits() as i32) as u32;
             *s = f32::from_bits(0x4000_0000 | (h >> 9)) - 3.0;
         }
     }

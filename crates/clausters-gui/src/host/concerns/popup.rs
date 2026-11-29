@@ -165,7 +165,7 @@ impl Host {
                 // the innermost answer, so it is the field's and not the page's
                 // around it -- the standard menu of every text field.
                 let el = p.widget.kind.as_element().filter(|el| el.takes_text())?;
-                let has_text = matches!(el.value(), Some(clausters_core::osc::OscType::String(ref s)) if !s.is_empty());
+                let has_text = matches!(el.value(), Some(clausters_core::wire::osc::OscType::String(ref s)) if !s.is_empty());
                 Some((
                     Owner::Edit(id),
                     menu::edit_entries(el.selected_text().is_some(), has_text),

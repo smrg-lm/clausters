@@ -222,13 +222,6 @@ finished work, where a pending item reads as done.
   OSC math; `oscil` gives as its reason a client drawing its own trace,
   which the clients never do.
 
-- ⬜ **The shared core is 56 modules side by side** *(found 2026-11-29,
-  the same reading)*. A numeric operator, the shared segment's layout, a
-  sound file's header, the multitrack's node system and the widget ids sit
-  at one level, so what the crate holds is read off a list rather than off
-  its shape. Grouped by what each module is, with every path that names
-  one moved in the same change.
-
 ## Future directions (a design that is not a fix)
 
 Every entry carries a checkbox, like "Found by use" above: an open direction has

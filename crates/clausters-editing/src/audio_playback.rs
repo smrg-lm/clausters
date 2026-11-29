@@ -2,7 +2,7 @@
 //! steps that carry every verb out.
 //!
 //! The multitrack's is [`crate::playback`]; this is the audio editor's, built
-//! the same way and over its own defs ([`clausters_core::audio_editor`]). It
+//! the same way and over its own defs ([`clausters_core::graphs::audio_editor`]). It
 //! sends nothing: every verb answers [`Step`]s, and the caller -- a client's
 //! editor, or the GUI host -- sends them and waits where they say.
 //!
@@ -46,8 +46,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use clausters_core::audio_editor as ae;
-use clausters_core::ids::{IdError, IdSpaces};
+use clausters_core::graphs::audio_editor as ae;
+use clausters_core::wire::ids::{IdError, IdSpaces};
 
 use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::{Op, Port, Ports};
@@ -662,8 +662,8 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// steps.
     fn apply_plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
         let mut none = IdSpaces::new(
-            clausters_core::ids::ServerShape::DEFAULT,
-            clausters_core::ids::IdShare::WHOLE,
+            clausters_core::wire::ids::ServerShape::DEFAULT,
+            clausters_core::wire::ids::IdShare::WHOLE,
         );
         self.applier.apply(ops, &mut none).unwrap_or_default()
     }
@@ -876,8 +876,8 @@ fn out_ports(outs: usize) -> Ports {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_core::ids::{IdShare, ServerShape};
-    use clausters_core::osc::OscType;
+    use clausters_core::wire::ids::{IdShare, ServerShape};
+    use clausters_core::wire::osc::OscType;
     use serde_json::json;
 
     fn spaces() -> IdSpaces {
@@ -894,7 +894,7 @@ mod tests {
             .collect()
     }
 
-    fn sent<'a>(steps: &'a [Step], addr: &str) -> Vec<&'a clausters_core::osc::OscMessage> {
+    fn sent<'a>(steps: &'a [Step], addr: &str) -> Vec<&'a clausters_core::wire::osc::OscMessage> {
         steps
             .iter()
             .filter_map(|step| match step {

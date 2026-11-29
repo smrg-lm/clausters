@@ -39,7 +39,7 @@ pub trait SynthNode: Send {
     /// Publish completed block staging after all DSP workers have joined.
     fn finish_block(&mut self) {}
     /// A native event arriving at the engine's exact current sample offset.
-    fn plugin_event(&mut self, _source: u128, _event: clausters_core::plugin_shm::Event) {}
+    fn plugin_event(&mut self, _source: u128, _event: clausters_core::wire::plugin_shm::Event) {}
     /// Whether this node reads notes -- a plugin or a `Voices` node: the tree
     /// lists it so a lane's or a transport's notes can be released on it.
     fn reads_notes(&self) -> bool {

@@ -32,15 +32,15 @@ pub mod instance;
 use serde::{Deserialize, Serialize};
 
 use crate::dsp::pvprog;
-use clausters_core::builtins;
+use clausters_core::math::builtins;
 
 use crate::dsp::registry::{
     Arity, ExecMode, OpFamily, SpectralRole, UGenConfig, UGenDescriptor, lookup,
 };
 use crate::dsp::spectral::{MIN_HOP, resolve_fft_size, resolve_frame, resolve_hop};
 use crate::dsp::{MAX_UGEN_INPUTS, Rate};
-use clausters_core::fft;
-use clausters_core::window::Window;
+use clausters_core::dsp::fft;
+use clausters_core::dsp::window::Window;
 
 // ---- wire format (serde) ----
 
@@ -72,7 +72,7 @@ pub struct ControlSpec {
     pub lag_down: Option<f32>,
     /// Optional generic editor metadata, independent of DSP limits.
     #[serde(flatten)]
-    pub display: clausters_core::node_editor::ControlDisplay,
+    pub display: clausters_core::graphs::node_editor::ControlDisplay,
 }
 
 /// A control's type: scsynth's control rates for SynthDef controls. The
@@ -130,7 +130,7 @@ pub struct UGenSpec {
     pub format: Option<String>,
     /// `BinaryOpUGen`/`UnaryOpUGen`: the operator, by **name** (`"mul"`,
     /// `"midicps"`, `"clip2"`, ...). Ignored by every other kind. The compiler
-    /// resolves it against the shared `clausters_core::builtins` operator table.
+    /// resolves it against the shared `clausters_core::math::builtins` operator table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op: Option<String>,
     /// `RangeMapUGen`: what an out-of-range input is trimmed to before it is
@@ -174,7 +174,7 @@ pub struct UGenSpec {
     /// `PV_Kernel`: the magnitude bin-expression as a **postfix token list** --
     /// a number pushes a constant, a word is a per-bin load (`"mag"`,
     /// `"phase"`, `"bin"`, `"nbins"`, `"binfreq"`, `"p0"`...) or an operator wire
-    /// name from the shared `clausters_core::builtins` tables (`"mul"`,
+    /// name from the shared `clausters_core::math::builtins` tables (`"mul"`,
     /// `"ge"`, `"tanh"`, ...). Omitted means the identity (`["mag"]`). Validated
     /// at compile time (see `crate::dsp::pvprog`). Ignored by every other
     /// kind.
@@ -277,7 +277,7 @@ pub struct SynthDef {
     pub control_names: Vec<String>,
     pub control_defaults: Vec<f32>,
     /// Display descriptions retained from the source definition.
-    pub control_display: Vec<clausters_core::node_editor::ControlDisplay>,
+    pub control_display: Vec<clausters_core::graphs::node_editor::ControlDisplay>,
     /// Control types parallel to `control_names`: trigger controls the
     /// engine resets each block, scalar controls it freezes after init.
     pub control_types: Vec<ControlType>,
@@ -989,8 +989,8 @@ fn ugen_config(i: usize, u: &UGenSpec, desc: &UGenDescriptor) -> Result<UGenConf
         let resolved = match family {
             OpFamily::Unary => builtins::UnaryOp::from_name(name).map(|o| o as u32),
             OpFamily::Binary => builtins::BinaryOp::from_name(name).map(|o| o as u32),
-            OpFamily::Map => clausters_core::warp::MapOp::from_name(name).map(|o| o as u32),
-            OpFamily::Draw => clausters_core::rng::Draw::from_name(name).map(|o| o as u32),
+            OpFamily::Map => clausters_core::math::warp::MapOp::from_name(name).map(|o| o as u32),
+            OpFamily::Draw => clausters_core::math::rng::Draw::from_name(name).map(|o| o as u32),
         };
         op_index = Some(resolved.ok_or_else(|| {
             format!(
@@ -1004,7 +1004,7 @@ fn ugen_config(i: usize, u: &UGenSpec, desc: &UGenDescriptor) -> Result<UGenConf
     let clip = match u.clip.as_deref().filter(|s| !s.is_empty()) {
         None => None,
         Some(name) => Some(
-            clausters_core::warp::Clip::from_name(name)
+            clausters_core::math::warp::Clip::from_name(name)
                 .ok_or_else(|| format!("ugens[{i}] ({}): unknown clip '{name}'", u.kind))?
                 as u32,
         ),

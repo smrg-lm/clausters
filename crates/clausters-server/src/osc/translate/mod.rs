@@ -45,7 +45,7 @@ use crate::server::nrt::NrtJob;
 use crate::synthdef::instance::UGenSynth;
 #[cfg(feature = "synth")]
 use crate::synthdef::{SynthDef, SynthDefSpec, compile, default_spec};
-use clausters_core::registry::{NodeIdPartition, Registry};
+use clausters_core::wire::registry::{NodeIdPartition, Registry};
 
 #[cfg(feature = "faust")]
 use crate::osc::graph::faust_usage;
@@ -532,7 +532,9 @@ impl CmdTranslator {
             compensation_dirty: false,
             compensation_revision: None,
             sample_rate,
-            generators: crate::dsp::rand::Generators::seeded(clausters_core::rng::entropy_seed()),
+            generators: crate::dsp::rand::Generators::seeded(
+                clausters_core::math::rng::entropy_seed(),
+            ),
             meters: Meters::detached(),
             #[cfg(feature = "synth")]
             synth_defs,
@@ -596,7 +598,7 @@ impl CmdTranslator {
                 control_reserved,
             ),
             binding_buses: {
-                let half = clausters_core::ids::binding_event_reserved(limits.event_buses);
+                let half = clausters_core::wire::ids::binding_event_reserved(limits.event_buses);
                 Registry::new((limits.event_buses - half) as i64, half)
             },
             limits,

@@ -49,7 +49,7 @@ pub(super) enum Step {
     },
     /// `/gui_set` of a widget of the window (a client's selection).
     Set {
-        args: Vec<clausters_core::osc::OscType>,
+        args: Vec<clausters_core::wire::osc::OscType>,
         from: ClientId,
     },
 }

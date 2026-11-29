@@ -51,7 +51,7 @@
 
 use serde_json::Value;
 
-use clausters_core::loudness;
+use clausters_core::analysis::loudness;
 use clausters_editing::intake::truthy;
 
 /// **What a column measures.** These are pictures of one span, not of

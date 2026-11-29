@@ -19,7 +19,7 @@ _BINOP_UGEN = {"add": "Add", "sub": "Sub", "mul": "Mul", "div": "Div"}
 
 #: Every other operator/method selector composes a generic ``BinaryOpUGen``/
 #: ``UnaryOpUGen`` whose ``op`` is the operator **name** -- the same name
-#: the server's `clausters_core::builtins` table resolves, and the same op the
+#: the server's `clausters_core::math::builtins` table resolves, and the same op the
 #: value side (`clausters.base.builtins`) computes, so a graph op and an off-RT
 #: value agree. The selector *is* the wire name (no numeric index crosses the
 #: wire); these sets say which selectors have a server op.
@@ -31,7 +31,7 @@ _BINOP_OPS = frozenset({
     "lcm", "hypotapx", "idiv", "roundup", "urshift", "amclip", "scaleneg",
     "firstarg",
 })
-#: The range maps (`clausters_core::warp`), composed as a ``RangeMapUGen``
+#: The range maps (`clausters_core::math::warp`), composed as a ``RangeMapUGen``
 #: whose ``op`` is the map's name -- the **same** function
 #: `clausters.base.builtins` computes a value with, so a signal mapped in a def
 #: and a fader position mapped in the script land in the same place. The two
@@ -55,7 +55,7 @@ _UNOP_OPS = frozenset({
 #: clips, wraps or folds a value with.
 _BOUND_UGEN = {"clip": "Clip", "wrap": "Wrap", "fold": "Fold"}
 #: The random draws over a signal, composed as a ``RandOpUGen`` whose ``op`` is
-#: the distribution's name (``clausters_core::rng::Draw``) -- sclang's
+#: the distribution's name (``clausters_core::math::rng::Draw``) -- sclang's
 #: ``sig.rand``, ``sig.rrand(hi)`` ... -- one new value every sample.
 _DRAW_OPS = frozenset({
     "rand", "rand2", "linrand", "bilinrand", "sum3rand", "coin", "rrand",

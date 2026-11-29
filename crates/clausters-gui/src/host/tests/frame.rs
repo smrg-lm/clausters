@@ -19,7 +19,7 @@ use std::collections::HashMap;
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn a_window_is_drawn_offscreen_and_read_back() {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     let Ok(mut gpu) = pollster::block_on(Gpu::offscreen(320, 200, 4)) else {
         eprintln!("no adapter on this machine: nothing to draw offscreen with");
@@ -97,7 +97,7 @@ fn a_window_is_drawn_offscreen_and_read_back() {
 #[cfg(not(target_arch = "wasm32"))]
 fn a_kept_picture_frame_is_the_single_pass_frame() {
     use crate::host::world::HeadClocks;
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     struct Flat(f32);
     impl crate::host::seams::BusSource for Flat {
@@ -184,7 +184,7 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
 /// software adapter when `software` -- as `(width, height, rgba)`.
 #[cfg(all(not(target_arch = "wasm32"), feature = "font-atlas"))]
 fn draw_reference(software: bool) -> Option<(u32, u32, Vec<u8>)> {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     const TREE: &str = r#"{"type":"window","w":240,"h":150,"layout":"col","children":[
             {"id":2,"type":"label","text":"Eight bars, 0123"},
@@ -241,7 +241,7 @@ fn draw_reference(software: bool) -> Option<(u32, u32, Vec<u8>)> {
 #[ignore = "a measurement; needs a card and a software adapter"]
 #[cfg(not(target_arch = "wasm32"))]
 fn software_against_hardware() {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     const TREE: &str = r#"{"type":"window","w":480,"h":320,"layout":"col","children":[
             {"id":2,"type":"label","text":"The quick brown fox, 0123456789"},
@@ -323,7 +323,7 @@ fn software_against_hardware() {
 
 /// A host holding `json` as window 1.
 fn host_holding(json: &str) -> crate::host::Host {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
@@ -379,7 +379,7 @@ fn picture_of(host: &crate::host::Host, clock: f64, level: f32) -> Picture {
 #[test]
 fn a_tick_draws_the_live_layers_a_whole_frame_would() {
     use crate::host::world::HeadClocks;
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     let mut host = crate::host::Host::new();
     host.handle_packet(
@@ -431,7 +431,7 @@ fn a_tick_draws_the_live_layers_a_whole_frame_would() {
 /// everything else, paints nothing outside the multitrack's placement.
 #[test]
 fn a_tall_multitracks_meters_stay_inside_it() {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
     const TALL: &str = r#"{"type":"window","children":[
             {"id":2,"type":"label","text":"above","h":40},
             {"id":5,"type":"multitrack",
@@ -488,7 +488,7 @@ fn a_tall_multitracks_meters_stay_inside_it() {
 /// percent -- on the top layer, and one that is not draws none of it.
 #[test]
 fn work_in_progress_is_drawn_over_the_window() {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
     let top = |progress: f64| {
         let mut host = crate::host::Host::new();
         let def = format!(
@@ -528,7 +528,7 @@ fn work_in_progress_is_drawn_over_the_window() {
 /// its track, at rest -- do not cover the ring where they reach the edge.
 #[test]
 fn the_focus_ring_is_drawn_over_the_live_layer() {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {
@@ -570,7 +570,7 @@ fn the_focus_ring_is_drawn_over_the_live_layer() {
 #[test]
 #[ignore = "timing: only meaningful under --release"]
 fn what_a_whole_frame_costs() {
-    use clausters_core::ratio::Ratio;
+    use clausters_core::math::ratio::Ratio;
     use clausters_notation::{Item, Marks, Pitch, Sheet, Staff, Step, Voice};
 
     clausters_gui_draw::font::atlas::set_embedded();
@@ -678,7 +678,7 @@ fn what_a_whole_frame_costs() {
 #[test]
 #[ignore = "timing: only meaningful under --release"]
 fn what_a_change_costs() {
-    use clausters_core::ratio::Ratio;
+    use clausters_core::math::ratio::Ratio;
     use clausters_notation::{Item, Marks, Pitch, Sheet, Staff, Step, Voice};
     use serde_json::json;
 
@@ -826,11 +826,11 @@ fn what_a_change_costs() {
              "notes": placed, "sample_rate": 48_000}]});
     let mut host = crate::host::Host::new();
     host.handle_packet(
-        clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
+        clausters_core::wire::osc::OscPacket::Message(clausters_core::wire::osc::OscMessage {
             addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![
-                clausters_core::osc::OscType::Int(1),
-                clausters_core::osc::OscType::String(tree.to_string()),
+                clausters_core::wire::osc::OscType::Int(1),
+                clausters_core::wire::osc::OscType::String(tree.to_string()),
             ],
         }),
         crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
@@ -885,11 +885,11 @@ fn what_a_change_costs() {
             {"id": 3, "type": "notes", "notes": notes}]});
     let mut host = crate::host::Host::new();
     host.handle_packet(
-        clausters_core::osc::OscPacket::Message(clausters_core::osc::OscMessage {
+        clausters_core::wire::osc::OscPacket::Message(clausters_core::wire::osc::OscMessage {
             addr: crate::host::protocol::GUI_DEF.into(),
             args: vec![
-                clausters_core::osc::OscType::Int(1),
-                clausters_core::osc::OscType::String(tree.to_string()),
+                clausters_core::wire::osc::OscType::Int(1),
+                clausters_core::wire::osc::OscType::String(tree.to_string()),
             ],
         }),
         crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
@@ -935,7 +935,7 @@ fn picture_entering(
     popups: Option<&crate::host::popup::Popups>,
     entrance: Option<&crate::host::motion::Entrance>,
 ) -> Picture {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
     let mut host = crate::host::Host::new();
     host.handle_packet(
         OscPacket::Message(OscMessage {

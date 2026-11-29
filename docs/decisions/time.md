@@ -577,7 +577,7 @@ so the sequence played last displaced the one before it, and a roll drew a
 play cursor that was another sequence's.
 
 Transports are now a space of the ids every client allocates from
-(`clausters_core::ids`, `Space::Transports`), sliced by the client's share
+(`clausters_core::wire::ids`, `Space::Transports`), sliced by the client's share
 like node ids, buses and buffers. Whatever plays on its own takes one and
 gives it back: a sequence (one playback per sequence, so two sound together),
 the audio editors of a server, the host's monitor. Only **transport 0 stays
@@ -603,7 +603,7 @@ by eye, on a take long enough to need the bits. Times in the host and the
 applications were bare `f64`, `usize` and `u64`, so nothing told a reader
 which of them was a time, and nothing stopped a narrowing cast.
 
-So a time is a type, `clausters_core::time::Time`, and its unit was the
+So a time is a type, `clausters_core::timing::time::Time`, and its unit was the
 user's choice: **an `i64` of 2^-32 seconds**, the fraction of an OSC timetag.
 The alternative was a frame count with a fixed-point fraction, which keeps the
 axis in samples and changes less. Ticks were preferred for what they relate:

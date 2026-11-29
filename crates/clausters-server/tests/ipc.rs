@@ -11,7 +11,7 @@ const PEER: u32 = 3;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::osc::server::{OscServer, ServerInfo};
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{BLOCK_SIZE, engine_pair_full};

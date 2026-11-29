@@ -2,7 +2,7 @@
 #![cfg(all(target_os = "linux", feature = "clap"))]
 
 use assert_no_alloc::{AllocDisabler, assert_no_alloc};
-use clausters_core::plugin_shm::{
+use clausters_core::wire::plugin_shm::{
     Config, DEFAULT_DEPTH, EVENTS, Event, EventKind, EventList, FRAMES, Failure, Job, Span,
 };
 use clausters_plugin_host::format::ScanEntry;
@@ -511,16 +511,17 @@ fn producer_hot_path_can_run_with_all_syscalls_trapped() {
     // SAFETY: bounded aligned storage, initialized before either endpoint exists.
     let memory = unsafe { std::alloc::alloc_zeroed(layout) };
     assert!(!memory.is_null());
-    unsafe { clausters_core::plugin_shm::View::initialize(memory, layout.size(), config) }.unwrap();
+    unsafe { clausters_core::wire::plugin_shm::View::initialize(memory, layout.size(), config) }
+        .unwrap();
     // SAFETY: the allocation outlives the endpoints and the forked audit child.
     let view = unsafe {
-        clausters_core::plugin_shm::View::attach(memory, layout.size(), config.generation)
+        clausters_core::wire::plugin_shm::View::attach(memory, layout.size(), config.generation)
     }
     .unwrap();
     let mut producer = view.producer();
     // SAFETY: the second endpoint is the sole consumer of the same live allocation.
     let mut consumer = unsafe {
-        clausters_core::plugin_shm::View::attach(memory, layout.size(), config.generation)
+        clausters_core::wire::plugin_shm::View::attach(memory, layout.size(), config.generation)
     }
     .unwrap()
     .consumer();

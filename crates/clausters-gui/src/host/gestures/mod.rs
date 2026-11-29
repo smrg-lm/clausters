@@ -39,7 +39,7 @@
 
 use std::collections::HashMap;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::widget::WidgetKind;
 use super::widget::element::ValueAxis;

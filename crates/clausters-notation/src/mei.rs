@@ -28,8 +28,8 @@
 use serde::Deserialize;
 
 use super::model::{Grid, Header, Item, Marks, Pitch, Sheet, Staff, Step, Voice};
-use clausters_core::event::notation::fifths_of;
-use clausters_core::ratio::Ratio;
+use clausters_core::events::event::notation::fifths_of;
+use clausters_core::math::ratio::Ratio;
 
 // 32nd-note resolution: every duration is an integer number of these, so
 // barline splitting and tie decomposition are exact integer arithmetic.
@@ -47,7 +47,7 @@ const VALUES: [(i32, i32); 6] = [
 ];
 
 /// The keys a signature names, by their tonic.
-pub use clausters_core::event::notation::TONICS as KEYS;
+pub use clausters_core::events::event::notation::TONICS as KEYS;
 
 /// A key name -> (MEI `key.sig`, prefer flats when spelling chromatic notes),
 /// by the core's reading of a tonic ([`fifths_of`]). Anything unrecognized

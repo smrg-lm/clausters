@@ -13,7 +13,7 @@
 //! through the function the lane's tables are sampled with
 //! (`clausters_document::multitrack::nodes::value_at`), one value every
 //! `step`, and it combines the two scopes as the lane's graphs do
-//! (`clausters_core::event_graph`):
+//! (`clausters_core::events::event_graph`):
 //!
 //! - **a note's own curve** runs in the note's own time and wins over the
 //!   channel's on the same control;
@@ -36,8 +36,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use clausters_core::event_graph::{BEND, CURVE_LAG, FREQ};
-use clausters_core::mixer::CURVE_STEP;
+use clausters_core::events::event_graph::{BEND, CURVE_LAG, FREQ};
+use clausters_core::graphs::mixer::CURVE_STEP;
 use clausters_document::Point;
 use clausters_document::multitrack::nodes::value_at;
 
@@ -96,7 +96,7 @@ pub struct Channel {
 /// its controls are set to in the bundle that makes it.
 ///
 /// **The step is not the caller's**: it is the lane's
-/// (`clausters_core::mixer::CURVE_STEP` frames, one block) at the
+/// (`clausters_core::graphs::mixer::CURVE_STEP` frames, one block) at the
 /// `sample_rate` the server runs at, so both paths sample a curve as finely.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]

@@ -6713,3 +6713,31 @@ lives in each language. These are value and time written in both.
   `spectrum`, `audio_editor` and `bytes`, read by other modules of the
   core (the segments, regions and mixer; the transform; the mixer; the
   caches and the OSC score).
+
+- ✅ **The shared core is 56 modules side by side** *(found 2026-11-29,
+  the same reading)*. A numeric operator, the shared segment's layout, a
+  sound file's header, the multitrack's node system and the widget ids sit
+  at one level, so what the crate holds is read off a list rather than off
+  its shape. Grouped by what each module is, with every path that names
+  one moved in the same change.
+  *Fixed 2026-11-29.* The 50 modules left after the ones with one
+  reader moved are ten groups, each a module whose page lists its own:
+  `math` (the operators, the numeric functions, the generator, ratios,
+  warps, envelope shapes), `dsp` (the FFT, the windows, resampling, the
+  denormals policy, the channel matrix), `analysis` (peaks, the
+  transform, spectral summaries, the spectrum, loudness, the stereo
+  measurements, the frequency scales), `timing` (a time, the tempo map,
+  the clock's arithmetic, clock sync, a transport's pass, a timeline's
+  plan), `wire` (OSC, the replies, MIDI, the two shared-memory layouts,
+  the id spaces and widget ids), `formats` (sound files, the bundle, the
+  configuration, the caches' bytes), `platform` (files, folders,
+  records, threads), `events` (an event's keys, a lane, the notes'
+  graphs), `graphs` (the editors' node systems, a node's editor, the
+  patcher's pass, a plugin def's recipe) and `takes` (a region's and a
+  segment's arithmetic). The code moved unchanged; every path that
+  names a module (the crates, their tests, the bindings, the comments of
+  both clients, the books, the decisions, the skills) moved in the same
+  commit, and the C ABI's header was generated again (one constant
+  changed place). The plans' records keep the paths they were written
+  with. The default and GUI test rows, the plugin host, clippy, rustdoc
+  and the wasm gate pass.

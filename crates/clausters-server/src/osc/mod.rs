@@ -53,11 +53,11 @@ impl std::fmt::Display for ClientId {
 /// The stream-transport frame ceiling's default, shared with the GUI host
 /// through the core so both ends of the wire agree (see the constant's own
 /// docs for the rationale).
-pub use clausters_core::osc::DEFAULT_MAX_FRAME;
+pub use clausters_core::wire::osc::DEFAULT_MAX_FRAME;
 
 /// The `/bus_stream` bus ceiling's default, shared with the GUI host through
 /// the core for the same reason (see the constant's own docs).
-pub use clausters_core::osc::DEFAULT_MAX_STREAM_BUSES;
+pub use clausters_core::wire::osc::DEFAULT_MAX_STREAM_BUSES;
 
 /// The stream carriers' client ceiling: its default, sized in the transport
 /// crate, and the slots the TCP and WebSocket acceptors share so
@@ -67,10 +67,10 @@ pub use clausters_net::{ClientSlots, DEFAULT_MAX_CLIENTS};
 /// Decodes one OSC packet -- the single decode entry point every transport
 /// funnels through (UDP datagrams and IPC ring contents alike), so decoding and
 /// any future hardening live in one place. Delegates to
-/// [`clausters_core::osc::decode_packet`], the door shared with every client
+/// [`clausters_core::wire::osc::decode_packet`], the door shared with every client
 /// (the GUI host included), so there is one decoder across the whole system.
 pub fn decode_packet(bytes: &[u8]) -> Result<OscPacket, String> {
-    clausters_core::osc::decode_packet(bytes)
+    clausters_core::wire::osc::decode_packet(bytes)
 }
 
 #[cfg(test)]

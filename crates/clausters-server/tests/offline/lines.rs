@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use crate::bench::{Run, render_def};
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::{Buffer, NUM_BUFFERS};
 use clausters::dsp::rand::Generators;
 use clausters::dsp::{BLOCK_SIZE, Buses, ControlBuses, ProcessCtx};

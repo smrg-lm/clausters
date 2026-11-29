@@ -162,7 +162,7 @@ class Bus:
 class _Allocator:
     """One bus space of the server's `_native.IdSpaces`.
 
-    The shape of the space is the core's (`clausters_core::ids`): the audio
+    The shape of the space is the core's (`clausters_core::wire::ids`): the audio
     buses start above the server's own outputs, both bus spaces stop below
     their GraphDef private window, and a second client takes a share of what
     is left. Nothing here states a base."""

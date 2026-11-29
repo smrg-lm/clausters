@@ -58,7 +58,7 @@ class SampleClockModel:
     """``sample(t) = a + b*t``, least-squares over a sliding anchor window.
 
     The fit itself lives in the native core (`clausters._native.ClockSyncModel`
-    over ``clausters_core::clocksync``), so every client predicts the same
+    over ``clausters_core::timing::clocksync``), so every client predicts the same
     sample from the same anchors; this class only adds the local-time
     convenience (`now` reads the monotonic clock)."""
 

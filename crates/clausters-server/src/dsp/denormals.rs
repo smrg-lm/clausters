@@ -19,4 +19,4 @@
 //! Guarded by `tests/denormals.rs` (the FPU switch) and the Faust tail test
 //! in `tests/offline/golden.rs` (`-ftz 2` end to end).
 
-pub use clausters_core::denormals::{flush_to_zero, normal_precision};
+pub use clausters_core::dsp::denormals::{flush_to_zero, normal_precision};

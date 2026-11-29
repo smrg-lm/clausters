@@ -113,7 +113,7 @@ fn alias_snr_is_huge_for_a_pure_tone_and_finite_for_a_naive_saw() {
 fn spectral_slope_reads_zero_for_white_and_minus_three_for_pink() {
     // A deterministic white source, then the standard one-pole pinking
     // filter, whose response is -3 dB/octave over the fitted band.
-    let mut rng = clausters_core::rng::WhiteNoise::from_seed(0x5EED_1234);
+    let mut rng = clausters_core::math::rng::WhiteNoise::from_seed(0x5EED_1234);
     let white: Vec<f32> = (0..1 << 17).map(|_| rng.next_sample()).collect();
     let s = spectral_slope_db_per_octave(&white, SR, 100.0, 12_800.0);
     assert!(s.abs() < 0.3, "white noise slope {s} dB/oct");

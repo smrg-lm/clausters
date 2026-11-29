@@ -34,8 +34,8 @@ use super::widget::element::Constructor;
 /// a bypass at `0.0`/`0.7`, a mode at `1`/`2` -- must not turn those readers'
 /// ints into floats behind them, so the type follows the number rather than
 /// the fact that a pair was named.
-pub(crate) fn switch_value(v: f32) -> clausters_core::osc::OscType {
-    use clausters_core::osc::OscType;
+pub(crate) fn switch_value(v: f32) -> clausters_core::wire::osc::OscType {
+    use clausters_core::wire::osc::OscType;
     if v.fract() == 0.0 && v.abs() <= i32::MAX as f32 {
         OscType::Int(v as i32)
     } else {

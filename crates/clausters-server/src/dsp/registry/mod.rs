@@ -119,11 +119,11 @@ pub struct UGenConfig {
     /// (`dsp::pcm::Encoding::named`).
     pub format: Option<String>,
     /// Special-index operator for `BinaryOpUGen`/`UnaryOpUGen`/`RangeMapUGen`
-    /// -- a `clausters_core::builtins` (or `warp::MapOp`) opcode discriminant,
+    /// -- a `clausters_core::math::builtins` (or `warp::MapOp`) opcode discriminant,
     /// validated at compile time and read by their `build`.
     pub op: Option<u32>,
     /// `RangeMapUGen`: what an out-of-range input is trimmed to before it is
-    /// mapped -- a `clausters_core::warp::Clip` discriminant, resolved from the
+    /// mapped -- a `clausters_core::math::warp::Clip` discriminant, resolved from the
     /// spec's name at compile time. `None` is the default (`minmax`, sclang's
     /// and the value functions'). Ignored by every other kind.
     pub clip: Option<u32>,
@@ -140,7 +140,7 @@ pub struct UGenConfig {
     /// `0.5`. Ignored by every other kind.
     pub hop: Option<f32>,
     /// Spectral chain: window type (`FFT`/`IFFT`), a
-    /// [`Window`](clausters_core::window::Window) `wintype` integer, default `0`
+    /// [`Window`](clausters_core::dsp::window::Window) `wintype` integer, default `0`
     /// (Hann). Also settable live via `/node_ugenCmd`. Ignored by every other kind.
     pub wintype: Option<i32>,
     /// Spectral chain: the frame an `FFT` windows (`winsize`), zero-padded to
@@ -405,16 +405,16 @@ pub enum SpectralRole {
 }
 
 /// The operator family of a generic op UGen (`BinaryOpUGen`/`UnaryOpUGen`):
-/// which `clausters_core::builtins` opcode table its `op` index selects. The
+/// which `clausters_core::math::builtins` opcode table its `op` index selects. The
 /// compiler uses it to validate `op` before instantiation. `None` on every
 /// other kind (whose behavior is fixed by its name, not an index).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpFamily {
     Unary,
     Binary,
-    /// The range maps (`clausters_core::warp`), carried by `RangeMapUGen`.
+    /// The range maps (`clausters_core::math::warp`), carried by `RangeMapUGen`.
     Map,
-    /// The random distributions (`clausters_core::rng::Draw`), carried by
+    /// The random distributions (`clausters_core::math::rng::Draw`), carried by
     /// `RandOpUGen`.
     Draw,
 }

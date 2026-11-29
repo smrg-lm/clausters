@@ -62,7 +62,7 @@ The format itself is documented in ``docs/clients.md``.
 The bytes are canonical
 =======================
 
-The writing itself is the core's (`clausters_core::bundle::write`), which
+The writing itself is the core's (`clausters_core::formats::bundle::write`), which
 both clients' ``Bundle`` hand what was declared. A bundle authored in either
 language must be the *same directory*, not merely an equivalent one, and that
 is only checkable if the bytes are, so the core emits **canonical JSON**: keys

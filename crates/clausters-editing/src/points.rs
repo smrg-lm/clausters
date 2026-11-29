@@ -9,7 +9,7 @@
 //!
 //! A range recomputed on every redraw makes an edit rescale the picture, so
 //! dragging one point visibly moves every other one. The value axis is
-//! [`clausters_core::envshape::curve_axis`]'s -- the data's range with headroom
+//! [`clausters_core::math::envshape::curve_axis`]'s -- the data's range with headroom
 //! the first time, widened afterwards only where the data stopped fitting. The
 //! time axis is the same rule with nothing to pad: the last point's time, and
 //! never shorter than it has been.
@@ -22,7 +22,7 @@
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::envshape::curve_axis;
+use clausters_core::math::envshape::curve_axis;
 use clausters_document::Opaque;
 use clausters_document::points::Point;
 use clausters_document::timebase::Axis as TimeAxis;

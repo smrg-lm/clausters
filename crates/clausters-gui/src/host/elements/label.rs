@@ -5,7 +5,7 @@
 //! used to be an arm in `build`, `apply`, `size`, the frame's walk and the
 //! bare-surface query is this file.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::controls;

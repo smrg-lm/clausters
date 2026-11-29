@@ -1113,7 +1113,7 @@ impl Editing {
     pub fn window_gone(
         &mut self,
         member: MemberId,
-        ids: &mut clausters_core::ids::IdSpaces,
+        ids: &mut clausters_core::wire::ids::IdSpaces,
     ) -> Vec<Freed> {
         use crate::turn::Converse;
         match self.member_mut(member) {

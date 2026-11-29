@@ -3,7 +3,7 @@
 //! and the readers of a message's arguments. What every layer that speaks
 //! the protocol names, and nothing that runs it: the dispatch is the host's.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::Value;
 use std::net::SocketAddr;
 
@@ -450,7 +450,7 @@ pub fn blob_to_samples(bytes: &[u8]) -> Option<Value> {
         return None;
     }
     Some(Value::Array(
-        clausters_core::osc::blob_samples(bytes)
+        clausters_core::wire::osc::blob_samples(bytes)
             .map(Value::from)
             .collect(),
     ))

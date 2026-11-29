@@ -42,7 +42,7 @@ pub(crate) const LOUDNESS_HISTORY: usize = 512;
 /// has taken off it.
 ///
 /// This is the live half of the same measurement a stored view reads off a
-/// [`Profile`](clausters_core::loudness::Profile) -- the *streaming* face of the
+/// [`Profile`](clausters_core::analysis::loudness::Profile) -- the *streaming* face of the
 /// core's one algorithm, fed from the bus's retained history so no sample is
 /// counted twice and none is skipped. A meter fed from the triggered display
 /// window instead would be fed overlapping windows and would read the same
@@ -50,7 +50,7 @@ pub(crate) const LOUDNESS_HISTORY: usize = 512;
 /// window beside it.
 #[derive(Clone)]
 pub struct LiveLoudness {
-    meter: clausters_core::loudness::LoudnessMeter,
+    meter: clausters_core::analysis::loudness::LoudnessMeter,
     channels: usize,
     rate: f64,
     /// The stream position just past the newest sample already fed.
@@ -63,7 +63,7 @@ pub struct LiveLoudness {
 impl LiveLoudness {
     fn new(channels: usize, rate: f64) -> Self {
         LiveLoudness {
-            meter: clausters_core::loudness::LoudnessMeter::new(channels, rate),
+            meter: clausters_core::analysis::loudness::LoudnessMeter::new(channels, rate),
             channels,
             rate,
             at: None,

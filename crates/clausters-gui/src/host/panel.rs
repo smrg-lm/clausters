@@ -33,7 +33,7 @@
 
 use std::collections::HashMap;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_document::Opaque;
 use clausters_document::history::{History, StructureId};
 use serde_json::{Value, json};

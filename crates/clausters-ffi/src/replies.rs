@@ -1,4 +1,4 @@
-//! **The server's replies, read once** -- `clausters_core::replies` over the C
+//! **The server's replies, read once** -- `clausters_core::wire::replies` over the C
 //! ABI. One JSON door: the reply's kind and arguments in, its record out, or
 //! `{"error": ...}`; size query, then fill.
 
@@ -6,7 +6,7 @@ use crate::event::json_door;
 
 /// **A server reply read into its record**: `{"reply": "node" | "tree" |
 /// "def" | "buffers" | "ugen", "args": [...]}` in, the record out
-/// (`clausters_core::replies::answer`), the numbers JSON cannot write spelled
+/// (`clausters_core::wire::replies::answer`), the numbers JSON cannot write spelled
 /// `"NaN"`, `"Infinity"` and `"-Infinity"` both ways. Returns the byte count
 /// the answer needs; with `out_cap` at least that, the answer is written.
 ///
@@ -23,7 +23,7 @@ pub unsafe extern "C" fn clausters_core_reply_read(
     // SAFETY: forwarded from the caller.
     unsafe {
         json_door(request, len, out, out_cap, |req| {
-            clausters_core::replies::answer(&serde_json::Value::Object(req.clone()))
+            clausters_core::wire::replies::answer(&serde_json::Value::Object(req.clone()))
         })
     }
 }

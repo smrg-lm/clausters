@@ -481,7 +481,7 @@ fn a_roll_in_hertz_reads_and_reports_hertz_and_moves_continuously() {
     let OscType::Float(hz) = msgs[0][3] else {
         panic!("a float pitch: {:?}", msgs[0]);
     };
-    let expected = clausters_core::scale::midi_to_hz(f64::from(pitch));
+    let expected = clausters_core::analysis::scale::midi_to_hz(f64::from(pitch));
     assert!(
         (f64::from(hz) - expected).abs() < 1e-2,
         "reported in hertz: {hz}"
@@ -557,7 +557,7 @@ fn a_drag_in_hertz_reaches_the_edges_on_round_frequencies() {
         (x, f64::from(grid.y + grid.h * 0.37)),
         &input(&m, rect(), axis(1000.0)),
     );
-    let f = clausters_core::scale::midi_to_hz(f64::from(r.notes[0].pitch));
+    let f = clausters_core::analysis::scale::midi_to_hz(f64::from(r.notes[0].pitch));
     assert!((f * 2.0 - (f * 2.0).round()).abs() < 1e-2, "{f}");
 }
 
@@ -600,7 +600,7 @@ fn a_roll_opens_on_its_window_inside_the_whole_compass() {
                            "max":20000.0,"ruler_y":"hz","y_start":0.5,"y_len":0.1}"#,
     );
     let (lo, hi) = hz.pitch_window();
-    let top = clausters_core::scale::hz_to_midi(20_000.0) as f32;
+    let top = clausters_core::analysis::scale::hz_to_midi(20_000.0) as f32;
     assert!((lo - top * 0.5).abs() < 1e-2, "{lo}");
     assert!((hi - top * 0.6).abs() < 1e-2, "{hi}");
 }
@@ -617,7 +617,7 @@ fn the_hertz_ruler_marks_round_frequencies_at_their_pitches() {
     }
     assert!(
         ticks.iter().any(|(p, l)| l.as_deref() == Some("200")
-            && (f64::from(*p) - clausters_core::scale::hz_to_midi(200.0)).abs() < 0.01),
+            && (f64::from(*p) - clausters_core::analysis::scale::hz_to_midi(200.0)).abs() < 0.01),
         "200 Hz is marked at its pitch: {ticks:?}"
     );
 }

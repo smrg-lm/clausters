@@ -5,7 +5,7 @@
 //! ever read answers three rules instead: the attack is instantaneous, the fall
 //! is a fixed number of decibels per second, and a peak is held long enough to
 //! be seen. Those rules are arithmetic, so they live in
-//! [`clausters_core::measure::Ballistics`] and this is the UGen that runs them:
+//! [`clausters_core::analysis::measure::Ballistics`] and this is the UGen that runs them:
 //! two clients drawing two different falls off one signal would be two answers
 //! to a question that has one.
 //!
@@ -13,7 +13,7 @@
 //! with it -- a control bus per channel in a mixer, a `SendReply`, a signal that
 //! drives something -- stays the caller's.
 
-use clausters_core::measure::Ballistics;
+use clausters_core::analysis::measure::Ballistics;
 
 use crate::dsp::{ProcessCtx, UGen, at};
 
@@ -85,20 +85,20 @@ impl UGen for Meter {
 /// colour: the flag is a *reader's* state -- it stays lit until a hand puts it
 /// out, and two windows watching one bus each have their own -- while the count
 /// is the signal's, and it is what a reader differences to notice an over it
-/// has not seen yet. [`clausters_core::measure::ClipLatch`] is the other half,
+/// has not seen yet. [`clausters_core::analysis::measure::ClipLatch`] is the other half,
 /// and it lives wherever the mark is drawn.
 ///
 /// It runs per **sample** rather than per block, unlike [`Meter`]: a run is the
 /// whole of what distinguishes a flattened peak from a sample that legitimately
 /// reached full scale, and a block peak has already lost it.
 pub struct ClipCount {
-    state: clausters_core::measure::ClipCount,
+    state: clausters_core::analysis::measure::ClipCount,
 }
 
 impl ClipCount {
     pub fn new() -> Self {
         Self {
-            state: clausters_core::measure::ClipCount::new(),
+            state: clausters_core::analysis::measure::ClipCount::new(),
         }
     }
 }
@@ -138,7 +138,7 @@ impl UGen for ClipCount {
 ///
 /// What goes in is not the block's largest sample but its **true peak**: the
 /// signal between the samples, reconstructed with the ITU-R BS.1770-4 Annex 2
-/// filter ([`clausters_core::resample::TruePeakMeter`]). A signal whose samples
+/// filter ([`clausters_core::dsp::resample::TruePeakMeter`]). A signal whose samples
 /// all sit at full scale can reach three decibels over it between them, and
 /// every converter sees that; a sample meter cannot. The reading is therefore
 /// in **dBTP**, and it is never below what [`Meter`] reads off the same signal.
@@ -148,14 +148,14 @@ impl UGen for ClipCount {
 /// at control rate the output is one number a block and the input is still the
 /// whole block.
 pub struct TruePeak {
-    filter: clausters_core::resample::TruePeakMeter,
+    filter: clausters_core::dsp::resample::TruePeakMeter,
     state: Ballistics,
 }
 
 impl TruePeak {
     pub fn new() -> Self {
         Self {
-            filter: clausters_core::resample::TruePeakMeter::new(),
+            filter: clausters_core::dsp::resample::TruePeakMeter::new(),
             state: Ballistics::new(),
         }
     }

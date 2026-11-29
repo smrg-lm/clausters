@@ -10,8 +10,8 @@ use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{BusUsage, ProcessCtx, ReplyKind, ReplyMsg};
 use crate::node::{ControlMap, SynthNode};
-use clausters_core::midi::Message;
-use clausters_core::plugin_shm::{
+use clausters_core::wire::midi::Message;
+use clausters_core::wire::plugin_shm::{
     Config, Event, EventKind, EventList, FRAMES, Failure, Job, MAX_DEPTH, SPANS, Span,
 };
 use clausters_plugin_host::format::PluginInfo;
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 static GENERATION: AtomicU64 = AtomicU64::new(1_000_000);
 
-pub use clausters_core::plugin_catalog::{PluginReference, PortReference};
+pub use clausters_core::graphs::plugin_catalog::{PluginReference, PortReference};
 /// On-disk record preserves the original name across filename sanitizing.
 #[derive(Serialize, Deserialize)]
 pub struct PluginRecord {
@@ -48,7 +48,7 @@ pub struct PluginDef {
     pub names: Vec<String>,
     pub defaults: Vec<f32>,
     /// What else names a control: its port's or parameter's alias, mapped to
-    /// the native-id name (`clausters_core::plugin_catalog`).
+    /// the native-id name (`clausters_core::graphs::plugin_catalog`).
     pub aliases: std::collections::HashMap<String, String>,
     initial_state: bool,
 }
@@ -343,7 +343,7 @@ struct Pedal {
 /// Maximum concurrently owned native notes in one persistent instance.
 pub const HELD_NOTES: usize = 256;
 /// Most parameter changes one job carries; the rest of the list is the notes'.
-const PARAMETER_EVENTS: usize = clausters_core::plugin_shm::EVENTS * 3 / 4;
+const PARAMETER_EVENTS: usize = clausters_core::wire::plugin_shm::EVENTS * 3 / 4;
 /// One persistent helper, one bounded producer and preallocated block staging.
 /// Dropped through the engine's garbage FIFO, never inside the audio callback.
 pub struct PluginSynth {
@@ -368,7 +368,7 @@ pub struct PluginSynth {
     pedals: Vec<Option<Pedal>>,
     next_note: i32,
     tempo: f64,
-    ended: [i32; clausters_core::plugin_shm::EVENTS],
+    ended: [i32; clausters_core::wire::plugin_shm::EVENTS],
     ended_count: usize,
     control_events: EventList,
     deferred: [Event; HELD_NOTES],
@@ -466,7 +466,7 @@ impl PluginSynth {
             pedals: vec![None; 64],
             next_note: 0,
             tempo: 120.0,
-            ended: [0; clausters_core::plugin_shm::EVENTS],
+            ended: [0; clausters_core::wire::plugin_shm::EVENTS],
             ended_count: 0,
             control_events: EventList::default(),
             deferred: [Event::default(); HELD_NOTES],
@@ -1411,7 +1411,7 @@ mod offline_tests {
     fn a_release_burst_larger_than_a_job_is_deferred_rather_than_failed() {
         let mut synth = PluginSynth::new(instrument("releases"), 48000.0, 0).unwrap();
         let buses = Buses::new(ControlBuses::new(16), 16);
-        let held = clausters_core::plugin_shm::EVENTS + 26;
+        let held = clausters_core::wire::plugin_shm::EVENTS + 26;
         for block in 0..6 {
             synth.prepare_slice(&context(&buses, 0, FRAMES), true);
             if block < 3 {
@@ -1435,7 +1435,7 @@ mod offline_tests {
                 synth.release_notes(None, 0);
                 assert_eq!(
                     synth.deferred_count,
-                    held - clausters_core::plugin_shm::EVENTS
+                    held - clausters_core::wire::plugin_shm::EVENTS
                 );
             }
             synth.finish_block();
@@ -1485,7 +1485,10 @@ mod offline_tests {
     #[test]
     fn the_pipeline_covers_a_device_callback_of_many_blocks() {
         let def = instrument("callback");
-        assert_eq!(def.live_depth(0), clausters_core::plugin_shm::DEFAULT_DEPTH);
+        assert_eq!(
+            def.live_depth(0),
+            clausters_core::wire::plugin_shm::DEFAULT_DEPTH
+        );
         assert_eq!(def.live_depth(2048), 32);
         assert_eq!(def.live_depth(1 << 20), MAX_DEPTH);
         let buses = Buses::new(ControlBuses::new(16), 16);

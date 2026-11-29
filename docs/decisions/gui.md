@@ -186,7 +186,7 @@ and automation-lane cases. Four decisions:
   buffer goes through the server (or the script), so ownership of bulk
   resources stays single-writer.
 - **The envelope shape math lives once, in the core.** The editor draws
-  segments through `clausters_core::envshape::shape_value` — relocated from
+  segments through `clausters_core::math::envshape::shape_value` — relocated from
   the server, whose `EnvGen` now delegates to it (the same move the forward
   FFT made) — so what the editor draws is what the server plays by
   construction. Its FFI export is deferred until a client actually evaluates
@@ -341,7 +341,7 @@ data still parses.
 
 **Placement (the G7b rule).** The one piece of *general* musical knowledge — the
 MIDI-note ↔ name / black-key spelling on the keyboard — went to
-`clausters_core::scale` (`note_name`/`pitch_class`/`is_black_key`), beside the
+`clausters_core::analysis::scale` (`note_name`/`pitch_class`/`is_black_key`), beside the
 perceptual frequency scales; its FFI export is **deferred** until a client
 evaluates it client-side (the `envshape`/bus_tap-reader precedent). Everything else is
 display-only and stays gui-side. The edit-back stays flat payloads, not new
@@ -387,7 +387,7 @@ arguments.
 ## The piano's host voices use explicit node ids from a dedicated high window
 
 > **Superseded (2026-09-13).** The host allocates every node id, bus and
-> buffer from the one client id policy (`clausters_core::ids`), with a share a
+> buffer from the one client id policy (`clausters_core::wire::ids`), with a share a
 > launcher gives it (`--id-share`), and takes node ids back on `/node_end`. The
 > explicit ids and the reason for them stand; the fixed window does not: it
 > knew nothing of the server's size, recycled nothing, and the monitor and the
@@ -1993,7 +1993,7 @@ because the host's `draw_channel` is the one renderer. The measurements stay
 untouched: the pyramid's buckets keep tiling, the wire's overview keeps its
 meaning, and nothing about the summary format moves.
 
-**The rule itself is the core's** (`clausters_core::peaks::join`, and
+**The rule itself is the core's** (`clausters_core::analysis::peaks::join`, and
 `join_columns` over a whole measured row), which is the correction the web
 client forced. "One renderer" is true of the *host* and of nothing else: a page
 that reads `Peaks.columns` gets measurements and strokes them itself, so the
@@ -2174,7 +2174,7 @@ editor's redraw churning.
 
 So a view asks for an id **by name** — the structure's identity, the widget's
 role in the picture, and a key within the role — and gets the same number for
-as long as the widget keeps being drawn. `clausters_core::widgetids::WidgetIds`
+as long as the widget keeps being drawn. `clausters_core::wire::widgetids::WidgetIds`
 is one occupancy map with two doors: the anonymous lease a hand-built tree
 takes, and the named id. Four rules come with it, each of which reads like
 something to simplify:
@@ -2242,7 +2242,7 @@ the zoom of every other lane in the window.
 
 ## Two reconstruction filters: the standard's for the number, a designed one for the picture
 
-`clausters_core::resample` carries two polyphase tables where one would have
+`clausters_core::dsp::resample` carries two polyphase tables where one would have
 looked like enough, and the reason is that they answer different questions.
 
 **The measurement takes the standard's.** `PHASES_4X` is ITU-R BS.1770-4,
@@ -2315,7 +2315,7 @@ floating point".
 
 ## A loudness meter keeps every block without growing, and redesigns the standard's filter
 
-`clausters_core::loudness` measures what ITU-R BS.1770 and EBU R 128 define,
+`clausters_core::analysis::loudness` measures what ITU-R BS.1770 and EBU R 128 define,
 and every call the documents leave open was taken from the documents themselves
 or from libebur128, the implementation the field treats as the reference. Three
 of those calls are not obvious from the code.
@@ -2377,7 +2377,7 @@ normalizes into its box: the question was met by a layer that actually has a
 second domain, rather than decided in the abstract.
 
 **The curve and the numbers come off one measurement.**
-`clausters_core::loudness::Profile` holds the take's weighted energy in 10 ms
+`clausters_core::analysis::loudness::Profile` holds the take's weighted energy in 10 ms
 blocks with running sums, so a momentary or short-term reading anywhere is two
 subtractions, a pixel column is the band between the readings it covers, and the
 gated aggregates over any span are a walk over blocks. It is in the **core** and
@@ -2455,7 +2455,7 @@ and a bundle's node ids, buses and buffers came from a bump allocator beside
 the host's own id spaces, which hand out the same node ids.
 
 The host now has a widget-id table of its own, over the window that starts
-where the clients' ends (`clausters_core::widgetids::HOST_BASE`), and a mount
+where the clients' ends (`clausters_core::wire::widgetids::HOST_BASE`), and a mount
 allocates its server ids from the host's `IdSpaces`. The split is the one the
 node table already has between the server's ids and the clients': two
 allocators of one namespace, kept apart by where each starts rather than by a
@@ -2849,7 +2849,7 @@ what improves.
 **The analysis moved to the shared core, because a client has to write what
 the host reads.** The host has always accepted a spectrogram cache and only
 its own crate could make one. The window, the normalization, the pyramid and
-the cache format are `clausters_core::stft`, exported over the C ABI and wasm
+the cache format are `clausters_core::analysis::stft`, exported over the C ABI and wasm
 and bound in both clients. Their parity test compares what the analysis says
 and not its bytes: the two builds take a cosine and a logarithm from two math
 libraries, and may differ in the last place.
@@ -2893,7 +2893,7 @@ another form, so it is built from those instead:
 - **The window is an ordinary GuiDef.** A control widget with an inline `bind`
   to `/node_set` is how any window writes a node; the editor is a generated one,
   and what decides what each control becomes is one function in
-  `clausters_core::node_editor` that both clients call. The host gains no
+  `clausters_core::graphs::node_editor` that both clients call. The host gains no
   element. Search and paging are the client asking the core again and
   redefining the rows, so the host keeps no editor state either.
 - **The description is `/def_query`'s.** Its per-control record grew the
@@ -2993,7 +2993,7 @@ measured against that, not against the round trip alone.
 
 ## A take's overview is answered from a summary kept on the buffer (2026-10-22)
 
-*Superseded 2026-10-30, closing `S23`: `dsp::summary`, `/buffer_peaks` and the overview file beside a shared region are gone with the joins they composed ("The server keeps no command an application's editing made"). The measuring as it is asked lives on in the host's own answerer of lists (`clausters_core::peaks::Kept`).*
+*Superseded 2026-10-30, closing `S23`: `dsp::summary`, `/buffer_peaks` and the overview file beside a shared region are gone with the joins they composed ("The server keeps no command an application's editing made"). The measuring as it is asked lives on in the host's own answerer of lists (`clausters_core::analysis::peaks::Kept`).*
 
 *Decided 2026-10-22, opening the audio editor's picture milestone (the GUI
 plan's G44), which the user asked to be designed and measured with care
@@ -3014,7 +3014,7 @@ was written with the summary built at allocation; in a page the engine
 answers between two audio blocks, and building the summary of four minutes of
 stereo at once measured 75 ms in the wasm engine, against a 128-frame
 quantum of 2.67 ms. So a summary starts unmeasured
-(`clausters_core::peaks::Kept`), a question measures the base buckets it needs
+(`clausters_core::analysis::peaks::Kept`), a question measures the base buckets it needs
 and does not have, and what was measured is kept. What a reply may read is
 bounded, 2^17 samples (about 0.4 ms there), so a first overview of a long take
 is spread over replies and none of them is late. A question measures at least
@@ -3175,7 +3175,7 @@ hop inside it, as a waveform's pixel is the extremes of its samples, which is
 the standard reduction for a long file's spectrogram (a peak cache over
 columns, time reduced, bins kept). That costs every window of the span, so a
 coarse column is read from a **spectral summary** kept beside the file's
-peaks (`clausters_core::spectra`): the windows of the time-frequency view's
+peaks (`clausters_core::analysis::spectra`): the windows of the time-frequency view's
 own analysis (1024 frames every 512), one column for every 16 of them each
 bin the largest, and levels halving that, a byte a bin. Three choices in it
 are not obvious:

@@ -5,7 +5,7 @@
 //! scsynth binary score format -- `[i32 big-endian byte count][OSC packet]`
 //! repeated -- where each bundle's NTP timetag is read as **seconds from the
 //! start of the render** (the immediate tag is time 0); the file is read and
-//! written by `clausters_core::osc::score`, for every program that makes
+//! written by `clausters_core::wire::osc::score`, for every program that makes
 //! one. Rendering is single
 //! threaded and synchronous: async commands (defs, buffers) complete before
 //! time advances, like scsynth's NRT mode, while the schedulable subset
@@ -37,7 +37,7 @@ use crate::server::render_log::{self, LogLine};
 
 /// One score entry: the messages of a bundle, executed atomically at `time`
 /// seconds from the start of the render.
-pub use clausters_core::osc::score::Event as ScoreEvent;
+pub use clausters_core::wire::osc::score::Event as ScoreEvent;
 
 /// A render script: events sorted by time (stable for equal times).
 ///
@@ -97,7 +97,7 @@ impl OscScore {
     ///
     /// What it is for is a page, whose render opens a file only before it
     /// starts: an offline render's host opens each of these first, and the
-    /// render reads them through `clausters_core::files`, as a page compiles
+    /// render reads them through `clausters_core::platform::files`, as a page compiles
     /// a score's Faust defs first.
     pub fn files(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -123,17 +123,17 @@ impl OscScore {
     }
 
     /// Parses the scsynth binary score format: length-prefixed OSC packets
-    /// (`clausters_core::osc::score::read`).
+    /// (`clausters_core::wire::osc::score::read`).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         Ok(Self {
-            events: clausters_core::osc::score::read(bytes)?,
+            events: clausters_core::wire::osc::score::read(bytes)?,
         })
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         let path = path.as_ref();
-        let bytes =
-            clausters_core::files::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let bytes = clausters_core::platform::files::read(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Self::from_bytes(&bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -147,7 +147,7 @@ impl OscScore {
     }
 
     fn sorted(mut events: Vec<ScoreEvent>) -> Self {
-        clausters_core::osc::score::sort(&mut events);
+        clausters_core::wire::osc::score::sort(&mut events);
         Self { events }
     }
 }
@@ -160,7 +160,7 @@ pub struct RenderConfig {
     /// bit-identical to sequential (disjoint stages), just faster.
     pub workers: usize,
     /// Where this render's stochastic UGens start their seeds, or `None` to
-    /// draw one from entropy ([`clausters_core::rng::entropy_seed`]) -- the
+    /// draw one from entropy ([`clausters_core::math::rng::entropy_seed`]) -- the
     /// default.
     ///
     /// A random process is unpredictable first: an unconfigured render is a
@@ -288,7 +288,9 @@ impl OfflineRender {
         // Resolved once, here, so the number that goes into the translator is
         // the number that comes back in the stats -- a take is only repeatable
         // if the render reports the seed it actually used.
-        let seed = cfg.seed.unwrap_or_else(clausters_core::rng::entropy_seed);
+        let seed = cfg
+            .seed
+            .unwrap_or_else(clausters_core::math::rng::entropy_seed);
 
         crate::dsp::denormals::flush_to_zero();
         let (engine, handle) = engine_pair_full(
@@ -679,7 +681,7 @@ fn drive_with(
 /// input streams read through the files installed for a render, and its
 /// output (`DiskOut`) waits in its ring for whoever drains
 /// them. Natively a thread per stream does both. Here the thread a render
-/// runs on reaches the page's files synchronously (`clausters_core::files`:
+/// runs on reaches the page's files synchronously (`clausters_core::platform::files`:
 /// an application's thread through the page's file worker, the page's render
 /// Worker through the files it opened), so the render serves its own streams: the inputs read through that layer
 /// the moment they need to, and between two runs the outputs are drained
@@ -691,7 +693,7 @@ mod page_streams {
     use std::io::{Read, Seek, SeekFrom};
     use std::rc::Rc;
 
-    use clausters_core::files::File;
+    use clausters_core::platform::files::File;
 
     use crate::dsp::disk::{self, Direction, PageFiles};
     use crate::dsp::pcm::Writer;

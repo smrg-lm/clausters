@@ -6,7 +6,7 @@
 //! Split from the machine itself so the state machine reads as press -> drag ->
 //! release, with the geometry it consults kept beside the effects it emits.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::interact::{self, Hit};

@@ -28,8 +28,8 @@
 
 use std::collections::HashMap;
 
-use clausters_core::ids::{IdError, IdSpaces, Space};
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::ids::{IdError, IdSpaces, Space};
+use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Value, json};
 
 use crate::instance::{Handle, Op, Port, Ports};
@@ -69,7 +69,7 @@ pub enum Step {
     Render(Render),
     /// **Measure a file's peaks, and wait for it**: the summary of a file
     /// opened without one, read in blocks by the endpoint and written beside
-    /// it with the core's measure (`clausters_core::peaks::measure`).
+    /// it with the core's measure (`clausters_core::analysis::peaks::measure`).
     Measure {
         /// The PCM file measured.
         path: String,
@@ -142,7 +142,7 @@ pub struct Render {
     pub path: String,
     /// **Where what it writes is measured to**: the peaks of the output,
     /// folded block by block as the render writes them
-    /// (`clausters_core::peaks::measure`), the spectral summary beside them.
+    /// (`clausters_core::analysis::peaks::measure`), the spectral summary beside them.
     /// Empty: not measured.
     pub peaks: String,
     /// **The lists the score reads**, fed to it by the endpoint's own reader
@@ -616,7 +616,7 @@ impl Applier {
                 if !samples.is_empty() {
                     let chunk = self.endpoint.chunk.max(1);
                     for (i, run) in samples.chunks(chunk).enumerate() {
-                        let blob = clausters_core::osc::sample_blob(run);
+                        let blob = clausters_core::wire::osc::sample_blob(run);
                         steps.push(send(
                             "/buffer_setRange",
                             vec![
@@ -1039,7 +1039,9 @@ pub fn arg_from_json(arg: &Value) -> Option<OscType> {
         .iter()
         .map(|v| v.as_f64().unwrap_or(0.0) as f32)
         .collect();
-    Some(OscType::Blob(clausters_core::osc::sample_blob(&samples)))
+    Some(OscType::Blob(clausters_core::wire::osc::sample_blob(
+        &samples,
+    )))
 }
 
 /// One argument in the tagged shape a client reads.
@@ -1054,7 +1056,7 @@ pub fn arg_json(arg: &OscType) -> Value {
         // bytes, in hex: four bytes read as an `f32` can be a NaN or an
         // infinity, which JSON has no number for.
         OscType::Blob(bytes) => {
-            let samples: Vec<f32> = clausters_core::osc::blob_samples(bytes).collect();
+            let samples: Vec<f32> = clausters_core::wire::osc::blob_samples(bytes).collect();
             if bytes.len() % 4 == 0 && samples.iter().all(|s| s.is_finite()) {
                 json!({ "b": samples })
             } else {
@@ -1068,7 +1070,7 @@ pub fn arg_json(arg: &OscType) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_core::ids::{IdShare, ServerShape};
+    use clausters_core::wire::ids::{IdShare, ServerShape};
 
     fn ids() -> IdSpaces {
         IdSpaces::new(
@@ -1390,7 +1392,7 @@ mod tests {
                     OscType::Long(1 << 40),
                     OscType::Float(0.5),
                     OscType::String("x".into()),
-                    OscType::Blob(clausters_core::osc::sample_blob(&[0.25, -1.0])),
+                    OscType::Blob(clausters_core::wire::osc::sample_blob(&[0.25, -1.0])),
                 ],
             }),
             Step::AwaitDone {

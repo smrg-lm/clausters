@@ -10,7 +10,7 @@ use clausters::dsp::Limits;
 use clausters::osc::translate::CmdTranslator;
 use clausters::rosc::{OscMessage, OscType};
 use clausters::server::engine::Cmd;
-use clausters_core::registry::NodeIdPartition;
+use clausters_core::wire::registry::NodeIdPartition;
 
 const SR: f32 = 48_000.0;
 

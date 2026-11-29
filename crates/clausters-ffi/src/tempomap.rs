@@ -4,7 +4,7 @@
 //! crosses: beats, seconds and tempos as `f64`, a curve as a small integer.
 //! There is one implementation of the integral, and every client calls it.
 
-use clausters_core::tempomap::{Extent, Shape, TempoMap};
+use clausters_core::timing::tempomap::{Extent, Shape, TempoMap};
 
 /// A new map of one constant-tempo segment (beat 0 at second 0). A tempo that
 /// is not finite and positive falls back to 1.0. Free with
@@ -101,9 +101,9 @@ pub unsafe extern "C" fn clausters_tempomap_from_changes(
     let Ok(changes) = serde_json::from_slice::<Vec<Change>>(bytes) else {
         return std::ptr::null_mut();
     };
-    let changes: Vec<clausters_core::tempomap::TempoChange> = changes
+    let changes: Vec<clausters_core::timing::tempomap::TempoChange> = changes
         .into_iter()
-        .map(|c| clausters_core::tempomap::TempoChange {
+        .map(|c| clausters_core::timing::tempomap::TempoChange {
             beats: c.beats,
             tempo: c.tempo,
             ramp: c.ramp,
@@ -116,7 +116,7 @@ pub unsafe extern "C" fn clausters_tempomap_from_changes(
 }
 
 /// One authored entry on the way in. A local mirror of
-/// [`clausters_core::tempomap::TempoChange`] only because it needs serde, which
+/// [`clausters_core::timing::tempomap::TempoChange`] only because it needs serde, which
 /// the core type does not carry.
 #[derive(serde::Deserialize)]
 struct Change {

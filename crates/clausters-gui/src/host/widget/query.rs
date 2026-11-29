@@ -15,7 +15,7 @@
 //! [`signal_target`]: Widget::signal_target
 //! [`bulk_target`]: Widget::bulk_target
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::Value;
 
 use super::element::BodyRole;

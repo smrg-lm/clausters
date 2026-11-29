@@ -23,7 +23,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::{Limits, NUM_AUDIO_BUSES, NUM_CONTROL_BUSES};
 use clausters::node::{AddAction, Group, ROOT_NODE_ID};
 use clausters::server::engine::{BLOCK_SIZE, Cmd, Engine, EngineHandle, engine_pair_full};

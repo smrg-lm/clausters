@@ -25,8 +25,8 @@
 use std::sync::Arc;
 
 use crate::host::graphics::signal::trace::{self, Trace, TraceStyle};
-use clausters_core::peaks::Source as _;
-use clausters_core::{loudness, resample};
+use clausters_core::analysis::peaks::Source as _;
+use clausters_core::{analysis::loudness, dsp::resample};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;

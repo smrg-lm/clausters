@@ -5,7 +5,7 @@
  *
  * The build is one module over one shared memory. The page compiles it once
  * and keeps the module and the memory, so that every thread the application
- * spawns (`clausters_core::threads::spawn`) is a worker that instantiates the
+ * spawns (`clausters_core::platform::threads::spawn`) is a worker that instantiates the
  * same module over the same memory (`apps-thread.ts`).
  *
  * @module

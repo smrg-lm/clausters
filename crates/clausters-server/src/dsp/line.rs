@@ -13,7 +13,7 @@
 //! first sample: like scsynth's, these ramps are not modulatable, and a def
 //! that changes `end` or `dur` mid-flight changes nothing.
 
-use clausters_core::warp;
+use clausters_core::math::warp;
 
 use crate::dsp::{DoneAction, ProcessCtx, UGen, at};
 
@@ -48,7 +48,7 @@ enum Advance {
 /// counter runs out the level is *assigned* `end`, never merely approached.
 ///
 /// An exponential ramp through or to zero is undefined, and what happens then
-/// is [`clausters_core::warp::exp_ends`]'s to say rather than this module's: a
+/// is [`clausters_core::math::warp::exp_ends`]'s to say rather than this module's: a
 /// zero endpoint is nudged to a tiny same-signed level and a sign change falls
 /// back to a linear step, so `XLine(0, 1, ...)` is a very steep rise rather
 /// than a `NaN`. The envelope shapes read the same rule, which is what keeps a

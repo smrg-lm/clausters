@@ -1,6 +1,6 @@
 //! Administrative plane: framed JSON on a dedicated inherited Unix socket.
 use crate::format::{EditorCommand, EditorState, PluginInfo, ScanEntry};
-use clausters_core::plugin_shm::{EVENTS, FRAMES, PLUGIN_ABI_VERSION, SLOTS, SPANS};
+use clausters_core::wire::plugin_shm::{EVENTS, FRAMES, PLUGIN_ABI_VERSION, SLOTS, SPANS};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;

@@ -20,8 +20,8 @@
 //! the list is there from its first frame. The render runs at the list's
 //! rate, one frame a sample, and is exactly as long as what it writes.
 
-use clausters_core::channel_matrix::ChannelMatrix;
-use clausters_core::osc::{OscMessage, OscType, score};
+use clausters_core::dsp::channel_matrix::ChannelMatrix;
+use clausters_core::wire::osc::{OscMessage, OscType, score};
 use clausters_document::clipboard::SegmentPart;
 use clausters_editing::apply::{Read, Render, Step, count_arg};
 use serde_json::{Value, json};
@@ -154,7 +154,7 @@ fn block(index: i32, channels: u32, samples: &[f32]) -> Vec<OscMessage> {
             vec![
                 OscType::Int(index),
                 OscType::Int((i * CHUNK) as i32),
-                OscType::Blob(clausters_core::osc::sample_blob(run)),
+                OscType::Blob(clausters_core::wire::osc::sample_blob(run)),
             ],
         ));
     }

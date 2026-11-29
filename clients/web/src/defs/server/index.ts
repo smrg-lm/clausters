@@ -358,7 +358,7 @@ export class Server {
     /**
      * **This client's id spaces** on this server: one `IdSpaces` the four
      * allocators are views of, shaped by `sizing` and sliced by `share` -- the
-     * core's policy (`clausters_core::ids`), so the outputs at the bottom of
+     * core's policy (`clausters_core::wire::ids`), so the outputs at the bottom of
      * the audio space are the server's own count and the GraphDef windows stay
      * clear. The transports a sequence played on its own takes one of are a
      * space of it too. A score's node space is unbounded: an offline score has no

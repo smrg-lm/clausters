@@ -9,7 +9,7 @@
 //! plays, and so is an undo the multitrack's window walks over it, since the
 //! two are one history.
 
-use clausters_core::ids::IdSpaces;
+use clausters_core::wire::ids::IdSpaces;
 use clausters_editing::apply::Medium;
 use clausters_editing::notes_playback::NotesPlayback;
 use clausters_editing::playback::End;

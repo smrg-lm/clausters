@@ -1100,7 +1100,7 @@ pub(crate) fn is_timeline_key(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use clausters_core::osc::{OscMessage, OscPacket, OscType};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
     use crate::host::widget::EditorProps;
 

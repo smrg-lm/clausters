@@ -33,7 +33,7 @@ pub struct Sizes {
 /// and the geometry of the windows are in one place.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn default_path() -> Option<PathBuf> {
-    let config = clausters_core::config::user_config_path()?;
+    let config = clausters_core::formats::config::user_config_path()?;
     Some(config.parent()?.join("windows.json"))
 }
 

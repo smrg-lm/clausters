@@ -283,7 +283,7 @@ export class History {
 }
 
 /**
- * A client's id spaces, the JS face of [`clausters_core::ids::IdSpaces`].
+ * A client's id spaces, the JS face of [`clausters_core::wire::ids::IdSpaces`].
  */
 export class IdSpaces {
     free(): void;
@@ -405,7 +405,7 @@ export class NotesPlayback {
 
 /**
  * A built min/max peak pyramid, the JS face of
- * [`clausters_core::peaks::MultiPyramid`] -- the summary a waveform view is
+ * [`clausters_core::analysis::peaks::MultiPyramid`] -- the summary a waveform view is
  * drawn from, so the drawing costs the width of the window rather than the
  * length of the buffer. Built (or filled from `/buffer_stream` reports) here
  * and handed to the GUI host, which draws it; the readers below answer **what
@@ -482,7 +482,7 @@ export class Pyramid {
 
 /**
  * A registry of one finite id space, the JS face of
- * [`clausters_core::registry::Registry`].
+ * [`clausters_core::wire::registry::Registry`].
  */
 export class Registry {
     free(): void;
@@ -535,7 +535,7 @@ export class Registry {
 
 /**
  * A resumable seeded value stream, the JS face of
- * [`clausters_core::rng::Rng`].
+ * [`clausters_core::math::rng::Rng`].
  */
 export class Rng {
     free(): void;
@@ -543,7 +543,7 @@ export class Rng {
     /**
      * One draw from the distribution named `draw` (`"rand"`, `"rrand"`,
      * `"exprand"`, `"coin"`, `"irand"`, `"gauss"` ...) with its arguments `a`
-     * and `b` -- `clausters_core::rng::Draw`, by name.
+     * and `b` -- `clausters_core::math::rng::Draw`, by name.
      */
     draw(draw: string, a: number, b: number): number;
     /**
@@ -586,7 +586,7 @@ export class Rng {
 
 /**
  * The local-time <-> sample regression, the JS face of
- * [`clausters_core::clocksync::SampleClockModel`].
+ * [`clausters_core::timing::clocksync::SampleClockModel`].
  */
 export class SampleClockModel {
     free(): void;
@@ -631,7 +631,7 @@ export class SampleClockModel {
 
 /**
  * The beat-ordered scheduling queue, the JS face of
- * [`clausters_core::tempoclock::Scheduler`]. It holds `(time, id)` pairs and
+ * [`clausters_core::timing::tempoclock::Scheduler`]. It holds `(time, id)` pairs and
  * nothing else: the language side maps each id back to the routine it queued,
  * which is what keeps the coroutine driver in the language.
  */
@@ -751,7 +751,7 @@ export class StepRunner {
 
 /**
  * The multitrack's beat<->second time map, the JS face of
- * [`clausters_core::tempomap::TempoMap`].
+ * [`clausters_core::timing::tempomap::TempoMap`].
  *
  * A beat is a logical coordinate, not a unit of time; this is the function
  * that turns one into the other under a tempo that changes along the multitrack.
@@ -887,7 +887,7 @@ export class TempoMap {
 
 /**
  * **A timeline's items, kept by beat**, each under the id the page gave it
- * (`clausters_core::timeline::Order`).
+ * (`clausters_core::timing::timeline::Order`).
  */
 export class TimelineOrder {
     free(): void;
@@ -941,7 +941,7 @@ export class TimelineOrder {
 
 /**
  * A client's widget-id space, the JS face of
- * [`clausters_core::widgetids::WidgetIds`].
+ * [`clausters_core::wire::widgetids::WidgetIds`].
  */
 export class WidgetIds {
     free(): void;
@@ -1087,7 +1087,7 @@ export function bundle_validate(request: string): void;
 
 /**
  * JS face: a bundle written from what its author declared
- * (`clausters_core::bundle::write::answer`): the request's JSON in, the
+ * (`clausters_core::formats::bundle::write::answer`): the request's JSON in, the
  * manifest, the record or the files (or `{"error"}`) as JSON out.
  */
 export function bundle_write(request: string): string;
@@ -1282,7 +1282,7 @@ export function event_node_note(event: string, note: number): string;
 
 /**
  * JS face: the notation keys, as JSON -- the table of what an event says
- * about the page it is written on (`clausters_core::event::notation::KEYS`).
+ * about the page it is written on (`clausters_core::events::event::notation::KEYS`).
  */
 export function event_notation_keys(): string;
 
@@ -1416,7 +1416,7 @@ export function mel_to_hz(mel: number): number;
 
 /**
  * JS face: the message `bytes` begin with taken apart
- * (`clausters_core::midi::Message::parse`), as sent or, with `played`, as
+ * (`clausters_core::wire::midi::Message::parse`), as sent or, with `played`, as
  * played: `[kind, channel, first, second]` (`Message::flat`), or an empty
  * array for bytes that begin with no channel-voice message.
  */
@@ -1484,7 +1484,7 @@ export function midinote_to_degree(midinote: number, octave: number, root: numbe
  *
  * `widths` is a JSON array of `[source channels, track channels]` pairs and
  * `master` the multitrack's own width. What a track and a clip *are* on the server
- * is `clausters_core::mixer`'s and there is one of it: two clients writing
+ * is `clausters_core::graphs::mixer`'s and there is one of it: two clients writing
  * their own channel strips is two mixers, which is how the same multitrack comes to
  * sound different in two places.
  */
@@ -1584,7 +1584,7 @@ export function osc_encode_message(addr: string, args: Array<any>): Uint8Array;
  * JS face: a bundle stamped at `secs` **from the start of a render** -> the
  * bundle an NRT score is made of. The same packing as [`osc_encode_bundle`]
  * on a different epoch: a score's time is not a wall clock, so nothing is
- * added to it (`clausters_core::osc::pack_timetag`, the rule every client
+ * added to it (`clausters_core::wire::osc::pack_timetag`, the rule every client
  * shares -- the Python client packs it through `clausters_core_ntp_timetag`
  * and bundles its packets through `clausters_core_osc_encode_bundle`).
  */

@@ -37,10 +37,10 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::tempoclock::{
+use clausters_core::timing::tempoclock::{
     samples_to_secs, samples_to_secs_over, secs_to_samples, secs_to_samples_over,
 };
-use clausters_core::tempomap::TempoMap;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::{Multitrack, picture};
@@ -317,7 +317,7 @@ pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
 /// sounds all ask the same question and any two of them answering it apart is
 /// how a box comes to be drawn a different length than its samples. The
 /// reader's half is `BufRateScale(buf) * rate` off the buffer itself
-/// (`clausters_core::mixer`); this is the same product for everyone who has to
+/// (`clausters_core::graphs::mixer`); this is the same product for everyone who has to
 /// say it in the view's samples.
 pub fn box_rate(box_: &picture::Box, look: &Look<'_>) -> f64 {
     let axis = if look.rate > 0.0 { look.rate } else { 1.0 };
@@ -614,7 +614,7 @@ pub fn placed_notes(
     sources: &dyn Buffers,
 ) -> crate::notes_playback::Placement {
     use crate::notes_playback::{Placed, PlacedCurve, Placement};
-    use clausters_core::event::render::Type;
+    use clausters_core::events::event::render::Type;
     let mut out = Placement::default();
     for box_ in picture::boxes(multitrack) {
         let silent = box_.muted
@@ -719,7 +719,7 @@ pub fn notes(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
             let Some(pitch) = domain.value(&keys) else {
                 continue;
             };
-            let level = clausters_core::event::render::level_of(&keys);
+            let level = clausters_core::events::event::render::level_of(&keys);
             out.extend([
                 json!(name),
                 json!(event.start * rate),
@@ -2111,8 +2111,10 @@ mod tests {
             parts.iter().all(|p| p.source.source == SourceId(7)),
             "every part names the take, none the join: {parts:?}"
         );
-        let equal_power =
-            clausters_document::session::SeamShape::new(clausters_core::envshape::SHAPE_WELCH, 0.0);
+        let equal_power = clausters_document::session::SeamShape::new(
+            clausters_core::math::envshape::SHAPE_WELCH,
+            0.0,
+        );
         assert_eq!(
             parts,
             &vec![

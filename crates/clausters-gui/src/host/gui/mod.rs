@@ -101,7 +101,7 @@ pub enum UserEvent {
     AppSaid,
     /// **A packet from the application in the process** ([`LocalLink`]),
     /// as it was built: there are no bytes to decode.
-    Local(clausters_core::osc::OscPacket),
+    Local(clausters_core::wire::osc::OscPacket),
     /// **The application in the process is done**: the loop ends, and
     /// [`run_local`] returns on the thread that called it.
     LocalQuit,
@@ -110,7 +110,7 @@ pub enum UserEvent {
 /// **What the host says to the application in its process**: called on the
 /// loop's thread with each message the host sends it, so it hands the
 /// message on (to a channel) and returns.
-pub type LocalReplies = Box<dyn Fn(clausters_core::osc::OscPacket)>;
+pub type LocalReplies = Box<dyn Fn(clausters_core::wire::osc::OscPacket)>;
 
 /// **The application's end of the link** ([`run_local`]): what it asks the
 /// host, from any thread, as a script asks it -- `/gui_def`, `/gui_set`,
@@ -129,11 +129,11 @@ impl LocalLink {
     }
 
     /// Hands `msg` to the host's loop; `false` once the loop has gone.
-    pub fn send(&self, msg: clausters_core::osc::OscMessage) -> bool {
+    pub fn send(&self, msg: clausters_core::wire::osc::OscMessage) -> bool {
         self.proxy
-            .send_event(UserEvent::Local(clausters_core::osc::OscPacket::Message(
-                msg,
-            )))
+            .send_event(UserEvent::Local(
+                clausters_core::wire::osc::OscPacket::Message(msg),
+            ))
             .is_ok()
     }
 }
@@ -348,20 +348,19 @@ pub fn can_draw_offscreen() -> Result<(), String> {
 /// server's reply comes in, so a list is drawn by the same code a buffer is.
 fn spawn_disk(host: &mut Host, proxy: &Proxy) -> Result<(), String> {
     let proxy = proxy.clone();
-    let disk =
-        crate::host::disk::native::NativeDisk::spawn(
-            move |reply| match clausters_core::osc::encode(
-                &clausters_core::osc::OscPacket::Message(reply),
-            ) {
-                Ok(bytes) => {
-                    let _ = proxy.send_event(UserEvent::ServerOsc {
-                        leg: crate::host::instance::Leg::Server,
-                        bytes,
-                    });
-                }
-                Err(e) => tracing::warn!("cannot encode a list's answer: {e}"),
-            },
-        )?;
+    let disk = crate::host::disk::native::NativeDisk::spawn(move |reply| {
+        match clausters_core::wire::osc::encode(&clausters_core::wire::osc::OscPacket::Message(
+            reply,
+        )) {
+            Ok(bytes) => {
+                let _ = proxy.send_event(UserEvent::ServerOsc {
+                    leg: crate::host::instance::Leg::Server,
+                    bytes,
+                });
+            }
+            Err(e) => tracing::warn!("cannot encode a list's answer: {e}"),
+        }
+    })?;
     host.set_disk_link(Box::new(disk));
     Ok(())
 }

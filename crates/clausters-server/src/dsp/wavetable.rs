@@ -22,7 +22,7 @@
 use std::f64::consts::TAU;
 use std::sync::atomic::AtomicU32;
 
-use clausters_core::envshape::shape_value;
+use clausters_core::math::envshape::shape_value;
 
 use crate::dsp::buffer::Buffer;
 
@@ -97,7 +97,7 @@ pub enum GenCommand {
     },
     /// `env level0 [level time shape curve]...`: discretize a break-point
     /// envelope across the whole buffer, evaluating each segment through
-    /// `clausters_core::envshape` -- the same curve math the `EnvGen` UGen plays
+    /// `clausters_core::math::envshape` -- the same curve math the `EnvGen` UGen plays
     /// -- so a client's drawn/edited automation curve becomes a control buffer
     /// that reads back identically. Segment times are relative (only their
     /// proportions matter); the mono curve is written to every channel. No flags.
@@ -466,7 +466,7 @@ fn prepare_partconv(src: &Buffer, fft_size: usize, len: usize) -> Vec<f32> {
             *slot = src.at(frame * channels);
         }
         let out = &mut data[layout::HEADER + p * fft_size..layout::HEADER + (p + 1) * fft_size];
-        clausters_core::fft::rfft_into(&scratch, out);
+        clausters_core::dsp::fft::rfft_into(&scratch, out);
     }
     data
 }
@@ -474,7 +474,7 @@ fn prepare_partconv(src: &Buffer, fft_size: usize, len: usize) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_core::envshape::SHAPE_LINEAR;
+    use clausters_core::math::envshape::SHAPE_LINEAR;
 
     fn seg(level: f32, time: f32) -> EnvSegment {
         EnvSegment {

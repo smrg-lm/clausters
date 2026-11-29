@@ -979,8 +979,8 @@ pub fn read_audio(path: &str, file_start: usize, num_frames: i64) -> Result<Buff
         .and_then(|e| e.to_str())
         .unwrap_or("");
     if is_pcm_ext(ext) {
-        let mut file =
-            clausters_core::files::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut file = clausters_core::platform::files::File::open(path)
+            .map_err(|e| format!("{path}: {e}"))?;
         return read_pcm(&mut file, path, file_start, num_frames);
     }
     read_symphonia(path, file_start, num_frames)
@@ -1104,8 +1104,8 @@ pub fn probe_audio(path: &str) -> Result<SoundInfo, String> {
         .and_then(|e| e.to_str())
         .unwrap_or("");
     if is_pcm_ext(ext) {
-        let mut file =
-            clausters_core::files::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut file = clausters_core::platform::files::File::open(path)
+            .map_err(|e| format!("{path}: {e}"))?;
         return pcm_info(&mut file, path);
     }
     let file = crate::dsp::pcm::Source::open(path).map_err(|e| format!("{path}: {e}"))?;
@@ -1373,7 +1373,7 @@ pub fn write_audio(
     )
     .map_err(|e| format!("{path}: {e}"))?;
     bytes.extend_from_slice(&body);
-    clausters_core::files::write(path, bytes).map_err(|e| format!("{path}: {e}"))
+    clausters_core::platform::files::write(path, bytes).map_err(|e| format!("{path}: {e}"))
 }
 
 fn write_wav(

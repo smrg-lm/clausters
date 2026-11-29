@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::buffer::Buffer;
 use clausters::dsp::conv::{fault, layout};
 use clausters::dsp::wavetable::GenCommand;

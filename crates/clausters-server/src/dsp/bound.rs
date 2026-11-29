@@ -3,11 +3,11 @@
 //!
 //! Three kinds rather than one generic one because that is how a def names
 //! them (`Clip.ar(in, lo, hi)`); the arithmetic is one function in the shared
-//! core, `clausters_core::builtins::apply_bound`, which a client computes a
+//! core, `clausters_core::math::builtins::apply_bound`, which a client computes a
 //! value with too, so a signal clipped here and a number clipped in a script
 //! land in the same place.
 
-use clausters_core::builtins::{BoundOp, bound_slice};
+use clausters_core::math::builtins::{BoundOp, bound_slice};
 
 use crate::dsp::{ProcessCtx, UGen};
 

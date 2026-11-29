@@ -11,7 +11,7 @@
 //! numbered.
 
 use clausters_apps::forms::{self, FileRequest, FileType, Ids, Spec};
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use serde_json::{Value, json};
 
 /// Where the dialogs' ids start: below the editor's own, above every id a

@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use clausters_core::config::{Config, cli};
-use clausters_core::ids::IdShare;
+use clausters_core::formats::config::{Config, cli};
+use clausters_core::wire::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
 use clausters_gui::host::native::store::{self, GuiStore};
 use clausters_gui::host::native::transport::{self, DEFAULT_PORT};
@@ -27,7 +27,7 @@ use clausters_gui_draw::theme::Theme;
 
 // Feeding a window a GuiDef this binary built: the standalone boot does it.
 #[cfg(feature = "standalone")]
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 #[cfg(feature = "standalone")]
 use clausters_gui::host::ClientId;
 #[cfg(feature = "standalone")]
@@ -36,7 +36,7 @@ use std::net::Ipv4Addr;
 // The standalone boot links the server crate directly (the `standalone`
 // feature); these are only needed on that path.
 #[cfg(feature = "standalone")]
-use clausters_core::osc::encode;
+use clausters_core::wire::osc::encode;
 #[cfg(unix)]
 use clausters_gui::host::HeadClock;
 #[cfg(feature = "standalone")]
@@ -360,7 +360,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let max_frame = fronts
         .max_frame()
         .or(cfg.gui.max_frame)
-        .unwrap_or(clausters_core::osc::DEFAULT_MAX_FRAME)
+        .unwrap_or(clausters_core::wire::osc::DEFAULT_MAX_FRAME)
         .max(65536);
     let server = line.server.clone().or_else(|| cfg.gui.server.clone());
     let shm = fronts
@@ -386,7 +386,7 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     if let Some(path) = &line.theme {
-        let table = clausters_core::config::read_theme_file(Path::new(path))?;
+        let table = clausters_core::formats::config::read_theme_file(Path::new(path))?;
         for w in theme.overlay(table.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
             tracing::warn!("{w} ({path})");
         }
@@ -411,7 +411,7 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     if let Some(path) = &line.keys {
-        let table = clausters_core::config::read_keys_file(Path::new(path))?;
+        let table = clausters_core::formats::config::read_keys_file(Path::new(path))?;
         for w in overlay_keys(&mut keys, &table) {
             tracing::warn!("{w} ({path})");
         }
@@ -933,9 +933,9 @@ fn resolve(spec: &str) -> Result<SocketAddr, String> {
 /// the scope it names.
 fn overlay_keys(
     keys: &mut Keymap,
-    table: &std::collections::BTreeMap<String, clausters_core::config::Chords>,
+    table: &std::collections::BTreeMap<String, clausters_core::formats::config::Chords>,
 ) -> Vec<String> {
-    use clausters_core::config::Chords;
+    use clausters_core::formats::config::Chords;
     let mut warnings = keys.overlay(
         table
             .iter()

@@ -32,7 +32,7 @@
 
 use std::collections::VecDeque;
 
-use clausters_core::midi::{Message, widen_7_to_16, widen_7_to_32};
+use clausters_core::wire::midi::{Message, widen_7_to_16, widen_7_to_32};
 
 /// The member bend range a zone starts with, in semitones (the
 /// specification's default).

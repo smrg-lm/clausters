@@ -336,8 +336,8 @@ fn a_roll_navigates_its_whole_domain_and_opens_on_its_notes() {
     let y = &hz.window(40)["children"][1]["axes"]["y"];
     assert!(y["max"].as_f64().unwrap() > 12_543.9, "past MIDI note 127");
     let (floor, ceiling) = (
-        clausters_core::scale::hz_to_midi(y["min"].as_f64().unwrap()),
-        clausters_core::scale::hz_to_midi(y["max"].as_f64().unwrap()),
+        clausters_core::analysis::scale::hz_to_midi(y["min"].as_f64().unwrap()),
+        clausters_core::analysis::scale::hz_to_midi(y["max"].as_f64().unwrap()),
     );
     let (start, len) = (y["start"].as_f64().unwrap(), y["len"].as_f64().unwrap());
     let low = floor + start * (ceiling - floor);

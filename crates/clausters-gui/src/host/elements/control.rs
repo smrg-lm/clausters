@@ -23,7 +23,7 @@
 //! and a snap -- belongs to the leaves placed on a time axis and lands with
 //! them.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_document::clipboard::Content;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use serde_json::Value;

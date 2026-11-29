@@ -22,7 +22,7 @@ pub unsafe extern "C" fn clausters_core_stats(
     }
     // SAFETY: caller guarantees `samples` is readable for `n` and `out` for 2.
     let s = unsafe { std::slice::from_raw_parts(samples, n) };
-    let (peak, rms) = clausters_core::measure::channel_stats(s, channels, channel);
+    let (peak, rms) = clausters_core::analysis::measure::channel_stats(s, channels, channel);
     // SAFETY: caller contract.
     unsafe {
         *out = peak;
@@ -53,7 +53,7 @@ pub unsafe extern "C" fn clausters_core_true_peak(
     }
     // SAFETY: caller guarantees `samples` is readable for `n`.
     let s = unsafe { std::slice::from_raw_parts(samples, n) };
-    clausters_core::resample::true_peak(s, channels, channel)
+    clausters_core::dsp::resample::true_peak(s, channels, channel)
 }
 
 /// **The loudness** of the **interleaved** buffer `samples` (`n` `f32`s across
@@ -86,11 +86,11 @@ pub unsafe extern "C" fn clausters_core_loudness(
     // SAFETY: caller guarantees `samples` is readable for `n`.
     let s = unsafe { std::slice::from_raw_parts(samples, n) };
     let measured = if weights.is_null() {
-        clausters_core::loudness::loudness(s, channels, rate)
+        clausters_core::analysis::loudness::loudness(s, channels, rate)
     } else {
         // SAFETY: caller guarantees `weights` is readable for `channels`.
         let w = unsafe { std::slice::from_raw_parts(weights, channels) };
-        clausters_core::loudness::loudness_with_weights(s, w, rate)
+        clausters_core::analysis::loudness::loudness_with_weights(s, w, rate)
     };
     let Some(l) = measured else {
         return -1;

@@ -6,7 +6,7 @@
 //! what window -- is data ([`YDomain`]), so a roll over MIDI notes and one over
 //! frequencies are the same projection and the same intake with a different
 //! domain. What a moved note *means* is then one key written with its family's
-//! coherence (`clausters_core::event::render::set_key`): a note dragged a
+//! coherence (`clausters_core::events::event::render::set_key`): a note dragged a
 //! semitone up in a roll of `midinote`s also moves the `freq` and the `degree`
 //! it was written with.
 //!
@@ -73,9 +73,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use clausters_core::event::amp_of_velocity;
-use clausters_core::event::render::{self, Type};
-use clausters_core::tempomap::TempoMap;
+use clausters_core::events::event::amp_of_velocity;
+use clausters_core::events::event::render::{self, Type};
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::events::{Event, EventSequence, EventsIntent, channel_of};
 use clausters_document::multitrack::Automation;
 use clausters_document::timebase::Axis as TimeAxis;
@@ -1068,7 +1068,7 @@ pub const TRANSPOSITIONS: &[&str] = &["step_up", "step_down", "octave_up", "octa
 /// edited. A semitone or an octave moves what a note sounds, and its written
 /// `pitches` follow by its family's coherence; a step of the key moves what
 /// it is written as, to the next letter with the sign the key writes on it
-/// (`clausters_core::event::notation::stepped_in`), and what it sounds
+/// (`clausters_core::events::event::notation::stepped_in`), and what it sounds
 /// follows. One edit.
 fn transpose(
     sequence: &EventSequence,
@@ -1077,7 +1077,7 @@ fn transpose(
     domain: &YDomain,
     editing: &Editing,
 ) -> Intake {
-    use clausters_core::event::notation::{fifths_of, spell_in, stepped_in};
+    use clausters_core::events::event::notation::{fifths_of, spell_in, stepped_in};
 
     let ids: Vec<u64> = values.iter().map(|v| number(v).max(0.0) as u64).collect();
     let sign = if tag.ends_with("_up") { 1 } else { -1 };
@@ -1286,7 +1286,7 @@ fn pitch_lines(
 ) -> Vec<Vec<f64>> {
     let value = |midi: f64| match domain.key.as_str() {
         "midinote" => Some(midi),
-        "freq" => Some(clausters_core::scale::midi_to_hz(midi)),
+        "freq" => Some(clausters_core::analysis::scale::midi_to_hz(midi)),
         _ => None,
     };
     if value(0.0).is_none() {

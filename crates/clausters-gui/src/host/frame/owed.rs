@@ -151,7 +151,7 @@ pub(crate) fn texture_owed(view: &WaveformView, nav: &View, written: Option<u64>
 /// the length the take has now, and whenever the view is told to analyze
 /// that way again (`analysis`: the window, the hop between windows and their
 /// shape): it is asked at least a column of the summary apart
-/// (`clausters_core::spectra`), so it is read from the summary with no
+/// (`clausters_core::analysis::spectra`), so it is read from the summary with no
 /// sample, and a view finer than that asks for its span. A whole take of any
 /// other analysis is asked ahead of the view only after an edit: it reads
 /// and analyzes every frame of the take, so after a change of analysis the

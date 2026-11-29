@@ -15,7 +15,7 @@
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{
     FIELDS, Halign, Item, Marks, NOTE, Op, PageSetup, Pages, Pitch, Region, Sheet, Valign,
     default_place, paper,

@@ -2462,7 +2462,7 @@ fn each_box_is_its_own_view_of_its_take_drawn_at_its_window() {
         -7,
         Loaded::Peaks(std::sync::Arc::new(
             crate::waveform::WaveformData::with_multi_pyramid(
-                clausters_core::peaks::MultiPyramid::build_interleaved(&samples, 1, 64),
+                clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&samples, 1, 64),
             ),
         )),
     );

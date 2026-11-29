@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use clausters_core::peaks::Source;
+use clausters_core::analysis::peaks::Source;
 
 use super::shm::SharedSegment;
 
@@ -123,7 +123,7 @@ impl SharedBuffers {
 /// this process and the server never disagree about which file that is.
 fn region_path(segment: &Path, bufnum: usize, generation: u64) -> PathBuf {
     let mut name = segment.as_os_str().to_os_string();
-    name.push(clausters_core::shm::region_suffix(bufnum, generation));
+    name.push(clausters_core::wire::shm::region_suffix(bufnum, generation));
     PathBuf::from(name)
 }
 

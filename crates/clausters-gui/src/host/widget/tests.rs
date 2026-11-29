@@ -3,7 +3,7 @@
 //! *is* what the model promises -- a wire node in, a typed widget out, a
 //! `/gui_set` landing on the part of it that the prop names.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::graphics::signal::layers::Presentation;
 use super::element::SlotKind;

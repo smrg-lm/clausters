@@ -1,5 +1,5 @@
 //! **A timeline's plan, and the line a pass draws** --
-//! [`clausters_core::timeline`] over the C ABI: an [`Order`] handle and the
+//! [`clausters_core::timing::timeline`] over the C ABI: an [`Order`] handle and the
 //! pure functions both clients' `Timeline` and `PlayheadSync` play by.
 //!
 //! The handle holds its order behind a lock, because a client reads its
@@ -8,8 +8,8 @@
 
 use std::sync::Mutex;
 
-use clausters_core::tempomap::TempoMap;
-use clausters_core::timeline::{self, Due, Entry, Order, PassEnd};
+use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::timing::timeline::{self, Due, Entry, Order, PassEnd};
 
 /// A timeline's order, shared between the threads of its client.
 pub struct FfiTimeline(Mutex<Order>);

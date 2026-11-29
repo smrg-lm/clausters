@@ -242,8 +242,8 @@ impl Host {
                 widget_id: widget,
                 seq,
                 args: vec![
-                    clausters_core::osc::OscType::String("changed".into()),
-                    clausters_core::osc::OscType::String(why),
+                    clausters_core::wire::osc::OscType::String("changed".into()),
+                    clausters_core::wire::osc::OscType::String(why),
                 ],
             },
             GestureEffect::Redraw(def),

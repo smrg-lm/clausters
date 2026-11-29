@@ -3,7 +3,7 @@
 //! and the ids of the widgets it opens for itself.
 //!
 //! A host is a client of its audio server like any script, so it allocates by
-//! the one policy every client does ([`clausters_core::ids`]): the node table's
+//! the one policy every client does ([`clausters_core::wire::ids`]): the node table's
 //! client range, the buses above the server's outputs, and a **share** when
 //! another client allocates on the same server. A script that launches a host
 //! keeps share 0 of 2 and hands the host share 1 (`--id-share 1/2`); a host on
@@ -18,9 +18,9 @@
 //! registers for it when a link attaches), a bus or a buffer when whatever
 //! held it frees it.
 
-use clausters_core::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::widgetids::WidgetIds;
+use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
+use clausters_core::wire::osc::{OscMessage, OscType};
+use clausters_core::wire::widgetids::WidgetIds;
 
 use crate::host::instance::Leg;
 use crate::host::{Host, diag};
@@ -255,7 +255,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn an_attached_link_is_asked_to_notify() {
-        use clausters_core::osc::{OscPacket, decode_packet};
+        use clausters_core::wire::osc::{OscPacket, decode_packet};
         use std::net::UdpSocket;
         use std::time::Duration;
 

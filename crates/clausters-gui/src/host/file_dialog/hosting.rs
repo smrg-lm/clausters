@@ -3,7 +3,7 @@
 //! request set over the wire, what its own widgets say answered here, and
 //! its report delivered as an event of the element.
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Map, Value};
 
 use super::{Answer, Drawn, IDS, KIND, Presenter, Request, flag};

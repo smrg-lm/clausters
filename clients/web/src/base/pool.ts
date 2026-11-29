@@ -107,7 +107,7 @@ export function newPools(shape: PoolShape = ENGINE_SHAPE): Pools {
     // **One client's spaces, shaped by the server**: the node table's client
     // range, the audio buses above the engine's outputs, both bus spaces clear
     // of their GraphDef windows. The policy is the core's
-    // (`clausters_core::ids`), the one every endpoint allocates by; widget ids
+    // (`clausters_core::wire::ids`), the one every endpoint allocates by; widget ids
     // are the host's namespace, not the server's, and keep their own window.
     return poolsOver(
         new IdSpaces(

@@ -9,7 +9,7 @@
 //! that: the cursor's arithmetic over the model, with no window and no
 //! engraver.
 
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{Item, Pitch, Sheet, Step};
 
 /// **Where the edit cursor stands**: a staff and a voice of it, from zero,

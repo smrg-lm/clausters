@@ -610,7 +610,7 @@ silently lost. Always run server and client in the **same** Bash invocation
 ## OSC decoding
 
 All incoming OSC bytes, on the server and in every client, decode through
-`clausters_core::osc::decode_packet`, the one door (`docs/architecture.md`,
+`clausters_core::wire::osc::decode_packet`, the one door (`docs/architecture.md`,
 "One implementation of each thing"), so decoding and any hardening stay in one
 place.
 

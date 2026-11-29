@@ -460,7 +460,7 @@ fn a_lanes_mpe_bend_retunes_its_note_on_its_sample() {
 /// `freq * level` while it lives, so the output is the combination itself.
 #[test]
 fn a_note_in_a_graph_hears_its_channels_curves_and_its_own() {
-    use clausters_core::event_graph::{
+    use clausters_core::events::event_graph::{
         Shape, channel_graph, curve_def, hold_def, local_def, note_graph, pitch_def,
     };
 
@@ -561,7 +561,7 @@ fn a_note_in_a_graph_hears_its_channels_curves_and_its_own() {
 /// still falls silent a release after its end.
 #[test]
 fn a_note_in_a_graph_is_released_through_its_gate() {
-    use clausters_core::event_graph::{
+    use clausters_core::events::event_graph::{
         Shape, channel_graph, curve_def, hold_def, local_def, note_graph, pitch_def,
     };
 
@@ -669,7 +669,7 @@ fn a_note_in_a_graph_is_released_through_its_gate() {
 /// the note's release falls from where it was rather than stepping down to it.
 #[test]
 fn a_stop_holds_the_curves_a_releasing_note_reads() {
-    use clausters_core::event_graph::{
+    use clausters_core::events::event_graph::{
         Shape, channel_graph, curve_def, hold_def, local_def, note_graph, pitch_def,
     };
 
@@ -843,7 +843,7 @@ fn a_loop_ending_at_the_last_notes_end_plays_it_every_pass() {
 /// the high value rather than stepping down to the low one.
 #[test]
 fn a_wrap_leaves_a_releasing_note_its_channels_last_value() {
-    use clausters_core::event_graph::{
+    use clausters_core::events::event_graph::{
         Shape, channel_graph, curve_def, hold_def, local_def, note_graph, pitch_def,
     };
 

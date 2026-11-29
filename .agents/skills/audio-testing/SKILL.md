@@ -118,7 +118,7 @@ fold on top of the harmonics and become invisible.
    that is the baseline a band-limited one has to beat.
 3. Stochastic sources are tested for **distribution** (mean, variance, spectral
    slope) with a fixed seed, plus bit-exact reproducibility from a
-   `clausters_core::rng` seed.
+   `clausters_core::math::rng` seed.
 4. Every stateful UGen gets a **long-run numerical test** (a resonant filter at
    fc = 20 Hz for 10 s: finite, and its RMS matches the analytic gain). This is
    what catches a regression from `f64` state back to `f32`.

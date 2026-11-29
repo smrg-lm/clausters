@@ -23,7 +23,9 @@ use clack_extensions::thread_check::{HostThreadCheck, HostThreadCheckImpl};
 use clack_extensions::timer::{HostTimer, HostTimerImpl, PluginTimer, TimerId};
 use clack_host::prelude::*;
 use clack_host::process::PluginAudioProcessor;
-use clausters_core::plugin_shm::{Config, Event as WireEvent, EventKind, EventList, FRAMES, Span};
+use clausters_core::wire::plugin_shm::{
+    Config, Event as WireEvent, EventKind, EventList, FRAMES, Span,
+};
 use std::any::Any;
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};

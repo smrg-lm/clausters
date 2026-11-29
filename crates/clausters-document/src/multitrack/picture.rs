@@ -321,7 +321,7 @@ pub fn fade_points(
         value,
         data: Opaque(json!({ "shape": shape, "curve": curve })),
     };
-    let lin = clausters_core::envshape::SHAPE_LINEAR;
+    let lin = clausters_core::math::envshape::SHAPE_LINEAR;
     vec![
         point(0.0, 0.0, fade_in.shape, fade_in.curve),
         point(fade_in.length, 1.0, lin, 0.0),
@@ -353,7 +353,7 @@ fn read_fades(
         let data = p.data.0.as_object();
         let read = |key: &str| data.and_then(|d| d.get(key)).and_then(Value::as_f64);
         (
-            read("shape").map_or(clausters_core::envshape::SHAPE_WELCH, |s| s as i32),
+            read("shape").map_or(clausters_core::math::envshape::SHAPE_WELCH, |s| s as i32),
             read("curve").unwrap_or(0.0),
         )
     };
@@ -1736,7 +1736,7 @@ mod tests {
         assert_eq!(fade_in.as_ref().map(|f| f.length), Some(Second(0.5)));
         assert_eq!(
             fade_in.as_ref().map(|f| f.shape),
-            Some(clausters_core::envshape::SHAPE_WELCH),
+            Some(clausters_core::math::envshape::SHAPE_WELCH),
             "the shape it had"
         );
         assert_eq!(*fade_out, region.fade_out, "the side nobody touched");

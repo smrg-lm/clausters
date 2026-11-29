@@ -61,7 +61,7 @@ def test_music_helpers():
 
 def test_perceptual_scales_round_trip_and_take_a_sequence():
     # `cpsmel`/`cpsbark` and their inverses: not unary ops, so f64 out of
-    # `clausters_core::scale` -- which is why the round trip is exact rather
+    # `clausters_core::analysis::scale` -- which is why the round trip is exact rather
     # than approximate to f32.
     _ffi_or_skip()
     assert B.cpsmel(1000.0) == pytest.approx(1000.0, abs=0.1)

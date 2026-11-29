@@ -37,7 +37,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::node::{AddAction, Group, MAX_GROUP_CHILDREN, SynthNode};
 use clausters::server::engine::{
     BLOCK_SIZE, Cmd, Engine, EngineHandle, engine_pair, engine_pair_with_workers,
@@ -649,7 +649,7 @@ fn bench_math() {
 ///    all hops land on the same block -- the aligned worst case (hop-phase
 ///    staggering at instantiation is the lever that would spread it).
 fn bench_spectral() {
-    use clausters_core::fft;
+    use clausters_core::dsp::fft;
 
     let budget_us = BLOCK_SIZE as f64 / SAMPLE_RATE * 1e6;
     say!(

@@ -1,7 +1,7 @@
 //! **A window's own undo order** (`history: true`): what a hand does to its
 //! controls, walked by the host -- `crate::host::panel`.
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use super::super::Host;
 use super::super::protocol::{ClientId, GUI_DEF, GUI_SET};

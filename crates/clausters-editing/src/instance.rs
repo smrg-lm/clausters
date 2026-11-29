@@ -51,7 +51,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use clausters_core::mixer;
+use clausters_core::graphs::mixer;
 
 use crate::apply::MULTITRACK_TRANSPORT;
 use clausters_document::multitrack::nodes::{
@@ -380,7 +380,7 @@ pub enum Op {
         /// The group its notes are made in.
         target: i32,
     },
-    /// **A lane's data** (`/lane_set`), as `clausters_core::event_lane`
+    /// **A lane's data** (`/lane_set`), as `clausters_core::events::event_lane`
     /// reads it.
     LaneSet {
         /// The lane.

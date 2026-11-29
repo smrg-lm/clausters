@@ -15,9 +15,9 @@
 //!
 //! Everything here is **display logic plus message shaping**; the one multitrack of
 //! general musical knowledge -- note spelling and the MIDI<->hertz map -- lives in
-//! `clausters_core::scale` per the placement rule.
+//! `clausters_core::analysis::scale` per the placement rule.
 
-use clausters_core::scale;
+use clausters_core::analysis::scale;
 
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;

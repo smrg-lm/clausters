@@ -1,7 +1,7 @@
 //! The axis a break-point curve is drawn against, and a segment's level.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::envshape;
+use clausters_core::math::envshape;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 

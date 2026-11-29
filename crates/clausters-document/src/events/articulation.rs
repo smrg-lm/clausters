@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
-use clausters_core::event::render::{self, Type};
+use clausters_core::events::event::render::{self, Type};
 
 use super::EventSequence;
 use crate::multitrack::nodes::join_points;

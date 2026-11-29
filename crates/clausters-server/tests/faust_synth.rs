@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "synth")]
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::faust::compiler::{CompilePayload, CompileRequest, CompilerThread};
 use clausters::faust::synth::{FaustDef, FaustSynth};
 use clausters::node::{AddAction, ROOT_NODE_ID, SynthNode};

@@ -7,14 +7,14 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::binop::{BinOp, BinaryOp};
 use clausters::dsp::buffer::Buffer;
 use clausters::dsp::fused::{MulAdd, Sum3, Sum4};
 use clausters::dsp::noise::WhiteNoise;
 use clausters::dsp::unop::UnaryOp;
 use clausters::dsp::{BLOCK_SIZE, Buses, ControlBuses, ProcessCtx, UGen};
-use clausters_core::builtins::{self, BinaryOp as CoreBinaryOp, UnaryOp as CoreUnaryOp};
+use clausters_core::math::builtins::{self, BinaryOp as CoreBinaryOp, UnaryOp as CoreUnaryOp};
 
 /// A throwaway context for UGens that only need to run (binop/noise ignore the
 /// buses and buffers).
@@ -165,7 +165,7 @@ fn fused_ugens_match_the_core_composition() {
 }
 
 /// A `WhiteNoise` drawing alone from a table seeded with `seed` plays
-/// `clausters_core::rng::WhiteNoise::from_seed(seed)`, sample for sample:
+/// `clausters_core::math::rng::WhiteNoise::from_seed(seed)`, sample for sample:
 /// what lets a client reproduce a server's noise.
 #[test]
 fn white_noise_is_the_cores_stream() {
@@ -176,7 +176,7 @@ fn white_noise_is_the_cores_stream() {
     let mut out = vec![0.0f32; BLOCK_SIZE];
     WhiteNoise::with_seed(SEED_STRIDE).process(&mut ctx, &[], &mut out);
     let mut want = vec![0.0f32; BLOCK_SIZE];
-    clausters::clausters_core::rng::WhiteNoise::from_seed(SEED_STRIDE).fill(&mut want);
+    clausters::clausters_core::math::rng::WhiteNoise::from_seed(SEED_STRIDE).fill(&mut want);
     assert_eq!(out, want);
 
     assert!(out.iter().all(|s| (-1.0..1.0).contains(s)), "out of range");

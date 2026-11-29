@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::Limits;
 use clausters::node::{AddAction, Group, ROOT_NODE_ID, SynthNode};
 use clausters::server::engine::{

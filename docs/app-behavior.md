@@ -419,7 +419,7 @@ code that keeps it lives.
   as it was. A hidden waveform that let its samples go counts no channels,
   so the spectrogram shown instead is ruled one row a channel.
 - **A time is never narrowed.** A group holds its times as NTP ticks
-  (`clausters_core::time::Time`, an `i64` of 2^-32 s) at the rate its
+  (`clausters_core::timing::time::Time`, an `i64` of 2^-32 s) at the rate its
   members speak; on the wire a whole frame crosses as an `int64` and a
   window's edge as a double, never as a float or an `int32`; and a time
   becomes a pixel only as a difference from the view's left edge, taken

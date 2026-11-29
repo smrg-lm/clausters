@@ -26,7 +26,7 @@ use crate::dsp::buffer::Buffer;
 use crate::dsp::interp::cubic;
 use crate::dsp::rand::SynthRand;
 use crate::dsp::{ProcessCtx, UGen, at};
-use clausters_core::builtins::wrap;
+use clausters_core::math::builtins::wrap;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 // --- the window --------------------------------------------------------------

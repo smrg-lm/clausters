@@ -17,7 +17,7 @@
 //! tab order carries on from there, while a desktop window simply has nothing
 //! focused and the next Tab starts the ring again.
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::widget::WidgetKind;

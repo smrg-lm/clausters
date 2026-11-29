@@ -1,7 +1,7 @@
 //! Perceptual frequency scales: mel and bark, both ways.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::scale;
+use clausters_core::analysis::scale;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 

@@ -95,8 +95,8 @@ impl Exchange {
         *location = Some(BufferLocation {
             connection: server.connection,
             generation: server.generation,
-            publication: clausters_core::rng::splitmix64(
-                clausters_core::rng::entropy_seed() ^ self.next,
+            publication: clausters_core::math::rng::splitmix64(
+                clausters_core::math::rng::entropy_seed() ^ self.next,
             ) & ((1u64 << 52) - 1),
         });
         if resources.source(id).is_some_and(|source| {

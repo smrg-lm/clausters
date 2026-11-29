@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 use tracing::{debug, warn};
 
 #[cfg(feature = "standalone")]
@@ -194,7 +194,7 @@ impl App {
             }
         }
         for bytes in packets {
-            match clausters_core::osc::decode_packet(&bytes) {
+            match clausters_core::wire::osc::decode_packet(&bytes) {
                 Ok(packet) => self.handle_server_packet(packet, Leg::Server),
                 Err(e) => warn!("malformed OSC reply from the embedded server: {e}"),
             }

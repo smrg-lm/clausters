@@ -1,9 +1,9 @@
 //! A timeline's plan, and the line a pass draws, as a page holds them --
-//! [`clausters_core::timeline`] for the web client's `Timeline` and
+//! [`clausters_core::timing::timeline`] for the web client's `Timeline` and
 //! `PlayheadSync`.
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::timeline::{self, Due, Entry, Order, PassEnd};
+use clausters_core::timing::timeline::{self, Due, Entry, Order, PassEnd};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 use crate::tempomap::JsTempoMap;
 
 /// **A timeline's items, kept by beat**, each under the id the page gave it
-/// (`clausters_core::timeline::Order`).
+/// (`clausters_core::timing::timeline::Order`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = TimelineOrder)]
 pub struct JsTimelineOrder(Order);

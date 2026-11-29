@@ -3,7 +3,7 @@
 //! The third leg of the topology. The host reads buffers/buses/the node tree
 //! and sends control to `clausters-server` exactly as the Python client does --
 //! and, crucially, **through the same OSC encode door**
-//! ([`clausters_core::osc`]), so there is one encoder across the system, not a
+//! ([`clausters_core::wire::osc`]), so there is one encoder across the system, not a
 //! parallel one. The leg is bidirectional: the host **sends** queries/control
 //! (`/buffer_query`, `/buffer_getRange`, later `/node_set` for bound widgets) and **receives**
 //! the server's replies (`/buffer_query.reply`, `/buffer_getRange.reply`). The windowed front pumps those
@@ -17,7 +17,7 @@ use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscPacket, encode};
+use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
 
 /// A UDP connection to the audio server, used to send it OSC control and read
 /// its replies. The socket is shared (`Arc`) so the windowed front can spawn a

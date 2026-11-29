@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 use crate::host::widget::element::SlotKey;
 
@@ -581,7 +581,10 @@ impl BufferFetches {
                 }
                 *state = ChunkState::Landed;
                 let n = (bytes.len() / 4).min(fetch.total.saturating_sub(at));
-                for (i, value) in clausters_core::osc::blob_samples(bytes).take(n).enumerate() {
+                for (i, value) in clausters_core::wire::osc::blob_samples(bytes)
+                    .take(n)
+                    .enumerate()
+                {
                     fetch.samples[at + i] = value;
                 }
                 fetch.received += n;
@@ -1195,7 +1198,7 @@ mod tests {
     /// One `/buffer_getRange.reply` range, in the shape the server sends it:
     /// the samples as a little-endian `f32` blob, never as float arguments.
     fn range_reply(bufnum: i32, start: usize, values: &[f32]) -> Vec<OscType> {
-        let blob = clausters_core::osc::sample_blob(values);
+        let blob = clausters_core::wire::osc::sample_blob(values);
         vec![
             OscType::Int(bufnum),
             OscType::Int(start as i32),
@@ -1976,7 +1979,7 @@ mod tests {
         let step = fetches.on_data(&[
             OscType::Int(-2),
             OscType::Long(far as i64),
-            OscType::Blob(clausters_core::osc::sample_blob(&[0.5; 100])),
+            OscType::Blob(clausters_core::wire::osc::sample_blob(&[0.5; 100])),
         ]);
         assert!(
             matches!(step, FetchStep::Window { start_frame, .. } if start_frame == far),

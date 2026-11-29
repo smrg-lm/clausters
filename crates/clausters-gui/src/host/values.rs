@@ -100,7 +100,7 @@ pub struct Range {
     /// spends most of the range on the first half of the travel, positive on
     /// the last half -- which is the fine-at-the-bottom feel a frequency or an
     /// amplitude control wants. It is
-    /// [`clausters_core::warp`]'s curve -- the same one an envelope segment and
+    /// [`clausters_core::math::warp`]'s curve -- the same one an envelope segment and
     /// a client's `lincurve` run -- so a control does not feel one way here and
     /// another where the value was computed.
     pub curve: f32,
@@ -161,7 +161,7 @@ pub struct SourceWindow {
     /// placed on a 48 kHz axis reads `0.91875`, and a box whose region asks to
     /// be played at double speed reads twice whatever that is. It is the same
     /// product the reader that sounds crosses its phase by
-    /// (`clausters_core::mixer`, `BufRateScale(buf) * rate`), so the picture
+    /// (`clausters_core::graphs::mixer`, `BufRateScale(buf) * rate`), so the picture
     /// and the sound follow one number.
     ///
     /// Not to be confused with [`fit`](Self::fit), which is not a ratio at all:

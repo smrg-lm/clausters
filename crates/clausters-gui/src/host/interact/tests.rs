@@ -2,7 +2,7 @@
 //! here drives a real [`Host`] built from a `/gui_def` document, and the host
 //! builders are what they share.
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use super::super::Host;
 use super::super::layout::{self};

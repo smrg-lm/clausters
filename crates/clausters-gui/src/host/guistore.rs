@@ -35,8 +35,8 @@ pub fn read_record(bytes: &[u8]) -> io::Result<(i32, Vec<u8>)> {
 
 /// The file a GuiDef named `name` is kept in, under [`GUIDEFS`], and its safe
 /// stem: the server's def store names its records the same way
-/// (`clausters_core::records`).
-pub use clausters_core::records::{file_name, sanitize_name};
+/// (`clausters_core::platform::records`).
+pub use clausters_core::platform::records::{file_name, sanitize_name};
 
 #[cfg(test)]
 mod tests {

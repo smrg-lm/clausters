@@ -1,12 +1,12 @@
-//! The beat queue behind a client's clock (`clausters_core::tempoclock`).
+//! The beat queue behind a client's clock (`clausters_core::timing::tempoclock`).
 
 #[cfg(target_arch = "wasm32")]
-use clausters_core::tempoclock::Scheduler;
+use clausters_core::timing::tempoclock::Scheduler;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// The beat-ordered scheduling queue, the JS face of
-/// [`clausters_core::tempoclock::Scheduler`]. It holds `(time, id)` pairs and
+/// [`clausters_core::timing::tempoclock::Scheduler`]. It holds `(time, id)` pairs and
 /// nothing else: the language side maps each id back to the routine it queued,
 /// which is what keeps the coroutine driver in the language.
 #[cfg(target_arch = "wasm32")]

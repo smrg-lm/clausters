@@ -3,7 +3,7 @@
 //! that make the files it reads; and what a hand does that is not an edit.
 
 use super::*;
-use clausters_core::channel_matrix::ChannelMatrix;
+use clausters_core::dsp::channel_matrix::ChannelMatrix;
 
 /// What a paste or a mix carries in: the parts it puts in, and the steps
 /// that make the file they read when the clipboard held samples.
@@ -426,7 +426,7 @@ impl AudioEditor {
                     .sources
                     .get(&piece.source.source)
                     .map_or(1, |s| s.channels as usize);
-                let theirs = clausters_core::segments::channel_map(
+                let theirs = clausters_core::takes::segments::channel_map(
                     piece.channels.as_deref(),
                     file,
                     channels as usize,

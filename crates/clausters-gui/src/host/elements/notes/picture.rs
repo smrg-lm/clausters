@@ -350,7 +350,7 @@ impl Notes {
             } else {
                 format!(
                     "{} ({})",
-                    clausters_core::scale::note_name(pitch.round() as i32),
+                    clausters_core::analysis::scale::note_name(pitch.round() as i32),
                     pitch.round() as i32
                 )
             }

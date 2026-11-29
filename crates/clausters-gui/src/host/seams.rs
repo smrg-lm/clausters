@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use clausters_core::osc::OscMessage;
+use clausters_core::wire::osc::OscMessage;
 
 /// The host's outbound link to the audio server (the third topology leg): send
 /// one OSC message. The native carriers are UDP ([`ServerLeg`](super::ServerLeg)) and the embedded
@@ -173,7 +173,7 @@ pub trait BusSource: Send + Sync {
     fn transport_reading(
         &self,
         transport: usize,
-    ) -> Option<clausters_core::transport_pass::TransportReading> {
+    ) -> Option<clausters_core::timing::transport_pass::TransportReading> {
         let _ = transport;
         None
     }

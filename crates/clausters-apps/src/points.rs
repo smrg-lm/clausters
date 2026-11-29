@@ -185,8 +185,8 @@ pub struct Ids {
 /// **The shapes a segment can take**, in the order of their numbers, so a
 /// chooser's index is the shape: what an envelope's segments are written with.
 pub fn shapes() -> Vec<&'static str> {
-    (0..=clausters_core::envshape::SHAPE_HOLD)
-        .map(clausters_core::envshape::shape_name)
+    (0..=clausters_core::math::envshape::SHAPE_HOLD)
+        .map(clausters_core::math::envshape::shape_name)
         .collect()
 }
 
@@ -199,7 +199,7 @@ fn controls(shape: Option<i32>) -> Value {
         "type": "choice",
         "name": "shape",
         "options": shapes(),
-        "index": clausters_core::envshape::SHAPE_LINEAR,
+        "index": clausters_core::math::envshape::SHAPE_LINEAR,
     });
     if let (Some(id), Some(map)) = (shape, chooser.as_object_mut()) {
         map.insert("id".into(), json!(id));

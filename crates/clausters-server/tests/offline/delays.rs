@@ -18,7 +18,7 @@ use crate::signal;
 use std::sync::Arc;
 
 use bench::{SR, render_with_input};
-use clausters::clausters_core::rng::SEED_STRIDE;
+use clausters::clausters_core::math::rng::SEED_STRIDE;
 use clausters::dsp::{BLOCK_SIZE, Buses, ControlBuses, ProcessCtx};
 use clausters::node::SynthNode;
 use clausters::synthdef::instance::UGenSynth;
@@ -326,7 +326,7 @@ fn a_comb_driven_for_ten_seconds_stays_under_its_analytic_ceiling() {
     let ceiling = 1.0 / (1.0 - g);
     let n = (SR as usize) * 10;
     let x: Vec<f32> = {
-        let mut rng = clausters_core::rng::WhiteNoise::from_seed(0xDECA1);
+        let mut rng = clausters_core::math::rng::WhiteNoise::from_seed(0xDECA1);
         (0..n).map(|_| rng.next_sample()).collect()
     };
     let y = render_with_input(&feedback_json("CombL", delay, decay, 0.05), &x);
@@ -373,7 +373,7 @@ fn a_modulated_delay_time_stays_finite_and_bounded() {
     let def = compile(serde_json::from_str::<SynthDefSpec>(json).unwrap()).unwrap();
     let mut synth = UGenSynth::new(Arc::new(def), SR, SEED_STRIDE);
     let mut buses = Buses::new(ControlBuses::new(16), 8);
-    let mut rng = clausters_core::rng::WhiteNoise::from_seed(99);
+    let mut rng = clausters_core::math::rng::WhiteNoise::from_seed(99);
     let mut worst = 0.0f32;
     for _ in 0..3000 {
         buses.clear_audio();

@@ -1,6 +1,6 @@
 /**
  * **A file call of the engine's Rust, as it sits in the wasm memory**: the
- * layout of `clausters_core::files::Request` (`repr(C)` on wasm32) and the
+ * layout of `clausters_core::platform::files::Request` (`repr(C)` on wasm32) and the
  * answer written back into it.
  *
  * Two places answer these: the page's file worker, for an editing
@@ -33,7 +33,7 @@ export const field = {
     errorLen: 76,
 } as const;
 
-/** What a request asks, as `clausters_core::files::Op` numbers it. */
+/** What a request asks, as `clausters_core::platform::files::Op` numbers it. */
 export const fileOp = {
     open: 1, create: 2, read: 3, write: 4, len: 5, close: 6, rename: 7, removeFile: 8,
     removeDir: 9, removeDirAll: 10, createDir: 11, createDirAll: 12, metadata: 13, readDir: 14,

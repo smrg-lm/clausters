@@ -22,7 +22,7 @@
 
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscType};
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 use super::activity::Count;
 use super::fetch::{
@@ -497,7 +497,7 @@ pub(crate) trait Front {
                 continue;
             };
             let data = Arc::new(WaveformData::with_multi_pyramid(
-                clausters_core::peaks::MultiPyramid::empty(frames, channels, base_bucket),
+                clausters_core::analysis::peaks::MultiPyramid::empty(frames, channels, base_bucket),
             ));
             let plural = self
                 .host()
@@ -613,7 +613,8 @@ pub(crate) trait Front {
             stats,
             ..
         } = done;
-        let mut multi = clausters_core::peaks::MultiPyramid::empty(frames, channels, bucket);
+        let mut multi =
+            clausters_core::analysis::peaks::MultiPyramid::empty(frames, channels, bucket);
         if !multi.write_buckets(0, bucket, &stats) {
             return diag::info!("buffer {bufnum}: a summary that does not fit its take, dropped");
         }

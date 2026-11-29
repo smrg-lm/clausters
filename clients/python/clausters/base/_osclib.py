@@ -1,7 +1,7 @@
 """The OSC wire, through the shared core's codec.
 
 Every byte of OSC this client sends or reads is written and read by the core
-(`clausters_core::osc`, reached through `clausters._native`): a message, a
+(`clausters_core::wire::osc`, reached through `clausters._native`): a message, a
 bundle of packets, the one decoder every reader of the wire goes through, and
 an OSC score file. What is left here is the language's half: which OSC type a
 Python value is sent as, and the typed flat form the arguments cross the C

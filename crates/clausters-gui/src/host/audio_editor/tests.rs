@@ -234,7 +234,7 @@ fn an_audio_window_s_play_tool_pauses_and_its_stop_tool_stops() {
 fn take(name: &str, frames: usize) -> String {
     let path = std::env::temp_dir().join(format!("host-audio-{name}-{}.wav", std::process::id()));
     let path = path.to_string_lossy().into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 1, 48_000.0, "float").unwrap();
     let values: Vec<f32> = (0..frames)
         .map(|n| 0.25 + n as f32 / (1 << 20) as f32)
         .collect();
@@ -1034,7 +1034,7 @@ fn a_folded_channel_redraws_the_window() {
         .join(format!("host-audio-fold-{}.wav", std::process::id()))
         .to_string_lossy()
         .into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, 2, 48_000.0, "float").unwrap();
+    let mut w = clausters_core::formats::pcm::Writer::create(&path, 2, 48_000.0, "float").unwrap();
     w.write(&[0.25; 2 * 4800]).unwrap();
     w.finalize().unwrap();
     let mut host = host();
@@ -1449,13 +1449,14 @@ fn a_take_cut_down_to_nothing_saves_as_a_header() {
         json!(out.to_string_lossy()),
         "{saved}"
     );
-    let layout = clausters_core::pcm::Layout::open(&out.to_string_lossy()).expect("a sound file");
+    let layout =
+        clausters_core::formats::pcm::Layout::open(&out.to_string_lossy()).expect("a sound file");
     assert_eq!(layout.frames, 0);
-    let header = clausters_core::pcm::header(
-        clausters_core::pcm::Container::Wav,
+    let header = clausters_core::formats::pcm::header(
+        clausters_core::formats::pcm::Container::Wav,
         1,
         48_000.0,
-        clausters_core::pcm::Encoding::I16,
+        clausters_core::formats::pcm::Encoding::I16,
         0,
     )
     .unwrap();
@@ -2679,7 +2680,11 @@ fn an_audio_window_s_close_form_waits_for_the_write_in_the_host() {
     let source = take("close-form", 24_000);
     std::fs::copy(&source, &file).unwrap();
     let path = file.to_string_lossy().into_owned();
-    let frames = |path: &str| clausters_core::pcm::Layout::open(path).unwrap().frames;
+    let frames = |path: &str| {
+        clausters_core::formats::pcm::Layout::open(path)
+            .unwrap()
+            .frames
+    };
 
     let mut host = host();
     let def_id = opened(&mut host, &path);
@@ -3500,7 +3505,7 @@ fn a_client_is_told_where_the_engine_is_served() {
 /// buffer the engine's server knows.
 #[test]
 fn a_programs_client_is_served_on_the_applications_thread() {
-    use clausters_core::osc::encode;
+    use clausters_core::wire::osc::encode;
     let mut host = host();
     let packet = |addr: &str, args: Vec<OscType>| {
         encode(&OscPacket::Message(OscMessage {
@@ -3520,7 +3525,7 @@ fn a_programs_client_is_served_on_the_applications_thread() {
         panic!("a reply, not {said:?}");
     };
     assert_eq!(*peer, 3, "under the tag that asked");
-    let OscPacket::Message(reply) = clausters_core::osc::decode_packet(bytes).unwrap() else {
+    let OscPacket::Message(reply) = clausters_core::wire::osc::decode_packet(bytes).unwrap() else {
         panic!("a message");
     };
     assert_eq!(reply.addr, "/server_status.reply");

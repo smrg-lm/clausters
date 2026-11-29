@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 use clausters_notation::{
     AnyEngraver, Engraver, Item, Marks, Pitch, Score, Sheet, Staff, Step, Voice, sheet_to_mei,
 };
@@ -1803,7 +1803,7 @@ fn the_score_plays_as_its_render_on_the_engravers_time() {
     assert_eq!(sequence["events"].as_array().unwrap().len(), 4);
     assert_eq!(sequence["events"][1]["at"], 1.0);
     // 120 quarters a minute, which is where the page's cursor is drawn
-    let tempo: clausters_core::tempomap::TempoMap =
+    let tempo: clausters_core::timing::tempomap::TempoMap =
         serde_json::from_value(sequence["tempo_map"].clone()).unwrap();
     assert_eq!(tempo.secs_at(2.0), 1.0);
     // and an edit is in the next render
@@ -2316,7 +2316,7 @@ fn a_roll_and_a_page_over_one_sequence_are_one_order() {
 
 #[test]
 fn the_page_of_a_sequence_is_on_the_sequence_s_time() {
-    use clausters_core::tempomap::TempoMap;
+    use clausters_core::timing::tempomap::TempoMap;
     use clausters_notation::{Cursor, Page, default_interpretation};
 
     let at = |ms: f64| Cursor {

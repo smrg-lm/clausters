@@ -277,7 +277,7 @@ sparsely. Every field but `"gui"` has a default, so a bundle written before the
 contract existed still mounts: it declares nothing, and nothing is substituted.
 
 **Resolving** is two pure steps with the allocation in between, shared by every
-leg (`clausters_core::bundle`, opened to the browser by `clausters-core-web`
+leg (`clausters_core::formats::bundle`, opened to the browser by `clausters-core-web`
 and to Python by `clausters-ffi`):
 
 ```
@@ -338,7 +338,7 @@ asserts the exclusion). A page that *does* want the TypeScript client imports
 `clausters/bundle` in the web client, one authoring API in two languages. It
 holds the symbol table so the author names things instead of numbering them,
 and hands what was declared to the core, which composes the manifest and the
-GuiDef record and writes every file (`clausters_core::bundle::write`),
+GuiDef record and writes every file (`clausters_core::formats::bundle::write`),
 validating first — an unmountable bundle is unwritable. The core emits
 **canonical JSON** (keys sorted, no space between tokens, every number spelled
 as JavaScript spells it, so an integral float is `220` and `0.00001` is not

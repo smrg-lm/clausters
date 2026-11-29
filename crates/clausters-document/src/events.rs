@@ -5,7 +5,7 @@
 //!
 //! An event is its **keys** -- a note's `midinote`, `sustain` and `amp`, a MIDI
 //! message's `midicmd`, an OSC message's `addr` -- and what those keys mean is
-//! `clausters_core::event`'s: the pitch and level families, their coherence,
+//! `clausters_core::events::event`'s: the pitch and level families, their coherence,
 //! the `type` that says what the event is and how it renders for a
 //! destination. This module holds events and places them; it reads their keys
 //! only through the core, when an edit writes one key of a family
@@ -46,8 +46,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use clausters_core::event::render;
-use clausters_core::tempomap::TempoMap;
+use clausters_core::events::event::render;
+use clausters_core::timing::tempomap::TempoMap;
 
 use crate::NodeId;
 use crate::Opaque;
@@ -135,7 +135,7 @@ pub struct EventSequence {
     /// barlines and breaks, the page and its text -- and what has two ends, a
     /// slur or a hairpin, which names them by event id. An event says what
     /// its own note is on a page with the notation keys
-    /// (`clausters_core::event::notation`); this is the rest, kept with the
+    /// (`clausters_core::events::event::notation`); this is the rest, kept with the
     /// sequence so a score rendered into one loses nothing on the way.
     ///
     /// It is held as it was written and not read here: the score's model is
@@ -488,17 +488,19 @@ impl EventSequence {
         let beat = |tick: u32| f64::from(tick) / f64::from(ppq.max(1));
         let messages: Vec<(f64, Vec<u8>)> =
             events.iter().map(|(t, b)| (beat(*t), b.clone())).collect();
-        let points: Vec<clausters_core::tempomap::Breakpoint> = if tempo.is_empty() {
+        let points: Vec<clausters_core::timing::tempomap::Breakpoint> = if tempo.is_empty() {
             vec![(0, 500_000)]
         } else {
             tempo.to_vec()
         }
         .iter()
-        .map(|&(t, micros)| clausters_core::tempomap::Breakpoint {
-            beats: beat(t),
-            tempo: 1e6 / f64::from(micros.max(1)),
-            curve: clausters_core::tempomap::Curve::Step,
-        })
+        .map(
+            |&(t, micros)| clausters_core::timing::tempomap::Breakpoint {
+                beats: beat(t),
+                tempo: 1e6 / f64::from(micros.max(1)),
+                curve: clausters_core::timing::tempomap::Curve::Step,
+            },
+        )
         .collect();
         let tempo_map =
             TempoMap::from_breakpoints(&points).map_err(|e| format!("the file's tempo: {e:?}"))?;
@@ -556,22 +558,22 @@ impl EventSequence {
     /// A tempo the tempo map refuses.
     pub fn from_ump(ppq: u16, packets: &[(u32, Vec<u32>)]) -> Result<Self, String> {
         let beat = |tick: u32| f64::from(tick) / f64::from(ppq.max(1));
-        let mut tempo: Vec<clausters_core::tempomap::Breakpoint> = packets
+        let mut tempo: Vec<clausters_core::timing::tempomap::Breakpoint> = packets
             .iter()
             .filter_map(|(t, words)| {
                 let micros = midi::tempo_of(words)?;
-                Some(clausters_core::tempomap::Breakpoint {
+                Some(clausters_core::timing::tempomap::Breakpoint {
                     beats: beat(*t),
                     tempo: 1e6 / f64::from(micros.max(1)),
-                    curve: clausters_core::tempomap::Curve::Step,
+                    curve: clausters_core::timing::tempomap::Curve::Step,
                 })
             })
             .collect();
         if tempo.is_empty() {
-            tempo.push(clausters_core::tempomap::Breakpoint {
+            tempo.push(clausters_core::timing::tempomap::Breakpoint {
                 beats: 0.0,
                 tempo: 2.0,
-                curve: clausters_core::tempomap::Curve::Step,
+                curve: clausters_core::timing::tempomap::Curve::Step,
             });
         }
         let tempo_map =

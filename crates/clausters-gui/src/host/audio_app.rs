@@ -7,7 +7,7 @@
 //! a history step carried to its end with its renders, a working folder made
 //! or swept: each touches the disk, and some take as long as a take is long.
 //! On a thread of its own the application may wait on all of them, natively
-//! and in a page, where the thread is a worker (`clausters_core::threads`)
+//! and in a page, where the thread is a worker (`clausters_core::platform::threads`)
 //! and the host's main thread cannot wait at all. The host
 //! (`super::audio_editor`) keeps the windows, their widget ids and their
 //! drawing; what it asks crosses as a [`ToApp`], and what comes back as a
@@ -492,9 +492,10 @@ impl Said {
 pub(super) fn start(
     make: MakeEngine,
     out: Said,
-) -> std::io::Result<(Sender<ToApp>, clausters_core::threads::Spawned)> {
+) -> std::io::Result<(Sender<ToApp>, clausters_core::platform::threads::Spawned)> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let spawned = clausters_core::threads::spawn("audio-editor", move || run(make, rx, out))?;
+    let spawned =
+        clausters_core::platform::threads::spawn("audio-editor", move || run(make, rx, out))?;
     Ok((tx, spawned))
 }
 
@@ -1065,8 +1066,8 @@ impl App {
         let contents = match (mei, &path) {
             (Some(mei), _) => mei,
             (None, Some(path)) => {
-                let bytes =
-                    clausters_core::files::read(path).map_err(|e| format!("{path}: {e}"))?;
+                let bytes = clausters_core::platform::files::read(path)
+                    .map_err(|e| format!("{path}: {e}"))?;
                 String::from_utf8(bytes).map_err(|e| format!("{path}: {e}"))?
             }
             _ => sheet_to_mei(&voice_to_sheet(&[], "4/4", "G2", "C")).map_err(|e| e.to_string())?,
@@ -1234,7 +1235,8 @@ impl App {
         // **a file the host opened the roll over**, read as the roll's own
         // Open reads one
         if let Some(path) = &path {
-            let bytes = clausters_core::files::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes =
+                clausters_core::platform::files::read(path).map_err(|e| format!("{path}: {e}"))?;
             let sequence =
                 clausters_apps::notes::file::read(&bytes, self.editing.score_reader().as_ref())
                     .map_err(|e| format!("{path}: {e}"))?;
@@ -1758,7 +1760,8 @@ impl App {
                         .map_err(|e| e.to_string())
                         .map(|sequence| clausters_apps::notes::file::midi_file(&sequence, clip))
                         .and_then(|data| {
-                            clausters_core::files::write(&path, data).map_err(|e| e.to_string())
+                            clausters_core::platform::files::write(&path, data)
+                                .map_err(|e| e.to_string())
                         });
                     match written {
                         Ok(()) => continue,

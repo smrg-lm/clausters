@@ -9,7 +9,7 @@
 //! shared memory and keeps the scope's rolling history. Keeping it GPU- and
 //! shm-free makes it unit-testable without a window.
 
-use clausters_core::measure;
+use clausters_core::analysis::measure;
 
 use super::controls::body_rect;
 use super::signal::{layers, trace};
@@ -120,7 +120,7 @@ pub enum Shape {
     /// A straight blend of the two colours, as written.
     Lin,
     /// A blend bent by `curve`, the same bend a `knob`'s travel and an
-    /// envelope segment take (`clausters_core::warp`): negative spends most of
+    /// envelope segment take (`clausters_core::math::warp`): negative spends most of
     /// the change early, positive late.
     Curve(f32),
 }
@@ -147,7 +147,7 @@ impl Shape {
         match self {
             Shape::Step => 0.0,
             Shape::Lin => t,
-            Shape::Curve(curve) => clausters_core::warp::curve_value(t, 0.0, 1.0, curve),
+            Shape::Curve(curve) => clausters_core::math::warp::curve_value(t, 0.0, 1.0, curve),
         }
     }
 }
@@ -1538,7 +1538,7 @@ pub enum MeterAxis {
     /// Decibels, from `floor_db` up to full scale -- what a meter of a signal
     /// stands on. The floor is the reader's question: the 60 dB strip a mix is
     /// read on, or the dynamic range of the resolution the multitrack is rendered
-    /// at (`clausters_core::measure::floor_db_for_bits`).
+    /// at (`clausters_core::analysis::measure::floor_db_for_bits`).
     Decibels { floor_db: f32 },
     /// A plain value over `min..max` -- a control bus carrying something that is
     /// not an amplitude, where a decibel would be a reading of nothing.

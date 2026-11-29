@@ -19,7 +19,7 @@
 
 use serde_json::{Value, json};
 
-use clausters_core::event::render::Type;
+use clausters_core::events::event::render::Type;
 use clausters_document::events::{CurveKind, EventSequence, EventsIntent};
 use clausters_document::multitrack::Automation;
 use clausters_document::{Beat, NodeId, Opaque, Point};

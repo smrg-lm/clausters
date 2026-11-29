@@ -248,10 +248,10 @@ fn write(path: &str, samples: &[f32]) {
 
 /// Every sample of the mono file at `path`, whatever its container.
 fn read(path: &str) -> Vec<f32> {
-    let layout = clausters_core::pcm::Layout::open(path).unwrap();
+    let layout = clausters_core::formats::pcm::Layout::open(path).unwrap();
     let mut file = std::fs::File::open(path).unwrap();
     let (mut bytes, mut out) = (Vec::new(), Vec::new());
-    clausters_core::pcm::read_frames(
+    clausters_core::formats::pcm::read_frames(
         &mut file,
         &layout,
         0,
@@ -274,7 +274,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
     let directory = std::env::temp_dir().join(format!(
         "clausters-app-{name}-{}-{}",
         std::process::id(),
-        clausters_core::rng::entropy_seed()
+        clausters_core::math::rng::entropy_seed()
     ));
     std::fs::create_dir(&directory).unwrap();
     directory

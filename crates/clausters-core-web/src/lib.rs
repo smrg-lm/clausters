@@ -3,7 +3,7 @@
 //! core twin of `crates/clausters-web` (the whole-server shell).
 //!
 //! It exposes the OSC codec: the web client encodes and decodes through the
-//! same `clausters_core::osc` the server and every other client use, so the
+//! same `clausters_core::wire::osc` the server and every other client use, so the
 //! bytes are identical by construction (the parity vectors in
 //! `clients/web/tests/` hold this against the Python client). It exposes the
 //! **registry** -- the id-allocation model behind node ids, buses and buffers,

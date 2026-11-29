@@ -1,10 +1,10 @@
 //! The fused arithmetic UGens scsynth optimizes: `MulAdd` (`a*b + c`) and
 //! `Sum3`/`Sum4` (three/four-operand sums). They are ordinary block processors
 //! -- one entry each in the registry -- whose per-sample math goes through the
-//! shared `clausters_core::builtins` operators, so a client folding the same
+//! shared `clausters_core::math::builtins` operators, so a client folding the same
 //! expression off the RT path matches them to the bit.
 
-use clausters_core::builtins;
+use clausters_core::math::builtins;
 
 use crate::dsp::{ProcessCtx, UGen};
 

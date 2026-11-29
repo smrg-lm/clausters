@@ -1,7 +1,7 @@
 //! Native events resolve stable ports off RT, then target one persistent node.
 use super::*;
-use clausters_core::midi::Message;
-use clausters_core::plugin_shm::{Event, EventKind};
+use clausters_core::wire::midi::Message;
+use clausters_core::wire::plugin_shm::{Event, EventKind};
 use serde::Deserialize;
 
 /// Client origins are distinct from reserved live-MIDI and lane origins.

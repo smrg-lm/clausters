@@ -26,7 +26,7 @@
 // masks, magnitude algebra -- is an expression here, never a new server UGen.
 //
 // The operator set is the shared table (`base/builtins.ts` /
-// `clausters_core::builtins`): everything the value side and the UGen graphs
+// `clausters_core::math::builtins`): everything the value side and the UGen graphs
 // compute is available per bin, with the same formulas -- a rendered kernel is
 // bit-identical between real-time and offline.
 

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use clausters_core::osc::{OscPacket, decode_packet, encode};
+use clausters_core::wire::osc::{OscPacket, decode_packet, encode};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};

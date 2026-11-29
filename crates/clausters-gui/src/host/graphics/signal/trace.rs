@@ -24,12 +24,12 @@
 //! its vertex count was bounded by the render width, as here. So it is gone,
 //! and `crate::waveform` is now the data and the navigation state alone.
 
-use clausters_core::loudness;
-use clausters_core::peaks;
+use clausters_core::analysis::loudness;
+use clausters_core::analysis::peaks;
 
 use crate::waveform::WaveformData;
 
-use clausters_core::resample;
+use clausters_core::dsp::resample;
 
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
@@ -897,7 +897,7 @@ fn curve_step(spacing: f32) -> Option<usize> {
 /// Returns how many sub-samples were written (`FINE`'s factor, or `0` where
 /// there is nothing to reconstruct). The window is read through the trace
 /// itself, with the samples outside the take taken as silence -- the edge
-/// policy `clausters_core::resample` documents, so the curve at the very start
+/// policy `clausters_core::dsp::resample` documents, so the curve at the very start
 /// of a take is the same curve the measurement reads there.
 /// **Where each drawn sample sits**, in the source's frames: the source's own
 /// samples `first..=last`, or the positions a resampling placement reads,
@@ -1973,7 +1973,7 @@ mod tests {
     /// skipped rather than inked at zero, because zero is silence and a flat
     /// line across samples that is not silent is the one picture worse than no
     /// picture. (The cache that has an envelope and no energy is the real case;
-    /// it is asserted where the format lives, in `clausters_core::peaks`. Here
+    /// it is asserted where the format lives, in `clausters_core::analysis::peaks`. Here
     /// the same `None` arrives from a channel the source does not have.)
     #[test]
     fn a_source_that_cannot_measure_draws_no_body() {
@@ -2198,7 +2198,7 @@ mod grid_tests {
         assert_eq!(played_at(&trace, 0, 1.5, 4), 0.5, "and halfway is halfway");
         assert_eq!(
             played_at(&trace, 0, 2.25, 4),
-            clausters_core::resample::Interpolator::played(0.0, -1.0, 0.25),
+            clausters_core::dsp::resample::Interpolator::played(0.0, -1.0, 0.25),
             "the core's reading, and nobody's second one"
         );
     }

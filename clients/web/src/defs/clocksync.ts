@@ -22,7 +22,7 @@
 //
 // from `(local time, counter)` anchor pairs, a least-squares line over a
 // sliding window. The fit itself lives in the shared core
-// (`SampleClockModel` over `clausters_core::clocksync`), reached here through
+// (`SampleClockModel` over `clausters_core::timing::clocksync`), reached here through
 // the wasm door the way the Python client reaches it through ctypes, so every
 // client predicts the same sample from the same anchors. The `TempoClock` then
 // paces against this and the `Server` schedules every event by absolute sample

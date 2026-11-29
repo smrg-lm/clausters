@@ -11,7 +11,7 @@
 // server stores and what a `Synth` instantiates.
 //
 // The vocabulary, the search and the port rule are the shared core's
-// (`clausters_core::plugin_catalog`), so a page reads a catalog as the Python
+// (`clausters_core::graphs::plugin_catalog`), so a page reads a catalog as the Python
 // client does and a def that does not fit its plugin is refused before it is
 // sent.
 import { plugin_catalog, plugin_reference, plugin_search } from "../core/clausters_core_web.js";

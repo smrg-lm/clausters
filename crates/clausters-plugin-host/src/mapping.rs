@@ -1,6 +1,6 @@
 //! Linux mapping ownership. Creation, initialization, prefault and cleanup are non-RT.
 
-use clausters_core::plugin_shm::{Config, View};
+use clausters_core::wire::plugin_shm::{Config, View};
 use std::fs::{File, OpenOptions};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;

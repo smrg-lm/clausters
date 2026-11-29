@@ -1,9 +1,9 @@
-use clausters_core::builtins::{self, BinaryOp as CoreBinaryOp};
+use clausters_core::math::builtins::{self, BinaryOp as CoreBinaryOp};
 
 use crate::dsp::{ProcessCtx, UGen};
 
 /// Binary operator between two signals/constants: inputs 0 and 1. The four
-/// arithmetic ops are the shared `clausters_core::builtins` operators, so the
+/// arithmetic ops are the shared `clausters_core::math::builtins` operators, so the
 /// audio thread and every client compute them with the same code.
 #[derive(Clone, Copy, Debug)]
 pub enum BinOp {

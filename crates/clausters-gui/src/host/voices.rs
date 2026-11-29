@@ -14,8 +14,8 @@
 //! the one thing a model may not name. They are the host's business and this is
 //! where it keeps it.
 
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::scale;
+use clausters_core::analysis::scale;
+use clausters_core::wire::osc::{OscMessage, OscType};
 
 /// The `/synth_new` a host-managed voice press sends: the voice def by name, an
 /// explicit node id (so the release can gate it), head of the default group,
@@ -77,7 +77,7 @@ impl super::Host {
         widget_id: i32,
         note: super::widget::element::MidiNote,
         playhead: Option<f64>,
-    ) -> Option<Vec<Vec<clausters_core::osc::OscType>>> {
+    ) -> Option<Vec<Vec<clausters_core::wire::osc::OscType>>> {
         let super::widget::WidgetKind::Custom(el) = self.widget_kind_mut(def_id, widget_id)? else {
             return None;
         };

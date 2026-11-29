@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 use clausters_apps::editing::{Caller, Editing, MemberId, call_json};
 use clausters_apps::takes::Header;
-use clausters_core::ids::{IdSpaces, ServerShape};
+use clausters_core::wire::ids::{IdSpaces, ServerShape};
 use clausters_editing::apply::Step;
 use serde_json::{Value, json};
 
@@ -111,7 +111,7 @@ impl Caller for Here<'_> {
     fn stamps(&mut self, paths: &[String]) -> Value {
         let mut stamps = serde_json::Map::new();
         for path in paths {
-            let stamp = clausters_core::files::metadata(path)
+            let stamp = clausters_core::platform::files::metadata(path)
                 .ok()
                 .map(|m| json!({"modified": m.modified_ms.unwrap_or(0.0), "size": m.len}));
             stamps.insert(path.clone(), stamp.unwrap_or(Value::Null));
@@ -125,7 +125,7 @@ impl Caller for Here<'_> {
 
     fn delete(&mut self, files: &[String]) {
         for path in files {
-            if let Err(e) = clausters_core::files::remove_file(path)
+            if let Err(e) = clausters_core::platform::files::remove_file(path)
                 && e.kind() != std::io::ErrorKind::NotFound
             {
                 tracing::warn!("the audio editor could not delete {path}: {e}");
@@ -320,7 +320,7 @@ impl App {
                 total: 1,
             });
         }
-        let spawned = clausters_core::threads::spawn("audio-render", move || {
+        let spawned = clausters_core::platform::threads::spawn("audio-render", move || {
             let mut last = web_time::Instant::now();
             let mut told = |label: &str, done, total| {
                 // at most ten times a second, so a long render costs the

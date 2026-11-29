@@ -29,7 +29,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 
 /// `/gui_activity <window>` -- what window `window` costs: replies
 /// [`GUI_ACTIVITY_REPLY`] with its counters since it opened and the reasons

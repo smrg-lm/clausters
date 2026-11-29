@@ -79,7 +79,7 @@ mod gated {
 
     use serde_json::{Map, Value, json};
 
-    use clausters_core::event::render::{self, Type};
+    use clausters_core::events::event::render::{self, Type};
     use clausters_document::events::articulation;
     use clausters_document::events::reading::Transcription;
     use clausters_document::events::{Event, EventSequence, EventsIntent, Polyphony};
@@ -206,7 +206,7 @@ mod gated {
 
     /// The dynamic whose level is nearest `velocity`.
     fn dynamic_near(interp: &Interpretation, velocity: f64) -> Option<String> {
-        let amp = clausters_core::event::amp_of_velocity(velocity).max(1e-9);
+        let amp = clausters_core::events::event::amp_of_velocity(velocity).max(1e-9);
         interp
             .dynamics
             .iter()
@@ -231,7 +231,7 @@ mod gated {
                     .map(str::to_owned)
             })
             .unwrap_or_else(|| "C".into());
-        clausters_core::event::notation::fifths_of(&key) < 0
+        clausters_core::events::event::notation::fifths_of(&key) < 0
     }
 
     /// The channel the voice `[staff, voice]` plays on: a note of it says,

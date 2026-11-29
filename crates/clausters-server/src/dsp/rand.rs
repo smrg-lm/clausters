@@ -35,7 +35,7 @@ use std::cell::UnsafeCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-pub use clausters_core::rng::RGen;
+pub use clausters_core::math::rng::RGen;
 
 /// How many generators a table holds: scsynth's default (`-r 64`). It is also
 /// the width of the stage scheduler's generator mask, one bit each.

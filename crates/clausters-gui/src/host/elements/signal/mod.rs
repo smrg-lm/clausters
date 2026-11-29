@@ -593,7 +593,7 @@ impl SignalElement {
                 let measured = match data.and_then(|d| d.body.as_ref()) {
                     Some(body) => body.loudness_profile(rate),
                     None => data.and_then(|d| {
-                        clausters_core::loudness::Profile::from_interleaved(
+                        clausters_core::analysis::loudness::Profile::from_interleaved(
                             &d.samples, channels, rate,
                         )
                     }),
@@ -632,7 +632,9 @@ impl SignalElement {
                     ((span.0 + span.1) as usize * channels).min(d.samples.len()),
                 );
                 (0..channels)
-                    .map(|c| clausters_core::resample::true_peak(&d.samples[a..b], channels, c))
+                    .map(|c| {
+                        clausters_core::dsp::resample::true_peak(&d.samples[a..b], channels, c)
+                    })
                     .fold(0.0f32, f32::max)
             }),
         };

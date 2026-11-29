@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscType};
-use clausters_core::peaks::{MultiPyramid, SpanStats};
+use clausters_core::analysis::peaks::{MultiPyramid, SpanStats};
+use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::json;
 
 use super::answer::{Answer, Answerer, Need, What};
@@ -41,7 +41,8 @@ fn take(dir: &Path, name: &str, samples: &[f32], channels: usize, peaks: bool) -
         .join(format!("{name}.w64"))
         .to_string_lossy()
         .into_owned();
-    let mut w = clausters_core::pcm::Writer::create(&path, channels, 48_000.0, "float").unwrap();
+    let mut w =
+        clausters_core::formats::pcm::Writer::create(&path, channels, 48_000.0, "float").unwrap();
     w.write(samples).unwrap();
     w.finalize().unwrap();
     let peaks_path = dir
@@ -116,7 +117,7 @@ fn summary(
             panic!("{reply:?}");
         };
         assert_eq!(*start, next);
-        let got: Vec<f32> = clausters_core::osc::blob_samples(blob).collect();
+        let got: Vec<f32> = clausters_core::wire::osc::blob_samples(blob).collect();
         if got.is_empty() {
             return stats;
         }
@@ -138,7 +139,7 @@ fn direct(
     let paths: Vec<_> = parts.iter().map(|p| p.path.clone()).collect();
     let values: Vec<f32> = (a..b.min(list.frames))
         .map(|f| {
-            let i = clausters_core::segments::part_at(&parts, f).unwrap();
+            let i = clausters_core::takes::segments::part_at(&parts, f).unwrap();
             let p = &parts[i];
             let src = paths.iter().position(|q| *q == p.path).unwrap();
             p.span.read_with(f - p.span.start(), ch, |sf, sc| {
@@ -395,7 +396,7 @@ fn a_zoom_reads_only_its_span() {
     let OscType::Blob(blob) = &reply.args[2] else {
         panic!("{reply:?}");
     };
-    let got: Vec<f32> = clausters_core::osc::blob_samples(blob).collect();
+    let got: Vec<f32> = clausters_core::wire::osc::blob_samples(blob).collect();
     assert_eq!(got.len(), 4_096);
     for (i, v) in got.iter().enumerate() {
         let flat = start + i;
@@ -549,10 +550,10 @@ fn an_edit_s_spectrogram_is_composed_from_the_columns_analyzed_before() {
     let analyzed = answerer.columns_analyzed;
     assert_eq!(analyzed, columns, "each column analyzed once");
     // a column is the file's window where the grid puts it
-    let (hann, gain) = clausters_core::stft::analysis_window(window);
+    let (hann, gain) = clausters_core::analysis::stft::analysis_window(window);
     let column_at = |at: usize| -> Vec<u8> {
         let mut out = vec![0.0f32; window / 2];
-        clausters_core::stft::column_into(
+        clausters_core::analysis::stft::column_into(
             &data[at..at + window],
             &hann,
             gain,
@@ -561,7 +562,7 @@ fn an_edit_s_spectrogram_is_composed_from_the_columns_analyzed_before() {
             &mut out,
         );
         out.iter()
-            .map(|m| clausters_core::stft::quantize(*m))
+            .map(|m| clausters_core::analysis::stft::quantize(*m))
             .collect()
     };
     assert_eq!(&whole[7 * 512..8 * 512], column_at(7 * hop).as_slice());
@@ -606,8 +607,8 @@ fn summary_beside(
     peaks: &str,
     samples: &[f32],
     channels: usize,
-) -> clausters_core::spectra::Spectra {
-    use clausters_core::spectra::{Accumulator, Spectra, beside_peaks};
+) -> clausters_core::analysis::spectra::Spectra {
+    use clausters_core::analysis::spectra::{Accumulator, Spectra, beside_peaks};
     let mut acc = Accumulator::new(channels);
     acc.set_channels(channels);
     let mut columns = Vec::new();
@@ -628,7 +629,7 @@ fn summary_beside(
 /// file has no summary the same columns are analyzed from the samples.
 #[test]
 fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
-    use clausters_core::spectra::{BINS, COLUMN_FRAMES, HOP, WINDOW};
+    use clausters_core::analysis::spectra::{BINS, COLUMN_FRAMES, HOP, WINDOW};
     let dir = scratch("spectra");
     let frames = 12 * COLUMN_FRAMES + 333;
     let channels = 2;
@@ -693,7 +694,8 @@ fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
                     0
                 } else {
                     let g = s.gain(i0).max(s.gain(i1 - 1));
-                    (20.0 * g.log10() / clausters_core::stft::REF_FLOOR * 255.0).round() as u8
+                    (20.0 * g.log10() / clausters_core::analysis::stft::REF_FLOOR * 255.0).round()
+                        as u8
                 };
                 for k in k0..k1 {
                     for (w, m) in want.iter_mut().zip(kept.column(ch, 0, k)) {
@@ -767,9 +769,9 @@ fn a_lists_columns_are_analyzed_through_the_window_asked_for() {
         blob.clone()
     };
     let want = |wintype: i32| -> Vec<u8> {
-        let (window, gain) = clausters_core::stft::analysis_window_of(1024, wintype);
+        let (window, gain) = clausters_core::analysis::stft::analysis_window_of(1024, wintype);
         let mut out = vec![0.0f32; 512];
-        clausters_core::stft::column_into(
+        clausters_core::analysis::stft::column_into(
             &data[4096..4096 + 1024],
             &window,
             gain,
@@ -778,7 +780,7 @@ fn a_lists_columns_are_analyzed_through_the_window_asked_for() {
             &mut out,
         );
         out.iter()
-            .map(|m| clausters_core::stft::quantize(*m))
+            .map(|m| clausters_core::analysis::stft::quantize(*m))
             .collect()
     };
     let hann = column(&mut answerer, &mut io, 0);

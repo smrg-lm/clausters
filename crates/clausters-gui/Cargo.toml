@@ -196,7 +196,7 @@ libc = { workspace = true }
 # worklet, over shared memory.
 clausters-app-engine = { path = "../clausters-app-engine", features = ["realtime"] }
 clausters-midi = { path = "../clausters-midi", default-features = false, features = ["live"], optional = true }
-# The command line's shared flags and parser (`clausters_core::config::cli`),
+# The command line's shared flags and parser (`clausters_core::formats::config::cli`),
 # which the binary reads its line with, and the derive its own flags use; a
 # page has no command line.
 clausters-core = { path = "../clausters-core", features = ["cli"] }

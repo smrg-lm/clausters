@@ -44,7 +44,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::model::{Item, Marks, Pitch, Sheet};
-use clausters_core::ratio::Ratio;
+use clausters_core::math::ratio::Ratio;
 
 mod levels;
 mod unroll;
@@ -187,11 +187,11 @@ pub struct Performance {
 impl Performance {
     /// **The tempo as a map of beats to seconds**, beats being `beat_unit`ths
     /// of a whole note as the notes are.
-    pub fn tempo_map(&self, beat_unit: i64) -> clausters_core::tempomap::TempoMap {
+    pub fn tempo_map(&self, beat_unit: i64) -> clausters_core::timing::tempomap::TempoMap {
         let per_second = |qpm: f64| qpm / 60.0 * beat_unit as f64 / 4.0;
         let mut changes = self.tempo.iter();
         let first = changes.next().map_or(120.0, |(_, qpm)| *qpm);
-        let mut map = clausters_core::tempomap::TempoMap::new(per_second(first));
+        let mut map = clausters_core::timing::tempomap::TempoMap::new(per_second(first));
         for (beat, qpm) in changes {
             // a change that restates the beat it is at is a later one's
             let _ = map.push(*beat, per_second(*qpm));

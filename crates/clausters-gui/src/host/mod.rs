@@ -18,7 +18,7 @@
 //! `ServerState`, the engine wake and the IPC ring, so lifting it would drag
 //! server concerns into this crate for no gain. Instead the host **links
 //! `clausters-core`** -- a path dependency that pulls only `rosc` -- for the shared
-//! OSC seam (the single [`clausters_core::osc::decode_packet`] door, plus
+//! OSC seam (the single [`clausters_core::wire::osc::decode_packet`] door, plus
 //! encode/bundle/message), and owns a **thin transport front** of its own
 //! ([`transport`](native::transport)). The default build links no server code; only the optional
 //! `standalone` feature pulls the full `clausters` crate, for the in-process
@@ -242,7 +242,7 @@ pub mod web;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use clausters_core::osc::{OscMessage, OscPacket, OscType};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use crate::host::world::HeadClocks;
 use serde_json::Value;
@@ -320,7 +320,7 @@ impl EngineLink {
     /// Hands one message to the engine's server, as its client tagged
     /// [`ENGINE_TAG`].
     fn send(&self, msg: OscMessage) -> std::io::Result<()> {
-        let bytes = clausters_core::osc::encode(&OscPacket::Message(msg))
+        let bytes = clausters_core::wire::osc::encode(&OscPacket::Message(msg))
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
         let mut engine = self
             .engine
@@ -340,9 +340,10 @@ impl ServerLink {
             ServerLink::Udp(leg) => leg.send(msg),
             #[cfg(feature = "standalone")]
             ServerLink::Embed(srv) => {
-                let bytes = clausters_core::osc::encode(&OscPacket::Message(msg)).map_err(|e| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
-                })?;
+                let bytes =
+                    clausters_core::wire::osc::encode(&OscPacket::Message(msg)).map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
+                    })?;
                 if srv.send(&bytes) {
                     Ok(())
                 } else {
@@ -351,9 +352,10 @@ impl ServerLink {
             }
             #[cfg(feature = "standalone")]
             ServerLink::Session(session) => {
-                let bytes = clausters_core::osc::encode(&OscPacket::Message(msg)).map_err(|e| {
-                    std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
-                })?;
+                let bytes =
+                    clausters_core::wire::osc::encode(&OscPacket::Message(msg)).map_err(|e| {
+                        std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
+                    })?;
                 if session.send(&bytes) {
                     Ok(())
                 } else {
@@ -600,13 +602,13 @@ pub struct Host {
     /// **The ids this host allocates on the server it plays through** -- every
     /// node, control bus, buffer and transport it takes, by the one policy
     /// every client allocates by ([`ids`]).
-    ids: clausters_core::ids::IdSpaces,
+    ids: clausters_core::wire::ids::IdSpaces,
     /// **The ids of the widgets this host opens for itself** -- a roll over a
     /// sequence of the session it owns, a bundle it mounts -- in a window of
     /// their own past the one its clients allocate from
-    /// (`clausters_core::widgetids::HOST_BASE`), so they never answer to a
+    /// (`clausters_core::wire::widgetids::HOST_BASE`), so they never answer to a
     /// number a client attached to this host defines.
-    widget_ids: clausters_core::widgetids::WidgetIds,
+    widget_ids: clausters_core::wire::widgetids::WidgetIds,
     /// The drawer this host names its own widgets as, in that table.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     drawer: i64,
@@ -859,9 +861,9 @@ impl Default for Host {
 
 impl Host {
     pub fn new() -> Self {
-        let mut widget_ids = clausters_core::widgetids::WidgetIds::new(
-            clausters_core::widgetids::HOST_BASE,
-            clausters_core::widgetids::HOST_CAPACITY,
+        let mut widget_ids = clausters_core::wire::widgetids::WidgetIds::new(
+            clausters_core::wire::widgetids::HOST_BASE,
+            clausters_core::wire::widgetids::HOST_CAPACITY,
         );
         // Reserve the same owner in every build, including a renderer that
         // cannot open application windows of its own.
@@ -893,9 +895,9 @@ impl Host {
             store: None,
             timelines: timeline::TimelineGroups::default(),
             voices: HashMap::new(),
-            ids: clausters_core::ids::IdSpaces::new(
-                clausters_core::ids::ServerShape::DEFAULT,
-                clausters_core::ids::IdShare::WHOLE,
+            ids: clausters_core::wire::ids::IdSpaces::new(
+                clausters_core::wire::ids::ServerShape::DEFAULT,
+                clausters_core::wire::ids::IdShare::WHOLE,
             ),
             widget_ids,
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]

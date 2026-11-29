@@ -5,7 +5,7 @@ use crate::host::bind::Binding;
 use crate::host::panel::*;
 use crate::host::widget::WidgetKind;
 use crate::host::{Host, status};
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_document::history::{Entry, Step};
 use serde_json::Value;
 use std::collections::HashMap;

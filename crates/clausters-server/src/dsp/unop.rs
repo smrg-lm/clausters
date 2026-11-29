@@ -1,9 +1,9 @@
-use clausters_core::builtins::{self, UnaryOp as CoreUnaryOp};
+use clausters_core::math::builtins::{self, UnaryOp as CoreUnaryOp};
 
 use crate::dsp::{ProcessCtx, UGen};
 
 /// Unary operator on one signal (input 0): the generic `UnaryOpUGen`, selected
-/// by a special-index `op` (a `clausters_core::builtins::UnaryOp` discriminant).
+/// by a special-index `op` (a `clausters_core::math::builtins::UnaryOp` discriminant).
 /// The scalar math is the shared core, so the audio thread and every client
 /// compute each op with the same code -- bit-identical off the RT path.
 pub struct UnaryOp {

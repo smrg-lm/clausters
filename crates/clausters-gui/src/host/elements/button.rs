@@ -25,7 +25,7 @@
 
 use serde_json::{Map, Value};
 
-use clausters_core::osc::OscType;
+use clausters_core::wire::osc::OscType;
 use clausters_editing::verbs::ActionState;
 
 use crate::host::graphics::controls;

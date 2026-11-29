@@ -70,7 +70,7 @@ pub type Extra = Map<String, Value>;
 /// A region's two fades make a **trapezoid** over the box -- from silence to
 /// full level over the fade in, full level, and back to silence over the fade
 /// out -- and each sloped side is an envelope segment like any other: one of
-/// the shapes of `clausters_core::envshape` (`lin`, `exp`, `sin`, `wel`,
+/// the shapes of `clausters_core::math::envshape` (`lin`, `exp`, `sin`, `wel`,
 /// `curve` ...), the very vocabulary an automation's segments and `EnvGen`
 /// speak, played by the same function the picture draws with. A fade in is
 /// the segment from 0 to 1, a fade out the one from 1 to 0.
@@ -104,7 +104,7 @@ pub struct Fade {
 }
 
 fn equal_power() -> i32 {
-    clausters_core::envshape::SHAPE_WELCH
+    clausters_core::math::envshape::SHAPE_WELCH
 }
 
 fn is_equal_power(shape: &i32) -> bool {
@@ -113,7 +113,7 @@ fn is_equal_power(shape: &i32) -> bool {
 
 /// A shape number written as its name, and read back from it.
 mod shape_name {
-    use clausters_core::envshape::{SHAPE_HOLD, SHAPE_STEP, shape_name};
+    use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_STEP, shape_name};
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(shape: &i32, out: S) -> Result<S::Ok, S::Error> {
@@ -1601,7 +1601,7 @@ mod tests {
         assert!(b_in.crossfade, "written as the crossfade's");
         assert_eq!(
             b_in.shape,
-            clausters_core::envshape::SHAPE_WELCH,
+            clausters_core::math::envshape::SHAPE_WELCH,
             "equal power, so the two cross at constant power"
         );
 
