@@ -25,7 +25,13 @@ use clausters_editor::wire::{Link, Said};
 
 /// A Python editor with an interactive session.
 #[derive(Parser, Debug)]
-#[command(name = "clausters-editor", version)]
+#[command(
+    name = "clausters-editor",
+    version,
+    after_help = "Log verbosity: -v, -vv, -vvv go from warn (the default) to info, \
+                  debug and trace; -q logs errors only. RUST_LOG overrides it. \
+                  Logs go to stderr."
+)]
 struct Cli {
     /// Files to open, each in a tab of its own. A file that does not exist
     /// yet opens empty and is made when it is saved.
@@ -55,9 +61,17 @@ fn file_arg(arg: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Reads a line (without the program's name): the log's verbosity first, as
+/// the server and the host read it, then the editor's own flags.
+fn read_line(args: impl IntoIterator<Item = String>) -> Result<(i8, Cli), clap::Error> {
+    let (verbosity, rest) = clausters_core::config::cli::verbosity(args);
+    let cli = Cli::try_parse_from(std::iter::once("clausters-editor".to_string()).chain(rest))?;
+    Ok((verbosity, cli))
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    clausters_gui::logging::init("clausters_editor", 0);
+    let (verbosity, cli) = read_line(std::env::args().skip(1)).unwrap_or_else(|e| e.exit());
+    clausters_gui::logging::init("clausters_editor", verbosity);
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -174,4 +188,22 @@ fn run(cli: Cli) -> Result<(), String> {
             replies
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(args: &[&str]) -> Result<(i8, Cli), clap::Error> {
+        read_line(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn the_log_verbosity_is_read_as_the_server_and_the_host_read_it() {
+        let (verbosity, cli) = line(&["-vv", "--headless", "-q", "-v"]).unwrap();
+        assert_eq!(verbosity, 2);
+        assert!(cli.headless);
+        assert_eq!(line(&[]).unwrap().0, 0);
+        assert!(line(&["--bogus"]).is_err());
+    }
 }
