@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **A plugin's probe is written once per format**
-  *(`crates/clausters-server/PLAN.md`, Found by use)*. One probe over the
-  instance a format loads, and a failure that names what failed in both.
-
 - ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
   *(`clients/web/PLAN.md`, Found by use)*. Passes alone; what is open is
   which of the two is late under load.

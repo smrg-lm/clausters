@@ -1251,36 +1251,13 @@ pub(crate) fn scan(path: &Path, offset: usize) -> Result<Vec<ScanEntry>, String>
     let module = module(path)?;
     let classes = classes(&module)?;
     drop(module);
-    let mut rows = vec![];
-    for class in classes.into_iter().skip(offset).take(4) {
-        let result = (|| {
-            let mut instance = load(path, &identity(class.cid))?;
-            let info = instance.metadata()?;
-            let config = Config {
-                generation: 1,
-                sample_rate: 48000.0,
-                sample_origin: 0,
-                inputs: info.inputs.iter().map(|p| p.channels).sum(),
-                outputs: info.outputs.iter().map(|p| p.channels).sum(),
-                depth: 4,
-                reserved: 0,
-            };
-            let processor = instance.activate(config)?;
-            let metadata = instance.metadata()?;
-            instance.deactivate(processor.stop())?;
-            Ok::<_, String>(metadata)
-        })();
-        rows.push(match result {
-            Ok(plugin) => ScanEntry::Plugin {
-                plugin: Box::new(plugin),
-            },
-            Err(error) => ScanEntry::Error {
-                path: path.to_string_lossy().into_owned(),
-                error,
-            },
-        });
-    }
-    Ok(rows)
+    Ok(probe(
+        path,
+        offset,
+        classes,
+        |class| identity(class.cid),
+        |class| load(path, &identity(class.cid)),
+    ))
 }
 
 struct Queue {

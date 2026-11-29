@@ -1893,13 +1893,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **A plugin's probe is written once per format** *(found 2026-11-29,
-  the same sweep)*. `clap::scan` and `vst3::scan` each list their
-  plugins, then probe each one the same way through `FormatInstance`
-  (load, read the metadata, activate at 48 kHz with a depth of 4,
-  deactivate, read the metadata again), four per call. The copies
-  already disagree: a CLAP failure names the plugin's id and a VST3
-  failure does not name its class. What is open: the probe written once
-  over the instance a format loads, and the failure naming what failed
-  in both, as a bug fix with its test.

@@ -218,36 +218,13 @@ pub(crate) fn scan(path: &Path, offset: usize) -> Result<Vec<ScanEntry>, String>
     if ids.len() > MAX_PLUGINS {
         return Err("plugin binary catalogue capacity exceeded".into());
     }
-    let mut output = Vec::new();
-    for id in ids.into_iter().skip(offset).take(4) {
-        let result = (|| {
-            let mut plugin = load(path, id.to_str().map_err(error)?)?;
-            let info = plugin.metadata()?;
-            let config = Config {
-                generation: 1,
-                sample_rate: 48000.0,
-                sample_origin: 0,
-                inputs: info.inputs.iter().map(|p| p.channels).sum(),
-                outputs: info.outputs.iter().map(|p| p.channels).sum(),
-                depth: 4,
-                reserved: 0,
-            };
-            let processor = plugin.activate(config)?;
-            let metadata = plugin.metadata()?;
-            plugin.deactivate(processor.stop())?;
-            Ok::<_, String>(metadata)
-        })();
-        output.push(match result {
-            Ok(plugin) => ScanEntry::Plugin {
-                plugin: Box::new(plugin),
-            },
-            Err(error) => ScanEntry::Error {
-                path: path.to_string_lossy().into_owned(),
-                error: format!("{}: {error}", id.to_string_lossy()),
-            },
-        });
-    }
-    Ok(output)
+    Ok(probe(
+        path,
+        offset,
+        ids,
+        |id| id.to_string_lossy().into_owned(),
+        |id| load(path, id.to_str().map_err(error)?),
+    ))
 }
 pub(crate) fn load(path: &Path, id: &str) -> Result<Box<dyn FormatInstance>, String> {
     let entry = entry(path)?;

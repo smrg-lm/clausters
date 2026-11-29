@@ -106,3 +106,89 @@ pub trait FormatProcessor: Send {
     /// Stop on the audio thread; transfer the stopped opaque processor to main.
     fn stop(self: Box<Self>) -> Box<dyn Any + Send>;
 }
+
+/// **Probes the plugins of the binary at `path`**, four of `plugins` from
+/// `offset` on: each loaded (`load`), its metadata read, activated at
+/// 48 kHz with a depth of 4 and deactivated, and its metadata read again,
+/// which is what activation settled. A plugin that fails at any step is an
+/// error row that names it (`name`), the binary at `path` beside it.
+///
+/// Written once over the instance a format loads: a format only lists its
+/// plugins and says how one is loaded.
+#[cfg(any(feature = "clap", feature = "vst3"))]
+pub fn probe<K>(
+    path: &std::path::Path,
+    offset: usize,
+    plugins: Vec<K>,
+    name: impl Fn(&K) -> String,
+    load: impl Fn(&K) -> Result<Box<dyn FormatInstance>, String>,
+) -> Vec<ScanEntry> {
+    plugins
+        .into_iter()
+        .skip(offset)
+        .take(4)
+        .map(|plugin| {
+            let result = (|| {
+                let mut instance = load(&plugin)?;
+                let info = instance.metadata()?;
+                let config = Config {
+                    generation: 1,
+                    sample_rate: 48000.0,
+                    sample_origin: 0,
+                    inputs: info.inputs.iter().map(|p| p.channels).sum(),
+                    outputs: info.outputs.iter().map(|p| p.channels).sum(),
+                    depth: 4,
+                    reserved: 0,
+                };
+                let processor = instance.activate(config)?;
+                let metadata = instance.metadata()?;
+                instance.deactivate(processor.stop())?;
+                Ok::<_, String>(metadata)
+            })();
+            match result {
+                Ok(plugin) => ScanEntry::Plugin {
+                    plugin: Box::new(plugin),
+                },
+                Err(error) => ScanEntry::Error {
+                    path: path.to_string_lossy().into_owned(),
+                    error: format!("{}: {error}", name(&plugin)),
+                },
+            }
+        })
+        .collect()
+}
+
+#[cfg(all(test, any(feature = "clap", feature = "vst3")))]
+mod tests {
+    use super::*;
+
+    /// **A probe that fails names the plugin that failed**, whatever the
+    /// format, and takes four plugins from the offset.
+    #[test]
+    fn a_failed_probe_names_its_plugin() {
+        let plugins = vec!["a", "b", "c", "d", "e", "f"];
+        let rows = probe(
+            std::path::Path::new("/plugins/x.vst3"),
+            1,
+            plugins,
+            |p| p.to_string(),
+            |_| Err("cannot load".into()),
+        );
+        let errors: Vec<String> = rows
+            .into_iter()
+            .map(|row| match row {
+                ScanEntry::Error { path, error } => format!("{path} {error}"),
+                ScanEntry::Plugin { .. } => panic!("nothing loads"),
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                "/plugins/x.vst3 b: cannot load",
+                "/plugins/x.vst3 c: cannot load",
+                "/plugins/x.vst3 d: cannot load",
+                "/plugins/x.vst3 e: cannot load",
+            ]
+        );
+    }
+}

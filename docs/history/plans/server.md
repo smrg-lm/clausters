@@ -2216,6 +2216,22 @@ have a seam".
 
 ## Found by use: the entries that were fixed
 
+- ✅ **A plugin's probe is written once per format** *(found 2026-11-29,
+  in the GUI plan's closing sweep of "One implementation of each
+  thing")*. `clap::scan` and `vst3::scan` each list their
+  plugins, then probe each one the same way through `FormatInstance`
+  (load, read the metadata, activate at 48 kHz with a depth of 4,
+  deactivate, read the metadata again), four per call. The copies
+  already disagree: a CLAP failure names the plugin's id and a VST3
+  failure does not name its class. What is open: the probe written once
+  over the instance a format loads, and the failure naming what failed
+  in both, as a bug fix with its test.
+  *(Fixed 2026-11-29: `format::probe` is the one probe, over the instance
+  a format loads; `clap::scan` and `vst3::scan` list their plugins and say
+  how one is loaded and named. A VST3 failure now names its class's
+  identity, as a CLAP failure names its id.)*
+
+
 - ✅ **scsynth's double-precision wrap and mod are written in the server,
   beside the core's float ones** *(found 2026-11-29, in the GUI plan's
   closing sweep of "One implementation of each thing")*. The transport's
