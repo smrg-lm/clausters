@@ -179,17 +179,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **Two clocks on one grid landed 53 ms apart under the whole suite**
-  *(found 2026-11-28, a local `./test.sh`)*. `seq-ws.test.ts`'s "two
-  clocks join one grid and land on the same bar" failed with the two notes
-  0.053 s apart against its 0.05 s tolerance, in a run of the whole node
-  suite; alone it passed three times out of three on the same tree. The
-  last time it failed (the server plan's archive, "A node notification
-  waits up to 100 ms on a quiet connection") the gap was a whole idle
-  tick, which is fixed; 53 ms is neither a tick nor zero. What is open is
-  whether the two notifications or the two clocks are late, measured
-  under load, before the tolerance is touched.
-
 - ⬜ **The `worklet` smoke timed out once in CI** *(found 2026-10-12, run
   `38281229363`, `web smokes` job)*. `scripts/smoke-web.sh` reported `worklet
   FAILED: no verdict within 90 s` while the four other cases passed in the same

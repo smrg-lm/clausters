@@ -659,3 +659,29 @@ mapping where a backwards play meets the take: a pass's cue, loop and end,
 and the play cursor, are said in the reading's frames and drawn in the
 take's. That mapping belongs to the playback that offers the play, and is
 written there when one does.
+
+## A fitted clock rate is held within 1000 ppm of the nominal one (2026-11-30)
+
+*Taken closing the web plan's "Two clocks on one grid landed 53 ms apart".*
+A clock locked to a server's samples over a socket predicts the server's
+counter from `(local time, counter)` anchors, a least-squares line over a
+sliding window (`clausters_core::timing::clocksync`). The counter a
+`/clock_query` reads moves in whole device callbacks, which arrive
+irregularly: measured on a desktop's audio server, a read is followed by
+steps of 128 to 2048 samples, so an anchor stands up to a callback, some
+20 ms, behind the count it names. A warmup takes five anchors over a fifth
+of a second, and a slope fitted over that span through that noise was off
+by several percent: three seconds on, the prediction was 70 to 150 ms off,
+and a clock pacing on it sent a note after the sample it was for, past the
+server's 50 ms latency, so the server played it on arrival.
+
+The slope is kept and bounded rather than dropped, because a long window
+does measure a real crystal (a device's is off by tens of ppm, a cheap
+one's by a few hundred), and a slope further off than 1000 ppm is the
+anchors' noise and no clock. Inside the bound the line is put back through
+the anchors' mean, so the noise of one anchor is what remains (measured:
+within about 20 ms, the note always sent 60 ms or more ahead). The bound is the
+core's, so both clients predict the same sample from the same anchors.
+What it does not change is the offset's own bias: an anchor is always
+behind, never ahead, so the line sits up to half a callback late, which the
+latency absorbs.

@@ -56,6 +56,7 @@ quoted title lands here, on the link to the entry.
 - [A transport above 0 is taken, not named](decisions/time.md#a-transport-above-0-is-taken-not-named)
 - [Time is NTP ticks on every axis (2026-10-24)](decisions/time.md#time-is-ntp-ticks-on-every-axis-2026-10-24)
 - [Backwards is a reading, not a transport (2026-11-08)](decisions/time.md#backwards-is-a-reading-not-a-transport-2026-11-08)
+- [A fitted clock rate is held within 1000 ppm of the nominal one (2026-11-30)](decisions/time.md#a-fitted-clock-rate-is-held-within-1000-ppm-of-the-nominal-one-2026-11-30)
 
 ## [The protocol and its identities](decisions/protocol.md)
 

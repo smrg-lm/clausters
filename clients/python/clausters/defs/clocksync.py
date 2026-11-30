@@ -14,7 +14,7 @@ The UDP tracker models
     sample(t_local) = a + b * t_local
 
 from ``(local monotonic time, counter)`` anchor pairs, a least-squares line over
-a sliding window (JACK-DLL / Ableton-Link in spirit; same model as the server's
+a sliding window, its slope held within 1000 ppm of the nominal rate (JACK-DLL / Ableton-Link in spirit; same model as the server's
 ``crates/clausters-server/examples/sample_clock.py``). The TempoClock then paces against this and the
 Server schedules every event by absolute sample with ``/sched_at`` -- drift-free.
 

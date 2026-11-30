@@ -5477,3 +5477,29 @@ sound.
   against `gen-names-vectors.py`'s vector; what only a page has is
   `clausters/page`, and the decided differences are listed in
   `clients/docs/names.toml` with their shapes in `docs/bindings.md`.
+
+- ✅ **Two clocks on one grid landed 53 ms apart under the whole suite**
+  *(found 2026-11-28, a local `./test.sh`)*. `seq-ws.test.ts`'s "two
+  clocks join one grid and land on the same bar" failed with the two notes
+  0.053 s apart against its 0.05 s tolerance, in a run of the whole node
+  suite; alone it passed three times out of three on the same tree. The
+  last time it failed (the server plan's archive, "A node notification
+  waits up to 100 ms on a quiet connection") the gap was a whole idle
+  tick, which is fixed; 53 ms is neither a tick nor zero. What is open is
+  whether the two notifications or the two clocks are late, measured
+  under load, before the tolerance is touched.
+  *(Fixed 2026-11-30: the clock was late, not the notifications.
+  Measured on both clocks' bundles, the two notes' target samples agreed
+  within a millisecond in every run; what moved was when the clock on the
+  server's samples sent its note, from 94 ms before its sample to 19 ms
+  after it, and a note sent after its sample is played on arrival. That
+  clock paces on the shared core's model of the server's counter, a
+  least-squares line over its anchors, and the counter a `/clock_query`
+  reads moves in device callbacks of 128 to 2048 samples: five warmup
+  anchors over a fifth of a second fitted a slope off by several percent,
+  70 to 150 ms three seconds on. The fitted slope is held within 1000 ppm
+  of the nominal rate (`docs/decisions.md`, "A fitted clock rate is held
+  within 1000 ppm of the nominal one"); the model is then within about 20 ms
+  and the note always sent 60 ms or more ahead, and twelve runs under
+  load landed the two notes within a millisecond. The tolerance is
+  untouched.)*

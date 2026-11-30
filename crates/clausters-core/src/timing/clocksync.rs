@@ -8,10 +8,26 @@
 //! in the host language; this module owns only the model, so every client
 //! predicts the same sample from the same anchors.
 
+/// **The furthest a fitted slope may stand from the nominal rate**, in parts
+/// per million. A device's crystal is off by tens of ppm and a cheap one by a
+/// few hundred; a slope further off than this is not a clock but the noise of
+/// the anchors, and extrapolating it costs milliseconds a second.
+///
+/// The counter a `/clock_query` reads moves in whole device callbacks, which
+/// arrive irregularly (steps of a few hundred to a couple of thousand
+/// samples), so an anchor is off by up to a callback, some 20 ms. Five
+/// anchors over a fifth of a second -- a warmup -- then fit a slope off by
+/// several percent, which puts the prediction a hundred milliseconds off
+/// three seconds later; bounded, the same anchors are off by their own
+/// noise and no more.
+pub const MAX_DRIFT_PPM: f64 = 1000.0;
+
 /// Least-squares line `sample(t) = a + b*t` over a sliding anchor window.
 ///
 /// With fewer than two anchors the slope falls back to the nominal rate
-/// (anchored at the latest pair); from two on it is the fitted slope.
+/// (anchored at the latest pair); from two on it is the fitted slope, held
+/// within [`MAX_DRIFT_PPM`] of the nominal rate and the line put back
+/// through the anchors' mean.
 #[derive(Clone, Debug)]
 pub struct SampleClockModel {
     rate: f64,
@@ -65,7 +81,9 @@ impl SampleClockModel {
             .iter()
             .map(|(t, s)| (t - t_mean) * (*s as f64 - s_mean))
             .sum();
-        self.b = if var > 0.0 { cov / var } else { self.rate };
+        let fitted = if var > 0.0 { cov / var } else { self.rate };
+        let bound = self.rate * MAX_DRIFT_PPM * 1e-6;
+        self.b = fitted.clamp(self.rate - bound, self.rate + bound);
         self.a = s_mean - self.b * t_mean;
     }
 
@@ -142,6 +160,29 @@ mod tests {
         }
         assert!((m.drift_ppm() - 208.3).abs() < 2.0);
         assert!((m.span() - 0.9).abs() < 1e-6);
+    }
+
+    /// **Anchors read off a counter that moves in device callbacks** fit
+    /// no slope past the bound: five over a fifth of a second, each up to a
+    /// callback behind, still predict three seconds later within the noise
+    /// of one anchor.
+    #[test]
+    fn a_counter_moving_in_callbacks_fits_no_slope_past_the_bound() {
+        let mut m = SampleClockModel::new(48_000.0, 64);
+        // how far behind the true count each read is, in samples: what a
+        // counter advanced by irregular callbacks reads between them
+        let behind = [0.0, 1000.0, 200.0, 1900.0, 100.0];
+        for (i, lag) in behind.iter().enumerate() {
+            let t = i as f64 * 0.05;
+            m.add_anchor(t, (48_000.0 * t - lag).round() as i64, 48_000.0);
+        }
+        assert!(
+            m.drift_ppm().abs() <= MAX_DRIFT_PPM + 1e-6,
+            "{}",
+            m.drift_ppm()
+        );
+        let off = (m.sample_at(3.0) - 3 * 48_000).abs() as f64 / 48_000.0;
+        assert!(off < 0.045, "{off} s off three seconds on");
     }
 
     #[test]

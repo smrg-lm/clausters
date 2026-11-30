@@ -37,7 +37,8 @@ The rule extends to everything a client computes about **values or time**, so a
 port rebinds the core instead of reimplementing behaviour. Concretely, the core
 owns: the clock's beat-ordered **scheduler queue** (min time, stable insertion
 order for ties), the **sample-clock tracking model** (the least-squares
-`sample = a + b·t` fit behind locking a clock to a server over the network),
+`sample = a + b·t` fit behind locking a clock to a server over the network,
+its slope held within 1000 ppm of the nominal rate),
 the **seeded value stream** the random patterns draw from (one `u64` state
 word, so a seeded sequence replays identically in every client language — a
 host language's own RNG never leaks into sequenced values), **NTP timetag
