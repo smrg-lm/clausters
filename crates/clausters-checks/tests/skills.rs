@@ -75,6 +75,10 @@ fn as_path(span: &str) -> Option<String> {
 }
 
 /// Which of `paths` git ignores.
+///
+/// Each is asked as a file and as a directory: a pattern that ends in `/`
+/// matches only a directory, and git cannot tell that a path is one when
+/// it is not there, as a build's output is not in a fresh checkout.
 fn ignored(paths: &[String]) -> BTreeSet<String> {
     if paths.is_empty() {
         return BTreeSet::new();
@@ -82,7 +86,7 @@ fn ignored(paths: &[String]) -> BTreeSet<String> {
     let out = Command::new("git")
         .arg("check-ignore")
         .arg("--no-index")
-        .args(paths)
+        .args(paths.iter().flat_map(|p| [p.clone(), format!("{p}/")]))
         .current_dir(clausters_checks::root())
         .output()
         .expect("git check-ignore");
