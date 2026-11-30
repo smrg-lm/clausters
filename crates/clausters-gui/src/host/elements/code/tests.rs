@@ -698,26 +698,22 @@ fn the_call_is_followed_and_noted() {
     assert!(!v.help.calling, "an answer of none ends it");
 }
 
-/// **One floating thing at a time**: with the completions of a name being
-/// typed up, the pointer resting on a name asks nothing, and a card asked
-/// for before they opened does not cover them.
+/// **One floating thing at a time, the one asked for**: with the
+/// completions of a name being typed up, the pointer resting on a name
+/// closes them and asks what the name is; a card asked for before they
+/// opened does not cover them.
 #[test]
-fn a_rest_does_not_cover_the_completions() {
+fn a_rest_replaces_the_completions() {
     let m = Metrics::default();
     let mut v = view(r#"{"language": "python"}"#);
     let mut clip = Clip::default();
     press(&mut v, &mut clip, Mods::default(), &typed("x = p")).unwrap();
-    v.set(
-        "completions",
-        &Value::from(r#"[{"name": "print", "kind": "function", "typed": 1}]"#),
+    let offers = r#"[{"name": "print", "kind": "function", "typed": 1}]"#;
+    v.set("completions", &Value::from(offers));
+    assert!(
+        v.help.completing.as_ref().is_some_and(|c| c.showing()),
+        "the list is up"
     );
-    assert!(v.completions_shown(), "the list is up");
-    let g = v.geometry(RECT, 1.0, &m);
-    let over = (
-        f64::from(g.text.x + 0.5 * g.cell),
-        f64::from(g.text.y + 0.5 * g.row_h),
-    );
-    assert!(v.rest(Some(over), &input(&m, 1)).is_none(), "nothing asked");
     // a card already held: the list is what shows
     v.help.resting = Some((0, 1, None));
     v.set(
@@ -726,6 +722,42 @@ fn a_rest_does_not_cover_the_completions() {
     );
     let own = v.own_popups(RECT, 1.0, &m).unwrap();
     assert!(own.list.is_some() && own.note.is_none());
+    // the hand rests on a name: the card it asks for replaces the list
+    let g = v.geometry(RECT, 1.0, &m);
+    let over = (
+        f64::from(g.text.x + 0.5 * g.cell),
+        f64::from(g.text.y + 0.5 * g.row_h),
+    );
+    let e = v.rest(Some(over), &input(&m, 1)).unwrap();
+    assert_eq!(message(&e)[0], "inspect");
+    assert!(
+        !v.help.completing.as_ref().is_some_and(|c| c.showing()),
+        "the list closed"
+    );
+}
+
+/// **Only a pointer on the name asks what it is**: past the end of its
+/// line, or under the last line, where the nearest place is still the
+/// name's end, nothing is asked.
+#[test]
+fn a_rest_off_the_name_asks_nothing() {
+    let m = Metrics::default();
+    let mut v = view(r#"{"language": "python", "text": "session"}"#);
+    let g = v.geometry(RECT, 1.0, &m);
+    let x = |cells: f32| f64::from(g.text.x + cells * g.cell);
+    let y = |rows: f32| f64::from(g.text.y + rows * g.row_h);
+    assert!(
+        v.rest(Some((x(3.5), y(0.5))), &input(&m, 1)).is_some(),
+        "on it"
+    );
+    v.rest(None, &input(&m, 1));
+    for (at, place) in [
+        ((x(3.5), y(1.5)), "the row under it"),
+        ((x(3.5), y(4.5)), "further down"),
+        ((x(12.5), y(0.5)), "past the end of its line"),
+    ] {
+        assert!(v.rest(Some(at), &input(&m, 1)).is_none(), "{place}");
+    }
 }
 
 /// **Ctrl+D asks for help on the name at the caret**, and the pointer

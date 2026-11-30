@@ -424,11 +424,6 @@ impl CodeView {
         ])
     }
 
-    /// Whether the completions' list is up.
-    fn completions_shown(&self) -> bool {
-        self.help.completing.as_ref().is_some_and(|c| c.showing())
-    }
-
     /// **The call the caret is in asked of the owner**, as `"signatures"
     /// source line column`; with a selection, or in a string, the call is
     /// no longer followed.
@@ -1630,24 +1625,30 @@ impl Element for CodeView {
     /// **The pointer rested on a name**: what it is asked of the owner, as
     /// `"inspect" source line column`, the place the end of the name; it
     /// moving on takes the note down.
+    ///
+    /// Only a pointer on the name itself asks: past the end of a line, or
+    /// under the last one, the caret's place is still the nearest name's,
+    /// and the pointer is on none. **One floating thing at a time**, and
+    /// the one the hand asked for is the one shown: the completions close
+    /// for the card.
     fn rest(&mut self, at: Option<(f64, f64)>, input: &Input) -> Option<Events> {
         let Some(at) = at else {
             return self.help.resting.take().map(|_| Events::none());
         };
-        // **one floating thing at a time**: while the completions are open
-        // the pointer resting on a name asks nothing, so no card covers them
-        if self.completions_shown() {
-            return None;
-        }
         let g = self.geometry(input.rect, input.scale, input.metrics);
         if !g.text.contains(at.0, at.1) {
             return None;
         }
         let pos = self.pos_at(at, &g);
         let (a, b) = self.code.word_at(pos)?;
-        if self.code.in_text(a) {
+        if self.code.in_text(a)
+            || !self
+                .word_spot(a, b, &g)
+                .is_some_and(|r| r.contains(at.0, at.1))
+        {
             return None;
         }
+        self.help.completing = None;
         self.help.resting = Some((a, b, None));
         let (line, column) = self.code.position(b);
         Some(Events::message(vec![
