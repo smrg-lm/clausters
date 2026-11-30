@@ -11422,3 +11422,28 @@ module of its own.
   range only the typeface honors. A def's size was already clamped, so
   the editor at 9 pixels drew a different size from its def than from a
   zoom.)*
+
+- ✅ **An untitled multitrack's Save as timed out once under the whole
+  suite** *(found 2026-11-28, a local `cargo test -p clausters-gui`)*.
+  `audio_editor::tests::an_untitled_multitrack_is_saved_through_the_save_as_form`
+  ran past its 20 s deadline in one run of the host's whole suite and
+  passed three times out of three alone. It may be what the apps plan's
+  "A new session's first Save or track failed once in the eye pass" saw;
+  what is open is which step of the save stood still, from the next
+  failure's message.
+  *(Fixed 2026-11-30: reproduced by running four copies of the host's
+  library suite at once, 7 failures in 45, every one "the second save
+  never wrote". The test waited for the file to be on the disk, and the
+  file is there before the save lands: the session is named by where it
+  was written only once the store's landing comes back to the
+  application, so a Save sent in between still found it untitled and
+  opened the Save as form again. The test now waits for the session's
+  path, as the file menu's test does, and says when the second save asks
+  where. The same load showed
+  `a_roll_opens_a_midi_file_and_saves_it_where_the_host_said` failing
+  too, its store refused with no such directory:
+  `a_box_of_notes_opens_its_roll_in_the_application` used the same
+  temporary folder and removed it at its end; it has a folder of its
+  own. 200 runs under the same load pass. The apps plan's eye-pass entry
+  is not this: a hand does not press Save inside a landing's round
+  trip.)*

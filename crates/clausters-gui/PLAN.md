@@ -1610,15 +1610,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **An untitled multitrack's Save as timed out once under the whole
-  suite** *(found 2026-11-28, a local `cargo test -p clausters-gui`)*.
-  `audio_editor::tests::an_untitled_multitrack_is_saved_through_the_save_as_form`
-  ran past its 20 s deadline in one run of the host's whole suite and
-  passed three times out of three alone. It may be what the apps plan's
-  "A new session's first Save or track failed once in the eye pass" saw;
-  what is open is which step of the save stood still, from the next
-  failure's message.
-
 - ⬜ **After Save as and undo back to the original, the page's spectrogram
   keeps an edited picture** (2026-10-21, the user, browser). Playback was
   right and switching the view away and back redrew it; until then the

@@ -111,10 +111,6 @@ already carry it.
   reports the step it stopped at and the page's console; what is open is the
   diagnosis, from the next timeout's output.
 
-- ⬜ **An untitled multitrack's Save as timed out once under the whole
-  suite** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Passes alone;
-  perhaps the entry below.
-
 - ⬜ **A new session's first Save or track failed once in the eye pass**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
   session before it; not reproduced.

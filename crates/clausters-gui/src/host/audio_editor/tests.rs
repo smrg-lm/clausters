@@ -583,8 +583,12 @@ fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
     assert!(host.deliver(def_id, &save));
     let path = folder.join("named.json");
     choose_in(&mut host, def_id, dialog, &path.display().to_string());
-    until(&mut host, "the session was never written", |h| {
-        path.exists() && !up(h)
+    until(&mut host, "the dialog never went", |h| !up(h));
+    // the file is on the disk before the save lands, and the session is
+    // named by where it was written only once it has: a Save sent in
+    // between would still ask where
+    until(&mut host, "the save never landed", |h| {
+        ask(h, def_id, json!({"query": "file"}))["path"] == json!(path)
     });
     let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(written["multitrack"]["tracks"][0]["name"], "a", "{written}");
@@ -592,8 +596,10 @@ fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
     std::fs::remove_file(&path).unwrap();
     let save = host.event_message(def_id, 4, vec![OscType::String("save".into())]);
     assert!(host.deliver(def_id, &save));
-    until(&mut host, "the second save never wrote", |_| path.exists());
-    assert!(!up(&host));
+    until(&mut host, "the second save never wrote", |h| {
+        assert!(!up(h), "the second save asked where");
+        path.exists()
+    });
     host.close_audio(def_id);
     let _ = std::fs::remove_dir_all(&folder);
 }
@@ -730,7 +736,7 @@ fn a_session_with_a_box_of_notes(folder: &std::path::Path) -> std::path::PathBuf
 /// multitrack's does.
 #[test]
 fn a_box_of_notes_opens_its_roll_in_the_application() {
-    let folder = std::env::temp_dir().join(format!("host-roll-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("host-box-roll-{}", std::process::id()));
     let path = a_session_with_a_box_of_notes(&folder);
     let mut host = host();
     let def_id = host
