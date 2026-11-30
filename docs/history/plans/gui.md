@@ -11391,3 +11391,16 @@ module of its own.
   its drag and the wheel (`Element::scroll_own`), and drops its arrows;
   the pointer over any bar is the host's (`Element::bars`). The rule is in
   `docs/app-behavior.md`, "Every scroll bar is the host's one bar".)*
+
+- ✅ **The editor page's suite fails five file dialog checks**
+  *(found 2026-11-29, running `npm test` in `crates/clausters-editor/page`
+  for a docs change)*. New folder, Rename, Download, Upload and Delete fail
+  in Chrome, on `HEAD` as well; every other check passes. The checks were
+  last written before the dialog grew its places, columns and type-ahead,
+  so what is open is whether the test drives the old dialog (a key that
+  now goes to the type-ahead, a field that moved) or the dialog lost a
+  verb in the page.
+  *(Fixed 2026-11-29: the test drove the old dialog. The places list
+  beside the files is in the keys' order between the tools and the
+  files, so each Shift+Tab count from the files stopped one tool short;
+  the counts take the places into account and the five checks pass.)*

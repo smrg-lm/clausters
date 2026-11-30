@@ -520,9 +520,9 @@ try {
   // renamed and deleted (asked first), and in a page the copies to and from
   // the disk. Driven by the keys: the dialog opens with them on its files,
   // Tab goes on to the name, and Shift+Tab from the files goes back through
-  // the tools, the last first.
+  // the places beside them, then the tools, the last first.
   {
-    const TOOLS = { upload: 5, download: 4, folder: 3, rename: 2, delete: 1 };
+    const TOOLS = { upload: 6, download: 5, folder: 4, rename: 3, delete: 2 };
     const press = (name, mods = "") => host(`host.pressKey(${BAR}, ${JSON.stringify(name)}, ${JSON.stringify(mods)})`);
     const sketches = () =>
       evaluate(`(async () => {

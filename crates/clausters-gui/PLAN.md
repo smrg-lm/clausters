@@ -1610,15 +1610,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The editor page's suite fails five file dialog checks**
-  *(found 2026-11-29, running `npm test` in `crates/clausters-editor/page`
-  for a docs change)*. New folder, Rename, Download, Upload and Delete fail
-  in Chrome, on `HEAD` as well; every other check passes. The checks were
-  last written before the dialog grew its places, columns and type-ahead,
-  so what is open is whether the test drives the old dialog (a key that
-  now goes to the type-ahead, a field that moved) or the dialog lost a
-  verb in the page.
-
 - ⬜ **The post, code and docs elements take a text size unclamped**
   *(found 2026-11-29, in the closing sweep, `G62`)*. Every other element
   with a `text_size` clamps it to the legible range
