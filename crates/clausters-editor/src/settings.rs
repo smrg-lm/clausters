@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const DEFAULT_SIZE: f32 = 14.0;
-pub const MIN_SIZE: f32 = 9.0;
+/// The smallest size is the smallest the elements draw text at: a
+/// `text_size` of 1 is 9.6 pixels of the code's face (see `text_size`).
+pub const MIN_SIZE: f32 = 10.0;
 pub const MAX_SIZE: f32 = 32.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -138,5 +140,20 @@ mod tests {
         assert_eq!(s.size, MAX_SIZE);
         s.zoom(None);
         assert_eq!(s.size, DEFAULT_SIZE);
+    }
+
+    /// Every size the editor offers is one the elements draw as asked,
+    /// inside the `text_size` range they clamp to, 1 to 16.
+    #[test]
+    fn every_size_is_inside_the_elements_range() {
+        let at = |size| {
+            Settings {
+                size,
+                ..Settings::default()
+            }
+            .text_size()
+        };
+        assert!(at(MIN_SIZE) >= 1.0, "{}", at(MIN_SIZE));
+        assert!(at(MAX_SIZE) <= 16.0, "{}", at(MAX_SIZE));
     }
 }

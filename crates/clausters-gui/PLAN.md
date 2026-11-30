@@ -1610,17 +1610,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The post, code and docs elements take a text size unclamped**
-  *(found 2026-11-29, in the closing sweep, `G62`)*. Every other element
-  with a `text_size` clamps it to the legible range
-  (`widget::parse::clamp_text_size`, 1 to 16) from its def and when it is
-  set live; these three take any positive number both ways. The code
-  editor relies on it: its smallest size, 9 pixels, is a `text_size` of
-  0.94, under the clamp's floor. What is open is the one range: whether
-  its floor comes down to what a typeface draws legibly (the bitmap face
-  already floors itself at 1 in `font::quantize_size`), or the editor's
-  smallest size goes up to the floor.
-
 - ⬜ **An untitled multitrack's Save as timed out once under the whole
   suite** *(found 2026-11-28, a local `cargo test -p clausters-gui`)*.
   `audio_editor::tests::an_untitled_multitrack_is_saved_through_the_save_as_form`

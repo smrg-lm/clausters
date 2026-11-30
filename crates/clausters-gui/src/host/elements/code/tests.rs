@@ -818,3 +818,15 @@ fn shift_and_the_wheel_scrolls_down_where_nothing_is_wider() {
     assert_eq!(sx, 0.0, "nothing is wider than the text");
     assert!(sy > 0.0, "it went down");
 }
+
+/// **A `text_size` set live is the one its def would give**: clamped to the
+/// legible range, as every element's is.
+#[test]
+fn a_live_text_size_is_clamped_as_the_defs() {
+    for n in [0.5, 40.0] {
+        let from_def = view(&format!(r#"{{"text_size":{n}}}"#));
+        let mut live = view("{}");
+        assert!(live.set("text_size", &serde_json::json!(n)));
+        assert_eq!(live.text_size, from_def.text_size);
+    }
+}

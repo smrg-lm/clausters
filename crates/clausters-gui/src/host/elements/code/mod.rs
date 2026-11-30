@@ -1175,11 +1175,7 @@ impl Element for CodeView {
                     }
                 })
                 .is_some(),
-            "text_size" => v
-                .as_f64()
-                .filter(|n| *n > 0.0)
-                .map(|n| self.text_size = n as f32)
-                .is_some(),
+            "text_size" => parse::set_size(&mut self.text_size, v),
             "id" | "type" | "name" => true,
             _ => false,
         }

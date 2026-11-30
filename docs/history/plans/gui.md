@@ -11404,3 +11404,21 @@ module of its own.
   beside the files is in the keys' order between the tools and the
   files, so each Shift+Tab count from the files stopped one tool short;
   the counts take the places into account and the five checks pass.)*
+
+- ✅ **The post, code and docs elements take a text size unclamped**
+  *(found 2026-11-29, in the closing sweep, `G62`)*. Every other element
+  with a `text_size` clamps it to the legible range
+  (`widget::parse::clamp_text_size`, 1 to 16) from its def and when it is
+  set live; these three take any positive number both ways. The code
+  editor relies on it: its smallest size, 9 pixels, is a `text_size` of
+  0.94, under the clamp's floor. What is open is the one range: whether
+  its floor comes down to what a typeface draws legibly (the bitmap face
+  already floors itself at 1 in `font::quantize_size`), or the editor's
+  smallest size goes up to the floor.
+  *(Fixed 2026-11-30: the editor's smallest size went up to the floor,
+  10 pixels, a `text_size` of 1.04, and the three elements set it live
+  through `parse::set_size` as every other does. The floor stays: under
+  1 the bitmap face draws nothing smaller, so a lower one would be a
+  range only the typeface honors. A def's size was already clamped, so
+  the editor at 9 pixels drew a different size from its def than from a
+  zoom.)*

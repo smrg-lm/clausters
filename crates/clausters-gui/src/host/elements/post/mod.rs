@@ -583,11 +583,7 @@ impl Element for PostView {
                     }
                 })
                 .is_some(),
-            "text_size" => v
-                .as_f64()
-                .filter(|n| *n > 0.0)
-                .map(|n| self.text_size = n as f32)
-                .is_some(),
+            "text_size" => parse::set_size(&mut self.text_size, v),
             // the props a def carries that are the schema's
             "id" | "type" | "name" => true,
             _ => false,

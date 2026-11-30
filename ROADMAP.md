@@ -189,11 +189,6 @@ its plan; the plan is where its acceptance is read.
 
 ### Waiting on a decision
 
-- ⬜ **The post, code and docs elements take a text size unclamped**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. **The decision:** the
-  one legible range, and whether its floor comes down to the code
-  editor's smallest size or that size goes up to it.
-
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside
   `/buffer_getRange`, for a host that cannot map the engine's memory (a page,
   a remote server) to draw a server buffer standing still without reading

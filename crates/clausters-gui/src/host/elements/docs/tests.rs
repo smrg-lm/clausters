@@ -647,3 +647,16 @@ fn a_tool_of_the_strip_is_drawn_held() {
     v.release(at, true, &input(&m));
     assert!(!lit(&v), "up again");
 }
+
+/// **A `text_size` set live is the one its def would give**: clamped to the
+/// legible range, as every element's is.
+#[test]
+fn a_live_text_size_is_clamped_as_the_defs() {
+    for n in [0.5, 40.0] {
+        let from_def =
+            DocsView::new(&serde_json::from_str(&format!(r#"{{"text_size":{n}}}"#)).unwrap());
+        let mut live = panel();
+        assert!(live.set("text_size", &serde_json::json!(n)));
+        assert_eq!(live.text_size, from_def.text_size);
+    }
+}
