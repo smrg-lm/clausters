@@ -381,9 +381,10 @@ def _ambient_host(server=None):
     of -- `clausters.scope` passes the resolved live server so the owned host
     boots with its address and shared-memory segment (the tap/bus read path);
     `plot` passes nothing (plot data rides mapped files, no client leg). An
-    owned host booted leg-less is **rebooted** wired when a leg is first
-    needed -- any windows still open on it close (a session's host never is:
-    `Session.gui` wires the leg from the start)."""
+    owned host booted leg-less is **pointed at** ``server`` when a leg is
+    first needed (``/gui_server``, as a host attached to is), and keeps
+    every window open on it: an application opened before a `scope` is
+    still there after it."""
     global _own_host, _own_host_server
     from .base.main import main, default_session
     from .gui import ambient_host
@@ -397,17 +398,18 @@ def _ambient_host(server=None):
             return gui
     if _own_host is not None and (server is None or server is _own_host_server):
         return _own_host
-    from .gui import GuiHost
-
+    addr = None if server is None else f"{server.target.host}:{server.target.port}"
     if _own_host is not None:
         # The owned host lacks the client leg this call needs (or points at
-        # another server): replace it with one wired to `server`.
-        _own_host.stop()
-        _own_host = None
+        # another server): pointed at `server`, as a host attached to is, and
+        # kept: the windows on it, an application's among them, stay open.
+        _own_host.server(addr, shm=server.shm, id_share=server.split_share())
+        _own_host_server = server
+        return _own_host
+    from .gui import GuiHost
     from .gui.host import named_host
 
     named = named_host()
-    addr = None if server is None else f"{server.target.host}:{server.target.port}"
     if named is not None:
         # the host the environment names (an editor's): attached to, and
         # pointed at the server, never booted

@@ -526,9 +526,9 @@ function isRow(value: unknown): boolean {
  * is the right one for every server on that engine. A server holding an
  * engine of its own gets a host wired to that engine, opened once and kept,
  * with its ids on the engine split as `Session.gui` splits them. Where the
- * Python client boots its one host again for a server and closes the windows
- * on it, a page keeps a host an engine: a second one costs it neither a
- * download nor a device. A server reached **over a socket** gets a host
+ * Python client points its one host at the server it is asked for, keeping
+ * the windows on it, a page keeps a host an engine: a second one costs it
+ * neither a download nor a device. A server reached **over a socket** gets a host
  * whose audio leg is a WebSocket of its own to that server, kept an address
  * the same way. Only a server that is nowhere -- an offline score -- names
  * nothing a host could be a client of, and gets the page's.

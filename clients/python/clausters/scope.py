@@ -166,8 +166,9 @@ def scope(bus=0, *, view: str = "signal", channels: int | None = None,
             session's).
         host: an explicit `clausters.gui.GuiHost`; ``None`` resolves the
             ambient one -- the session's `Session.gui` host if one is up, else
-            an owned host booted (or rebooted) **wired to the server** (its
-            address and ``shm`` segment, the native tap read path).
+            an owned host **wired to the server** (its address and ``shm``
+            segment, the native tap read path): booted so, or pointed at it
+            when it is up already, the windows open on it kept.
 
     Returns:
         A `ScopeWindow` -- ``.set(...)`` retunes the display live, ``.close()``

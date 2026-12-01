@@ -11447,3 +11447,22 @@ module of its own.
   own. 200 runs under the same load pass. The apps plan's eye-pass entry
   is not this: a hand does not press Save inside a landing's round
   trip.)*
+
+- ✅ **A script's `scope` after its applications leaves them on another
+  host** *(found 2026-12-01, running `clients/python/examples/panels/applications.py`
+  as a script)*. Run outside the code editor, the example's `open_app` and
+  `edit` open their windows on the ambient host they boot, and the
+  `scope(0)` after them resolves a host that follows the session's server:
+  from then on the ambient host lists none of those windows, and the
+  roll's `close()` answers "holds no application". The same happens with
+  the example as it was before 2026-12-01; inside the code editor there is
+  one host and it does not. Whether `scope` should take the host already
+  booted, and what becomes of the first one, is what to settle.
+  **Fixed 2026-12-01**: the ambient resolution (`plot._ambient_host`)
+  stopped the host it had booted with no client leg and booted another
+  wired to the server the first time a verb needed one, so every window on
+  the first, an application's among them, went with it. It now points the
+  host it has at the server (`/gui_server`, as it already did with a host
+  it attached to) and keeps it; the scope reads the bus as it does on a
+  host booted wired. The web client keeps a host per engine and closed
+  nothing; only its comment named the old behavior.

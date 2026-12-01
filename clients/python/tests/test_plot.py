@@ -288,3 +288,43 @@ def test_bulk_maps_a_file_the_host_can_read():
     widget = _plot_widget(host.opened[0])
     assert "blob" not in widget
     assert os.path.getsize(widget["path"]) == len(samples) * 4
+
+
+def test_an_owned_host_is_pointed_at_a_server_and_kept(monkeypatch):
+    """A host this module booted with no client leg is pointed at the server
+    a later verb needs (``/gui_server``), never booted again: the windows on
+    it -- an application opened before a `scope` -- stay where they are."""
+    import types
+
+    import importlib
+
+    plot_module = importlib.import_module("clausters.plot")
+    from clausters.base.main import default_session, main
+
+    class Owned:
+        def __init__(self):
+            self.pointed = []
+            self.stopped = False
+
+        def server(self, addr, *, shm=None, id_share=None):
+            self.pointed.append((addr, shm, id_share))
+
+        def stop(self):
+            self.stopped = True
+
+    server = types.SimpleNamespace(
+        target=types.SimpleNamespace(host="127.0.0.1", port=57110),
+        shm="/clausters-test", split_share=lambda: "share")
+    owned = Owned()
+    monkeypatch.setattr(plot_module, "_own_host", owned)
+    monkeypatch.setattr(plot_module, "_own_host_server", None)
+    for session in (main.current_session, default_session):
+        if session is not None:
+            monkeypatch.setattr(session, "_gui", None, raising=False)
+    assert plot_module._ambient_host(server) is owned
+    assert owned.pointed == [("127.0.0.1:57110", "/clausters-test", "share")]
+    assert not owned.stopped
+    # the same server again asks nothing more of it
+    assert plot_module._ambient_host(server) is owned
+    assert plot_module._ambient_host() is owned
+    assert len(owned.pointed) == 1
