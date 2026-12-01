@@ -326,7 +326,7 @@ test("a window that lets go of the session hands the multitrack back", async () 
     const replacement = new Multitrack();
     replacement.tracks.add("replacement");
     host.release(replacement.write(), "/songs/next.json");
-    assert.ok(editor.closed, "the handler is done with the window");
+    assert.ok(!editor.closed, "the handler still holds the window");
     assert.equal(editor.multitrack, original);
     assert.equal(track.name, "edited in the window", "what the window left it as");
     const asked = host.calls.length;
@@ -370,16 +370,14 @@ test("the window's file verbs hand the session back", async () => {
     const editor = (await edit(original, { host: host as unknown as GuiHost })) as MultitrackEditor;
     await editor.newFile();
     assert.deepEqual(host.last(), { do: { verb: "new_file" } });
-    assert.ok(editor.closed);
+    assert.ok(!editor.closed);
     assert.equal(editor.multitrack, original);
-    await editor.open(host as unknown as GuiHost);
     await editor.openFile("/songs/next.json");
     assert.deepEqual(host.last(), { do: { verb: "open", session: "/songs/next.json" } });
-    assert.ok(editor.closed);
-    await editor.open(host as unknown as GuiHost);
+    assert.ok(!editor.closed, "the window is still the handler's");
     await editor.closeFile();
     assert.deepEqual(host.last(), { do: { verb: "close_file" } });
-    assert.ok(editor.closed);
+    assert.ok(!editor.closed);
     assert.equal(host.held, null);
 });
 

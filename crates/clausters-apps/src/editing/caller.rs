@@ -158,9 +158,14 @@ impl Editing {
     /// what the member's window would leave if it closed now: a
     /// multitrack's `multitrack` and `snapshot`, a roll's `sequence`, a
     /// page's `mei`, `path` and the `sequence` it reads, when it reads one.
-    /// An audio member's take is samples, which cross by disk: its `read`
-    /// action writes them, and this answers its version alone.
+    /// An audio member's take is samples, which cross by disk: its `write`
+    /// action writes them, and this answers its version alone, as it does
+    /// for a window that holds no document.
     pub fn read(&mut self, member: MemberId) -> Value {
+        // a window with no document holds nothing to read
+        if self.query(member, "file")["empty"] == true {
+            return json!({"version": self.version()});
+        }
         let mut held = match self.member(member) {
             Some(Member::Multitrack(_)) => self.closing(member, "read"),
             Some(Member::Notes(_)) => self.roll_closing(member, "read")["left"].take(),

@@ -281,7 +281,7 @@ def test_a_window_that_lets_go_of_the_session_hands_the_multitrack_back():
     replacement = Multitrack()
     replacement.tracks.add("replacement")
     host.release(replacement.write(), "/songs/next.json")
-    assert editor.closed, "the handler is done with the window"
+    assert not editor.closed, "the handler still holds the window"
     assert editor.multitrack is original
     assert track.name == "edited in the window", "what the window left it as"
     asked = len(host.calls)
@@ -323,15 +323,13 @@ def test_the_windows_file_verbs_hand_the_session_back():
     editor = edit(original, host=host)
     editor.new_file()
     assert host.calls[-1][2] == {"do": {"verb": "new_file"}}
-    assert editor.closed and editor.multitrack is original
-    editor.open(host)
+    assert not editor.closed and editor.multitrack is original
     editor.open_file("/songs/next.json")
     assert host.calls[-1][2] == {"do": {"verb": "open", "session": "/songs/next.json"}}
-    assert editor.closed
-    editor.open(host)
+    assert not editor.closed, "the window is still the handler's"
     editor.close_file()
     assert host.calls[-1][2] == {"do": {"verb": "close_file"}}
-    assert editor.closed and host.held is None
+    assert not editor.closed and host.held is None
 
 
 def test_a_window_a_session_left_goes_on_answering_its_own_verbs(gui_host, tmp_path):
@@ -348,7 +346,7 @@ def test_a_window_a_session_left_goes_on_answering_its_own_verbs(gui_host, tmp_p
     window = int(editor.window)
     editor.close_file()
     gui_host.pump(0.2)
-    assert editor.closed, "the handler is done with the window"
+    assert not editor.closed, "the handler still holds the window"
     assert gui_host.call_app(window, {"query": "file"})["empty"] is True
     gui_host.verb(window, "close")
     deadline = time.monotonic() + 5.0

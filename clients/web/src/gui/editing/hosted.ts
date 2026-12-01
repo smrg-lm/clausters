@@ -142,7 +142,7 @@ export abstract class HostedEditor {
     private handle: WindowHandle | null = null;
     private closedHandler: (() => void) | null = null;
     private settled = true;
-    /** The window let go of what this handler opened, and goes on as the host's own. @internal */
+    /** The window let go of what this handler opened it over, which is the page's again; the window is still this handler's. @internal */
     protected released = false;
     /** The page's changes, forwarded in the order they were made. */
     private queue: Promise<unknown> = Promise.resolve();
@@ -235,7 +235,7 @@ export abstract class HostedEditor {
         // **What a hand does in the window** is told (`/gui_app_changed`), and
         // the copy the page holds follows it after the page's own changes; **a
         // document let go of** hands this one back (`/gui_app_released`), and
-        // the window goes on as the host's own
+        // the window goes on as this handler's, over what it holds now
         this.unlisten = resolved.onMessage((msg) => {
             if (Number(msg.args[0]) !== window) return;
             if (msg.addr === "/gui_app_changed") {
@@ -243,11 +243,10 @@ export abstract class HostedEditor {
                 this.pending += 1;
                 this.queue = this.queue.then(() => this.followed()).then(() => this.onChange?.());
             } else if (msg.addr === "/gui_app_released" && msg.args.length > 1) {
-                // the window's own close, later, is nothing of this handler's
-                resolved.setClosedHandler(window, null);
+                // the structure is the page's again; the window is still
+                // this handler's, whose close it still hears
                 this.released = true;
-                this.leave(JSON.parse(String(msg.args[1])) as Record<string, unknown>);
-                this.closedHandler?.();
+                this.handBack(JSON.parse(String(msg.args[1])) as Record<string, unknown>);
             }
         });
         held.editors.push(this);
@@ -268,8 +267,15 @@ export abstract class HostedEditor {
         this.settled = true;
         this.unlisten?.();
         this.unlisten = null;
-        const left = given ?? ((this.hostOf as GuiHost).closedWith(this.handle.id) as Record<string, unknown> | null);
+        // a structure the window let go of was handed back then
+        if (this.released) return;
+        this.handBack(given ?? ((this.hostOf as GuiHost).closedWith(this.handle.id) as Record<string, unknown> | null));
+    }
+
+    /** The structure is the page's again, holding `left`, once. */
+    private handBack(left: Record<string, unknown> | null): void {
         const held = this.heldBy();
+        if (!held.editors.includes(this)) return;
         held.editors = held.editors.filter((editor) => editor !== this);
         this.settle(left ?? null, held.live() === null);
     }
@@ -289,14 +295,14 @@ export abstract class HostedEditor {
         return this.handle === null ? null : this.handle.id;
     }
 
-    /** Whether it is done with its window: the window is gone, or it let go of what this handler opened (the window goes on as the host's own). */
+    /** Whether it is done with its window: the window is gone. A window that let go of what this handler opened it over is still its own. */
     get closed(): boolean {
-        return this.handle === null || this.handle.closed || this.released;
+        return this.handle === null || this.handle.closed;
     }
 
     /** Resolves when the window is closed, or on `timeout` seconds: `true` for the first. */
     async wait(timeout?: number): Promise<boolean> {
-        if (this.handle === null || this.released) return true;
+        if (this.handle === null) return true;
         const done = await this.handle.wait(timeout);
         if (done) this.leave();
         return done;
@@ -388,7 +394,8 @@ export abstract class HostedEditor {
 
     private async followed(): Promise<void> {
         this.pending -= 1;
-        if (this.pending > 0 || this.closed) return;
+        // a structure handed back is the page's, and follows no window
+        if (this.pending > 0 || this.closed || this.released) return;
         await this.follow();
     }
 

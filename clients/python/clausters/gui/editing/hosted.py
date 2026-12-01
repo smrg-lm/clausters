@@ -314,24 +314,31 @@ class HostedEditor(WindowVerbs):
             self._on_closed()
 
     def _gave_up(self) -> None:
-        """The window let go of what it had and goes on as the host's own: the
-        structure holds what it left it as, and this handler is done with it."""
+        """**The window let go of what this editor opened it over**: another
+        document is in its place, or none. The structure holds what the
+        window left it as and is the script's again; this handler goes on
+        holding the window, whose document `read` reads, until it closes."""
         self._released = True
-        self._leave(self._host._closed_snapshot(int(self._window)))
-        if self._on_closed is not None:
-            self._on_closed()
+        self._hand_back(self._host._closed_snapshot(int(self._window)))
+
+    def _hand_back(self, left: "dict | None") -> None:
+        """The structure is the script's again, holding ``left``, once."""
+        held = self._held()
+        if self not in held.editors:
+            return
+        held.editors = [editor for editor in held.editors if editor is not self]
+        self._settle(left, held.live() is None)
 
     def _leave(self, left: "dict | None" = None) -> None:
         if self._settled:
             return
         self._settled = True
         window = int(self._window)
-        if left is None:
-            left = self._host._closed_with(window)
         self._host._set_changed_handler(window, None)
-        held = self._held()
-        held.editors = [editor for editor in held.editors if editor is not self]
-        self._settle(left, held.live() is None)
+        self._host._set_released_handler(window, None)
+        # a structure the window let go of was handed back then
+        if not self._released:
+            self._hand_back(left if left is not None else self._host._closed_with(window))
 
     @property
     def host(self):
@@ -350,14 +357,14 @@ class HostedEditor(WindowVerbs):
 
     @property
     def closed(self) -> bool:
-        """Whether it is done with its window: the window is gone, or it let go
-        of what this handler opened (the window goes on as the host's own)."""
-        return self._window is None or self._window.closed or self._released
+        """Whether it is done with its window: the window is gone. A window
+        that let go of what this handler opened it over is still its own."""
+        return self._window is None or self._window.closed
 
     def wait(self, timeout: "float | None" = None) -> bool:
         """Hold the calling thread until the window is closed: ``True`` when it
         closed, ``False`` when ``timeout`` ran out first."""
-        if self._window is None or self._released:
+        if self._window is None:
             return True
         done = self._window.wait(timeout)
         if done:

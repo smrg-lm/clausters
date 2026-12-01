@@ -1693,13 +1693,12 @@ class GuiHost:
                 func()
                 return True
         elif addr == "/gui_app_released" and len(args) > 1:
-            # the window goes on, the host's own: its opener is handed the
-            # session it was opened over, and the window's own close, later,
-            # is nothing of the handler's
+            # the window goes on, its handler's still: its opener is handed
+            # what the window was opened over, and goes on hearing the
+            # window, whose close it still hears
             wid = int(args[0])
             self._left_snapshot[wid] = json.loads(str(args[1]))
-            self._on_closed.pop(wid, None)
-            func = self._on_released.pop(wid, None)
+            func = self._on_released.get(wid)
             if func is not None:
                 func()
                 return True

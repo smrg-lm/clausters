@@ -139,9 +139,9 @@ struct AudioWindow {
     /// **What its application left it as**, when it closed: the
     /// multitrack's, told the opener with the close.
     last: Option<Value>,
-    /// **It let go of the session its opener handed it**
-    /// ([`GUI_APP_RELEASED`]): the opener still hears it close, since it
-    /// opened the window, but is handed nothing with the close.
+    /// **It let go of the document its opener handed it**
+    /// ([`GUI_APP_RELEASED`]): the opener still holds the window and hears
+    /// it close, but is handed nothing with the close.
     released: bool,
 }
 
@@ -1442,10 +1442,10 @@ impl Host {
         }
     }
 
-    /// **Window `def_id` let go of the session it was opened over**: whoever
-    /// opened it is handed what the window left it as
-    /// ([`GUI_APP_RELEASED`]): the window is the host's own work from
-    /// then on, and its close hands the opener nothing more.
+    /// **Window `def_id` let go of the document it was opened over**:
+    /// whoever opened it is handed what the window left it as
+    /// ([`GUI_APP_RELEASED`]) and goes on holding the window, whose close
+    /// hands it nothing more.
     fn released_audio(&mut self, def_id: i32, snapshot: &Value) {
         let Some(window) = self
             .audio
@@ -1471,9 +1471,8 @@ impl Host {
     /// **Window `def_id` was not opened, since window `window` holds the
     /// session it asked for** (`path`): that window comes forward, and is
     /// the answer. A client that asked for the file alone takes it over
-    /// when no client holds it -- the host's own, or one a client let go
-    /// of -- and is answered it as one it opened; otherwise it is told
-    /// where the session is open.
+    /// when no client holds it, and is answered it as one it opened;
+    /// otherwise it is told where the session is open.
     fn held_audio(
         &mut self,
         def_id: i32,
@@ -1495,21 +1494,10 @@ impl Host {
         match reply {
             Some(Reply::Client(to, seq, keeps)) => {
                 let answer = match audio.windows.get_mut(&window) {
-                    Some(held) if adopt && (held.opener.is_none() || held.released) => {
-                        // **the client that let it go hears it gone**, as
-                        // a window of its own that closed
-                        let before = held.opener.replace(to).filter(|before| *before != to);
+                    Some(held) if adopt && held.opener.is_none() => {
+                        held.opener = Some(to);
                         held.released = false;
                         held.last = None;
-                        if let Some(before) = before {
-                            self.pending_effects.push(HostEffect::Send {
-                                to: before,
-                                msg: OscMessage {
-                                    addr: GUI_CLOSED.into(),
-                                    args: vec![OscType::Int(window)],
-                                },
-                            });
-                        }
                         let _ = audio.ask(ToApp::Adopt {
                             def_id: window,
                             keeps,

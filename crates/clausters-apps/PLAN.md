@@ -3490,13 +3490,18 @@ holds what is open.
   only the multitrack sends is today. The points editor runs in the client's
   process rather than the host's, and answers the same members all the same.
 
-  - ⬜ **A document the client did not hand over is read.** A window opened
-    over nothing (`open_app(app=...)`), or one whose document is replaced
-    (`new_file`, `open_file`, from its File menu or from the handle), is the
-    host's own: the handle lets go of it, and a structure the hand made
-    there, a melody written on an empty page, cannot reach the client. The
-    handle reads the document its window holds now, whichever it is, as the
-    same kind of object it hands back for one the client gave.
+  - ✅ **A document the client did not hand over is read.** *(Done
+    2026-12-01: `read()` reads whatever the window holds, `None` where it
+    holds no document; a let-go hands the structure back and leaves the
+    handle holding the window, told its changes and its close, while the
+    window asks before a close loses work, and only a window no client
+    holds is taken over by another's open of its file.)* A window opened
+    over nothing (`open_app(app=...)`), or one whose document was replaced
+    (`new_file`, `open_file`, from its File menu or from the handle), was
+    the host's own: the handle let go of it, and a structure the hand made
+    there, a melody written on an empty page, could not reach the client.
+    The handle reads the document its window holds now, whichever it is, as
+    the same kind of object it hands back for one the client gave.
   - ⬜ **An application open on a host is found, and taken by its id.**
     Nothing lists the applications' windows a host holds, and nothing hands a
     client a handle over one it did not open: one the user opened from the

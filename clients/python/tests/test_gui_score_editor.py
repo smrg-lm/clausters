@@ -249,9 +249,12 @@ def test_new_and_open_put_another_document_in_the_window(score, gui_host, tmp_pa
     window = int(editor.window)
     editor.new_file()
     gui_host.pump(0.2)
-    assert editor.closed, "the handler is done with the window"
+    assert not editor.closed, "the handler still holds the window"
     assert score.mei() == left, "the score holds what the window left it as"
     assert score.path == path
+    blank, _ = editor.read()
+    assert blank.mei() != left, "it reads what the window holds now"
+    assert score.mei() == left, "the score the window let go of follows it no more"
     assert gui_host.call_app(window, {"query": "history"})["canUndo"] is False
     other = gui_host.call_app(window, {"query": "file"})
     assert other["empty"] is False and other["path"] is None and other["dirty"] is False
@@ -289,11 +292,13 @@ def test_close_file_lets_the_score_go_and_the_window_stays(score, gui_host, tmp_
     editor.on_closed(lambda: told.append(True))
     editor.close_file()
     gui_host.pump(0.2)
-    assert editor.closed and told == [True]
+    assert not editor.closed and told == [], "the handler still holds the window"
     assert score.path == path
     assert score.mei() == left, "the score holds what the window left it as"
     assert gui_host.call_app(window, {"query": "file"})["empty"] is True, "the window stays"
-    gui_host.call_app(window, {"do": {"verb": "close"}})
+    assert editor.read()[0] is None, "a window with no document reads none"
+    editor.close()
+    assert told == [True], "its close is the handler's to hear"
 
 
 def test_a_window_over_no_score_has_no_document_until_one_is_made(gui_host, tmp_path):

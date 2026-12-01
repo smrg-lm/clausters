@@ -194,7 +194,7 @@ if (!existsSync(engraver)) {
         ["new file", (editor: ScoreEditor) => editor.newFile()],
         ["open file", (editor: ScoreEditor) => editor.openFile("/b.mei")],
     ] as const) {
-        test(`${name} lets the score go, and the window stays the host's`, async () => {
+        test(`${name} lets the score go, and the window stays the handler's`, async () => {
             const host = new FakeHost();
             const score = await Score.open(PHRASE);
             const editor = new ScoreEditor(score);
@@ -202,12 +202,11 @@ if (!existsSync(engraver)) {
             let told = 0;
             editor.onClosed(() => (told += 1));
             await change(editor);
-            assert.equal(editor.closed, true);
-            assert.equal(told, 1);
+            assert.equal(editor.closed, false, "the handler still holds the window");
+            assert.equal(told, 0, "the window did not close");
             assert.equal(score.window, null);
             assert.equal(score.path, "/let-go.mei", "the score holds what the window left");
             assert.equal(host.isOpen(window.id), true, "the window stays");
-            assert.equal(await editor.wait(), true);
         });
     }
 

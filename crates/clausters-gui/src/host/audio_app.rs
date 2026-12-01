@@ -1786,11 +1786,12 @@ impl App {
                     }
                 }
                 "publish" => effect["def"] = self.window_def(def_id),
-                // **the session a client handed over is let go**: the host
-                // is the work's only holder now, so the window asks before
-                // a close loses it; a session no client held is nobody's
-                // to hand back, and the host still hears of it, for the
-                // rolls opened from it to go
+                // **the document a client handed over is let go**: it is
+                // handed back, and the client goes on holding the window
+                // and hearing its changes, but keeps nothing of what it
+                // holds now, so the window asks before a close loses it; a
+                // document no client held is nobody's to hand back, and the
+                // host still hears of it, for the rolls opened from it to go
                 "released" => {
                     let Some(window) = self.windows.get_mut(&def_id) else {
                         continue;
@@ -1800,7 +1801,9 @@ impl App {
                     if window.kind == AppKind::Score {
                         window.session = None;
                     }
-                    let handed = std::mem::take(&mut window.client_owned);
+                    // the client still holds the window, and hears it, but
+                    // keeps none of what it holds now
+                    let handed = window.client_owned;
                     window.keeps = false;
                     effect["handed"] = json!(handed);
                     if handed {
