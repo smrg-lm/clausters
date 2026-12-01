@@ -3658,3 +3658,72 @@ fn a_quit_asks_once_over_the_applications_and_the_client_that_quits() {
     assert_eq!(host.quit, Some(Quitting::Ending));
     let _ = std::fs::remove_file(&path);
 }
+
+/// **A hand's edit that renders is told when it lands**: a reverse in an
+/// audio window a client opened moves the context once its render is in,
+/// a later tick than the gesture, and the opener hears it then
+/// (`/gui_app_changed`) as it hears an edit that renders nothing.
+#[test]
+fn a_hand_s_edit_that_renders_is_told_when_it_lands() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let path = take("told", 24_000);
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_995)));
+    let options = json!({"path": path, "title": "take"}).to_string();
+    let first = door(
+        &mut host,
+        GUI_APP_OPEN,
+        vec![
+            OscType::Int(1),
+            OscType::String("audio".into()),
+            OscType::String(options),
+        ],
+        client,
+    );
+    let opened = answered(&mut host, first, 1);
+    let window = opened["ok"]["window"].as_i64().expect("a window") as i32;
+    until(&mut host, "the window was never drawn", |h| {
+        h.window_def(window).is_some()
+    });
+    settled(&mut host, window);
+    let before = ask(&mut host, window, json!({"query": "version"}))["version"]
+        .as_i64()
+        .expect("a version");
+    let reverse = host.event_message(
+        widget_of(&host, window),
+        1,
+        vec![
+            OscType::String("reverse".into()),
+            OscType::Double(0.0),
+            OscType::Double(12_000.0),
+        ],
+    );
+    assert!(host.deliver(window, &reverse));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let told = loop {
+        let heard = host.take_effects().into_iter().find_map(|e| match e {
+            HostEffect::Send { to, msg } if to == client && msg.addr == GUI_APP_CHANGED => {
+                match msg.args.get(1) {
+                    Some(OscType::Long(version)) if *version > before => Some(*version),
+                    _ => None,
+                }
+            }
+            _ => None,
+        });
+        if let Some(version) = heard {
+            break version;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the opener never heard the reverse"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let now = ask(&mut host, window, json!({"query": "version"}))["version"]
+        .as_i64()
+        .expect("a version");
+    assert_eq!(told, now, "told the version the reverse left");
+    host.close_audio(window);
+    let _ = std::fs::remove_file(&path);
+}

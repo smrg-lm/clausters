@@ -131,7 +131,11 @@ export abstract class HostedEditor {
     readonly title: string;
     /** Whether the window carries the application's chrome. */
     readonly chrome: boolean;
-    /** Called after any gesture that **changed the data**, in this window or another over the same structure. */
+    /**
+     * Called after any gesture that **changed the data**, in this window or
+     * another over the same structure, in every application: a hand's edit
+     * that renders is told once its render lands. `null` to be told nothing.
+     */
     onChange: (() => void) | null = null;
     private readonly size: [number | undefined, number | undefined];
     private hostOf: GuiHost | null = null;

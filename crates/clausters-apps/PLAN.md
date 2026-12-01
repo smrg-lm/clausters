@@ -3504,10 +3504,18 @@ holds what is open.
     `adopt` brings its own window in step and is not this. A listing (the id,
     the application, the title, the document) and a handle taken from it,
     the same handle `open_app` answers.
-  - ⬜ **A change made in an application is told, from every application.**
-    `/gui_app_changed` is sent by a multitrack window alone, for a hand's
-    change, to the client that opened it; the roll, the score editor and the
-    audio editor tell nobody. A client reading through the window reads what
+  - ✅ **A change made in an application is told, from every application.**
+    *(Done 2026-12-01. What was wrong was narrower than this entry said:
+    the host already told every window a client holds, whatever its
+    application, and only the protocol's reference named the multitrack
+    alone. The defect was an edit that renders: its context moves when the
+    render lands, a later tick than the gesture, and nobody looked then, so
+    a hand's reverse or gain in an audio editor was never told. The
+    application thread now keeps the version its clients know, tells what a
+    hand moved, a render included as it lands, and takes as known what a
+    client's call moved.)* `/gui_app_changed` was read as sent by a
+    multitrack window alone, for a hand's change, to the client that opened
+    it. A client reading through the window reads what
     is there now, and cannot react to an edit when it is made. Every
     application tells, with the same message and its editing context's
     version, and a client that took a window by its id is told as its opener
@@ -3609,3 +3617,13 @@ finished work, where a pending item reads as done.
   same file at once (both used `app-engine-switch-<pid>.wav` in parallel,
   and one removed it while the other ran). What is open is the cause: the
   next failure prints it.
+
+- ⬜ **A roll's transposition from a script answers true and moves nothing**
+  *(found 2026-12-01, checking the change notices headless)*. Over a
+  sequence of two notes opened with `edit`, both notes selected with
+  `roll.select(...)`, `roll.step_up()` and `roll.octave_up()` answer true
+  and the notes keep their pitch, in MIDI 1.0 and in a sequence that states
+  no spec, with this host and with the one built on 2026-11-30; a page's
+  note written through its keys moves as it should. Whether the verb
+  reaches the notes editor, or reaches it with a selection it does not
+  read, is what to look at first.

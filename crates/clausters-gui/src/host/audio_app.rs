@@ -451,6 +451,13 @@ struct App {
     /// no path, made at the first: it lasts as long as the host does, and a
     /// sweep takes it after, as it takes a window's.
     reads: Option<crate::host::workspace::Workspace>,
+    /// **The context's version as its clients last knew it**: told after a
+    /// hand moved it, taken as known after a client's call or the host's
+    /// own ask moved it, since whoever asked follows what it asked.
+    told: i64,
+    /// **The members whose hand's run waits on a render**, so its landing
+    /// is told as the hand's edit it is.
+    handed: std::collections::HashSet<MemberId>,
 }
 
 /// **What wakes the host's loop** when the application has said something:
@@ -588,6 +595,8 @@ fn run(make: MakeEngine, rx: Receiver<ToApp>, out: Said) {
         saving_all: None,
         rolled: HashMap::new(),
         reads: None,
+        told: 0,
+        handed: std::collections::HashSet::new(),
         unsaved: Vec::new(),
     };
     loop {
@@ -623,7 +632,42 @@ impl App {
         )
     }
 
+    /// **One ask, and whether what it moved is told**: a hand's gesture
+    /// is told to the windows' clients; what a client's call or the host's
+    /// own ask moved is known to whoever asked.
     fn handle(&mut self, ask: ToApp) {
+        let hand = matches!(ask, ToApp::Event { .. });
+        let before = self.editing.version();
+        self.handle_ask(ask);
+        if hand {
+            self.tell();
+        } else if self.editing.version() != before {
+            self.told = self.editing.version();
+        }
+    }
+
+    /// **A hand moved the context**: every multitrack window's opener is
+    /// told, a roll's edit being its multitrack's sequence, and every window
+    /// a client holds, whichever application it is.
+    fn tell(&mut self) {
+        let version = self.editing.version();
+        if version == self.told {
+            return;
+        }
+        self.told = version;
+        let told: Vec<i32> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.kind == AppKind::Multitrack || w.client_owned)
+            .map(|(id, _)| *id)
+            .collect();
+        for def_id in told {
+            self.out
+                .send(Vec::new(), FromApp::Changed { def_id, version });
+        }
+    }
+
+    fn handle_ask(&mut self, ask: ToApp) {
         match ask {
             ToApp::Packet { bytes, peer } => {
                 let engine = Arc::clone(self.app.engine());
@@ -1548,25 +1592,12 @@ impl App {
         };
         let (args, lease) = self.editing.exchange_event(args, Default::default());
         let action = json!({"verb": "event", "addr": addr, "window": true, "args": args});
-        let before = self.editing.version();
         let ran = self.app.act(&mut self.editing, member, action, 0, lease);
-        self.said(def_id, ran, true);
-        // **A hand moved the context**: every multitrack window's opener
-        // is told, a roll's edit being its multitrack's sequence, and every
-        // window a client holds
-        let version = self.editing.version();
-        if version != before {
-            let told: Vec<i32> = self
-                .windows
-                .iter()
-                .filter(|(_, w)| w.kind == AppKind::Multitrack || w.client_owned)
-                .map(|(id, _)| *id)
-                .collect();
-            for def_id in told {
-                self.out
-                    .send(Vec::new(), FromApp::Changed { def_id, version });
-            }
+        // a run that waits on a render is the hand's when it lands
+        if ran.end.is_none() {
+            self.handed.insert(member);
         }
+        self.said(def_id, ran, true);
     }
 
     /// **One call of the door**: a member's verb or a query answered at
@@ -1693,6 +1724,8 @@ impl App {
 
     /// Every run whose render landed carried on, and said.
     fn landed(&mut self) {
+        let before = self.editing.version();
+        let mut hands = false;
         for ran in self.app.landed(&mut self.editing) {
             let Some(def_id) = self
                 .windows
@@ -1708,6 +1741,7 @@ impl App {
                 None => None,
             };
             let say = asked.is_none();
+            let hand = ran.end.is_some() && self.handed.remove(&ran.member);
             let answered = match (asked, &ran.end) {
                 (Some(reply), Some(end)) => Some((reply, ended(end))),
                 _ => None,
@@ -1717,6 +1751,14 @@ impl App {
             if let Some((reply, answer)) = answered {
                 self.answer(reply, answer);
             }
+            hands |= hand;
+        }
+        // **a hand's edit that rendered is told as it lands**; what a
+        // client's action or an open moved is its asker's to know
+        if hands {
+            self.tell();
+        } else if self.editing.version() != before {
+            self.told = self.editing.version();
         }
     }
 

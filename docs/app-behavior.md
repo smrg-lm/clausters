@@ -486,7 +486,9 @@ code that keeps it lives.
   copy of what the window holds now, whole, with its editing context's
   `version`, read in one turn; `version` is that version alone. A take is
   samples, which cross by disk: the audio editor's `read` writes the file in
-  focus to a sound file and changes nothing of the document. A change here
+  focus to a sound file and changes nothing of the document. What a hand
+  changes is told to the client holding the window (`/gui_app_changed`,
+  `on_change`), an edit that renders once it lands. A change here
   is checked in every application, the points editor in the client's
   process included.
 - **Renders live on disk and go with their session.** An editor's working

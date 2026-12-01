@@ -301,7 +301,13 @@ before can be told stale. **A take is samples, and samples cross by disk**:
 the audio editor's `read` writes what the file in focus holds now to a sound
 file (at a path given, or in a folder of the host's that lasts as long as the
 host does), leaving the document as it was, and answers that file, which a
-buffer reads.
+buffer reads. **What a hand changes is told** to the {{alt script || page}} that holds
+the window, in every application: {{alt `editor.on_change` || `editor.onChange`}} is called after
+a gesture, a verb or a step that moved what the window holds, and after an
+edit that renders once its render lands, so a {{alt script || page}} reads again when it
+is told rather than at intervals.<!-- python --> It runs on the host's event loop, which a
+read through the window waits on: it notes the change, and the script reads
+from its own thread.<!-- /python -->
 
 **Two calls over one structure give two windows and one stack.** The editing
 context belongs to the data, so an undo in either window steps the one order both

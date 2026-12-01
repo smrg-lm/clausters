@@ -199,8 +199,12 @@ class HostedEditor(WindowVerbs):
         #: Whether the window carries the application's chrome.
         self.chrome = bool(chrome)
         #: Called with no arguments after any gesture that **changed the
-        #: data**, in this window or another over the same structure. ``None``
-        #: to be told nothing.
+        #: data**, in this window or another over the same structure, in
+        #: every application: a hand's edit that renders is told once its
+        #: render lands. ``None`` to be told nothing. It runs on the host's
+        #: event loop, which a read through the window waits on, so it
+        #: notes the change and the script reads (`read`) from its own
+        #: thread.
         self.on_change = None
         self._dirty = False
         self._host = None
