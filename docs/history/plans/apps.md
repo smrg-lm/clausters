@@ -4308,3 +4308,21 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   the engine, so its panic stops all 64 transports. The web client's
   session on a host's engine goes through `boot` or `attach`, which
   reconcile already.
+
+- ✅ **A roll's transposition from a script answers true and moves nothing**
+  *(found 2026-12-01, checking the change notices headless)*. Over a
+  sequence of two notes opened with `edit`, both notes selected with
+  `roll.select(...)`, `roll.step_up()` and `roll.octave_up()` answer true
+  and the notes keep their pitch, in MIDI 1.0 and in a sequence that states
+  no spec, with this host and with the one built on 2026-11-30; a page's
+  note written through its keys moves as it should. Whether the verb
+  reaches the notes editor, or reaches it with a selection it does not
+  read, is what to look at first.
+  **Fixed 2026-12-01**: it was every verb of a script, not the
+  transposition: `edit` opens the view alone, with no chrome, and a window
+  composed with no chrome named no `main` view, so `/gui_verb` (and a key,
+  with nothing focused) went to the owner as the window's verb, which the
+  roll's owner does nothing with; `select_all` did nothing either. The
+  view a window's verbs address is now named by every application's window,
+  with its chrome or bare (`chrome::address`), and `docs/app-behavior.md`
+  keeps the rule.

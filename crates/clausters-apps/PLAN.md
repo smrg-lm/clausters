@@ -3530,13 +3530,3 @@ finished work, where a pending item reads as done.
   same file at once (both used `app-engine-switch-<pid>.wav` in parallel,
   and one removed it while the other ran). What is open is the cause: the
   next failure prints it.
-
-- ⬜ **A roll's transposition from a script answers true and moves nothing**
-  *(found 2026-12-01, checking the change notices headless)*. Over a
-  sequence of two notes opened with `edit`, both notes selected with
-  `roll.select(...)`, `roll.step_up()` and `roll.octave_up()` answer true
-  and the notes keep their pitch, in MIDI 1.0 and in a sequence that states
-  no spec, with this host and with the one built on 2026-11-30; a page's
-  note written through its keys moves as it should. Whether the verb
-  reaches the notes editor, or reaches it with a selection it does not
-  read, is what to look at first.

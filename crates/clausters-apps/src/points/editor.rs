@@ -217,6 +217,7 @@ impl PointsEditor {
         let curve = self.held().clone();
         let rules = self.rules();
         let mut window = window(&curve, &mut self.held, &rules, ids, &self.title, self.size);
+        crate::chrome::address(&mut window, ids.curve);
         if !self.bare {
             use crate::chrome::{self, App};
             chrome::dress(
@@ -224,7 +225,6 @@ impl PointsEditor {
                 App::Points,
                 chrome::menu(App::Points, false, false),
                 Value::Null,
-                ids.curve,
             );
         }
         window

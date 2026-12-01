@@ -651,19 +651,28 @@ impl App {
     }
 }
 
-/// **A window dressed as `app`**: its menu bar, its toolbar on top, the
-/// view the menu acts on (`main`), and the page of its
-/// own it opens on in a dock ([`App::page`]), and the key the host keeps
-/// the window's size under ([`App::remember`]), so an editor opens at the
-/// size it was last left at.
-pub fn dress(window: &mut Value, app: App, menu: Value, toolbar: Value, main: i32) {
+/// **The view a window's verbs address** (`main`): what a menu entry, a
+/// tool or a script's verb acts on before a hand has been in the window.
+/// Every window of an application names it, with its chrome or bare: a
+/// window composed without a menu is still reached by its verbs.
+pub fn address(window: &mut Value, main: i32) {
+    if let Some(map) = window.as_object_mut() {
+        map.insert("main".into(), json!(main));
+    }
+}
+
+/// **A window dressed as `app`**: its menu bar, its toolbar on top, and the
+/// page of its own it opens on in a dock ([`App::page`]), and the key the
+/// host keeps the window's size under ([`App::remember`]), so an editor
+/// opens at the size it was last left at. The view its verbs address is
+/// [`address`]'s, dressed or not.
+pub fn dress(window: &mut Value, app: App, menu: Value, toolbar: Value) {
     let Some(map) = window.as_object_mut() else {
         return;
     };
     map.insert("dock_page".into(), json!(app.page()));
     map.insert("remember".into(), json!(app.remember()));
     map.insert("menu".into(), menu);
-    map.insert("main".into(), json!(main));
     // a window with no tools (a curve's) has no row for them
     if !toolbar.is_null()
         && let Some(Value::Array(children)) = map.get_mut("children")
@@ -886,8 +895,8 @@ pub(crate) mod tests {
             App::Notes,
             menu(App::Notes, true, false),
             toolbar(App::Notes, None),
-            4,
         );
+        address(&mut window, 4);
         assert_eq!(window["main"], 4);
         assert_eq!(window["dock_page"], "Roll");
         assert_eq!(window["remember"], "Notes");

@@ -106,10 +106,6 @@ already carry it.
   host** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Outside the code
   editor only; not new.
 
-- ⬜ **A roll's transposition from a script answers true and moves nothing**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Reproduced headless
-  with a sequence of two notes selected; not new.
-
 - ⬜ **The `worklet` smoke timed out once in CI** *(`clients/web/PLAN.md`,
   Found by use)*. Intermittent, passes locally and on a rerun. The case now
   reports the step it stopped at and the page's console; what is open is the

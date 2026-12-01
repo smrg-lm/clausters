@@ -497,6 +497,13 @@ code that keeps it lives.
   rather than closing them. A change here
   is checked in every application, the points editor in the client's
   process included.
+- **A window's verbs reach its view, with its chrome or bare.** Every
+  application's window names the view its verbs address (`main`), whether it
+  carries its menu bar and tools or is the view alone, as `edit()` opens it:
+  a script's `step_up`, `select_all` or key reaches the roll it opened as the
+  same verb from the menu would, with nothing focused. A window with no
+  `main` hands every verb to its owner as the window's, where the view that
+  holds the selection never sees it.
 - **Renders live on disk and go with their session.** An editor's working
   folder is under the user's cache (`clausters_gui::host::workspace`), never the
   temporary directory, which is memory on many machines; it is removed when

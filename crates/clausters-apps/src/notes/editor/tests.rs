@@ -1541,3 +1541,18 @@ fn a_file_of_open_recent_changes_the_window_s_file() {
         Some(crate::closing::FileChange::Open("/tmp/c.mid".into()))
     );
 }
+
+/// **A transposition from the roll moves the notes**: the selected ones,
+/// or every one the roll takes when none is.
+#[test]
+fn a_transposition_from_the_roll_moves_the_notes() {
+    let sequence = shared();
+    let mut e = editor(sequence.clone());
+    let pitch = |id: u64| sequence.lock().unwrap().get(id).unwrap().data.0["midinote"].as_f64();
+    let out = e.event(&gesture("step_up", vec![json!(1)]), 1);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    assert_eq!((pitch(1), pitch(2)), (Some(61.0), Some(64.0)));
+    let out = e.event(&gesture("octave_up", vec![]), 2);
+    assert!(out.record.is_some(), "{:?}", out.answer);
+    assert_eq!((pitch(1), pitch(2)), (Some(73.0), Some(76.0)));
+}

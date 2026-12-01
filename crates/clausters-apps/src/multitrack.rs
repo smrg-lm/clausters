@@ -225,6 +225,7 @@ pub fn window(w: &Window<'_>) -> Value {
             "children": children,
         }),
     );
+    chrome::address(&mut window, w.widget);
     // **The chrome**: the menu bar, and the toolbar on top -- the transport
     // first, where the multitrack can be heard, then the edit tools
     if !w.bare {
@@ -238,7 +239,6 @@ pub fn window(w: &Window<'_>) -> Value {
             App::Multitrack,
             chrome::menu(App::Multitrack, true, w.saves),
             bar,
-            w.widget,
         );
     }
     window
@@ -505,7 +505,8 @@ mod tests {
         let bare = compose(Transport::Unnumbered, None, |w| {
             window(&Window { bare: true, ..*w })
         });
-        assert!(bare.get("menu").is_none() && bare.get("main").is_none());
+        assert!(bare.get("menu").is_none());
+        assert_eq!(bare["main"], 7, "a script's verbs address the multitrack");
         let children = bare["children"].as_array().unwrap();
         assert_eq!(children[1]["type"], "multitrack");
         let names: Vec<&str> = children[2]["children"]

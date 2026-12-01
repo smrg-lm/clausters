@@ -3852,3 +3852,65 @@ fn a_window_let_go_of_is_taken_by_another_client() {
     host.close_audio(window);
     let _ = std::fs::remove_file(&path);
 }
+
+/// **A script's verb reaches the view of a window with no chrome**: the
+/// roll `edit` opens bare names the view its verbs address, so a
+/// transposition performed as the window's verb moves what the client
+/// selected, and nothing else.
+#[test]
+fn a_script_s_verb_reaches_the_view_of_a_bare_window() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_989)));
+    let window = opened_app(
+        &mut host,
+        client,
+        1,
+        "notes",
+        json!({"sequence": two_notes(), "title": "up", "chrome": false}),
+    );
+    let pitches = |host: &mut Host| {
+        let read = ask(host, window, json!({"read": {}}));
+        read["sequence"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["data"]["midinote"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pitches(&mut host), [json!(60), json!(64)]);
+    // the client marks the first note, as `select` marks it
+    let first = door(
+        &mut host,
+        GUI_APP_CALL,
+        vec![
+            OscType::Int(2),
+            OscType::Int(window),
+            OscType::String(json!({"do": {"verb": "select", "regions": [1]}}).to_string()),
+        ],
+        client,
+    );
+    answered(&mut host, first, 2);
+    assert!(
+        host.window_main(window).is_some(),
+        "the roll is the window's main view"
+    );
+    let ctx = crate::host::gestures::GestureCtx::new(window, 800, 400);
+    let effects = crate::host::gestures::Gestures::default().command(&mut host, &ctx, "step_up");
+    for effect in effects {
+        if let crate::host::gestures::GestureEffect::Emit {
+            def_id,
+            widget_id,
+            seq,
+            args,
+        } = effect
+        {
+            let message = host.event_message(widget_id, seq, args);
+            assert!(host.deliver(def_id, &message));
+        }
+    }
+    until(&mut host, "the notes never moved", |h| {
+        pitches(h) == [json!(61.0), json!(64)]
+    });
+}

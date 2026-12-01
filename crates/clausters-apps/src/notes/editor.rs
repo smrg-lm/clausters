@@ -982,6 +982,7 @@ impl NotesEditor {
         ) {
             children.insert(0, ruler.widget());
         }
+        crate::chrome::address(&mut window, widget);
         if !self.bare {
             use crate::chrome::{self, App};
             chrome::dress(
@@ -989,7 +990,6 @@ impl NotesEditor {
                 App::Notes,
                 chrome::menu(App::Notes, !self.view, self.asks),
                 chrome::toolbar(App::Notes, None),
-                widget,
             );
             self.compose_panel(&mut window);
             self.compose_display(&mut window);

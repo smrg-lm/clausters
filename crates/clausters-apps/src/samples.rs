@@ -351,6 +351,7 @@ fn dressed(w: &Window<'_>, body: Vec<Value>) -> Value {
             "children": body,
         }),
     );
+    crate::chrome::address(&mut window, w.widget);
     if !w.bare {
         let mut menu = crate::chrome::menu(crate::chrome::App::Audio, true, true);
         crate::chrome::channel_entries(&mut menu, w.channels);
@@ -359,7 +360,6 @@ fn dressed(w: &Window<'_>, body: Vec<Value>) -> Value {
             crate::chrome::App::Audio,
             menu,
             crate::chrome::toolbar(crate::chrome::App::Audio, None),
-            w.widget,
         );
     }
     if let (Some(held), Some(children)) = (
