@@ -1736,6 +1736,53 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   notes editor's reference to the score's palettes is the test's one
   exception, entered below under Found by use.
 
+- ✅ **What holds a transport: a window, a document or what sounds**
+  *(the user, 2026-12-01, on one engine serving every application of a
+  host)*. A host's applications play on one engine of 64 transports, the
+  limit of the shared segment's table (`MAX_TRANSPORTS`), half of them the
+  applications'. A window holds one from its opening (an audio editor, a
+  roll, a score page) and every multitrack shares transport 0 (both in
+  Found by use). Three shapes were weighed: **one instance per
+  application**, New and Open adding a document to it as the audio
+  editor's file list already does, at the price of two documents of one
+  application sounding apart or side by side; **a transport lent to what
+  plays**, taken on play and given back on stop, linked views sharing
+  their unit's; and **a transport taken on a window's first play** and
+  kept until it closes, as the host's take monitor takes its own. The
+  lent transport was proposed, and read against the server (2026-12-01)
+  it does not fit as stated:
+  - The stop is the binding. `/transport_stop` freezes the governed group
+    and unbinding thaws it, so a stopped session that gave its transport
+    back would run its tracks. Giving it back needs a group frozen with no
+    transport, a change to the server.
+  - A multitrack's master (its strip, meter and declick) follows the
+    transport and runs while it is stopped; unbound, its nodes read
+    transport 0, the script's.
+  - A lane of notes names its transport when it is made
+    (`AppEngine::lane_new`), so a lease remakes it.
+  - A stopped transport stands on the cursor with its readers filled there
+    (`cue`), which is why a play starts at once; a transport taken on play
+    pays a locate and a first fill.
+  - A transport governs one group and is followed by one, so views sharing
+    a lease nest their groups under the unit's instead of binding each.
+
+  What a session costs at rest: its master runs every block, its tracks
+  are frozen, and each track keeps a reading thread (parked, waking every
+  100 ms), a fed ring per channel and up to eight open files. Taking the
+  transport on the first play needs no server change and moves only where
+  it is allocated, and leaves the limit at about 31 windows that have
+  played. The choice is open.
+  **Decided 2026-12-01 by the user: the window holds its transport, from
+  its opening until it closes**, the multitrack's included. Taking it on
+  the first play was weighed after this reading and set aside too: it
+  defers each playback's whole structure to that play, needs a play cursor
+  with no clock before it, and grows every playback a state of its own,
+  for a limit nobody reaches. The server allocates transports at boot and
+  knows nothing of windows, and stays so. The multitrack's part is the
+  Found by use entry "Every multitrack and the script play on transport
+  0"; the decision is `docs/decisions/apps.md`, "A multitrack's window
+  takes a transport of its own".
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the
@@ -4087,3 +4134,30 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   before and after and are the same; `symbol` no longer answers for the
   arpeggio and glissando entries, which are palette entries and not marks,
   and which a roll never draws. The layers check lists no exception.
+
+- ✅ **Every multitrack and the script play on transport 0** *(found
+  2026-12-01, reading how one engine serves a host's applications)*.
+  `MULTITRACK_TRANSPORT` is 0, and each session binds its governed and
+  followed groups and its lanes to it. A transport governs one group, so a
+  second session open rebinds it to its own, a play in one moves the
+  other, and a script's stop of transport 0 on the same engine stops the
+  multitrack. Read in the code, not reproduced. How many transports
+  sessions may take is Future directions, "What holds a transport".
+  **Fixed 2026-12-01**: the multitrack's playback holds its transport as
+  the other playbacks do (`pass::Held`), taken from the applications'
+  share as its window opens, kept when the window opens another file, and
+  given back with its marks cleared when the window closes; the host
+  binds the window's play cursor to it. `MULTITRACK_TRANSPORT` and the op
+  that bound a group to transport 0 are gone, and `Instance::reconcile`
+  is told the transport.
+
+- ✅ **A window takes a transport when it opens, whether it plays or
+  not** *(found 2026-12-01)*. An audio editor window, a roll and a score
+  page each allocate one at opening from the applications' half of the
+  engine's 64, so about 31 open windows exhaust them: the audio editor
+  refuses to open, a roll opens and says it cannot be played, a page opens
+  silent. Waits on Future directions, "What holds a transport".
+  **Closed 2026-12-01 as the design**: the user decided a window holds its
+  transport from its opening (Future directions, "What holds a transport"),
+  since about 31 application windows open at once is not a case to design
+  for and the server's transports are a resource it allocates at boot.

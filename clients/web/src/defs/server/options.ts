@@ -82,9 +82,9 @@ export interface ServerSizing {
     taps: number;
     /**
      * Independent transports (`--transports`). Transport 0 is the one
-     * addressed by number, and a multitrack's; an audio editor and every
-     * sequence playing on its own each take one of the rest, which a GUI host
-     * shares when there is one.
+     * addressed by number; a multitrack, an audio editor and every sequence
+     * playing on its own each take one of the rest, which a GUI host shares
+     * when there is one.
      */
     transports: number;
     /**

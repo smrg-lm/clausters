@@ -1877,7 +1877,9 @@ room for many windows.
 **Consequences.** What the application repeated of the loop is gone, and a
 fix to the loop is a fix for both. A script playing on the applications'
 engine shares its transport 0 with the multitrack, which plays on it, as two
-clients of one server share it.
+clients of one server share it. *(Superseded 2026-12-01: a multitrack takes
+a transport of its own, "A multitrack's window takes a transport of its
+own".)*
 
 ## A window asks before a close unless its client says it keeps the work (2026-11-23)
 
@@ -2004,3 +2006,33 @@ its storage once, as it reads it, since only the page changes that
 storage. The editor's own rule was different: a file left its list when a
 read of it failed. It is gone, and a file that cannot be read is said so
 by the application that tried to read it.
+
+## A multitrack's window takes a transport of its own (2026-12-01)
+
+**Context.** Every application of a host plays on one engine, and a
+transport is a resource the server allocates at boot in a fixed number
+(64 on the applications' engine, the limit of the shared segment's table,
+half of them the applications'). The audio editor, the roll and the score
+page each took one as their window opened; the multitrack played on
+transport 0, the one addressed by number. So two multitracks open on one
+engine bound the same transport, a play in one moved the other, and a
+script's stop of transport 0 stopped the multitrack.
+
+**Decision** (the user's). A multitrack's window takes a transport from the
+applications' share as it opens and gives it back when it closes, as every
+other window does; opening another file in the window keeps it, so its play
+cursor reads the same one. Transport 0 is left to whatever addresses it by
+number. Two other shapes were weighed and set aside: one instance per
+application, whose documents share its transport, and a transport lent to
+whatever plays, taken on play and given back on stop. The second needs the
+server to freeze a group with no transport, since a stop *is* the binding,
+and a window that has not played to draw its play cursor from no clock.
+**The server's resources stay what they are**: the server knows transports,
+not windows, and about 31 application windows open at once is not a case to
+design for.
+
+**Consequences.** `MULTITRACK_TRANSPORT` and the op that bound a group to it
+are gone: the multitrack's playback holds its transport as the other
+playbacks do (`clausters_editing::pass::Held`) and names it in every op.
+Every application now has the one rule, and a script on the applications'
+engine shares no transport with any of them.

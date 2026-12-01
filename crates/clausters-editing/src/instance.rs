@@ -53,7 +53,6 @@ use serde_json::Value;
 
 use clausters_core::graphs::mixer;
 
-use crate::apply::MULTITRACK_TRANSPORT;
 use clausters_document::multitrack::nodes::{
     Plan, PlannedClip, PlannedCurve, PlannedFeed, PlannedTrack, SourceInfo,
 };
@@ -150,17 +149,6 @@ pub enum Op {
         /// Its ports.
         ports: Ports,
     },
-    /// **Make the transport's group** at the top and bind it -- the subtree the
-    /// engine freezes on a stop and thaws on a play.
-    ///
-    /// Every endpoint makes the same one. A client used to bind the multitrack's own
-    /// graph and the GUI host a group of its own that its take monitor shared,
-    /// so one multitrack was governed two ways; what an endpoint needs beside the
-    /// multitrack now goes inside this group.
-    Transport {
-        /// What to call it.
-        handle: Handle,
-    },
     /// **A group at the top that follows transport `transport`**
     /// (`/transport_follow`): its nodes read that transport and nothing
     /// freezes them -- where an application's output goes, beside its
@@ -173,9 +161,8 @@ pub enum Op {
     },
     /// **A group at the tail of `parent`, governed by transport
     /// `transport`** (`/transport_group`): the subtree that transport freezes
-    /// and thaws. [`Op::Transport`] is the multitrack's, at the top on
-    /// transport 0; this is the same binding for an application whose
-    /// governed group sits inside one of its own.
+    /// and thaws, for an application whose governed group sits inside one of
+    /// its own.
     Governed {
         /// What to call it.
         handle: Handle,
@@ -631,8 +618,10 @@ impl Instance {
     ///
     /// Everything already right is left alone, which is what lets a hand drag a
     /// box without hearing the rest of the multitrack restart. `gain` is the
-    /// master's own level, which is the caller's and not the multitrack's.
-    pub fn reconcile(&mut self, plan: &Plan, gain: f32) -> Vec<Op> {
+    /// master's own level, which is the caller's and not the multitrack's;
+    /// `transport` is the one it plays on, the caller's too, read only when
+    /// the multitrack's structure is first made.
+    pub fn reconcile(&mut self, plan: &Plan, gain: f32, transport: i32) -> Vec<Op> {
         let mut ops = Vec::new();
         self.defs(plan, &mut ops);
         if !self.multitrack {
@@ -643,7 +632,7 @@ impl Instance {
             // its declick is heard across the stop.
             ops.push(Op::Follow {
                 handle: TRANSPORT.into(),
-                transport: MULTITRACK_TRANSPORT,
+                transport,
             });
             ops.push(Op::Graph {
                 handle: MULTITRACK.into(),
@@ -661,7 +650,7 @@ impl Instance {
             });
             ops.push(Op::Govern {
                 handle: TRACKS.into(),
-                transport: MULTITRACK_TRANSPORT,
+                transport,
             });
             self.multitrack = true;
         }
@@ -1468,6 +1457,7 @@ pub fn reconcile_json(
     sample_rate: f64,
     sources: &str,
     gain: f32,
+    transport: i32,
 ) -> String {
     let Ok(multitrack) =
         serde_json::from_str::<clausters_document::multitrack::Multitrack>(multitrack)
@@ -1476,7 +1466,7 @@ pub fn reconcile_json(
     };
     let table = sources_table(sources);
     let plan = clausters_document::multitrack::nodes::plan(&multitrack, sample_rate, &table);
-    let ops = instance.reconcile(&plan, gain);
+    let ops = instance.reconcile(&plan, gain, transport);
     serde_json::to_string(&ops).unwrap_or_else(|_| "[]".into())
 }
 
@@ -1491,6 +1481,9 @@ mod tests {
     use clausters_document::points::Point;
     use clausters_document::{Lifetime, NodeId, Opaque, Second, SourceRef};
     use serde_json::json;
+
+    /// The transport the multitrack under test plays on.
+    const PLAYS_ON: i32 = 1;
 
     const RATE: f64 = 48_000.0;
 
@@ -1595,9 +1588,9 @@ mod tests {
     fn a_multitrack_that_did_not_move_is_left_alone() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        let first = instance.reconcile(&planned(&multitrack), 0.5);
+        let first = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         assert!(!first.is_empty());
-        let again = instance.reconcile(&planned(&multitrack), 0.5);
+        let again = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         assert_eq!(again, Vec::new(), "a resend is heard by nobody");
     }
 
@@ -1607,7 +1600,7 @@ mod tests {
     fn the_defs_go_once_and_the_barrier_goes_with_them() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        let ops = instance.reconcile(&planned(&multitrack), 0.5);
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         assert!(!of(&ops, "def").is_empty());
         assert_eq!(of(&ops, "barrier").len(), 1);
         let last = ops
@@ -1618,7 +1611,13 @@ mod tests {
             ops[..last].iter().all(|op| matches!(op, Op::Def { .. })),
             "the batch is closed before anything else is sent"
         );
-        assert!(of(&instance.reconcile(&planned(&multitrack), 0.5), "def").is_empty());
+        assert!(
+            of(
+                &instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON),
+                "def"
+            )
+            .is_empty()
+        );
     }
 
     /// **The hand does not write a port a curve drives** *(2026-09-11)*. A
@@ -1630,7 +1629,7 @@ mod tests {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        let ops = instance.reconcile(&planned(&multitrack), 0.5);
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let track = of(&ops, "slot")
             .into_iter()
@@ -1645,7 +1644,7 @@ mod tests {
         // And no later pass reaches for it either.
         let mut moved = multitrack.clone();
         moved.tracks[0].level = 0.25;
-        for op in instance.reconcile(&planned(&moved), 0.5) {
+        for op in instance.reconcile(&planned(&moved), 0.5, PLAYS_ON) {
             if let Op::Set { handle, ports } = op {
                 assert!(
                     handle != "track:1" || !ports.contains_key("gain"),
@@ -1676,12 +1675,12 @@ mod tests {
     fn a_clip_that_changed_track_is_moved_there() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut moved = multitrack.clone();
         let region = moved.tracks[0].take_lanes[0].regions.remove(0);
         moved.tracks[1].take_lanes[0].regions.push(region);
-        let ops = instance.reconcile(&planned(&moved), 0.5);
+        let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);
 
         assert!(
             ops.iter().any(|op| matches!(op, Op::Move { handle, target }
@@ -1695,7 +1694,7 @@ mod tests {
             "neither freed, made again nor set: {ops:?}"
         );
         assert_eq!(
-            instance.reconcile(&planned(&moved), 0.5),
+            instance.reconcile(&planned(&moved), 0.5, PLAYS_ON),
             Vec::new(),
             "and the table says where it is now"
         );
@@ -1719,7 +1718,7 @@ mod tests {
     fn a_box_of_notes_is_a_clip_over_its_own_bus() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        let ops = instance.reconcile(&voiced(&multitrack), 0.5);
+        let ops = instance.reconcile(&voiced(&multitrack), 0.5, PLAYS_ON);
 
         assert!(
             ops.contains(&Op::Group {
@@ -1754,7 +1753,10 @@ mod tests {
                 .any(|op| matches!(op, Op::Slot { slot, .. } if slot == "source")),
             "and no reader: {ops:?}"
         );
-        assert_eq!(instance.reconcile(&voiced(&multitrack), 0.5), Vec::new());
+        assert_eq!(
+            instance.reconcile(&voiced(&multitrack), 0.5, PLAYS_ON),
+            Vec::new()
+        );
     }
 
     /// **A box of notes moves with its bus and gives it back when it goes**:
@@ -1764,12 +1766,12 @@ mod tests {
     fn a_box_of_notes_keeps_its_bus_across_a_move_and_gives_it_back() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&voiced(&multitrack), 0.5);
+        instance.reconcile(&voiced(&multitrack), 0.5, PLAYS_ON);
 
         let mut moved = multitrack.clone();
         let region = moved.tracks[0].take_lanes[0].regions.remove(0);
         moved.tracks[1].take_lanes[0].regions.push(region);
-        let ops = instance.reconcile(&voiced(&moved), 0.5);
+        let ops = instance.reconcile(&voiced(&moved), 0.5, PLAYS_ON);
         assert!(
             ops.iter().any(|op| matches!(op, Op::Move { handle, target }
                                          if handle == "clip:3" && target == "track:10")),
@@ -1782,7 +1784,7 @@ mod tests {
         );
 
         // No box plays notes any more.
-        let ops = instance.reconcile(&planned(&moved), 0.5);
+        let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);
         assert!(
             ops.contains(&Op::Free {
                 handle: "clip:3".into(),
@@ -1803,7 +1805,7 @@ mod tests {
     #[test]
     fn a_teardown_gives_back_a_box_s_bus() {
         let mut instance = Instance::new();
-        instance.reconcile(&voiced(&multitrack()), 0.5);
+        instance.reconcile(&voiced(&multitrack()), 0.5, PLAYS_ON);
         let ops = instance.teardown();
         assert!(ops.contains(&Op::FreeBus {
             handle: "voicebus:3".into(),
@@ -1826,12 +1828,12 @@ mod tests {
         let region = multitrack.tracks[0].take_lanes[0].regions.remove(0);
         multitrack.tracks[1].take_lanes[0].regions.push(region);
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut moved = multitrack.clone();
         let region = moved.tracks[1].take_lanes[0].regions.remove(0);
         moved.tracks[0].take_lanes[0].regions.push(region);
-        let ops = instance.reconcile(&planned(&moved), 0.5);
+        let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);
 
         assert!(
             ops.iter().any(|op| matches!(op, Op::Move { handle, target }
@@ -1855,12 +1857,12 @@ mod tests {
             .automation
             .push(gain_curve(5, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut moved = multitrack.clone();
         let region = moved.tracks[0].take_lanes[0].regions.remove(0);
         moved.tracks[1].take_lanes[0].regions.push(region);
-        let ops = instance.reconcile(&planned(&moved), 0.5);
+        let ops = instance.reconcile(&planned(&moved), 0.5, PLAYS_ON);
 
         assert!(
             !ops.iter().any(|op| matches!(op,
@@ -1882,9 +1884,9 @@ mod tests {
     fn a_clip_of_another_width_is_made_again() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
-        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5);
+        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5, PLAYS_ON);
 
         let freed = ops
             .iter()
@@ -1908,9 +1910,9 @@ mod tests {
     fn a_rebuilt_clip_s_readers_go_with_it() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
-        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5);
+        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5, PLAYS_ON);
 
         assert!(
             ops.iter()
@@ -1937,9 +1939,9 @@ mod tests {
             .automation
             .push(gain_curve(5, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
-        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5);
+        let ops = instance.reconcile(&planned(&rewidened(&multitrack)), 0.5, PLAYS_ON);
 
         assert!(
             ops.iter()
@@ -1964,11 +1966,11 @@ mod tests {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut drawn = multitrack.clone();
         drawn.tracks[0].automation[0] = gain_curve(4, 0.25);
-        let ops = instance.reconcile(&planned(&drawn), 0.5);
+        let ops = instance.reconcile(&planned(&drawn), 0.5, PLAYS_ON);
 
         let made = ops
             .iter()
@@ -1996,7 +1998,7 @@ mod tests {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         let track = multitrack.tracks[0].id.0;
         let handle_is = |handle: &str| handle == format!("track:{track}");
         let turned = instance.hold_port(track, "gain", Some(0.25));
@@ -2029,11 +2031,11 @@ mod tests {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut gone = multitrack.clone();
         gone.tracks[0].automation.clear();
-        let ops = instance.reconcile(&planned(&gone), 0.5);
+        let ops = instance.reconcile(&planned(&gone), 0.5, PLAYS_ON);
         assert!(ops.iter().any(|op| matches!(op, Op::Unmap { handle, port }
                                             if handle == "track:1" && port == "gain")));
         assert_eq!(of(&ops, "freeBus").len(), 1);
@@ -2050,11 +2052,11 @@ mod tests {
     fn a_track_that_went_away_takes_its_clips_and_gives_its_buses_back() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut gone = multitrack.clone();
         gone.tracks.remove(0);
-        let ops = instance.reconcile(&planned(&gone), 0.5);
+        let ops = instance.reconcile(&planned(&gone), 0.5, PLAYS_ON);
         assert!(
             ops.iter()
                 .any(|op| matches!(op, Op::Free { handle, .. } if handle == "track:1"))
@@ -2083,7 +2085,10 @@ mod tests {
 
         // And the multitrack is whole afterwards: nothing of the vanished track is
         // still believed to be sounding.
-        assert_eq!(instance.reconcile(&planned(&gone), 0.5), Vec::new());
+        assert_eq!(
+            instance.reconcile(&planned(&gone), 0.5, PLAYS_ON),
+            Vec::new()
+        );
     }
 
     /// **A track goes in the slot its own width names**, whatever the master's
@@ -2093,7 +2098,7 @@ mod tests {
         let multitrack = multitrack();
         assert_eq!(multitrack.channels, 2, "a stereo master");
         let mut instance = Instance::new();
-        let ops = instance.reconcile(&planned(&multitrack), 0.5);
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         for track in ["track:1", "track:10"] {
             assert!(
                 ops.iter()
@@ -2112,11 +2117,11 @@ mod tests {
     fn a_track_of_another_width_is_made_again_with_its_clips() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut wider = multitrack.clone();
         wider.tracks[0].channels = 2;
-        let ops = instance.reconcile(&planned(&wider), 0.5);
+        let ops = instance.reconcile(&planned(&wider), 0.5, PLAYS_ON);
 
         let freed = ops
             .iter()
@@ -2151,7 +2156,10 @@ mod tests {
             "the track beside it is left alone"
         );
         // Settled: the same plan again asks for nothing.
-        assert_eq!(instance.reconcile(&planned(&wider), 0.5), Vec::new());
+        assert_eq!(
+            instance.reconcile(&planned(&wider), 0.5, PLAYS_ON),
+            Vec::new()
+        );
     }
 
     /// The meters are two slots over one run of `2 * channels`, and the run is
@@ -2160,7 +2168,7 @@ mod tests {
     fn a_track_is_metered_twice_over_one_run() {
         let multitrack = multitrack();
         let mut instance = Instance::new();
-        let ops = instance.reconcile(&planned(&multitrack), 0.5);
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         assert!(
             ops.iter()
                 .any(|op| matches!(op, Op::Bus { handle, channels }
@@ -2187,7 +2195,7 @@ mod tests {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let ops = instance.teardown();
         assert!(
@@ -2204,7 +2212,7 @@ mod tests {
         // sending them again would be sending what is already there.
         assert!(
             instance
-                .reconcile(&planned(&multitrack), 0.5)
+                .reconcile(&planned(&multitrack), 0.5, PLAYS_ON)
                 .iter()
                 .all(|op| !matches!(op, Op::Def { .. }))
         );
@@ -2262,11 +2270,11 @@ mod tests {
             .automation
             .push(gain_curve(5, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
         let mut gone = multitrack.clone();
         gone.tracks[0].take_lanes[0].regions.clear();
-        let ops = instance.reconcile(&planned(&gone), 0.5);
+        let ops = instance.reconcile(&planned(&gone), 0.5, PLAYS_ON);
         assert!(
             ops.iter()
                 .any(|op| matches!(op, Op::Free { handle, .. } if handle == "clip:3")),
@@ -2290,10 +2298,10 @@ mod tests {
         let mut multitrack = super::tests::multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
-        instance.reconcile(&planned(&multitrack), 0.5);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         let mut gone = multitrack.clone();
         gone.tracks.remove(0);
-        let ops = instance.reconcile(&planned(&gone), 0.5);
+        let ops = instance.reconcile(&planned(&gone), 0.5, PLAYS_ON);
         assert!(
             !ops.iter().any(|op| matches!(op, Op::Unmap { .. })),
             "{ops:?}"

@@ -22,7 +22,7 @@ use clausters_document::multitrack::{Content, Fade, Multitrack, Region, TakeLane
 use clausters_document::parts::TakeFile;
 use clausters_document::timebase::Second;
 use clausters_document::{Lifetime, NodeId, Opaque, SourceId, SourceRef};
-use clausters_editing::apply::{MULTITRACK_TRANSPORT, Medium};
+use clausters_editing::apply::Medium;
 use clausters_editing::instance::{Op, Port, Ports};
 
 const SR: f64 = 48_000.0;
@@ -100,6 +100,7 @@ fn played(multitrack: &Multitrack, values: &[f32], rate: f64, n: usize) -> Vec<f
     let app = Arc::new(Mutex::new(AppEngine::over(handle)));
     let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
     let bufnum = ids.alloc(Space::Buffers, 1).unwrap() as i32;
+    let transport = ids.alloc(Space::Transports, 1).unwrap() as i32;
     let buffer = Buffer::new(values.to_vec(), 1, values.len(), rate);
     assert!(app.lock().unwrap().push(vec![Cmd::SetBuffer {
         index: bufnum as usize,
@@ -145,7 +146,7 @@ fn played(multitrack: &Multitrack, values: &[f32], rate: f64, n: usize) -> Vec<f
                 },
                 Op::Follow {
                     handle: "group".into(),
-                    transport: MULTITRACK_TRANSPORT,
+                    transport,
                 },
                 Op::Synth {
                     handle: "reader".into(),
@@ -154,7 +155,7 @@ fn played(multitrack: &Multitrack, values: &[f32], rate: f64, n: usize) -> Vec<f
                     ports,
                 },
                 Op::TransportRun {
-                    transport: MULTITRACK_TRANSPORT,
+                    transport,
                     rolling: true,
                 },
             ],

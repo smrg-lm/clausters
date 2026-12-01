@@ -50,7 +50,7 @@ use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
-use clausters_editing::apply::{Handles, MULTITRACK_TRANSPORT, Medium, Step};
+use clausters_editing::apply::{Handles, Medium, Step};
 use clausters_editing::instance::{Op, Ports};
 
 /// **The share of the engine's ids the applications allocate from**: the
@@ -867,16 +867,6 @@ impl EngineMedium {
                         .map(|_| ())
                 }
             },
-            Op::Transport { handle } => {
-                let node = self.handles.new_node(handle, ids)?;
-                t.add_group(node, AddAction::Tail, ROOT_NODE_ID, None, cmds)
-                    .map(|()| {
-                        cmds.push(Cmd::TransportGroup {
-                            transport: MULTITRACK_TRANSPORT as usize,
-                            id: node,
-                        })
-                    })
-            }
             Op::Follow { handle, transport } => {
                 let node = self.handles.new_node(handle, ids)?;
                 t.add_group(node, AddAction::Tail, ROOT_NODE_ID, None, cmds)

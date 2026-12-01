@@ -31,11 +31,11 @@ use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::{NodeId, SourceId};
 use serde_json::{Value, json};
 
-use crate::apply::{Applier, Endpoint, MULTITRACK_TRANSPORT, Medium, Step, steps_json};
+use crate::apply::{Applier, Endpoint, Medium, Step, steps_json};
 use crate::instance::{Instance, Op};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
-use crate::pass::{self, Pass, Passes, samples};
+use crate::pass::{self, Held, Pass, Passes, samples};
 
 /// **Where a pass ends**: the document's own type, since a session keeps it
 /// ([`clausters_document::End`]). Both playbacks that end on the transport
@@ -82,6 +82,10 @@ fn box_of(event: &crate::notes_playback::Placed) -> Option<u64> {
 pub struct MultitrackPlayback<M: Medium = Applier> {
     instance: Instance,
     applier: M,
+    /// **The transport it plays on**: taken from the id spaces when the
+    /// multitrack is first made and given back when it closes, as every
+    /// editor's playback holds its own ([`Held`]).
+    transport: Held,
     /// The rate the multitrack was last planned at.
     rate: f64,
     /// **Whether the transport rolls and its pass loops**: the rules every
@@ -135,6 +139,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         MultitrackPlayback {
             instance: Instance::new(),
             applier: medium,
+            transport: Held::taken(),
             rate: 48_000.0,
             passes: Passes::default(),
             view: None,
@@ -177,7 +182,10 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// A MIDI message and a command are not voices of this: they go where
     /// they name, and no strip reaches them.
     pub fn notes(&mut self, placed: &Placement, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
-        let Some(group) = self.applier.node(crate::instance::TRACKS) else {
+        let (Some(group), Some(transport)) = (
+            self.applier.node(crate::instance::TRACKS),
+            self.transport.get(),
+        ) else {
             return Ok(Vec::new());
         };
         if placed.events.is_empty() && self.lane.is_none() {
@@ -199,7 +207,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             // notes are made somewhere else.
             steps.extend(self.free_lane());
             steps.extend(self.plain(vec![Op::Lane {
-                transport: MULTITRACK_TRANSPORT,
+                transport,
                 lane: group,
                 target,
             }]));
@@ -232,11 +240,11 @@ impl<M: Medium> MultitrackPlayback<M> {
             return Ok(Vec::new());
         }
         self.voiced = voiced;
-        let Some(synced) = &self.synced else {
+        let (Some(synced), Some(transport)) = (&self.synced, self.transport.get()) else {
             return Ok(Vec::new());
         };
         let plan = synced.plan(self.rate, &self.voiced);
-        let ops = self.instance.reconcile(&plan, synced.gain);
+        let ops = self.instance.reconcile(&plan, synced.gain, transport);
         self.applier.apply(ops, ids)
     }
 
@@ -319,8 +327,9 @@ impl<M: Medium> MultitrackPlayback<M> {
         ids: &mut IdSpaces,
     ) -> Result<Vec<Step>, IdError> {
         self.rate = rate;
+        let transport = self.transport.alloc(ids)?;
         let plan = synced.plan(rate, &self.voiced);
-        let ops = self.instance.reconcile(&plan, synced.gain);
+        let ops = self.instance.reconcile(&plan, synced.gain, transport);
         let multitrack = synced.multitrack.clone();
         let multitrack = &multitrack;
         self.synced = Some(synced);
@@ -357,9 +366,18 @@ impl<M: Medium> MultitrackPlayback<M> {
     }
 
     /// The transport this multitrack plays on -- what its transport commands
-    /// name, and what a view drawing its play cursor reads.
-    pub fn transport(&self) -> i32 {
-        MULTITRACK_TRANSPORT
+    /// name, and what a view drawing its play cursor reads -- or `None`
+    /// before it has one.
+    pub fn transport(&self) -> Option<i32> {
+        self.transport.get()
+    }
+
+    /// **The transport it plays on, taken from `ids` the first time**: one no
+    /// other playback of this endpoint holds, nor any other client of the
+    /// server. [`IdError::Exhausted`] when every one is in use -- the server
+    /// has a fixed number of them (`--transports`).
+    pub fn alloc_transport(&mut self, ids: &mut IdSpaces) -> Result<i32, IdError> {
+        self.transport.alloc(ids)
     }
 
     /// Where a pass ends.
@@ -391,7 +409,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.passed = true;
         let ops = self
             .passes
-            .play(Some(MULTITRACK_TRANSPORT), start, pass, &samples);
+            .play(self.transport.get(), start, pass, &samples);
         self.plain(ops)
     }
 
@@ -408,9 +426,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             return Vec::new();
         }
         self.pass = Some(pass);
-        let ops = self
-            .passes
-            .set_pass(Some(MULTITRACK_TRANSPORT), pass, &samples);
+        let ops = self.passes.set_pass(self.transport.get(), pass, &samples);
         self.plain(ops)
     }
 
@@ -431,7 +447,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         };
         let ops = self
             .passes
-            .follow(Some(MULTITRACK_TRANSPORT), (from, to), place, &samples);
+            .follow(self.transport.get(), (from, to), place, &samples);
         if !ops.is_empty() {
             self.view = Some(view);
             self.pass = Some(Pass::Loop { from, to });
@@ -450,13 +466,13 @@ impl<M: Medium> MultitrackPlayback<M> {
         }
         let ops = self
             .passes
-            .place(Some(MULTITRACK_TRANSPORT), frame, pass, &samples);
+            .place(self.transport.get(), frame, pass, &samples);
         self.plain(ops)
     }
 
     /// Rolls the transport again from where it stands: a paused pass goes on.
     pub fn resume(&mut self) -> Vec<Step> {
-        let ops = self.passes.resume(Some(MULTITRACK_TRANSPORT));
+        let ops = self.passes.resume(self.transport.get());
         self.plain(ops)
     }
 
@@ -464,7 +480,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// zeroes its meters, because a frozen meter gets no time to fall and would
     /// go on claiming the last level it wrote.
     pub fn pause(&mut self) -> Vec<Step> {
-        let mut ops = self.passes.pause(Some(MULTITRACK_TRANSPORT));
+        let mut ops = self.passes.pause(self.transport.get());
         ops.extend(self.zeroed());
         self.plain(ops)
     }
@@ -472,7 +488,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// **Halts and goes back to `back`**, the position cursor in samples: the
     /// next play starts from it, not from where the pass got to.
     pub fn stop(&mut self, back: u64) -> Vec<Step> {
-        let mut ops = self.passes.stop(Some(MULTITRACK_TRANSPORT), back, &samples);
+        let mut ops = self.passes.stop(self.transport.get(), back, &samples);
         ops.extend(self.zeroed());
         self.plain(ops)
     }
@@ -480,7 +496,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// **Puts the transport at sample `frame`** of the multitrack. The readers
     /// seek in the engine, so what is sounding carries on from there.
     pub fn locate(&mut self, frame: u64) -> Vec<Step> {
-        let ops = pass::locate(Some(MULTITRACK_TRANSPORT), frame, &samples);
+        let ops = pass::locate(self.transport.get(), frame, &samples);
         self.plain(ops)
     }
 
@@ -488,7 +504,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// stopped transport stands on it, and a rolling one is left alone
     /// ([`Passes::cue`]).
     pub fn cue(&mut self, frame: u64) -> Vec<Step> {
-        let ops = self.passes.cue(Some(MULTITRACK_TRANSPORT), frame, &samples);
+        let ops = self.passes.cue(self.transport.get(), frame, &samples);
         self.plain(ops)
     }
 
@@ -513,14 +529,23 @@ impl<M: Medium> MultitrackPlayback<M> {
             .collect()
     }
 
-    /// Frees everything the multitrack made. The multitrack itself is untouched: what a
-    /// playback holds is nodes, and nodes are not the document.
+    /// Frees everything the multitrack made, and the transport's marks with
+    /// it. The multitrack itself is untouched: what a playback holds is
+    /// nodes, and nodes are not the document. **The transport stays**, since
+    /// it is the window's and a window that opens another file plays it on
+    /// the same one; [`Self::give_back`] returns it.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        let mut steps = Vec::new();
+        if self.passes.rolling() {
+            steps.extend(self.pause());
+        }
+        steps.extend(self.command("/transport_loop", Vec::new()));
+        steps.extend(self.command("/transport_end", Vec::new()));
         self.passes = Passes::default();
         self.view = None;
         self.pass = None;
         self.fade_sent = None;
-        let mut steps = self.free_lane();
+        steps.extend(self.free_lane());
         self.voiced.clear();
         self.synced = None;
         let mut ops = self.curves.teardown();
@@ -529,22 +554,21 @@ impl<M: Medium> MultitrackPlayback<M> {
         Ok(steps)
     }
 
+    /// **Gives back the transport it took**, once whatever played on it is
+    /// closed ([`Self::close`]).
+    pub fn give_back(&mut self, ids: &mut IdSpaces) -> Result<(), IdError> {
+        self.transport.give_back(ids)
+    }
+
     /// **A transport command on the multitrack's transport**, as the op
     /// that carries it out in the medium.
     fn command(&mut self, addr: &str, args: Vec<OscType>) -> Vec<Step> {
-        match crate::apply::transport_op(MULTITRACK_TRANSPORT, addr, &args) {
-            Some(op) => self.plain(vec![op]),
-            None => Vec::new(),
-        }
+        self.applier.on_transport(self.transport.get(), addr, &args)
     }
 
     /// Ops that allocate nothing, carried out in the medium.
     fn plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
-        let mut none = IdSpaces::new(
-            clausters_core::wire::ids::ServerShape::DEFAULT,
-            clausters_core::wire::ids::IdShare::WHOLE,
-        );
-        self.applier.apply(ops, &mut none).unwrap_or_default()
+        self.applier.apply_plain(ops)
     }
 
     /// The medium its ops are carried out in.
@@ -953,7 +977,10 @@ mod tests {
             steps[0],
             send(
                 "/transport_locateSample",
-                vec![OscType::Int(MULTITRACK_TRANSPORT), OscType::Long(96_000)]
+                vec![
+                    OscType::Int(playback.transport().unwrap()),
+                    OscType::Long(96_000)
+                ]
             )
         );
         assert!(
@@ -975,6 +1002,7 @@ mod tests {
     #[test]
     fn a_cue_waits_for_a_stopped_transport_and_a_stop_returns_to_the_mark() {
         let mut playback = MultitrackPlayback::new(Endpoint::default());
+        playback.alloc_transport(&mut spaces()).unwrap();
         assert_eq!(addrs(&playback.cue(48_000)), ["/transport_locateSample"]);
         assert_eq!(
             addrs(&playback.play(false, View::default())),
@@ -1041,7 +1069,7 @@ mod tests {
         assert_eq!(
             made.args,
             vec![
-                OscType::Int(MULTITRACK_TRANSPORT),
+                OscType::Int(playback.transport().unwrap()),
                 OscType::Int(group),
                 OscType::Int(around)
             ],
@@ -1050,7 +1078,11 @@ mod tests {
         let again = playback.notes(&placement, &mut ids).unwrap();
         assert_eq!(addrs(&again), ["/lane_set"], "made once");
         let closed = addrs(&playback.close(&mut ids).unwrap());
-        assert_eq!(closed[0], "/lane_free");
+        assert_eq!(
+            closed[..3],
+            ["/transport_loop", "/transport_end", "/lane_free"],
+            "the transport's marks cleared, then the lane freed"
+        );
     }
 
     /// **A box of notes sounds into its track.** The notes say which box they
@@ -1168,14 +1200,50 @@ mod tests {
         );
     }
 
+    /// **Each multitrack plays on a transport of its own**, taken when it is
+    /// first made: two of them on one server never move each other, and
+    /// neither is the transport addressed by number. A close keeps it for
+    /// the next file; it is given back only when asked.
+    #[test]
+    fn each_multitrack_takes_a_transport_of_its_own() {
+        let mut ids = spaces();
+        let mut first = MultitrackPlayback::new(Endpoint::default());
+        let mut second = MultitrackPlayback::new(Endpoint::default());
+        assert_eq!(first.transport(), None, "none before it is made");
+        first
+            .sync(&multitrack(), 48_000.0, &HashMap::new(), 1.0, &mut ids)
+            .unwrap();
+        second
+            .sync(&multitrack(), 48_000.0, &HashMap::new(), 1.0, &mut ids)
+            .unwrap();
+        let (a, b) = (first.transport().unwrap(), second.transport().unwrap());
+        assert_ne!(a, b);
+        assert!(a > 0 && b > 0, "transport 0 is the one addressed by number");
+        first.close(&mut ids).unwrap();
+        assert_eq!(first.transport(), Some(a), "kept for the next file");
+        first.give_back(&mut ids).unwrap();
+        assert_eq!(first.transport(), None);
+        let free: Vec<i64> = std::iter::from_fn(|| {
+            ids.alloc(clausters_core::wire::ids::Space::Transports, 1)
+                .ok()
+        })
+        .collect();
+        assert!(free.contains(&i64::from(a)), "given back");
+        assert!(!free.contains(&i64::from(b)), "still the second's");
+    }
+
     /// The JSON doors answer steps with 64-bit samples, and an error for what
     /// is not a multitrack.
     #[test]
     fn the_json_doors_answer_steps_or_an_error() {
         let mut playback = MultitrackPlayback::new(Endpoint::default());
+        let transport = playback.alloc_transport(&mut spaces()).unwrap();
         let answer: Value =
             serde_json::from_str(&answer_json(Ok(playback.locate(48_000)))).unwrap();
-        assert_eq!(answer["steps"][0]["send"]["args"][0], json!({"i": 0}));
+        assert_eq!(
+            answer["steps"][0]["send"]["args"][0],
+            json!({"i": transport})
+        );
         assert_eq!(answer["steps"][0]["send"]["args"][1], json!({"h": 48_000}));
         let refused: Value = serde_json::from_str(&sync_json(
             &mut playback,

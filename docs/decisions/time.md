@@ -583,7 +583,8 @@ gives it back: a sequence (one playback per sequence, so two sound together),
 the audio editors of a server, the host's monitor. Only **transport 0 stays
 addressed by number**: it is what a server's own transport commands address
 when no playback is behind them, the grid clients phase on, and a multitrack
-plays there.
+plays there. *(Superseded for the multitrack 2026-12-01: it takes a
+transport of its own, "A multitrack's window takes a transport of its own".)*
 
 The cost is that the count is finite and visible, so the default went from 8
 to 16 with it: fifteen are above 0, a GUI host sharing the server takes eight

@@ -35,11 +35,6 @@ use serde_json::{Value, json};
 use crate::instance::{Handle, Op, Port, Ports};
 
 /// Where a node goes relative to its target -- the server's add actions.
-/// The transport a multitrack plays on: transport 0, the one every server
-/// has. Every transport command names its transport, so this is the id the
-/// multitrack's own commands carry.
-pub const MULTITRACK_TRANSPORT: i32 = 0;
-
 const ADD_TAIL: i32 = 1;
 const ROOT: i32 = 0;
 const ADD_BEFORE: i32 = 2;
@@ -164,7 +159,7 @@ pub struct Render {
 ///
 /// Where the multitrack is made and how the transport is bound used to differ too --
 /// a client bound the multitrack's graph at the root, the GUI host a group of its
-/// own -- and they are the same everywhere now ([`Op::Transport`]).
+/// own -- and they are the same everywhere now ([`Op::Follow`], [`Op::Govern`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Endpoint {
     /// The most samples one `/buffer_setRange` carries -- the endpoint's
@@ -193,6 +188,25 @@ pub trait Medium: std::fmt::Debug {
     fn buffer(&self, handle: &str) -> Option<i32>;
     /// How many nodes it is holding.
     fn node_count(&self) -> usize;
+
+    /// **Ops that allocate nothing** -- a def, a barrier, a `/node_run`, a
+    /// transport command -- carried out with no id space to take from.
+    fn apply_plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
+        let mut none = IdSpaces::new(
+            clausters_core::wire::ids::ServerShape::DEFAULT,
+            clausters_core::wire::ids::IdShare::WHOLE,
+        );
+        self.apply(ops, &mut none).unwrap_or_default()
+    }
+
+    /// **A command of a playback's transport**, as the op that carries it
+    /// out: nothing while it has none, since nothing of it is made yet.
+    fn on_transport(&mut self, transport: Option<i32>, addr: &str, args: &[OscType]) -> Vec<Step> {
+        match transport.and_then(|transport| transport_op(transport, addr, args)) {
+            Some(op) => self.apply_plain(vec![op]),
+            None => Vec::new(),
+        }
+    }
 }
 
 impl<M: Medium + ?Sized> Medium for Box<M> {
@@ -449,26 +463,6 @@ impl Applier {
                 ];
                 args.extend(self.ports(&ports));
                 steps.push(send("/graph_new", args));
-            }
-            // A group at the top, bound: `Group` and `Server.transport_group`.
-            Op::Transport { handle } => {
-                let node = self.handles.new_node(handle, ids)?;
-                steps.push(send(
-                    "/group_new",
-                    vec![
-                        OscType::Int(node),
-                        OscType::Int(ADD_TAIL),
-                        OscType::Int(ROOT),
-                    ],
-                ));
-                steps.push(send(
-                    "/transport_group",
-                    vec![OscType::Int(MULTITRACK_TRANSPORT), OscType::Int(node)],
-                ));
-                steps.push(Step::AwaitDone {
-                    command: "/transport_group".into(),
-                    index: None,
-                });
             }
             // A group at the top, following: `Group` and
             // `Server.transport_follow`.
@@ -1143,8 +1137,9 @@ mod tests {
         let steps = applier
             .apply(
                 vec![
-                    Op::Transport {
+                    Op::Follow {
                         handle: "transport".into(),
+                        transport: 1,
                     },
                     Op::Graph {
                         handle: "multitrack".into(),
@@ -1176,8 +1171,8 @@ mod tests {
         assert_eq!(
             addrs(&steps)[1..],
             [
-                "/transport_group",
-                "await /transport_group",
+                "/transport_follow",
+                "await /transport_follow",
                 "/graph_new",
                 "/group_new",
                 "/graph_addSlot"
@@ -1202,8 +1197,9 @@ mod tests {
         let made = applier
             .apply(
                 vec![
-                    Op::Transport {
+                    Op::Follow {
                         handle: "transport".into(),
+                        transport: 1,
                     },
                     Op::Graph {
                         handle: "multitrack".into(),
@@ -1274,8 +1270,9 @@ mod tests {
                         handle: "meter".into(),
                         channels: 2,
                     },
-                    Op::Transport {
+                    Op::Follow {
                         handle: "transport".into(),
+                        transport: 1,
                     },
                     Op::Graph {
                         handle: "multitrack".into(),
@@ -1345,8 +1342,9 @@ mod tests {
                         handle: "t".into(),
                         samples: vec![],
                     },
-                    Op::Transport {
+                    Op::Follow {
                         handle: "transport".into(),
+                        transport: 1,
                     },
                     Op::Graph {
                         handle: "multitrack".into(),

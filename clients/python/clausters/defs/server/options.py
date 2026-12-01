@@ -141,10 +141,10 @@ class ServerOptions:
     max_clients: "int | None" = None
     #: Independent transports, each with its own play, pause, locate, loop
     #: and governed group (``--transports``); the server boots 16 by default.
-    #: Transport 0 is the one addressed by number, and a multitrack's; an
-    #: audio editor and every sequence playing on its own each take one of
-    #: the rest, which a GUI host shares when there is one: raise it to play
-    #: more sequences at once. `ServerInfo.transports` reads
+    #: Transport 0 is the one addressed by number; a multitrack, an audio
+    #: editor and every sequence playing on its own each take one of the
+    #: rest, which a GUI host shares when there is one: raise it to play more
+    #: sequences at once. `ServerInfo.transports` reads
     #: back what it has.
     transports: "int | None" = None
     #: Event buses, where MIDI, event lanes and `Server.bus_event` write notes

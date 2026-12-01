@@ -3470,43 +3470,6 @@ holds what is open.
   hold different parts, which the parts list does not yet: that is the
   design question this entry carries.
 
-- ⬜ **What holds a transport: a window, a document or what sounds**
-  *(the user, 2026-12-01, on one engine serving every application of a
-  host)*. A host's applications play on one engine of 64 transports, the
-  limit of the shared segment's table (`MAX_TRANSPORTS`), half of them the
-  applications'. A window holds one from its opening (an audio editor, a
-  roll, a score page) and every multitrack shares transport 0 (both in
-  Found by use). Three shapes were weighed: **one instance per
-  application**, New and Open adding a document to it as the audio
-  editor's file list already does, at the price of two documents of one
-  application sounding apart or side by side; **a transport lent to what
-  plays**, taken on play and given back on stop, linked views sharing
-  their unit's; and **a transport taken on a window's first play** and
-  kept until it closes, as the host's take monitor takes its own. The
-  lent transport was proposed, and read against the server (2026-12-01)
-  it does not fit as stated:
-  - The stop is the binding. `/transport_stop` freezes the governed group
-    and unbinding thaws it, so a stopped session that gave its transport
-    back would run its tracks. Giving it back needs a group frozen with no
-    transport, a change to the server.
-  - A multitrack's master (its strip, meter and declick) follows the
-    transport and runs while it is stopped; unbound, its nodes read
-    transport 0, the script's.
-  - A lane of notes names its transport when it is made
-    (`AppEngine::lane_new`), so a lease remakes it.
-  - A stopped transport stands on the cursor with its readers filled there
-    (`cue`), which is why a play starts at once; a transport taken on play
-    pays a locate and a first fill.
-  - A transport governs one group and is followed by one, so views sharing
-    a lease nest their groups under the unit's instead of binding each.
-
-  What a session costs at rest: its master runs every block, its tracks
-  are frozen, and each track keeps a reading thread (parked, waking every
-  100 ms), a fed ring per channel and up to eight open files. Taking the
-  transport on the first play needs no server change and moves only where
-  it is allocated, and leaves the limit at about 31 windows that have
-  played. The choice is open.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -3568,15 +3531,6 @@ finished work, where a pending item reads as done.
   and one removed it while the other ran). What is open is the cause: the
   next failure prints it.
 
-- ⬜ **Every multitrack and the script play on transport 0** *(found
-  2026-12-01, reading how one engine serves a host's applications)*.
-  `MULTITRACK_TRANSPORT` is 0, and each session binds its governed and
-  followed groups and its lanes to it. A transport governs one group, so a
-  second session open rebinds it to its own, a play in one moves the
-  other, and a script's stop of transport 0 on the same engine stops the
-  multitrack. Read in the code, not reproduced. How many transports
-  sessions may take is Future directions, "What holds a transport".
-
 - ⬜ **A panic in the editor reaches the applications' engine** *(found
   2026-12-01)*. Ctrl+. calls `panic` on every session
   (`clausters/_editor.py`), and `Server.panic` stops every transport,
@@ -3586,10 +3540,3 @@ finished work, where a pending item reads as done.
   found to make them again. Read in the code, not reproduced. What a
   script's panic reaches on a shared engine is the question: its own share
   of nodes and transports, or everything.
-
-- ⬜ **A window takes a transport when it opens, whether it plays or
-  not** *(found 2026-12-01)*. An audio editor window, a roll and a score
-  page each allocate one at opening from the applications' half of the
-  engine's 64, so about 31 open windows exhaust them: the audio editor
-  refuses to open, a roll opens and says it cannot be played, a page opens
-  silent. Waits on Future directions, "What holds a transport".

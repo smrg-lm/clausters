@@ -399,6 +399,13 @@ impl Editing {
         {
             editor.file_mut().save_to = Some(save_to.clone());
         }
+        // **The window's transport, taken as it opens** and kept until it
+        // closes, whatever file it holds: what its play cursor reads.
+        if matches!(action.kind, ActionKind::Open { .. })
+            && let Err(error) = tracks.playback.alloc_transport(ids)
+        {
+            return refused("runtime", error.to_string());
+        }
         let result = match &action.kind {
             ActionKind::NewFile => {
                 self.change_file(member, tracks, FileChange::New, caller, ids, &mut ran)
@@ -731,7 +738,10 @@ impl Editing {
     /// now, without telling its playback.
     pub(super) fn multitrack_rolls(&self, member: MemberId) -> bool {
         match (self.engine.as_ref(), self.tracks.get(&member)) {
-            (Some(engine), Some(tracks)) => engine.rolling(tracks.playback.transport()),
+            (Some(engine), Some(tracks)) => tracks
+                .playback
+                .transport()
+                .is_some_and(|t| engine.rolling(t)),
             _ => false,
         }
     }
@@ -746,7 +756,11 @@ impl Editing {
         self.tracks
             .iter()
             .filter(|(_, tracks)| {
-                tracks.playback.rolling() && !engine.rolling(tracks.playback.transport())
+                tracks.playback.rolling()
+                    && !tracks
+                        .playback
+                        .transport()
+                        .is_some_and(|t| engine.rolling(t))
             })
             .map(|(member, _)| *member)
             .collect()
@@ -754,10 +768,12 @@ impl Editing {
 
     /// Whether the multitrack's transport rolls, as the engine says now.
     fn multitrack_rolling(&self, tracks: &mut Tracks) -> bool {
-        let rolling = self
-            .engine
-            .as_ref()
-            .is_some_and(|engine| engine.rolling(tracks.playback.transport()));
+        let rolling = self.engine.as_ref().is_some_and(|engine| {
+            tracks
+                .playback
+                .transport()
+                .is_some_and(|t| engine.rolling(t))
+        });
         tracks.playback.set_rolling(rolling);
         rolling
     }
@@ -1065,6 +1081,7 @@ impl Editing {
             editor.invalidate_session_binding();
         }
         self.stop_multitrack(member, tracks, ids);
+        let _ = tracks.playback.give_back(ids);
     }
 
     fn stop_multitrack(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
@@ -1097,6 +1114,13 @@ impl Editing {
         if !editor.has_session() {
             return if query == "history" {
                 json!({"canUndo":false,"canRedo":false,"undoLabel":null,"redoLabel":null})
+            } else if query == "transport" {
+                // the window's, which it holds with no file open too
+                let transport = self
+                    .tracks
+                    .get(&member)
+                    .and_then(|t| t.playback.transport());
+                json!({"transport": transport, "rolling": false})
             } else {
                 json!({"error":"no file is open"})
             };

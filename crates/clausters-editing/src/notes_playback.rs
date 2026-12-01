@@ -505,23 +505,12 @@ impl<M: Medium> NotesPlayback<M> {
     /// medium; nothing before it has one, since there is nothing of this
     /// playback's made yet.
     fn command(&mut self, addr: &str, args: Vec<OscType>) -> Vec<Step> {
-        match self
-            .transport
-            .get()
-            .and_then(|transport| crate::apply::transport_op(transport, addr, &args))
-        {
-            Some(op) => self.plain(vec![op]),
-            None => Vec::new(),
-        }
+        self.applier.on_transport(self.transport.get(), addr, &args)
     }
 
     /// Ops that allocate nothing, carried out in the medium.
     fn plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
-        let mut none = IdSpaces::new(
-            clausters_core::wire::ids::ServerShape::DEFAULT,
-            clausters_core::wire::ids::IdShare::WHOLE,
-        );
-        self.applier.apply(ops, &mut none).unwrap_or_default()
+        self.applier.apply_plain(ops)
     }
 
     /// The editor's structure and its lane, the first time: the group that

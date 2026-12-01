@@ -316,6 +316,7 @@ quoted title lands here, on the link to the entry.
 - [A file dialog manages the storage it shows, and the chooser carries the change out (2026-11-23)](decisions/apps.md#a-file-dialog-manages-the-storage-it-shows-and-the-chooser-carries-the-change-out-2026-11-23)
 - [A dialog is a child of its window held closed, never a page of a stack (2026-11-27)](decisions/apps.md#a-dialog-is-a-child-of-its-window-held-closed-never-a-page-of-a-stack-2026-11-27)
 - [What was used recently is the host's, and a menu lists it by the kinds of file (2026-11-28)](decisions/apps.md#what-was-used-recently-is-the-hosts-and-a-menu-lists-it-by-the-kinds-of-file-2026-11-28)
+- [A multitrack's window takes a transport of its own (2026-12-01)](decisions/apps.md#a-multitracks-window-takes-a-transport-of-its-own-2026-12-01)
 
 ## [Notation](decisions/notation.md)
 

@@ -661,11 +661,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// Ops that allocate nothing -- a def, a barrier, a `/node_run` -- as
     /// steps.
     fn apply_plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
-        let mut none = IdSpaces::new(
-            clausters_core::wire::ids::ServerShape::DEFAULT,
-            clausters_core::wire::ids::IdShare::WHOLE,
-        );
-        self.applier.apply(ops, &mut none).unwrap_or_default()
+        self.applier.apply_plain(ops)
     }
 
     /// **The editor's structure, at least `width` wide**: the group that

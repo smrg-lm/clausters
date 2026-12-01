@@ -1423,9 +1423,12 @@ impl App {
             end: ran.end.clone(),
         };
         first.effects.extend(ran.effects);
+        // **The play cursor is the multitrack's transport's position**: the
+        // one the window took as it opened.
+        let transport = self.app.query(&mut self.editing, member, "transport")["transport"].clone();
         first
             .effects
-            .push(json!({"kind": "transport", "transport": 0}));
+            .push(json!({"kind": "transport", "transport": transport}));
         self.said(def_id, first, true);
     }
 
