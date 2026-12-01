@@ -318,6 +318,7 @@ quoted title lands here, on the link to the entry.
 - [What was used recently is the host's, and a menu lists it by the kinds of file (2026-11-28)](decisions/apps.md#what-was-used-recently-is-the-hosts-and-a-menu-lists-it-by-the-kinds-of-file-2026-11-28)
 - [A multitrack's window takes a transport of its own (2026-12-01)](decisions/apps.md#a-multitracks-window-takes-a-transport-of-its-own-2026-12-01)
 - [A client's free is handed to the application, which makes again what it lost (2026-12-01)](decisions/apps.md#a-clients-free-is-handed-to-the-application-which-makes-again-what-it-lost-2026-12-01)
+- [An application's window outlives its client, which holds it until it lets go (2026-12-01)](decisions/apps.md#an-applications-window-outlives-its-client-which-holds-it-until-it-lets-go-2026-12-01)
 
 ## [Notation](decisions/notation.md)
 

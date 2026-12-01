@@ -385,6 +385,20 @@ class HostedEditor(WindowVerbs):
         self._on_closed = func
         return self
 
+    def release(self):
+        """**Let go of the window, and leave it open**: the structure is the
+        script's again, holding what the window left it as, as a close
+        leaves it, and the window goes on as the host's own, with its work,
+        asking before a close loses it, until a client takes it by its id
+        (`clausters.gui.editing.open_app` with ``window``). The editor is
+        `closed` from then on. A script's session ending in the code editor
+        lets go of its applications' windows the same way."""
+        if self.closed:
+            return self
+        self._host.release_app(int(self._window))
+        self._leave()
+        return self
+
     def close(self):
         """Close the window, and what plays it, without asking: what it edits
         is the script's, and is left as the window has it."""

@@ -248,6 +248,13 @@ pub const GUI_APP_CALL: &str = "/gui_app_call";
 /// "held"}` each, `held` whether a client holds it. A window no client
 /// holds is taken by its id with [`GUI_APP_OPEN`]'s `{"window": id}`.
 pub const GUI_APP_LIST: &str = "/gui_app_list";
+/// `/gui_app_release <seq> <window>`: **the client holding application
+/// window `window` lets go of it**: the window goes on as the host's own,
+/// asking before a close loses work, until a client takes it by its id.
+/// Answered by [`GUI_APP_REPLY`] with `{"left", "snapshot"}`, what the
+/// window would leave if it closed now, in the shapes [`GUI_CLOSED`]
+/// carries. The program the host runs in may let go of any.
+pub const GUI_APP_RELEASE: &str = "/gui_app_release";
 /// `/gui_app_changed <window> <version>`: **what an application's window
 /// holds moved by a hand**, told the client that holds it, in every
 /// application: a gesture, a verb or a step in the window (or in a roll a

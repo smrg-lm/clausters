@@ -431,3 +431,25 @@ def test_a_window_open_already_is_listed_and_taken_by_its_id(gui_host):
         open_app(window=window, app="multitrack", host=gui_host)
     editor.close()
     assert window not in [w.window for w in app_windows(gui_host)]
+
+
+def test_a_window_let_go_of_stays_open_and_is_taken_again(gui_host):
+    """**A script lets go of a window and it stays open, with its work**: the
+    script's multitrack holds what the window left, the window is no client's
+    and another handle takes it by its id and reads that work."""
+    from clausters.gui.editing import app_windows, open_app
+
+    original = Multitrack()
+    track = original.tracks.add("first")
+    editor = edit(original, host=gui_host)
+    window = int(editor.window)
+    track.name = "named in the window"
+    editor.release()
+    assert editor.closed, "the handle let go of it"
+    assert track.name == "named in the window", "the script's holds what the window left"
+    listed = [w for w in app_windows(gui_host) if w.window == window]
+    assert listed and not listed[0].held, "the window stays, no client's"
+    again = open_app(window=window, host=gui_host)
+    held, _ = again.read()
+    assert [t.name for t in held.tracks] == ["named in the window"]
+    again.close()

@@ -981,6 +981,27 @@ class GuiHost:
         Raises `clausters.errors.ReplyTimeout` past ``timeout``."""
         return list(self._app_request("/gui_app_list", timeout=timeout) or [])
 
+    def release_app(self, id, timeout: float = 5.0) -> dict:
+        """``/gui_app_release``: **let go of the application's window
+        ``id``** (an id or a handle) this script holds: it goes on as the
+        host's own, asking before a close loses work, until a client takes it
+        by its id. Answers ``{"left", "snapshot"}``, what the window would
+        leave if it closed now, which the handler's structure settles from.
+
+        Raises `ValueError` for a window that holds no application or that
+        another client holds."""
+        window = int(getattr(id, "id", id))
+        answer = self._app_request("/gui_app_release", window, timeout=timeout) or {}
+        # the window is no longer this script's: its close is not told here,
+        # and what it would leave is kept as a close's is, for its handler
+        self._open.discard(window)
+        self._on_closed.pop(window, None)
+        if answer.get("left") is not None:
+            self._left[window] = answer["left"]
+        if answer.get("snapshot") is not None:
+            self._left_snapshot[window] = answer["snapshot"]
+        return answer
+
     def engine(self, timeout: float = 10.0) -> dict:
         """``/gui_engine``: **the applications' engine, as a client reaches
         it** -- the engine every application this host opens plays on.

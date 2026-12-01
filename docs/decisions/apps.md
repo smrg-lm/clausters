@@ -2078,3 +2078,33 @@ A medium over a client's own server (the `Applier`) answers `lost` with
 `false`: a client's own sequence playback survives its panic, since a
 `/group_deepFree` leaves its groups and its lane, and its notes are made
 again by the next pass.
+
+## An application's window outlives its client, which holds it until it lets go (2026-12-01)
+
+**Context.** A client reached only the windows it opened, and lost even
+those when the window's document was replaced: its handle was done with the
+window. Nothing said what became of an application's window when its client
+went, and the code editor freed every window of a session that ended, the
+applications' with them, so what a hand had made there since was gone. The
+user asked that a client be able to reach what was made by hand, which needs
+it still to be there.
+
+**Decision.** An application's window is a document of the host's, and lives
+as long as the window does, never as long as a client. A client holds the
+window it opened, or one it took by its id (`/gui_app_list`,
+`/gui_app_open` with `{"window": id}`), until it closes it or lets go of it
+(`/gui_app_release`, a handler's `release()`): its structure is then handed
+back as a close hands it, and the window goes on as the host's own, asking
+before a close loses its work, until a client takes it. A window whose
+document is replaced stays its client's, which reads the new one with
+`read()`. A window the program the host runs in opens (the code editor's own
+menu) is the host's own from the start, so a script takes it. When a session
+of the code editor ends, the applications' windows it held are let go of and
+its other windows freed, so a restarted session finds the work and takes it
+again. A host a script booted is that script's process, and ends with it.
+
+**Consequences.** One client holds a window at a time; another's take is
+refused until it is let go of. The host cannot tell that a client on UDP
+went, so outside the code editor a script that ends without letting go leaves
+its windows held until the host ends; its own booted host ends with it
+anyway.

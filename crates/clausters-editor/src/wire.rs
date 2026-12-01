@@ -131,8 +131,9 @@ pub enum Said {
     Closed(i32),
     /// `/gui_dock_reply seq json`.
     Dock { seq: i32, reply: Value },
-    /// `/gui_app_reply seq json`: an application opened, or why not.
-    App { reply: Value },
+    /// `/gui_app_reply seq json`: an application opened, or why not; the
+    /// applications' windows listed; a window let go of.
+    App { seq: i32, reply: Value },
     /// `/gui_dock_quit json`: what the editor does of the quit the host
     /// asked about: `{"do": "save"}` its own files, or `{"do": "quit"}`.
     DockQuit(Value),
@@ -208,7 +209,10 @@ impl Said {
                     Some(OscType::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
                     _ => Value::Null,
                 };
-                Said::App { reply }
+                Said::App {
+                    seq: int(0).unwrap_or(0),
+                    reply,
+                }
             }
             "/gui_info" => {
                 let Some(id) = int(0) else {

@@ -491,7 +491,10 @@ code that keeps it lives.
   `on_change`), an edit that renders once it lands. A window a client did
   not open is listed (`app_windows`) and taken by its id where no client
   holds it (`open_app(window=...)`), answering the same editor an open
-  answers. A change here
+  answers. A window outlives the client holding it: `release()` lets go of
+  it and it goes on as the host's own, asking before a close loses work,
+  and a code editor session that ends lets go of its applications' windows
+  rather than closing them. A change here
   is checked in every application, the points editor in the client's
   process included.
 - **Renders live on disk and go with their session.** An editor's working

@@ -268,6 +268,11 @@ pub(super) enum ToApp {
     /// window it asked to open again, held as one it opened -- asking
     /// nothing before a close where the client keeps its work (`keeps`).
     Adopt { def_id: i32, keeps: bool },
+    /// **The client holding window `def_id` lets go of it**: it goes on as
+    /// the host's own, asking before a close loses work, and `reply` is
+    /// answered what the window would leave if it closed now, which the
+    /// client's structure settles from as a close settles it.
+    Release { def_id: i32, reply: Reply },
     /// **A quit's Save all**: every document a quit would lose work in is
     /// saved through its own Save, and [`FromApp::Saved`] says so once
     /// nothing is left -- or that the saving was called off, when work
@@ -858,6 +863,37 @@ impl App {
                 let (member, asks) = (window.member, window.asks());
                 self.member_call(member, json!({"verb": "sync", "asks": asks}));
                 self.say_actions(def_id);
+            }
+            ToApp::Release { def_id, reply } => {
+                let Some(window) = self.windows.get_mut(&def_id) else {
+                    return self.answer(
+                        reply,
+                        Err((
+                            "runtime".into(),
+                            format!("window {def_id} holds no application"),
+                        )),
+                    );
+                };
+                window.client_owned = false;
+                window.keeps = false;
+                let member = window.member;
+                self.member_call(member, json!({"verb": "sync", "asks": true}));
+                self.say_actions(def_id);
+                // **what a close would leave**, in the shape `/gui_closed`
+                // carries it: a multitrack and its session, or a roll's or
+                // a page's document
+                let mut held = self.editing.read(member);
+                if let Some(fields) = held.as_object_mut() {
+                    fields.remove("version");
+                }
+                let left = if held.get("multitrack").is_some() {
+                    json!({"left": held["multitrack"], "snapshot": held["snapshot"]})
+                } else if held.as_object().is_some_and(|fields| !fields.is_empty()) {
+                    json!({"left": held, "snapshot": null})
+                } else {
+                    json!({"left": null, "snapshot": null})
+                };
+                self.answer(reply, Ok(left));
             }
         }
     }

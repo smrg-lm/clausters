@@ -68,6 +68,7 @@ impl Host {
             GUI_ENGINE => self.on_engine(&msg.args, from, effects),
             GUI_APP_CALL => self.on_app_call(&msg.args, from, effects),
             GUI_APP_LIST => self.on_app_list(&msg.args, from, effects),
+            GUI_APP_RELEASE => self.on_app_release(&msg.args, from, effects),
             GUI_DOCK => self.on_dock(&msg.args, from, effects),
             GUI_SERVER => self.on_server(&msg.args, from, effects),
             GUI_ACTIVITY => match int_arg(&msg.args, 0) {

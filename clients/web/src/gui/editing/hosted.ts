@@ -327,6 +327,21 @@ export abstract class HostedEditor {
         return this;
     }
 
+    /**
+     * **Let go of the window, and leave it open**: the structure is the page's
+     * again, holding what the window left it as, as a close leaves it, and the
+     * window goes on as the host's own, with its work, asking before a close
+     * loses it, until a client takes it by its id (`openApp(null, { window })`).
+     * The editor is `closed` from then on.
+     */
+    async release(): Promise<this> {
+        if (this.closed) return this;
+        await this.queue;
+        await (this.hostOf as GuiHost).releaseApp(this.opened().id);
+        this.leave();
+        return this;
+    }
+
     /** Close the window, and what plays it, without asking: what it edits is the page's, and is left as the window has it. */
     async close(): Promise<this> {
         if (!this.closed) {

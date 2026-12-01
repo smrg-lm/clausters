@@ -1230,6 +1230,32 @@ export class GuiHost {
     }
 
     /**
+     * `/gui_app_release`: **let go of the application's window `id`** (an id
+     * or a handle) this page holds: it goes on as the host's own, asking
+     * before a close loses work, until a client takes it by its id. Answers
+     * `{ left, snapshot }`, what the window would leave if it closed now,
+     * which the handler's structure settles from.
+     *
+     * Rejects with a `RangeError` for a window that holds no application or
+     * that another client holds.
+     */
+    async releaseApp(id: number | { id: number }, timeout = 5.0): Promise<{ left: unknown; snapshot: unknown }> {
+        const window = typeof id === "number" ? id : id.id;
+        const answer = ((await this.app("/gui_app_release", [["i", window]], timeout)) ?? {}) as {
+            left?: unknown;
+            snapshot?: unknown;
+        };
+        // the window is no longer this page's: its close is not told here,
+        // and what it would leave is kept as a close's is, for its handler
+        this.opened.delete(window);
+        this.onClosedHandlers.delete(window);
+        if (answer.left != null) this.left.set(window, answer.left);
+        if (answer.snapshot != null) this.leftSnapshot.set(window, answer.snapshot);
+        this.notifyWaiters();
+        return { left: answer.left ?? null, snapshot: answer.snapshot ?? null };
+    }
+
+    /**
      * `/gui_app_open`: **open an application this host owns**, and answer
      * the window it opened in, the handle {@link GuiHost.callApp} names.
      *

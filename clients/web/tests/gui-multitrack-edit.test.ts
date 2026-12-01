@@ -59,6 +59,13 @@ class FakeHost {
         return 9;
     }
 
+    async releaseApp(window: number): Promise<{ left: unknown; snapshot: unknown }> {
+        this.calls.push(["call", window, { release: true }]);
+        this.left = this.held?.write() ?? null;
+        this.open.delete(window);
+        return { left: this.left, snapshot: null };
+    }
+
     async appWindows(): Promise<{ window: number; app: string; title: string; held: boolean }[]> {
         return [{ window: 9, app: "multitrack", title: "raw", held: false }];
     }
@@ -431,4 +438,20 @@ test("a window open already is listed and taken by its id", async () => {
     assert.equal(editor.multitrack, null, "nothing of the page's is the window's");
     assert.deepEqual(await editor.read(), [null, 7]);
     await assert.rejects(openApp(null, { window: 9, app: "multitrack", host: host as unknown as GuiHost }));
+});
+
+test("a window let go of hands the multitrack back and stays open", async () => {
+    const host = new FakeHost();
+    const original = new Multitrack();
+    const track = original.tracks.add("first");
+    const editor = await edit(original, { host: host as unknown as GuiHost });
+    track.name = "named in the window";
+    await editor.output();
+    await editor.release();
+    assert.ok(editor.closed, "the handle let go of it");
+    assert.equal(track.name, "named in the window", "the page's holds what the window left");
+    const asked = host.calls.length;
+    track.name = "local again";
+    await Promise.resolve();
+    assert.equal(host.calls.length, asked, "the multitrack is the page's again");
 });

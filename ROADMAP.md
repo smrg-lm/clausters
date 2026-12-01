@@ -258,15 +258,6 @@ its plan; the plan is where its acceptance is read.
   applications -- the client's defs sent to the engine, or named in the
   document.
 
-- ⬜ **A client reads what an application holds, the same way in every
-  application** *(`crates/clausters-apps/PLAN.md`, Future directions)*: a
-  document the client did not hand over, an application found by its id,
-  a change told from every application, a read that is whole and carries
-  its version, an audio editor's samples crossing by disk, and how long a
-  document made by hand lives. It is the other half of the
-  entry above, how data passes between clients and applications, and its
-  acceptance is that the client API behaves the same in every application.
-
 - ⬜ **A MIDI file and an OSC score are sources, as a sound file is, and a
   session holds neither inside** *(`crates/clausters-document/PLAN.md`, Found
   by use)*, **with `T10` — the server records MIDI** *(`crates/clausters-server/PLAN.md`, T

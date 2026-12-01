@@ -312,7 +312,14 @@ application, its title and whether a client holds it, and
 {{alt `open_app(window=listed)` || `await openApp(null, { window: listed })`}} answers the editor of one no client holds,
 which is the {{alt script's || page's}} from then on: it reads what the window holds with
 `read()`, hears its changes and its close, and the window asks before a close
-loses work, since nothing of the {{alt script's || page's}} holds it.<!-- python --> It runs on the host's event loop, which a
+loses work, since nothing of the {{alt script's || page's}} holds it. **A window outlives the
+{{alt script || page}} that holds it**: `editor.release()` lets go of it, the structure
+handed back as a close hands it, and the window goes on as the host's own,
+with its work, until a client takes it; a window the code editor's menu opens
+is the host's own from the start, and a session of the code editor that ends
+lets go of its applications' windows rather than closing them, so the next
+session finds that work and takes it. A host a script booted ends with the
+script.<!-- python --> It runs on the host's event loop, which a
 read through the window waits on: it notes the change, and the script reads
 from its own thread.<!-- /python -->
 

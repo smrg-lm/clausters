@@ -3804,3 +3804,51 @@ fn a_window_no_client_holds_is_listed_and_taken_by_its_id() {
     host.close_audio(window);
     let _ = std::fs::remove_file(&path);
 }
+
+/// **A client lets go of a window it holds, and another takes it**: the
+/// release answers what the window would leave, the list says no client
+/// holds it, and only then does a second client's take go through; a
+/// client that does not hold it cannot let it go.
+#[test]
+fn a_window_let_go_of_is_taken_by_another_client() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let path = take("released", 24_000);
+    let mut host = host();
+    let window = opened(&mut host, &path);
+    let first = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_991)));
+    let second = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_992)));
+    let take = |host: &mut Host, seq: i32, from: ClientId| {
+        let options = json!({"window": window}).to_string();
+        let asked = door(
+            host,
+            GUI_APP_OPEN,
+            vec![
+                OscType::Int(seq),
+                OscType::String("audio".into()),
+                OscType::String(options),
+            ],
+            from,
+        );
+        answered(host, asked, seq)
+    };
+    let release = |host: &mut Host, seq: i32, from: ClientId| {
+        let asked = door(
+            host,
+            GUI_APP_RELEASE,
+            vec![OscType::Int(seq), OscType::Int(window)],
+            from,
+        );
+        answered(host, asked, seq)
+    };
+    assert_eq!(take(&mut host, 1, first)["ok"]["window"], window);
+    let refused = release(&mut host, 2, second);
+    assert_eq!(refused["error"]["type"], "value", "{refused}");
+    let let_go = release(&mut host, 3, first);
+    assert!(let_go["ok"].get("left").is_some(), "{let_go}");
+    let asked = door(&mut host, GUI_APP_LIST, vec![OscType::Int(4)], second);
+    assert_eq!(answered(&mut host, asked, 4)["ok"][0]["held"], false);
+    assert_eq!(take(&mut host, 5, second)["ok"]["window"], window);
+    host.close_audio(window);
+    let _ = std::fs::remove_file(&path);
+}

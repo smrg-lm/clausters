@@ -176,6 +176,34 @@ impl BusSource for EngineSource {
 }
 
 impl AudioHost {
+    /// **Application window `window`**, or why there is none.
+    fn app_window(&mut self, window: i32) -> Result<&mut AudioWindow, String> {
+        self.windows
+            .get_mut(&window)
+            .ok_or_else(|| format!("window {window} holds no application"))
+    }
+
+    /// **Client `from` holds window `window` from then on**, told its
+    /// changes and its close, asking before a close loses work unless it
+    /// `keeps` it; where no client holds it, or `from` does already.
+    fn hold(&mut self, window: i32, from: ClientId, keeps: bool) -> Result<(), String> {
+        let held = self.app_window(window)?;
+        if held.opener == Some(from) {
+            return Ok(());
+        }
+        if held_by_a_client(held.opener) {
+            return Err(format!("window {window} is held by another client"));
+        }
+        held.opener = Some(from);
+        held.released = false;
+        held.last = None;
+        let _ = self.ask(ToApp::Adopt {
+            def_id: window,
+            keeps,
+        });
+        Ok(())
+    }
+
     /// Whether it holds a window open.
     pub(crate) fn has_windows(&self) -> bool {
         !self.windows.is_empty()
@@ -1487,7 +1515,7 @@ impl Host {
                     .unwrap_or(&window.title)
                     .to_string();
                 let listed = json!({"window": id, "app": app_name(window.kind),
-                    "title": title, "held": window.opener.is_some()});
+                    "title": title, "held": held_by_a_client(window.opener)});
                 (*id, listed)
             })
             .collect();
@@ -1511,30 +1539,42 @@ impl Host {
             .audio
             .as_mut()
             .ok_or_else(|| format!("window {window} holds no application"))?;
-        let held = audio
-            .windows
-            .get_mut(&window)
-            .ok_or_else(|| format!("window {window} holds no application"))?;
-        let kind = app_name(held.kind);
+        let kind = app_name(audio.app_window(window)?.kind);
         if kind != app {
             return Err(format!(
                 "window {window} is the {kind} application, not {app:?}"
             ));
         }
-        match held.opener {
-            Some(holder) if holder == from => Ok(()),
-            Some(_) => Err(format!("window {window} is held by another client")),
-            None => {
-                held.opener = Some(from);
-                held.released = false;
-                held.last = None;
-                let _ = audio.ask(ToApp::Adopt {
-                    def_id: window,
-                    keeps,
-                });
-                Ok(())
-            }
+        audio.hold(window, from, keeps)
+    }
+
+    /// **Application window `window`, let go of by client `from`**
+    /// ([`GUI_APP_RELEASE`]): no client holds it from then on, and its
+    /// application answers `seq` with what the window would leave. Refused
+    /// for a window that is no application's, or that another client holds;
+    /// the program the host runs in lets go of any.
+    pub(super) fn release_app_window(
+        &mut self,
+        seq: i32,
+        window: i32,
+        from: ClientId,
+    ) -> Result<(), String> {
+        let audio = self
+            .audio
+            .as_mut()
+            .ok_or_else(|| format!("window {window} holds no application"))?;
+        let held = audio.app_window(window)?;
+        if held.opener != Some(from) && from != ClientId::Local && held_by_a_client(held.opener) {
+            return Err(format!("window {window} is held by another client"));
         }
+        held.opener = None;
+        held.released = false;
+        held.last = None;
+        let _ = audio.ask(ToApp::Release {
+            def_id: window,
+            reply: Reply::Client(from, seq, false),
+        });
+        Ok(())
     }
 
     /// **Window `def_id` was not opened, since window `window` holds the
@@ -1562,18 +1602,13 @@ impl Host {
         );
         match reply {
             Some(Reply::Client(to, seq, keeps)) => {
-                let answer = match audio.windows.get_mut(&window) {
-                    Some(held) if adopt && held.opener.is_none() => {
-                        held.opener = Some(to);
-                        held.released = false;
-                        held.last = None;
-                        let _ = audio.ask(ToApp::Adopt {
-                            def_id: window,
-                            keeps,
-                        });
-                        Ok(json!({"window": window}))
-                    }
-                    _ => Err(refused),
+                let answer = if adopt {
+                    audio
+                        .hold(window, to, keeps)
+                        .map(|()| json!({"window": window}))
+                        .map_err(|_| refused)
+                } else {
+                    Err(refused)
                 };
                 let msg = super::apps::app_reply(seq, answer);
                 self.pending_effects.push(HostEffect::Send { to, msg });
@@ -1651,4 +1686,11 @@ fn app_name(kind: AppKind) -> &'static str {
         #[cfg(feature = "notation")]
         AppKind::Score => "score",
     }
+}
+
+/// **Whether a client holds a window whose opener is `opener`**: the
+/// program the host runs in (the code editor's own menu) opens a window as
+/// the host's own, which any client takes.
+fn held_by_a_client(opener: Option<ClientId>) -> bool {
+    opener.is_some_and(|opener| opener != ClientId::Local)
 }

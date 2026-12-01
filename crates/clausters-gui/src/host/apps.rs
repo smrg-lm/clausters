@@ -107,6 +107,28 @@ impl Host {
         effects.push(HostEffect::Reply(app_reply(seq, Ok(json!(listed)))));
     }
 
+    /// `/gui_app_release <seq> <window>` ([`GUI_APP_RELEASE`]): answered
+    /// by the application once the window is the host's own.
+    pub(super) fn on_app_release(
+        &mut self,
+        args: &[OscType],
+        from: ClientId,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let (Some(seq), Some(window)) = (int_arg(args, 0), int_arg(args, 1)) else {
+            return diag::warn!("{from}: {GUI_APP_RELEASE} needs a seq and a window");
+        };
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if let Err(why) = self.release_app_window(seq, window, from) {
+            effects.push(refused(seq, why));
+        }
+        #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+        effects.push(refused(
+            seq,
+            format!("window {window} holds no application"),
+        ));
+    }
+
     /// `/gui_app_call <seq> <window> <json>` ([`GUI_APP_CALL`]).
     pub(super) fn on_app_call(
         &mut self,

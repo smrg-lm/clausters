@@ -195,6 +195,8 @@ third column is empty is a concept with one implementation.
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
 | An application's dialogs, closing and quitting | `clausters_apps::forms`, `closing`, `quitting` | |
+| What an application's window holds, read whole by a client | `clausters_apps::editing::Editing::read` (an audio member's take written by its `write` action, `Command::Write`) | |
+| Which client holds an application's window, its take and its release | `AudioHost::hold` and `Host::release_app_window` (`host::audio_editor`); the application thread's version its clients know, `App::tell` (`host::audio_app`) | |
 | A gesture | `host::gestures` | |
 
 **What is checked** (`crates/clausters-checks`): the crates' levels and the

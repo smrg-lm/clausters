@@ -86,6 +86,10 @@ const PAGE: &str = "Code";
 /// script picks by hand, since the session's windows open on this host too.
 const IDS: i32 = 1 << 24;
 
+/// **The `seq` the editor lists the applications' windows under**, when a
+/// session ended: its other asks of the application door answer under `0`.
+const ORPHANS: i32 = 1;
+
 const POST_WIN: i32 = IDS + 1;
 const POST: i32 = IDS + 2;
 const DOCS_WIN: i32 = IDS + 3;
@@ -276,6 +280,9 @@ pub struct App {
     /// **The applications the bar's buttons opened**: the editor's, not
     /// the session's, so a restart leaves them open.
     apps: Vec<i32>,
+    /// **The windows a session that ended left**, until the host says which
+    /// of them are applications' ([`ORPHANS`]).
+    orphans: Vec<i32>,
     system_dark: bool,
     dock_calls: HashMap<i32, DockFor>,
     /// **Whether the host's applications hold work a quit would lose**, as
@@ -332,6 +339,7 @@ impl App {
             docs_shown: true,
             bar_own: true,
             apps: Vec::new(),
+            orphans: Vec::new(),
             system_dark: false,
             dock_calls: HashMap::new(),
             host_unsaved: false,
@@ -505,7 +513,11 @@ impl App {
                 self.host_unsaved = said["unsaved"].as_array().is_some_and(|l| !l.is_empty());
             }
             // an application the bar could not open says why
-            Said::App { reply } => {
+            Said::App {
+                seq: ORPHANS,
+                reply,
+            } => self.settle_orphans(&reply),
+            Said::App { reply, .. } => {
                 if let Some(message) = reply["error"]["message"].as_str() {
                     self.post("info", &format!("{message}\n"));
                 }
@@ -727,7 +739,8 @@ impl App {
             DockFor::Look => {}
             DockFor::Orphans => {
                 // every window not the editor's own is the session's, on
-                // whichever page, but what the bar's buttons opened
+                // whichever page, but what the bar's buttons opened; which
+                // of them are applications' the host says
                 let ids = state["members"]
                     .as_array()
                     .into_iter()
@@ -740,14 +753,11 @@ impl App {
                             .flatten()
                             .filter_map(Value::as_i64),
                     );
-                for id in ids {
-                    if let Ok(id) = i32::try_from(id)
-                        && id < IDS
-                        && !self.apps.contains(&id)
-                    {
-                        self.link.free(id);
-                    }
-                }
+                self.orphans = ids
+                    .filter_map(|id| i32::try_from(id).ok())
+                    .filter(|id| *id < IDS && !self.apps.contains(id))
+                    .collect();
+                self.link.send("/gui_app_list", vec![OscType::Int(ORPHANS)]);
             }
         }
     }
@@ -1943,8 +1953,33 @@ impl App {
         }
     }
 
-    /// **The session's windows go with it**: they opened in the editor's
-    /// dock, and a session that ended or restarts answers for none of them.
+    /// **What a session that ended left, settled once the host listed its
+    /// applications' windows**: an application's window is let go of, and
+    /// goes on as the host's own with its work, which a session takes again
+    /// by its id; every other window of the session's is freed. A window
+    /// the bar opened that a session took is let go of too. With no list,
+    /// every window the session left is freed.
+    fn settle_orphans(&mut self, listed: &Value) {
+        let orphans = std::mem::take(&mut self.orphans);
+        let (released, freed) = left_behind(&orphans, &self.apps, listed);
+        for id in released {
+            self.release(id);
+        }
+        for id in freed {
+            self.link.free(id);
+        }
+    }
+
+    /// `/gui_app_release`: window `id` is the host's own from now on.
+    fn release(&self, id: i32) {
+        self.link
+            .send("/gui_app_release", vec![OscType::Int(0), OscType::Int(id)]);
+    }
+
+    /// **The session's windows go with it**, but an application's: they
+    /// opened in the editor's dock, and a session that ended or restarts
+    /// answers for none of them; an application's window goes on with its
+    /// work ([`App::settle_orphans`]).
     fn free_session_windows(&mut self) {
         self.dock(json!({"verb": "layout"}), DockFor::Orphans);
     }
@@ -2591,6 +2626,35 @@ fn docs_dir_text(config: &config::Config) -> String {
         .unwrap_or_else(|| "The one that comes with the editor".into())
 }
 
+/// **What a session that ended left, as the host listed its applications'
+/// windows** (`listed`, a `/gui_app_list` answer): the windows to let go of
+/// -- each of the session's `orphans` that is an application's, and each
+/// of the bar's `apps` a client holds -- and the windows to free, the rest
+/// of the orphans. With no list, every orphan is freed.
+fn left_behind(orphans: &[i32], apps: &[i32], listed: &Value) -> (Vec<i32>, Vec<i32>) {
+    let windows: Vec<(i32, bool)> = listed["ok"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| {
+            Some((
+                i32::try_from(w["window"].as_i64()?).ok()?,
+                w["held"] == true,
+            ))
+        })
+        .collect();
+    let (mut released, freed): (Vec<i32>, Vec<i32>) = orphans
+        .iter()
+        .partition(|id| windows.iter().any(|(w, _)| w == *id));
+    released.extend(
+        windows
+            .iter()
+            .filter(|(w, held)| *held && apps.contains(w))
+            .map(|(w, _)| *w),
+    );
+    (released, freed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2650,6 +2714,23 @@ mod tests {
             json!([{"label": "New", "verb": "new_file"}])
         );
         assert_eq!(menu[1]["menu"], json!([]));
+    }
+
+    /// **A session that ended lets go of its applications' windows and frees
+    /// the rest**, and of a window the bar opened that it took.
+    #[test]
+    fn a_session_s_applications_are_let_go_of_and_the_rest_freed() {
+        let listed = json!({"ok": [
+            {"window": 5, "app": "score", "title": "a", "held": true},
+            {"window": 9, "app": "audio", "title": "b", "held": true},
+            {"window": 11, "app": "audio", "title": "c", "held": false},
+        ]});
+        let (released, freed) = left_behind(&[5, 7], &[9, 11], &listed);
+        assert_eq!(released, vec![5, 9]);
+        assert_eq!(freed, vec![7]);
+        let (released, freed) = left_behind(&[5, 7], &[], &json!({"error": {}}));
+        assert!(released.is_empty());
+        assert_eq!(freed, vec![5, 7], "with no list every window goes");
     }
 
     /// A file window's close form stays inside the ids the window owns.

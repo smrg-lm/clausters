@@ -103,7 +103,10 @@ A window the session opens is a pane of the editor's window, as on the
 desktop, with a tab: drag a tab onto another pane to put the two in one group
 or side by side, or drag the line between two panes to resize them. An
 application the session opens (`edit()` of a pattern opens the notes editor)
-is a pane like any other window. The session's windows go with the session.
+is a pane like any other window. The session's windows go with the session,
+but an application's: that one stays, with what was done in it, as the
+host's own, and the next session finds it (`app_windows()`) and takes it
+again (`open_app(window=...)`).
 
 ## Interrupting
 
