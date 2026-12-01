@@ -98,6 +98,21 @@ pub fn serve(
         while let Some((id, bytes)) = ws.as_mut().and_then(|hub| hub.next_frame()) {
             handle(&mut host, &bytes, ClientId::Ws(id), &socket, &tcp, &ws);
         }
+        // a client whose connection closed lets go of its applications
+        for id in tcp
+            .as_mut()
+            .map(|hub| hub.take_disconnects())
+            .unwrap_or_default()
+        {
+            host.client_left(ClientId::Tcp(id));
+        }
+        for id in ws
+            .as_mut()
+            .map(|hub| hub.take_disconnects())
+            .unwrap_or_default()
+        {
+            host.client_left(ClientId::Ws(id));
+        }
         let (len, from) = match socket.recv_from(&mut buf) {
             Ok(ok) => ok,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,

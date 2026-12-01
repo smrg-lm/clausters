@@ -135,6 +135,37 @@ test("GuiHost: the application door answers by seq, and says what it cannot do",
     });
 });
 
+test("GuiHost: a client that goes lets go of its applications' windows", {
+    skip: !hasHost,
+}, async () => {
+    await withHost(async (gui) => {
+        const held = async (window: number) =>
+            (await gui.appWindows()).find((w) => w.window === window)?.held;
+        const letGo = async (window: number) => {
+            for (let i = 0; i < 50; i++) {
+                if ((await held(window)) === false) return true;
+                await sleep(50);
+            }
+            return false;
+        };
+        // a handle that stops lets go of what it holds, its connection open
+        const stopping = await OscWsInterface.open(`ws://127.0.0.1:${wsPort}`);
+        const other = new GuiHost({ connection: stopping });
+        const first = await other.openApp("multitrack", { title: "stopped" });
+        assert.equal(await held(first), true);
+        other.stop();
+        assert.ok(await letGo(first), "let go of as the handle stopped");
+        stopping.close();
+        // a connection that closes is heard going, and its windows let go of
+        const closing = await OscWsInterface.open(`ws://127.0.0.1:${wsPort}`);
+        const gone = new GuiHost({ connection: closing });
+        const second = await gone.openApp("multitrack", { title: "gone" });
+        assert.equal(await held(second), true);
+        closing.close();
+        assert.ok(await letGo(second), "let go of as its connection closed");
+    });
+});
+
 test("GuiHost: activity answers what a window costs, and nothing for a closed one", {
     skip: !hasHost,
 }, async () => {

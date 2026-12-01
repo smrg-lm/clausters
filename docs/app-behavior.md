@@ -494,7 +494,8 @@ code that keeps it lives.
   answers. A window outlives the client holding it: `release()` lets go of
   it and it goes on as the host's own, asking before a close loses work,
   and a code editor session that ends lets go of its applications' windows
-  rather than closing them. A change here
+  rather than closing them; so does a script that goes, whether it stops
+  its host handle, its interpreter exits or its connection closes. A change here
   is checked in every application, the points editor in the client's
   process included.
 - **A window's verbs reach its view, with its chrome or bare.** Every

@@ -453,3 +453,27 @@ def test_a_window_let_go_of_stays_open_and_is_taken_again(gui_host):
     held, _ = again.read()
     assert [t.name for t in held.tracks] == ["named in the window"]
     again.close()
+
+
+def test_a_handle_that_stops_lets_go_of_its_windows(gui_host):
+    """**A script that goes lets go of what it holds**: a second handle on
+    the host, attached rather than booted, opens an application and stops
+    without `release`; the window stays, no client's, and is taken again."""
+    from clausters.gui.editing import app_windows, open_app
+    from clausters.gui.host import GuiHost
+
+    other = GuiHost(port=gui_host.target[1]).attach(adopt_ambient=False)
+    window = other.open_app("multitrack", {"title": "left behind"})
+    listed = [w for w in app_windows(gui_host) if w.window == window]
+    assert listed and listed[0].held
+    other.stop()
+    # the release goes from the other handle's socket, answered to nobody
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        listed = [w for w in app_windows(gui_host) if w.window == window]
+        if listed and not listed[0].held:
+            break
+        time.sleep(0.02)
+    assert listed and not listed[0].held, "let go of as the handle stopped"
+    again = open_app(window=window, host=gui_host)
+    again.close()

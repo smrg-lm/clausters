@@ -2104,7 +2104,9 @@ its other windows freed, so a restarted session finds the work and takes it
 again. A host a script booted is that script's process, and ends with it.
 
 **Consequences.** One client holds a window at a time; another's take is
-refused until it is let go of. The host cannot tell that a client on UDP
-went, so outside the code editor a script that ends without letting go leaves
-its windows held until the host ends; its own booted host ends with it
-anyway.
+refused until it is let go of. A client that goes lets go of what it holds:
+the host hears a TCP or WebSocket client's connection close and lets go of
+its windows, and a client on UDP, which is never heard going, lets go of
+them itself when its host handle stops and, in Python, as its interpreter
+exits. Only a process killed outright on UDP leaves its windows held until
+the host ends; its own booted host ends with it anyway.

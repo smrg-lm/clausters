@@ -3914,3 +3914,43 @@ fn a_script_s_verb_reaches_the_view_of_a_bare_window() {
         pitches(h) == [json!(61.0), json!(64)]
     });
 }
+
+/// **A client whose connection closed lets go of its windows**: the host
+/// hears a TCP or WebSocket client go, and every application window it
+/// held is the host's own again, taken by the next client that asks.
+#[test]
+fn a_client_that_went_lets_go_of_its_windows() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let mut host = host();
+    let gone = ClientId::Tcp(7);
+    let next = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_988)));
+    let window = opened_app(
+        &mut host,
+        gone,
+        1,
+        "notes",
+        json!({"sequence": two_notes(), "title": "left"}),
+    );
+    let listed = |host: &mut Host, seq: i32| {
+        let asked = door(host, GUI_APP_LIST, vec![OscType::Int(seq)], next);
+        answered(host, asked, seq)["ok"][0]["held"].clone()
+    };
+    assert_eq!(listed(&mut host, 2), true);
+    host.client_left(gone);
+    until(&mut host, "the window was never let go of", |h| {
+        listed(h, 3) == false
+    });
+    let options = json!({"window": window}).to_string();
+    let asked = door(
+        &mut host,
+        GUI_APP_OPEN,
+        vec![
+            OscType::Int(4),
+            OscType::String("notes".into()),
+            OscType::String(options),
+        ],
+        next,
+    );
+    assert_eq!(answered(&mut host, asked, 4)["ok"]["window"], window);
+}

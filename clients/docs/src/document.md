@@ -318,8 +318,11 @@ handed back as a close hands it, and the window goes on as the host's own,
 with its work, until a client takes it; a window the code editor's menu opens
 is the host's own from the start, and a session of the code editor that ends
 lets go of its applications' windows rather than closing them, so the next
-session finds that work and takes it. A host a script booted ends with the
-script.<!-- python --> It runs on the host's event loop, which a
+session finds that work and takes it. A {{alt script || page}} that goes lets go of what it
+holds the same way: its host handle's `stop()` lets go of every application
+window it holds<!-- python -->, and so does the interpreter's exit<!-- /python -->, and a host hears a
+client on a TCP or WebSocket connection go and lets go of its windows itself.
+A host a script booted ends with the script.<!-- python --> It runs on the host's event loop, which a
 read through the window waits on: it notes the change, and the script reads
 from its own thread.<!-- /python -->
 

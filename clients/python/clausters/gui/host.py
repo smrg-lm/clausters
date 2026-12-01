@@ -18,9 +18,11 @@ flow through the responder model (`clausters.responders.OscFunc`) and are wired
 up as the interactive widgets land.
 """
 
+import atexit
 import json
 import queue
 import time
+import weakref
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -175,6 +177,10 @@ class GuiHost:
             raise ValueError(f"unknown transport {transport!r} (tcp or udp)")
         #: window ids opened through `open` and not yet `close`d.
         self._open: set[int] = set()
+        #: the applications' windows this client holds -- opened, or taken by
+        #: their id -- until it closes them or lets go of them: what `stop`
+        #: and the interpreter's exit let go of.
+        self._apps: set[int] = set()
         #: the one widget-id namespace for this host client -- recycling, so a
         #: freed subtree's ids return to the pool (the GUI sibling of the audio
         #: server's `NodeIdAllocator`). Windows and widgets share it.
@@ -351,11 +357,16 @@ class GuiHost:
 
     def start(self) -> "GuiHost":
         self._osc.start()
+        _started.add(self)
         return self
 
     def stop(self):
         """Close the connection and, if this host `boot`-ed a ``clausters-gui``
-        process, stop it too. A host that was the ambient one stops being it,
+        process, stop it too. A host it attached to stays, and the
+        applications' windows this client holds there are let go of first,
+        as `release_app` lets one go and as they are when the interpreter
+        exits: they go on as the host's own, with their work, for the next
+        client to take. A host that was the ambient one stops being it,
         and its `loop` -- and the `clock` over it -- end with it: the loop exists
         to drain this carrier, so it has nothing to do once the carrier is
         closed."""
@@ -363,6 +374,7 @@ class GuiHost:
 
         if ambient_host() is self:
             set_ambient_host(None)
+        self._let_go()
         if self._loop is not None:
             # Before the carrier, not after: the loop waits on that descriptor,
             # and a closed socket under a running selector is an error nobody
@@ -374,6 +386,22 @@ class GuiHost:
         if self._process is not None:
             self._process.close()
             self._process = None
+
+    def _let_go(self) -> None:
+        """**Let go of every application window this client holds** on a
+        host it did not boot -- one it booted ends with it: a
+        ``/gui_app_release`` of each, answered to nobody, since the client is
+        going. A client on UDP is never heard going, so the host holds them
+        for it until it says so; a client on TCP is heard, and the host lets
+        go of them itself."""
+        held, self._apps = self._apps, set()
+        if self._process is not None:
+            return
+        for window in sorted(held):
+            try:
+                self._send("/gui_app_release", 0, window)
+            except OSError:
+                return
 
     # ---- windows: open / close (the tree is a `window`-rooted GuiDef) ----
 
@@ -818,6 +846,7 @@ class GuiHost:
         ``/gui_app_open`` of its own (a box's roll), held open until its
         ``/gui_closed``."""
         self._open.add(int(window))
+        self._apps.add(int(window))
 
     def capture(self, id, path, timeout: float = 5.0) -> str:
         """``/gui_capture <id> <path>`` -- write the picture of window ``id``
@@ -969,6 +998,7 @@ class GuiHost:
         window = int(answer["window"])
         # open until its `/gui_closed`, as a window this client opened is
         self._open.add(window)
+        self._apps.add(window)
         return window
 
     def app_windows(self, timeout: float = 5.0) -> list:
@@ -995,6 +1025,7 @@ class GuiHost:
         # the window is no longer this script's: its close is not told here,
         # and what it would leave is kept as a close's is, for its handler
         self._open.discard(window)
+        self._apps.discard(window)
         self._on_closed.pop(window, None)
         if answer.get("left") is not None:
             self._left[window] = answer["left"]
@@ -1695,6 +1726,7 @@ class GuiHost:
             if len(args) > 2:
                 self._left_snapshot[wid] = json.loads(str(args[2]))
             self._open.discard(wid)
+            self._apps.discard(wid)
             self._on_released.pop(wid, None)
             func = self._on_closed.get(wid)
             if func is not None:
@@ -1895,3 +1927,17 @@ def _activity(pairs) -> dict:
         else:
             out[key] = int(value)
     return out
+
+
+#: Every handle started in this process, for the exit to let go of what each
+#: holds (`GuiHost._let_go`); weakly, so a handle dropped is not kept alive.
+_started: "weakref.WeakSet[GuiHost]" = weakref.WeakSet()
+
+
+@atexit.register
+def _let_go_at_exit() -> None:
+    """The interpreter exits: every handle lets go of the applications'
+    windows it holds on a host it attached to, so a script that ends without
+    `release` leaves them to the next client, not held by nobody."""
+    for host in list(_started):
+        host._let_go()

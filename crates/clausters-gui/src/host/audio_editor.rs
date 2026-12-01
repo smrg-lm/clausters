@@ -1577,6 +1577,31 @@ impl Host {
         Ok(())
     }
 
+    /// **Client `from` went** -- its TCP or WebSocket connection closed:
+    /// every application window it held is let go of, as its
+    /// `/gui_app_release` of each would let it go, and goes on as the
+    /// host's own until a client takes it. A client on UDP says nothing
+    /// when it goes, so its handle lets go of them itself.
+    pub fn client_left(&mut self, from: ClientId) {
+        let held: Vec<i32> = self
+            .audio
+            .as_ref()
+            .map(|audio| {
+                audio
+                    .windows
+                    .iter()
+                    .filter(|(_, window)| window.opener == Some(from))
+                    .map(|(id, _)| *id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for window in held {
+            if let Err(why) = self.release_app_window(0, window, from) {
+                diag::warn!("{from} went: window {window}: {why}");
+            }
+        }
+    }
+
     /// **Window `def_id` was not opened, since window `window` holds the
     /// session it asked for** (`path`): that window comes forward, and is
     /// the answer. A client that asked for the file alone takes it over

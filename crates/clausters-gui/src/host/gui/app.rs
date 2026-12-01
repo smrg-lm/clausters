@@ -492,6 +492,7 @@ impl App {
             }
             UserEvent::TcpDisconnected { id } => {
                 self.tcp_conns.remove(&id);
+                self.host.client_left(ClientId::Tcp(id));
             }
             UserEvent::WsConnected { id, conn } => {
                 self.ws_conns.insert(id, conn);
@@ -507,6 +508,7 @@ impl App {
             }
             UserEvent::WsDisconnected { id } => {
                 self.ws_conns.remove(&id);
+                self.host.client_left(ClientId::Ws(id));
             }
             UserEvent::ServerOsc { leg, bytes } => {
                 match clausters_core::wire::osc::decode_packet(&bytes) {

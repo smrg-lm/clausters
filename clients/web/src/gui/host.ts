@@ -362,6 +362,12 @@ export class GuiHost {
     /** The window ids opened through `open` and not yet closed. */
     private readonly opened = new Set<number>();
     /**
+     * The applications' windows this client holds -- opened, or taken by
+     * their id -- until it closes them or lets go of them: what `stop` lets
+     * go of.
+     */
+    private readonly apps = new Set<number>();
+    /**
      * id -> its child ids, for every widget this client defined -- the subtree
      * `free` walks to return the whole branch's ids to the pool.
      */
@@ -1248,6 +1254,7 @@ export class GuiHost {
         // the window is no longer this page's: its close is not told here,
         // and what it would leave is kept as a close's is, for its handler
         this.opened.delete(window);
+        this.apps.delete(window);
         this.onClosedHandlers.delete(window);
         if (answer.left != null) this.left.set(window, answer.left);
         if (answer.snapshot != null) this.leftSnapshot.set(window, answer.snapshot);
@@ -1289,6 +1296,7 @@ export class GuiHost {
         const window = Number((answer as { window: number }).window);
         // open until its `/gui_closed`, as a window this client opened is
         this.opened.add(window);
+        this.apps.add(window);
         // **The box it takes**: the host opened it on a canvas of its own,
         // which the element's takes over, the way a view opened into an
         // element draws there.
@@ -1649,6 +1657,7 @@ export class GuiHost {
      */
     holdOpen(window: number): void {
         this.opened.add(window);
+        this.apps.add(window);
     }
 
     /** Whether `id` is a window this host opened and has not seen close. */
@@ -2058,6 +2067,7 @@ export class GuiHost {
             if (msg.args.length > 1) this.left.set(id, JSON.parse(String(msg.args[1])));
             if (msg.args.length > 2) this.leftSnapshot.set(id, JSON.parse(String(msg.args[2])));
             this.opened.delete(id);
+            this.apps.delete(id);
             this.fitted.get(id)?.();
             this.fitted.delete(id);
             this.unmount(id);
@@ -2080,10 +2090,24 @@ export class GuiHost {
     /**
      * Detaches this client from its connection (the connection itself, and
      * any shared in-page host, keep running) -- `close` is the *window* verb
-     * here, as it is in the protocol. Pending queries reject.
+     * here, as it is in the protocol. Pending queries reject. On a host it
+     * attached to, the applications' windows this client holds are let go
+     * of first, as {@link GuiHost.releaseApp} lets one go: they go on as the
+     * host's own, with their work, for the next client to take.
      */
     stop(): void {
         if (ambientHost() === this) setAmbientHost(null);
+        // **what it holds is let go of**, answered to nobody: the client is
+        // going. A host it booted ends with it.
+        try {
+            if (!this.ownsInstance) {
+                for (const window of this.apps) this.send("/gui_app_release", ["i", 0], ["i", window]);
+            }
+        } catch (error) {
+            // a connection closed already: the host heard the client go
+            log.debug("letting go on stop: %s", error);
+        }
+        this.apps.clear();
         for (const dispose of this.fitted.values()) dispose();
         this.fitted.clear();
         this.conn?.removeReply(this.listener);
