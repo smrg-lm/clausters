@@ -278,14 +278,21 @@ class HostedEditor(WindowVerbs):
         window = host.open_app(self._app, options)
         return self._hold(host, int(window))
 
-    def _hold(self, host, window: int):
+    def _attach(self, host, window: int):
+        """**The handler of a window open already**, taken by its id: one no
+        client holds, which this script holds from then on. Nothing of the
+        script's is the window's: what it holds is read (`read`)."""
+        host.open_app(self._app, {"window": int(window)})
+        return self._hold(host, int(window), take=False)
+
+    def _hold(self, host, window: int, take: bool = True):
         """**The handler of ``window``** from now on, a window of ``host``'s
         this editor's application holds, opened by `open` or found by another
         editor (a box's roll). The structure is the window's unless another
-        window of the script's has it already."""
+        window of the script's has it already, or ``take`` is false."""
         from ..handle import WindowHandle
 
-        take = self._held().live() is None
+        take = take and self._held().live() is None
         self._host = host
         self._window = WindowHandle(host, window, {})
         self._settled = False

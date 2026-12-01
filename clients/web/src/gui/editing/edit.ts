@@ -446,6 +446,67 @@ export interface OpenAppOptions extends Omit<EditOptions, "app" | "chrome"> {
      * `"audio"`.
      */
     app?: (typeof APPS)[number];
+    /**
+     * **A window open already**, by its id or as {@link appWindows} lists it,
+     * which no client holds: whoever opened it -- a menu, a hand, a client
+     * that let it go -- it is this page's from then on, and the editor
+     * answered is its application's. Nothing of the page's is the window's:
+     * what it holds is read with `read()`, and the window asks before a close
+     * loses its work.
+     */
+    window?: number | AppWindow;
+}
+
+/** **An application's window the host holds**, as {@link appWindows} lists it. */
+export interface AppWindow {
+    /** The window's id, what `openApp(null, { window })` takes. */
+    readonly window: number;
+    /** Which application: `"audio"`, `"multitrack"`, `"notes"` or `"score"`. */
+    readonly app: string;
+    /** Its title, as the window says it. */
+    readonly title: string;
+    /** Whether a client holds it: one that does is not taken. */
+    readonly held: boolean;
+}
+
+/**
+ * **The applications' windows the host holds**, whoever opened them -- this
+ * page, another client, a menu or a hand -- in the order they were opened:
+ * what `openApp(null, { window })` takes, where no client holds it. `host`
+ * is the one to ask; with none, the ambient one, as {@link edit} resolves it.
+ */
+export async function appWindows(host?: GuiHost): Promise<AppWindow[]> {
+    const resolved = host ?? (await (await import("../../plot.ts"))._resolveHost());
+    return (await resolved.appWindows()).map((w) => ({
+        window: Number(w.window),
+        app: String(w.app),
+        title: String(w.title),
+        held: Boolean(w.held),
+    }));
+}
+
+/** **The editor of window `window`**, open already, taken by its id. */
+async function taken(window: number, host: GuiHost | undefined, title: string | undefined): Promise<AudioEditor | MultitrackEditor | NotesEditor | ScoreEditor> {
+    const resolved = host ?? (await (await import("../../plot.ts"))._resolveHost());
+    const listed = (await appWindows(resolved)).find((w) => w.window === window);
+    if (listed === undefined) throw new RangeError(`window ${window} holds no application`);
+    const named = { title: title ?? listed.title };
+    if (listed.app === "multitrack") {
+        const made = new MultitrackEditor(null, named);
+        await made.attach(resolved, window);
+        openMultitracks.push(made);
+        return made;
+    }
+    if (listed.app === "audio") {
+        const made = new AudioEditor(null, named);
+        await made.attach(resolved, window);
+        openAudio.push(made);
+        return made;
+    }
+    const made = listed.app === "score" ? new ScoreEditor(null, named) : new NotesEditor(new EventSequence(), named);
+    await made.attach(resolved, window);
+    openHosted.push(made);
+    return made;
 }
 
 /**
@@ -458,7 +519,8 @@ export interface OpenAppOptions extends Omit<EditOptions, "app" | "chrome"> {
  * `options.app` names over nothing. Answers the editor, open, as `edit`
  * answers it. Throws a `TypeError` for a running node, whose controls have no
  * application (`edit` opens them), and a `RangeError` for an `app` that names
- * none, or for both a structure and an `app`.
+ * none, for both a structure and an `app`, for a `window` with either, and for
+ * a `window` that holds no application or that another client holds.
  */
 export async function openApp(structure: Node, options?: OpenAppOptions): Promise<never>;
 export async function openApp(structure: SoundFile, options?: OpenAppOptions): Promise<AudioEditor>;
@@ -468,7 +530,13 @@ export async function openApp(
     structure: unknown = null,
     options: OpenAppOptions = {},
 ): Promise<Editor<never> | NodeEditor | AudioEditor | MultitrackEditor | NotesEditor | ScoreEditor> {
-    const { app, ...rest } = options;
+    const { app, window: taking, ...rest } = options;
+    if (taking !== undefined) {
+        if ((structure !== null && structure !== undefined) || app !== undefined) {
+            throw new RangeError("`openApp(null, { window })` takes a window open already: its application is the window's");
+        }
+        return taken(typeof taking === "number" ? taking : taking.window, rest.host, rest.title);
+    }
     if (structure !== null && structure !== undefined && app !== undefined) {
         throw new RangeError(
             "`openApp` opens a structure or an application, not both: " +

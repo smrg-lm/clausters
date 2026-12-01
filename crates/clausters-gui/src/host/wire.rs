@@ -67,6 +67,7 @@ impl Host {
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             GUI_ENGINE => self.on_engine(&msg.args, from, effects),
             GUI_APP_CALL => self.on_app_call(&msg.args, from, effects),
+            GUI_APP_LIST => self.on_app_list(&msg.args, from, effects),
             GUI_DOCK => self.on_dock(&msg.args, from, effects),
             GUI_SERVER => self.on_server(&msg.args, from, effects),
             GUI_ACTIVITY => match int_arg(&msg.args, 0) {

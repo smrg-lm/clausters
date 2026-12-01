@@ -410,3 +410,24 @@ def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     while not roll.closed and time.monotonic() < deadline:
         gui_host.pump(0.05)
     assert roll.closed, "the roll goes with the multitrack"
+
+
+def test_a_window_open_already_is_listed_and_taken_by_its_id(gui_host):
+    """**A window the script did not open through an editor is found and
+    taken by its id**: the list names its application, and `open_app` with
+    the window answers that application's editor, which reads what the
+    window holds."""
+    from clausters.gui.editing import app_windows, open_app
+
+    window = gui_host.open_app("multitrack", {"title": "raw"})
+    listed = [w for w in app_windows(gui_host) if w.window == window]
+    assert listed and listed[0].app == "multitrack" and listed[0].held
+    editor = open_app(window=listed[0], host=gui_host)
+    assert isinstance(editor, MultitrackEditor) and int(editor.window) == window
+    held, version = editor.read()
+    assert held is None, "a window over no session holds no document"
+    assert version == editor.version
+    with pytest.raises(ValueError):
+        open_app(window=window, app="multitrack", host=gui_host)
+    editor.close()
+    assert window not in [w.window for w in app_windows(gui_host)]

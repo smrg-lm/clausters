@@ -59,10 +59,15 @@ class FakeHost {
         return 9;
     }
 
+    async appWindows(): Promise<{ window: number; app: string; title: string; held: boolean }[]> {
+        return [{ window: 9, app: "multitrack", title: "raw", held: false }];
+    }
+
     async callApp(window: number | { id: number }, call: Call): Promise<unknown> {
         const id = typeof window === "number" ? window : window.id;
         this.calls.push(["call", id, call]);
         if (call.query !== undefined) return this.answers[call.query];
+        if (call.read !== undefined) return { version: 7, multitrack: this.held?.write() ?? null };
         // **a box's roll**: the window the host opened for it
         if (call.roll !== undefined) return { window: 12 };
         const doing = call.do as Call;
@@ -413,4 +418,17 @@ test("a box of notes opens its roll for the page", async () => {
     assert.equal(roll.id, 12);
     assert.ok(!roll.closed, "the page holds the window open until its close");
     assert.equal(await editor.openRoll(box), roll, "the window open is answered");
+});
+
+test("a window open already is listed and taken by its id", async () => {
+    const host = new FakeHost();
+    const { appWindows } = await import("../src/gui/editing/index.ts");
+    const [listed] = await appWindows(host as unknown as GuiHost);
+    assert.deepEqual(listed, { window: 9, app: "multitrack", title: "raw", held: false });
+    const editor = await openApp(null, { window: listed!, host: host as unknown as GuiHost });
+    assert.ok(editor instanceof MultitrackEditor);
+    assert.deepEqual(host.calls[0], ["open", "multitrack", { window: 9 }]);
+    assert.equal(editor.multitrack, null, "nothing of the page's is the window's");
+    assert.deepEqual(await editor.read(), [null, 7]);
+    await assert.rejects(openApp(null, { window: 9, app: "multitrack", host: host as unknown as GuiHost }));
 });

@@ -215,17 +215,29 @@ export abstract class HostedEditor {
     }
 
     /**
-     * **The handler of `window`** from now on, a window of `host`'s this
-     * editor's application holds, opened by {@link open} or found by another
-     * editor (a box's roll). The structure is the window's unless another
-     * window of the page's has it already.
+     * **The handler of a window open already**, taken by its id: one no
+     * client holds, which this page holds from then on. Nothing of the page's
+     * is the window's: what it holds is read ({@link HostedEditor.read}).
      *
      * @internal
      */
-    async hold(host: GuiHost, window: number): Promise<WindowHandle> {
+    async attach(host: GuiHost, window: number): Promise<WindowHandle> {
+        await host.openApp(this.app, { window });
+        return this.hold(host, window, false);
+    }
+
+    /**
+     * **The handler of `window`** from now on, a window of `host`'s this
+     * editor's application holds, opened by {@link open} or found by another
+     * editor (a box's roll). The structure is the window's unless another
+     * window of the page's has it already, or `take` is false.
+     *
+     * @internal
+     */
+    async hold(host: GuiHost, window: number, take = true): Promise<WindowHandle> {
         const resolved = host;
         const held = this.heldBy();
-        const take = held.live() === null;
+        take = take && held.live() === null;
         const { WindowHandle } = await import("../handle.ts");
         this.hostOf = resolved;
         this.handle = new WindowHandle(resolved, window, new Map());

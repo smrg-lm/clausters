@@ -3727,3 +3727,80 @@ fn a_hand_s_edit_that_renders_is_told_when_it_lands() {
     host.close_audio(window);
     let _ = std::fs::remove_file(&path);
 }
+
+/// **The applications' windows are listed, and one no client holds is
+/// taken by its id**: the list says each window's application and whether
+/// a client holds it; the first client to take a window opened by the
+/// host holds it and hears a hand's edit, another is refused, and so is a
+/// take that names another application.
+#[test]
+fn a_window_no_client_holds_is_listed_and_taken_by_its_id() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let path = take("listed", 24_000);
+    let mut host = host();
+    let window = opened(&mut host, &path);
+    let first = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_993)));
+    let second = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_994)));
+    let list = |host: &mut Host, seq: i32| {
+        let asked = door(host, GUI_APP_LIST, vec![OscType::Int(seq)], first);
+        answered(host, asked, seq)["ok"].clone()
+    };
+    let listed = list(&mut host, 1);
+    assert_eq!(listed[0]["window"], window, "{listed}");
+    assert_eq!(listed[0]["app"], "audio");
+    assert_eq!(
+        listed[0]["held"], false,
+        "the host opened it, and no client holds it"
+    );
+    let take = |host: &mut Host, seq: i32, app: &str, from: ClientId| {
+        let options = json!({"window": window}).to_string();
+        let asked = door(
+            host,
+            GUI_APP_OPEN,
+            vec![
+                OscType::Int(seq),
+                OscType::String(app.into()),
+                OscType::String(options),
+            ],
+            from,
+        );
+        answered(host, asked, seq)
+    };
+    assert_eq!(take(&mut host, 2, "score", first)["error"]["type"], "value");
+    assert_eq!(take(&mut host, 3, "audio", first)["ok"]["window"], window);
+    assert_eq!(list(&mut host, 4)[0]["held"], true);
+    let refused = take(&mut host, 5, "audio", second);
+    assert_eq!(
+        refused["error"]["type"], "value",
+        "another client holds it: {refused}"
+    );
+    // a hand's edit is told the client that took it
+    let reverse = host.event_message(
+        widget_of(&host, window),
+        1,
+        vec![
+            OscType::String("reverse".into()),
+            OscType::Double(0.0),
+            OscType::Double(12_000.0),
+        ],
+    );
+    assert!(host.deliver(window, &reverse));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let told = host.take_effects().into_iter().any(|e| {
+            matches!(e, HostEffect::Send { to, msg }
+                if to == first && msg.addr == GUI_APP_CHANGED)
+        });
+        if told {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the client that took it never heard the hand"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    host.close_audio(window);
+    let _ = std::fs::remove_file(&path);
+}

@@ -59,7 +59,7 @@ from .audio import AudioEditor, AudioTransport, reads_in_place
 from .domain import Domain
 from .echo import Echo
 from .controls import NodeEditor
-from .edit import edit, open_app
+from .edit import AppWindow, app_windows, edit, open_app
 from .multitrack_session import MultitrackSession
 from .multitrack_view import MultitrackView, TakeLaneView, TrackView
 from .editor import Editor, not_an_edit
@@ -100,6 +100,8 @@ __all__ = [
     "View",
     "edit",
     "open_app",
+    "app_windows",
+    "AppWindow",
     "not_an_edit",
     "watch",
     "measures",

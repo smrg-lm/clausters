@@ -57,6 +57,24 @@ impl Host {
             Some(Ok(options @ Value::Object(_))) => options,
             Some(_) => return effects.push(refused(seq, "the options are not a JSON object")),
         };
+        // **a window open already, taken by its id**: what a client the
+        // window was not opened by, or that let it go, holds from then on
+        if let Some(window) = options["window"].as_i64() {
+            #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+            {
+                let keeps = options["keeps"].as_bool().unwrap_or(false);
+                let taken = self.take_app_window(window as i32, app, keeps, from);
+                let answer = taken
+                    .map(|()| json!({"window": window}))
+                    .map_err(|why| ("value".to_string(), why));
+                return effects.push(HostEffect::Reply(app_reply(seq, answer)));
+            }
+            #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+            return effects.push(refused(
+                seq,
+                format!("window {window} holds no application"),
+            ));
+        }
         match app {
             "audio" => self.open_app_audio(seq, &options, from, effects),
             "multitrack" => self.open_app_multitrack(seq, &options, from, effects),
@@ -69,6 +87,24 @@ impl Host {
             "notes" => self.open_app_notes(seq, &options, from, effects),
             other => effects.push(refused(seq, format!("no application named {other:?}"))),
         }
+    }
+
+    /// `/gui_app_list <seq>` ([`GUI_APP_LIST`]): the applications' windows,
+    /// answered at once.
+    pub(super) fn on_app_list(
+        &mut self,
+        args: &[OscType],
+        from: ClientId,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let Some(seq) = int_arg(args, 0) else {
+            return diag::warn!("{from}: {GUI_APP_LIST} needs a seq");
+        };
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        let listed = self.app_windows();
+        #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+        let listed: Vec<Value> = Vec::new();
+        effects.push(HostEffect::Reply(app_reply(seq, Ok(json!(listed)))));
     }
 
     /// `/gui_app_call <seq> <window> <json>` ([`GUI_APP_CALL`]).

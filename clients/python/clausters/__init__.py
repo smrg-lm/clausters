@@ -132,7 +132,7 @@ from .defs import (
     SynthDef,
     Voices,
 )
-from .gui import GuiHost, edit, open_app
+from .gui import GuiHost, app_windows, edit, open_app
 from .panic import panic
 from .play import play
 from .plot import plot
@@ -201,6 +201,7 @@ __all__ = [
     "scope",
     "edit",
     "open_app",
+    "app_windows",
     # audio files on the client side
     "SoundFile",
     # incoming OSC and MIDI

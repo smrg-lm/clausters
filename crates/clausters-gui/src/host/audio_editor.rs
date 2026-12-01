@@ -1468,6 +1468,75 @@ impl Host {
         });
     }
 
+    /// **The applications' windows this host holds**, in the order they
+    /// were opened: each one's id, its application, its title as the window
+    /// says it, and whether a client holds it.
+    pub(super) fn app_windows(&self) -> Vec<Value> {
+        let Some(audio) = self.audio.as_ref() else {
+            return Vec::new();
+        };
+        let mut listed: Vec<(i32, Value)> = audio
+            .windows
+            .iter()
+            .map(|(id, window)| {
+                let title = self
+                    .registry
+                    .get(*id)
+                    .and_then(|el| el.props.get("title"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(&window.title)
+                    .to_string();
+                let listed = json!({"window": id, "app": app_name(window.kind),
+                    "title": title, "held": window.opener.is_some()});
+                (*id, listed)
+            })
+            .collect();
+        listed.sort_by_key(|(id, _)| *id);
+        listed.into_iter().map(|(_, listed)| listed).collect()
+    }
+
+    /// **Application window `window`, taken by client `from`** ([`GUI_APP_OPEN`]'s
+    /// `{"window": id}`): held by it from then on, told its changes and its
+    /// close, where no client holds it; asking before a close loses work
+    /// unless `from` says it `keeps` the work. Refused for a window that is
+    /// no `app` application's, or that another client holds.
+    pub(super) fn take_app_window(
+        &mut self,
+        window: i32,
+        app: &str,
+        keeps: bool,
+        from: ClientId,
+    ) -> Result<(), String> {
+        let audio = self
+            .audio
+            .as_mut()
+            .ok_or_else(|| format!("window {window} holds no application"))?;
+        let held = audio
+            .windows
+            .get_mut(&window)
+            .ok_or_else(|| format!("window {window} holds no application"))?;
+        let kind = app_name(held.kind);
+        if kind != app {
+            return Err(format!(
+                "window {window} is the {kind} application, not {app:?}"
+            ));
+        }
+        match held.opener {
+            Some(holder) if holder == from => Ok(()),
+            Some(_) => Err(format!("window {window} is held by another client")),
+            None => {
+                held.opener = Some(from);
+                held.released = false;
+                held.last = None;
+                let _ = audio.ask(ToApp::Adopt {
+                    def_id: window,
+                    keeps,
+                });
+                Ok(())
+            }
+        }
+    }
+
     /// **Window `def_id` was not opened, since window `window` holds the
     /// session it asked for** (`path`): that window comes forward, and is
     /// the answer. A client that asked for the file alone takes it over
@@ -1571,3 +1640,15 @@ impl Host {
 
 #[cfg(test)]
 mod tests;
+
+/// **The name a client opens application `kind` by** ([`GUI_APP_OPEN`]):
+/// a roll, a multitrack's box's or a client's, is the notes application.
+fn app_name(kind: AppKind) -> &'static str {
+    match kind {
+        AppKind::Audio => "audio",
+        AppKind::Multitrack => "multitrack",
+        AppKind::Roll { .. } | AppKind::Notes => "notes",
+        #[cfg(feature = "notation")]
+        AppKind::Score => "score",
+    }
+}

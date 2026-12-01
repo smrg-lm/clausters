@@ -305,7 +305,14 @@ buffer reads. **What a hand changes is told** to the {{alt script || page}} that
 the window, in every application: {{alt `editor.on_change` || `editor.onChange`}} is called after
 a gesture, a verb or a step that moved what the window holds, and after an
 edit that renders once its render lands, so a {{alt script || page}} reads again when it
-is told rather than at intervals.<!-- python --> It runs on the host's event loop, which a
+is told rather than at intervals. **A window the {{alt script || page}} did not open is found
+and taken by its id**: {{alt `app_windows()` || `await appWindows()`}} lists the applications' windows the
+host holds, whoever opened them (a menu, a hand, another client), each with its
+application, its title and whether a client holds it, and
+{{alt `open_app(window=listed)` || `await openApp(null, { window: listed })`}} answers the editor of one no client holds,
+which is the {{alt script's || page's}} from then on: it reads what the window holds with
+`read()`, hears its changes and its close, and the window asks before a close
+loses work, since nothing of the {{alt script's || page's}} holds it.<!-- python --> It runs on the host's event loop, which a
 read through the window waits on: it notes the change, and the script reads
 from its own thread.<!-- /python -->
 

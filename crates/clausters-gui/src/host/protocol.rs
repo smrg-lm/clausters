@@ -237,24 +237,31 @@ pub const GUI_ENGINE: &str = "/gui_engine";
 /// through: `{"member": {"verb", ...}}` asks its editor something or sets
 /// something on it and is answered at once; `{"do": {"verb", ...}}` is one
 /// of its actions (a save, a reverse), carried to its end and answered
-/// when it ends, renders and all; `{"query": name}` reads its state
-/// (`transport`, `actions`, and `history`: the undo order of the file in
-/// focus).
+/// when it ends, renders and all; `{"read": {}}` reads what the window
+/// holds now, whole, with the editing context's version; `{"query": name}`
+/// reads its state (`transport`, `version`, `actions`, and `history`: the
+/// undo order of the file in focus).
 /// Answered by [`GUI_APP_REPLY`].
 pub const GUI_APP_CALL: &str = "/gui_app_call";
-/// `/gui_app_changed <window> <version>`: **what a multitrack window holds
-/// moved by a hand**, told the client that opened it: a gesture, a verb or
-/// a step in the window, or in a roll opened from it, moved the editing
-/// context to `version`. A client that keeps a copy of the multitrack
-/// brings it to the window's; one that reads the window at every read has
-/// nothing to do. Its own calls are not told: it already knows them.
+/// `/gui_app_list <seq>`: **the applications' windows this host holds**,
+/// answered by [`GUI_APP_REPLY`] with one `{"window", "app", "title",
+/// "held"}` each, `held` whether a client holds it. A window no client
+/// holds is taken by its id with [`GUI_APP_OPEN`]'s `{"window": id}`.
+pub const GUI_APP_LIST: &str = "/gui_app_list";
+/// `/gui_app_changed <window> <version>`: **what an application's window
+/// holds moved by a hand**, told the client that holds it, in every
+/// application: a gesture, a verb or a step in the window (or in a roll a
+/// multitrack opened) moved the editing context to `version`, an edit that
+/// renders once its render lands. A client that keeps a copy brings it to
+/// the window's; one that reads the window at every read has nothing to do.
+/// Its own calls are not told: it already knows them.
 pub const GUI_APP_CHANGED: &str = "/gui_app_changed";
-/// `/gui_app_released <window> <json>`: **a multitrack window let go of
-/// the session it was opened over**, told the client that opened it: the
-/// hand opened another, made a new one or closed it, and `json` is what the
-/// window left it as, in the shape a [`GUI_APP_OPEN`] `snapshot` takes. The
-/// client's handler holds that from then on and is done with the window,
-/// which goes on as the host's own: its [`GUI_CLOSED`] carries nothing.
+/// `/gui_app_released <window> <json>`: **an application's window let go
+/// of the document it was opened over**, told the client that holds it:
+/// the hand opened another, made a new one or closed it, and `json` is what
+/// the window left it as, in the shape a [`GUI_APP_OPEN`] `snapshot` takes.
+/// The client's structure holds that from then on, and the client goes on
+/// holding the window: its [`GUI_CLOSED`] carries nothing.
 pub const GUI_APP_RELEASED: &str = "/gui_app_released";
 /// `/gui_app_reply <seq> <json>`: the answer to a [`GUI_APP_OPEN`] or a
 /// [`GUI_APP_CALL`] with the same `seq`: `{"ok": value}`, or

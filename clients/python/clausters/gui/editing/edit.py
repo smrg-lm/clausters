@@ -46,6 +46,7 @@ updates both. That is not a feature of this verb -- it is what asking the data
 for its history means, and `edit` inherits it for free.
 """
 
+from dataclasses import dataclass
 from typing import overload
 
 from ...defs.node import Node
@@ -361,12 +362,14 @@ def open_app(structure: "MultitrackSession | Multitrack", *, app: None = None,
 
 
 @overload
-def open_app(structure=None, *, app: "str | None" = None, sample_rate: float = 0.0,
+def open_app(structure=None, *, app: "str | None" = None,
+             window: "int | AppWindow | None" = None, sample_rate: float = 0.0,
              host=None, open: bool = True, **options): ...
 
 
-def open_app(structure=None, *, app: "str | None" = None, sample_rate: float = 0.0,
-           host=None, open: bool = True, **options):
+def open_app(structure=None, *, app: "str | None" = None,
+             window: "int | AppWindow | None" = None, sample_rate: float = 0.0,
+             host=None, open: bool = True, **options):
     """**Open the application over ``structure``**, chrome and all: its menu
     bar, its toolbar, its status line. In a dock it is a page of its own,
     its menu in the dock's bar while that page is shown. `edit` opens the
@@ -380,6 +383,12 @@ def open_app(structure=None, *, app: "str | None" = None, sample_rate: float = 0
         app: with no ``structure``, which application: ``"multitrack"``,
             ``"score"``, ``"notes"`` (over an empty sequence, the editor's
             ``structure``) or ``"audio"``.
+        window: **a window open already**, by its id or as `app_windows`
+            lists it, which no client holds: whoever opened it -- a menu, a
+            hand, a client that let it go -- it is this script's from then
+            on, and the editor answered is its application's. Nothing of the
+            script's is the window's: what it holds is read with ``read()``,
+            and the window asks before a close loses its work.
         sample_rate, host, open, options: as `edit` takes them.
 
     Returns:
@@ -388,9 +397,16 @@ def open_app(structure=None, *, app: "str | None" = None, sample_rate: float = 0
     Raises:
         TypeError: for a running node, whose controls have no application
             (`edit` opens them), and for what `edit` refuses.
-        ValueError: for an ``app`` that names no application, or for both
-            ``structure`` and ``app``.
+        ValueError: for an ``app`` that names no application, for both
+            ``structure`` and ``app``, for a ``window`` with either, and for
+            a ``window`` that holds no application or that another client
+            holds.
     """
+    if window is not None:
+        if structure is not None or app is not None:
+            raise ValueError("`open_app(window=...)` takes a window open already: "
+                             "its application is the window's")
+        return _taken(int(getattr(window, "window", window)), host, **options)
     if structure is not None and app is not None:
         raise ValueError("`open_app` opens a structure or an application, not both: "
                          "the structure says which application edits it")
@@ -421,6 +437,64 @@ def open_app(structure=None, *, app: "str | None" = None, sample_rate: float = 0
                         "`edit(node)` opens them")
     options["chrome"] = True
     return edit(structure, sample_rate=sample_rate, host=host, open=open, **options)
+
+
+@dataclass(frozen=True)
+class AppWindow:
+    """**An application's window the host holds**, as `app_windows` lists it."""
+
+    #: The window's id, what ``open_app(window=...)`` takes.
+    window: int
+    #: Which application: ``"audio"``, ``"multitrack"``, ``"notes"`` or
+    #: ``"score"``.
+    app: str
+    #: Its title, as the window says it.
+    title: str
+    #: Whether a client holds it: one that does is not taken.
+    held: bool
+
+
+def app_windows(host=None) -> "list[AppWindow]":
+    """**The applications' windows the host holds**, whoever opened them --
+    this script, another client, a menu or a hand -- in the order they
+    were opened: what ``open_app(window=...)`` takes, where no client holds
+    it.
+
+    Args:
+        host: the `clausters.gui.host.GuiHost` to ask; ``None``, the ambient
+            one, as `edit` resolves it.
+    """
+    from .application import _resolve_host
+
+    return [AppWindow(int(w["window"]), str(w["app"]), str(w["title"]), bool(w["held"]))
+            for w in _resolve_host(host).app_windows()]
+
+
+def _taken(window: int, host, **options):
+    """**The editor of window ``window``**, open already, taken by its id."""
+    from .application import _resolve_host
+
+    host = _resolve_host(host)
+    listed = next((w for w in app_windows(host) if w.window == window), None)
+    if listed is None:
+        raise ValueError(f"window {window} holds no application")
+    options.setdefault("title", listed.title)
+    options.pop("chrome", None)
+    if listed.app == "multitrack":
+        made = MultitrackEditor(None, **options)
+        kept = _open_multitracks
+    elif listed.app == "audio":
+        made = AudioEditor(None, **options)
+        kept = _open_audio
+    elif listed.app == "score":
+        made, kept = ScoreEditor(None, **options), _open_hosted
+    else:
+        from ...seq import EventSequence
+
+        made, kept = NotesEditor(EventSequence(), **options), _open_hosted
+    made._attach(host, window)
+    kept.append(made)
+    return made
 
 
 def _ambient_rate() -> float:

@@ -971,6 +971,16 @@ class GuiHost:
         self._open.add(window)
         return window
 
+    def app_windows(self, timeout: float = 5.0) -> list:
+        """``/gui_app_list``: **the applications' windows this host holds**,
+        whoever opened them -- this script, another client, a menu or a
+        hand -- one ``{"window", "app", "title", "held"}`` each, ``held``
+        whether a client holds it. One no client holds is taken by its id
+        (`clausters.gui.editing.open_app` with ``window``).
+
+        Raises `clausters.errors.ReplyTimeout` past ``timeout``."""
+        return list(self._app_request("/gui_app_list", timeout=timeout) or [])
+
     def engine(self, timeout: float = 10.0) -> dict:
         """``/gui_engine``: **the applications' engine, as a client reaches
         it** -- the engine every application this host opens plays on.

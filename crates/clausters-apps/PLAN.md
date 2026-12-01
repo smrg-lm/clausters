@@ -3502,9 +3502,14 @@ holds what is open.
     there, a melody written on an empty page, could not reach the client.
     The handle reads the document its window holds now, whichever it is, as
     the same kind of object it hands back for one the client gave.
-  - ⬜ **An application open on a host is found, and taken by its id.**
-    Nothing lists the applications' windows a host holds, and nothing hands a
-    client a handle over one it did not open: one the user opened from the
+  - ✅ **An application open on a host is found, and taken by its id.**
+    *(Done 2026-12-01: `/gui_app_list` and `/gui_app_open`'s `{"window":
+    id}`; both clients' `app_windows`/`appWindows` and `open_app(window=)`
+    / `openApp(null, { window })`, answering the application's editor over
+    no structure of the client's, which reads with `read()`; a window
+    another client holds is refused.)* Nothing listed the applications'
+    windows a host holds, and nothing handed a client a handle over one it
+    did not open: one the user opened from the
     dock's buttons or a File menu, or one another client opened. The handle's
     `adopt` brings its own window in step and is not this. A listing (the id,
     the application, the title, the document) and a handle taken from it,

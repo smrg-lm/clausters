@@ -53,7 +53,7 @@ oscilloscope, ``gui_analyzer`` for the phasescope and live spectrum,
 
 from . import editing, guidef
 from .editing import MEASURES, Editor, edit, measures
-from .editing.edit import open_app
+from .editing.edit import AppWindow, app_windows, open_app
 from .guidef import (
     bpf,
     button,
@@ -194,6 +194,8 @@ __all__ = [
     "edit",
     "measures",
     "open_app",
+    "app_windows",
+    "AppWindow",
     "PlayheadSync",
     "WidgetHandle",
     "WindowHandle",
