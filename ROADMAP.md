@@ -123,6 +123,14 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.
 
+- ⬜ **Every multitrack and the script play on transport 0**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Two sessions on one
+  engine rebind each other's transport, and a script's stop stops them.
+
+- ⬜ **A panic in the editor reaches the applications' engine**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. It frees every node of
+  the shared engine; what a script's panic should reach is the question.
+
 - ⬜ **A date in a file dialog is in UTC on Windows**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The local offset is
   wired on a Unix and in a page; Windows needs its own call, checked on a
@@ -186,6 +194,12 @@ its plan; the plan is where its acceptance is read.
   a remote server) to draw a server buffer standing still without reading
   every sample back. **The decision:** whether it is worth a command, and
   whether `plot` is one of its users, and which example shows it.
+
+- ⬜ **What holds a transport: a window, a document or what sounds**
+  *(`crates/clausters-apps/PLAN.md`, Future directions)*. One engine serves
+  every application of a host and a window takes a transport when it
+  opens; lending one to what plays needs a server change, taking it on the
+  first play does not. **The decision:** which.
 
 - ⬜ **The audio editor's Edit menu names one entry per kind of edit**
   *(`crates/clausters-apps/PLAN.md`, Future directions)*. Apply gain envelope
