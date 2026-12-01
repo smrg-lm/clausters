@@ -3470,6 +3470,78 @@ holds what is open.
   hold different parts, which the parts list does not yet: that is the
   design question this entry carries.
 
+- ⬜ **A client reads what an application holds, the same way in every
+  application** *(the user, 2026-12-01, asking how a structure goes from a
+  client to an application and back: a client opens a score editor, the hand
+  writes a melody, and the client reads its pitches and durations into a
+  pattern)*. The way back already works for a structure the client handed
+  over: the window opens over the client's object (a `Multitrack`, an
+  `EventSequence`, a symbolic `Score`), that object reads and writes the
+  application's while the window is open (`_RemoteHandle`,
+  `_RemoteSequence`), and the window hands it back with what it left when it
+  goes. Six things are missing, one entry each below.
+
+  **What holds for all three, and is each one's acceptance: the client API
+  behaves the same in every application** (the audio editor, the
+  multitrack, the roll, the score editor, the points editor): the same
+  members under the same names, a change seen at the same moment, the same
+  handle whoever opened the window, and the same in both clients. An
+  application that does it its own way is the defect, as the change notice
+  only the multitrack sends is today. The points editor runs in the client's
+  process rather than the host's, and answers the same members all the same.
+
+  - ⬜ **A document the client did not hand over is read.** A window opened
+    over nothing (`open_app(app=...)`), or one whose document is replaced
+    (`new_file`, `open_file`, from its File menu or from the handle), is the
+    host's own: the handle lets go of it, and a structure the hand made
+    there, a melody written on an empty page, cannot reach the client. The
+    handle reads the document its window holds now, whichever it is, as the
+    same kind of object it hands back for one the client gave.
+  - ⬜ **An application open on a host is found, and taken by its id.**
+    Nothing lists the applications' windows a host holds, and nothing hands a
+    client a handle over one it did not open: one the user opened from the
+    dock's buttons or a File menu, or one another client opened. The handle's
+    `adopt` brings its own window in step and is not this. A listing (the id,
+    the application, the title, the document) and a handle taken from it,
+    the same handle `open_app` answers.
+  - ⬜ **A change made in an application is told, from every application.**
+    `/gui_app_changed` is sent by a multitrack window alone, for a hand's
+    change, to the client that opened it; the roll, the score editor and the
+    audio editor tell nobody. A client reading through the window reads what
+    is there now, and cannot react to an edit when it is made. Every
+    application tells, with the same message and its editing context's
+    version, and a client that took a window by its id is told as its opener
+    is. Whether the notice carries what changed (the edit log,
+    `crates/clausters-document/PLAN.md`, "The host keeps the pile and a
+    client reads what changed") or only the version is decided with that
+    entry.
+  - ⬜ **A read is whole, and carries its version.** Through the window a
+    client reads one call at a time, so a hand's edit between two calls
+    gives a read that is half before it and half after. A read of the whole
+    structure at once, answered with the editing context's version, which
+    is the version a change notice names, so a client can tell whether what
+    it holds is still current.
+  - ⬜ **An audio editor's samples cross by disk.** *(Decided by the user
+    the same day: the samples are written to and read from disk, never
+    streamed, for the amount of samples an audio editor holds.)* What
+    comes back from an audio editor today is the take's description
+    (`parts`, spans of files) and a `SoundFile` once it is saved; the
+    samples edited, unsaved, do not reach a buffer of the client's server,
+    and the application's engine is not that server. The application writes
+    what its take holds now to a file, a write that is not a save (the
+    document keeps its file, its dirty mark and its history), and the
+    client reads that file into a buffer as it reads any other
+    (`/buffer_allocRead`); the other way, a client hands a file, never its
+    samples. In a page the disk is the origin's private file system, as
+    every path there is.
+  - ⬜ **How long a document made by hand lives.** Nothing says what becomes
+    of a window's document when the client that opened it closes its
+    handle, lets go of it or leaves, nor whether a host a client launched
+    ends with that client. Taking a window by its id needs the document to
+    still be there: what outlives the client, and what a client's leaving
+    does to a window it opened, are decided here, the same for every
+    application.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
