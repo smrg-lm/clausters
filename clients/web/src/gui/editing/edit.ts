@@ -490,23 +490,31 @@ async function taken(window: number, host: GuiHost | undefined, title: string | 
     const resolved = host ?? (await (await import("../../plot.ts"))._resolveHost());
     const listed = (await appWindows(resolved)).find((w) => w.window === window);
     if (listed === undefined) throw new RangeError(`window ${window} holds no application`);
-    const named = { title: title ?? listed.title };
-    if (listed.app === "multitrack") {
-        const made = new MultitrackEditor(null, named);
-        await made.attach(resolved, window);
-        openMultitracks.push(made);
-        return made;
-    }
-    if (listed.app === "audio") {
-        const made = new AudioEditor(null, named);
-        await made.attach(resolved, window);
-        openAudio.push(made);
-        return made;
-    }
-    const made = listed.app === "score" ? new ScoreEditor(null, named) : new NotesEditor(new EventSequence(), named);
+    const { made, keep } = appEditor(listed.app, { title: title ?? listed.title });
     await made.attach(resolved, window);
-    openHosted.push(made);
+    keep();
     return made;
+}
+
+/**
+ * **The editor of application `app` over nothing of the page's** -- no
+ * session, no file, no document, an empty sequence for the roll -- and what
+ * keeps it where a second `edit` finds it once it is open.
+ */
+function appEditor(app: string, options: { title?: string; chrome?: boolean; width?: number; height?: number }): {
+    made: AudioEditor | MultitrackEditor | NotesEditor | ScoreEditor;
+    keep: () => void;
+} {
+    if (app === "multitrack") {
+        const made = new MultitrackEditor(null, options);
+        return { made, keep: () => openMultitracks.push(made) };
+    }
+    if (app === "audio") {
+        const made = new AudioEditor(null, options);
+        return { made, keep: () => openAudio.push(made) };
+    }
+    const made = app === "score" ? new ScoreEditor(null, options) : new NotesEditor(new EventSequence(), options);
+    return { made, keep: () => openHosted.push(made) };
 }
 
 /**
@@ -550,30 +558,11 @@ export async function openApp(
                     APPS.map((name) => `"${name}"`).join(", "),
             );
         }
-        const window = { title: rest.title, chrome: true };
-        const open = rest.open !== false;
-        if (app === "multitrack") {
-            const made = new MultitrackEditor(null, window);
-            if (open) {
-                await made.open(rest.host, { stage: rest.stage });
-                openMultitracks.push(made);
-            }
-            return made;
-        }
-        if (app === "audio") {
-            const made = new AudioEditor(null, window);
-            if (open) {
-                await made.open(rest.host, { stage: rest.stage });
-                openAudio.push(made);
-            }
-            return made;
-        }
-        const made = app === "score"
-            ? new ScoreEditor(null, { ...window, width: rest.width, height: rest.height })
-            : new NotesEditor(new EventSequence(), { ...window, width: rest.width, height: rest.height });
-        if (open) {
+        const sized = app === "score" || app === "notes" ? { width: rest.width, height: rest.height } : {};
+        const { made, keep } = appEditor(app, { title: rest.title, chrome: true, ...sized });
+        if (rest.open !== false) {
             await made.open(rest.host, { stage: rest.stage });
-            openHosted.push(made);
+            keep();
         }
         return made;
     }

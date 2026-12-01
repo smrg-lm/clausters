@@ -322,17 +322,12 @@ impl Application for AudioEditor {
                     ));
                 }
                 let frames = draft.length();
-                let out = renders::Output {
-                    path: path.clone(),
-                    peaks: String::new(),
-                    format,
-                    label: renders::operation("read"),
-                };
+                let list = draft.render_list(0, frames)?;
                 access = Access::Snapshot(0);
                 batches.push(Batch {
                     member: request.member,
                     server: request.server,
-                    steps: vec![renders::consolidate(&draft.render_list(0, frames)?, &out)],
+                    steps: vec![draft.write_step(&list, &path, &format, "read")],
                 });
                 Change::Written {
                     target: path,

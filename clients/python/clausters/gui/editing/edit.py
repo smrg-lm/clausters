@@ -415,23 +415,11 @@ def open_app(structure=None, *, app: "str | None" = None,
             raise ValueError(f"no application named {app!r}: `open_app` opens "
                              + ", ".join(repr(name) for name in APPS))
         options["chrome"] = True
-        if app == "multitrack":
-            made = MultitrackEditor(None, **options)
-            if open:
-                made.open(host)
-                _open_multitracks.append(made)
-            return made
-        if app == "audio":
-            made = AudioEditor(None, **options)
-            if open:
-                made.open(host)
-                _open_audio.append(made)
-            return made
-        if app == "score":
-            return _hosted(ScoreEditor(None, **options), host, open)
-        from ...seq import EventSequence
-
-        return _hosted(NotesEditor(EventSequence(), **options), host, open)
+        made, kept = _app_editor(app, **options)
+        if open:
+            made.open(host)
+            kept.append(made)
+        return made
     if isinstance(structure, Node):
         raise TypeError("a running node's controls have no application: "
                         "`edit(node)` opens them")
@@ -480,21 +468,25 @@ def _taken(window: int, host, **options):
         raise ValueError(f"window {window} holds no application")
     options.setdefault("title", listed.title)
     options.pop("chrome", None)
-    if listed.app == "multitrack":
-        made = MultitrackEditor(None, **options)
-        kept = _open_multitracks
-    elif listed.app == "audio":
-        made = AudioEditor(None, **options)
-        kept = _open_audio
-    elif listed.app == "score":
-        made, kept = ScoreEditor(None, **options), _open_hosted
-    else:
-        from ...seq import EventSequence
-
-        made, kept = NotesEditor(EventSequence(), **options), _open_hosted
+    made, kept = _app_editor(listed.app, **options)
     made._attach(host, window)
     kept.append(made)
     return made
+
+
+def _app_editor(app: str, **options):
+    """**The editor of application ``app`` over nothing of the script's**
+    -- no session, no file, no document, an empty sequence for the roll --
+    and the list a second `edit` finds it in once it is open."""
+    if app == "multitrack":
+        return MultitrackEditor(None, **options), _open_multitracks
+    if app == "audio":
+        return AudioEditor(None, **options), _open_audio
+    if app == "score":
+        return ScoreEditor(None, **options), _open_hosted
+    from ...seq import EventSequence
+
+    return NotesEditor(EventSequence(), **options), _open_hosted
 
 
 def _ambient_rate() -> float:

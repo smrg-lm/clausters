@@ -1416,16 +1416,29 @@ impl AudioEditor {
                 },
             ]
         } else {
-            let out = renders::Output {
-                path: path.clone(),
-                peaks: String::new(),
-                format: format.into(),
-                label: renders::operation("save"),
-            };
-            vec![renders::consolidate(&list, &out)]
+            vec![self.write_step(&list, &path, format, "save")]
         };
         self.file.target = path;
         Ok(steps)
+    }
+
+    /// **The step that writes the take, as `list` reads it, to `path`** in
+    /// `format`: a save's where it moves no file, and a read's, which is
+    /// written under the operation `label`.
+    pub(super) fn write_step(
+        &self,
+        list: &renders::List,
+        path: &str,
+        format: &str,
+        label: &str,
+    ) -> Step {
+        let out = renders::Output {
+            path: path.to_string(),
+            peaks: String::new(),
+            format: format.into(),
+            label: renders::operation(label),
+        };
+        renders::consolidate(list, &out)
     }
 
     /// **Where a save writes**, `to` or the file the take was opened from,
