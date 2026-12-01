@@ -163,15 +163,16 @@
           throw new Error("reopening lost the retained contents or source location");
         }
         // a session put in the window's place hands this one back, and the
-        // window goes on as the host's own
+        // handler goes on holding the window
         track.name = "before the new session";
         await sessionEditor.output();
         const window = sessionEditor.window;
         await sessionEditor.newFile();
-        await until(() => sessionEditor.closed, "the window handing its session back");
+        await until(() => multitrack.window === null, "the window handing its session back");
         if ([...multitrack.tracks][0]?.name !== "before the new session") {
           throw new Error("the window did not hand back what it left the multitrack as");
         }
+        if (sessionEditor.closed) throw new Error("the handler let go of a window that stays");
         sessionEditor.host.verb(window, "close");
         await until(() => !sessionEditor.host.isOpen(window.id), "the host's own window closing");
         // **a window with no session opens one from OPFS in its place**,
@@ -191,15 +192,16 @@
           throw new Error(`a session open in a window was opened twice: ${refused}`);
         }
         await rival.close();
-        // Close file hands the handler what it held, and the window stays empty
+        // Close file leaves the window empty, and the handler still holds it
         const stayed = empty.window;
         await empty.closeFile();
-        await until(() => empty.closed, "the window handing its session back");
+        await until(async () => (await empty.query("file")).empty === true, "the window letting its session go");
+        if (empty.closed) throw new Error("the handler let go of a window that stays");
         const none = await empty.host.callApp(stayed.id, { query: "file" });
         if (none.empty !== true) throw new Error(`Close file left the window with ${JSON.stringify(none)}`);
         empty.host.verb(stayed, "close");
         await until(() => !empty.host.isOpen(stayed.id), "the emptied window closing");
-        log("stored: the multitrack and its relative sources read back from OPFS, handed back when another session took the window, and opened from OPFS in an empty one");
+        log("stored: the multitrack and its relative sources read back from OPFS, handed back when another session took the window, which its handler still holds, and opened from OPFS in an empty one");
 
         // **a roll is an application too**: the page's sequence is the window's,
         // a second roll opens beside the first in one history with a transport
@@ -253,12 +255,13 @@
         await page.close();
         if (score.window !== null) throw new Error("the close did not hand the score back");
         // **another document in the window is no edit**: the score is handed
-        // back, and the window goes on with no step back across the change
+        // back, the handler goes on holding the window, which has no step
+        // back across the change
         const handed = await gui.edit(score, { title: "score" });
         const stays = handed.id;
         await handed.newFile();
-        await handed.wait(5);
-        if (!handed.closed || score.window !== null) throw new Error("new did not hand the score back");
+        await until(() => score.window === null, "new handing the score back");
+        if (handed.closed) throw new Error("the handler let go of a window that stays");
         const after = await handed.host.callApp(stays, { query: "history" });
         if (after.canUndo !== false) throw new Error("a new document has something to walk back");
         await handed.host.callApp(stays, { do: { verb: "close" } });
@@ -274,9 +277,8 @@
         }
         const bareWindow = bare.id;
         await bare.closeFile();
-        await until(() => bare.closed, "the window handing its score back");
-        const noScore = await bare.host.callApp(bareWindow, { query: "file" });
-        if (noScore.empty !== true) throw new Error(`Close file left the window with ${JSON.stringify(noScore)}`);
+        await until(async () => (await bare.host.callApp(bareWindow, { query: "file" })).empty === true, "Close file emptying the window");
+        if (bare.closed) throw new Error("the handler let go of a window that stays");
         await bare.host.callApp(bareWindow, { do: { verb: "close" } });
         // **a page over the sequence a roll shows** is one history with it
         const shown = new EventSequence([[0, new Event({ midinote: 60, dur: 1 })], [1, new Event({ midinote: 62, dur: 1 })]]);

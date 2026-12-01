@@ -1635,3 +1635,15 @@ finished work, where a pending item reads as done.
   for the offset at an instant (`SystemTimeToTzSpecificLocalTime`, through
   the `windows-sys` crate the tree already has), checked on a Windows
   build.
+
+- ⬜ **A script's `scope` after its applications leaves them on another
+  host** *(found 2026-12-01, running `clients/python/examples/panels/applications.py`
+  as a script)*. Run outside the code editor, the example's `open_app` and
+  `edit` open their windows on the ambient host they boot, and the
+  `scope(0)` after them resolves a host that follows the session's server:
+  from then on the ambient host lists none of those windows, and the
+  roll's `close()` answers "holds no application". The same happens with
+  the example as it was before 2026-12-01; inside the code editor there is
+  one host and it does not. Whether `scope` should take the host already
+  booted, and what becomes of the first one, is what to settle.
+

@@ -102,6 +102,10 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
+- ⬜ **A script's `scope` after its applications leaves them on another
+  host** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Outside the code
+  editor only; not new.
+
 - ⬜ **A roll's transposition from a script answers true and moves nothing**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Reproduced headless
   with a sequence of two notes selected; not new.

@@ -58,7 +58,8 @@ web = ["clausters.page", "clausters.runtime"]
 "clausters.defs" = ["BufferInfo", "ControlInfo", "DefInfo", "Expr", "Load", "MidiBinding",
                     "NodeInfo", "NodeMap", "Profile", "ProfileRow", "ServerInfo",
                     "ServerOptions", "ServerStatus", "UgenInfo", "UgenInput"]
-"clausters.gui" = ["WidgetInfo"]
+"clausters.gui" = ["WidgetInfo", "AppWindow"]
+"clausters.gui.editing" = ["AppWindow"]
 
 # The functions TypeScript has for what Python spells as a method, an
 # operator or `isinstance`, because a plain object has no methods, a
