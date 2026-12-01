@@ -66,8 +66,8 @@ class FakeHost {
         return { left: this.left, snapshot: null };
     }
 
-    async appWindows(): Promise<{ window: number; app: string; title: string; held: boolean }[]> {
-        return [{ window: 9, app: "multitrack", title: "raw", held: false }];
+    async appWindows(): Promise<{ window: number; app: string; title: string; held: boolean; path: string | null }[]> {
+        return [{ window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.json" }];
     }
 
     async callApp(window: number | { id: number }, call: Call): Promise<unknown> {
@@ -431,7 +431,9 @@ test("a window open already is listed and taken by its id", async () => {
     const host = new FakeHost();
     const { appWindows } = await import("../src/gui/editing/index.ts");
     const [listed] = await appWindows(host as unknown as GuiHost);
-    assert.deepEqual(listed, { window: 9, app: "multitrack", title: "raw", held: false });
+    assert.deepEqual(listed, {
+        window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.json",
+    });
     const editor = await openApp(null, { window: listed!, host: host as unknown as GuiHost });
     assert.ok(editor instanceof MultitrackEditor);
     assert.deepEqual(host.calls[0], ["open", "multitrack", { window: 9 }]);

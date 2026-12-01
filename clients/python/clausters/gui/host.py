@@ -1004,8 +1004,9 @@ class GuiHost:
     def app_windows(self, timeout: float = 5.0) -> list:
         """``/gui_app_list``: **the applications' windows this host holds**,
         whoever opened them -- this script, another client, a menu or a
-        hand -- one ``{"window", "app", "title", "held"}`` each, ``held``
-        whether a client holds it. One no client holds is taken by its id
+        hand -- one ``{"window", "app", "title", "held", "path"}`` each,
+        ``held`` whether a client holds it and ``path`` the file its
+        document is in, or ``None``. One no client holds is taken by its id
         (`clausters.gui.editing.open_app` with ``window``).
 
         Raises `clausters.errors.ReplyTimeout` past ``timeout``."""

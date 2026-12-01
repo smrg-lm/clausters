@@ -1220,18 +1220,21 @@ export class GuiHost {
     /**
      * `/gui_app_list`: **the applications' windows this host holds**,
      * whoever opened them -- this page, another client, a menu or a hand --
-     * one `{ window, app, title, held }` each, `held` whether a client holds
-     * it. One no client holds is taken by its id (`openApp` with
-     * `{ window }`).
+     * one `{ window, app, title, held, path }` each, `held` whether a client
+     * holds it and `path` the file its document is in, or `null`. One no
+     * client holds is taken by its id (`openApp` with `{ window }`).
      *
      * Rejects with `ReplyTimeout` past `timeout`.
      */
-    async appWindows(timeout = 5.0): Promise<{ window: number; app: string; title: string; held: boolean }[]> {
+    async appWindows(
+        timeout = 5.0,
+    ): Promise<{ window: number; app: string; title: string; held: boolean; path: string | null }[]> {
         return ((await this.app("/gui_app_list", [], timeout)) ?? []) as {
             window: number;
             app: string;
             title: string;
             held: boolean;
+            path: string | null;
         }[];
     }
 

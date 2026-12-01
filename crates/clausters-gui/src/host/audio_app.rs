@@ -273,6 +273,11 @@ pub(super) enum ToApp {
     /// answered what the window would leave if it closed now, which the
     /// client's structure settles from as a close settles it.
     Release { def_id: i32, reply: Reply },
+    /// **The applications' windows, listed** (`/gui_app_list`): each entry
+    /// of `listed` (`{"window", ...}`, what the host knows of it) answered
+    /// with the file its document is in (`path`), which only the
+    /// application knows.
+    List { listed: Vec<Value>, reply: Reply },
     /// **A quit's Save all**: every document a quit would lose work in is
     /// saved through its own Save, and [`FromApp::Saved`] says so once
     /// nothing is left -- or that the saving was called off, when work
@@ -863,6 +868,16 @@ impl App {
                 let (member, asks) = (window.member, window.asks());
                 self.member_call(member, json!({"verb": "sync", "asks": asks}));
                 self.say_actions(def_id);
+            }
+            ToApp::List { mut listed, reply } => {
+                for entry in &mut listed {
+                    let member = entry["window"]
+                        .as_i64()
+                        .and_then(|id| self.windows.get(&(id as i32)))
+                        .map(|window| window.member);
+                    entry["path"] = json!(member.and_then(|m| self.editing.document_path(m)));
+                }
+                self.answer(reply, Ok(json!(listed)));
             }
             ToApp::Release { def_id, reply } => {
                 let Some(window) = self.windows.get_mut(&def_id) else {

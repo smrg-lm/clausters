@@ -308,7 +308,8 @@ edit that renders once its render lands, so a {{alt script || page}} reads again
 is told rather than at intervals. **A window the {{alt script || page}} did not open is found
 and taken by its id**: {{alt `app_windows()` || `await appWindows()`}} lists the applications' windows the
 host holds, whoever opened them (a menu, a hand, another client), each with its
-application, its title and whether a client holds it, and
+application, its title, whether a client holds it and the file its document is
+in (`path`, none for an untitled document or a {{alt script's || page's}} structure), and
 {{alt `open_app(window=listed)` || `await openApp(null, { window: listed })`}} answers the editor of one no client holds,
 which is the {{alt script's || page's}} from then on: it reads what the window holds with
 `read()`, hears its changes and its close, and the window asks before a close

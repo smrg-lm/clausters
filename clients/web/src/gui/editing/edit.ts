@@ -467,6 +467,12 @@ export interface AppWindow {
     readonly title: string;
     /** Whether a client holds it: one that does is not taken. */
     readonly held: boolean;
+    /**
+     * The file its document is in: a take's sound file, a multitrack's
+     * session, a roll's or a page's file; `null` for a document in no file
+     * yet, or none.
+     */
+    readonly path: string | null;
 }
 
 /**
@@ -482,6 +488,7 @@ export async function appWindows(host?: GuiHost): Promise<AppWindow[]> {
         app: String(w.app),
         title: String(w.title),
         held: Boolean(w.held),
+        path: w.path == null ? null : String(w.path),
     }));
 }
 

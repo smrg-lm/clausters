@@ -101,7 +101,9 @@ impl Host {
             return diag::warn!("{from}: {GUI_APP_LIST} needs a seq");
         };
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-        let listed = self.app_windows();
+        let Err(listed) = self.list_app_windows(seq, from) else {
+            return;
+        };
         #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
         let listed: Vec<Value> = Vec::new();
         effects.push(HostEffect::Reply(app_reply(seq, Ok(json!(listed)))));

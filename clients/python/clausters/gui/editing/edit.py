@@ -440,6 +440,10 @@ class AppWindow:
     title: str
     #: Whether a client holds it: one that does is not taken.
     held: bool
+    #: The file its document is in: a take's sound file, a multitrack's
+    #: session, a roll's or a page's file; ``None`` for a document in no
+    #: file yet, or none.
+    path: "str | None" = None
 
 
 def app_windows(host=None) -> "list[AppWindow]":
@@ -454,7 +458,8 @@ def app_windows(host=None) -> "list[AppWindow]":
     """
     from .application import _resolve_host
 
-    return [AppWindow(int(w["window"]), str(w["app"]), str(w["title"]), bool(w["held"]))
+    return [AppWindow(int(w["window"]), str(w["app"]), str(w["title"]), bool(w["held"]),
+                      None if w.get("path") is None else str(w["path"]))
             for w in _resolve_host(host).app_windows()]
 
 

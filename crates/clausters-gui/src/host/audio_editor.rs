@@ -1499,6 +1499,27 @@ impl Host {
     /// **The applications' windows this host holds**, in the order they
     /// were opened: each one's id, its application, its title as the window
     /// says it, and whether a client holds it.
+    /// **`/gui_app_list`, answered to `from` as `seq`**: what the host
+    /// knows of each window ([`app_windows`](Self::app_windows)), with the
+    /// file each one's document is in, which the application adds. `Err`
+    /// holds the list to answer at once, where no application can be asked.
+    pub(super) fn list_app_windows(&mut self, seq: i32, from: ClientId) -> Result<(), Vec<Value>> {
+        let listed = self.app_windows();
+        if listed.is_empty() {
+            return Err(listed);
+        }
+        let reply = Reply::Client(from, seq, false);
+        match self.audio.as_mut() {
+            Some(audio) => audio
+                .ask(ToApp::List {
+                    listed: listed.clone(),
+                    reply,
+                })
+                .map_err(|_| listed),
+            None => Err(listed),
+        }
+    }
+
     pub(super) fn app_windows(&self) -> Vec<Value> {
         let Some(audio) = self.audio.as_ref() else {
             return Vec::new();

@@ -182,6 +182,23 @@ impl Editing {
         held
     }
 
+    /// **The file member `member`'s document was read from or last saved
+    /// to**: a take's sound file (the one in view), a multitrack's
+    /// session, a roll's or a page's file. `None` for a document that has
+    /// none yet (an untitled one, or a client's structure), and for a
+    /// window that holds no document.
+    pub fn document_path(&self, member: MemberId) -> Option<String> {
+        use crate::file::FileWindow;
+        match self.member(member)? {
+            Member::Audio(editor) => editor.file()["path"].as_str().map(str::to_owned),
+            Member::Multitrack(editor) => editor.file().path.clone(),
+            Member::Notes(editor) => FileWindow::file_path(editor.as_ref()),
+            #[cfg(feature = "notation")]
+            Member::Score(editor) => FileWindow::file_path(editor.as_ref()),
+            _ => None,
+        }
+    }
+
     /// **The members whose pass ended on its own**, in every application:
     /// each believes its transport rolls, and the engine has stopped it at
     /// the end of the take, the selection, the notes, the score or the

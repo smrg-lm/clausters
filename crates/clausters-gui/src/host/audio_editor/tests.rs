@@ -3847,7 +3847,10 @@ fn a_window_let_go_of_is_taken_by_another_client() {
     let let_go = release(&mut host, 3, first);
     assert!(let_go["ok"].get("left").is_some(), "{let_go}");
     let asked = door(&mut host, GUI_APP_LIST, vec![OscType::Int(4)], second);
-    assert_eq!(answered(&mut host, asked, 4)["ok"][0]["held"], false);
+    let listed = answered(&mut host, asked, 4);
+    assert_eq!(listed["ok"][0]["held"], false);
+    // **the list says the file each window's document is in**
+    assert_eq!(listed["ok"][0]["path"], json!(path), "{listed}");
     assert_eq!(take(&mut host, 5, second)["ok"]["window"], window);
     host.close_audio(window);
     let _ = std::fs::remove_file(&path);
@@ -3937,6 +3940,9 @@ fn a_client_that_went_lets_go_of_its_windows() {
         answered(host, asked, seq)["ok"][0]["held"].clone()
     };
     assert_eq!(listed(&mut host, 2), true);
+    // a client's sequence is in no file
+    let asked = door(&mut host, GUI_APP_LIST, vec![OscType::Int(9)], next);
+    assert_eq!(answered(&mut host, asked, 9)["ok"][0]["path"], Value::Null);
     host.client_left(gone);
     until(&mut host, "the window was never let go of", |h| {
         listed(h, 3) == false
