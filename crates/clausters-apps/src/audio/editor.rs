@@ -236,6 +236,10 @@ pub struct Outcome {
     /// Destination and shape of the successfully written snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved: Option<Value>,
+    /// **Where a read wrote the take**, and its shape and version: a write
+    /// that changed nothing of the document (`Command::Write`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub written: Option<Value>,
     /// Internal marker used when a draft decodes a window save.
     #[serde(skip)]
     pub(crate) save_requested: bool,

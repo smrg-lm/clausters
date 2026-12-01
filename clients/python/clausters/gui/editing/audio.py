@@ -323,6 +323,32 @@ class AudioEditor(HostedEditor):
             request["path"] = str(path)
         return str(self._do("save", request=request)["destination"]["path"])
 
+    def read(self, path: "str | None" = None, *, sample_format: str = "float"):
+        """**What the file in focus holds now, whole, and its version**:
+        ``(sound_file, version)``, the take as the edits have left it written
+        to a sound file, the document left as it was -- its file, its dirty
+        mark and its history. Samples cross by disk, never by the wire:
+        the file is what a buffer reads (`clausters.Buffer.read`).
+
+        Written at ``path``, a file the take does not read, or, with none,
+        in the host's folder for reads, which lasts as long as the host does
+        (name a ``path`` to keep it). ``sample_format`` is `save`'s. What
+        every application's editor answers (`HostedEditor.read`).
+
+        Raises:
+            ValueError: the format is not one of `save`'s, or ``path`` is a
+                file the take reads.
+        """
+        from ...soundfile import SoundFile
+
+        request = {"format": str(sample_format)}
+        if path is not None:
+            request["path"] = str(path)
+        wrote = self._do("write", request=request)["destination"]
+        held = SoundFile(str(wrote["path"]), int(wrote["frames"]), int(wrote["channels"]),
+                         float(wrote["rate"]), None, str(sample_format))
+        return held, int(wrote["version"])
+
     def new_file(self, channels: int, rate: float) -> None:
         """Add and focus a new file of ``channels`` at ``rate``, as File ->
         New... does: it has no samples until an edit puts them there, and is

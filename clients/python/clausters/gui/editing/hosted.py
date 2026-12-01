@@ -437,6 +437,35 @@ class HostedEditor(WindowVerbs):
         """What a redo would be called, for a menu item."""
         return self._query("history").get("redoLabel")
 
+    # ---- what the window holds ----
+
+    @property
+    def version(self) -> int:
+        """**The version of what the window holds now**: its editing
+        context's, which every edit moves, a hand's or a script's, in this
+        window or another of the same context. It is the version `read`
+        answers with, so a structure read before can be told stale."""
+        return int(self._query("version").get("version", 0))
+
+    def read(self):
+        """**What the window holds now, whole, and its version**:
+        ``(structure, version)``, read in one turn, so no edit falls between
+        two of its parts.
+
+        The structure is a copy, of the kind the editor edits (the
+        multitrack's `clausters.document.Multitrack`, a roll's
+        `clausters.seq.EventSequence`, a page's `clausters.notation.Score`,
+        or the sequence it reads), whoever made it: the one this editor was
+        opened over, one the window was opened empty on, or one the hand
+        opened in it. It is the script's, and the window does not change it
+        afterwards; ``None`` when the window holds no document."""
+        answer = self._app_call({"read": {}}) or {}
+        return self._read_back(answer), int(answer.get("version", 0))
+
+    def _read_back(self, held: dict):
+        """The structure ``held`` names, as `read` answers it."""
+        raise NotImplementedError
+
     #: What a window's time ruler counts in, by the verb that chooses it.
     _RULER_UNITS = ("beats", "time", "samples")
 

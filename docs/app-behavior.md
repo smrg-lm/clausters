@@ -480,6 +480,15 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **A client reaches every application the same way.** Every application's
+  handler answers the same members under the same names, in both clients,
+  and an application that does it its own way is the defect: `read()` is a
+  copy of what the window holds now, whole, with its editing context's
+  `version`, read in one turn; `version` is that version alone. A take is
+  samples, which cross by disk: the audio editor's `read` writes the file in
+  focus to a sound file and changes nothing of the document. A change here
+  is checked in every application, the points editor in the client's
+  process included.
 - **Renders live on disk and go with their session.** An editor's working
   folder is under the user's cache (`clausters_gui::host::workspace`), never the
   temporary directory, which is memory on many machines; it is removed when

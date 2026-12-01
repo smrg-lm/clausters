@@ -188,6 +188,27 @@ export class PointsEditor extends Editor<EditableCurve> {
         this.publishActions();
     }
 
+    /**
+     * **What the window holds now, whole, and its version**: `[curve,
+     * version]`, the curve a copy of the one edited, of its kind, which the
+     * window does not change afterwards -- what every application's editor
+     * answers (`read` on a hosted editor). The curve edited is the page's too,
+     * and is read in place as well.
+     */
+    async read(): Promise<[EditableCurve, number]> {
+        const curve = this.structure;
+        const kind = curve.constructor as { read?: (written: unknown) => EditableCurve };
+        const written = (curve as { write?: () => unknown }).write;
+        if (typeof written === "function" && typeof kind.read === "function") {
+            return [kind.read(written.call(curve)), await this.version()];
+        }
+        // a curve's points are replaced whole by `setPoints`, so a copy of the
+        // object holding the same points shares nothing that moves
+        const held = Object.assign(Object.create(Object.getPrototypeOf(curve)), curve) as EditableCurve;
+        held.setPoints(curve.toPoints());
+        return [held, await this.version()];
+    }
+
     constructor(curve: EditableCurve, options: PointsEditorOptions) {
         const { min, max, start, end, ...rest } = options;
         if ((min === undefined) !== (max === undefined)) {

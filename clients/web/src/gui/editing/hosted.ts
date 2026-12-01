@@ -457,6 +457,37 @@ export abstract class HostedEditor {
         return ((await this.query("history")).redoLabel ?? null) as string | null;
     }
 
+    // ---- what the window holds ----
+
+    /**
+     * **The version of what the window holds now**: its editing context's,
+     * which every edit moves, a hand's or the page's, in this window or another
+     * of the same context. It is the version {@link HostedEditor.read} answers
+     * with, so a structure read before can be told stale.
+     */
+    async version(): Promise<number> {
+        return Number((await this.query("version")).version ?? 0);
+    }
+
+    /**
+     * **What the window holds now, whole, and its version**: `[structure,
+     * version]`, read in one turn, so no edit falls between two of its parts.
+     *
+     * The structure is a copy, of the kind the editor edits (the multitrack's
+     * `Multitrack`, a roll's `EventSequence`, a page's `Score`, or the sequence
+     * it reads), whoever made it: the one this editor was opened over, one the
+     * window was opened empty on, or one the hand opened in it. It is the
+     * page's, and the window does not change it afterwards; `null` when the
+     * window holds no document.
+     */
+    async read(): Promise<[unknown, number]> {
+        const answer = ((await this.call({ read: {} })) ?? {}) as Record<string, unknown>;
+        return [await this.readBack(answer), Number(answer.version ?? 0)];
+    }
+
+    /** The structure `held` names, as {@link HostedEditor.read} answers it. @internal */
+    protected abstract readBack(held: Record<string, unknown>): Promise<unknown>;
+
     /** **The window's actions as they read now**, by verb. */
     actions(): Promise<Record<string, any>> {
         return this.query("actions");

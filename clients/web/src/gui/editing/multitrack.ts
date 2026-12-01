@@ -194,6 +194,11 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         if (this.pending === 0 && state !== null && typeof state === "object") this.multitrack?.holdWritten(state as Extra);
     }
 
+    protected override async readBack(held: Record<string, unknown>): Promise<unknown> {
+        const written = held.multitrack;
+        return written !== null && typeof written === "object" ? Multitrack.read(written as Extra) : null;
+    }
+
     /** The session file it opened, or `null` for an untitled one. */
     get path(): string | null {
         return this.filed;

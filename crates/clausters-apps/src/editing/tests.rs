@@ -83,6 +83,62 @@ fn a_notes_editor_edits_the_shared_sequence_and_undoes_through_the_context() {
     );
 }
 
+/// **A read is what the member holds now, whole, with the version a change
+/// moved it to**: the sequence a roll edits and the multitrack a window
+/// holds, in the shape their windows leave them in.
+#[test]
+fn a_read_is_the_whole_structure_and_its_version() {
+    use clausters_document::EventSequence;
+    use clausters_document::events::Event as SeqEvent;
+    use std::sync::{Arc, Mutex};
+
+    let sequence = Arc::new(Mutex::new(EventSequence::new(vec![SeqEvent::new(
+        0.0,
+        json!({"midinote": 60, "sustain": 1.0, "amp": 0.1}),
+    )])));
+    let mut editing = Editing::new();
+    let opened: Value =
+        serde_json::from_str(&editing.open_notes("seq", sequence, r#"{"rate": 100.0}"#)).unwrap();
+    let member = opened["member"].as_u64().unwrap() as MemberId;
+    call_json(
+        &mut editing,
+        &json!({"verb": "member", "member": member, "call": {"verb": "window", "widget": 40}})
+            .to_string(),
+    );
+    let before = editing.read(member);
+    assert_eq!(before["version"], json!(editing.version()));
+    assert_eq!(
+        before["sequence"]["events"][0]["data"]["midinote"],
+        json!(60)
+    );
+    let moved = vec![
+        json!(1),
+        json!(50.0),
+        json!(100.0),
+        json!(67.0),
+        json!(13.0),
+        json!(0.0),
+    ];
+    editing
+        .event(member, &event(40, 1, "notes", moved))
+        .unwrap();
+    let after = editing.read(member);
+    assert!(after["version"].as_i64() > before["version"].as_i64());
+    assert_eq!(
+        after["sequence"]["events"][0]["data"]["midinote"],
+        json!(67.0)
+    );
+    assert!(after.get("kind").is_none(), "a read is no effect");
+
+    let multitrack = editing.join("multitrack", a_multitrack());
+    let read = editing.read(multitrack);
+    assert_eq!(read["version"], json!(editing.version()));
+    assert_eq!(
+        read["multitrack"]["tracks"].as_array().map(Vec::len),
+        Some(1)
+    );
+}
+
 /// An engraver that keeps the document it is handed and draws nothing.
 #[cfg(feature = "notation")]
 pub(super) struct Kept(pub(super) std::sync::Mutex<String>);

@@ -167,6 +167,12 @@ class MultitrackEditor(Marking, HostedEditor):
         window's while it is open, ``None`` for one opened over nothing."""
         return self._multitrack
 
+    def _read_back(self, held: dict):
+        from ...document import Multitrack
+
+        written = held.get("multitrack")
+        return Multitrack.read(written) if written is not None else None
+
     @property
     def session(self):
         """The `clausters.gui.editing.MultitrackSession` it was opened over, or ``None``

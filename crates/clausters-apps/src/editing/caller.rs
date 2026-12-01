@@ -152,6 +152,31 @@ impl Editing {
         }
     }
 
+    /// **What member `member` holds now, whole, with the context's
+    /// `version`**: read in one turn, so no hand's edit falls between two of
+    /// its parts, and the version is the one a change notice names. It is
+    /// what the member's window would leave if it closed now: a
+    /// multitrack's `multitrack` and `snapshot`, a roll's `sequence`, a
+    /// page's `mei`, `path` and the `sequence` it reads, when it reads one.
+    /// An audio member's take is samples, which cross by disk: its `read`
+    /// action writes them, and this answers its version alone.
+    pub fn read(&mut self, member: MemberId) -> Value {
+        let mut held = match self.member(member) {
+            Some(Member::Multitrack(_)) => self.closing(member, "read"),
+            Some(Member::Notes(_)) => self.roll_closing(member, "read")["left"].take(),
+            #[cfg(feature = "notation")]
+            Some(Member::Score(_)) => self.roll_closing(member, "read")["left"].take(),
+            _ => json!({}),
+        };
+        if let Some(fields) = held.as_object_mut() {
+            fields.remove("kind");
+        } else {
+            held = json!({});
+        }
+        held["version"] = json!(self.version());
+        held
+    }
+
     /// **The members whose pass ended on its own**, in every application:
     /// each believes its transport rolls, and the engine has stopped it at
     /// the end of the take, the selection, the notes, the score or the

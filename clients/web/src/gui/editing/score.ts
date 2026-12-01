@@ -256,6 +256,15 @@ export class ScoreEditor extends SequenceHandler {
         void (direction === "undo" ? this.undo() : this.redo());
     }
 
+    protected override async readBack(held: Record<string, unknown>): Promise<unknown> {
+        // the sequence the page reads, when it reads one; else the page
+        if (held.sequence !== null && held.sequence !== undefined) return super.readBack(held);
+        if (typeof held.mei !== "string") return null;
+        const score = await Score.open(held.mei);
+        score.path = typeof held.path === "string" ? held.path : null;
+        return score;
+    }
+
     /** The score on the page: the one the editor was opened over, or -- over a sequence -- the reading of it, which follows the sequence; `null` for an editor opened over no score. */
     get score(): Score | null {
         return this.#score;

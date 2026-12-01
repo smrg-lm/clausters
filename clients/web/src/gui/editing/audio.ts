@@ -250,7 +250,7 @@ export class AudioEditor extends HostedEditor {
         return answer;
     }
 
-    private async version(): Promise<number> {
+    private async historyVersion(): Promise<number> {
         return Number((await this.query("history")).version ?? 0);
     }
 
@@ -398,6 +398,39 @@ export class AudioEditor extends HostedEditor {
     }
 
     /**
+     * **What the file in focus holds now, whole, and its version**:
+     * `[soundFile, version]`, the take as the edits have left it written to a
+     * sound file, the document left as it was -- its file, its dirty mark and
+     * its history. Samples cross by disk, never by the wire: the file is what a
+     * buffer reads (`Buffer.read`).
+     *
+     * Written at `path`, a file the take does not read, or, with none, in the
+     * host's folder for reads, which lasts as long as the host does (name a
+     * `path` to keep it). `sampleFormat` is {@link AudioEditor.save}'s. What
+     * every application's editor answers ({@link HostedEditor.read}). A path
+     * in a page names its own storage.
+     */
+    override async read({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<[SoundFile, number]> {
+        const request: Record<string, unknown> = { format: String(sampleFormat) };
+        if (path !== undefined) request.path = String(path);
+        const wrote = (await this.act("write", { request })).destination;
+        const held = new SoundFile(
+            String(wrote.path),
+            Number(wrote.frames),
+            Number(wrote.channels),
+            Number(wrote.rate),
+            null,
+            String(sampleFormat),
+        );
+        return [held, Number(wrote.version)];
+    }
+
+    /** A take is read by {@link AudioEditor.read}, which writes it. @internal */
+    protected override async readBack(): Promise<unknown> {
+        return null;
+    }
+
+    /**
      * Add and focus a new file of `channels` at `rate`, as File -> New... does:
      * it has no samples until an edit puts them there, and is made and saved
      * in 32-bit float.
@@ -511,7 +544,7 @@ export class AudioEditor extends HostedEditor {
     }
 
     private async view(verb: string, args: Record<string, unknown> = {}): Promise<any> {
-        return this.act("verb", { call: { verb, version: await this.version(), ...args } });
+        return this.act("verb", { call: { verb, version: await this.historyVersion(), ...args } });
     }
 
     /** The active edit body, separate from the take's visual layers. */

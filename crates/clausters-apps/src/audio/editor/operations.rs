@@ -25,6 +25,11 @@ pub enum Command {
         target: Option<String>,
         format: String,
     },
+    /// **Write what the take holds now to `target`**, a file the take does
+    /// not read, changing nothing of the document: its file, its dirty mark
+    /// and its history stay as they were. What a client reads the samples
+    /// through, by disk.
+    Write { target: String, format: String },
     /// A sample edit in the existing host gesture vocabulary.
     Edit(Event),
     /// Paste or mix what the clipboard carries; host offsets are decoded by
@@ -92,6 +97,14 @@ enum Change {
         // A save over a file the list reads moved it: the list names it
         // where it is now.
         contents: Box<Contents>,
+    },
+    /// A write of the take elsewhere: the document is as it was, and the
+    /// operation answers where it wrote.
+    Written {
+        target: String,
+        frames: u64,
+        channels: u32,
+        rate: f64,
     },
 }
 
@@ -297,6 +310,37 @@ impl Application for AudioEditor {
                     }),
                 }
             }
+            Command::Write {
+                target: destination,
+                format,
+            } => {
+                let path = draft.save_target(Some(destination), &format)?;
+                if path == draft.file.target || draft.file.sources.values().any(|s| s.path == path)
+                {
+                    return Err(format!(
+                        "'{path}' is a file the take reads: a read is written elsewhere"
+                    ));
+                }
+                let frames = draft.length();
+                let out = renders::Output {
+                    path: path.clone(),
+                    peaks: String::new(),
+                    format,
+                    label: renders::operation("read"),
+                };
+                access = Access::Snapshot(0);
+                batches.push(Batch {
+                    member: request.member,
+                    server: request.server,
+                    steps: vec![renders::consolidate(&draft.render_list(0, frames)?, &out)],
+                });
+                Change::Written {
+                    target: path,
+                    frames,
+                    channels: self.file.channels,
+                    rate: self.file.rate,
+                }
+            }
             command => {
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
@@ -372,7 +416,9 @@ impl Application for AudioEditor {
                         outcome.changed = true;
                         Vec::new()
                     }
-                    Command::Save { .. } | Command::WindowSave(_) => unreachable!(),
+                    Command::Save { .. } | Command::Write { .. } | Command::WindowSave(_) => {
+                        unreachable!()
+                    }
                 };
                 if !steps.is_empty() {
                     batches.push(Batch {
@@ -478,7 +524,7 @@ impl Application for AudioEditor {
         }
         let current = self.over_file(delta.target.object, |editor| editor.file.revision);
         if current.is_none()
-            || (!matches!(delta.change, Change::Save { .. })
+            || (!matches!(delta.change, Change::Save { .. } | Change::Written { .. })
                 && current != Some(delta.expected_revision))
         {
             return self.abort(
@@ -492,7 +538,7 @@ impl Application for AudioEditor {
             && self.window_state.binding_generation == delta.binding;
         let applied = self
             .over_file(delta.target.object, |editor| {
-                if !matches!(delta.change, Change::Save { .. })
+                if !matches!(delta.change, Change::Save { .. } | Change::Written { .. })
                     && editor.file.revision != delta.expected_revision
                 {
                     return false;
@@ -563,6 +609,16 @@ impl Application for AudioEditor {
                         editor.file.target = target;
                         editor.file.written_format = Some(format);
                         editor.file.saved_revision = revision;
+                    }
+                    Change::Written {
+                        target,
+                        frames,
+                        channels,
+                        rate,
+                    } => {
+                        delta.outcome.written = Some(json!({"path": target,
+                            "frames": frames, "channels": channels, "rate": rate,
+                            "version": delta.outcome.version}));
                     }
                 }
                 editor.file.dirty = editor.file.revision != editor.file.saved_revision;

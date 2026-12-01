@@ -85,6 +85,11 @@ export abstract class SequenceHandler extends HostedEditor {
         }
     }
 
+    protected override async readBack(held: Record<string, unknown>): Promise<unknown> {
+        const written = held.sequence;
+        return written !== null && typeof written === "object" ? EventSequence.fromData(written) : null;
+    }
+
     /** Brings the sequence the page holds to the window's. */
     protected async followSequence(): Promise<void> {
         const sequence = this.shown;

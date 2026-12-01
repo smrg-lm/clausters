@@ -730,6 +730,44 @@ fn an_edit_during_a_save_stays_dirty_and_its_undo_is_clean() {
     assert_eq!(back["dirty"], false, "the saved revision again");
 }
 
+/// **A read writes the take elsewhere and changes nothing of the
+/// document**: its file, its dirty mark and its undo stay as they were, the
+/// answer says where it wrote and at which version, and a file the take
+/// reads is refused.
+#[test]
+fn a_read_writes_the_take_and_leaves_the_document_as_it_was() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let action = cut(1, &editing);
+    client.run(&mut editing, member, action);
+    let before = binding(&mut editing, member);
+    let version = editing.version();
+    let read = client.run(
+        &mut editing,
+        member,
+        json!({"verb": "write", "request": {"path": "/reads/a.wav"}}),
+    );
+    assert!(read["error"].is_null(), "{read}");
+    let wrote = &read["result"]["destination"];
+    assert_eq!(wrote["path"], "/reads/a.wav");
+    assert_eq!(wrote["frames"], 80);
+    assert_eq!(wrote["version"], version);
+    let after = binding(&mut editing, member);
+    assert_eq!(after["dirty"], true, "a read saves nothing");
+    assert_eq!(after["file"]["path"], before["file"]["path"]);
+    assert_eq!(editing.version(), version, "a read is no edit");
+    let refused = client.run(
+        &mut editing,
+        member,
+        json!({"verb": "write", "request": {"path": before["file"]["path"]}}),
+    );
+    assert!(
+        refused["error"].is_object(),
+        "the take's own file: {refused}"
+    );
+}
+
 /// **A write the server refuses** keeps the file dirty and its target
 /// where it was; the same save, retried, succeeds.
 #[test]

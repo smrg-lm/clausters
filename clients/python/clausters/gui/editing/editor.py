@@ -372,6 +372,13 @@ class Editor(WindowVerbs):
         The context's, moved by its turns, steps and records and never here."""
         return self._editing.version
 
+    @property
+    def version(self) -> int:
+        """**The version of what the window holds now**: its editing
+        context's, which every edit moves, a hand's or a script's, in this
+        window or another of the same context."""
+        return int(self._version)
+
     def _registered(self) -> int:
         """This structure's identity in the history, minted on first use.
 

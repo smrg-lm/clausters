@@ -42,6 +42,11 @@ pub(crate) enum AudioCommand {
         #[serde(default = "float_format")]
         format: String,
     },
+    Write {
+        path: String,
+        #[serde(default = "float_format")]
+        format: String,
+    },
     Edit {
         event: Event,
     },
@@ -393,7 +398,8 @@ impl Editing {
         let Some(mut outcome) = settled.outcome else {
             return Operated::protocol(settled.protocol);
         };
-        let destination = outcome.saved.clone().unwrap_or_else(|| {
+        let destination = outcome.saved.clone().or_else(|| outcome.written.clone());
+        let destination = destination.unwrap_or_else(|| {
             editor
                 .over_file(target.object, |editor| json!({"path": editor.target()}))
                 .unwrap_or(Value::Null)
@@ -605,6 +611,10 @@ impl Editing {
                 let command = match command {
                     AudioCommand::Open => Command::Open,
                     AudioCommand::Save { path, format } => Command::Save {
+                        target: path,
+                        format,
+                    },
+                    AudioCommand::Write { path, format } => Command::Write {
                         target: path,
                         format,
                     },

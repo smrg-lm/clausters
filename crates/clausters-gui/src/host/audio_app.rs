@@ -447,6 +447,10 @@ struct App {
     /// its play tool is drawn again when that changes -- a pass that ended
     /// on its own included.
     rolled: HashMap<i32, bool>,
+    /// **The folder a client's read of a take is written to** when it names
+    /// no path, made at the first: it lasts as long as the host does, and a
+    /// sweep takes it after, as it takes a window's.
+    reads: Option<crate::host::workspace::Workspace>,
 }
 
 /// **What wakes the host's loop** when the application has said something:
@@ -583,6 +587,7 @@ fn run(make: MakeEngine, rx: Receiver<ToApp>, out: Said) {
         out,
         saving_all: None,
         rolled: HashMap::new(),
+        reads: None,
         unsaved: Vec::new(),
     };
     loop {
@@ -1605,10 +1610,16 @@ impl App {
                     Err(("value".into(), "the box holds no notes".into())),
                 ),
             }
+        } else if call.get("read").is_some() {
+            // **what the window holds, whole**, in this one turn
+            let answer = self.editing.read(member);
+            self.answer(reply, Ok(answer));
         } else if let Some(query) = call["query"].as_str() {
             // what the window reads of the editor: its transport, its
-            // actions, the history of the file in focus
+            // actions, the history of the file in focus, the context's
+            // version
             let answer = match query {
+                "version" => json!({"version": self.editing.version()}),
                 "actions" => self.app.call(
                     &mut self.editing,
                     &json!({"verb": "actions", "member": member}),
@@ -1623,6 +1634,16 @@ impl App {
         } else if let Some(Value::Object(action)) = call.get("do") {
             let mut action = Value::Object(action.clone());
             action["window"] = json!(true);
+            // **a read of a take that names no file** is written to the
+            // host's folder for reads
+            if action["verb"] == "write"
+                && action["request"]["path"].as_str().is_none_or(str::is_empty)
+            {
+                match self.read_path(def_id) {
+                    Ok(path) => action["request"]["path"] = json!(path),
+                    Err(error) => return self.answer(reply, Err(("runtime".into(), error))),
+                }
+            }
             let token = self.next_token;
             self.next_token += 1;
             let ran = self.app.act(&mut self.editing, member, action, token, None);
@@ -1650,6 +1671,24 @@ impl App {
                 )),
             );
         }
+    }
+
+    /// **Where a read of window `def_id`'s take is written** when its client
+    /// names no file: in the host's folder for reads, named by the window
+    /// and the version it reads.
+    fn read_path(&mut self, def_id: i32) -> Result<String, String> {
+        if self.reads.is_none() {
+            let made = crate::host::workspace::Workspace::create("reads")
+                .map_err(|e| format!("no folder to write the read in: {e}"))?;
+            self.reads = Some(made);
+        }
+        let folder = self.reads.as_ref().map(|w| w.path().to_path_buf());
+        let named = format!("{def_id}-{}.wav", self.editing.version());
+        Ok(folder
+            .unwrap_or_default()
+            .join(named)
+            .to_string_lossy()
+            .into_owned())
     }
 
     /// Every run whose render landed carried on, and said.

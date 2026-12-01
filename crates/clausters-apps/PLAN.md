@@ -3515,15 +3515,22 @@ holds what is open.
     `crates/clausters-document/PLAN.md`, "The host keeps the pile and a
     client reads what changed") or only the version is decided with that
     entry.
-  - ⬜ **A read is whole, and carries its version.** Through the window a
-    client reads one call at a time, so a hand's edit between two calls
-    gives a read that is half before it and half after. A read of the whole
-    structure at once, answered with the editing context's version, which
-    is the version a change notice names, so a client can tell whether what
-    it holds is still current.
-  - ⬜ **An audio editor's samples cross by disk.** *(Decided by the user
+  - ✅ **A read is whole, and carries its version.** *(Done 2026-12-01:
+    `Editing::read`, the door's `{"read": {}}` and query `version`; both
+    clients' `read()` and `version` on every application's handler, the
+    points editor's included.)* Through the window a client read one call
+    at a time, so a hand's edit between two calls gave a read that was half
+    before it and half after. A read of the whole structure at once,
+    answered with the editing context's version, which is the version a
+    change notice names, so a client can tell whether what it holds is
+    still current.
+  - ✅ **An audio editor's samples cross by disk.** *(Decided by the user
     the same day: the samples are written to and read from disk, never
-    streamed, for the amount of samples an audio editor holds.)* What
+    streamed, for the amount of samples an audio editor holds. Done
+    2026-12-01 with the read above: the audio member's `write` action,
+    `Command::Write`, which consolidates the take into a file the take does
+    not read and commits nothing; with no path the host writes it in a
+    working folder of its own for reads, which lasts as long as the host.)* What
     comes back from an audio editor today is the take's description
     (`parts`, spans of files) and a `SoundFile` once it is saved; the
     samples edited, unsaved, do not reach a buffer of the client's server,

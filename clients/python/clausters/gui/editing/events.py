@@ -100,6 +100,10 @@ class SequenceHandler(HostedEditor):
     def _block(self, label: str) -> _Block:
         return _Block(self, label)
 
+    def _read_back(self, held: dict):
+        written = held.get("sequence")
+        return EventSequence.from_data(written) if written is not None else None
+
     @property
     def _history(self) -> _RemoteHistory:
         return _RemoteHistory(self)

@@ -144,6 +144,24 @@ class PointsEditor(Editor):
                    name=_name(self.structure), target=_target(self.structure),
                    plays=self._on_play is not None)
 
+    def read(self):
+        """**What the window holds now, whole, and its version**:
+        ``(curve, version)``, the curve a copy of the one edited, of its kind,
+        which the window does not change afterwards -- what every
+        application's editor answers.
+        The curve edited is the script's too, and is read in place as well."""
+        curve = self.structure
+        written, reader = getattr(curve, "write", None), getattr(type(curve), "read", None)
+        if callable(written) and callable(reader):
+            return reader(written()), self.version
+        # a curve's points are replaced whole by `set_points`, so a copy of
+        # the object holding the same points shares nothing that moves
+        import copy
+
+        held = copy.copy(curve)
+        held.set_points(curve.to_points())
+        return held, self.version
+
     @property
     def on_play(self):
         """What plays the curve, called with nothing when the window's play is

@@ -171,6 +171,18 @@ class ScoreEditor(SequenceHandler):
         ``None`` for an editor opened over no score."""
         return self._score
 
+    def _read_back(self, held: dict):
+        # the sequence the page reads, when it reads one; else the page
+        if held.get("sequence") is not None:
+            return super()._read_back(held)
+        if not isinstance(held.get("mei"), str):
+            return None
+        from ...notation import Score
+
+        score = Score(held["mei"])
+        score.path = held.get("path")
+        return score
+
     @property
     def refused(self) -> "str | None":
         """**Why the last verb was refused**, or ``None`` when it was not: the

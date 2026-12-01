@@ -116,6 +116,15 @@ impl Session {
                 Task::TakeCompleted,
                 Task::Destination,
             ],
+            AudioAction::Write { path, format } => vec![
+                Task::Operation {
+                    command: Some(AudioCommand::Write { path, format }),
+                    prepared: None,
+                    repairing: false,
+                },
+                Task::TakeCompleted,
+                Task::Destination,
+            ],
             AudioAction::Operation {
                 command,
                 prepared,

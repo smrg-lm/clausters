@@ -289,6 +289,20 @@ curve.toPoints();      // the curve, as it was left
 `editor.close()` closes the window from the {{alt script || page}} — the history is not closed
 with it, since an undo order belongs to the data.
 
+**A copy of what the window holds, whole, is `read()`**, the same in every
+application: {{alt `structure, version = editor.read()` || `const [structure, version] = await editor.read()`}}
+answers what the window holds now, read in one turn so no edit falls between
+two of its parts, and the version of its editing context then. The structure is
+a copy of the kind the editor edits (a multitrack, a sequence, a symbolic
+score, a curve) that the window does not change afterwards, whoever made what
+it holds: the one handed over, or one the window opened empty or the hand
+opened in it. {{alt `editor.version` || `await editor.version()`}} is the version alone, so a copy read
+before can be told stale. **A take is samples, and samples cross by disk**:
+the audio editor's `read` writes what the file in focus holds now to a sound
+file (at a path given, or in a folder of the host's that lasts as long as the
+host does), leaving the document as it was, and answers that file, which a
+buffer reads.
+
 **Two calls over one structure give two windows and one stack.** The editing
 context belongs to the data, so an undo in either window steps the one order both
 of them made. And a window composing several structures passes one context

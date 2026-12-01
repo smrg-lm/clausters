@@ -339,8 +339,8 @@ export class Editor<S = unknown> implements Adopting {
         this.givenContext = context;
         this.app =
             app ??
-            new Application({ context, baseId, version: () => this.version });
-        this.echo = new Echo(() => this.version, this.app.host);
+            new Application({ context, baseId, version: () => this.docVersion });
+        this.echo = new Echo(() => this.docVersion, this.app.host);
         this.app.register(this);
     }
 
@@ -514,8 +514,17 @@ export class Editor<S = unknown> implements Adopting {
      * The version -- the counter the host names back on its next gesture. The
      * context's, moved by its turns, steps and records and never here.
      */
-    protected get version(): number {
+    protected get docVersion(): number {
         return this.editing.version;
+    }
+
+    /**
+     * **The version of what the window holds now**: its editing context's,
+     * which every edit moves, a hand's or the page's, in this window or another
+     * of the same context.
+     */
+    async version(): Promise<number> {
+        return this.docVersion;
     }
 
     /**
@@ -777,7 +786,7 @@ export class Editor<S = unknown> implements Adopting {
             seq: Math.trunc(Number(rawArgs[1] ?? 0)),
             against: Math.trunc(Number(rawArgs[2] ?? 0)),
             tag: rawArgs.length > 3 ? String(rawArgs[3]) : "",
-            version: this.version,
+            version: this.docVersion,
             // The two the page answers for, because it is the page that holds
             // the window and the view's widget table.
             isWindow: this.windowId !== null &&
@@ -815,7 +824,7 @@ export class Editor<S = unknown> implements Adopting {
             return false;
         }
         const changed = this.route([rawArgs[0], ...rawArgs.slice(3)]);
-        this.applied = this.version;
+        this.applied = this.docVersion;
         // Answered whatever happened, and answered with a *value*: applied,
         // transformed and refused are one message.
         this.acknowledge(seq, this.reason);

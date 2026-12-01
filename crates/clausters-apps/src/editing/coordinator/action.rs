@@ -34,6 +34,12 @@ pub(crate) enum AudioAction {
         path: Option<String>,
         format: String,
     },
+    /// **What the file in focus holds now, written to `path`** in `format`,
+    /// the document left as it was: a client's read of the samples.
+    Write {
+        path: String,
+        format: String,
+    },
     /// An operation: from its command, or as a history step prepared it.
     Operation {
         command: Option<AudioCommand>,
@@ -136,6 +142,17 @@ impl AudioAction {
                     format: request.format.unwrap_or_else(|| "float".into()),
                 }
             }
+            "write" => AudioAction::Write {
+                path: action["request"]["path"]
+                    .as_str()
+                    .filter(|p| !p.is_empty())
+                    .ok_or("a read is written to a path")?
+                    .to_string(),
+                format: action["request"]["format"]
+                    .as_str()
+                    .unwrap_or("float")
+                    .to_string(),
+            },
             "operation" => AudioAction::Operation {
                 command: match action.get("command").filter(|c| !c.is_null()) {
                     Some(command) => {
