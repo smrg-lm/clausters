@@ -510,8 +510,29 @@ impl<M: Medium> AudioEditorPlayback<M> {
     /// Frees everything the editor made, and the transport's marks with it,
     /// and releases the transport it allocated.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        let steps = self.clear(ids)?;
+        self.give_back(ids)?;
+        Ok(steps)
+    }
+
+    /// **Whether something else freed a node it made** -- a client's panic,
+    /// a script's free ([`Medium::lost`]).
+    pub fn lost(&self) -> bool {
+        self.applier.lost()
+    }
+
+    /// **What it made was freed by something else**: forgets what is gone,
+    /// frees what is left ([`Self::clear`]) and keeps its transport, so the
+    /// next sync or play makes it all again.
+    pub fn recover(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        self.applier.forget_lost();
+        self.clear(ids)
+    }
+
+    /// Frees everything the editor made, and the transport's marks with it;
+    /// the transport stays.
+    pub fn clear(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         if self.width == 0 {
-            self.give_back(ids)?;
             return Ok(Vec::new());
         }
         let mut steps = Vec::new();
@@ -556,7 +577,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
         self.focus = None;
         self.with.clear();
         self.width = 0;
-        self.give_back(ids)?;
+        self.passes = Passes::default();
         Ok(steps)
     }
 

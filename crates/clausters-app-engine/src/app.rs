@@ -272,6 +272,13 @@ impl App {
             let playing = json!({"verb": "playing", "window": true});
             out.push(self.act(editing, member, playing, 0, None));
         }
+        // **What something else freed is made again**: a panic on the
+        // engine, a script's free. An audio member syncs its file in view
+        // again through its own action, as an open does.
+        for member in editing.recover(&mut self.ids) {
+            let sound = json!({"verb": "sound", "window": true});
+            out.push(self.act(editing, member, sound, 0, None));
+        }
         out
     }
 

@@ -528,6 +528,17 @@ code that keeps it lives.
   back to the start afterwards moves the cursor and plays nothing, since the
   roll, the page and the multitrack, like the audio editor, no longer
   believe their transport rolls.
+- **An application comes back from a panic, in every application.** A
+  client of the engine that stops a transport an application plays, or
+  frees what an application made (a script's `panic` on the applications'
+  engine, Ctrl+. in the code editor, a script's free), is heard on the
+  application's next turn: a transport it stopped is a pass that ended, as
+  above, and every playback that lost a node forgets what is gone, frees
+  what is left and is made again over its document, on its own transport
+  (`Editing::recover`): the multitrack and the audio editor at once, a roll
+  or a page on its next play. Nothing is lost but what was sounding, and a
+  play afterwards sounds. Before this, both windows said they played and
+  sounded nothing until they were opened again.
 - **The cursor moves the music.** In every application with a cursor, the
   play cursor follows the position cursor whenever the position cursor moves,
   whatever moved it: a click, a selection let go (whose start the cursor goes

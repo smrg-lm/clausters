@@ -165,6 +165,34 @@ impl Editing {
         members.extend(self.tracks_stopped());
         members
     }
+
+    /// **What something else freed is made again**, in every application --
+    /// a client's panic on the engine, a script's free: each playback that
+    /// lost a node forgets what is gone and frees what is left, keeping its
+    /// transport. A multitrack is made again at once and a roll or a page
+    /// makes itself on its next play; the audio members are answered, and
+    /// the caller runs each one's `sound` action, which syncs its file in
+    /// view as an open does. Looked for only when the engine's tree changed.
+    pub fn recover(&mut self, ids: &mut IdSpaces) -> Vec<MemberId> {
+        let Some(revision) = self.engine.as_ref().map(|engine| engine.tree_revision()) else {
+            return Vec::new();
+        };
+        if revision == self.tree_seen {
+            return Vec::new();
+        }
+        self.tree_seen = revision;
+        for roll in self.rolls.values_mut() {
+            if roll.playback.lost() {
+                let _ = roll.playback.recover(ids);
+            }
+        }
+        self.remake_lost_multitracks(ids);
+        let audio = super::coordinator::recover(self, ids);
+        if let Some(engine) = self.engine.as_mut() {
+            engine.settle_freed();
+        }
+        audio
+    }
 }
 
 /// What a member that runs no actions answers one.

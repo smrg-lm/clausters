@@ -48,6 +48,12 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn close_member(&mut self, member: MemberId, ids: &mut IdSpaces);
     /// Whether `transport` rolls, as the engine says now.
     fn rolling(&self, transport: i32) -> bool;
+    /// How many times the engine's node tree has changed: equal to an
+    /// earlier reading, no node has come or gone since.
+    fn tree_revision(&self) -> u64;
+    /// What a client freed has been looked at: every playback that lost a
+    /// node has made it again.
+    fn settle_freed(&mut self);
     /// Control bus `bus` as the engine left it last: what a meter it plays
     /// through reads.
     fn control(&self, bus: usize) -> f32;

@@ -1084,8 +1084,28 @@ impl Editing {
         let _ = tracks.playback.give_back(ids);
     }
 
+    /// **The multitracks made again** after something else freed what they
+    /// had made: what is gone forgotten, what is left freed, and everything
+    /// made again over the takes each reads, on its transport.
+    pub(super) fn remake_lost_multitracks(&mut self, ids: &mut IdSpaces) {
+        let lost: Vec<MemberId> = self
+            .tracks
+            .iter()
+            .filter(|(_, tracks)| tracks.playback.lost())
+            .map(|(member, _)| *member)
+            .collect();
+        for &member in &lost {
+            if let Some(mut tracks) = self.tracks.remove(&member) {
+                tracks.playback.forget_lost();
+                self.stop_multitrack(member, &mut tracks, ids);
+                self.sound(member, &mut tracks, ids);
+                self.tracks.insert(member, tracks);
+            }
+        }
+    }
+
     fn stop_multitrack(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
-        let _ = tracks.playback.close(ids);
+        let _ = tracks.playback.clear(ids);
         tracks.taken.clear();
         if let Some(engine) = self.engine.as_mut() {
             engine.close_member(member, ids);

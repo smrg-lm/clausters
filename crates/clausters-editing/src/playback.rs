@@ -529,12 +529,40 @@ impl<M: Medium> MultitrackPlayback<M> {
             .collect()
     }
 
+    /// Frees everything the multitrack made and gives back its transport
+    /// ([`Self::clear`], then [`Self::give_back`]).
+    pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        let steps = self.clear(ids)?;
+        self.give_back(ids)?;
+        Ok(steps)
+    }
+
+    /// **Whether something else freed a node it made** -- a client's panic,
+    /// a script's free ([`Medium::lost`]).
+    pub fn lost(&self) -> bool {
+        self.applier.lost()
+    }
+
+    /// **What it made was freed by something else**: forgets what is gone,
+    /// frees what is left ([`Self::clear`]) and keeps its transport, so the
+    /// next sync or play makes it all again.
+    pub fn recover(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        self.forget_lost();
+        self.clear(ids)
+    }
+
+    /// Forgets the nodes something else freed ([`Medium::forget_lost`]), so
+    /// a [`Self::clear`] after it frees only what is left.
+    pub fn forget_lost(&mut self) {
+        self.applier.forget_lost();
+    }
+
     /// Frees everything the multitrack made, and the transport's marks with
     /// it. The multitrack itself is untouched: what a playback holds is
     /// nodes, and nodes are not the document. **The transport stays**, since
     /// it is the window's and a window that opens another file plays it on
-    /// the same one; [`Self::give_back`] returns it.
-    pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+    /// the same one.
+    pub fn clear(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let mut steps = Vec::new();
         if self.passes.rolling() {
             steps.extend(self.pause());
@@ -555,7 +583,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     }
 
     /// **Gives back the transport it took**, once whatever played on it is
-    /// closed ([`Self::close`]).
+    /// cleared ([`Self::clear`]).
     pub fn give_back(&mut self, ids: &mut IdSpaces) -> Result<(), IdError> {
         self.transport.give_back(ids)
     }
@@ -1202,8 +1230,8 @@ mod tests {
 
     /// **Each multitrack plays on a transport of its own**, taken when it is
     /// first made: two of them on one server never move each other, and
-    /// neither is the transport addressed by number. A close keeps it for
-    /// the next file; it is given back only when asked.
+    /// neither is the transport addressed by number. A clear keeps it for
+    /// the next file; a close gives it back.
     #[test]
     fn each_multitrack_takes_a_transport_of_its_own() {
         let mut ids = spaces();
@@ -1219,9 +1247,9 @@ mod tests {
         let (a, b) = (first.transport().unwrap(), second.transport().unwrap());
         assert_ne!(a, b);
         assert!(a > 0 && b > 0, "transport 0 is the one addressed by number");
-        first.close(&mut ids).unwrap();
+        first.clear(&mut ids).unwrap();
         assert_eq!(first.transport(), Some(a), "kept for the next file");
-        first.give_back(&mut ids).unwrap();
+        first.close(&mut ids).unwrap();
         assert_eq!(first.transport(), None);
         let free: Vec<i64> = std::iter::from_fn(|| {
             ids.alloc(clausters_core::wire::ids::Space::Transports, 1)

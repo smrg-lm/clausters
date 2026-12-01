@@ -369,11 +369,11 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     ("/graph_moveSlot", OscServer::handle_via_translate),
     ("/graph_new", OscServer::handle_via_translate),
     ("/graph_newVoice", OscServer::handle_via_translate),
-    ("/group_deepFree", OscServer::handle_via_translate),
+    ("/group_deepFree", OscServer::handle_free),
     ("/group_dumpGraph", |s, _, m, f| {
         s.handle_group_dump_graph(Args::new(m), f)
     }),
-    ("/group_freeAll", OscServer::handle_via_translate),
+    ("/group_freeAll", OscServer::handle_free),
     ("/group_head", OscServer::handle_via_translate),
     ("/group_name", OscServer::handle_via_translate),
     ("/group_new", OscServer::handle_via_translate),
@@ -419,7 +419,7 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     ("/node_before", OscServer::handle_via_translate),
     ("/node_event", OscServer::handle_via_translate),
     ("/node_fill", OscServer::handle_via_translate),
-    ("/node_free", OscServer::handle_via_translate),
+    ("/node_free", OscServer::handle_free),
     ("/node_map", OscServer::handle_via_translate),
     ("/node_mapAudio", OscServer::handle_via_translate),
     ("/node_mapAudioRange", OscServer::handle_via_translate),

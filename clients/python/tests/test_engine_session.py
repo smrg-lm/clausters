@@ -37,6 +37,9 @@ def test_a_session_plays_on_the_hosts_engine(gui_host, engine):
         assert session.gui() is gui_host, "the host is the session's"
         assert server.sync() >= 0
         assert server.status() is not None
+        # sized from the engine, not from the defaults: a panic stops every
+        # transport it has, the applications' among them
+        assert server.options.transports == server.query_info().transports
         # its clock reads the engine's sample counter in the segment
         assert type(session.timebase).__name__ == "SampleClockTimebase"
         # one client on a segment's ring: a second is refused, not corrupted

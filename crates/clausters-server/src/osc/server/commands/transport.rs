@@ -258,6 +258,7 @@ impl OscServer {
             })?;
         }
         self.transports[k].playing = true;
+        self.hand(Handed::Run(k, true));
         self.changed(from, "/transport_play", k)
     }
 
@@ -277,6 +278,7 @@ impl OscServer {
             })?;
         }
         self.transports[k].playing = false;
+        self.hand(Handed::Run(k, false));
         self.changed(from, "/transport_stop", k)
     }
 

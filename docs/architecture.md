@@ -1164,8 +1164,12 @@ arguments and call the same doors), and, with `realtime`, the device; it
 tells the server what its commands moved of a transport (`observe_sent`),
 and `pump` is one turn of the server's loop on the application's turn,
 after which it takes what the engine handed back for it (a cue over, a
-transport stopped on its end mark, its own lanes' spent entries:
-`take_handed`). The applications allocate from their half of the engine's
+transport stopped on its end mark, its own lanes' spent entries, a client's
+roll or stop of a transport, the groups at the top of the tree a client's
+free reached: `take_handed`). The last two are how an application learns
+what a client did to it, a panic above all: `Editing::recover` asks each
+playback's medium whether it lost a node (`Medium::lost`), and the one that
+did is cleared and made again. The applications allocate from their half of the engine's
 ids (`APPS_SHARE`), and a client of the engine from the other
 (`CLIENT_SHARE`). `EngineMedium` is a playback's
 medium over it (`clausters_editing::apply::Medium`, whose other implementation

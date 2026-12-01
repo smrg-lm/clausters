@@ -246,6 +246,19 @@ pub(super) fn stopped(editing: &Editing) -> Vec<MemberId> {
         .collect()
 }
 
+/// The audio members whose playback something else freed, each recovered
+/// ([`Editing::recover`]): what is gone forgotten, what is left freed.
+pub(super) fn recover(editing: &mut Editing, ids: &mut IdSpaces) -> Vec<MemberId> {
+    let mut members = Vec::new();
+    for (member, session) in &mut editing.sessions {
+        if session.playback.lost() {
+            let _ = session.playback.recover(ids);
+            members.push(*member);
+        }
+    }
+    members
+}
+
 /// **Whether member `member`'s file in view rolls**, as the engine says
 /// now: its session's transport rolling with that file in focus.
 pub(super) fn rolling(editing: &Editing, member: MemberId) -> bool {

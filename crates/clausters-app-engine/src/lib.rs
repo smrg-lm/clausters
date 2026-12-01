@@ -115,6 +115,11 @@ pub struct AppEngine {
     /// Whether each transport was last told to roll, and has not stopped on
     /// its end mark since.
     rolling: HashMap<usize, bool>,
+    /// **The groups at the top of the tree a client freed nodes under**
+    /// since the application last looked ([`Handed::Freed`],
+    /// [`Self::settle_freed`]): what it made there may be gone, which its
+    /// medium answers ([`EngineMedium`]'s `lost`).
+    freed: std::collections::HashSet<i32>,
     /// **The event lanes it plays**, fed ahead of their transports on the
     /// application's turn ([`Self::pump`]), as a server's network loop feeds
     /// its own.
@@ -177,6 +182,7 @@ impl AppEngine {
             channels,
             held: VecDeque::new(),
             rolling: HashMap::new(),
+            freed: std::collections::HashSet::new(),
             lanes: Default::default(),
             standings: HashMap::new(),
             readers: Vec::new(),
@@ -378,6 +384,32 @@ impl AppEngine {
             transports: handle.limits.transports,
             event_buses: handle.limits.event_buses,
         }
+    }
+
+    /// **Whether node `id` is in the engine's tree**: one an application
+    /// made and anything freed since, by itself or by a client of the engine.
+    pub fn has_node(&self, id: i32) -> bool {
+        self.server.has_node(id)
+    }
+
+    /// **Whether node `id` stands where a client freed nodes** since the
+    /// application last looked: gone, or a group at the top of the tree that
+    /// a client's free reached under it.
+    pub fn freed(&self, id: i32) -> bool {
+        !self.server.has_node(id) || self.freed.contains(&id)
+    }
+
+    /// **The application has looked**: every playback that lost what it
+    /// made has made it again, and what a client freed before now is not
+    /// news any more.
+    pub fn settle_freed(&mut self) {
+        self.freed.clear();
+    }
+
+    /// How many times the engine's node tree has changed: equal to an
+    /// earlier reading, no node has come or gone since.
+    pub fn tree_revision(&self) -> u64 {
+        self.server.tree_revision()
     }
 
     /// The engine's handle, for what reads it directly: the transports'
@@ -723,6 +755,11 @@ impl AppEngine {
                     self.rolling.insert(transport, false);
                     self.lanes_jumped(transport);
                 }
+                // a client rolled or stopped it: a panic, a script
+                Handed::Run(transport, rolling) => {
+                    self.rolling.insert(transport, rolling);
+                }
+                Handed::Freed(tops) => self.freed.extend(tops),
                 Handed::LaneSpent { tag, start, fired } => {
                     self.lanes
                         .spent(tag, &start, fired, self.server.translator_mut());
@@ -1140,6 +1177,16 @@ impl Medium for EngineMedium {
     fn node_count(&self) -> usize {
         self.handles.node_count()
     }
+
+    fn lost(&self) -> bool {
+        let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        self.handles.lost(|node| !engine.freed(node))
+    }
+
+    fn forget_lost(&mut self) {
+        let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        self.handles.forget_lost(|node| engine.has_node(node));
+    }
 }
 
 #[cfg(test)]
@@ -1169,6 +1216,101 @@ mod tests {
         // nothing waits now: a lane is made at once
         app.lane_free(5);
         assert!(app.lanes.all().is_empty());
+    }
+
+    /// A client's message, served as a ring's client is.
+    fn client(app: &mut AppEngine, addr: &str, args: Vec<clausters_core::wire::osc::OscType>) {
+        use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
+        let bytes = encode(&OscPacket::Message(OscMessage {
+            addr: addr.into(),
+            args,
+        }))
+        .unwrap();
+        app.serve_local(&bytes, 7);
+    }
+
+    /// **A client's panic is the application's to learn**: its stop of a
+    /// transport the application plays reaches the engine and is handed on,
+    /// and its free of the tree makes the application's medium say it lost
+    /// what it made -- where the application's own free does not.
+    #[test]
+    fn a_clients_panic_is_handed_to_the_application() {
+        use clausters_core::wire::osc::OscType;
+        let (app, mut engine) = AppEngine::detached(48_000.0, 2);
+        let app = Arc::new(Mutex::new(app));
+        let mut ids = IdSpaces::new(app.lock().unwrap().shape(), APPS_SHARE);
+        let transport = ids.alloc(Space::Transports, 1).unwrap() as i32;
+        let mut medium = EngineMedium::new(Arc::clone(&app));
+        medium
+            .apply(
+                vec![
+                    Op::Follow {
+                        handle: "top".into(),
+                        transport,
+                    },
+                    Op::Governed {
+                        handle: "governed".into(),
+                        parent: "top".into(),
+                        transport,
+                    },
+                    Op::TransportRun {
+                        transport,
+                        rolling: true,
+                    },
+                ],
+                &mut ids,
+            )
+            .unwrap();
+        let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+        let mut turn = |app: &Arc<Mutex<AppEngine>>| {
+            engine.process_block(&mut out);
+            app.lock().unwrap().pump();
+        };
+        turn(&app);
+        assert!(app.lock().unwrap().rolling(transport as usize));
+        assert!(!medium.lost());
+        // the application's own free is not a loss
+        medium
+            .apply(
+                vec![Op::Free {
+                    handle: "governed".into(),
+                    forget: Vec::new(),
+                }],
+                &mut ids,
+            )
+            .unwrap();
+        turn(&app);
+        assert!(!medium.lost(), "its own free");
+        // a client's panic: every transport stopped, the tree freed
+        client(
+            &mut app.lock().unwrap(),
+            "/transport_stop",
+            vec![OscType::Int(transport)],
+        );
+        client(
+            &mut app.lock().unwrap(),
+            "/group_deepFree",
+            vec![OscType::Int(ROOT_NODE_ID)],
+        );
+        turn(&app);
+        turn(&app);
+        let reading = app.lock().unwrap().reading();
+        let pass = reading.transport_reading(transport as usize).unwrap().pass;
+        assert!(!pass.rolling, "the client's stop reached the engine");
+        assert!(
+            !app.lock().unwrap().rolling(transport as usize),
+            "and was handed on"
+        );
+        assert!(medium.lost(), "what it made stood where the client freed");
+        medium.forget_lost();
+        assert!(
+            medium.node("top").is_some(),
+            "a group the free left is still its own"
+        );
+        // looked at, it is not news on the next turn
+        app.lock().unwrap().settle_freed();
+        turn(&app);
+        assert!(!medium.lost());
     }
 
     /// **The engine is one server**: a node the application makes is in the

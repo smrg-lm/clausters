@@ -186,4 +186,15 @@ impl HeldEngine for Readers {
     fn rolling(&self, transport: i32) -> bool {
         usize::try_from(transport).is_ok_and(|t| self.engine().rolling(t))
     }
+
+    fn tree_revision(&self) -> u64 {
+        self.engine().tree_revision()
+    }
+
+    fn settle_freed(&mut self) {
+        self.engine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .settle_freed();
+    }
 }

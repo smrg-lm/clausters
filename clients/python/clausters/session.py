@@ -398,6 +398,9 @@ class Session(Environment):
         server = Server(interface=OscShmInterface(str(engine["shm"])), latency=latency,
                         options=options, share=IdShare(int(index), int(of)))
         server._on_engine = True
+        # sized from the engine, as `attach` sizes a server it did not boot:
+        # its transports above all, which a panic stops by that count
+        server.reconcile()
         session = cls(server, clock=clock, timebase=_live_timebase(server, clock, timebase),
                       gui=host)
         if host is not None:

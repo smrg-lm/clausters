@@ -67,6 +67,10 @@ impl HeldEngine for Engine {
     fn rolling(&self, _transport: i32) -> bool {
         self.0.lock().unwrap().rolling
     }
+    fn tree_revision(&self) -> u64 {
+        0
+    }
+    fn settle_freed(&mut self) {}
     fn control(&self, _bus: usize) -> f32 {
         0.0
     }

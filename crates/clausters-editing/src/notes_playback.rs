@@ -770,10 +770,31 @@ impl<M: Medium> NotesPlayback<M> {
         self.plain(ops)
     }
 
-    /// Frees what the playback made -- the lane (its notes released), the
-    /// transport's end mark and the groups -- and gives back the transport it
-    /// took, which another playback may then take.
+    /// Frees what the playback made ([`Self::clear`]) and gives back the
+    /// transport it took, which another playback may then take.
     pub fn close(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        let steps = self.clear(ids)?;
+        self.transport.give_back(ids)?;
+        Ok(steps)
+    }
+
+    /// **Whether something else freed a node it made** -- a client's panic,
+    /// a script's free ([`Medium::lost`]).
+    pub fn lost(&self) -> bool {
+        self.applier.lost()
+    }
+
+    /// **What it made was freed by something else**: forgets what is gone,
+    /// frees what is left ([`Self::clear`]) and keeps its transport, so the
+    /// next sync or play makes it all again.
+    pub fn recover(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        self.applier.forget_lost();
+        self.clear(ids)
+    }
+
+    /// Frees what the playback made -- the lane (its notes released), the
+    /// transport's end mark and the groups; the transport stays.
+    pub fn clear(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let mut steps = Vec::new();
         if let Some(lane) = self.lane.take() {
             steps.extend(self.pause());
@@ -789,7 +810,6 @@ impl<M: Medium> NotesPlayback<M> {
         }
         self.passes = Passes::default();
         self.pass = None;
-        self.transport.give_back(ids)?;
         Ok(steps)
     }
 }

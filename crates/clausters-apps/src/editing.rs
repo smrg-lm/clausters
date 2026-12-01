@@ -490,6 +490,9 @@ pub struct Editing {
     /// The engine the application holds, when it holds one: an audio member
     /// opened from then on plays on it.
     engine: Option<Box<dyn held::HeldEngine>>,
+    /// The engine's node tree as [`Self::recover`] last read it: nothing to
+    /// look for while it has not changed.
+    tree_seen: u64,
     /// What its audio members hand on by reference: the lists a window draws,
     /// the copies, the takes the histories name.
     shared: crate::audio::shared::Shared,
@@ -531,6 +534,7 @@ impl Editing {
             unwindowed: Default::default(),
             audio_playing: Default::default(),
             engine: None,
+            tree_seen: 0,
             shared: Default::default(),
             outlines: Default::default(),
             scores: Default::default(),

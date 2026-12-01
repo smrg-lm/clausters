@@ -352,6 +352,14 @@ pub enum Handed {
     Cued(usize),
     /// Transport `0` stopped on its end mark.
     Ended(usize),
+    /// A client of the server rolled (`true`) or stopped transport `0`
+    /// (`/transport_play`, `/transport_stop`, a panic among them): the
+    /// application learns what moved its transport besides itself.
+    Run(usize, bool),
+    /// A client freed nodes under these groups at the top of the tree (a
+    /// panic's `/group_deepFree` on the root names them all): what the
+    /// application made there may be gone.
+    Freed(Vec<i32>),
     /// An entry of an event lane the server does not hold left the engine.
     LaneSpent {
         tag: crate::server::engine::EventLaneTag,
@@ -610,6 +618,18 @@ impl OscServer {
         &mut self.translator
     }
 
+    /// **Whether node `id` is in the tree**, as the server's mirror holds it:
+    /// a node freed by any client's command is gone from it at once.
+    pub fn has_node(&self, id: i32) -> bool {
+        self.translator.mirror.get(id).is_some()
+    }
+
+    /// How many times the node tree has changed: equal to an earlier reading,
+    /// no node has come or gone since.
+    pub fn tree_revision(&self) -> u64 {
+        self.translator.mirror.revision()
+    }
+
     /// The handle and the translator at once, for an embedding application's
     /// command builder that sends as it builds (a lane fed ahead of its
     /// transport).
@@ -707,6 +727,20 @@ impl OscServer {
                     if let Some(t) = self.transports.get_mut(*transport) {
                         t.fade = *samples as i64;
                         moved.push(*transport);
+                    }
+                }
+                // **The groups it binds are the server's to know**, as a
+                // client's `/transport_group` is: a client's stop of the
+                // transport then reaches the engine, and a freed group
+                // unbinds it.
+                Cmd::TransportGroup { transport, id } => {
+                    if let Some(t) = self.transports.get_mut(*transport) {
+                        t.group = (*id >= 0).then_some(*id);
+                    }
+                }
+                Cmd::TransportFollow { transport, id } => {
+                    if let Some(t) = self.transports.get_mut(*transport) {
+                        t.follow = (*id >= 0).then_some(*id);
                     }
                 }
                 Cmd::TransportLocate { transport, .. } if *transport < self.transports.len() => {

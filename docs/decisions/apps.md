@@ -2036,3 +2036,45 @@ are gone: the multitrack's playback holds its transport as the other
 playbacks do (`clausters_editing::pass::Held`) and names it in every op.
 Every application now has the one rule, and a script on the applications'
 engine shares no transport with any of them.
+
+## A client's free is handed to the application, which makes again what it lost (2026-12-01)
+
+**Context.** A panic silences every server the client uses, the
+applications' engine included, and that stays (the user's decision): the
+alternative, splitting a panic by id share, would make every use of a
+server a case of its own. But the applications did not come back. After a
+script's `panic` on the engine, every synth an application had made was
+gone and nothing made it again: each playback still held the handles of
+its nodes, so a play rolled an empty tree, and the windows said they
+played. A client's stop did not even reach the applications' transports,
+since the server did not know which groups they bound, and a session on
+the engine stopped only 16 of its 64 transports.
+
+**Decision.** The application learns what a client did to it from the
+server it shares with the clients, by cause and not by inspection. The
+server records the groups an application binds to its transports (as it
+records a client's `/transport_group`), so a client's stop reaches the
+engine; it hands the application a client's roll or stop of a transport
+(`Handed::Run`) and, for a client's `/node_free`, `/group_freeAll` or
+`/group_deepFree`, the groups at the top of the tree the free reached
+(`Handed::Freed`; every one for the root). A playback's medium is lost when
+a node it made is gone or stands at the top of a group a client's free
+reached (`Medium::lost`), and the editing context, on its turn, clears each
+lost playback, keeping its transport, and makes it again over its document
+(`Editing::recover`). A session on the engine is reconciled with it as
+`attach` reconciles a server it did not boot.
+
+The cause was chosen over inspecting the tree because a playback's handles
+are groups and graph instances, which a `/group_deepFree` leaves standing
+empty, and a node's end is ambiguous: the application's own edits end
+synths inside groups it keeps. A client's free is unambiguous and the
+server already decodes it.
+
+**Consequences.** One rule for every application, in the shared playbacks
+(`clear` and `close` split in all three, `recover` on each) and one call on
+the application's turn. A playback that lost a node is made again whole,
+even where only some of it went; that is what a file change already does.
+A medium over a client's own server (the `Applier`) answers `lost` with
+`false`: a client's own sequence playback survives its panic, since a
+`/group_deepFree` leaves its groups and its lane, and its notes are made
+again by the next pass.

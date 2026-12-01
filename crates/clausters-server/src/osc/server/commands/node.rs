@@ -6,6 +6,7 @@
 //! the engine directly.
 
 use super::super::*;
+use crate::node::ROOT_NODE_ID;
 use clausters_core::graphs::node_editor;
 
 impl OscServer {
@@ -21,6 +22,63 @@ impl OscServer {
         let mut cmds = Vec::new();
         self.translator.translate(msg, &mut cmds)?;
         self.send_all(cmds)
+    }
+
+    /// **A client frees nodes** (`/node_free`, `/group_freeAll`,
+    /// `/group_deepFree`): translated as any command, and an embedding
+    /// application is handed the groups at the top of the tree whose
+    /// subtrees it reached ([`Handed::Freed`]) -- every one for the root --
+    /// so what the application made there and lost is made again.
+    pub(in crate::osc::server) fn handle_free(
+        &mut self,
+        addr: &'static str,
+        msg: &OscMessage,
+        from: ClientId,
+    ) -> Answer {
+        let tops = if self.handed.is_some() {
+            self.tops_reached(msg)
+        } else {
+            Vec::new()
+        };
+        self.handle_via_translate(addr, msg, from)?;
+        if !tops.is_empty() {
+            self.hand(Handed::Freed(tops));
+        }
+        Ok(())
+    }
+
+    /// The groups at the top of the tree -- the root's children -- under
+    /// which the nodes `msg` names stand, as the mirror holds them before it
+    /// changes: all of them for the root itself.
+    fn tops_reached(&self, msg: &OscMessage) -> Vec<i32> {
+        let mirror = &self.translator.mirror;
+        let mut tops = Vec::new();
+        for arg in &msg.args {
+            let OscType::Int(id) = arg else {
+                continue;
+            };
+            if *id == ROOT_NODE_ID {
+                tops.extend(
+                    mirror
+                        .children(ROOT_NODE_ID)
+                        .unwrap_or_default()
+                        .iter()
+                        .copied(),
+                );
+                continue;
+            }
+            let mut node = *id;
+            while let Some(parent) = mirror.parent(node) {
+                if parent == ROOT_NODE_ID {
+                    tops.push(node);
+                    break;
+                }
+                node = parent;
+            }
+        }
+        tops.sort_unstable();
+        tops.dedup();
+        tops
     }
 
     /// Write the current MIDI bindings to disk after a mutation, if

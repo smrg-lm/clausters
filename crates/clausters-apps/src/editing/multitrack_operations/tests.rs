@@ -27,6 +27,10 @@ impl HeldEngine for Engine {
     fn rolling(&self, _: i32) -> bool {
         false
     }
+    fn tree_revision(&self) -> u64 {
+        0
+    }
+    fn settle_freed(&mut self) {}
     fn control(&self, _: usize) -> f32 {
         0.0
     }

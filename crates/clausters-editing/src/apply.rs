@@ -189,6 +189,18 @@ pub trait Medium: std::fmt::Debug {
     /// How many nodes it is holding.
     fn node_count(&self) -> usize;
 
+    /// **Whether a node it made was freed by something else** -- a client's
+    /// panic, a script's free: what it made is then not what it holds, and
+    /// its playback makes it again ([`Self::forget_lost`] first). A medium
+    /// that cannot tell answers `false`.
+    fn lost(&self) -> bool {
+        false
+    }
+
+    /// Forgets the nodes freed by something else, so what is made again is
+    /// made from nothing and a free sends nothing for what is gone.
+    fn forget_lost(&mut self) {}
+
     /// **Ops that allocate nothing** -- a def, a barrier, a `/node_run`, a
     /// transport command -- carried out with no id space to take from.
     fn apply_plain(&mut self, ops: Vec<Op>) -> Vec<Step> {
@@ -228,6 +240,14 @@ impl<M: Medium + ?Sized> Medium for Box<M> {
 
     fn node_count(&self) -> usize {
         (**self).node_count()
+    }
+
+    fn lost(&self) -> bool {
+        (**self).lost()
+    }
+
+    fn forget_lost(&mut self) {
+        (**self).forget_lost();
     }
 }
 
@@ -274,6 +294,18 @@ impl Handles {
     #[must_use]
     pub fn node(&self, handle: &str) -> Option<i32> {
         self.nodes.get(handle).copied()
+    }
+
+    /// Whether a node some handle became is not `alive` any more.
+    #[must_use]
+    pub fn lost(&self, alive: impl Fn(i32) -> bool) -> bool {
+        self.nodes.values().any(|&node| !alive(node))
+    }
+
+    /// Forgets every handle whose node is not `alive`, as a free forgets
+    /// what it took.
+    pub fn forget_lost(&mut self, alive: impl Fn(i32) -> bool) {
+        self.nodes.retain(|_, node| alive(*node));
     }
 
     /// The first bus of the run a handle became, and how long it is.
