@@ -123,9 +123,13 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.
 
-- ⬜ **A panic in the editor reaches the applications' engine**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. It frees every node of
-  the shared engine; what a script's panic should reach is the question.
+- ⬜ **After a panic the applications stay silent**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The panic stays as it
+  is; an application has to make again what it freed.
+
+- ⬜ **A panic stops only the first 16 transports of a server with more**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A Python session on
+  the applications' engine is never reconciled with it.
 
 - ⬜ **A date in a file dialog is in UTC on Windows**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The local offset is

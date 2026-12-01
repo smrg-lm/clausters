@@ -3531,12 +3531,34 @@ finished work, where a pending item reads as done.
   and one removed it while the other ran). What is open is the cause: the
   next failure prints it.
 
-- ⬜ **A panic in the editor reaches the applications' engine** *(found
-  2026-12-01)*. Ctrl+. calls `panic` on every session
-  (`clausters/_editor.py`), and `Server.panic` stops every transport,
-  clears the queue and frees every node from the root. On the engine the
-  editor's session shares with its host that takes the multitrack's graph,
-  its readers and its voices, and nothing in the application engine was
-  found to make them again. Read in the code, not reproduced. What a
-  script's panic reaches on a shared engine is the question: its own share
-  of nodes and transports, or everything.
+- ⬜ **After a panic the applications stay silent** *(found 2026-12-01,
+  reading how one engine serves a host's applications; checked the same
+  day on a headless host)*. Ctrl+. in the editor calls `panic` on every
+  open session (`clausters/_editor.py`), and `Server.panic` silences the
+  server whole: transports stopped, queue cleared, every node freed from
+  the root. **That stays as it is** (the user, 2026-12-01): a panic
+  silences every server the client uses, as sclang's `CmdPeriod` does,
+  and the applications' engine is one of them; splitting it by share
+  would make every server's use a case of its own. What is wrong is the
+  way back. With a multitrack and an audio editor playing on the engine
+  and a session on it calling `panic`, every synth went (the groups
+  stay) and nothing made them again: stopped and played again, both
+  windows said they played and the multitrack's meters read 0. Each
+  playback still holds the handles of nodes that are gone, so a sync
+  sets ports on nothing and a play rolls an empty tree. An application
+  has to see that what it made was freed and make it again, by the next
+  play at the latest.
+
+- ⬜ **A panic stops only the first 16 transports of a server with more**
+  *(found 2026-12-01, checking the entry above)*. `Server.panic` stops
+  the transports `options.transports` counts, the default 16 when it says
+  none. A Python session on the applications' engine (64 transports) is
+  never sized from it: `Session._on_engine` makes its `Server` without the
+  `reconcile` that `boot` and `attach` do, so its options keep the
+  defaults (they match the engine's buses, nodes and buffers, not its
+  transports or event buses). So the applications' transports, from 32
+  on, keep rolling through a panic, and a multitrack went on saying it
+  played with nothing under it. The web client reconciles in `boot` and
+  `attach`; whether its session on a host's engine passes through either
+  is to be checked with the fix.
+
