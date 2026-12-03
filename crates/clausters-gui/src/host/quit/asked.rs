@@ -67,13 +67,7 @@ impl Host {
             documents,
         });
         self.number_own(&mut def, QUESTION, "quit");
-        effects.extend(self.handle_packet(
-            OscPacket::Message(OscMessage {
-                addr: GUI_DEF.into(),
-                args: vec![OscType::Int(window), OscType::String(def.to_string())],
-            }),
-            own_origin(),
-        ));
+        self.define_own(window, &def, effects);
     }
 
     /// The question's window and its widgets, with a box for each of
@@ -146,13 +140,7 @@ impl Host {
     /// The host's question taken down, if it is up.
     pub(super) fn drop_question(&mut self, effects: &mut Vec<HostEffect>) {
         if let Some(question) = self.question.take() {
-            effects.extend(self.handle_packet(
-                OscPacket::Message(OscMessage {
-                    addr: GUI_FREE.into(),
-                    args: vec![OscType::Int(question.window)],
-                }),
-                own_origin(),
-            ));
+            self.free_own(question.window, effects);
         }
     }
 
@@ -237,10 +225,4 @@ impl Host {
             effects.push(HostEffect::DockClose(DockClose::All));
         }
     }
-}
-
-/// The origin of what the host sends itself.
-fn own_origin() -> ClientId {
-    use std::net::{Ipv4Addr, SocketAddr};
-    ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
 }

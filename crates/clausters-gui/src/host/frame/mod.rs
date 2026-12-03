@@ -1439,16 +1439,9 @@ pub(crate) fn picture(
             inputs,
             theme,
         );
-        // **The dialog comes in** from its middle, and the scrim fades in
-        // with it ([`super::motion`]).
-        let card = &dialog[0];
-        let t = inputs.entrance.map_or(1.0, |e| {
-            e.progress(&super::motion::Part::Dialog(card.widget.id.unwrap_or(-1)))
-        });
-        let came = super::motion::motion(t, card.rect, None, inputs.metrics.motion_slide);
+        let (came, scrim) = dialog_comes(&dialog[0], inputs, theme);
         under.move_since(Default::default(), came);
         above.move_since(Default::default(), came);
-        let scrim = with_alpha(theme.scrim, theme.scrim[3] * t);
         // A pane's dialog stands over the whole dock, the scrim with it.
         match inputs.float {
             Some(dock) => {
@@ -1554,17 +1547,27 @@ fn draw_question(
     let mut card = Mesh::new();
     collect_widgets(question, &mut card, inputs, theme);
     draw_element_overlays(&mut card, question, inputs, theme);
-    let t = inputs.entrance.map_or(1.0, |e| {
-        e.progress(&super::motion::Part::Dialog(
-            question[0].widget.id.unwrap_or(-1),
-        ))
-    });
-    let came = super::motion::motion(t, question[0].rect, None, inputs.metrics.motion_slide);
+    let (came, scrim) = dialog_comes(&question[0], inputs, theme);
     card.move_since(Default::default(), came);
     into.set_clip(None);
     into.set_ink(Ink::default());
-    into.rect(area, with_alpha(theme.scrim, theme.scrim[3] * t));
+    into.rect(area, scrim);
     into.append(&card);
+}
+
+/// **A dialog comes in** from its middle, and the scrim under it fades in
+/// with it ([`super::motion`]): how the dialog `card` is moved now, and the
+/// scrim's color.
+fn dialog_comes(
+    card: &layout::Placed<'_>,
+    inputs: &FrameInputs,
+    theme: &Theme,
+) -> (clausters_gui_draw::paint::Motion, [f32; 4]) {
+    let t = inputs.entrance.map_or(1.0, |e| {
+        e.progress(&super::motion::Part::Dialog(card.widget.id.unwrap_or(-1)))
+    });
+    let came = super::motion::motion(t, card.rect, None, inputs.metrics.motion_slide);
+    (came, with_alpha(theme.scrim, theme.scrim[3] * t))
 }
 
 /// **Where heavy views are drawn**: a framebuffer of `fb` whose top-left

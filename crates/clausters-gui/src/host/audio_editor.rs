@@ -1432,8 +1432,6 @@ impl Host {
     /// **The window drawn again**, from the tree its application drew with
     /// the ids it was numbered with.
     fn publish_audio(&mut self, def_id: i32, mut def: Value) {
-        use std::net::{Ipv4Addr, SocketAddr};
-
         let Some(structure) = self
             .audio
             .as_ref()
@@ -1447,14 +1445,8 @@ impl Host {
         }
         def["id"] = json!(def_id);
         self.number_own(&mut def, structure, AUDIO);
-        let origin = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
-        let effects = self.handle_packet(
-            OscPacket::Message(OscMessage {
-                addr: GUI_DEF.into(),
-                args: vec![OscType::Int(def_id), OscType::String(def.to_string())],
-            }),
-            origin,
-        );
+        let mut effects = Vec::new();
+        self.define_own(def_id, &def, &mut effects);
         self.pending_effects.extend(effects);
     }
 

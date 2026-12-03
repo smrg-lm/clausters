@@ -30,8 +30,6 @@ use clausters_gui_draw::theme::Theme;
 use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 #[cfg(feature = "standalone")]
 use clausters_gui::host::ClientId;
-#[cfg(feature = "standalone")]
-use std::net::Ipv4Addr;
 
 // The standalone boot links the server crate directly (the `standalone`
 // feature); these are only needed on that path.
@@ -882,7 +880,6 @@ fn run_standalone(
         .with_store(store);
     host.on_link_attached();
     look.apply(&mut host);
-    let origin = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
     host.handle_packet(
         OscPacket::Message(OscMessage {
             addr: "/gui_def".into(),
@@ -891,7 +888,7 @@ fn run_standalone(
                 OscType::String(String::from_utf8_lossy(&json).into_owned()),
             ],
         }),
-        origin,
+        ClientId::own(),
     );
 
     // gui::run still wants a script-front socket, unused in standalone (a

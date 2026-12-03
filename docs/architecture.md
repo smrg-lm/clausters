@@ -185,6 +185,7 @@ third column is empty is a concept with one implementation.
 | A slice's input read, a value folded into a range | `clausters_core::math::builtins` (`at`, `fold`) | |
 | A PNG | the `png` crate (`host::picture` reads one, `host::png` writes one) | |
 | A menu bar and a toolbar of an application | `clausters_apps::chrome` | |
+| A window or a dialog of the host's own, defined and freed | `Host::define_own`, `Host::free_own` (`host::define`), from `ClientId::own` | |
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
 | A forward FFT, an analysis window | `clausters_core::dsp::fft`, `clausters_core::dsp::window` | |
 | A random stream | `clausters_core::math::rng` | |

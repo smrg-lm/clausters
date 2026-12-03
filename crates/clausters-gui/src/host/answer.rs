@@ -127,8 +127,6 @@ impl Host {
     /// whose last window goes ends.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn free_own_window(&mut self, def_id: i32) {
-        use std::net::{Ipv4Addr, SocketAddr};
-
         // **The windows that depend on it go first**: a roll opened from the
         // multitrack is the multitrack's, and does not outlive it
         // ...and one an application holds is closed as its application
@@ -140,14 +138,8 @@ impl Host {
                 self.free_own_window(dependent);
             }
         }
-        let origin = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
-        let effects = self.handle_packet(
-            OscPacket::Message(OscMessage {
-                addr: GUI_FREE.into(),
-                args: vec![OscType::Int(def_id)],
-            }),
-            origin,
-        );
+        let mut effects = Vec::new();
+        self.free_own(def_id, &mut effects);
         self.pending_effects.extend(effects);
     }
 

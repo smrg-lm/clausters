@@ -272,6 +272,27 @@ impl Host {
         effects.push(HostEffect::OpenWindow(window));
     }
 
+    /// **A window of the host's own defined**, as a client's `/gui_def`
+    /// defines one.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(super) fn define_own(&mut self, id: i32, def: &Value, effects: &mut Vec<HostEffect>) {
+        let message = OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(id), OscType::String(def.to_string())],
+        };
+        self.dispatch(message, ClientId::own(), effects);
+    }
+
+    /// **A widget of the host's own freed**, a window or a dialog, as a
+    /// client's `/gui_free` frees one.
+    pub(super) fn free_own(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
+        let message = OscMessage {
+            addr: GUI_FREE.into(),
+            args: vec![OscType::Int(id)],
+        };
+        self.dispatch(message, ClientId::own(), effects);
+    }
+
     /// `/gui_free <id>` -- destroy a widget and its subtree (and its window, if
     /// `id` is a window-rooted def).
     pub(super) fn on_free(

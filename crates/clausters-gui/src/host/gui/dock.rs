@@ -358,7 +358,7 @@ impl App {
                 Which::Main => {
                     let mut effects = Vec::new();
                     let close = self.host.dock_close(&mut effects);
-                    self.apply(lp, own_origin(), effects);
+                    self.apply(lp, crate::host::ClientId::own(), effects);
                     self.dock_closed(close, lp);
                 }
                 Which::Float(_) => {
@@ -499,10 +499,4 @@ impl App {
         let (width, height, rgba) = readback.pixels();
         std::fs::write(path, png::encode_rgba(width, height, &rgba)).map_err(|e| e.to_string())
     }
-}
-
-/// The origin of what the host's own front hands the host.
-fn own_origin() -> crate::host::ClientId {
-    use std::net::{Ipv4Addr, SocketAddr};
-    crate::host::ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
 }

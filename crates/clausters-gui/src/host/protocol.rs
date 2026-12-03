@@ -5,7 +5,7 @@
 
 use clausters_core::wire::osc::OscType;
 use serde_json::Value;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 /// Where a request reached the host and where its replies go. The `/gui_*`
 /// *encoding* is transport-independent, so client identity is too: every
@@ -34,6 +34,15 @@ pub enum ClientId {
     /// (`gui::run_local`): the editor's application, which speaks the protocol
     /// a script speaks, with no socket between the two.
     Local,
+}
+
+impl ClientId {
+    /// **The origin of what the host sends itself**: nobody's address, so
+    /// no reply reaches anyone.
+    #[must_use]
+    pub fn own() -> ClientId {
+        ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+    }
 }
 
 impl std::fmt::Display for ClientId {
