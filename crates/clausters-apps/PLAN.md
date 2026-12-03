@@ -3488,19 +3488,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A wrap on a block's edge can play a block of silence nobody counts**
-  *(found 2026-10-28, closing the playback tests' entry)*. With every core
-  busy, `a_loop_moved_while_it_plays_is_crossfaded` once heard the take
-  step at the wrap (frame 14528, the first of block 227, after the
-  position jumped in block 226) and step again a block later (14592), with
-  the engine's starve meter at zero: a block of silence right after a wrap
-  on a block's edge while the loop's end was being dragged, which no run
-  counted. Seen once in some thirty runs of the suite under full load and
-  not in twenty more; what the reader holds at that wrap is the question
-  (a ring that read the old loop's end, refilled as a locate would be).
-  Not reproduced on 2026-10-30 in 104 more runs of the test alone, 40 idle
-  and 64 with every core busy; still waits for a failure's output.
-
 - ⬜ **A def a client sent does not sound in an application's engine**
   *(found 2026-10-31, moving the roll to the host)*. A note names its def, and
   an application's engine has its own: a sequence whose `instrument` is a def

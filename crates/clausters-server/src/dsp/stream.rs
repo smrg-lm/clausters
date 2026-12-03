@@ -178,6 +178,12 @@ pub struct TransportDiskIn {
     /// reader the transport froze ran no block in between, so continuity of
     /// the position is what tells the two apart.
     continues: Option<u64>,
+    /// **The loop's start, where the last block ended on its end**: the
+    /// transport wraps there, and the block after it plays on as much as
+    /// one at `continues` does. Without it the block after a wrap read as a
+    /// locate, and a loop change it brought threw the ring away with
+    /// nothing kept: a block of silence nobody counted, then a step.
+    wraps_to: Option<u64>,
     /// Whether the block being played goes on from the one before
     /// (`continues`), noted once a block: a refill this reader falls behind
     /// into then is a shortage, and one a locate asks for is not.
@@ -239,6 +245,7 @@ impl TransportDiskIn {
             fed: None,
             retired: None,
             continues: None,
+            wraps_to: None,
             playing_on: false,
             applied: None,
             delta: 0.0,
@@ -688,6 +695,10 @@ impl UGen for TransportDiskIn {
         let rolling = ctx.transport.rolling;
         self.play(ctx, inputs, output);
         self.continues = rolling.then_some(next);
+        self.wraps_to = match ctx.transport.looping {
+            Some((start, end)) if rolling && next == end => Some(start),
+            _ => None,
+        };
         // **The ring fallen to half wakes whoever fills it**, once per fall:
         // the reader parks with a full ring rather than looking every few
         // milliseconds, and half a ring is over half a second of lead.
@@ -780,7 +791,8 @@ impl TransportDiskIn {
         let looping = inputs[4][0] != 0.0;
         let base = ctx.transport.position as f64;
         let rolling = ctx.transport.rolling;
-        self.playing_on = rolling && self.continues == Some(ctx.transport.position);
+        let position = Some(ctx.transport.position);
+        self.playing_on = rolling && (self.continues == position || self.wraps_to == position);
         // The transport's loop, read straight through: what its wrap plays
         // next is in the ring before the position gets there. A list that
         // loops on its own wraps at its own end instead.
@@ -848,8 +860,7 @@ impl TransportDiskIn {
             // play. A list that was playing plays on until the refill lands
             // and then fades into the new one; one that was not is silence
             // until the refill lands.
-            let playing = rolling
-                && self.continues == Some(ctx.transport.position)
+            let playing = self.playing_on
                 && !self.offline
                 && self.head.is_some()
                 && self.pending.is_none()

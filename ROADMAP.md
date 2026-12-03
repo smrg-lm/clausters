@@ -111,10 +111,6 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
   session before it; not reproduced.
 
-- ⬜ **A wrap on a block's edge can play a block of silence nobody counts**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once under full
-  load closing the playback tests' entry; rare.
-
 - ⬜ **After Save as and undo back to the original, the page's spectrogram
   keeps an edited picture** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Not
   reproduced in five sequences on a GPU; waits for the exact steps.

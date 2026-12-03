@@ -685,6 +685,61 @@ fn a_loop_moved_while_it_plays_is_crossfaded() {
     );
 }
 
+/// **A loop moved in the block right after a wrap on a block's edge is
+/// crossfaded too**: that block goes on from the one before, as the block
+/// after any wrap does, so the reading in hand is kept and the moved loop
+/// spliced on. It once read as a locate: the ring was thrown away with
+/// nothing kept, and the block played silence the starve meter did not
+/// count, then stepped into the refill.
+#[test]
+fn a_loop_moved_just_after_a_wrap_on_a_blocks_edge_is_crossfaded() {
+    let (path, _) = take("edge");
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let reading = app.lock().unwrap().reading();
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = AudioEditorPlayback::in_medium(EngineMedium::new(Arc::clone(&app)));
+    let _feed = feed(&app, &mut playback, &path, &mut ids);
+    let transport = playback.transport().unwrap_or(0) as usize;
+    // a loop as long as a whole number of blocks from where it plays
+    let end = 2000 + 40 * BLOCK_SIZE as u64;
+    playback.play(
+        1,
+        2000,
+        Pass::Loop {
+            from: 2000,
+            to: end,
+        },
+    );
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let (mut heard, mut moved, mut last) = (Vec::new(), None, 0);
+    for b in 0..200 {
+        let at = reading.transport_position(transport);
+        // the block that starts where the loop came round on a block's edge
+        if moved.is_none() && at == 2000 && last + BLOCK_SIZE as u64 == end {
+            playback.follow(1, 2000, end + 80, false);
+            moved = Some(b);
+        }
+        engine.process_block(&mut out);
+        app.lock().unwrap().pump();
+        last = at;
+        heard.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
+        app.lock().unwrap().fill_readers();
+    }
+    let _ = std::fs::remove_file(&path);
+    let moved = moved.expect("the loop came round on a block's edge");
+    // the take is a ramp: past the play's ramp, a step is a discontinuity,
+    // and the one the loop's wrap makes is at the first frame of the block
+    // it was moved in
+    let steps: Vec<usize> = (600..heard.len())
+        .filter(|&i| (heard[i] - heard[i - 1]).abs() > 0.005)
+        .filter(|&i| i != moved * BLOCK_SIZE)
+        .collect();
+    assert_eq!(steps, Vec::<usize>::new(), "moved in block {moved}");
+    let starved = app.lock().unwrap().handle().meters().starved();
+    assert_eq!(starved, 0);
+}
+
 /// **The loop switch turned while it plays changes nothing that is heard**:
 /// each turn is a reading replaced while it plays, and a reading that
 /// agrees with the one before it is crossfaded into itself. The engine runs

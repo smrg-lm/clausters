@@ -4326,3 +4326,28 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   view a window's verbs address is now named by every application's window,
   with its chrome or bare (`chrome::address`), and `docs/app-behavior.md`
   keeps the rule.
+
+- ✅ **A wrap on a block's edge can play a block of silence nobody counts**
+  *(found 2026-10-28, closing the playback tests' entry)*. With every core
+  busy, `a_loop_moved_while_it_plays_is_crossfaded` once heard the take
+  step at the wrap (frame 14528, the first of block 227, after the
+  position jumped in block 226) and step again a block later (14592), with
+  the engine's starve meter at zero: a block of silence right after a wrap
+  on a block's edge while the loop's end was being dragged, which no run
+  counted. Seen once in some thirty runs of the suite under full load and
+  not in twenty more; what the reader holds at that wrap is the question
+  (a ring that read the old loop's end, refilled as a locate would be).
+  Not reproduced on 2026-10-30 in 104 more runs of the test alone, 40 idle
+  and 64 with every core busy; still waits for a failure's output.
+  **Fixed 2026-12-02**: the block after a wrap read as a locate. A
+  reader notes where the transport stands after its block (`continues`)
+  and treats a block that starts anywhere else as a jump; after a wrap
+  the position is the loop's start, not that frame, so a loop change
+  noticed in that block found the reader "not playing on", threw the
+  ring away with nothing kept and played silence until the refill
+  landed, uncounted, since a locate's silence is not a shortage. With a
+  wrap mid-block the remainder is a few frames; with a wrap on a block's
+  edge and the drag's next move in the block after it, the whole block.
+  The reader now also notes the loop's start when its block ended on the
+  loop's end, and a block starting there plays on. Reproduced
+  deterministically by `a_loop_moved_just_after_a_wrap_on_a_blocks_edge_is_crossfaded`.
