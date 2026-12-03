@@ -677,6 +677,11 @@ code that keeps it lives.
   neither clears history nor deletes a file a list still reads. A file the
   editor opened is never deleted: only renders are.
 
+- **A file dialog says what it does in itself, never on the status bar.**
+  Its own widgets answer to the host and no owner hears them, so a press of
+  Cancel or a file selected is no line of the window's history. A delete
+  removes the entry its question named, whatever is selected by then.
+
 - **A file changed on disk is said when the window comes back.** The
   window asks to be told when it is activated; each open file read from the
   disk is then looked at, and one that changed since the editor read it -- or

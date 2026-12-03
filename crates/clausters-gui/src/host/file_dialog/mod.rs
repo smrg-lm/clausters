@@ -388,7 +388,7 @@ fn root_name() -> &'static str {
 enum Question {
     /// Whether the save writes over the file at this path.
     Replace(String),
-    /// Whether the entry selected is deleted.
+    /// Whether the entry at this path is deleted.
     Delete { path: String, folder: bool },
 }
 
@@ -739,9 +739,11 @@ impl Drawn {
                 answer.set.extend(chosen.set);
                 answer.report = chosen.report;
             }
-            Some(Question::Delete { .. }) => {
+            Some(Question::Delete { path, .. }) => {
+                // the path asked about, whatever is selected by now
                 if yes {
-                    answer.push(self.at(FILES), json!({"tool": Tool::Delete.name()}));
+                    let change = json!({"op": "remove", "path": path});
+                    answer.push(self.at(FILES), json!({"change": change}));
                 }
                 answer.push(self.at(FILES), json!({"focus": 1}));
             }

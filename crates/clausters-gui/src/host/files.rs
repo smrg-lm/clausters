@@ -631,6 +631,11 @@ pub fn parent(path: &str) -> Option<String> {
     })
 }
 
+/// The last part of `path`: the name of what it leads to.
+pub fn name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 /// `name` inside directory `path`.
 pub fn join(path: &str, name: &str) -> String {
     if path.ends_with('/') || path.ends_with('\\') {

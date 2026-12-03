@@ -248,3 +248,30 @@ fn a_notch_moves_the_open_log_three_lines() {
         "and down to the newest"
     );
 }
+
+/// **What a file dialog's own widgets report is no line of the window's**:
+/// the host answers it and no owner hears it, while the window's widgets are
+/// said as ever.
+#[test]
+fn a_file_dialog_s_own_widgets_say_nothing() {
+    let mut host = barred_host();
+    let dialog = r#"{"type":"window","children":[
+        {"id":20,"type":"file_dialog","mode":"open","path":"/"}, {"id":21,"type":"text"}]}"#;
+    host.define(
+        1,
+        crate::host::guidef::GuiNode::parse(dialog.as_bytes()).unwrap(),
+    );
+    let mut widgets = Vec::new();
+    if let Some(tree) = host.window_def_mut(1) {
+        tree.walk_mut(&mut |w| widgets.extend(w.id));
+    }
+    let before = host.statuses().get(&1).map_or(0, |s| s.len());
+    let mut out = Vec::new();
+    for id in widgets.into_iter().filter(|id| *id != 1 && *id != 21) {
+        crate::host::gestures::effects::emit(&host, &mut out, 1, id, vec![OscType::Int(0)]);
+    }
+    assert!(out.len() > 5, "the dialog's widgets report");
+    assert_eq!(host.statuses().get(&1).map_or(0, |s| s.len()), before);
+    crate::host::gestures::effects::emit(&host, &mut out, 1, 21, vec![OscType::Int(0)]);
+    assert_eq!(host.statuses().get(&1).map_or(0, |s| s.len()), before + 1);
+}

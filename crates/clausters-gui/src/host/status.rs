@@ -25,6 +25,10 @@
 //! acknowledgement is retired ([`super::Host::settle`]). So the line is the
 //! **hand's own history**: what the last gesture asked for, and what came back.
 //!
+//! **A file dialog's own widgets are not in it** ([`super::Host::say`]): they
+//! answer to the host, which draws the dialog, and what was chosen is what
+//! the owner does next.
+//!
 //! **Navigation is not in it** (`gestures::effects::report`): where the
 //! cursor was put, a selection swept, what a view shows. The picture says
 //! each of those as it happens, none of them is an edit, and a line of one

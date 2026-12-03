@@ -13,7 +13,13 @@ impl Host {
     /// the widget tree while they do it. It is the same `RefCell` reasoning as
     /// [`outbox`](Self::outbox), and for the same reason: the alternative is
     /// each front keeping its own copy of the log, which is two logs.
+    ///
+    /// What a file dialog's own widgets report is not said: it goes to the
+    /// host and to no owner, and the dialog shows it.
     pub fn say(&self, def_id: i32, line: Line) {
+        if line.widget.is_some_and(|id| self.file_dialog_hears(id)) {
+            return;
+        }
         self.status
             .borrow_mut()
             .entry(def_id)

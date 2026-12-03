@@ -16,8 +16,9 @@
 //! `text` field bound to it follows the selection, and `"select" <path>...`
 //! names every file selected, which reaches the owner whether or not the
 //! value is bound, with `"entry" <path>`, the entry selected last, a file or
-//! a directory (empty for none); a double click or Enter on a file reports `"pick" <path>`, and on a directory it goes into it, reported
-//! as `"path" <directory>`. Those two are what the hand did, so they reach the
+//! a directory (empty for none); a double click or Enter on a file reports
+//! `"pick" <path>`, and on a directory it goes into it, reported as
+//! `"path" <directory>`. Those two are what the hand did, so they reach the
 //! script whether or not the value is bound elsewhere.
 //!
 //! Its columns are the name, the size and the date each entry was last
@@ -904,8 +905,7 @@ impl Element for Files {
             (Change::Remove(_), Ok(())) => ("", false),
             _ => return Some(Vec::new()),
         };
-        let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
-        self.reselect = vec![name.to_string()];
+        self.reselect = vec![files::name(path).to_string()];
         let said = |tag: &str| vec![OscType::String(tag.into())];
         let mut select = said("select");
         if file {

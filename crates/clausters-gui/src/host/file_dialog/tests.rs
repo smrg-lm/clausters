@@ -322,10 +322,15 @@ fn a_delete_asks_of_the_entry_selected() {
         set_on(&asked, question)["title"],
         json!("Delete the file \"b.mid\"?")
     );
-    assert!(!set_on(&d.event(no, "click", &[]), 1001).contains_key("tool"));
+    assert!(!set_on(&d.event(no, "click", &[]), 1001).contains_key("change"));
     d.tool(Tool::Delete);
+    // what is selected meanwhile is not what was asked about
+    d.event(1001, "entry", &[s("/a/takes")]);
     let gone = d.event(yes, "click", &[]);
-    assert_eq!(set_on(&gone, 1001)["tool"], json!("delete"));
+    assert_eq!(
+        set_on(&gone, 1001)["change"],
+        json!({"op": "remove", "path": "/a/b.mid"})
+    );
     d.event(1001, "select", &[]);
     d.event(1001, "entry", &[s("/a/takes")]);
     let asked = d.tool(Tool::Delete);

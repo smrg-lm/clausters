@@ -253,11 +253,10 @@ async fn download_opfs(path: &str) -> Result<(), String> {
     let a = document.create_element("a").map_err(|e| js_err("a", e))?;
     a.set_attribute("href", &url.as_string().unwrap_or_default())
         .map_err(|e| js_err("href", e))?;
-    let name = path
-        .rsplit('/')
-        .next()
-        .filter(|n| !n.is_empty())
-        .unwrap_or("file");
+    let name = match crate::host::files::name(path) {
+        "" => "file",
+        name => name,
+    };
     a.set_attribute("download", name)
         .map_err(|e| js_err("download", e))?;
     a.unchecked_ref::<web_sys::HtmlElement>().click();

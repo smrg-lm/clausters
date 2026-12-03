@@ -160,8 +160,7 @@ fn of_kinds(path: &str, kinds: &[String]) -> bool {
     if kinds.is_empty() {
         return true;
     }
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let Some((_, ext)) = name.rsplit_once('.') else {
+    let Some((_, ext)) = super::files::name(path).rsplit_once('.') else {
         return false;
     };
     kinds.iter().any(|k| k.eq_ignore_ascii_case(ext))
