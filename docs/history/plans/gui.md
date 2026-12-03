@@ -11493,3 +11493,19 @@ module of its own.
   switched. A view told to read again is an edit, so the reload pass of
   both fronts now clears the mark of its slots
   (`frame::reread_spectrograms`).
+
+- ✅ **A date in a file dialog is in UTC on Windows** *(found 2026-11-27,
+  with `G50`)*. The chooser's date column asks the platform for the local
+  offset of each instant (`host::dates::local_offset`): the C library's
+  `localtime_r` on a Unix, the page's `Date` in a tab. Windows has neither
+  wired, so a window there writes UTC; the fix is the system's own call
+  for the offset at an instant (`SystemTimeToTzSpecificLocalTime`, through
+  the `windows-sys` crate the tree already has), checked on a Windows
+  build.
+  **Fixed 2026-12-02**: on Windows `host::dates::local_offset` converts
+  the instant to a `FILETIME`, asks `SystemTimeToTzSpecificLocalTime`
+  with the current time zone (its rules for that date, so a summer time
+  reads as the clock read then) and takes the difference. Checked by
+  compiling and linting it for `x86_64-pc-windows-gnu`; the host as a
+  whole does not build for Windows (the application engine's shared
+  segment is Unix-only), so no Windows build ran it.

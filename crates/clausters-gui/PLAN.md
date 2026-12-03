@@ -1610,12 +1610,3 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A date in a file dialog is in UTC on Windows** *(found 2026-11-27,
-  with `G50`)*. The chooser's date column asks the platform for the local
-  offset of each instant (`host::dates::local_offset`): the C library's
-  `localtime_r` on a Unix, the page's `Date` in a tab. Windows has neither
-  wired, so a window there writes UTC; the fix is the system's own call
-  for the offset at an instant (`SystemTimeToTzSpecificLocalTime`, through
-  the `windows-sys` crate the tree already has), checked on a Windows
-  build.
-

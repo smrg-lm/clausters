@@ -6,8 +6,8 @@
 //! week (`Mon`), the day and the month within the year (`27 Nov`), and the
 //! year after that (`27 Nov 2024`). A date to come is written whole.
 //!
-//! The local time is the platform's: the C library's natively, the page's
-//! own in a tab, each asked for the offset of the instant written, so a date
+//! The local time is the platform's: the C library's on a Unix, the
+//! system's time zone on Windows, the page's own in a tab, each asked for the offset of the instant written, so a date
 //! across a change of summer time reads as the clock read then. The
 //! calendar itself is arithmetic on days (the proleptic Gregorian one), here
 //! and nowhere else.
@@ -69,8 +69,9 @@ pub fn text(secs: i64, now: i64, offset: impl Fn(i64) -> i64) -> String {
 }
 
 /// **The seconds east of UTC that local time was at `secs`** since the
-/// epoch: what the C library says natively, what the page's clock says in a
-/// tab. Where neither answers, UTC.
+/// epoch: what the C library says on a Unix, what the system's time zone
+/// says on Windows, what the page's clock says in a tab. Where none
+/// answers, UTC.
 #[must_use]
 pub fn local_offset(secs: i64) -> i64 {
     local_offset_at(secs)
@@ -101,7 +102,46 @@ fn local_offset_at(secs: i64) -> i64 {
     -(date.get_timezone_offset() as i64) * 60
 }
 
-#[cfg(not(any(unix, target_arch = "wasm32")))]
+#[cfg(windows)]
+fn local_offset_at(secs: i64) -> i64 {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{
+        FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+    };
+    /// The seconds from 1601-01-01, where a `FILETIME` counts from, to 1970.
+    const FROM_1601: i64 = 11_644_473_600;
+    /// A `FILETIME` counts tenths of a microsecond.
+    const TICKS: i64 = 10_000_000;
+    let Some(ticks) = secs
+        .checked_add(FROM_1601)
+        .and_then(|s| s.checked_mul(TICKS))
+        .filter(|t| *t >= 0)
+    else {
+        return 0;
+    };
+    let utc = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    // SAFETY: each call reads the value it is given and writes the one it
+    // is pointed at, both live locals; a zeroed `SYSTEMTIME`/`FILETIME` is
+    // a valid value of it, and a null time zone asks for the current one.
+    unsafe {
+        let mut civil_utc: SYSTEMTIME = std::mem::zeroed();
+        let mut civil_local: SYSTEMTIME = std::mem::zeroed();
+        let mut local: FILETIME = std::mem::zeroed();
+        if FileTimeToSystemTime(&utc, &mut civil_utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &civil_utc, &mut civil_local) == 0
+            || SystemTimeToFileTime(&civil_local, &mut local) == 0
+        {
+            return 0;
+        }
+        let local = (i64::from(local.dwHighDateTime) << 32) | i64::from(local.dwLowDateTime);
+        (local - ticks).div_euclid(TICKS)
+    }
+}
+
+#[cfg(not(any(unix, windows, target_arch = "wasm32")))]
 fn local_offset_at(_secs: i64) -> i64 {
     0
 }

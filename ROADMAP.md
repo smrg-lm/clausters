@@ -115,11 +115,6 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.
 
-- ⬜ **A date in a file dialog is in UTC on Windows**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The local offset is
-  wired on a Unix and in a page; Windows needs its own call, checked on a
-  Windows build.
-
 ## 2. Tests and reviews pending
 
 Nothing here is a change to the tree. Each is somebody running something and

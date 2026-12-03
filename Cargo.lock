@@ -933,6 +933,7 @@ dependencies = [
  "web-sys",
  "web-time",
  "wgpu",
+ "windows-sys 0.61.2",
  "winit",
  "zune-core",
  "zune-jpeg",

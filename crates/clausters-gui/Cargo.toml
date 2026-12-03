@@ -185,6 +185,12 @@ unicode-segmentation = "1.12"
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
+# The local time a file chooser writes its dates in (`host::dates`): on
+# Windows the system's time zone at an instant, which the C library there
+# does not give.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }
+
 # The device half of live MIDI input (the `midi` feature): the shared MIDI
 # crate's virtual input port (midir/ALSA seq), consumed in-process through its
 # safe Rust face. Only the port is target-gated off wasm -- the crate itself is
