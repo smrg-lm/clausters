@@ -1944,6 +1944,16 @@ which every application's file form now is, and `forms::storage` went
 with the forms' chooser: the rule is still decided once, in the host
 (`file_dialog::storage`).
 
+*(2026-12-03: the delete is a page's alone, as the copies are.)* On the disk
+it removed for good, past the desktop's trash, and with no file selected it
+took the folder shown and everything in it, its second press on the same
+button being the whole confirmation: a folder of notes outside version
+control was lost to it. A dialog for opening and saving is not where the
+disk is managed, so nothing replaces it there, and the host refuses the
+chooser's `remove` too, which no client reaches the disk by. A page keeps
+it, since its storage has no other manager and would only grow, and there a
+folder goes only once it is empty.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

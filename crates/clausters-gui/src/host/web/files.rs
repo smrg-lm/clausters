@@ -148,13 +148,14 @@ fn split(path: &str) -> Result<Option<(Vec<String>, String)>, String> {
     Ok(segments.pop().map(|name| (segments, name)))
 }
 
-/// **Removes `path`**: a file, or a folder and everything in it.
-async fn remove_opfs(path: &str) -> Result<(), String> {
+/// **Removes `path`**: a file or an empty folder, and with `whole` a folder
+/// and everything in it, which a rename copied already.
+async fn remove_opfs(path: &str, whole: bool) -> Result<(), String> {
     let Some((folder, name)) = split(path)? else {
         return Err("the storage's root is not removed".into());
     };
     let options = js_sys::Object::new();
-    Reflect::set(&options, &JsValue::from_str("recursive"), &JsValue::TRUE)
+    Reflect::set(&options, &JsValue::from_str("recursive"), &whole.into())
         .map_err(|e| js_err("recursive", e))?;
     let dir = dir_at(&folder, false).await?;
     call(
@@ -164,7 +165,10 @@ async fn remove_opfs(path: &str) -> Result<(), String> {
     )
     .await
     .map(|_| ())
-    .map_err(|_| format!("{path}: not removed"))
+    .map_err(|_| match whole {
+        true => format!("{path}: not removed"),
+        false => format!("{path}: not removed (a folder is removed once it is empty)"),
+    })
 }
 
 /// **Copies `from` to `to`**: a file's bytes, or a folder and everything in
@@ -226,7 +230,7 @@ async fn rename_opfs(from: &str, to: &str) -> Result<(), String> {
         return Ok(());
     }
     copy_opfs(from, to).await?;
-    remove_opfs(from).await
+    remove_opfs(from, true).await
 }
 
 /// **Hands the file at `path` to the browser as a download**, under its
@@ -326,7 +330,7 @@ pub(super) async fn change_opfs(change: &Change) -> Result<(), String> {
     match change {
         Change::MakeFolder(path) => dir_at(&parts(path)?, true).await.map(|_| ()),
         Change::Rename(from, to) => rename_opfs(from, to).await,
-        Change::Remove(path) => remove_opfs(path).await,
+        Change::Remove(path) => remove_opfs(path, false).await,
         Change::Upload(dir) => upload_opfs(dir).await,
         Change::Download(path) => download_opfs(path).await,
     }

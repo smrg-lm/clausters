@@ -128,7 +128,7 @@ that dialog, **Upload** copies files from the disk into the folder shown,
 **Download** hands the file selected back to the disk, **New folder** makes the
 folder whose name is typed, **Rename** gives the file selected the name typed,
 and **Delete** deletes the file selected, or the folder shown when none is
-(it asks first). Under the files it says how much of the storage the browser
+and it is empty (it asks first). Under the files it says how much of the storage the browser
 gives the page is used, so deleting there is how its room is freed.
 
 ## Completions and help

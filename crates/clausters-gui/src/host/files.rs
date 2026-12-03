@@ -32,8 +32,8 @@
 //! storage's root (`docs/decisions.md`, "A path in a page is its own storage").
 //!
 //! **What is in the storage is changed here too** ([`Change`]): a new folder,
-//! a rename, a delete, and in a page the copies to and from the disk (an
-//! upload, a download). The owner asks a chooser for one (its `change`
+//! a rename, and in a page the copies to and from the disk (an upload, a
+//! download) and a delete, which the disk refuses. The owner asks a chooser for one (its `change`
 //! prop), the front carries it out over the storage it lists -- `std::fs`
 //! natively ([`change_disk`]), OPFS in a page -- and the chooser reports
 //! `"changed"` with what went wrong, if anything, and lists its directory
@@ -87,7 +87,8 @@ pub enum Change {
     MakeFolder(String),
     /// A file or a folder given another path.
     Rename(String, String),
-    /// A file, or a folder and everything in it, removed.
+    /// A file of a page's storage, or an empty folder of it, removed. The
+    /// disk refuses it: what is there is the desktop's to delete.
     Remove(String),
     /// Files from the disk copied into this folder of a page's storage, as
     /// the browser asks for them.
@@ -146,22 +147,22 @@ pub struct ChangeAsk {
 /// page's is its own, and has them.
 pub const STORAGE_IS_THE_DISK: bool = !cfg!(target_arch = "wasm32");
 
-/// **Carries `change` out on the disk**, as `std::fs` does it. An upload and
-/// a download are a page's, whose storage is not the disk.
+/// **Carries `change` out on the disk**, as `std::fs` does it. An upload, a
+/// download and a delete are a page's, whose storage is not the disk.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn change_disk(change: &Change) -> Result<(), String> {
     use std::fs;
-    use std::path::Path;
     let done = match change {
         Change::MakeFolder(path) => fs::create_dir_all(path),
         Change::Rename(from, to) => {
-            if Path::new(to).exists() {
+            if std::path::Path::new(to).exists() {
                 return Err(format!("{to}: there is one already"));
             }
             fs::rename(from, to)
         }
-        Change::Remove(path) if Path::new(path).is_dir() => fs::remove_dir_all(path),
-        Change::Remove(path) => fs::remove_file(path),
+        Change::Remove(path) => {
+            return Err(format!("{path}: nothing on the disk is deleted from here"));
+        }
         Change::Upload(_) | Change::Download(_) => {
             return Err("the disk is this program's storage: nothing is copied to it".into());
         }

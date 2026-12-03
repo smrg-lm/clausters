@@ -199,20 +199,29 @@ fn a_folder_is_the_one_shown_or_typed() {
     assert!(!tree.contains("File type"));
 }
 
-/// **The tools are the dialog's**: a delete asks once, then asks the
-/// chooser; the chooser's answer is said.
+/// **The tools are the dialog's**: a rename asks the chooser, whose answer
+/// is said, and no tool deletes
+/// what is on the disk.
 #[test]
 fn the_tools_ask_the_chooser_and_say_its_answer() {
     let mut d = drawn(json!({"path": "/a"}));
-    let delete = 1000 + TOOLS + 4;
+    let tree = d.stand_in().to_string();
+    assert!(tree.contains("Rename") && !tree.contains("Delete"));
+    let rename = d.tool_id(Tool::Rename);
     d.event(1001, "/a/x.wav", &[]);
-    let asked = d.event(delete, "click", &[]);
-    assert!(asked.set.iter().all(|(id, _)| *id != 1001), "not yet");
-    let gone = d.event(delete, "click", &[]);
-    assert!(gone.set.contains(&(
-        1001,
-        vec![("change".into(), json!({"op": "remove", "path": "/a/x.wav"}))]
-    )));
+    d.event(1002, "y.wav", &[]);
+    let moved = d.event(rename, "click", &[]);
+    assert!(
+        moved.set.contains(&(
+            1001,
+            vec![(
+                "change".into(),
+                json!({"op": "rename", "path": "/a/x.wav", "to": "/a/y.wav"})
+            )]
+        )),
+        "{:?}",
+        moved.set
+    );
     let said = d.event(1001, "changed", &[s("/a/x.wav: busy")]);
     let (id, props) = &said.set[0];
     assert_eq!(*id, 1004);

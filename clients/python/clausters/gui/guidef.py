@@ -1932,10 +1932,11 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     and a name typed over the rows selects the entry it starts.
 
     **It changes the storage it lists**: setting ``change`` to
-    ``{"op": "make_folder", "path": ...}``, ``{"op": "rename", "path": ...,
-    "to": ...}`` or ``{"op": "remove", "path": ...}`` -- and in a page
-    ``{"op": "upload", "path": folder}`` or ``{"op": "download", "path":
-    ...}``, the copies to and from the disk -- has the host carry it out once;
+    ``{"op": "make_folder", "path": ...}`` or ``{"op": "rename", "path": ...,
+    "to": ...}`` -- and in a page ``{"op": "upload", "path": folder}`` or
+    ``{"op": "download", "path": ...}``, the copies to and from the disk, or
+    ``{"op": "remove", "path": ...}``, a file or an empty folder of the page's
+    storage, which is refused on the disk -- has the host carry it out once;
     the chooser then reports ``("changed", why)``, ``why`` empty when it went
     well, and lists its folder again. In a page it also says how much of the
     page's storage is used."""

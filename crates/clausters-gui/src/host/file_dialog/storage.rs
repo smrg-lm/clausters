@@ -1,6 +1,8 @@
 //! **The storage a file dialog shows, managed from it**: a new folder, a
-//! rename, a delete, and where the storage is a page's own, the copies to
-//! and from the disk (an upload, a download).
+//! rename, and where the storage is a page's own, the copies to and from the
+//! disk (an upload, a download) and a delete. **Nothing on the disk is
+//! deleted from a file dialog**: it is where a document is opened and saved,
+//! and what it removed would not be in the desktop's trash.
 //!
 //! What a tool does is decided here, once: which path it acts on (the file
 //! selected, the folder shown, the name typed), and that a delete asks
@@ -56,11 +58,11 @@ impl Tool {
         }
     }
 
-    /// **Whether it is shown**: a copy to or from the disk only where the
-    /// storage is not the disk, which is a page's.
+    /// **Whether it is shown**: a copy to or from the disk, and a delete,
+    /// only where the storage is not the disk, which is a page's.
     #[must_use]
     pub fn shown(self) -> bool {
-        !matches!(self, Tool::Upload | Tool::Download) || !STORAGE_IS_THE_DISK
+        !matches!(self, Tool::Upload | Tool::Download | Tool::Delete) || !STORAGE_IS_THE_DISK
     }
 }
 
@@ -139,9 +141,9 @@ impl Storage {
         Pressed::default()
     }
 
-    /// **A delete asks once**: the file selected, or the folder shown and
-    /// everything in it; its second press goes on, and a folder deleted
-    /// leaves the chooser in the one above it.
+    /// **A delete asks once**: the file selected, or the folder shown, which
+    /// goes only when it is empty; its second press goes on, and a folder
+    /// deleted leaves the chooser in the one above it.
     fn delete(&mut self, dir: &str, selected: Option<&str>) -> Pressed {
         let target = selected.unwrap_or(dir).to_string();
         let parent = Path::new(&target)
@@ -161,9 +163,9 @@ impl Storage {
         let what = if selected.is_some() {
             ""
         } else {
-            " and everything in it"
+            "the folder "
         };
-        self.says = format!("Delete {target}{what}? Delete again to go on.");
+        self.says = format!("Delete {what}{target}? Delete again to go on.");
         self.armed = Some(target);
         Pressed::default()
     }
@@ -202,7 +204,7 @@ mod tests {
         assert_eq!(gone.go, None);
         // the folder shown, with nothing selected, and the chooser goes up
         s.press(Tool::Delete, "/a", None, None);
-        assert!(s.says.contains("and everything in it"));
+        assert!(s.says.contains("the folder /a"));
         let gone = s.press(Tool::Delete, "/a", None, None);
         assert_eq!(gone.change, Some(json!({"op": "remove", "path": "/a"})));
         assert_eq!(gone.go.as_deref(), Some("/"));
@@ -234,7 +236,7 @@ mod tests {
     }
 
     /// An upload goes into the folder shown, a download takes the file
-    /// selected, and the two are a page's alone.
+    /// selected, and the two are a page's alone, as a delete is.
     #[test]
     fn the_copies_are_a_page_s() {
         let mut s = Storage::default();
@@ -248,6 +250,6 @@ mod tests {
             Some(json!({"op": "download", "path": "/a/b.mid"}))
         );
         assert_eq!(Tool::Upload.shown(), !STORAGE_IS_THE_DISK);
-        assert!(Tool::Delete.shown());
+        assert_eq!(Tool::Delete.shown(), !STORAGE_IS_THE_DISK);
     }
 }
