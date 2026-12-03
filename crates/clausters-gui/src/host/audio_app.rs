@@ -1101,6 +1101,7 @@ impl App {
         let opened = self.app.call(
             &mut self.editing,
             &json!({"verb": "openMultitrack", "key": key,
+                "workspace": workspace.path().to_string_lossy(),
                 "multitrack": multitrack, "empty": empty,
                 "rate": rate, "title": title, "transport": true, "chrome": chrome,
                 "w": MULTITRACK_SIZE.0, "h": MULTITRACK_SIZE.1}),

@@ -122,6 +122,14 @@ pub struct Outcome {
     /// [`save`](Self::save) the change waits for the session to be written.
     #[serde(skip)]
     pub file: Option<FileChange>,
+    /// **Files to import**, as the window's forms asked: the holder
+    /// prepares them and places them ([`super::import`]).
+    #[serde(skip)]
+    pub import: Option<super::import::Request>,
+    /// **An import whose files are the window's now**, for its holder to
+    /// place in one entry of the history.
+    #[serde(skip)]
+    pub imported: Option<Box<super::import::Importing>>,
 }
 
 pub use crate::closing::{FileChange, Leaving};
@@ -388,6 +396,12 @@ pub struct MultitrackEditor {
     untitled: bool,
     /// The window's dialogs ([`dialogs`]): the Save as form.
     dialogs: dialogs::Dialogs,
+    /// **The import the window's forms are asking about**: what it brings
+    /// in, the track the first file lands on, and the files once chosen.
+    importing: Option<(super::import::Kind, Option<u64>, Vec<String>)>,
+    /// **The window's working folder**, where the peaks of the files an
+    /// untitled session reads are kept: the holder's, said as it opens.
+    workspace: Option<String>,
     /// Whether the window is composed with no chrome ([`Window::bare`]).
     bare: bool,
     /// **The grid a box lands on, in beats** ([`crate::DEFAULT_GRID`] until
@@ -458,6 +472,9 @@ pub(crate) struct SessionState {
     /// **What each take is on disk**, where the application that holds the
     /// editor resolved it: the file a track's reader reads its regions from.
     takes: HashMap<SourceId, clausters_document::parts::TakeFile>,
+    /// **How each sequence read from a file was read**: what tells a save
+    /// whether it was edited ([`super::sequences`]).
+    read: HashMap<SourceId, super::sequences::Read>,
     // A session replacement has its own identity even when it reuses source
     // ids and file paths. Measurement replies name the original binding.
     id: i64,
@@ -474,6 +491,7 @@ impl SessionState {
             segments: HashMap::new(),
             sequences: HashMap::new(),
             takes: HashMap::new(),
+            read: HashMap::new(),
         }
     }
 
@@ -530,6 +548,7 @@ impl SessionState {
             session: self.snapshot(),
             path: self.file.path.clone(),
             saved: self.file.saved.clone(),
+            read: self.read.clone(),
         }
     }
 }
@@ -574,6 +593,8 @@ impl MultitrackEditor {
             saves: false,
             untitled: false,
             dialogs: dialogs::Dialogs::default(),
+            importing: None,
+            workspace: None,
             bare: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
@@ -750,8 +771,22 @@ impl MultitrackEditor {
             return (None, Vec::new());
         };
         match said {
-            Said::Cancel | Said::Discard => (None, crate::forms::corrections(self.dialogs.hide())),
+            Said::Cancel | Said::Discard => {
+                self.importing = None;
+                (None, crate::forms::corrections(self.dialogs.hide()))
+            }
             Said::Accept if open.form == dialogs::Form::Open => self.open_chosen(open.paths(), out),
+            Said::Accept
+                if matches!(
+                    open.form,
+                    dialogs::Form::ImportAudio
+                        | dialogs::Form::ImportMidi
+                        | dialogs::Form::AudioOptions
+                        | dialogs::Form::MidiOptions
+                ) =>
+            {
+                self.import_answered(&open, out)
+            }
             Said::Accept => {
                 let path = open.path();
                 let hidden = crate::forms::corrections(self.dialogs.hide());
@@ -780,6 +815,121 @@ impl MultitrackEditor {
         let (reason, asked) = crate::closing::change_file(self, FileChange::Open(path), out);
         corrections.extend(asked);
         (reason, corrections)
+    }
+
+    /// **File > Import, asked**: the host's chooser up for the files, the
+    /// track the first lands on kept until they are chosen.
+    fn ask_import(
+        &mut self,
+        kind: super::import::Kind,
+        track: Option<u64>,
+    ) -> (Option<String>, Vec<Correction>) {
+        if !self.has_session() {
+            return (Some("no file is open".into()), Vec::new());
+        }
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some("this window has no dialogs".into()), Vec::new());
+        }
+        self.importing = Some((kind, track, Vec::new()));
+        let form = match kind {
+            super::import::Kind::Audio => dialogs::Form::ImportAudio,
+            super::import::Kind::Midi => dialogs::Form::ImportMidi,
+        };
+        let shown = self.dialogs.open(form, Default::default());
+        (None, crate::forms::corrections(shown))
+    }
+
+    /// **An import's form answered**: the files chosen, and then what to do
+    /// with them asked -- of sound files only where the session has a
+    /// folder to copy into -- or, with that answered too, the import handed
+    /// to the holder.
+    fn import_answered(
+        &mut self,
+        open: &crate::forms::Open<dialogs::Form>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        use super::import::{Kind, Request};
+        let Some((kind, track, mut paths)) = self.importing.take() else {
+            return (None, crate::forms::corrections(self.dialogs.hide()));
+        };
+        let options = match open.form {
+            dialogs::Form::ImportAudio | dialogs::Form::ImportMidi => {
+                if open.paths().is_empty() {
+                    self.importing = Some((kind, track, paths));
+                    return (Some("select the files to import".into()), Vec::new());
+                }
+                paths = open.paths().to_vec();
+                match kind {
+                    Kind::Audio if !self.untitled => Some((
+                        dialogs::Form::AudioOptions,
+                        [(dialogs::FILES, dialogs::REFERENCED)].as_slice(),
+                    )),
+                    Kind::Audio => None,
+                    Kind::Midi => Some((dialogs::Form::MidiOptions, [].as_slice())),
+                }
+            }
+            _ => None,
+        };
+        if let Some((form, values)) = options {
+            let mut values: std::collections::BTreeMap<String, String> = values
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            if form == dialogs::Form::MidiOptions {
+                // the file's map where the multitrack has nothing to keep
+                let empty = self.multitrack().regions().next().is_none();
+                values.insert(dialogs::TRACKS.into(), dialogs::SPLIT.into());
+                let tempo = if empty {
+                    dialogs::FILE_TEMPO
+                } else {
+                    dialogs::KEEP_TEMPO
+                };
+                values.insert(dialogs::TEMPO.into(), tempo.into());
+            }
+            self.importing = Some((kind, track, paths));
+            let shown = self.dialogs.open(form, values);
+            return (None, crate::forms::corrections(shown));
+        }
+        let hidden = crate::forms::corrections(self.dialogs.hide());
+        out.import = Some(Request {
+            kind,
+            paths,
+            at: Some(self.cursor.unwrap_or(0.0)),
+            track,
+            copy: open.form == dialogs::Form::AudioOptions
+                && open.value(dialogs::FILES) == dialogs::COPIED,
+            split: open.form != dialogs::Form::MidiOptions
+                || open.value(dialogs::TRACKS) != dialogs::WHOLE,
+            tempo: (open.form == dialogs::Form::MidiOptions)
+                .then(|| open.value(dialogs::TEMPO) == dialogs::FILE_TEMPO),
+        });
+        (None, hidden)
+    }
+
+    /// Whether an import's forms are asking.
+    pub fn importing(&self) -> bool {
+        self.importing.is_some()
+    }
+
+    /// **The window's working folder**, where the peaks of what an
+    /// untitled session reads are kept; none for a window opened without
+    /// one.
+    pub fn workspace(&self) -> Option<&str> {
+        self.workspace.as_deref()
+    }
+
+    /// **Every source the window knows**: the multitrack's and the table's,
+    /// what a new source is minted past -- a source nothing windows any
+    /// more may still be held by an undo.
+    pub fn known_sources(&self) -> Vec<SourceId> {
+        let mut known: Vec<SourceId> = self.session.sources.keys().copied().collect();
+        known.extend(self.session.takes.keys().copied());
+        known.extend(self.session.segments.keys().copied());
+        known.extend(self.session.sequences.keys().copied());
+        if let Some(session) = &self.file().session {
+            known.extend(session.sources.keys().copied());
+        }
+        known
     }
 
     /// The window's own settings: the navigation group, the transport row, the
@@ -1087,6 +1237,22 @@ impl MultitrackEditor {
         self.session.segments.remove(&source);
         self.session.sources.remove(&source);
         self.session.lengths.remove(&source);
+    }
+
+    /// **How each sequence read from a file was read.**
+    pub(crate) fn session_read(&self) -> HashMap<SourceId, super::sequences::Read> {
+        self.session.read.clone()
+    }
+
+    /// The sequences the session opened read from their files.
+    pub(crate) fn set_read(&mut self, read: HashMap<SourceId, super::sequences::Read>) {
+        self.session.read = read;
+    }
+
+    /// **Source `source` is read from a file now**, as `read` says: a
+    /// save wrote it there.
+    pub(crate) fn read_from(&mut self, source: SourceId, read: super::sequences::Read) {
+        self.session.read.insert(source, read);
     }
 
     /// **Binds source `source` to a sequence** the caller shares: a region
@@ -1447,6 +1613,8 @@ impl MultitrackEditor {
                         | crate::notes::editor::SNAP_VERB
                         | VIEW_WAVE_VERB
                         | VIEW_SPECTROGRAM_VERB
+                        | IMPORT_AUDIO_VERB
+                        | IMPORT_MIDI_VERB
                 )
                 || crate::ruler::Unit::of_verb(tag).is_some())
     }
@@ -1799,6 +1967,23 @@ impl MultitrackEditor {
         }
         if self.window.map(i64::from) == Some(widget) && tag == SAVE_AS_VERB {
             return self.open_save_as();
+        }
+        // **File > Import**: from the tracks, which say the track the hand
+        // holds, or from the window when nothing there took the verb
+        if matches!(tag, IMPORT_AUDIO_VERB | IMPORT_MIDI_VERB)
+            && (self.window.map(i64::from) == Some(widget)
+                || self.widget.map(i64::from) == Some(widget))
+        {
+            let kind = if tag == IMPORT_AUDIO_VERB {
+                super::import::Kind::Audio
+            } else {
+                super::import::Kind::Midi
+            };
+            let track = values
+                .first()
+                .map(crate::turn::text)
+                .and_then(|t| t.parse::<u64>().ok());
+            return self.ask_import(kind, track);
         }
         // **The menu's pause and stop**, the transport row's two buttons by
         // their verbs
@@ -2155,6 +2340,10 @@ pub const SAVE_AS_VERB: &str = "save_as";
 pub const NEW_FILE_VERB: &str = "new_file";
 /// **The window's File > Open**: the form that chooses the session to open.
 pub const OPEN_FILE_VERB: &str = "open_file";
+/// File > Import > Audio file...: sound files brought in ([`super::import`]).
+pub const IMPORT_AUDIO_VERB: &str = "import_audio";
+/// File > Import > MIDI file...: MIDI files brought in.
+pub const IMPORT_MIDI_VERB: &str = "import_midi";
 /// **The window's File > Close file**: the window goes on with no session.
 pub const CLOSE_FILE_VERB: &str = "close_file";
 
@@ -2283,6 +2472,9 @@ struct New {
     /// `false` for a window with no menu bar and no tools ([`Window::bare`]).
     #[serde(default = "yes")]
     chrome: bool,
+    /// The window's working folder ([`MultitrackEditor::workspace`]).
+    #[serde(default)]
+    workspace: Option<String>,
 }
 
 fn yes() -> bool {
@@ -2317,6 +2509,7 @@ fn built(multitrack: super::Shared, request: New) -> MultitrackEditor {
     editor.session_open = !request.empty;
     editor.displayed_session = (!request.empty).then_some(0);
     editor.set_bare(!request.chrome);
+    editor.workspace = request.workspace.filter(|w| !w.is_empty());
     editor
 }
 

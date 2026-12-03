@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: importAudio and importMidi</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note"><code>importAudio</code> and <code>importMidi</code>: files
+brought into a multitrack.
+
+What File &gt; Import does in the multitrack's window, done from the page: a
+sound file or a MIDI file becomes a <b>source</b> of the session and a
+<b>box</b> on a track, every box starting at one instant, and the whole import
+is <b>one entry of the history</b> -- one Ctrl+Z takes it back.
+
+<b>Where they land.</b> The first file goes on the track named
+(<code>track</code>), on top of what it overlaps there; each further file on a
+new track of its own right below it, named after its file and as wide as it.
+With no track named every file goes on a new track at the end. In the window
+the track is the one the hand holds, and the instant is the mark.
+
+<b>A file is read where it is, and never written.</b> <code>copy: true</code>
+copies a sound file into the session's <code>audio/</code> folder first, and the
+session reads the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
+there, since a box reads its samples in place. A MIDI file whole is a source as
+a sound file is: the session names the file itself, and an edit of its notes is
+saved into the session's <code>sequences/</code> folder, the user's file left
+as it was. With <code>split</code> (the default) each MIDI track that plays
+notes is a box of its own.
+
+What to do in the window: <b>File &gt; Import &gt; Audio file...</b>
+(Ctrl+Shift+I) chooses files in <code>out/</code> -- the takes this page wrote
+-- then whether they are read where they are or copied into the session's
+folder; click a track header first and the first file lands on that track.
+<b>File &gt; Import &gt; MIDI file...</b> chooses
+<code>import_multitrack-melody.mid</code>, then a track for each MIDI track or
+one box, and whose tempo map the ruler follows. <b>Ctrl+Z</b> takes a whole
+import back. <b>Double click the melody's box</b> to open its roll; an edit
+there and a save (Ctrl+S) write <code>sequences/import_multitrack-melody.mid</code>
+beside the session, and the file this page wrote stays as it was.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/import_multitrack.py,
+      call for call: the same two takes rendered offline and written as the
+      same files, the same melody written as a MIDI file, the same empty
+      session saved, and the same three imports into it. The files are in the
+      page's own storage (the origin private file system, `opfs`), under out/,
+      and the window's chooser browses that storage.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/import-multitrack.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { line, out, saw, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackSession } from "../../dist/gui/editing/index.js";
+      import { Event, EventSequence } from "../../dist/seq/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 2.0;
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/import_multitrack-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- the files to bring in ----
+        // Two takes rendered offline and written as sound files, and a melody
+        // written as a Standard MIDI File -- what a person would have on disk
+        // before opening the multitrack.
+        const GLIDE = await gentake("glide", sine(line(440.0, 660.0, TAKE_DUR)).mul(0.4));
+        const BUZZ = await gentake("buzz", saw(330.0).mul(0.3));
+
+        const MELODY = new EventSequence(
+          [[0.0, 72], [0.5, 76], [1.0, 79], [1.5, 84]]
+            .map(([beat, note]) => [beat, new Event({ midinote: note, sustain: 0.4, amp: 0.2 })]),
+        );
+        MELODY.setMidi("1.0");
+        const MELODY_FILE = await MELODY.save("out/import_multitrack-melody.mid");
+
+        // ---- an empty session, opened ----
+        // A session with a file of its own, so an import has a folder to copy
+        // into.
+        const saved = new MultitrackSession();
+        await saved.save("out/import_multitrack.json");
+
+        const session = await Session.embed();
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "import", stage: $("stage") });
+
+        // ---- sound files, read where they are ----
+        // Two files, no track named: two new tracks, `glide` and `buzz`, their
+        // boxes at the start. One entry of the history.
+        await editor.importAudio([GLIDE, BUZZ], { at: 0.0 });
+
+        // ---- a MIDI file ----
+        // The melody's file has one track, so it is one box, and the session
+        // names the file itself. The multitrack already holds regions, so its
+        // ruler keeps its own tempo.
+        await editor.importMidi(MELODY_FILE, { at: 0.0 });
+
+        // ---- a copy, on the track named ----
+        // The glide again, copied into the session's `audio/` folder and placed
+        // on the first track after its first box: the session reads the copy.
+        await editor.importAudio(GLIDE, { copy: true, at: TAKE_DUR, track: editor.multitrack.tracks.item(0) });
+
+        log("File > Import brings in more; Ctrl+Z takes an import back");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

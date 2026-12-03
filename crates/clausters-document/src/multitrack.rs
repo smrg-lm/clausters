@@ -51,6 +51,7 @@ use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 pub mod edit;
 pub mod handle;
 pub mod ids;
+pub mod import;
 pub mod nodes;
 pub mod picture;
 pub mod read;

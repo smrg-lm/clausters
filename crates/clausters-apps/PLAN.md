@@ -2682,14 +2682,18 @@ opened it.
     that `--roll` and `--score` open again; no verb of the roll changes the
     format of the sequence it edits.
 
-- ⬜ **X45 - Importing audio and MIDI files into the multitrack.** *(Opened
+- ✅ **X45 - Importing audio and MIDI files into the multitrack.** *(Opened
   2026-12-03 by the user: the multitrack needs verbs and menu entries to
   import audio and MIDI files. Decided with the user the same day: a MIDI
   file is referenced as a source, which is
   `crates/clausters-document/PLAN.md` `O38`, needed by the MIDI half; an
   audio file is referenced where it is, with a choice to copy it into the
   session's folder. The rest follows how the field does it, read in three
-  reference manuals.)* Today a file reaches a multitrack only through a
+  reference manuals. Done 2026-12-03: `clausters_apps::multitrack::import`
+  prepares, `clausters_document::multitrack::import::place` places,
+  `editing::multitrack_imports` runs it as one operation of the window's
+  session; the example pair is `examples/editors/import_multitrack.py` and
+  `import-multitrack.html`.)* Today a file reaches a multitrack only through a
   client (`Source.file` and `Regions.add`) or a paste from another window:
   the window itself has no way to bring one in.
   - **Two verbs, in a submenu of File.** `import_audio`, *Audio file...*
@@ -2719,18 +2723,22 @@ opened it.
     own tempo map.
   - **One entry.** An import is one entry of the multitrack's history, named
     after the verb, whatever it added (sources, tracks, regions, a tempo
-    map): one undo takes it all back, and a source no entry names any more
-    is let go as a render is (`O34`), never a file of the user's.
+    map): one undo takes it all back. The window keeps the takes an undone
+    import made, so a redo finds them, and nothing deletes a file: a copy
+    stays in `audio/`, and a sequence only an undone import minted is not
+    written at the next save. **An import ends once what it placed is
+    measured**, so a script's save right after it has no work to wait on.
   - **Audio: referenced, or copied.** The form's one option, *Copy into the
     session's folder*, off by default: off, the source names the file where
     it is, which the session never rewrites; on, the file is copied into the
     folder's `audio/` (numbered when the name is taken) and the source names
-    the copy. A session with no folder yet (untitled) offers it disabled,
-    saying why. Peaks are measured into the session's `peaks/` once, as for
-    any take (`multitrack::sources`). A file the engine cannot stream from
-    disk as it is (to be checked for each compressed format the server
-    decodes) is decoded into a WAV in the folder instead, the form saying
-    so. A take at another rate than the engine's plays as any take does;
+    the copy. A session with no folder yet (untitled) skips the form and
+    references the files, its peaks measured into the window's working
+    folder; asked to copy, or given a compressed file, it refuses, saying to
+    save it first. Peaks are measured into the session's `peaks/` once, as
+    for any take (`multitrack::sources`). A compressed file (a box reads its
+    samples in place, which no compressed format allows) is decoded into a
+    W64 in `audio/` instead, with its peaks. A take at another rate than the engine's plays as any take does;
     converting on import is not part of this milestone.
   - **MIDI: one box or a track per MIDI track, and its tempo map.** The form
     asks two things. *A track per MIDI track*, on by default for a file
@@ -2743,8 +2751,8 @@ opened it.
     map either way (`notes_playback`), so the option changes the
     multitrack's grid and ruler, not what sounds.
   - **Both clients and the page** in the same change, the same calls in the
-    same order; the example pair of the multitrack editor imports a take
-    and a MIDI file from its script.
+    same order; an example pair of its own imports two takes, a MIDI file
+    and a copy from its script.
 
   **Acceptance:** from the window, *Audio file...* with three files and no
   track selected adds three tracks, each with a box at the mark, and one

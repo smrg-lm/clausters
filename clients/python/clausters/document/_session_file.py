@@ -255,15 +255,49 @@ class SessionFile:
         """Writes the session to ``path``, or back to the file it was opened
         from or last saved to, and answers where it went.
 
+        **A sequence is saved as a file**, as a window's save saves it: one
+        of a MIDI format is written into the session's folder, under
+        ``sequences/``, and the table names the file -- unless it was opened
+        from a file (`clausters.seq.EventSequence.open`) and not edited
+        since, when the table names that file and nothing is written; a file
+        the user keeps outside the session's folder is never written over.
+        One of the ``events`` format, which no file says, stays inside.
+
         Raises:
             ValueError: when there is no ``path`` and the session was never
                 opened or saved.
         """
+        import os
+
         target = str(path) if path is not None else self.path
         if target is None:
             raise ValueError("this session has nowhere to save to: give it a path")
+        written = self.write()
+        held = {id: s for id, s in self.sources.items() if s.sequence is not None}
+        if held:
+            from .. import _native
+
+            folder = os.path.dirname(os.path.abspath(target))
+            read = {}
+            for id, source in held.items():
+                opened = source.sequence.__dict__.get("_opened")
+                if opened is not None:
+                    read[str(id)] = {"path": opened[0], "sequence": opened[1]}
+            under = os.path.join(folder, "sequences")
+            taken = [os.path.join(under, name) for name in os.listdir(under)] \
+                if os.path.isdir(under) else []
+            answer = _native.document_value({"sequence_files": {
+                "session": written, "folder": folder, "read": read, "taken": taken}})["value"]
+            for file in answer["write"]:
+                os.makedirs(os.path.dirname(file["path"]), exist_ok=True)
+                self.sources[int(file["source"])].sequence.save(file["path"])
+            written = answer["session"]
+            for id, source in held.items():
+                location = written["sources"][str(id)]["location"]
+                if location.get("at") == "file":
+                    source.location = dict(location)
         with open(target, "w") as f:
-            f.write(json.dumps(self.write(), indent=1))
+            f.write(json.dumps(written, indent=1))
         self.path = target
         return target
 

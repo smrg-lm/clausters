@@ -385,6 +385,48 @@ def test_a_sequence_of_events_is_a_source_held_in_the_file():
     assert session.sequences() == {900: notes}, "the handle itself"
 
 
+def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path):
+    # A sequence of a MIDI format is a file of the session's folder once it
+    # is saved; one opened from the user's file and left as it was is named
+    # there; an edit of it goes into `sequences/` and the user's file stays
+    # byte for byte; one of the `events` format stays inside.
+    from clausters.seq import EventSequence
+    from clausters.seq.event import Event
+
+    user = tmp_path / "mine"
+    user.mkdir()
+    song = user / "song.mid"
+    tune = EventSequence([(0.0, Event(midinote=60, sustain=1.0))])
+    tune.set_midi("1.0")
+    song.write_bytes(tune.to_smf())
+    original = song.read_bytes()
+    opened = EventSequence.open(song)
+    assert [e["midinote"] for e in opened.events] == [60]
+    built = EventSequence([(0.0, Event(midinote=67, sustain=1.0))])
+    built.set_midi("1.0")
+    events = EventSequence([(0.0, Event(freq=440, sustain=1.0))])
+    folder = tmp_path / "session"
+    folder.mkdir()
+    session = MultitrackSession(sources={1: Source.events(opened), 2: Source.events(built),
+                                         3: Source.events(events)})
+    path = session.save(folder / "s.json")
+    import json as _json
+
+    written = _json.loads(open(path).read())["sources"]
+    assert written["1"]["location"] == {"at": "file", "path": str(song)}
+    assert written["2"]["location"] == {"at": "file", "path": "sequences/sequence-2.mid"}
+    assert written["3"]["location"]["at"] == "events"
+    back = EventSequence.open(folder / "sequences" / "sequence-2.mid")
+    assert [e["midinote"] for e in back.events] == [67]
+    # the user's sequence edited: written beside the session, not over it
+    opened.events.add(1.0, Event(midinote=64, sustain=1.0))
+    session.save()
+    written = _json.loads(open(path).read())["sources"]
+    assert written["1"]["location"] == {"at": "file", "path": "sequences/song.mid"}
+    assert song.read_bytes() == original
+    assert len(EventSequence.open(folder / "sequences" / "song.mid").events) == 2
+
+
 def test_a_frozen_source_keeps_what_the_table_said():
     # A multitrack opened with no way to read its files must still write back every
     # location it was given -- without this it would save with every source

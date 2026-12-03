@@ -111,7 +111,7 @@ impl AudioEditor {
 const IN_PLACE: &[&str] = &["wav", "w64", "rf64"];
 
 /// Whether a part reads a file of `codec` in place.
-fn reads_in_place(codec: Option<&str>) -> bool {
+pub(crate) fn reads_in_place(codec: Option<&str>) -> bool {
     codec.is_none_or(|c| IN_PLACE.contains(&c))
 }
 

@@ -1,0 +1,709 @@
+//! **Files brought into a multitrack**: File > Import's verbs, and a
+//! script's `import_audio` and `import_midi`, prepared here and placed by
+//! the document's rule (`clausters_document::multitrack::import`).
+//!
+//! An import is prepared before anything moves: each file read for its
+//! shape, given a source of its own, and the steps that make the file its
+//! take reads (a copy into the session's folder, a compressed file decoded
+//! there) listed. The editing context carries those steps out as one
+//! operation of the window's session, and only once they are done are the
+//! takes the window's and the regions placed, in one entry of the history,
+//! so a box never stands over a file that is not there yet. The peaks a
+//! referenced file has not got are measured after, as opening a session
+//! measures them, with the boxes already drawn.
+//!
+//! **A file of the user's is never written.** It is read where it is, or
+//! copied when the import asks for that, into the session's `audio/`; a
+//! compressed one, which a part cannot read in place, is decoded there. A
+//! session with no folder yet has nowhere to put either, so it refuses
+//! them, saying so.
+
+use std::collections::HashSet;
+
+use clausters_document::EventSequence;
+use clausters_document::multitrack::import::Imported;
+use clausters_document::parts::TakeFile;
+use clausters_document::timebase::Second;
+use clausters_document::{NodeId, SourceId};
+use clausters_editing::apply::Step;
+use serde::Deserialize;
+
+use super::{sequences, sources};
+use crate::takes::Header;
+
+/// **What an import brings in.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// Sound files, each a take.
+    Audio,
+    /// MIDI files, each a sequence or one per MIDI track.
+    Midi,
+}
+
+/// **An import asked for**, by the window's forms or by a client's call.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Request {
+    /// What the files are.
+    pub kind: Kind,
+    /// The files, in the order they are placed.
+    pub paths: Vec<String>,
+    /// Where they start, in seconds: the window's mark when not said.
+    #[serde(default)]
+    pub at: Option<f64>,
+    /// The track the first lands on, by id; none puts every file on a new
+    /// track at the end.
+    #[serde(default)]
+    pub track: Option<u64>,
+    /// Whether the files are copied into the session's folder rather than
+    /// read where they are.
+    #[serde(default)]
+    pub copy: bool,
+    /// For MIDI files: whether each MIDI track that holds notes goes on a
+    /// track of its own, rather than the whole file in one box.
+    #[serde(default = "yes")]
+    pub split: bool,
+    /// For MIDI files: whether the multitrack takes the file's tempo map;
+    /// none takes it where the multitrack holds no region yet.
+    #[serde(default)]
+    pub tempo: Option<bool>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// **Where an import's files go**: the session's folder, or none for a
+/// session with no file yet; and the window's working folder, where the
+/// peaks of what an untitled session reads are kept.
+#[derive(Clone, Copy, Debug)]
+pub struct Folders<'a> {
+    /// The session's folder, when the session has a file.
+    pub session: Option<&'a str>,
+    /// The window's working folder.
+    pub work: &'a str,
+}
+
+impl Folders<'_> {
+    /// The folder a session's peaks are found in: its own, or the
+    /// working one while it has none.
+    fn peaks(&self) -> &str {
+        self.session.unwrap_or(self.work)
+    }
+}
+
+/// **What a source an import brings in is read as.**
+#[derive(Clone, Debug, PartialEq)]
+pub enum Held {
+    /// A take: the sound file, once [`File::makes`] is done.
+    Take(TakeFile),
+    /// A sequence: what a box of notes reads, and how its file was read
+    /// when the source is the file (a MIDI track kept apart has none, and
+    /// is written into the session's folder at its save).
+    Sequence {
+        sequence: Box<EventSequence>,
+        read: Option<Box<sequences::Read>>,
+    },
+}
+
+/// **One file of an import, prepared** -- or one MIDI track of one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct File {
+    /// The source it is.
+    pub source: SourceId,
+    /// What it is read as.
+    pub held: Held,
+    /// **What makes the file the take reads**: a copy, a decode. None for
+    /// a file read where it is.
+    pub makes: Vec<Step>,
+    /// Its peaks, measured once it is placed, where none were found: the
+    /// peaks' path and the render.
+    pub measure: Option<(String, Step)>,
+    /// What the document places.
+    pub placed: Imported,
+}
+
+/// **An import prepared**: its files, where they start, the track the
+/// first lands on, and what its entry in the history is called.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Importing {
+    /// The files, in the order they are placed.
+    pub files: Vec<File>,
+    /// Where they start, in seconds.
+    pub at: f64,
+    /// The track the first lands on.
+    pub track: Option<NodeId>,
+    /// What the history calls it.
+    pub label: &'static str,
+    /// **The tempo map the multitrack takes** with the import, in the same
+    /// entry of the history: a MIDI file's, where the import asked for it.
+    pub tempo: Option<Vec<clausters_document::multitrack::Tempo>>,
+}
+
+impl Importing {
+    /// Every step that makes a file, in order: the operation's one batch.
+    #[must_use]
+    pub fn makes(&self) -> Vec<Step> {
+        self.files.iter().flat_map(|f| f.makes.clone()).collect()
+    }
+}
+
+/// The folder a session keeps the files it copies or decodes in.
+pub const AUDIO: &str = "audio";
+
+/// **Sound files, prepared**: each read through `header`, given a source by
+/// `fresh`, and read where it is, copied or decoded as `request` and its
+/// container say.
+///
+/// Refused, with the reason, for no files, for a file that cannot be read,
+/// and for a copy or a decode a session with no folder has nowhere to put.
+pub fn audio(
+    request: &Request,
+    folders: Folders<'_>,
+    at: f64,
+    fresh: &mut dyn FnMut() -> SourceId,
+    header: &mut dyn FnMut(&str) -> Result<Header, String>,
+) -> Result<Importing, String> {
+    if request.paths.is_empty() {
+        return Err("there is nothing to import".into());
+    }
+    let mut chosen = HashSet::new();
+    let mut files = Vec::with_capacity(request.paths.len());
+    for path in &request.paths {
+        let info = header(path).map_err(|why| format!("{path}: {why}"))?;
+        let in_place = crate::audio::editor::reads_in_place(Some(&info.codec));
+        let source = fresh();
+        let stem = stem(path);
+        let (take, makes, measure) = if !in_place || request.copy {
+            let folder = folders.session.ok_or_else(|| {
+                if in_place {
+                    "the session has no folder to copy into yet: save it first".to_string()
+                } else {
+                    format!(
+                        "{path} is decoded into the session's folder, \
+                         and the session has none yet: save it first"
+                    )
+                }
+            })?;
+            let name = if in_place {
+                file_name(path)
+            } else {
+                format!("{stem}.w64")
+            };
+            let to = unique(folder, &name, &mut chosen);
+            let file = TakeFile {
+                path: to.as_str().into(),
+                peaks: None,
+                channels: info.channels,
+                frames: info.frames,
+                rate: info.rate,
+            };
+            if in_place {
+                let measure = sources::measure(&to, &info, folder);
+                let copy = Step::Copy {
+                    from: path.clone(),
+                    to: to.clone(),
+                };
+                (file, vec![copy], Some(measure))
+            } else {
+                // a decode writes the file and its peaks together
+                let peaks = sources::peaks_for(folder, &to);
+                let out = crate::audio::renders::Output {
+                    path: to.clone(),
+                    peaks: peaks.clone(),
+                    format: crate::audio::dialogs::FLOAT.to_string(),
+                    label: "Import".to_string(),
+                };
+                let decode = crate::audio::renders::decode(
+                    path,
+                    info.channels,
+                    info.frames,
+                    info.rate,
+                    &out,
+                );
+                let file = TakeFile {
+                    peaks: Some(peaks.as_str().into()),
+                    ..file
+                };
+                (file, vec![decode], None)
+            }
+        } else {
+            let (file, measure) = sources::take(path, folders.peaks(), &mut |_| Ok(info.clone()))?;
+            (file, Vec::new(), measure)
+        };
+        let seconds = if info.rate > 0.0 {
+            info.frames as f64 / info.rate
+        } else {
+            0.0
+        };
+        files.push(File {
+            source,
+            held: Held::Take(take),
+            makes,
+            measure,
+            placed: Imported {
+                source,
+                duration: seconds,
+                length: Second(seconds),
+                name: Some(stem),
+                channels: Some(info.channels as usize),
+            },
+        });
+    }
+    Ok(Importing {
+        files,
+        at,
+        track: request.track.map(NodeId),
+        label: "import audio files",
+        tempo: None,
+    })
+}
+
+/// **MIDI files, prepared**: each read through `read` as the roll's Open
+/// reads one, given a source by `fresh` -- the file itself, which the
+/// session then names, or, where `request` asks for a track for each MIDI
+/// track and the file has several that play notes, each of those a
+/// sequence of its own. A box is as long as its sequence sounds, through
+/// the sequence's own tempo. The multitrack takes the first file's tempo
+/// map where `request` says so, or, saying nothing, where it is `empty`.
+///
+/// Refused, with the reason, for no files and for a file that is no MIDI
+/// file.
+pub fn midi(
+    request: &Request,
+    at: f64,
+    empty: bool,
+    fresh: &mut dyn FnMut() -> SourceId,
+    read: &mut dyn FnMut(&str) -> Result<Vec<u8>, String>,
+) -> Result<Importing, String> {
+    if request.paths.is_empty() {
+        return Err("there is nothing to import".into());
+    }
+    let mut files = Vec::new();
+    let mut tempo = None;
+    for path in &request.paths {
+        let bytes = read(path).map_err(|why| format!("{path}: {why}"))?;
+        if !sequences::is_midi(&bytes) {
+            return Err(format!("{path}: not a MIDI file"));
+        }
+        let stem = stem(path);
+        let whole = || -> Result<Vec<(String, EventSequence, Option<sequences::Read>)>, String> {
+            let sequence =
+                crate::notes::file::read(&bytes, None).map_err(|why| format!("{path}: {why}"))?;
+            let read = sequences::Read {
+                path: path.clone(),
+                sequence: sequence.clone(),
+            };
+            Ok(vec![(stem.clone(), sequence, Some(read))])
+        };
+        let tracks = if request.split && bytes.starts_with(b"MThd") {
+            clausters_midi::read_smf_tracks(&bytes).map_err(|why| format!("{path}: {why}"))?
+        } else {
+            Vec::new()
+        };
+        let parts = if tracks.len() > 1 {
+            let mut parts = Vec::with_capacity(tracks.len());
+            for (n, (name, track)) in tracks.into_iter().enumerate() {
+                let marks: Vec<(u32, u32)> =
+                    track.tempo.iter().map(|m| (m.tick, m.micros)).collect();
+                let sequence = EventSequence::from_midi(track.ppq, &track.events, &marks)
+                    .map_err(|why| format!("{path}: {why}"))?;
+                let name = name.unwrap_or_else(|| format!("{stem} {}", n + 1));
+                parts.push((name, sequence, None));
+            }
+            parts
+        } else {
+            whole()?
+        };
+        if tempo.is_none() && request.tempo.unwrap_or(empty) {
+            tempo = parts.first().map(|(_, sequence, _)| tempo_of(sequence));
+        }
+        for (name, sequence, read) in parts {
+            let source = fresh();
+            let seconds = sounding(&sequence);
+            files.push(File {
+                source,
+                held: Held::Sequence {
+                    sequence: Box::new(sequence),
+                    read: read.map(Box::new),
+                },
+                makes: Vec::new(),
+                measure: None,
+                placed: Imported {
+                    source,
+                    duration: seconds,
+                    length: Second(seconds),
+                    name: Some(name),
+                    channels: None,
+                },
+            });
+        }
+    }
+    Ok(Importing {
+        files,
+        at,
+        track: request.track.map(NodeId),
+        label: "import MIDI files",
+        tempo,
+    })
+}
+
+/// **How long a sequence sounds**, in seconds through its own tempo: until
+/// its last note is released; a beat's length for one with nothing in it,
+/// so its box can still be seen and held.
+fn sounding(sequence: &EventSequence) -> f64 {
+    let end = clausters_editing::notes_playback::placed(sequence)
+        .events
+        .iter()
+        .map(|event| event.end)
+        .fold(0.0, f64::max);
+    if end > 0.0 { end } else { 1.0 }
+}
+
+/// **A sequence's tempo map, as a multitrack states one**: its breakpoints,
+/// each a step or a ramp to the next; a sequence with none has the file
+/// reader's default, a quarter note a half second.
+fn tempo_of(sequence: &EventSequence) -> Vec<clausters_document::multitrack::Tempo> {
+    let map = sequence
+        .tempo_map
+        .clone()
+        .unwrap_or_else(|| clausters_core::timing::tempomap::TempoMap::new(2.0));
+    map.breakpoints()
+        .into_iter()
+        .map(|point| clausters_document::multitrack::Tempo {
+            at: clausters_document::Beat(point.beats),
+            tempo: point.tempo,
+            ramp: !point.curve.is_step(),
+            extra: Default::default(),
+        })
+        .collect()
+}
+
+/// A path's file name.
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// A path's file name without its extension: what a track made for it is
+/// called.
+#[must_use]
+pub fn stem(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_stem()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// **Where a file named `name` goes in the `audio/` of a session in
+/// `folder`**: that name, or the stem numbered (`take-2.wav`) when a file
+/// is there already or this import chose it for another.
+fn unique(folder: &str, name: &str, chosen: &mut HashSet<String>) -> String {
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            format!("{stem}{extension}")
+        } else {
+            format!("{stem}-{n}{extension}")
+        };
+        let path = sources::located(folder, &format!("{AUDIO}/{name}"));
+        if !chosen.contains(&path) && !clausters_core::platform::files::exists(&path) {
+            chosen.insert(path.clone());
+            return path;
+        }
+        n += 1;
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    fn wav(_: &str) -> Result<Header, String> {
+        Ok(Header {
+            frames: 96_000,
+            channels: 2,
+            rate: 48_000.0,
+            codec: "wav".into(),
+            sample_format: Some("int24".into()),
+        })
+    }
+
+    fn flac(_: &str) -> Result<Header, String> {
+        Ok(Header {
+            codec: "flac".into(),
+            ..wav("")?
+        })
+    }
+
+    fn request(paths: &[&str], copy: bool) -> Request {
+        Request {
+            kind: Kind::Audio,
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            at: None,
+            track: None,
+            copy,
+            split: true,
+            tempo: None,
+        }
+    }
+
+    impl File {
+        fn take(&self) -> &TakeFile {
+            match &self.held {
+                Held::Take(take) => take,
+                Held::Sequence { .. } => panic!("a sequence"),
+            }
+        }
+    }
+
+    fn counter() -> impl FnMut() -> SourceId {
+        let mut next = 10;
+        move || {
+            next += 1;
+            SourceId(next)
+        }
+    }
+
+    const TITLED: Folders<'static> = Folders {
+        session: Some("/nowhere-s"),
+        work: "/nowhere-w",
+    };
+    const UNTITLED: Folders<'static> = Folders {
+        session: None,
+        work: "/nowhere-w",
+    };
+
+    /// A file read where it is makes nothing: its take is the file, its
+    /// region as long as it, named after it, and its peaks measured after.
+    #[test]
+    fn a_referenced_file_is_read_where_it_is() {
+        let prepared = audio(
+            &request(&["/music/kick.wav"], false),
+            TITLED,
+            1.5,
+            &mut counter(),
+            &mut wav,
+        )
+        .unwrap();
+        let file = &prepared.files[0];
+        assert_eq!(&*file.take().path, "/music/kick.wav");
+        assert!(file.makes.is_empty());
+        assert!(
+            file.measure
+                .as_ref()
+                .unwrap()
+                .0
+                .starts_with("/nowhere-s/peaks/")
+        );
+        assert_eq!(file.placed.length, Second(2.0));
+        assert_eq!(file.placed.name.as_deref(), Some("kick"));
+        assert_eq!(file.placed.channels, Some(2));
+        assert_eq!(prepared.at, 1.5);
+    }
+
+    /// A copy goes into the session's `audio/`, two files of one name
+    /// numbered apart; the take is the copy, and the user's file is only
+    /// read.
+    #[test]
+    fn a_copy_goes_into_the_session_s_folder_and_names_never_collide() {
+        let prepared = audio(
+            &request(&["/a/take.wav", "/b/take.wav"], true),
+            TITLED,
+            0.0,
+            &mut counter(),
+            &mut wav,
+        )
+        .unwrap();
+        let paths: Vec<&str> = prepared.files.iter().map(|f| &*f.take().path).collect();
+        assert_eq!(
+            paths,
+            ["/nowhere-s/audio/take.wav", "/nowhere-s/audio/take-2.wav"]
+        );
+        assert_eq!(
+            prepared.files[0].makes,
+            [Step::Copy {
+                from: "/a/take.wav".into(),
+                to: "/nowhere-s/audio/take.wav".into()
+            }]
+        );
+        assert_ne!(prepared.files[0].source, prepared.files[1].source);
+    }
+
+    /// A compressed file is decoded into the session's folder, its peaks
+    /// written by the same render.
+    #[test]
+    fn a_compressed_file_is_decoded_into_the_session_s_folder() {
+        let prepared = audio(
+            &request(&["/music/song.flac"], false),
+            TITLED,
+            0.0,
+            &mut counter(),
+            &mut flac,
+        )
+        .unwrap();
+        let file = &prepared.files[0];
+        assert_eq!(&*file.take().path, "/nowhere-s/audio/song.w64");
+        assert!(file.take().peaks.is_some() && file.measure.is_none());
+        assert!(matches!(file.makes.as_slice(), [Step::Render(_)]));
+    }
+
+    /// A session with no folder reads a file where it is, keeping its
+    /// peaks in the window's working folder, and refuses what it would
+    /// have to put somewhere.
+    #[test]
+    fn an_untitled_session_refuses_a_copy_and_a_decode() {
+        let read = audio(
+            &request(&["/music/kick.wav"], false),
+            UNTITLED,
+            0.0,
+            &mut counter(),
+            &mut wav,
+        )
+        .unwrap();
+        assert!(
+            read.files[0]
+                .measure
+                .as_ref()
+                .unwrap()
+                .0
+                .starts_with("/nowhere-w/peaks/")
+        );
+        let copy = audio(
+            &request(&["/music/kick.wav"], true),
+            UNTITLED,
+            0.0,
+            &mut counter(),
+            &mut wav,
+        );
+        assert!(copy.unwrap_err().contains("save it first"));
+        let decode = audio(
+            &request(&["/music/song.flac"], false),
+            UNTITLED,
+            0.0,
+            &mut counter(),
+            &mut flac,
+        );
+        assert!(decode.unwrap_err().contains("save it first"));
+        assert!(
+            audio(
+                &request(&[], false),
+                UNTITLED,
+                0.0,
+                &mut counter(),
+                &mut wav
+            )
+            .is_err()
+        );
+    }
+
+    /// A format 1 Standard MIDI File at 480 ticks a beat: a conductor at
+    /// 120 quarter notes a minute, then one track per `(name, pitch)`, each
+    /// a note of a beat.
+    pub(crate) fn smf(tracks: &[(&str, u8)]) -> Vec<u8> {
+        let chunk = |body: Vec<u8>| {
+            let mut out = b"MTrk".to_vec();
+            out.extend((body.len() as u32).to_be_bytes());
+            out.extend(body);
+            out
+        };
+        let end = [0x00, 0xFF, 0x2F, 0x00];
+        let mut out = b"MThd".to_vec();
+        out.extend(6u32.to_be_bytes());
+        out.extend(1u16.to_be_bytes());
+        out.extend((tracks.len() as u16 + 1).to_be_bytes());
+        out.extend(480u16.to_be_bytes());
+        let mut conductor = vec![0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20];
+        conductor.extend(end);
+        out.extend(chunk(conductor));
+        for (name, pitch) in tracks {
+            let mut body = vec![0x00, 0xFF, 0x03, name.len() as u8];
+            body.extend(name.as_bytes());
+            body.extend([0x00, 0x90, *pitch, 100, 0x83, 0x60, 0x80, *pitch, 0]);
+            body.extend(end);
+            out.extend(chunk(body));
+        }
+        out
+    }
+
+    fn midi_request(paths: &[&str], split: bool, tempo: Option<bool>) -> Request {
+        Request {
+            kind: Kind::Midi,
+            split,
+            tempo,
+            ..request(paths, false)
+        }
+    }
+
+    /// **A track for each MIDI track**: each that plays a note is a
+    /// sequence of its own, named after the track, as long as it sounds;
+    /// none of them is the file, which stays the user's.
+    #[test]
+    fn a_midi_file_s_tracks_are_sequences_of_their_own() {
+        let bytes = smf(&[("Lead", 72), ("Bass", 40)]);
+        let prepared = midi(
+            &midi_request(&["/m/song.mid"], true, None),
+            0.0,
+            true,
+            &mut counter(),
+            &mut |_| Ok(bytes.clone()),
+        )
+        .unwrap();
+        let names: Vec<_> = prepared
+            .files
+            .iter()
+            .map(|f| f.placed.name.clone().unwrap())
+            .collect();
+        assert_eq!(names, ["Lead", "Bass"]);
+        // a beat at 120 a minute
+        assert!((prepared.files[0].placed.length.get() - 0.5).abs() < 1e-9);
+        assert!(
+            prepared
+                .files
+                .iter()
+                .all(|f| matches!(&f.held, Held::Sequence { read: None, .. }))
+        );
+        // an empty multitrack takes the file's tempo: two beats a second
+        let tempo = prepared.tempo.unwrap();
+        assert_eq!(tempo.len(), 1);
+        assert!((tempo[0].tempo - 2.0).abs() < 1e-9);
+    }
+
+    /// **One box for the whole file**: the source is the user's file,
+    /// read as it was; a multitrack that holds regions keeps its tempo
+    /// unless asked; and a file that is no MIDI file is refused.
+    #[test]
+    fn a_midi_file_whole_is_the_file_itself() {
+        let bytes = smf(&[("Lead", 72), ("Bass", 40)]);
+        let prepared = midi(
+            &midi_request(&["/m/song.mid"], false, None),
+            0.0,
+            false,
+            &mut counter(),
+            &mut |_| Ok(bytes.clone()),
+        )
+        .unwrap();
+        assert_eq!(prepared.files.len(), 1);
+        let Held::Sequence {
+            read: Some(read), ..
+        } = &prepared.files[0].held
+        else {
+            panic!("the file itself")
+        };
+        assert_eq!(read.path, "/m/song.mid");
+        assert_eq!(prepared.files[0].placed.name.as_deref(), Some("song"));
+        assert!(prepared.tempo.is_none());
+        let refused = midi(
+            &midi_request(&["/m/take.wav"], true, None),
+            0.0,
+            true,
+            &mut counter(),
+            &mut |_| Ok(b"RIFF\0\0\0\0WAVE".to_vec()),
+        );
+        assert!(refused.unwrap_err().contains("not a MIDI file"));
+    }
+}

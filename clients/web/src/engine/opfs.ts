@@ -256,6 +256,26 @@ export async function sizeOf(path: string): Promise<number> {
     return (await handle.getFile()).size;
 }
 
+/**
+ * **The names directory `path` holds**, files and directories alike; none
+ * for a directory that is not there.
+ */
+export async function listDirectory(path: string): Promise<string[]> {
+    try {
+        let dir = await navigator.storage.getDirectory();
+        for (const segment of parts(path)) {
+            dir = await dir.getDirectoryHandle(segment);
+        }
+        const names: string[] = [];
+        for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
+            names.push(name);
+        }
+        return names;
+    } catch {
+        return [];
+    }
+}
+
 /** Whether `path` names a file that exists. */
 export async function exists(path: string): Promise<boolean> {
     try {

@@ -66,6 +66,8 @@ pub(super) enum Kind {
         path: Option<String>,
     },
     Event(Event),
+    /// Files brought in: a client's `import_audio` and `import_midi`.
+    Import(crate::multitrack::import::Request),
     Verb {
         call: crate::multitrack::calls::Call,
     },
@@ -97,6 +99,10 @@ pub(super) struct Handle {
     pub call: HandleCall,
     pub label: String,
     pub record: bool,
+    /// A lookup asked **whole** (`"whole": true`), answered with every
+    /// field whose default is a value written out, as the handle answers
+    /// one in the client's own process.
+    pub whole: bool,
 }
 
 pub(super) enum HandleCall {
@@ -130,6 +136,7 @@ impl TryFrom<RawHandle> for Handle {
     type Error = String;
 
     fn try_from(raw: RawHandle) -> Result<Self, Self::Error> {
+        let whole = raw.call.get("whole").and_then(Value::as_bool) == Some(true);
         let call = if raw.call["verb"] == "record" {
             HandleCall::Record(
                 serde_json::from_value(raw.call["legs"].clone()).map_err(|e| e.to_string())?,
@@ -141,6 +148,7 @@ impl TryFrom<RawHandle> for Handle {
             call,
             label: raw.label,
             record: raw.record,
+            whole,
         })
     }
 }

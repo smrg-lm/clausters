@@ -86,6 +86,8 @@ The verdict is one of three:
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `crossfade` | `Multitrack.crossfade` | `Multitrack.crossfade` | **api** — a default of the multitrack, set on the structure |
 | `multitrack` | `add_track` | `Tracks.add` | `Tracks.add` | **api** — on the structure: `multitrack.tracks.add()` |
+| `multitrack` | `import_audio` | `MultitrackEditor.import_audio` | `MultitrackEditor.importAudio` | **api** — `import_audio(paths, copy=, at=, track=)`; in the window, the host's chooser then whether the files are copied into the session's folder |
+| `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |
 | `multitrack` | `reset_heights` | `MultitrackEditor.reset_heights` | `MultitrackEditor.resetHeights` | **api** |
 | `multitrack` | `compact_tracks` | `MultitrackEditor.compact_tracks` | `MultitrackEditor.compactTracks` | **api** |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |

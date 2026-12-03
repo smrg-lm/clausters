@@ -198,6 +198,10 @@ third column is empty is a concept with one implementation.
 | What an application's window holds, read whole by a client | `clausters_apps::editing::Editing::read` (an audio member's take written by its `write` action, `Command::Write`) | |
 | Which client holds an application's window, its take and its release | `AudioHost::hold` and `Host::release_app_window` (`host::audio_editor`); the application thread's version its clients know, `App::tell` (`host::audio_app`) | |
 | A gesture | `host::gestures` | |
+| Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
+| Where an import's boxes go | `clausters_document::multitrack::import::place` | |
+| A sequence's file: read, written, and which of a session's sequences a save writes where | `clausters_apps::multitrack::sequences` (`open`, `externalized`) over `clausters_apps::notes::file`; both clients' `EventSequence.open`/`save` and their `SessionFile.save` through `clausters_apps::values` | |
+| A MIDI file read track by track | `clausters_midi::read_smf_tracks`, beside `read_smf` over one parse | |
 
 **What is checked** (`crates/clausters-checks`): the crates' levels and the
 two crates' layers (above and in their sections); that an open plan never

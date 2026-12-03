@@ -39,7 +39,11 @@ fn run(s: &mut NrtSession, steps: Vec<Step>) {
             Step::AwaitDone { .. } | Step::Sync(_) => {
                 s.settle_for(4);
             }
-            Step::Render(_) | Step::Measure { .. } | Step::Move { .. } | Step::Store { .. } => {
+            Step::Render(_)
+            | Step::Measure { .. }
+            | Step::Move { .. }
+            | Step::Copy { .. }
+            | Step::Store { .. } => {
                 panic!("a multitrack's playback renders and moves nothing")
             }
         }

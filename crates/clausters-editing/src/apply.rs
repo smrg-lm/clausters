@@ -84,6 +84,17 @@ pub enum Step {
         /// Where it goes.
         to: String,
     },
+    /// **Copy a file, and wait for it**: what an import that keeps its files
+    /// in a session's folder does with each, the user's own left as it
+    /// was. The endpoint copies it a piece at a time in its own filesystem
+    /// (the disk natively, the page's storage in a tab), named `to` once it
+    /// is whole.
+    Copy {
+        /// The file copied.
+        from: String,
+        /// Where the copy goes.
+        to: String,
+    },
     /// Write a prepared document through the endpoint's file layer, and wait
     /// for confirmation. Paths name disk natively and OPFS in a page.
     Store {
@@ -904,6 +915,7 @@ pub fn steps_json(steps: &[Step]) -> Value {
                 }
                 Step::Sync(id) => json!({ "sync": id }),
                 Step::Move { from, to } => json!({"move": {"from": from, "to": to}}),
+                Step::Copy { from, to } => json!({"copy": {"from": from, "to": to}}),
                 // a text document reads as itself, and any other as hex, as
                 // a render's score does
                 Step::Store { path, contents } => match std::str::from_utf8(contents) {
@@ -988,6 +1000,12 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                 return Some(Step::Move {
                     from: moved.get("from")?.as_str()?.to_string(),
                     to: moved.get("to")?.as_str()?.to_string(),
+                });
+            }
+            if let Some(copied) = step.get("copy") {
+                return Some(Step::Copy {
+                    from: copied.get("from")?.as_str()?.to_string(),
+                    to: copied.get("to")?.as_str()?.to_string(),
                 });
             }
             if let Some(measured) = step.get("measure") {
@@ -1123,6 +1141,7 @@ mod tests {
                 Step::Render(r) => format!("render {}", r.path),
                 Step::Measure { peaks, .. } => format!("measure {peaks}"),
                 Step::Move { to, .. } => format!("move {to}"),
+                Step::Copy { to, .. } => format!("copy {to}"),
                 Step::Store { path, .. } => format!("store {path}"),
             })
             .collect()

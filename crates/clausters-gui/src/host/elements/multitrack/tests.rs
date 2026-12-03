@@ -2670,6 +2670,30 @@ fn a_track_is_added_where_the_entry_says() {
     assert!(!events.is_empty(), "and the rows are reported");
 }
 
+/// **File > Import lands on the held track**: the element names it to the
+/// owner with the verb, and names none when no track is held.
+#[test]
+fn an_import_names_the_held_track() {
+    let mut mt = multitrack();
+    let none = mt.commanded("import_audio").expect("taken").into_messages();
+    assert_eq!(
+        none,
+        [vec![
+            OscType::String("import_audio".into()),
+            OscType::String(String::new())
+        ]]
+    );
+    mt.track = Some(1);
+    let held = mt.commanded("import_midi").expect("taken").into_messages();
+    assert_eq!(
+        held,
+        [vec![
+            OscType::String("import_midi".into()),
+            OscType::String("tone".into())
+        ]]
+    );
+}
+
 /// **A box of notes is a window onto a time line that begins**: pulled from
 /// the front it stops at the sequence's start, with nothing before it, and
 /// pulled from the back it goes on as far as the hand does, past the last

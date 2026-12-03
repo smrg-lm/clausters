@@ -1,0 +1,214 @@
+//! **Files brought into a multitrack member**: an import prepared
+//! ([`crate::multitrack::import`]), the files it makes made as one
+//! operation of the window's session, and then -- the takes the window's --
+//! placed by the document's rule in one entry of the history, sounded, and
+//! the peaks nobody had measured.
+
+use clausters_core::wire::ids::IdSpaces;
+use clausters_document::multitrack::edit::{MultitrackIntent, payload};
+use clausters_document::multitrack::handle;
+use clausters_document::timebase::Second;
+use serde_json::{Value, json};
+
+use super::multitrack_runs::{Tracks, effect};
+use super::{Caller, Editing, Member, MemberId, Ran};
+use crate::application::runtime::Dispatch;
+use crate::multitrack::import::{self, Folders, Importing, Kind, Request};
+use crate::multitrack::operations::Command;
+use crate::turn::{Leg, Record};
+
+impl Editing {
+    /// **An import asked of member `member`**: its files prepared against
+    /// what the window holds, then made and placed -- at once when there is
+    /// nothing to make, once the steps land otherwise. Answers the sources
+    /// the files became.
+    pub(super) fn start_import(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        request: &Request,
+        caller: &mut dyn Caller,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) -> Result<Value, String> {
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return Err("the member is not a multitrack".into());
+        };
+        if !editor.has_session() {
+            return Err("no file is open".into());
+        }
+        let file = editor.file();
+        let saved_at = match (&file.save_to, &file.path) {
+            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
+            _ => None,
+        };
+        let folder = saved_at.map(|path| {
+            std::path::Path::new(&path)
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        });
+        let work = editor.workspace().unwrap_or_default().to_string();
+        let at = request.at.or(editor.cursor()).unwrap_or(0.0).max(0.0);
+        let multitrack = editor.multitrack().clone();
+        let empty = multitrack.regions().next().is_none();
+        let mut taken = editor.known_sources();
+        let mut fresh = || {
+            let id = clausters_document::multitrack::picture::fresh_source(&multitrack, &taken);
+            taken.push(id);
+            id
+        };
+        let folders = Folders {
+            session: folder.as_deref(),
+            work: &work,
+        };
+        let importing = match request.kind {
+            Kind::Audio => {
+                import::audio(request, folders, at, &mut fresh, &mut |p| caller.header(p))?
+            }
+            Kind::Midi => import::midi(request, at, empty, &mut fresh, &mut |path| {
+                clausters_core::platform::files::read(path).map_err(|e| e.to_string())
+            })?,
+        };
+        // what a copy or a decode writes goes into a folder that is there
+        if let Some(folder) = &folder
+            && importing.files.iter().any(|f| !f.makes.is_empty())
+        {
+            let audio = crate::multitrack::sources::located(folder, import::AUDIO);
+            clausters_core::platform::files::create_dir_all(&audio)
+                .map_err(|e| format!("{audio}: {e}"))?;
+        }
+        let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
+        let seat = self
+            .seats
+            .get(member as usize)
+            .ok_or("the member is absent")?;
+        let Member::Multitrack(editor) = &seat.member else {
+            return Err("the member is not a multitrack".into());
+        };
+        let request = crate::multitrack::operations::Request {
+            target: crate::application::operations::Target {
+                member,
+                object: editor.session_binding(),
+                server: seat.server,
+            },
+            command: Command::Import(Box::new(importing)),
+        };
+        let ticket =
+            self.multitrack_runtime
+                .prepare(editor.as_ref(), &mut self.services, request)?;
+        let dispatch = self.multitrack_runtime.next(ticket);
+        let waits = matches!(&dispatch, Dispatch::Response(protocol) if protocol.batch.is_some());
+        if let Some(importing) = self.drive_multitrack_operation(dispatch, caller, ids, ran) {
+            let measures = self.place_import(member, tracks, *importing, ids, ran);
+            return Ok(json!({"sources": sources, "waits": measures}));
+        }
+        Ok(json!({"sources": sources, "waits": waits}))
+    }
+
+    /// **An import whose takes are the window's, placed**: the tracks as
+    /// the document's rule leaves them, one entry of the history, the
+    /// tracks sounded and the window drawn again, and the peaks no file had
+    /// measured. Whether it waits on that measurement, which then ends the
+    /// import's run with what it answers.
+    pub(super) fn place_import(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        importing: Importing,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) -> bool {
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return false;
+        };
+        let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
+        let placed: Vec<_> = importing.files.iter().map(|f| f.placed.clone()).collect();
+        let shared = editor.shared();
+        let record = {
+            let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let intent = match clausters_document::multitrack::import::place(
+                &multitrack,
+                Second(importing.at),
+                importing.track.filter(|t| multitrack.track(*t).is_some()),
+                &placed,
+            ) {
+                Ok(intent) => intent,
+                Err(why) => {
+                    ran.effects.push(effect("say", json!({ "reason": why })));
+                    return false;
+                }
+            };
+            // the tracks, and the tempo map the import brings, one entry
+            let mut intents = vec![intent];
+            if let Some(tempo) = importing.tempo.clone() {
+                intents.push(MultitrackIntent::SetTempoMap { tempo });
+            }
+            let (mut legs, mut undo) = (Vec::new(), Vec::new());
+            for intent in &intents {
+                let applied = handle::apply(&mut multitrack, intent, true);
+                if !applied.applied {
+                    let why = applied
+                        .reason
+                        .unwrap_or_else(|| "the import was refused".into());
+                    ran.effects.push(effect("say", json!({ "reason": why })));
+                    // what the import already did is taken back
+                    for back in undo.iter().rev() {
+                        handle::apply(&mut multitrack, back, false);
+                    }
+                    return false;
+                }
+                if let Some(current) = applied.current {
+                    undo.push(current.clone());
+                    legs.push(Leg {
+                        holds_forward: Vec::new(),
+                        holds_backward: Vec::new(),
+                        key: String::new(),
+                        forward: json!({ "edit": payload(intent).0 }),
+                        backward: payload(&current).0,
+                    });
+                }
+            }
+            (!legs.is_empty()).then(|| Record {
+                label: importing.label.to_string(),
+                legs,
+            })
+        };
+        let taken = record.is_some_and(|record| self.record(member, &record, false));
+        if !taken {
+            self.moved();
+        }
+        self.sound(member, tracks, ids);
+        ran.effects.push(effect("resync", json!({})));
+        ran.effects.push(self.told_version());
+        let measured: Vec<_> = importing
+            .files
+            .into_iter()
+            .filter_map(|f| f.measure.map(|(peaks, step)| (f.source, peaks, step)))
+            .collect();
+        if !measured.is_empty() {
+            let folders: Vec<String> = measured
+                .iter()
+                .filter_map(|(_, peaks, _)| {
+                    std::path::Path::new(peaks)
+                        .parent()
+                        .map(|p| p.to_string_lossy().into_owned())
+                })
+                .collect();
+            for folder in folders {
+                let _ = clausters_core::platform::files::create_dir_all(folder);
+            }
+            match self.measure_multitrack(member, measured, ran) {
+                Ok(()) => {
+                    if let Some(render) = &ran.render {
+                        self.import_ends
+                            .insert(render.run, json!({"sources": sources, "waits": false}));
+                        return true;
+                    }
+                }
+                Err(why) => ran.effects.push(effect("say", json!({ "reason": why }))),
+            }
+        }
+        false
+    }
+}

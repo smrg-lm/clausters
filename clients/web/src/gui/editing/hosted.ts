@@ -428,10 +428,20 @@ export abstract class HostedEditor {
 
     /** A step of the window's history, and the copy the page holds brought to it. */
     private async step(verb: "undo" | "redo"): Promise<boolean> {
-        const stepped = Boolean(await this.act(verb));
+        return Boolean(await this.actFollowed(verb));
+    }
+
+    /**
+     * An action that changes what the window holds, carried to its end, and
+     * the copy the page holds brought to it: its answer.
+     *
+     * @internal
+     */
+    protected async actFollowed(verb: string, args: Record<string, unknown> = {}): Promise<any> {
+        const answer = await this.act(verb, args);
         this.pending += 1;
         await this.followed();
-        return stepped;
+        return answer;
     }
 
     /** **The window's history**, as the page's structure reads it while the window is open. @internal */

@@ -69,6 +69,22 @@ export async function statAt(path: string): Promise<{ modified: number; size: nu
 }
 
 /**
+ * **The names directory `path` holds**, where {@link readFileAt} reads: none
+ * for a directory that is not there.
+ */
+export async function listDirectoryAt(path: string): Promise<string[]> {
+    if (underNode()) {
+        const { readdir } = await import("node:fs/promises");
+        try {
+            return await readdir(path);
+        } catch {
+            return [];
+        }
+    }
+    return opfs.listDirectory(path);
+}
+
+/**
  * **Removes directory `path`**: with `recursive`, and what it holds; without,
  * only when it is empty -- one that still holds something is left as it is.
  */

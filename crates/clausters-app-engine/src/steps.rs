@@ -118,6 +118,10 @@ fn carry_one<'a>(
                 .map_err(|e| format!("moving {from} to {to} failed: {e}"))?;
             moved.push((from.as_str(), to.as_str()));
         }
+        Step::Copy { from, to } => {
+            clausters_core::platform::files::copy(from, to)
+                .map_err(|e| format!("copying {from} to {to} failed: {e}"))?;
+        }
         Step::Store { path, contents } => {
             store(path, contents).map_err(|e| format!("writing {path} failed: {e}"))?;
         }

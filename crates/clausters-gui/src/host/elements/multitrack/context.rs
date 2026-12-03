@@ -20,6 +20,9 @@ const ADD_TRACK: &str = "add_track";
 const RESET_HEIGHTS: &str = "reset_heights";
 /// Every row at its floor.
 const COMPACT: &str = "compact_tracks";
+/// File > Import's two verbs, which land on the held track: the element
+/// names it to the owner, who asks for the files.
+const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
 
 impl Multitrack {
     /// **The menu at `at`**: over a box, that box's curves; over a track or one
@@ -105,6 +108,18 @@ impl Multitrack {
             COMPACT => {
                 self.compact_heights();
                 Some(Events::none())
+            }
+            // **An import lands on the track the hand holds**: the verb
+            // goes on to the owner with the track's name, or none
+            word if IMPORTS.contains(&word) => {
+                let track = self
+                    .track
+                    .and_then(|t| self.tracks.get(t))
+                    .map_or_else(String::new, |t| t.name.clone());
+                Some(Events::message(vec![
+                    OscType::String(word.to_string()),
+                    OscType::String(track),
+                ]))
             }
             _ => None,
         }

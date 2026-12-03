@@ -90,7 +90,11 @@ impl Host {
                 self.instance.run.awaiting(),
                 Some((
                     _,
-                    Step::Render(_) | Step::Measure { .. } | Step::Move { .. } | Step::Store { .. }
+                    Step::Render(_)
+                        | Step::Measure { .. }
+                        | Step::Move { .. }
+                        | Step::Copy { .. }
+                        | Step::Store { .. }
                 ))
             ) {
                 return;

@@ -1124,6 +1124,8 @@ reached held beside it.
 
 {{alt `examples/editors/edit_multitrack.py` || `examples/editors/edit-multitrack.html`}} is the whole of it, by ear and by eye.
 
+**Files come in as File > Import brings them.** {{alt `editor.import_audio(paths, copy=False, at=None, track=None)` || `await editor.importAudio(paths, { copy, at, track })`}} brings sound files into the multitrack: each file a source of the session and a box of its whole length starting at `at` (seconds; the window's mark when not given). The first goes on `track`, on top of what it overlaps there, and each further one on a new track of its own right below it; with no `track` every file goes on a new track at the end, named after its file. **A file is read where it is, and never written**: with `copy` it is copied into the session's `audio/` folder first and the session reads the copy, and a compressed file (FLAC, Ogg, MP3...) is always decoded there, since a box reads its samples in place -- so either needs a session with a folder, and an untitled one says so. {{alt `editor.import_midi(paths, split=True, tempo=None, ...)` || `await editor.importMidi(paths, { split, tempo, ... })`}} brings in a Standard MIDI File or a Clip File the same way, a box of notes as long as its sequence sounds: with `split` each MIDI track that plays notes is a sequence on a track of its own, named after it, and without it the file is one box whose source is the file itself. `tempo` says whether the multitrack takes the first file's tempo map; left out, it does when the multitrack holds no region yet. **An import is one entry of the history**, the tracks it made and the tempo with it, and it ends once what it placed is measured, so a save asked next has nothing to wait for. In the window the File menu's Import submenu asks the same: the files in a chooser, then whether to copy them or how to read a MIDI file, the track the hand holds and the mark. {{alt `examples/editors/import_multitrack.py` || `examples/editors/import-multitrack.html`}} does each of them.
+
 ## The presentation: what a window shows, beside what the multitrack is
 
 Where a window is looking, how far it is zoomed, what the hand is holding, how
@@ -1625,11 +1627,18 @@ promised samples. A path inside the session's own folder is written relative, so
 the pair of files moves together; one outside it stays absolute, because a
 session never claims to own the user's file.
 
-**A sequence of events is a source too**, held in the file rather than beside
-it: `Source.events(notes)` puts an `EventSequence` in the table, and a region
-whose window names that source is a window onto its beats, in seconds through
-its tempo map. The table holds the handle itself, so a save writes what an
-editor did to it. `session.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
+**A sequence of events is a source too**: `Source.events(notes)` puts an
+`EventSequence` in the table, and a region whose window names that source is a
+window onto its beats, in seconds through its tempo map. The table holds the
+handle itself, so a save writes what an editor did to it, and **writes it as a
+file of its format**, as a take is one: a Standard MIDI File, a Clip File or
+MEI, in the session's `sequences/` folder, which the session then names. A
+sequence read from a file with {{alt `EventSequence.open(path)` || `await EventSequence.open(path)`}}
+(see [Event sequences](timelines.md#event-sequences-events-as-data)) is written
+only when it was edited, and never over that file unless it is in the session's
+own folder: an edit of the user's file is saved beside the session under its
+name. A sequence of the `events` format, which no file says, stays inside the
+session file. `session.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
 lane, into its track: the track's fader, its curves, its mute and its meter are
 over its notes as they are over a take (below, "What a multitrack is as
 nodes"). And **a double click on it opens its roll** — a notes editor over the

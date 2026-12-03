@@ -242,6 +242,12 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             .map(|v| entry(app, v))
             .to_vec(),
         ]
+    } else if app == App::Multitrack {
+        // files brought in, each asking which and then how
+        vec![vec![sub(
+            "Import",
+            vec![entry(app, "import_audio"), entry(app, "import_midi")],
+        )]]
     } else {
         Vec::new()
     };
@@ -824,7 +830,7 @@ pub(crate) mod tests {
         // the file and no save, the roll as the multitrack
         let file = ["New", "Open...", "Open Recent", "Close File", "-"];
         let multitrack = file_labels(&menu(App::Multitrack, true, false));
-        assert_eq!(multitrack, [&file[..], &["Close"]].concat());
+        assert_eq!(multitrack, [&file[..], &["Import", "-", "Close"]].concat());
         let roll = file_labels(&menu(App::Notes, true, false));
         assert_eq!(roll[..file.len()], file);
         assert_eq!(roll[file.len()], "Convert to Notation...");

@@ -61,6 +61,7 @@ impl Editing {
             return ran;
         }
         let work = self.multitrack_waits.remove(&run).unwrap();
+        let import_ends = self.import_ends.remove(&run);
         let dispatch = self.multitrack_runtime.control(
             &mut self.services.resources,
             Control::Complete {
@@ -73,18 +74,51 @@ impl Editing {
             },
             self.version,
         );
-        self.drive_multitrack_operation(dispatch, caller, ids, &mut ran);
+        let imported = self.drive_multitrack_operation(dispatch, caller, ids, &mut ran);
+        if let Some(importing) = imported {
+            let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
+            let mut tracks = self.tracks.remove(&member);
+            let measures = match tracks.as_mut() {
+                Some(tracks) => self.place_import(member, tracks, *importing, ids, &mut ran),
+                None => {
+                    ran.effects.push(json!({"kind":"say",
+                        "reason":"the multitrack has no engine to place its import on"}));
+                    false
+                }
+            };
+            if let Some(tracks) = tracks {
+                self.tracks.insert(member, tracks);
+            }
+            if !measures {
+                ran.end = Some(Ok(json!({"sources": sources, "waits": false})));
+            }
+        }
+        // **an import's measurement, landed**: a later batch carries the
+        // import's answer on, the last ends its run with it
+        if let Some(answer) = import_ends {
+            match &ran.render {
+                Some(render) => {
+                    self.import_ends.insert(render.run, answer);
+                }
+                None if ran.end.is_none() => ran.end = Some(Ok(answer)),
+                None => {}
+            }
+        }
         ran
     }
 
+    /// **An operation's dispatch, settled**: a batch it still waits on, a
+    /// save confirmed and what waited for it, a refusal said. Answers the
+    /// import it committed, for the caller to place with the member's
+    /// tracks.
     pub(super) fn drive_multitrack_operation(
         &mut self,
         dispatch: Dispatch<Commit, multitrack::Outcome>,
         caller: &mut dyn Caller,
         ids: &mut clausters_core::wire::ids::IdSpaces,
         ran: &mut Ran,
-    ) {
-        let settled = super::settle_operation(
+    ) -> Option<Box<crate::multitrack::import::Importing>> {
+        let mut settled = super::settle_operation(
             &mut self.multitrack_runtime,
             &mut self.services,
             &mut self.version,
@@ -97,8 +131,12 @@ impl Editing {
         );
         if let Some(work) = settled.protocol.batch {
             self.wait_multitrack_operation(work, ran);
-            return;
+            return None;
         }
+        let imported = settled
+            .outcome
+            .as_mut()
+            .and_then(|outcome| outcome.imported.take());
         if let Some(saved) = settled.outcome.and_then(|outcome| outcome.saved) {
             let member = settled
                 .recovery
@@ -172,6 +210,7 @@ impl Editing {
         for freed in freed {
             caller.delete(&freed.files);
         }
+        imported
     }
 
     pub(super) fn wait_multitrack_operation(&mut self, work: Prepared, ran: &mut Ran) {

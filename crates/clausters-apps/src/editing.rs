@@ -60,6 +60,7 @@ mod exchange;
 mod file_runs;
 pub mod held;
 mod multitrack_action;
+mod multitrack_imports;
 mod multitrack_operations;
 mod multitrack_runs;
 mod multitrack_walks;
@@ -467,6 +468,10 @@ pub struct Editing {
         multitrack::Outcome,
     >,
     multitrack_waits: std::collections::BTreeMap<u64, crate::application::operations::Prepared>,
+    /// **What an import answers, under the run of the measurement it
+    /// waits on**: an import ends once the peaks of what it placed are
+    /// measured, so a save asked next finds no work pending.
+    import_ends: std::collections::BTreeMap<u64, Value>,
     /// The windows whose document is a file: their runtimes, and the stores
     /// they wait on ([`crate::file`]).
     files: file_runs::FileRuntimes,
@@ -524,6 +529,7 @@ impl Editing {
             audio_runtime: Default::default(),
             multitrack_runtime: Default::default(),
             multitrack_waits: Default::default(),
+            import_ends: Default::default(),
             files: Default::default(),
             version: FIRST_VERSION,
             seats: Vec::new(),
@@ -714,6 +720,8 @@ impl Editing {
             .invalidate(&mut self.services.resources, server);
         self.multitrack_waits
             .retain(|_, work| work.ticket.target.server != server);
+        let waits = &self.multitrack_waits;
+        self.import_ends.retain(|run, _| waits.contains_key(run));
         self.files.invalidate(&mut self.services.resources, server);
         self.services.resources.invalidate(server)
     }

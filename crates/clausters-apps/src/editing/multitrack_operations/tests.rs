@@ -16,8 +16,10 @@ impl HeldEngine for Engine {
     fn rate(&self) -> f64 {
         48_000.0
     }
+    /// A track's take handed over: an import's tracks sound, and the
+    /// fixture plays nothing.
     fn take(&mut self, _: MemberId, _: &HeldTake, _: &mut IdSpaces) -> Result<Vec<i32>, String> {
-        panic!("the fixture has no tracks to play")
+        Ok(Vec::new())
     }
     fn revision(&self, _: MemberId, _: u64) -> Option<u64> {
         None
@@ -2188,4 +2190,442 @@ fn a_new_sessions_first_save_after_a_close_form_save_asks_where() {
             "{first}: {answer}"
         );
     }
+}
+
+impl Fixture {
+    fn tracks(&self) -> Vec<(Option<String>, Vec<Option<SourceId>>)> {
+        let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
+            panic!()
+        };
+        editor
+            .multitrack()
+            .tracks
+            .iter()
+            .map(|t| {
+                let sources = t
+                    .take_lanes
+                    .iter()
+                    .flat_map(|l| l.regions.iter().map(|r| r.content.source()))
+                    .collect();
+                (t.name.clone(), sources)
+            })
+            .collect()
+    }
+    fn import(&mut self, request: Value) -> Ran {
+        self.editing
+            .start(self.member, &request, None, &mut self.disk, &mut self.ids)
+    }
+}
+
+/// Files read where they are are placed at once: a track each, one entry
+/// of the history that one undo takes back whole, and their peaks measured
+/// after, the boxes already there. The import ends with the measurement,
+/// so a save asked next finds nothing pending.
+#[test]
+fn an_import_of_referenced_files_is_one_entry_of_the_history() {
+    let mut f = Fixture::new();
+    let measured = f.open("import", 1);
+    f.land(measured.run, Ok(()));
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/kick.wav", "/music/snare.wav"], "at": 2.0}));
+    assert!(
+        ran.end.is_none(),
+        "the import ends when its peaks are measured"
+    );
+    let mut measure = ran.render;
+    assert!(measure.is_some(), "the peaks are measured after");
+    let mut end = None;
+    while let Some(next) = measure {
+        let landed = f.land(next.run, Ok(()));
+        end = landed.end;
+        measure = landed.render;
+    }
+    let Some(Ok(answer)) = &end else {
+        panic!("{end:?}")
+    };
+    let sources: Vec<SourceId> = serde_json::from_value(answer["sources"].clone()).unwrap();
+    assert_eq!(sources.len(), 2);
+    assert!(!sources.contains(&SourceId(1)), "minted past the table");
+    assert_eq!(
+        f.tracks(),
+        [
+            (Some("kick".into()), vec![Some(sources[0])]),
+            (Some("snare".into()), vec![Some(sources[1])]),
+        ]
+    );
+    let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+        panic!()
+    };
+    assert_eq!(&*editor.take(sources[0]).unwrap().path, "/music/kick.wav");
+    assert!(f.peaks(sources[0].0).is_some());
+    let saved = f.import(json!({"verb":"save"}));
+    assert!(saved.render.is_some(), "nothing pending refuses the save");
+    f.import(json!({"verb":"undo"}));
+    assert!(f.tracks().is_empty(), "one undo takes the import back");
+    f.import(json!({"verb":"redo"}));
+    assert_eq!(f.tracks().len(), 2);
+}
+
+/// A copy is made before anything is placed: the run waits on the copy,
+/// and only once it lands is the box there, reading the copy.
+#[test]
+fn an_import_that_copies_is_placed_once_the_copy_lands() {
+    let mut f = Fixture::new();
+    let measured = f.open("copy", 1);
+    f.land(measured.run, Ok(()));
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/kick.wav"], "copy": true}));
+    assert!(ran.end.is_none(), "the run ends when the copy lands");
+    let copy = ran.render.expect("the copy is carried out");
+    let [Step::Copy { from, to }] = &copy.steps[..] else {
+        panic!("{:?}", copy.steps)
+    };
+    assert_eq!(from, "/music/kick.wav");
+    let expected = f.folder.join("audio").join("kick.wav");
+    assert_eq!(to, &expected.to_string_lossy());
+    assert!(
+        f.tracks().is_empty(),
+        "nothing placed before the file is there"
+    );
+    let mut landed = f.land(copy.run, Ok(()));
+    while let Some(measure) = landed.render {
+        assert!(
+            landed.end.is_none(),
+            "the import ends after its measurement"
+        );
+        landed = f.land(measure.run, Ok(()));
+    }
+    assert!(matches!(landed.end, Some(Ok(_))), "{:?}", landed.end);
+    let placed = f.tracks();
+    assert_eq!(placed.len(), 1);
+    let source = placed[0].1[0].unwrap();
+    let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+        panic!()
+    };
+    assert_eq!(&*editor.take(source).unwrap().path, to.as_str());
+}
+
+/// A failed copy places nothing and says why.
+#[test]
+fn a_failed_copy_places_nothing() {
+    let mut f = Fixture::new();
+    let measured = f.open("failed", 1);
+    f.land(measured.run, Ok(()));
+    let copy = f
+        .import(json!({"verb":"import", "kind":"audio",
+            "paths":["/music/kick.wav"], "copy": true}))
+        .render
+        .unwrap();
+    let landed = f.land(copy.run, Err("no room".into()));
+    assert!(matches!(landed.end, Some(Err(_))), "{:?}", landed.end);
+    assert!(f.tracks().is_empty());
+}
+
+/// File > Import > Audio file...: the files chosen in the host's dialog,
+/// then whether they are copied asked, and the import carried out as a
+/// script's is.
+#[test]
+fn file_import_chooses_the_files_then_asks_whether_to_copy_them() {
+    let mut f = Fixture::new();
+    let measured = f.open("menu", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let shown = f.gesture(39, 1, "import_audio", json!([]));
+    let opened = |ran: &Ran, id: i32| {
+        ran.effects.iter().any(|effect| {
+            effect["kind"] == "echo"
+                && effect["answer"]
+                    .to_string()
+                    .contains(&format!(r#""widget":{id}"#))
+        })
+    };
+    assert!(opened(&shown, ids["import"]), "{shown:?}");
+    let picked = f.gesture(
+        ids["import"],
+        2,
+        "chosen",
+        json!(["Audio", "/music/kick.wav", "/music/snare.wav"]),
+    );
+    assert!(opened(&picked, ids["import_audio:files"]), "{picked:?}");
+    assert!(f.tracks().is_empty(), "nothing placed while it asks");
+    f.gesture(ids["import_audio:files"], 3, "1", json!([]));
+    let accepted = f.gesture(ids["import_audio:ok"], 4, "click", json!([]));
+    let copies = accepted.render.expect("the copies are carried out");
+    assert_eq!(copies.steps.len(), 2);
+    assert!(
+        copies
+            .steps
+            .iter()
+            .all(|step| matches!(step, Step::Copy { .. }))
+    );
+    f.land(copies.run, Ok(()));
+    let names: Vec<_> = f.tracks().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, [Some("kick".into()), Some("snare".into())]);
+}
+
+/// A cancelled chooser imports nothing and leaves no import waiting.
+#[test]
+fn a_cancelled_import_leaves_nothing() {
+    let mut f = Fixture::new();
+    let measured = f.open("cancel", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "import_audio", json!([]));
+    f.gesture(ids["import"], 2, "cancel", json!([]));
+    let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+        panic!()
+    };
+    assert!(!editor.importing());
+    assert!(f.tracks().is_empty());
+}
+
+/// A Standard MIDI File of one note, as a user's file is.
+fn midi_file(pitch: u8) -> Vec<u8> {
+    let sequence = clausters_document::EventSequence::from_midi(
+        480,
+        &[(0, vec![0x90, pitch, 100]), (480, vec![0x80, pitch, 0])],
+        &[],
+    )
+    .unwrap();
+    crate::notes::file::midi_file(&sequence, false)
+}
+
+impl Fixture {
+    /// A session in the fixture's folder whose sources are `sources`,
+    /// opened; its measurements landed.
+    fn open_with(&mut self, name: &str, sources: Vec<(u64, Source)>) -> std::path::PathBuf {
+        let mut session = MultitrackSession::new(Document::empty());
+        for (id, source) in sources {
+            session.sources.insert(SourceId(id), source);
+        }
+        let path = self.folder.join(format!("{name}.json"));
+        std::fs::write(&path, serde_json::to_vec(&session).unwrap()).unwrap();
+        let ran = self.editing.start(
+            self.member,
+            &json!({"verb":"open", "session":path}),
+            None,
+            &mut self.disk,
+            &mut self.ids,
+        );
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+        let mut pending = ran.render;
+        while let Some(next) = pending {
+            pending = self.land(next.run, Ok(())).render;
+        }
+        path
+    }
+    /// The session at `path` opened again in the window.
+    fn open_with_path(&mut self, path: &std::path::Path) {
+        let ran = self.editing.start(
+            self.member,
+            &json!({"verb":"open", "session":path}),
+            None,
+            &mut self.disk,
+            &mut self.ids,
+        );
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+        let mut pending = ran.render;
+        while let Some(next) = pending {
+            pending = self.land(next.run, Ok(())).render;
+        }
+    }
+    /// The session saved where it was opened, its storage carried out as
+    /// the application carries it out: every file it writes, written.
+    fn save_here(&mut self) -> Vec<String> {
+        let save = self.editing.start(
+            self.member,
+            &json!({"verb":"save"}),
+            None,
+            &mut self.disk,
+            &mut self.ids,
+        );
+        let storage = save.render.expect("a save stores");
+        let mut paths = Vec::new();
+        for step in &storage.steps {
+            let Step::Store { path, contents } = step else {
+                panic!("{step:?}")
+            };
+            std::fs::write(path, contents).unwrap();
+            paths.push(path.clone());
+        }
+        let saved = self.land(storage.run, Ok(()));
+        assert!(matches!(saved.end, Some(Ok(_))), "{:?}", saved.end);
+        paths
+    }
+    fn first_pitch(&self, source: u64) -> f64 {
+        let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
+            panic!()
+        };
+        let sequence = editor.sequence(SourceId(source)).expect("a sequence");
+        let sequence = sequence.lock().unwrap();
+        sequence.events[0].data.0["midinote"].as_f64().unwrap()
+    }
+}
+
+/// **A sequence's file is a source**: the user's `.mid` opens as the
+/// sequence its box reads; a save with nothing edited writes no sequence;
+/// an edit is written into the session's `sequences/`, the user's file left
+/// byte for byte, and the session opened again reads the edit.
+#[test]
+fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
+    let mut f = Fixture::new();
+    // the user's own folder, beside the session's and not in it
+    let outside = f.folder.with_extension("user");
+    let user = outside.join("song.mid");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(&user, midi_file(60)).unwrap();
+    let original = std::fs::read(&user).unwrap();
+    let session = f.open_with(
+        "seq",
+        vec![(
+            1,
+            Source::file(user.to_string_lossy().to_string(), Lifetime::External),
+        )],
+    );
+    assert_eq!(f.first_pitch(1), 60.0);
+    // nothing edited: the session alone
+    assert_eq!(f.save_here(), [session.to_string_lossy().to_string()]);
+    // an edit of the sequence
+    {
+        let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+            panic!()
+        };
+        let shared = editor.sequence(SourceId(1)).unwrap().clone();
+        shared.lock().unwrap().events[0].data.0["midinote"] = json!(62.0);
+    }
+    f.editing.moved();
+    let written = f.save_here();
+    let copy = f.folder.join("sequences").join("song.mid");
+    assert_eq!(
+        written,
+        [
+            copy.to_string_lossy().to_string(),
+            session.to_string_lossy().to_string()
+        ]
+    );
+    assert_eq!(std::fs::read(&user).unwrap(), original, "the user's file");
+    let saved: MultitrackSession =
+        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    assert_eq!(
+        saved.sources[&SourceId(1)].location,
+        clausters_document::session::Location::File {
+            path: "sequences/song.mid".into()
+        }
+    );
+    // opened again, it reads the edit, and a save writes it no more
+    f.open_with_path(&session);
+    assert_eq!(f.first_pitch(1), 62.0);
+    assert_eq!(f.save_here().len(), 1);
+    std::fs::remove_dir_all(&outside).unwrap();
+}
+
+/// A session written with its sequences inside writes a MIDI one out at
+/// its next save, and keeps one of the `events` format inside.
+#[test]
+fn a_sequence_held_inside_is_written_out_at_the_next_save() {
+    let mut f = Fixture::new();
+    let midi = clausters_document::EventSequence::from_midi(
+        480,
+        &[(0, vec![0x90, 64, 100]), (480, vec![0x80, 64, 0])],
+        &[],
+    )
+    .unwrap();
+    let mut events = midi.clone();
+    events.midi = None;
+    let inside = |sequence: clausters_document::EventSequence| {
+        let mut source = Source::file("", Lifetime::Session);
+        source.location = clausters_document::session::Location::Events {
+            sequence: Box::new(sequence),
+        };
+        source
+    };
+    let session = f.open_with("inside", vec![(1, inside(midi)), (2, inside(events))]);
+    f.editing.moved();
+    let written = f.save_here();
+    assert_eq!(written.len(), 2, "{written:?}");
+    let saved: MultitrackSession =
+        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    assert_eq!(
+        saved.sources[&SourceId(1)].location,
+        clausters_document::session::Location::File {
+            path: "sequences/sequence-1.mid".into()
+        }
+    );
+    assert!(matches!(
+        saved.sources[&SourceId(2)].location,
+        clausters_document::session::Location::Events { .. }
+    ));
+}
+
+/// **MIDI files imported**: a track for each MIDI track, the boxes reading
+/// their sequences, the file's tempo taken by an empty multitrack, all one
+/// entry that one undo takes back; and the file whole, a source the save
+/// names where it is.
+#[test]
+fn an_import_of_a_midi_file_places_its_tracks_and_takes_its_tempo_in_one_entry() {
+    let mut f = Fixture::new();
+    let outside = f.folder.with_extension("midi");
+    std::fs::create_dir_all(&outside).unwrap();
+    let song = outside.join("song.mid");
+    std::fs::write(
+        &song,
+        crate::multitrack::import::tests::smf(&[("Lead", 72), ("Bass", 40)]),
+    )
+    .unwrap();
+    let session = f.open_with("midi", Vec::new());
+    let tempo = |f: &Fixture| {
+        let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+            panic!()
+        };
+        editor.multitrack().tempo.clone()
+    };
+    let ran = f.import(json!({"verb":"import", "kind":"midi", "paths":[song]}));
+    assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+    let names: Vec<_> = f.tracks().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, [Some("Lead".into()), Some("Bass".into())]);
+    let lead = f.tracks()[0].1[0].unwrap();
+    assert_eq!(f.first_pitch(lead.0), 72.0);
+    assert!((tempo(&f)[0].tempo - 2.0).abs() < 1e-9, "the file's tempo");
+    f.import(json!({"verb":"undo"}));
+    assert!(f.tracks().is_empty());
+    assert!(tempo(&f).is_empty(), "the tempo taken back with the tracks");
+    // the file whole: the session names it where it is
+    f.import(json!({"verb":"import", "kind":"midi", "paths":[song], "split": false}));
+    f.editing.moved();
+    let written = f.save_here();
+    assert_eq!(written, [session.to_string_lossy().to_string()]);
+    let saved: MultitrackSession =
+        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    let source = f.tracks()[0].1[0].unwrap();
+    assert_eq!(
+        saved.sources[&source].location,
+        clausters_document::session::Location::File {
+            path: song.to_string_lossy().to_string()
+        }
+    );
+    std::fs::remove_dir_all(&outside).unwrap();
+}
+
+/// **A lookup asked whole is answered whole through the window**, as the
+/// handle answers it in a client's own process: a track's `active` lane,
+/// whose default is left out of what is written, is there to read.
+#[test]
+fn a_held_lookup_asked_whole_writes_every_default() {
+    let mut f = Fixture::new();
+    let measured = f.open("whole", 1);
+    f.land(measured.run, Ok(()));
+    let added = f.import(json!({"verb":"handle", "call":{"verb":"apply",
+        "intent":{"intent":"settracks", "tracks":[
+            {"id": 1, "take_lanes": [{"id": 2, "regions": []}]}]}}}));
+    assert!(matches!(added.end, Some(Ok(_))), "{:?}", added.end);
+    let asked = |f: &mut Fixture, whole: bool| {
+        let ran = f.import(json!({"verb":"handle",
+            "call":{"verb":"track", "id": 1, "whole": whole}}));
+        let Some(Ok(answer)) = ran.end else {
+            panic!("{:?}", ran.end)
+        };
+        answer
+    };
+    assert_eq!(asked(&mut f, true)["active"], json!(0));
+    assert!(asked(&mut f, false).get("active").is_none());
 }

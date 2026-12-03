@@ -240,13 +240,6 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **`O38`, then `X45`: importing audio and MIDI files into the
-  multitrack** *(`crates/clausters-document/PLAN.md`, "The turn";
-  `crates/clausters-apps/PLAN.md`, "The milestones")*. **Taken next**, at the
-  user's request: the window has no way to bring a file in. `O38` first,
-  since the import references a MIDI file as a source and a sequence's file
-  has to be one; the audio half of `X45` needs nothing before it.
-
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 

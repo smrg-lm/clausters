@@ -336,6 +336,10 @@ pub const MULTITRACK: &[Verb] = &[
     STOP_AT_END,
     toggle("crossfade", &[], "Crossfade overlaps, on or off"),
     verb("add_track", &[], "Add track"),
+    // files brought in as sources and placed at the mark, File > Import:
+    // each asks which files, then what to do with them
+    verb("import_audio", &["Ctrl+Shift+I"], "Audio file..."),
+    verb("import_midi", &[], "MIDI file..."),
     verb("reset_heights", &[], "Reset track heights"),
     verb("compact_tracks", &[], "Compact tracks"),
     // a box of samples is the audio editor's view of its take, and is drawn

@@ -14,7 +14,7 @@
 //!
 //! The surface is the part of `std::fs` the applications use, with its
 //! names: [`File`] (`open`, `create`, `Read`, `Write`, `Seek`), [`read`],
-//! [`write()`], [`rename`], [`remove_file`], [`remove_dir`],
+//! [`write()`], [`rename`], [`copy`], [`remove_file`], [`remove_dir`],
 //! [`remove_dir_all`], [`create_dir`], [`create_dir_all`], [`metadata`] and
 //! [`read_dir`].
 
@@ -529,15 +529,25 @@ pub fn move_file(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()>
 
 /// [`move_file`]'s copy, for a move a rename cannot make.
 fn move_across(from: &Path, to: &Path) -> io::Result<()> {
+    copy(from, to)?;
+    imp::remove_file(from)
+}
+
+/// **The file at `from`, copied to `to`**, a piece at a time so a file of
+/// any length never sits in memory: written beside `to` and named `to` once
+/// it is whole, so a copy that fails leaves nothing at `to` and `from` as
+/// it was.
+pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+    let (from, to) = (from.as_ref(), to.as_ref());
     let mut partial = to.as_os_str().to_owned();
-    partial.push(".moving");
+    partial.push(".copying");
     let partial = Path::new(&partial);
     let copied = copy_whole(from, partial).and_then(|()| imp::rename(partial, to));
     if let Err(e) = copied {
         let _ = imp::remove_file(partial);
         return Err(e);
     }
-    imp::remove_file(from)
+    Ok(())
 }
 
 /// The file at `from`, read a piece at a time into a new one at `to`.
@@ -610,7 +620,7 @@ mod tests {
         move_across(&from, &to).unwrap();
         assert!(!from.exists());
         assert_eq!(std::fs::read(&to).unwrap(), contents);
-        assert!(!dir.join("to.moving").exists());
+        assert!(!dir.join("to.copying").exists());
         // a destination that cannot be written: the file stays where it was
         std::fs::write(&from, b"kept").unwrap();
         let nowhere = dir.join("no-folder").join("to");
@@ -619,6 +629,11 @@ mod tests {
         // an ordinary move is a rename
         move_file(&from, &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"kept");
+        // a copy leaves what it copied where it was
+        let copied = dir.join("copied");
+        copy(&to, &copied).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"kept");
+        assert_eq!(std::fs::read(&copied).unwrap(), b"kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

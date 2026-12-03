@@ -18,6 +18,8 @@ import {
     event_of_midi as coreEventOfMidi,
 } from "../core/clausters_core_web.js";
 import { midiReadClip, midiReadSmf, midiWriteClipUmp, midiWriteSmfTempo, requireCore } from "../base/core.ts";
+import { readFileAt, writeFileAt } from "../base/files.ts";
+import { documentAnswer } from "../document/format.ts";
 import { Moment } from "../base/moment.ts";
 import type { TempoClock } from "../base/clock.ts";
 import { TempoMap } from "../base/time.ts";
@@ -733,6 +735,46 @@ export class EventSequence {
      * minute when it states none). Its {@link EventSequence.midi} spec is MPE
      * when the file declares a zone, else MIDI 1.0.
      */
+    /**
+     * **The sequence the MIDI file at `path` holds**, as a sound file is
+     * opened: a Standard MIDI File or a MIDI 2.0 Clip File, told by its header
+     * and read as {@link EventSequence.fromSmf} and
+     * {@link EventSequence.fromClip} read one -- the reading the applications
+     * do. The sequence remembers the file and what it held, so a session that
+     * names it (`Source.events`) saves it only when it was edited, and
+     * never over this file unless it is in the session's own folder. The path
+     * is on the filesystem `Buffer.read` names: the disk under node, the
+     * page's own storage in a tab. Rejects a file that is no MIDI file.
+     */
+    static async open(path: string): Promise<EventSequence> {
+        const bytes = await readFileAt(path);
+        const read = documentAnswer({ sequence_read: Array.from(bytes) }).value;
+        const sequence = EventSequence.fromData(read);
+        sequence.opened = { path, sequence: read };
+        return sequence;
+    }
+
+    /**
+     * **Writes the sequence as the file of its format** at `path`: a Standard
+     * MIDI File for MIDI 1.0, MPE and a sequence that states no spec, a MIDI
+     * 2.0 Clip File for 2.0 -- as the applications write one. From then on
+     * the sequence is the file's ({@link EventSequence.open}). Resolves to the
+     * path.
+     */
+    async save(path: string): Promise<string> {
+        const written = documentAnswer({ sequence_write: this.data() }).value as { bytes: number[] };
+        await writeFileAt(path, Uint8Array.from(written.bytes));
+        this.opened = { path, sequence: this.data() };
+        return path;
+    }
+
+    /**
+     * The file the sequence was opened from or saved to, and what it held
+     * then: what tells a session's save whether it was edited.
+     * @internal
+     */
+    opened: { path: string; sequence: unknown } | null = null;
+
     static fromSmf(data: Uint8Array): EventSequence {
         const read = JSON.parse(midiReadSmf(data));
         if (read.error) throw new Error(read.error);

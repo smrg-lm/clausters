@@ -1,6 +1,7 @@
-//! **The multitrack editor's dialogs**: the path a session is saved under
-//! and the session to open -- two forms of the shared mechanism
-//! ([`crate::forms`]), the audio editor's Save as and Open for a session.
+//! **The multitrack editor's dialogs**: the path a session is saved under,
+//! the session to open, and the files an import brings in and what it does
+//! with them -- forms of the shared mechanism ([`crate::forms`]), the audio
+//! editor's Save as and Open for a session.
 
 use crate::forms::{self, FileRequest, Spec};
 
@@ -12,13 +13,49 @@ pub enum Form {
     /// The session file to open in this window, chosen in the host's
     /// file dialog.
     Open,
+    /// The sound files File > Import > Audio file... brings in, chosen in
+    /// the host's file dialog, several at once.
+    ImportAudio,
+    /// The MIDI files File > Import > MIDI file... brings in.
+    ImportMidi,
+    /// **What an import of sound files does with them**: read where they
+    /// are, or copied into the session's folder. Asked once the files are
+    /// chosen, of a session that has a folder.
+    AudioOptions,
+    /// **What an import of MIDI files does with them**: a track for each
+    /// MIDI track or one box, and whose tempo map the multitrack's ruler
+    /// follows.
+    MidiOptions,
 }
+
+/// The audio options' field: where the files are read from.
+pub const FILES: &str = "files";
+/// Read where they are, the user's file never written.
+pub const REFERENCED: &str = "Read where they are";
+/// Copied into the session's folder, which the session then reads.
+pub const COPIED: &str = "Copied into the session's folder";
+/// The MIDI options' field: how the file's tracks are placed.
+pub const TRACKS: &str = "tracks";
+/// Each MIDI track that holds notes on a track of its own.
+pub const SPLIT: &str = "A track for each MIDI track";
+/// The whole file, one box.
+pub const WHOLE: &str = "One box for the whole file";
+/// The MIDI options' field: whose tempo map the ruler follows.
+pub const TEMPO: &str = "tempo";
+/// The multitrack's tempo map, as it is.
+pub const KEEP_TEMPO: &str = "The multitrack's own";
+/// The file's tempo map, taken into the multitrack.
+pub const FILE_TEMPO: &str = "The file's";
 
 impl Spec for Form {
     fn prefix(self) -> &'static str {
         match self {
             Form::SaveAs => "file",
             Form::Open => "open",
+            // the two choosers are one host dialog, asked what each asks
+            Form::ImportAudio | Form::ImportMidi => "import",
+            Form::AudioOptions => "import_audio",
+            Form::MidiOptions => "import_midi",
         }
     }
 
@@ -26,35 +63,67 @@ impl Spec for Form {
         match self {
             Form::SaveAs => "Save as",
             Form::Open => "Open",
+            Form::ImportAudio | Form::AudioOptions => "Import audio files",
+            Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
         }
     }
 
     fn fields(self) -> Vec<(&'static str, &'static str)> {
-        Vec::new()
+        match self {
+            Form::AudioOptions => vec![(FILES, "The files are")],
+            Form::MidiOptions => vec![(TRACKS, "Its tracks"), (TEMPO, "The ruler follows")],
+            _ => Vec::new(),
+        }
     }
 
     /// The session to open is chosen in the host's file dialog, one file,
-    /// and the file to save as in it too.
+    /// and the file to save as in it too; the files an import brings in,
+    /// several at once.
     fn file(self) -> Option<FileRequest> {
         Some(match self {
             Form::Open => FileRequest::open(SESSIONS, false),
             Form::SaveAs => FileRequest::save(SESSIONS),
+            Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
+            Form::ImportMidi => FileRequest::open(MIDI, true),
+            Form::AudioOptions | Form::MidiOptions => return None,
         })
+    }
+
+    fn options(self, name: &str) -> Option<&'static [&'static str]> {
+        match (self, name) {
+            (Form::AudioOptions, FILES) => Some(&[REFERENCED, COPIED]),
+            (Form::MidiOptions, TRACKS) => Some(&[SPLIT, WHOLE]),
+            (Form::MidiOptions, TEMPO) => Some(&[KEEP_TEMPO, FILE_TEMPO]),
+            _ => None,
+        }
     }
 
     fn accept(self) -> &'static str {
         match self {
             Form::Open => "Open",
             Form::SaveAs => "Save",
+            Form::ImportAudio | Form::ImportMidi => "Choose",
+            Form::AudioOptions | Form::MidiOptions => "Import",
         }
     }
 }
+
+/// **The kinds of file an import of MIDI reads**: a Standard MIDI File and
+/// a MIDI 2.0 Clip File.
+pub const MIDI: &[crate::forms::FileType] = &[crate::kinds::SMF, crate::kinds::CLIP];
 
 /// The kind of file a multitrack opens and saves ([`crate::kinds`]).
 pub use crate::kinds::SESSIONS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 2] = [Form::SaveAs, Form::Open];
+const FORMS: [Form; 6] = [
+    Form::SaveAs,
+    Form::Open,
+    Form::ImportAudio,
+    Form::ImportMidi,
+    Form::AudioOptions,
+    Form::MidiOptions,
+];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
 #[must_use]

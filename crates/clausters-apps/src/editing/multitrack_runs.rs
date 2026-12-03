@@ -81,7 +81,7 @@ impl Tracks {
 }
 
 /// A window's effect.
-fn effect(kind: &str, fields: Value) -> Value {
+pub(super) fn effect(kind: &str, fields: Value) -> Value {
     let mut value = json!({"kind": kind});
     if let (Some(map), Value::Object(more)) = (value.as_object_mut(), fields) {
         map.extend(more);
@@ -162,25 +162,47 @@ impl Editing {
         let session: crate::multitrack::session::MultitrackSession =
             crate::multitrack::session::MultitrackSession::read_slice(&bytes)
                 .map_err(|e| format!("{path}: not a session: {e}"))?;
-        self.open_session_snapshot(member, session, Some(path.to_string()), None, caller, ran)
+        let snapshot = crate::multitrack::operations::Snapshot {
+            session,
+            path: Some(path.to_string()),
+            saved: None,
+            read: Default::default(),
+        };
+        self.open_session_snapshot(member, snapshot, caller, ran)
     }
 
     fn open_session_snapshot(
         &mut self,
         member: MemberId,
-        session: crate::multitrack::session::MultitrackSession,
-        path: Option<String>,
-        checkpoint: Option<crate::multitrack::session::MultitrackSession>,
+        snapshot: crate::multitrack::operations::Snapshot,
         caller: &mut dyn Caller,
         ran: &mut Ran,
     ) -> Result<Value, String> {
         use crate::multitrack::sources;
+        let crate::multitrack::operations::Snapshot {
+            session,
+            path,
+            saved: checkpoint,
+            read,
+        } = snapshot;
         let destination = path.as_deref().unwrap_or("");
         let folder = std::path::Path::new(destination)
             .parent()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut resolved = sources::resolve(&session, &folder, &mut |file| caller.header(file));
+        let scores = self.scores.0.clone();
+        let mut resolved = sources::resolve(
+            &session,
+            &folder,
+            &mut |file| caller.header(file),
+            scores.as_ref(),
+        );
+        // a sequence held inside the snapshot was read from its file before
+        for (id, was) in read {
+            if resolved.sequences.contains_key(&id) {
+                resolved.read.insert(id, was);
+            }
+        }
         if !resolved.measure.is_empty() {
             let _ = clausters_core::platform::files::create_dir_all(sources::located(
                 &folder,
@@ -368,6 +390,7 @@ impl Editing {
             path: path.clone(),
             then: save.then,
             save_as: save.save_as,
+            sequences: Vec::new(),
         };
         let ticket = self.multitrack_runtime.prepare(
             editor.as_ref(),
@@ -417,14 +440,8 @@ impl Editing {
                 snapshot: Some(snapshot),
                 ..
             } => {
-                let opened = self.open_session_snapshot(
-                    member,
-                    snapshot.session.clone(),
-                    snapshot.path.clone(),
-                    snapshot.saved.clone(),
-                    caller,
-                    &mut ran,
-                );
+                let opened =
+                    self.open_session_snapshot(member, (**snapshot).clone(), caller, &mut ran);
                 if opened.is_ok() {
                     self.stop_multitrack(member, tracks, ids);
                     self.sound(member, tracks, ids);
@@ -477,6 +494,16 @@ impl Editing {
             }
             ActionKind::Event(event) => {
                 Ok(self.multitrack_event(member, tracks, event, caller, ids, &mut ran))
+            }
+            ActionKind::Import(request) => {
+                match self.start_import(member, tracks, request, caller, ids, &mut ran) {
+                    // an import that makes files ends when they land
+                    Ok(answer) if answer["waits"] == json!(true) => {
+                        tracks.storing = true;
+                        Ok(answer)
+                    }
+                    other => other,
+                }
             }
             ActionKind::Verb { call } => {
                 let version = self.version;
@@ -660,7 +687,11 @@ impl Editing {
         let (answer, entry) = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
             let handle::Request::Apply { intent, inverse } = request else {
-                let answer = request.execute(&mut multitrack);
+                let answer = if action.whole {
+                    clausters_document::value::wholly(|| request.execute(&mut multitrack))
+                } else {
+                    request.execute(&mut multitrack)
+                };
                 return if let Some(error) = answer["error"].as_str() {
                     Err(error.to_string())
                 } else {
@@ -944,6 +975,13 @@ impl Editing {
             }
             return json!(outcome.changed);
         }
+        // **File > Import**, its forms answered: the files prepared and
+        // made, then placed
+        if let Some(request) = &outcome.import
+            && let Err(why) = self.start_import(member, tracks, request, caller, ids, ran)
+        {
+            ran.effects.push(effect("say", json!({"reason": why})));
+        }
         if outcome.close {
             self.close_tracks(member, tracks, ids);
             ran.effects.push(self.closing(member, "closeWindow"));
@@ -963,7 +1001,7 @@ impl Editing {
     /// handed to the engine, a track that went closed, each track's width
     /// written into the multitrack (the widest of its regions, which a save
     /// keeps), and the nodes brought in step.
-    fn sound(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
+    pub(super) fn sound(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
         if matches!(self.member(member), Some(Member::Multitrack(editor)) if !editor.observes_session())
         {
             return;

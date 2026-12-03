@@ -389,6 +389,53 @@ test("a source table written there reads as sources here", async () => {
     assert.deepEqual(session.source(200)?.provenance, { def: "sines" });
 });
 
+test("a sequence is saved as a file and the user's is never written", async () => {
+    // A sequence of a MIDI format is a file of the session's folder once it is
+    // saved; one opened from the user's file and left as it was is named
+    // there; an edit of it goes into `sequences/` and the user's file stays
+    // byte for byte; one of the `events` format stays inside.
+    await loadCore();
+    const { mkdtemp, mkdir, readFile: read, writeFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const root = await mkdtemp(`${tmpdir()}/sequence-files-`);
+    try {
+        const song = `${root}/mine/song.mid`;
+        await mkdir(`${root}/mine`);
+        const tune = new EventSequence([[0.0, new Event({ midinote: 60, sustain: 1.0 })]]);
+        tune.setMidi("1.0");
+        await writeFile(song, tune.toSmf());
+        const original = await read(song);
+        const opened = await EventSequence.open(song);
+        assert.deepEqual([...opened.events].map((e) => e.get("midinote")), [60]);
+        const built = new EventSequence([[0.0, new Event({ midinote: 67, sustain: 1.0 })]]);
+        built.setMidi("1.0");
+        const events = new EventSequence([[0.0, new Event({ freq: 440, sustain: 1.0 })]]);
+        await mkdir(`${root}/session`);
+        const session = new MultitrackSession();
+        session.sources.set(1, Source.events(opened));
+        session.sources.set(2, Source.events(built));
+        session.sources.set(3, Source.events(events));
+        const path = await session.save(`${root}/session/s.json`);
+        const table = async () =>
+            JSON.parse(await read(path, "utf8")).sources as Record<string, { location: Record<string, unknown> }>;
+        let written = await table();
+        assert.deepEqual(written["1"].location, { at: "file", path: song });
+        assert.deepEqual(written["2"].location, { at: "file", path: "sequences/sequence-2.mid" });
+        assert.equal(written["3"].location.at, "events");
+        const back = await EventSequence.open(`${root}/session/sequences/sequence-2.mid`);
+        assert.deepEqual([...back.events].map((e) => e.get("midinote")), [67]);
+        // the user's sequence edited: written beside the session, not over it
+        opened.events.add(1.0, new Event({ midinote: 64, sustain: 1.0 }));
+        await session.save();
+        written = await table();
+        assert.deepEqual(written["1"].location, { at: "file", path: "sequences/song.mid" });
+        assert.deepEqual(await read(song), original);
+        assert.equal([...(await EventSequence.open(`${root}/session/sequences/song.mid`)).events].length, 2);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
 test("a sequence of events is a source held in the file", async () => {
     // The events are written into the file and read back as a sequence, the
     // handle itself held by the table, so a save writes what an editor did.

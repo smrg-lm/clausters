@@ -400,6 +400,69 @@ class MultitrackEditor(Marking, HostedEditor):
         it, letting go of the one it was opened over as `new_file` does."""
         self._do("close_file")
 
+    # ---- importing ----
+
+    def import_audio(self, paths, *, copy: bool = False, at: "float | None" = None,
+                     track=None) -> list:
+        """**Sound files brought into the multitrack**, as File > Import >
+        Audio file... brings them: each file a source of the session, and a
+        box of its whole length starting at ``at`` (seconds; the window's
+        mark when not given). The first goes on ``track`` (a
+        `clausters.document.Track`), on top of what it overlaps there; each
+        further one on a new track of its own right below it. With no
+        ``track`` every file goes on a new track at the end, named after its
+        file and as wide as it. One entry of the history: one undo takes the
+        whole import back.
+
+        A file is read where it is, and never written. With ``copy`` it is
+        copied into the session's ``audio/`` folder first, and the session
+        reads the copy; a compressed file (FLAC, Ogg, MP3...) is always
+        decoded there, since a box reads its samples in place. Either needs
+        a session with a folder: an untitled one refuses them, saying so.
+
+        Answers the sources the files became, in order, once they are
+        placed.
+        """
+        if isinstance(paths, (str, os.PathLike)):
+            paths = [paths]
+        args = {"kind": "audio", "paths": [str(p) for p in paths], "copy": bool(copy)}
+        if at is not None:
+            args["at"] = float(at)
+        if track is not None:
+            args["track"] = int(track._id)
+        answer = self._do("import", **args) or {}
+        return [int(source) for source in answer.get("sources", [])]
+
+    def import_midi(self, paths, *, split: bool = True, tempo: "bool | None" = None,
+                    at: "float | None" = None, track=None) -> list:
+        """**MIDI files brought into the multitrack**, as File > Import >
+        MIDI file... brings them: a Standard MIDI File or a MIDI 2.0 Clip
+        File, placed at ``at`` (seconds; the window's mark when not given)
+        on ``track`` and below it, as `import_audio` places sound files, a
+        box of notes as long as its sequence sounds.
+
+        With ``split`` each MIDI track of a file that plays notes is a
+        sequence of its own on a track of its own, named after it; without,
+        the file is one box, and the session names the file itself -- an
+        edit of it is saved into the session's folder, never over it.
+        ``tempo`` says whether the multitrack takes the first file's tempo
+        map; ``None`` takes it where the multitrack holds no region yet. One
+        entry of the history, the tempo with it.
+
+        Answers the sources the files' sequences became, in order.
+        """
+        if isinstance(paths, (str, os.PathLike)):
+            paths = [paths]
+        args = {"kind": "midi", "paths": [str(p) for p in paths], "split": bool(split)}
+        if tempo is not None:
+            args["tempo"] = bool(tempo)
+        if at is not None:
+            args["at"] = float(at)
+        if track is not None:
+            args["track"] = int(track._id)
+        answer = self._do("import", **args) or {}
+        return [int(source) for source in answer.get("sources", [])]
+
 
 def is_multitrack(structure) -> bool:
     """Whether ``structure`` is a `clausters.document.Multitrack`."""

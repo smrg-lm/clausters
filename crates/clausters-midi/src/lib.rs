@@ -170,15 +170,76 @@ pub struct ReadSmf {
 /// A file that does not parse, or one timed in SMPTE frames rather than ticks
 /// per quarter note -- a beat has no meaning in it.
 pub fn read_smf(bytes: &[u8]) -> Result<ReadSmf, String> {
+    let (ppq, tracks, tempo) = smf_tracks(bytes)?;
+    let mut events: Vec<(u32, usize, Vec<u8>)> = tracks
+        .into_iter()
+        .flat_map(|track| track.events)
+        .enumerate()
+        .map(|(order, (tick, bytes))| (tick, order, bytes))
+        .collect();
+    events.sort_by_key(|(tick, order, _)| (*tick, *order));
+    Ok(ReadSmf {
+        ppq,
+        events: events
+            .into_iter()
+            .map(|(tick, _, bytes)| (tick, bytes))
+            .collect(),
+        tempo,
+    })
+}
+
+/// **One track of a Standard MIDI File**: its name, when a Track Name meta
+/// event says one, and its channel-voice messages at their absolute ticks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SmfTrack {
+    pub name: Option<String>,
+    pub events: Vec<(u32, Vec<u8>)>,
+}
+
+/// **A Standard MIDI File read track by track**: each track that plays a
+/// note, as a file of its own -- its messages, the whole file's tempo map
+/// and its resolution -- with its name. What an import that gives each MIDI
+/// track a track of its own reads; a file of one track (format 0) is one.
+///
+/// # Errors
+/// As [`read_smf`].
+pub fn read_smf_tracks(bytes: &[u8]) -> Result<Vec<(Option<String>, ReadSmf)>, String> {
+    let (ppq, tracks, tempo) = smf_tracks(bytes)?;
+    Ok(tracks
+        .into_iter()
+        .filter(|track| {
+            track.events.iter().any(|(_, bytes)| {
+                matches!(bytes.as_slice(), [status, _, velocity] if status & 0xF0 == 0x90 && *velocity > 0)
+            })
+        })
+        .map(|track| {
+            (
+                track.name,
+                ReadSmf {
+                    ppq,
+                    events: track.events,
+                    tempo: tempo.clone(),
+                },
+            )
+        })
+        .collect())
+}
+
+/// A file's resolution, its tracks in order and its tempo map, sorted by
+/// tick: what [`read_smf`] merges and [`read_smf_tracks`] keeps apart.
+fn smf_tracks(bytes: &[u8]) -> Result<(u16, Vec<SmfTrack>, Vec<TempoMark>), String> {
     let smf = Smf::parse(bytes).map_err(|e| format!("not a MIDI file: {e}"))?;
     let Timing::Metrical(ppq) = smf.header.timing else {
         return Err("a MIDI file timed in SMPTE frames has no beats to read".into());
     };
-    let mut events: Vec<(u32, usize, Vec<u8>)> = Vec::new();
+    let mut tracks = Vec::with_capacity(smf.tracks.len());
     let mut tempo = Vec::new();
-    let mut order = 0usize;
     for track in &smf.tracks {
         let mut tick = 0u32;
+        let mut read = SmfTrack {
+            name: None,
+            events: Vec::new(),
+        };
         for event in track {
             tick = tick.saturating_add(event.delta.as_int());
             match event.kind {
@@ -188,28 +249,26 @@ pub fn read_smf(bytes: &[u8]) -> Result<ReadSmf, String> {
                         .write(&mut out)
                         .is_ok()
                     {
-                        events.push((tick, order, out));
-                        order += 1;
+                        read.events.push((tick, out));
                     }
                 }
                 TrackEventKind::Meta(MetaMessage::Tempo(micros)) => tempo.push(TempoMark {
                     tick,
                     micros: micros.as_int(),
                 }),
+                TrackEventKind::Meta(MetaMessage::TrackName(name)) if read.name.is_none() => {
+                    let name = String::from_utf8_lossy(name).trim().to_string();
+                    read.name = (!name.is_empty()).then_some(name);
+                }
                 _ => {}
             }
         }
+        // a track's own order kept among equal ticks
+        read.events.sort_by_key(|(tick, _)| *tick);
+        tracks.push(read);
     }
-    events.sort_by_key(|(tick, order, _)| (*tick, *order));
     tempo.sort_by_key(|m| m.tick);
-    Ok(ReadSmf {
-        ppq: ppq.as_int(),
-        events: events
-            .into_iter()
-            .map(|(tick, _, bytes)| (tick, bytes))
-            .collect(),
-        tempo,
-    })
+    Ok((ppq.as_int(), tracks, tempo))
 }
 
 // ---- MIDI 2.0 Clip File (SMF2CLIP) ----
@@ -897,6 +956,91 @@ mod tests {
             tick,
             bytes: [0x80 | channel, key, 0],
         }
+    }
+
+    /// A format 1 file: a conductor track with the tempo, then two named
+    /// tracks of notes and one of a controller alone.
+    fn three_tracks() -> Vec<u8> {
+        use midly::num::{u4, u7, u15, u24, u28};
+        let event = |delta: u32, kind| TrackEvent {
+            delta: u28::new(delta),
+            kind,
+        };
+        let note = |channel: u8, key: u8, vel: u8| TrackEventKind::Midi {
+            channel: u4::new(channel),
+            message: midly::MidiMessage::NoteOn {
+                key: u7::new(key),
+                vel: u7::new(vel),
+            },
+        };
+        let end = || event(0, TrackEventKind::Meta(MetaMessage::EndOfTrack));
+        let conductor = vec![
+            event(
+                0,
+                TrackEventKind::Meta(MetaMessage::Tempo(u24::new(500_000))),
+            ),
+            end(),
+        ];
+        let lead = vec![
+            event(0, TrackEventKind::Meta(MetaMessage::TrackName(b"Lead"))),
+            event(0, note(0, 72, 100)),
+            event(480, note(0, 72, 0)),
+            end(),
+        ];
+        let bass = vec![
+            event(0, TrackEventKind::Meta(MetaMessage::TrackName(b"Bass"))),
+            event(960, note(1, 40, 90)),
+            event(480, note(1, 40, 0)),
+            end(),
+        ];
+        let sweep = vec![
+            event(
+                0,
+                TrackEventKind::Midi {
+                    channel: u4::new(2),
+                    message: midly::MidiMessage::Controller {
+                        controller: u7::new(1),
+                        value: u7::new(64),
+                    },
+                },
+            ),
+            end(),
+        ];
+        let smf = Smf {
+            header: Header::new(Format::Parallel, Timing::Metrical(u15::new(480))),
+            tracks: vec![conductor, lead, bass, sweep],
+        };
+        let mut out = Vec::new();
+        smf.write_std(&mut out).unwrap();
+        out
+    }
+
+    /// **Track by track**: each track that plays a note, named, with the
+    /// whole file's tempo; a track of no note is left out; and merged, the
+    /// same messages as the reader of the whole file.
+    #[test]
+    fn a_file_is_read_track_by_track() {
+        let bytes = three_tracks();
+        let tracks = read_smf_tracks(&bytes).unwrap();
+        let names: Vec<_> = tracks.iter().map(|(n, _)| n.as_deref()).collect();
+        assert_eq!(names, [Some("Lead"), Some("Bass")]);
+        let (_, bass) = &tracks[1];
+        assert_eq!(bass.ppq, 480);
+        assert_eq!(
+            bass.events,
+            [(960, vec![0x91, 40, 90]), (1440, vec![0x91, 40, 0])]
+        );
+        assert_eq!(
+            bass.tempo,
+            [TempoMark {
+                tick: 0,
+                micros: 500_000
+            }]
+        );
+        let whole = read_smf(&bytes).unwrap();
+        assert_eq!(whole.events.len(), 5);
+        assert_eq!(whole.events[0], (0, vec![0x90, 72, 100]));
+        assert_eq!(whole.events[1], (0, vec![0xB2, 1, 64]));
     }
 
     #[test]

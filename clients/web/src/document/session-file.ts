@@ -7,10 +7,10 @@
  */
 
 import { SESSION_FORMAT } from "./format.ts";
-import { readFileAt, writeFileAt } from "../base/files.ts";
+import { listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
-import { type Extra, num, readWhole, unknownFields, writeValue } from "./format.ts";
+import { type Extra, documentAnswer, num, readWhole, unknownFields, writeValue } from "./format.ts";
 
 
 /** A file's text, where `base/files.ts` keeps files. */
@@ -294,13 +294,50 @@ export class SessionFile {
      * Writes the session to `path`, or back to the file it was opened from or
      * last saved to, and answers where it went. Rejects when there is no `path`
      * and the session was never opened or saved.
+     *
+     * **A sequence is saved as a file**, as a window's save saves it: one of a
+     * MIDI format is written into the session's folder, under `sequences/`,
+     * and the table names the file -- unless it was opened from a file
+     * ({@link EventSequence.open}) and not edited since, when the table names
+     * that file and nothing is written; a file the user keeps outside the
+     * session's folder is never written over. One of the `events` format,
+     * which no file says, stays inside.
      */
     async save(path?: string): Promise<string> {
         const target = path ?? this.path;
         if (target === null) {
             throw new Error("clausters: this session has nowhere to save to: give it a path");
         }
-        await writeText(target, JSON.stringify(this.write(), null, 1));
+        let written = this.write();
+        const held = [...this.sources].filter(([, source]) => source.sequence !== undefined);
+        if (held.length > 0) {
+            const cut = target.lastIndexOf("/");
+            const folder = cut < 0 ? "" : target.slice(0, cut);
+            const read: Record<string, unknown> = {};
+            for (const [id, source] of held) {
+                const opened = (source.sequence as EventSequence).opened;
+                if (opened !== null) read[String(id)] = opened;
+            }
+            const under = folder === "" ? "sequences" : `${folder}/sequences`;
+            const taken = (await listDirectoryAt(under)).map((name) => `${under}/${name}`);
+            const answer = documentAnswer({ sequence_files: { session: written, folder, read, taken } })
+                .value as { session: Extra; write: { source: number; path: string }[] };
+            const sequences = new Map(held.map(([id, source]) => [id, source.sequence as EventSequence]));
+            for (const file of answer.write) {
+                const sequence = sequences.get(file.source);
+                if (sequence === undefined) continue;
+                const at = file.path.lastIndexOf("/");
+                if (at > 0) await makeDirectoryAt(file.path.slice(0, at));
+                await sequence.save(file.path);
+            }
+            written = answer.session;
+            const table = written.sources as Record<string, { location: Extra }>;
+            for (const [id, source] of held) {
+                const location = table[String(id)].location;
+                if (location.at === "file") source.location = { ...location };
+            }
+        }
+        await writeText(target, JSON.stringify(written, null, 1));
         this.path = target;
         return target;
     }

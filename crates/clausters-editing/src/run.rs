@@ -99,6 +99,7 @@ impl Runner {
                     | Step::Render(_)
                     | Step::Measure { .. }
                     | Step::Move { .. }
+                    | Step::Copy { .. }
                     | Step::Store { .. }),
                 )) => self.awaiting = Some((to, wait)),
             }
@@ -149,7 +150,11 @@ impl Runner {
             self.awaiting,
             Some((
                 _,
-                Step::Render(_) | Step::Measure { .. } | Step::Move { .. } | Step::Store { .. }
+                Step::Render(_)
+                    | Step::Measure { .. }
+                    | Step::Move { .. }
+                    | Step::Copy { .. }
+                    | Step::Store { .. }
             ))
         ) {
             return Reply::Unrelated;

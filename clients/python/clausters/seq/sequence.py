@@ -600,6 +600,43 @@ class EventSequence:
         sequence._seq.call("loadump", ppq=read["ppq"], events=read["events"])
         return sequence
 
+    # ---- its file ----
+
+    @classmethod
+    def open(cls, path) -> "EventSequence":
+        """**The sequence the MIDI file at ``path`` holds**, as a sound file is
+        opened: a Standard MIDI File or a MIDI 2.0 Clip File, told by its
+        header and read as `from_smf` and `from_clip` read one -- the reading
+        the applications do. The sequence remembers the file and what it held,
+        so a session that names it (`clausters.document.Source.events`) saves
+        it only when it was edited, and never over this file unless it is in
+        the session's own folder.
+
+        Raises:
+            ValueError: a file that is no MIDI file.
+        """
+        import os
+
+        with open(path, "rb") as f:
+            data = f.read()
+        answer = _native.document_value({"sequence_read": list(data)})
+        sequence = cls.from_data(answer["value"])
+        sequence.__dict__["_opened"] = (os.path.abspath(str(path)), answer["value"])
+        return sequence
+
+    def save(self, path) -> str:
+        """**Writes the sequence as the file of its format** at ``path``: a
+        Standard MIDI File for MIDI 1.0, MPE and a sequence that states no
+        spec, a MIDI 2.0 Clip File for 2.0 -- as the applications write one.
+        From then on the sequence is the file's (`open`). Answers the path."""
+        import os
+
+        answer = _native.document_value({"sequence_write": self.data()})
+        with open(path, "wb") as f:
+            f.write(bytes(answer["value"]["bytes"]))
+        self.__dict__["_opened"] = (os.path.abspath(str(path)), self.data())
+        return str(path)
+
     def __repr__(self):
         return f"EventSequence({len(self)} events)"
 

@@ -8,6 +8,7 @@ use crate::application::{
     operations::{Access, Batch, Operation, Result as IoResult, Target},
     services::{Application, Completion, Services},
 };
+use clausters_document::session::Location;
 use clausters_document::{SourceId, parts::TakeFile};
 
 use crate::multitrack::session::MultitrackSession;
@@ -34,6 +35,11 @@ pub struct Snapshot {
     pub path: Option<String>,
     /// The confirmed checkpoint, kept through changes not saved yet.
     pub saved: Option<MultitrackSession>,
+    /// How each sequence read from a file was read
+    /// ([`super::sequences::Read`]), so a save after the session is opened
+    /// again still writes only what was edited.
+    #[serde(default)]
+    pub read: std::collections::HashMap<SourceId, super::sequences::Read>,
 }
 
 /// A prepared session snapshot, retained through storage confirmation.
@@ -48,6 +54,10 @@ pub struct Saved {
     pub then: Option<crate::closing::Leaving>,
     /// A successful Save as replaces an explicit default destination.
     pub save_as: bool,
+    /// **The sequence files the save writes**, beside the session: decided
+    /// as it is prepared ([`super::sequences::externalized`]), and how the
+    /// sources are read from then on once the save is confirmed.
+    pub sequences: Vec<super::sequences::Written>,
 }
 
 /// A session read and resolved by the host, ready for one binding transition.
@@ -74,6 +84,10 @@ pub enum Command {
     Measure(Vec<(SourceId, String, Step)>),
     /// Store an immutable document and confirm its captured checkpoint.
     Save(Box<Saved>),
+    /// **Files brought in**: the steps that make the files their takes
+    /// read carried out, and the takes then the window's, for the import
+    /// to be placed ([`super::import`]).
+    Import(Box<super::import::Importing>),
 }
 
 #[derive(Debug)]
@@ -84,6 +98,7 @@ enum Change {
     Restore,
     Measure(Vec<(SourceId, TakeFile, String)>),
     Save(Box<Saved>),
+    Import(Box<super::import::Importing>),
 }
 
 /// A session delta, unpublished until its dependencies settle.
@@ -135,20 +150,65 @@ impl Application for MultitrackEditor {
                 }
                 Change::Measure(sources)
             }
-            Command::Save(saved) => {
+            Command::Import(importing) => {
+                // the files are made before any of them is the window's
+                access = Access::Write;
+                let makes = importing.makes();
+                if !makes.is_empty() {
+                    batches.push(Batch {
+                        member: request.target.member,
+                        server: request.target.server,
+                        steps: makes,
+                    });
+                }
+                Change::Import(importing)
+            }
+            Command::Save(mut saved) => {
                 let folder = std::path::Path::new(&saved.path)
                     .parent()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let written = super::sources::written(saved.session.clone(), &folder);
+                let mut session = saved.session.clone();
+                // a sequence only an undone import minted is not the file's:
+                // no box names it and the session did not hold it
+                let named: std::collections::HashSet<SourceId> = session
+                    .multitrack
+                    .regions()
+                    .filter_map(|region| region.content.source())
+                    .collect();
+                let held = self.file().session.as_ref().map(|s| &s.sources);
+                session.file.sources.retain(|id, source| {
+                    !matches!(source.location, Location::Events { .. })
+                        || named.contains(id)
+                        || held.is_some_and(|held| held.contains_key(id))
+                });
+                let sequences = super::sequences::externalized(
+                    &mut session.file,
+                    &folder,
+                    &self.session_read(),
+                    &|path| clausters_core::platform::files::exists(path),
+                );
+                let written = super::sources::written(session, &folder);
                 let contents = serde_json::to_vec_pretty(&written).map_err(|e| e.to_string())?;
+                let mut steps = Vec::with_capacity(sequences.len() + 1);
+                for file in &sequences {
+                    if let Some(parent) = std::path::Path::new(&file.path).parent() {
+                        let _ = clausters_core::platform::files::create_dir_all(parent);
+                    }
+                    steps.push(Step::Store {
+                        path: file.path.clone(),
+                        contents: crate::notes::file::write(&file.sequence)?,
+                    });
+                }
+                steps.push(Step::Store {
+                    path: saved.path.clone(),
+                    contents,
+                });
+                saved.sequences = sequences;
                 batches.push(Batch {
                     member: request.target.member,
                     server: request.target.server,
-                    steps: vec![Step::Store {
-                        path: saved.path.clone(),
-                        contents,
-                    }],
+                    steps,
                 });
                 Change::Save(saved)
             }
@@ -175,9 +235,12 @@ impl Application for MultitrackEditor {
             Change::Measure(sources) => sources
                 .iter()
                 .any(|(id, file, _)| self.take(*id) != Some(file)),
-            Change::New | Change::Unbind | Change::Open(_) | Change::Restore | Change::Save(_) => {
-                false
-            }
+            Change::New
+            | Change::Unbind
+            | Change::Open(_)
+            | Change::Restore
+            | Change::Save(_)
+            | Change::Import(_) => false,
         };
         if self.session_binding() != delta.target.object
             || self.binding_generation() != delta.binding_generation
@@ -202,6 +265,7 @@ impl Application for MultitrackEditor {
                 self.set_multitrack(opened.session.multitrack);
                 self.set_takes(opened.resolved.takes);
                 self.set_segments(opened.resolved.segments);
+                self.set_read(opened.resolved.read);
                 for (source, sequence) in opened.resolved.sequences {
                     self.bind_sequence(
                         source,
@@ -216,7 +280,36 @@ impl Application for MultitrackEditor {
                     self.set_take(id, file);
                 }
             }
-            Change::Save(saved) => outcome.saved = Some(saved),
+            Change::Save(saved) => {
+                // a sequence written is read from its file from then on
+                for file in &saved.sequences {
+                    self.read_from(
+                        file.source,
+                        super::sequences::Read {
+                            path: file.path.clone(),
+                            sequence: file.sequence.clone(),
+                        },
+                    );
+                }
+                outcome.saved = Some(saved);
+            }
+            Change::Import(importing) => {
+                for file in &importing.files {
+                    match &file.held {
+                        super::import::Held::Take(take) => self.set_take(file.source, take.clone()),
+                        super::import::Held::Sequence { sequence, read } => {
+                            self.bind_sequence(
+                                file.source,
+                                std::sync::Arc::new(std::sync::Mutex::new((**sequence).clone())),
+                            );
+                            if let Some(read) = read {
+                                self.read_from(file.source, (**read).clone());
+                            }
+                        }
+                    }
+                }
+                outcome.imported = Some(importing);
+            }
         }
         // a session let go of takes its order with it: one session file per
         // window, and nothing walks a session nobody holds

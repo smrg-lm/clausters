@@ -34,7 +34,7 @@
  * @module
  */
 
-import { Multitrack, Region } from "../../document.ts";
+import { Multitrack, Region, type Track } from "../../document.ts";
 import { MultitrackSession } from "./multitrack-session.ts";
 import type { Extra } from "../../document/format.ts";
 import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
@@ -423,6 +423,69 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     async closeFile(): Promise<void> {
         await this.act("close_file");
+    }
+
+    // ---- importing ----
+
+    /**
+     * **Sound files brought into the multitrack**, as File > Import > Audio
+     * file... brings them: each file a source of the session, and a box of
+     * its whole length starting at `at` (seconds; the window's mark when not
+     * given). The first goes on `track`, on top of what it overlaps there;
+     * each further one on a new track of its own right below it. With no
+     * `track` every file goes on a new track at the end, named after its
+     * file and as wide as it. One entry of the history: one undo takes the
+     * whole import back.
+     *
+     * A file is read where it is, and never written. With `copy` it is
+     * copied into the session's `audio/` folder first, and the session reads
+     * the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
+     * there, since a box reads its samples in place. Either needs a session
+     * with a folder: an untitled one refuses them, saying so.
+     *
+     * Resolves to the sources the files became, in order, once they are
+     * placed.
+     */
+    async importAudio(
+        paths: string | Iterable<string>,
+        options: { copy?: boolean; at?: number; track?: Track } = {},
+    ): Promise<number[]> {
+        const list = typeof paths === "string" ? [paths] : [...paths].map(String);
+        const args: Record<string, unknown> = { kind: "audio", paths: list, copy: Boolean(options.copy) };
+        if (options.at !== undefined) args.at = Number(options.at);
+        if (options.track !== undefined) args.track = options.track.ident;
+        const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
+        return (answer.sources ?? []).map(Number);
+    }
+
+    /**
+     * **MIDI files brought into the multitrack**, as File > Import > MIDI
+     * file... brings them: a Standard MIDI File or a MIDI 2.0 Clip File,
+     * placed at `at` (seconds; the window's mark when not given) on `track`
+     * and below it, as {@link MultitrackEditor.importAudio} places sound
+     * files, a box of notes as long as its sequence sounds.
+     *
+     * With `split` (the default) each MIDI track of a file that plays notes
+     * is a sequence of its own on a track of its own, named after it;
+     * without, the file is one box, and the session names the file itself --
+     * an edit of it is saved into the session's folder, never over it.
+     * `tempo` says whether the multitrack takes the first file's tempo map;
+     * left out, it takes it where the multitrack holds no region yet. One
+     * entry of the history, the tempo with it.
+     *
+     * Resolves to the sources the files' sequences became, in order.
+     */
+    async importMidi(
+        paths: string | Iterable<string>,
+        options: { split?: boolean; tempo?: boolean; at?: number; track?: Track } = {},
+    ): Promise<number[]> {
+        const list = typeof paths === "string" ? [paths] : [...paths].map(String);
+        const args: Record<string, unknown> = { kind: "midi", paths: list, split: options.split ?? true };
+        if (options.tempo !== undefined) args.tempo = Boolean(options.tempo);
+        if (options.at !== undefined) args.at = Number(options.at);
+        if (options.track !== undefined) args.track = options.track.ident;
+        const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
+        return (answer.sources ?? []).map(Number);
     }
 }
 

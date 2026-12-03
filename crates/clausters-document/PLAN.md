@@ -1305,13 +1305,19 @@ The order is leaves before trunk: a projection is a function of a structure and 
 
 - ✅ **O34 - A source is a file, a clipboard holds segments, and a render is temporary** *(opened 2026-10-22 by the user, with the turn it serves: `docs/history/plans/apps.md`, "The turn: an application's takes live on disk"; done 2026-10-22: `clipboard::Content::Segments` of `SegmentPart`s naming files by absolute path and shape, no blob, so it crosses as text; `workspace::Workspace`, temporary or the session's folder; `Session::copy_segments`, `paste_segments`, `add_render`, `release_renders` over the document, the history's held sources and the clipboard, and `for_saving`; no part gained a field, so `FORMAT` stays. The clients carry a clipboard as the string they already pass to the host, so nothing in them changed; the round trip through their editors is `X28`'s, where a copy first makes one)*. The document's model already says most of it: a `Part` names a source and a frame range, and a source is a file or a list of segments. What it lacks is what an editor of files needs to stop holding samples. **The clipboard holds segments**: a `Content` of a list of parts over the sources it was copied from, with the sources' locations, so a copy of an hour is a few parts and a paste into another window or another file is a list edit. **A render's lifetime**: a file the NRT server writes for an edit is a source of the session, temporary until a save keeps it, and deleted when no history entry and no clipboard names it. **The working folder** a session's renders are written to: temporary for the audio editor, the session's own folder for a multitrack (the turn's fifth decision). The wire's `FORMAT` moves if a part gains a field. **Acceptance:** a clipboard of segments round-trips through both clients and the host's clipboard; a copy across two sessions keeps its sources by location; the history's walk frees exactly the renders nothing names, tested against a sequence of edits, undos, a redo dropped by an edit and a save; a saved session names no temporary file.
 
-- ⬜ **O38 - A sequence's file is a source** *(opened 2026-12-03 by the
+- ✅ **O38 - A sequence's file is a source** *(opened 2026-12-03 by the
   user's decision, taking the MIDI half of the Found by use entry "A MIDI
   file and an OSC score are sources, as a sound file is, and a session holds
   neither inside", which keeps the OSC half; needed by
   `crates/clausters-apps/PLAN.md` `X45`, the multitrack's import, and by
   `crates/clausters-server/PLAN.md` `T10`, whose recording the session
-  points at)*. `Location::Events` keeps an `EventSequence` in the session
+  points at; done 2026-12-03: `clausters_apps::multitrack::sequences`
+  (`open`, `externalized`) for the window's save and for both clients'
+  `SessionFile.save` through `clausters_apps::values`; the resolver reads a
+  file by its head; a new `EventSequence.open(path)` and `save(path)` in
+  both clients over the same door, which is how a client reads a
+  sequence's file, since a client's `SessionFile.open` reads the table and
+  no file)*. `Location::Events` keeps an `EventSequence` in the session
   file, on the argument that a `.mid` would lose the ids, the lanes and every
   key it cannot say. `X44` took that argument away: a sequence is edited **as
   a file of one format** (MIDI 1.0, MPE, MIDI 2.0, notation), and nothing an
