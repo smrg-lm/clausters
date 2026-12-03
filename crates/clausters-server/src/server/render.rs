@@ -320,9 +320,7 @@ impl OfflineRender {
                     any(feature = "plugin-clap", feature = "plugin-vst3"),
                     target_os = "linux"
                 ))]
-                {
-                    t.offline_plugins = true;
-                }
+                t.set_offline_plugins(true);
                 t
             },
             block: vec![0.0; BLOCK_SIZE * cfg.channels],

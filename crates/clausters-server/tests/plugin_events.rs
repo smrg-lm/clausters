@@ -40,6 +40,9 @@ fn fixture() -> &'static PathBuf {
 fn build_translator() -> CmdTranslator {
     let reference: PluginReference = serde_json::from_value(serde_json::json!({"format":"clap","path":fixture(),"id":"org.clausters.fixture.instrument","inputs":[],"outputs":[{"id":0,"channels":1,"bus":0}]})).unwrap();
     let mut translator = CmdTranslator::new(48000.0);
+    // Every block waits for the helper's result, so what a block holds does
+    // not depend on the machine keeping a live deadline.
+    translator.set_offline_plugins(true);
     translator.plugin_defs.insert(
         "keys".into(),
         Arc::new(PluginDef::probe(reference, 48000.0).unwrap()),
@@ -497,6 +500,7 @@ fn osc_lane_replacement_releases_its_origin_without_releasing_the_keyboard() {
         handle,
     )
     .unwrap();
+    server.translator_mut().set_offline_plugins(true);
     let address = server.local_addr().unwrap();
     let thread = std::thread::spawn(move || server.run());
     let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();

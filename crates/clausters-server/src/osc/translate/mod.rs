@@ -380,7 +380,7 @@ pub struct CmdTranslator {
         any(feature = "plugin-clap", feature = "plugin-vst3"),
         target_os = "linux"
     ))]
-    pub(crate) offline_plugins: bool,
+    offline_plugins: bool,
     /// The synths are an offline render's: their streams wait for their
     /// threads (`BuildCtx::offline`).
     pub(crate) offline: bool,
@@ -480,6 +480,19 @@ impl CmdTranslator {
     /// from the table the engine reseeds.
     pub fn set_generators(&mut self, generators: Arc<crate::dsp::rand::Generators>) {
         self.generators = generators;
+    }
+
+    /// Builds the plugin nodes made here as an offline render's are: each
+    /// block waits for its helper's result rather than playing silence when
+    /// the result is late. The offline renderer turns it on; so does a test
+    /// that drives the engine by hand and asserts what a block holds, which
+    /// a live helper only promises when the machine keeps its deadline.
+    #[cfg(all(
+        any(feature = "plugin-clap", feature = "plugin-vst3"),
+        target_os = "linux"
+    ))]
+    pub fn set_offline_plugins(&mut self, offline: bool) {
+        self.offline_plugins = offline;
     }
 
     /// The generators the synths built here draw from.
