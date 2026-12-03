@@ -126,8 +126,8 @@ def edit(structure, *, sample_rate: float = 0.0,
             makes a composed window undo across several structures in one
             order). What the host's applications open (a sequence, a score)
             takes ``title``, ``width`` and ``height`` of these, their window
-            being the application's. A curve
-            also takes ``min``/``max`` and ``start``/``end``,
+            being the application's. A curve, whose view is no application's
+            and has no chrome, also takes ``min``/``max`` and ``start``/``end``,
             the ranges its values and its times are kept in
             (`clausters.gui.editing.PointsEditor`). A
             sequence (or a timeline, rendered into one) takes ``y_axis``, the
@@ -337,7 +337,6 @@ def _already_open(structure, host, options):
     context = options.get("context") or Editing.of(structure)
     for view in context.views():
         if (type(view) is PointsEditor and view.structure is structure
-                and view.chrome == chrome
                 and view.window is not None
                 and (host is None or view._host is host)):
             return view
@@ -378,8 +377,9 @@ def open_app(structure=None, *, app: "str | None" = None,
     Args:
         structure: what to edit, as `edit` takes it: a sound file, a
             multitrack or a saved session, a sequence or a timeline (``view``
-            choosing the roll or the page), a symbolic score or a curve.
-            ``None`` opens the application ``app`` names over nothing.
+            choosing the roll or the page) or a symbolic score. ``None`` opens
+            the application ``app`` names over nothing. A curve has no
+            application: `edit` opens its view.
         app: with no ``structure``, which application: ``"multitrack"``,
             ``"score"``, ``"notes"`` (over an empty sequence, the editor's
             ``structure``) or ``"audio"``.
@@ -395,7 +395,7 @@ def open_app(structure=None, *, app: "str | None" = None,
         The editor, open, as `edit` answers it.
 
     Raises:
-        TypeError: for a running node, whose controls have no application
+        TypeError: for a running node and a curve, which have no application
             (`edit` opens them), and for what `edit` refuses.
         ValueError: for an ``app`` that names no application, for both
             ``structure`` and ``app``, for a ``window`` with either, and for
@@ -423,6 +423,8 @@ def open_app(structure=None, *, app: "str | None" = None,
     if isinstance(structure, Node):
         raise TypeError("a running node's controls have no application: "
                         "`edit(node)` opens them")
+    if is_curve(structure):
+        raise TypeError("a curve has no application: `edit(curve)` opens its view")
     options["chrome"] = True
     return edit(structure, sample_rate=sample_rate, host=host, open=open, **options)
 

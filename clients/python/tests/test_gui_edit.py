@@ -637,22 +637,22 @@ def test_adopt_draws_the_curve_as_the_script_holds_it():
     assert corrected[-1]["points"] == [0.0, 0.5, 1, 0.0, 1.0, 0.25, 1, 0.0]
 
 
-def test_a_curve_window_has_its_menu_and_says_what_it_does_not_do():
-    """A curve's window carries the bar that holds the window's verbs and the
-    history, and its readings refuse the rest with why; `chrome=False` draws
-    the curve alone. It reads them from the moment it opens."""
+def test_a_curve_window_is_its_view_and_says_what_it_does_not_do():
+    """A curve's window is its view alone, with no application's menu bar or
+    page, however it is asked for, and its readings refuse with why what a
+    curve does not do, from the moment it opens. A curve has no application,
+    so `open_app` refuses it."""
     host = FakeHost()
     set_props = []
     host.set = lambda wid, **props: set_props.append((wid, props))  # pyright: ignore[reportAttributeAccessIssue]
-    opened = open_app(a_curve(), sample_rate=SR, host=host)
-    assert [title["label"] for title in host.trees[-1]["menu"]] == ["File", "Edit", "Help"]
-    assert host.trees[-1]["dock_page"] == "Points", "the application's own page"
+    opened = edit(a_curve(), sample_rate=SR, host=host, chrome=True)
+    assert "menu" not in host.trees[-1]
+    assert "dock_page" not in host.trees[-1], "no page of its own"
+    assert not opened.chrome
     assert set_props[-1][0] == int(opened.window)
     assert set_props[-1][1]["actions"]["undo"]["enabled"] is False
     assert "clipboard" in opened.actions["paste"]["reason"]
     assert "does not play" in opened.actions["play"]["reason"]
-    # `edit` draws the curve alone, a panel
-    view = edit(a_curve(), sample_rate=SR, host=FakeHost())
-    assert not view.chrome
-    bare = PointsEditor(a_curve(), sample_rate=SR, chrome=False)
-    assert "menu" not in bare.draw()
+    assert "has no file" in opened.actions["save"]["reason"]
+    with pytest.raises(TypeError, match="edit"):
+        open_app(a_curve(), sample_rate=SR, host=FakeHost())

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""``open_app(curve)``: a break-point curve in a window of its own.
+"""``edit(curve)``: a break-point curve in a window of its own.
 
-The smallest of the three structures `clausters.gui.open_app` opens, and the one
-that shows what the verb is for. There is **no multitrack here** -- no
-arrangement, no document, no track. A script builds a
-`clausters.defs.Bpf`, hands it to ``open_app``, and reads the edited curve back out
-of the object it already holds.
+The smallest structure `clausters.gui.edit` opens, and the one that shows what
+the verb is for. There is **no multitrack here** -- no document, no track and
+no application: a curve's window is its view alone, the curve and the row
+under it, with no menu bar. A script builds a `clausters.defs.Bpf`, hands it
+to ``edit``, and reads the edited curve back out of the object it already
+holds.
 
 What to do in the window:
 
@@ -17,9 +18,9 @@ What to do in the window:
 - **hover** a point or a segment: the readout in the corner says its time,
   its value against the range, and the segment's shape;
 - **Ctrl+Z** / **Ctrl+Shift+Z** undo and redo -- the history belongs to the
-  curve, not to the window, which is what the second cell shows.
+  curve, not to the window.
 
-**Nothing here drives a loop.** ``open_app`` opens the window and the host's event
+**Nothing here drives a loop.** ``edit`` opens the window and the host's event
 loop delivers each gesture to the curve on its own thread, so reading the
 `clausters.defs.Bpf` at any moment reads what the hand has left there.
 
@@ -43,7 +44,7 @@ server, because a curve is data and this example never plays it.
 # %%
 import sys
 
-from clausters import Session, open_app
+from clausters import Session, edit
 from clausters.base import MonotonicTimebase
 
 # %% [markdown]
@@ -65,7 +66,7 @@ curve = Bpf([(0.0, 200.0, "lin"),      # linear up
 # %% [markdown]
 # ## One verb
 #
-# `clausters.gui.open_app` dispatches on **what the structure holds**, never on its
+# `clausters.gui.edit` dispatches on **what the structure holds**, never on its
 # class: anything that can give and take break points -- a `clausters.defs.Bpf`,
 # an `clausters.defs.Env`, a `clausters.document.Automation` -- opens as a
 # `clausters.gui.editing.PointsEditor`: one `bpf` widget, the ``points``
@@ -80,19 +81,7 @@ session = Session.live(boot=False, timebase=MonotonicTimebase())
 # with a tenth of headroom -- which here puts the field's floor at -180 Hz,
 # where a point dragged down crosses zero and the exponential segment above it
 # reads linearly, having no ratio between its ends.
-editor = open_app(curve, sample_rate=48_000.0, title="cutoff", min=20.0, max=5000.0)
-
-# %% [markdown]
-# ## Two windows, one stack
-#
-# Calling `open_app` again over the **same** curve gives a second window. It is not a
-# copy and it does not get a history of its own: an undo stack belongs to the
-# data, so `Ctrl+Z` in either window steps the one order both of them made.
-
-# %%
-def second_window():
-    """Open a second view of the same curve. Edit in one, undo in the other."""
-    return open_app(curve, sample_rate=48_000.0, title="cutoff (again)")
+editor = edit(curve, sample_rate=48_000.0, title="cutoff", min=20.0, max=5000.0)
 
 
 # %% [markdown]
@@ -123,4 +112,4 @@ def run():
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     run()
 else:
-    print("up -- read_back() for the points, second_window() for a second view")
+    print("up -- read_back() for the points")

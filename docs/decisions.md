@@ -319,6 +319,7 @@ quoted title lands here, on the link to the entry.
 - [A multitrack's window takes a transport of its own (2026-12-01)](decisions/apps.md#a-multitracks-window-takes-a-transport-of-its-own-2026-12-01)
 - [A client's free is handed to the application, which makes again what it lost (2026-12-01)](decisions/apps.md#a-clients-free-is-handed-to-the-application-which-makes-again-what-it-lost-2026-12-01)
 - [An application's window outlives its client, which holds it until it lets go (2026-12-01)](decisions/apps.md#an-applications-window-outlives-its-client-which-holds-it-until-it-lets-go-2026-12-01)
+- [A curve's editor is a view, not an application (2026-12-02)](decisions/apps.md#a-curves-editor-is-a-view-not-an-application-2026-12-02)
 
 ## [Notation](decisions/notation.md)
 

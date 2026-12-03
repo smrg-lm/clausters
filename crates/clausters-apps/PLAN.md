@@ -62,7 +62,7 @@ both clients, with its row in `edit`'s docstring and TSDoc.
 | multitrack editor | `multitrack`, `multitrack::editor::MultitrackEditor` | `crates/clausters-document/PLAN.md`, `O32`-`O33`; here, `X8`, `X34` |
 | audio editor | `audio`, `audio::editor::AudioEditor`, its window in `samples` | here, `X1`, `X7`, `X12`-`X14`, `X28`, `X30`-`X32` |
 | notes editor (the roll) | `notes`, `notes::editor::NotesEditor` | here, `X3` |
-| points editor | `points`, `points::editor::PointsEditor` | here, `X4`, `X10` |
+| points editor (a view, no application) | `points`, `points::editor::PointsEditor` | here, `X4`, `X10`; `docs/decisions/apps.md`, "A curve's editor is a view, not an application" |
 | score editor | `score`, `score::editor::ScoreEditor` (feature `notation`) | here, `X5` |
 | the undo order | `editing::Editing`, `turn` | `crates/clausters-gui/PLAN.md`, `AP7` step 4; here, `X25` |
 | state and services | `application` (`Services`, runtimes, walks), `closing`, `chrome`, `forms`, `panels` | here, `X15`-`X25` |

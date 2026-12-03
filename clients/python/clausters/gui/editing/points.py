@@ -98,6 +98,12 @@ class PointsEditor(Editor):
             max=1.0``.
         end: the end of that range.
 
+    **It is a view and no application**: its window is the curve and the row
+    under it, with no menu bar, toolbar or page of its own, which a script or
+    a panel composes around it as it does around any widget; the keys are
+    the window's (Ctrl+Z, F1). `clausters.gui.editing.open_app` refuses a
+    curve.
+
     The window shows the rules: the time ruler under the curve, in its own
     seconds, the value ruler beside it, and a readout of what the pointer is
     over -- a point's value against the range, and the shape of its segment.
@@ -114,6 +120,8 @@ class PointsEditor(Editor):
             raise ValueError(
                 "a declared range needs both ends: pass start and end, or neither")
         domain = PointsDomain()
+        # **a curve's window is its view alone**: no application's chrome
+        options["chrome"] = False
         super().__init__(curve, sample_rate=sample_rate, domain=domain,
                          view=PointsView(), title=title, **options)
         #: The curve's widget id, once drawn.
@@ -122,8 +130,7 @@ class PointsEditor(Editor):
         request = {"rate": self.sample_rate, "title": self.title,
                    "w": int(self.size[0]), "h": int(self.size[1]),
                    "points": [float(x) for x in curve.to_points()],
-                   "name": _name(curve), "target": _target(curve),
-                   "chrome": self.chrome}
+                   "name": _name(curve), "target": _target(curve)}
         if min is not None:
             request.update(min=float(min), max=float(max))
         if start is not None:
@@ -136,8 +143,8 @@ class PointsEditor(Editor):
         return self._editing.member(self._member, verb, **args)
 
     def _sync_core(self) -> None:
-        """Hand the crate the window it is open in, the chrome, and the curve
-        as the script holds it now."""
+        """Hand the crate the window it is open in and the curve as the
+        script holds it now."""
         self._call("sync", window=self._window, rate=self.sample_rate,
                    title=self.title, w=int(self.size[0]), h=int(self.size[1]),
                    points=[float(x) for x in self.structure.to_points()],

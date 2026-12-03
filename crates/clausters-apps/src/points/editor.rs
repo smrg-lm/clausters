@@ -11,6 +11,7 @@ use clausters_document::points::{self as vocabulary, POINTS, Points};
 use clausters_document::{Applied, Opaque};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_editing::points;
+use clausters_editing::verbs::{self, ActionState, ActionTarget};
 
 use super::{Held, Ids, Rules, Shared, props, window};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record};
@@ -76,9 +77,6 @@ pub struct PointsEditor {
     /// The ranges the caller declared; the curve's own parameter fills in the
     /// value range where it declared none ([`Rules::of`]).
     declared: Rules,
-    /// **A window with no chrome** -- no menu bar -- for a client that
-    /// composes its own around it.
-    bare: bool,
     /// **Whether the curve's holder plays it**: a curve plays nothing here, so
     /// the window's play is only theirs to answer, when they said they do.
     plays: bool,
@@ -99,8 +97,6 @@ struct Opened {
     start: Option<f64>,
     end: Option<f64>,
     version: i64,
-    /// Whether the window has its menu bar.
-    chrome: bool,
 }
 
 impl Default for Opened {
@@ -115,7 +111,6 @@ impl Default for Opened {
             start: None,
             end: None,
             version: 1,
-            chrome: true,
         }
     }
 }
@@ -145,51 +140,55 @@ impl PointsEditor {
             size: (1000, 520),
             held: Held::default(),
             declared: Rules::default(),
-            bare: false,
             plays: false,
         }
     }
 
     /// **The window's actions as they read now**, by verb: `undo` and `redo`
     /// as the context's history reads, and the rest of the window's verbs
-    /// refused with why, so a key or an entry that asks for one says so
-    /// rather than doing nothing. A curve plays nothing here, has no grid,
-    /// and its points have no clipboard: they are drawn by hand, and no
-    /// other structure's are turned into them. Its curve is the script's,
-    /// so the window writes no file.
+    /// refused with why, so a key that asks for one says so rather than
+    /// doing nothing. A curve plays nothing here, has no grid, and its
+    /// points have no clipboard: they are drawn by hand, and no other
+    /// structure's are turned into them. Its curve is the script's, so the
+    /// window has no file, and it has an axis and no time ruler.
     #[must_use]
     pub fn actions(
         &self,
         undo: bool,
         redo: bool,
-    ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
-        let mut actions = crate::chrome::grid_actions(
-            crate::chrome::App::Points,
-            false,
-            false,
-            undo,
-            redo,
-            &|_| None,
-        );
-        for (verb, state) in &mut actions {
-            match *verb {
-                "play" if self.plays => {}
-                "play" | "pause" | "stop" | "loop" | "to_start" | "to_end" => {
-                    state.refuse_absent("a curve does not play here");
+    ) -> std::collections::BTreeMap<&'static str, ActionState> {
+        verbs::WINDOW
+            .iter()
+            .filter(|verb| verb.name != "mix")
+            .map(|verb| {
+                let mut state = ActionState::new(verb, ActionTarget::Window);
+                match verb.name {
+                    "undo" if !undo => state.refuse("there is nothing to undo"),
+                    "redo" if !redo => state.refuse("there is nothing to redo"),
+                    "play" if self.plays => {}
+                    "play" | "pause" | "stop" | "loop" | "to_start" | "to_end" => {
+                        state.refuse_absent("a curve does not play here");
+                    }
+                    "view_all" => state.refuse_absent("a curve's window shows all of it"),
+                    "copy" | "cut" | "paste" | "delete" | "select_all" => {
+                        state.refuse_absent(
+                            "a curve's points are drawn by hand: they have no clipboard",
+                        );
+                    }
+                    "snap" | "quantize" | "split" | "join" => {
+                        state.refuse_absent("a curve has no grid");
+                    }
+                    "new_file" | "open_file" | "save" | "save_as" | "close_file" => {
+                        state.refuse_absent("a curve is its script's: its window has no file");
+                    }
+                    _ if crate::ruler::Unit::of_verb(verb.name).is_some() => {
+                        state.refuse_absent("a curve's window has no time ruler");
+                    }
+                    _ => {}
                 }
-                "view_all" => state.refuse_absent("a curve's window shows all of it"),
-                "copy" | "cut" | "paste" | "delete" | "select_all" => {
-                    state.refuse_absent(
-                        "a curve's points are drawn by hand: they have no clipboard",
-                    );
-                }
-                "snap" | "quantize" | "split" | "join" => {
-                    state.refuse_absent("a curve has no grid");
-                }
-                _ => {}
-            }
-        }
-        actions
+                (verb.name, state)
+            })
+            .collect()
     }
 
     /// The curve it edits.
@@ -210,7 +209,9 @@ impl PointsEditor {
     }
 
     /// **The window**, with the curve and the shape menu under the ids given
-    /// -- which are then the ones the editor answers for.
+    /// -- which are then the ones the editor answers for. A curve's window
+    /// is its view alone: it is no application, so it has no menu bar, no
+    /// toolbar and no page of its own, and its keys are the window's.
     pub fn window(&mut self, ids: Ids) -> Value {
         self.widget = Some(ids.curve);
         self.shape = ids.shape;
@@ -218,15 +219,6 @@ impl PointsEditor {
         let rules = self.rules();
         let mut window = window(&curve, &mut self.held, &rules, ids, &self.title, self.size);
         crate::chrome::address(&mut window, ids.curve);
-        if !self.bare {
-            use crate::chrome::{self, App};
-            chrome::dress(
-                &mut window,
-                App::Points,
-                chrome::menu(App::Points, false, false),
-                Value::Null,
-            );
-        }
         window
     }
 
@@ -488,16 +480,14 @@ impl Converse for PointsEditor {
 }
 
 /// **A points editor from JSON**: `{"rate", "title", "w", "h", "min", "max",
-/// "start", "end", "version", "chrome"}` over `curve`. `min` and `max` declare
-/// the range its values are kept in, over the range of the parameter it
-/// automates; `start` and `end` the range its times are kept in; `chrome`
-/// `false` for a window with no menu bar.
+/// "start", "end", "version"}` over `curve`. `min` and `max` declare the
+/// range its values are kept in, over the range of the parameter it
+/// automates; `start` and `end` the range its times are kept in.
 pub fn new_json(curve: Shared, request: &str) -> PointsEditor {
     let opened: Opened = serde_json::from_str(request).unwrap_or_default();
     let mut editor = PointsEditor::new(curve, opened.rate, opened.version);
     editor.title = opened.title;
     editor.size = (opened.w, opened.h);
-    editor.bare = !opened.chrome;
     let ordered = |a: f64, b: f64| (a.min(b), a.max(b));
     editor.declared = Rules {
         values: opened.min.zip(opened.max).map(|(a, b)| ordered(a, b)),

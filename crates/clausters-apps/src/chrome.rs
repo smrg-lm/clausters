@@ -1,4 +1,4 @@
-//! **The chrome of the audio, multitrack, notes and points editors**: the menu
+//! **The chrome of the audio, multitrack and notes editors**: the menu
 //! bar and the toolbar, in one vocabulary. The score editor builds its own
 //! bar of its notation's menus, and takes from here its File menu, its
 //! transport and the words of every verb the tables name.
@@ -37,9 +37,8 @@
 //! the rows' own commands (`add_track`, `reset_heights`, `compact_tracks`),
 //! how its boxes of samples are
 //! drawn (`view_wave`, `view_spectrogram`), and `save` where the window is the work's
-//! only holder. The points editor adds nothing and has no tools: its bar holds
-//! the window's own verbs and the history, and what a curve does not do is
-//! refused with why.
+//! only holder. A curve's window is no application's and has none of this:
+//! it is the curve's view alone (`crate::points::editor`).
 //!
 //! What has a gesture and no meaning without one -- moving a box, trimming
 //! it, drawing a curve -- is the hand's, and is in no menu. What is about one
@@ -64,9 +63,6 @@ pub enum App {
     Multitrack,
     /// The notes editor, over a roll.
     Notes,
-    /// The points editor, over a curve: no transport, no grid and no
-    /// clipboard, so its bar holds the window's own and the history.
-    Points,
 }
 
 /// **The edit tools' icons**, by the name the host carries them under:
@@ -94,7 +90,6 @@ fn scope(app: App) -> &'static [Verb] {
         App::Multitrack => verbs::MULTITRACK,
         App::Audio => verbs::AUDIO,
         App::Notes => verbs::NOTES,
-        App::Points => &[],
     }
 }
 
@@ -123,8 +118,8 @@ fn sep() -> Value {
 /// | the application's own | each group between separators: a page's setup, an export, a conversion |
 /// | the window | Close, or the program's Quit |
 ///
-/// What a window does not have is left out rather than disabled: a curve's
-/// window has no file, and a roll a client holds writes none.
+/// What a window does not have is left out rather than disabled: a roll a
+/// client holds writes no file.
 pub struct File<'a> {
     /// The verbs whose words the entries take: the application's scope,
     /// and the window's under it.
@@ -182,7 +177,6 @@ fn opens(app: App) -> Option<&'static [FileType]> {
         App::Audio => Some(crate::kinds::AUDIO),
         App::Multitrack => Some(crate::kinds::SESSIONS),
         App::Notes => Some(crate::kinds::ROLLS),
-        App::Points => None,
     }
 }
 
@@ -236,15 +230,6 @@ pub fn menu(app: App, files: bool, saves: bool) -> Value {
 
 /// The menu bar's entries, in the verb table's words.
 fn entries(app: App, files: bool, saves: bool) -> Value {
-    // a curve is drawn and walked through, and nothing else: what the bar
-    // would offer of the others' is refused where it is asked (`actions`)
-    if app == App::Points {
-        return json!([
-            file_menu(&File::new(scope(app))),
-            sub("Edit", vec![entry(app, "undo"), entry(app, "redo")]),
-            sub("Help", vec![entry(app, "keys")]),
-        ]);
-    }
     // a conversion opens a copy in another format in a roll of its own
     let own = if app == App::Notes {
         vec![
@@ -337,17 +322,17 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         edit.extend([sep(), entry(app, "crossfade")]);
     }
 
-    let mut view = vec![entry(app, "view_all")];
-    if app != App::Points {
-        // what the window's time ruler counts in
-        view.push(sub(
+    // what the window's time ruler counts in
+    let mut view = vec![
+        entry(app, "view_all"),
+        sub(
             "Ruler",
             crate::ruler::VERBS
                 .iter()
                 .map(|(v, _)| entry(app, v))
                 .collect(),
-        ));
-    }
+        ),
+    ];
     if app == App::Audio {
         view.extend([
             sep(),
@@ -483,16 +468,12 @@ pub(crate) fn grid_actions(
             match verb.name {
                 "undo" if !undo => state.refuse("there is nothing to undo"),
                 "redo" if !redo => state.refuse("there is nothing to redo"),
-                // a curve's, and a roll's over another window's sequence:
-                // never a file of theirs
+                // a roll's over another window's sequence: never a file of
+                // its own
                 "new_file" | "open_file" | "save" | "save_as" | "close_file" if !files => {
                     state.refuse_absent("this window has no file of its own");
                 }
                 "save" | "save_as" if !saves => state.refuse("this window writes no file"),
-                // a curve's window has an axis and no time ruler
-                _ if app == App::Points && crate::ruler::Unit::of_verb(verb.name).is_some() => {
-                    state.refuse_absent("this window has no time ruler");
-                }
                 _ => {}
             }
             (verb.name, state)
@@ -542,7 +523,6 @@ fn edits(app: App) -> Vec<Value> {
         .iter()
         .map(|(verb, icon)| icon_tool(app, verb, icon))
         .collect(),
-        App::Points => Vec::new(),
     }
 }
 
@@ -634,7 +614,6 @@ impl App {
             App::Audio => "Audio",
             App::Multitrack => "Tracks",
             App::Notes => "Roll",
-            App::Points => "Points",
         }
     }
 
@@ -646,7 +625,6 @@ impl App {
             App::Audio => "Audio",
             App::Multitrack => "Multitrack",
             App::Notes => "Notes",
-            App::Points => "Points",
         }
     }
 }
@@ -673,7 +651,7 @@ pub fn dress(window: &mut Value, app: App, menu: Value, toolbar: Value) {
     map.insert("dock_page".into(), json!(app.page()));
     map.insert("remember".into(), json!(app.remember()));
     map.insert("menu".into(), menu);
-    // a window with no tools (a curve's) has no row for them
+    // a window with no tools has no row for them
     if !toolbar.is_null()
         && let Some(Value::Array(children)) = map.get_mut("children")
     {
@@ -856,7 +834,6 @@ pub(crate) mod tests {
         let view = file_labels(&menu(App::Notes, false, false));
         assert_eq!(view[0], "Convert to Notation...");
         assert_eq!(view.last().map(String::as_str), Some("Close"));
-        assert_eq!(file_labels(&menu(App::Points, false, false)), ["Close"]);
     }
 
     /// A tool is a verb and nothing else: no id, since what it does is the
@@ -883,8 +860,8 @@ pub(crate) mod tests {
     fn a_page_is_the_short_name_and_the_size_key_the_kind() {
         let pages = [App::Audio, App::Multitrack, App::Notes].map(App::page);
         assert_eq!(pages, ["Audio", "Tracks", "Roll"]);
-        let kept = [App::Audio, App::Multitrack, App::Notes, App::Points].map(App::remember);
-        assert_eq!(kept, ["Audio", "Multitrack", "Notes", "Points"]);
+        let kept = [App::Audio, App::Multitrack, App::Notes].map(App::remember);
+        assert_eq!(kept, ["Audio", "Multitrack", "Notes"]);
     }
 
     #[test]

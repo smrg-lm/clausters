@@ -19,7 +19,7 @@
   </head>
   <body>
     <main>
-      <div id="note"><code>openApp(env)</code>: draw an envelope and hear the
+      <div id="note"><code>edit(env)</code>: draw an envelope and hear the
 server play it.
 
 An <code>Env</code> is a <b>curve</b>, so <code>edit</code> opens it -- one
@@ -46,7 +46,7 @@ bar</b> plays it, as the <b>play</b> button under the curve does.
 
     <!--
       The web sibling of clients/python/examples/editors/edit_env.py, call for
-      call: the ADSR-shaped Env, `play`, `openApp` with the declared axis and the
+      call: the ADSR-shaped Env, `play`, `edit` with the declared axis and the
       two widgets of the page's own, and the envelope rewritten from the script
       and adopted at the end.
 
@@ -88,13 +88,13 @@ bar</b> plays it, as the <b>play</b> button under the curve does.
         // this object knows it is going to be edited.
         env = new Env([0.0, 1.0, 0.4, 0.0], [0.05, 0.3, 1.2], ["exp", -4.0, "sin"]);
 
-        // One verb, with a widget of the page's own. `openApp` dispatches on
+        // One verb, with a widget of the page's own. `edit` dispatches on
         // **what the structure holds**: an `Env` can give and take break
         // points, so it opens as a PointsEditor. `extra` appends widgets to the
         // row under the curve, beside the segment shape menu -- they are the
         // page's, and the editor never touches their ids -- and `editor.window`
         // resolves them by name.
-        editor = await gui.openApp(env, {
+        editor = await gui.edit(env, {
           sampleRate: 48_000, title: "amp env -> EnvGen", stage: $("stage"),
           // **The ranges are rules.** An amplitude envelope means something at
           // its ends: its values are kept from 0 to 1 and its times within two

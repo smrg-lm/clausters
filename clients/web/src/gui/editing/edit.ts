@@ -145,7 +145,8 @@ export interface EditOptions {
      */
     open?: boolean;
     /**
-     * **A curve's own four**, ignored by every other structure: the ranges its
+     * **A curve's own four**, ignored by every other structure (a curve's
+     * view is no application's, and has no chrome whatever `chrome` says): the ranges its
      * values (`min`/`max`) and its times (`start`/`end`) are kept in, each
      * pair both or neither ({@link PointsEditorOptions}).
      */
@@ -421,7 +422,6 @@ function alreadyOpen(structure: unknown, options: EditOptions): Editor<never> | 
         if (
             view instanceof PointsEditor &&
             view.structure === structure &&
-            view.chrome === (options.chrome ?? true) &&
             view.window !== null &&
             (options.host === undefined || view.app.host === options.host)
         ) {
@@ -532,8 +532,8 @@ function appEditor(app: string, options: { title?: string; chrome?: boolean; wid
  *
  * `structure` is what {@link edit} takes; `null` opens the application
  * `options.app` names over nothing. Answers the editor, open, as `edit`
- * answers it. Throws a `TypeError` for a running node, whose controls have no
- * application (`edit` opens them), and a `RangeError` for an `app` that names
+ * answers it. Throws a `TypeError` for a running node and a curve, which have
+ * no application (`edit` opens them), and a `RangeError` for an `app` that names
  * none, for both a structure and an `app`, for a `window` with either, and for
  * a `window` that holds no application or that another client holds.
  */
@@ -575,6 +575,9 @@ export async function openApp(
     }
     if (structure instanceof Node) {
         throw new TypeError("a running node's controls have no application: `edit(node)` opens them");
+    }
+    if (isCurve(structure)) {
+        throw new TypeError("a curve has no application: `edit(curve)` opens its view");
     }
     return edit(structure, { ...rest, chrome: true });
 }

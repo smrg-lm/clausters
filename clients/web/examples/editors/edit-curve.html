@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: openApp(curve)</title>
+    <title>clausters: edit(curve)</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; min-height: 100%; background: #0d0d12;
@@ -14,29 +14,28 @@
       button { font: inherit; padding: 4px 10px; }
       pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
             white-space: pre-wrap; align-self: stretch; }
-      #stage, #other { width: 640px; max-width: 100%; height: 320px; }
+      #stage { width: 640px; max-width: 100%; height: 320px; }
     </style>
   </head>
   <body>
     <main>
-      <div id="note"><code>openApp(curve)</code>: a break-point curve in a window of
+      <div id="note"><code>edit(curve)</code>: a break-point curve in a window of
 its own.
 
-The smallest of the three structures <code>edit</code> opens, and the one that
-shows what the verb is for. There is <b>no multitrack here</b> -- no
-arrangement, no document, no track. The page builds a <code>Bpf</code>, hands
-it to <code>edit</code>, and reads the edited curve back out of the object it
-already holds.
+The smallest structure <code>edit</code> opens, and the one that shows what the
+verb is for. There is <b>no multitrack here</b> -- no document, no track and no
+application: a curve's window is its view alone, the curve and the row under
+it, with no menu bar. The page builds a <code>Bpf</code>, hands it to
+<code>edit</code>, and reads the edited curve back out of the object it already
+holds.
 
 <b>Drag a point</b> to move it; <b>drag a segment</b> vertically to bend it;
 <b>Ctrl+click</b> adds or removes one; <b>click a segment</b> to select it and
 set its shape with the <b>segment shape</b> menu under the curve; <b>hover</b> a
 point or a segment and the
 readout in the corner says its time, its value against the range and the
-segment's shape; <b>Ctrl+Z</b> undoes. Call
-<code>secondWindow()</code> from the console for a second view of the same
-curve: an undo stack belongs to the data, so a step in either window walks the
-one order both of them made.
+segment's shape; <b>Ctrl+Z</b> undoes: the history belongs to the curve, not
+to the window.
 
 <b>How an edit inverts is the shared crate's.</b> The payload goes in with the
 curve as it stands and comes back as the curve it now is <i>plus</i> the payload
@@ -45,15 +44,14 @@ lands.</div>
 
       <button id="run">open the editor</button>
       <div id="stage"></div>
-      <div id="other"></div>
       <button id="read" disabled>read the curve back</button>
       <pre id="log"></pre>
     </main>
 
     <!--
       The web sibling of clients/python/examples/editors/edit_curve.py, call for
-      call: the same four break points, the same `openApp`, the same second view
-      over one curve, and the same read-back out of the object the page holds.
+      call: the same four break points, the same `edit`, and the same read-back
+      out of the object the page holds.
 
       The platform's difference is the usual one: the host is the wasm one in
       this tab and draws into an element. The script's `wait()` blocks its
@@ -89,16 +87,9 @@ lands.</div>
         }
       }
 
-      /** Open a second view of the same curve. Edit in one, undo in the other. */
-      function secondWindow() {
-        return gui.openApp(curve, {
-          sampleRate: 48_000, title: "cutoff (again)", stage: $("other"),
-        });
-      }
-
       async function run() {
         $("run").disabled = true;
-        // No `session.gui()`: `openApp` resolves the ambient host and opens one if
+        // No `session.gui()`: `edit` resolves the ambient host and opens one if
         // it has to, which is why the script names no host either. The session
         // is here for the same reason it is there -- a curve is data, and this
         // example never plays it. The script boots no server; a page's session
@@ -106,7 +97,7 @@ lands.</div>
         // biome-ignore lint/correctness/noUnusedVariables: the Python script's line, named as it names it
         const session = await Session.embed();
 
-        // One verb. `openApp` dispatches on **what the structure holds**, never
+        // One verb. `edit` dispatches on **what the structure holds**, never
         // on its class: anything that can give and take break points -- a
         // `Bpf`, an `Env`, a `multitrack.Automation` -- opens as a
         // PointsEditor: one `bpf` widget, the `points` vocabulary, and the
@@ -117,19 +108,12 @@ lands.</div>
         // the field's floor at -180 Hz, where a point dragged down crosses
         // zero and the exponential segment above it reads linearly, having no
         // ratio between its ends.
-        const editor = await gui.openApp(curve, {
+        const editor = await gui.edit(curve, {
           sampleRate: 48_000, title: "cutoff", stage: $("stage"),
           min: 20.0, max: 5000.0,
         });
 
         log("draw in the window; Ctrl+Z undoes. Close it when you are done.");
-
-        // Calling `openApp` again over the **same** curve gives a second window.
-        // It is not a copy and it does not get a history of its own: an undo
-        // stack belongs to the data, so Ctrl+Z in either window steps the one
-        // order both of them made. The script calls it from a cell; a page has
-        // no cells, so it goes where a page's own prompt can reach it.
-        globalThis.secondWindow = secondWindow;
 
         // The same ending the script has, in the shape a page can take it:
         // there a script *blocks* on `wait()` so it does not exit while the

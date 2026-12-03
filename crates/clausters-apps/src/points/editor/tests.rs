@@ -255,29 +255,22 @@ fn menu_choice(index: i64) -> Event {
     }
 }
 
-/// **A curve's window has the window's own verbs and the history's**: its
-/// bar holds those, no tools ride above the curve, and a client composing
-/// its own chrome gets none.
+/// **A curve's window is its view alone**: no application's menu bar, no
+/// toolbar and no page of its own, whatever it is asked for, and its verbs
+/// address the curve.
 #[test]
-fn the_window_has_the_curve_s_menu_and_no_tools() {
+fn the_window_is_the_curve_s_view_alone() {
     let ids = Ids {
         curve: 40,
         shape: Some(41),
     };
-    let mut e = editor(shared(), r#"{"rate": 100.0}"#);
+    let mut e = editor(shared(), r#"{"rate": 100.0, "chrome": true}"#);
     let tree = e.window(ids);
-    let verbs: Vec<&str> = tree["menu"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|title| title["menu"].as_array().unwrap())
-        .filter_map(|entry| entry["verb"].as_str())
-        .collect();
-    assert_eq!(verbs, ["close", "undo", "redo", "keys"]);
+    for chrome in ["menu", "toolbar", "dock_page", "remember"] {
+        assert!(tree.get(chrome).is_none(), "{chrome}: {tree}");
+    }
     assert_eq!(tree["main"], 40);
     assert_eq!(tree["children"][0]["id"], 40, "the curve heads the window");
-    let mut bare = editor(shared(), r#"{"rate": 100.0, "chrome": false}"#);
-    assert!(bare.window(ids).get("menu").is_none());
 }
 
 /// **The window's play is its holder's, where it says it plays the curve**: read

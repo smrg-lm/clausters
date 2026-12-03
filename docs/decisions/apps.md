@@ -2120,3 +2120,36 @@ The price is that a process stopped whole (by a signal that stops it, not
 by a debugger, whose renewing thread goes on) loses its windows after
 thirty seconds, and a handle that lost one by its time is no longer told
 its changes: it takes it again by its id.
+
+## A curve's editor is a view, not an application (2026-12-02)
+
+**Context.** The points editor was opened as the other editors are:
+`open_app(curve)` dressed its window with a menu bar (File with Close, Edit
+with Undo and Redo, Help), gave it a page of its own in a dock and a size
+the host remembered under `Points`, and `edit(curve)` drew the same window
+without them. A curve is a script's object, with no file to open, save or
+close and nothing to play or cut, so the menu held only what the keys
+already do, and the page set a curve beside the take, the multitrack and the
+page as one more program. The user asked for it to stop being an application
+and stay a heavy widget.
+
+**Decision.** A curve has no application. `open_app` refuses a curve in both
+clients and names `edit`, which opens the curve's view: the `curve` element
+and the row under it with the segment's shape and the script's own widgets,
+a window or a panel beside the code. The editor in `clausters-apps`
+(`points::editor`) stays, since it is what a gesture on the curve means, the
+entry it leaves in the editing context's one undo order and the corrections
+it answers with, written once for both clients; what went is its chrome
+(`chrome::App::Points`, the `chrome` option of its door). Its window names
+its view (`main`), so its keys and a script's verbs reach the curve, and it
+still reads every verb of the window's table, refusing with why what a curve
+does not do: play (unless its holder plays it), the clipboard, a grid, a
+file and a time ruler.
+
+**Consequences.** The applications are the audio editor, the multitrack, the
+roll and the score editor. The audio editor's envelope and the multitrack's
+automation lanes, which reuse the points vocabulary and its rules, are not
+touched. The curve examples open with `edit`, and the section of theirs that
+called the verb a second time for a second window is gone: a second call
+over one curve hands back the view already open, as for every other
+structure.

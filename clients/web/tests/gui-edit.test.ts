@@ -688,23 +688,25 @@ test("the window's play is the curve's holder's", async () => {
     assert.deepEqual(played, [true]);
 });
 
-test("a curve window has its menu and says what it does not do", async () => {
-    // A curve's window carries the bar that holds the window's verbs and the
-    // history, and its readings refuse the rest with why; `chrome: false`
-    // draws the curve alone. It reads them from the moment it opens.
+test("a curve window is its view and says what it does not do", async () => {
+    // A curve's window is its view alone, with no application's menu bar or
+    // page, however it is asked for, and its readings refuse with why what a
+    // curve does not do, from the moment it opens. A curve has no
+    // application, so `openApp` refuses it.
     const host = new FakeHost();
-    const editor = (await openApp(aCurve(), { sampleRate: SR, host: host as unknown as GuiHost })) as unknown as PointsEditor;
-    const tree = host.trees[host.trees.length - 1] as unknown as { menu: { label: string }[]; dock_page: string };
-    assert.deepEqual(tree.menu.map((title) => title.label), ["File", "Edit", "Help"]);
-    assert.equal(tree.dock_page, "Points", "the application's own page");
+    const editor = (await edit(aCurve(), { sampleRate: SR, host: host as unknown as GuiHost, chrome: true })) as unknown as PointsEditor;
+    const tree = host.trees[host.trees.length - 1] as unknown as { menu?: unknown; dock_page?: string };
+    assert.equal(tree.menu, undefined);
+    assert.equal(tree.dock_page, undefined, "no page of its own");
+    assert.equal(editor.chrome, false);
     const read = host.props.get(editor.id!)!.actions as unknown as Record<string, { enabled: boolean }>;
     assert.equal(read.undo.enabled, false);
     const actions = editor.actions as Record<string, { reason?: string }>;
     assert.ok(actions.paste.reason?.includes("clipboard"));
     assert.ok(actions.play.reason?.includes("does not play"));
-    // `edit` draws the curve alone, a panel
-    const view = (await edit(aCurve(), { sampleRate: SR, host: new FakeHost() as unknown as GuiHost })) as unknown as PointsEditor;
-    assert.equal(view.chrome, false);
-    const bare = new PointsEditor(aCurve(), { sampleRate: SR, chrome: false });
-    assert.equal((bare.draw() as unknown as { menu?: unknown }).menu, undefined);
+    assert.ok(actions.save.reason?.includes("has no file"));
+    await assert.rejects(
+        openApp(aCurve(), { sampleRate: SR, host: new FakeHost() as unknown as GuiHost }),
+        (error: Error) => error instanceof TypeError && error.message.includes("edit"),
+    );
 });

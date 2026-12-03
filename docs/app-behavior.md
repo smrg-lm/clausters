@@ -497,8 +497,9 @@ code that keeps it lives.
   rather than closing them; so does a script that goes, whether it stops
   its host handle, its interpreter exits, its connection closes or, on UDP,
   it stops renewing its hold for thirty seconds. A change here
-  is checked in every application, the points editor in the client's
-  process included.
+  is checked in every application. A curve's editor is no application:
+  `open_app` refuses a curve, and `edit` opens its view alone, which holds
+  no window of the host's.
 - **A window's verbs reach its view, with its chrome or bare.** Every
   application's window names the view its verbs address (`main`), whether it
   carries its menu bar and tools or is the view alone, as `edit()` opens it:
@@ -864,8 +865,8 @@ code that keeps it lives.
   closing the window closes it. With nothing open, the window's own verbs (New,
   Open, Close, the keys, the file list) answer and every verb that acts on a
   file is refused with `no file is open`. It does not apply to an editor over
-  a structure a client handed it, which has nothing to open: the notes and
-  points editors, a panel. The audio editor, the multitrack and the score
+  a structure a client handed it, which has nothing to open: the notes
+  editor, a curve's view, a panel. The audio editor, the multitrack and the score
   editor keep it.
 - **A window drawn again shows the dialog that was up**, its fields holding
   what was typed and its chooser where it was, with nothing selected; a

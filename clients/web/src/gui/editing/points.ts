@@ -154,6 +154,11 @@ export interface PointsRules {
  * edited one, and reading its `toPoints` after an edit is how a caller sees
  * what was drawn.
  *
+ * **It is a view and no application**: its window is the curve and the row
+ * under it, with no menu bar, toolbar or page of its own, which a page or a
+ * panel composes around it as it does around any widget; the keys are the
+ * window's (Ctrl+Z, F1). `openApp` refuses a curve.
+ *
  * The window shows the rules: the time ruler under the curve, in its own
  * seconds, the value ruler beside it, and a readout of what the pointer is
  * over -- a point's value against the range, and the shape of its segment. A
@@ -222,7 +227,8 @@ export class PointsEditor extends Editor<EditableCurve> {
             );
         }
         const domain = new PointsDomain();
-        super(curve, { title: "Curve", ...rest, domain, view: new PointsView() });
+        // **a curve's window is its view alone**: no application's chrome
+        super(curve, { title: "Curve", ...rest, chrome: false, domain, view: new PointsView() });
         const request: Record<string, unknown> = {
             rate: this.sampleRate,
             title: this.title,
@@ -231,7 +237,6 @@ export class PointsEditor extends Editor<EditableCurve> {
             points: curve.toPoints().map(Number),
             name: nameOf(curve),
             target: targetOf(curve),
-            chrome: this.chrome,
         };
         if (min !== undefined) Object.assign(request, { min, max });
         if (start !== undefined) Object.assign(request, { start, end });
@@ -256,8 +261,8 @@ export class PointsEditor extends Editor<EditableCurve> {
     }
 
     /**
-     * Hand the crate the window it is open in, the chrome, and the curve as
-     * the page holds it now.
+     * Hand the crate the window it is open in and the curve as the page
+     * holds it now.
      *
      * @internal
      */
