@@ -111,10 +111,6 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
   session before it; not reproduced.
 
-- ⬜ **After Save as and undo back to the original, the page's spectrogram
-  keeps an edited picture** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Not
-  reproduced in five sequences on a GPU; waits for the exact steps.
-
 - ⬜ **A playback test of the application's engine hung in CI**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
   wait it hung in is bounded now, and the next failure says where.

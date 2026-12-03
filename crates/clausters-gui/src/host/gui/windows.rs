@@ -369,6 +369,9 @@ impl App {
         if waveforms.is_empty() && spectrograms.is_empty() && buffer_refs.is_empty() {
             return;
         }
+        if let Some(ws) = self.windows.get(&def_id) {
+            frame::reread_spectrograms(&ws.render.spectrograms, &buffer_refs);
+        }
         // A resource that resolved locally lands in the slot it was routed to,
         // replacing the picture the window was still holding -- which is the
         // half of the bug that made the window *look* right while the element

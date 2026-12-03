@@ -242,6 +242,9 @@ impl WebApp {
         }
         if let Some(slot) = self.canvases.get_mut(&def) {
             slot.reads.extend(frame::reads_of(&buffer_refs));
+            if let (true, Some(render)) = (again, slot.render.as_ref()) {
+                frame::reread_spectrograms(&render.spectrograms, &buffer_refs);
+            }
         }
         // **A page drawing a server buffer registers for notifications.**
         // `/buffer_touched` is how it hears that another peer edited the

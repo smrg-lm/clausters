@@ -1610,23 +1610,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **After Save as and undo back to the original, the page's spectrogram
-  keeps an edited picture** (2026-10-21, the user, browser). Playback was
-  right and switching the view away and back redrew it; until then the
-  spectrogram drew an earlier edited state of the take. A stale spectral
-  cache that a restored join does not invalidate is the place to look, once
-  the profiler can show what was redrawn and when. *(2026-10-21: the
-  sequence -- spectrogram, apply an envelope, save as, undo -- did not
-  reproduce in the headless page, whose software renderer draws no
-  spectrogram texture at all; it needs a browser with a GPU. Later the same
-  day, headless Chrome on Vulkan draws it, and five sequences -- an
-  envelope, a cut, a copy and paste, several edits with several undos, each
-  with a save as -- left the picture after the undo equal to the original's
-  and to a redrawn one. Not reproduced; with the summary now carried across a
-  redefine, a view switch no longer redraws from a fresh download, so a stale
-  picture, if it happens again, stays until the owner's `reload` and is
-  worth a capture of the exact steps.)*
-
 - ⬜ **A date in a file dialog is in UTC on Windows** *(found 2026-11-27,
   with `G50`)*. The chooser's date column asks the platform for the local
   offset of each instant (`host::dates::local_offset`): the C library's

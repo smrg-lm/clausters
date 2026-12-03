@@ -31,6 +31,59 @@ fn a_redefine_keeps_the_pictures_of_views_on_the_same_buffer() {
     assert_eq!(loaded[&(1, body)], "one's body");
 }
 
+/// **Columns kept across a redefine are current for its own fetch and
+/// for no edit after it**: the placement of the redefine's fetch, over a
+/// take as long, owes nothing; a view told to read again owes the new
+/// take's columns even when that fetch never came and the edit is as long
+/// as the take was -- an undo after a Save as once kept drawing the edit
+/// it undid.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn columns_kept_across_a_redefine_are_not_current_for_an_edit() {
+    use crate::host::widget::element::SlotKey;
+    let Ok(gpu) = pollster::block_on(Gpu::offscreen(64, 64, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let renderers = Renderers::new(&gpu.device, gpu.target());
+    let total = 96_000;
+    let slot = || {
+        let stft = Stft::of_span(
+            vec![0.5; 257 * 8],
+            257,
+            0,
+            total / 8 + 1,
+            512,
+            48_000.0,
+            total,
+        )
+        .expect("a whole take's columns");
+        spectrogram_slot(vec![stft], &gpu, &renderers).expect("a slot")
+    };
+    let carry = |slot: SpectrogramSlot| {
+        let before = reads_of(&[(1, 7, false)]);
+        let old: HashMap<SlotAt, SpectrogramSlot> = [((1, SlotKey::SELF), slot)].into();
+        let mut into = HashMap::new();
+        carry_spectrograms(&before, &[(1, 7, false)], old, &mut into);
+        into
+    };
+
+    let kept = carry(slot());
+    let at = (1, SlotKey::SELF);
+    assert!(kept[&at].keeps_columns(total));
+    assert_eq!(kept[&at].stale.get(), None, "the redefine's own fetch");
+
+    let kept = carry(slot());
+    reread_spectrograms(&kept, &[(1, 7, false)]);
+    assert!(kept[&at].keeps_columns(total));
+    assert_eq!(kept[&at].stale.get(), Some(total), "an edit as long");
+
+    let kept = carry(slot());
+    reread_spectrograms(&kept, &[(2, 7, false)]);
+    assert!(kept[&at].keeps_columns(total));
+    assert_eq!(kept[&at].stale.get(), None, "another view's edit");
+}
+
 /// **A span is drawn to the take's edges it reaches**: a run read back
 /// from the take's first frame is drawn from the start and one whose
 /// windows reach the end to it, as a whole transform is, where they once

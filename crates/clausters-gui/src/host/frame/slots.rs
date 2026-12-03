@@ -261,6 +261,24 @@ pub(crate) fn carry_spectrograms(
     }
 }
 
+/// **The views told to read their take again** (`refs`, a reload pass's):
+/// an edit, so the placement it brings owes the new take's columns even
+/// where a redefine kept these ([`SpectrogramSlot::carried`]). A redefine
+/// whose own fetch never came -- the take was carried whole with the
+/// element, as a retitle or a panel shown does -- left the mark standing,
+/// and the next edit as long as the take was found current and its picture
+/// never asked for: an undo after a Save as drew the edit it undid.
+pub(crate) fn reread_spectrograms(
+    spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
+    refs: &[(i32, i32, bool)],
+) {
+    for (at, slot) in spectrograms {
+        if refs.iter().any(|&(widget, _, _)| widget == at.0) {
+            slot.carried.set(false);
+        }
+    }
+}
+
 /// **How long the take of each view's own picture is**, by widget: what a
 /// navigation group spans, set for every view a window's slots draw.
 pub(crate) fn take_totals(
