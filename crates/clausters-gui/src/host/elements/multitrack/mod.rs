@@ -737,8 +737,17 @@ impl OnAxis for Multitrack {
     fn gutter(&self, m: &Metrics) -> f32 {
         // The strip is part of the band, so the widest metered track is part of
         // what the group's indent has to hold -- otherwise the meters would be
-        // drawn over the names rather than beside them.
-        let widest = self.meters.values().map(|m| m.channels).max().unwrap_or(0);
+        // drawn over the names rather than beside them. **Never narrower than
+        // a track is unless it says otherwise**: a multitrack with no track,
+        // or tracks not metered yet, keeps its axis where the first track
+        // will leave it.
+        let widest = self
+            .meters
+            .values()
+            .map(|m| m.channels)
+            .max()
+            .unwrap_or(0)
+            .max(clausters_document::multitrack::TRACK_CHANNELS);
         let header = track::Header {
             w: None,
             mute: Some(false),

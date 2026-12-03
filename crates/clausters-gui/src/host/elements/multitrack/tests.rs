@@ -161,9 +161,23 @@ fn a_meter_takes_its_width_from_the_channels_and_not_from_the_level() {
     ));
     let m = clausters_gui_draw::metrics::Metrics::default();
     let plain = from_props(&props(r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1]}"#));
+    let none = from_props(&props(r#"{"tracks": []}"#));
+    assert_eq!(
+        mt.gutter(&m),
+        plain.gutter(&m),
+        "a band holds a stereo strip before any meter says so"
+    );
+    assert_eq!(
+        none.gutter(&m),
+        plain.gutter(&m),
+        "and so the axis of a multitrack with no track is where the first leaves it"
+    );
+    let wide = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1], "meters": ["one", 10, 22, 6]}"#,
+    ));
     assert!(
-        mt.gutter(&m) > plain.gutter(&m),
-        "the band holds the strip beside the name rather than over it"
+        wide.gutter(&m) > plain.gutter(&m),
+        "the band holds the widest strip beside the name rather than over it"
     );
 
     let mut quiet = mt.header(&mt.tracks[0], 0.0);

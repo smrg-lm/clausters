@@ -102,8 +102,7 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- **A multitrack with no tracks starts its time axis further left**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*.
+None is open.
 
 ## 2. Tests and reviews pending
 

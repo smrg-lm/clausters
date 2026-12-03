@@ -1618,10 +1618,3 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A multitrack with no tracks starts its time axis further left**
-  *(2026-12-03, headless captures)*. With no row there is no header band, so
-  the ruler's `1:1` sits about 18 pixels left of where it sits once a track
-  exists, and the first track added shifts every instant under the position
-  cursor. The header band's width is the axis' indent whether or not a row
-  draws in it.
-

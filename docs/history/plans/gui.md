@@ -11509,3 +11509,16 @@ module of its own.
   compiling and linting it for `x86_64-pc-windows-gnu`; the host as a
   whole does not build for Windows (the application engine's shared
   segment is Unix-only), so no Windows build ran it.
+- ✅ **A multitrack with no tracks starts its time axis further left**
+  *(2026-12-03, headless captures)*. With no row there is no header band, so
+  the ruler's `1:1` sits about 18 pixels left of where it sits once a track
+  exists, and the first track added shifts every instant under the position
+  cursor. The header band's width is the axis' indent whether or not a row
+  draws in it.
+  **Fixed 2026-12-03**: the band was there, but its width held a meter
+  strip only as wide as the widest meter the owner had reported, and with
+  no track there was none. The multitrack's gutter now holds at least the
+  strip of a track of the document's default width
+  (`clausters_document::multitrack::TRACK_CHANNELS`, stereo), so an empty
+  multitrack, and tracks not metered yet, keep the axis where the first
+  track leaves it; a wider track still widens it.

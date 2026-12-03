@@ -268,13 +268,16 @@ pub enum Content {
     Unknown(Value),
 }
 
-/// The width a track is unless it says otherwise.
+/// **The width a track is unless it says otherwise**, in channels: what a
+/// new track is, and what the multitrack is.
+pub const TRACK_CHANNELS: usize = 2;
+
 fn stereo() -> usize {
-    2
+    TRACK_CHANNELS
 }
 
 fn is_stereo(channels: &usize) -> bool {
-    crate::value::omits() && *channels == 2
+    crate::value::omits() && *channels == TRACK_CHANNELS
 }
 
 /// Unity: a playrate that changes nothing, a fader that does nothing.
