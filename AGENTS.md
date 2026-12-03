@@ -225,7 +225,12 @@ is here because of that:
   frame, its fades, its grips). Before writing a picture, a read, a
   transport rule or a gesture, find the one that exists and say in the
   change why it could not be reused if it was not. The `gui-widgets` skill
-  says how for views.
+  says how for views. **A fix is held to this as a feature is**: it goes
+  into the owner of the rule that was wrong, and is never a guard, a
+  special case or a second path written where the symptom showed; a fix
+  that cannot be made there without breaking a principle of
+  `docs/architecture.md` is a design error, named as one in its plan
+  rather than patched around.
 - **A replacement replaces, in the same change.** When something the
   project has is written anew -- an element, a dialog, a rule, a module --
   every caller of the old one moves to the new one and the old one is
