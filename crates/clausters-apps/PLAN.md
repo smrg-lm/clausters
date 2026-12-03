@@ -2682,6 +2682,83 @@ opened it.
     that `--roll` and `--score` open again; no verb of the roll changes the
     format of the sequence it edits.
 
+- ⬜ **X45 - Importing audio and MIDI files into the multitrack.** *(Opened
+  2026-12-03 by the user: the multitrack needs verbs and menu entries to
+  import audio and MIDI files. Decided with the user the same day: a MIDI
+  file is referenced as a source, which is
+  `crates/clausters-document/PLAN.md` `O38`, needed by the MIDI half; an
+  audio file is referenced where it is, with a choice to copy it into the
+  session's folder. The rest follows how the field does it, read in three
+  reference manuals.)* Today a file reaches a multitrack only through a
+  client (`Source.file` and `Regions.add`) or a paste from another window:
+  the window itself has no way to bring one in.
+  - **Two verbs, in a submenu of File.** `import_audio`, *Audio file...*
+    (`Ctrl+Shift+I`), and `import_midi`, *MIDI file...*, in the multitrack's
+    scope of the verb table, under File > Import after Open and the recent
+    files. Two and not one, because what each asks before the act differs
+    (the copy for samples, the tracks and the tempo map for a MIDI file);
+    both are reached as `editor.verb(name)` and as named members of both
+    clients: `MultitrackEditor.import_audio(paths, ...)` and
+    `import_midi(paths, ...)`, `importAudio` and `importMidi` on the web,
+    whose arguments are the options below, so a script imports with no
+    dialog and the window asks through its forms. `docs/verbs.md` gains the
+    two rows.
+  - **The window asks in two steps.** The host's chooser (`file_dialog` in
+    `open` mode, `multiple`), with the kinds of file the engine reads (the
+    audio containers the server decodes; `.mid`, `.midi` and the Clip
+    File), and then an options form (`crate::forms`), each held closed
+    beside the window's other dialogs. Cancel at either step changes nothing.
+  - **Where it lands.** At the mark (the position cursor). The first file on
+    the selected track (a track selected, or the track of the region a key is
+    aimed at), on its active take lane, on top of what it overlaps; each
+    further file on a new track below it, all starting at the mark, as a
+    stack of stems lines up. With no track selected every file goes on a new
+    track at the end. A new track is named after the file's stem (a MIDI
+    track after its own name, when it has one). A region is as long as its
+    source: a take's frames at its rate, a sequence's last event through its
+    own tempo map.
+  - **One entry.** An import is one entry of the multitrack's history, named
+    after the verb, whatever it added (sources, tracks, regions, a tempo
+    map): one undo takes it all back, and a source no entry names any more
+    is let go as a render is (`O34`), never a file of the user's.
+  - **Audio: referenced, or copied.** The form's one option, *Copy into the
+    session's folder*, off by default: off, the source names the file where
+    it is, which the session never rewrites; on, the file is copied into the
+    folder's `audio/` (numbered when the name is taken) and the source names
+    the copy. A session with no folder yet (untitled) offers it disabled,
+    saying why. Peaks are measured into the session's `peaks/` once, as for
+    any take (`multitrack::sources`). A file the engine cannot stream from
+    disk as it is (to be checked for each compressed format the server
+    decodes) is decoded into a WAV in the folder instead, the form saying
+    so. A take at another rate than the engine's plays as any take does;
+    converting on import is not part of this milestone.
+  - **MIDI: one box or a track per MIDI track, and its tempo map.** The form
+    asks two things. *A track per MIDI track*, on by default for a file
+    with more than one track that holds notes: each becomes a sequence of
+    its own, held in the session until the next save writes it into
+    `sequences/` (`O38`'s rule for a sequence with no file yet), since a
+    source is a whole file; off, one box references the file as it is. *Use
+    its tempo map in the multitrack*: on by default when the multitrack
+    holds no region yet, off otherwise; a sequence plays through its own
+    map either way (`notes_playback`), so the option changes the
+    multitrack's grid and ruler, not what sounds.
+  - **Both clients and the page** in the same change, the same calls in the
+    same order; the example pair of the multitrack editor imports a take
+    and a MIDI file from its script.
+
+  **Acceptance:** from the window, *Audio file...* with three files and no
+  track selected adds three tracks, each with a box at the mark, and one
+  undo takes them all away; with a track selected the first lands there;
+  the copy option writes into `audio/` and the session names the copy;
+  *MIDI file...* over a type 1 file with three tracks of notes adds three
+  tracks that sound, or one box with the option off, and the tempo option
+  sets the multitrack's map only when asked; a save then writes what
+  `O38` says; the same imports from both clients' members give the same
+  session; the behavior the change did not touch (`docs/app-behavior.md`,
+  "Checking a change") holds. Left out and written as Future directions:
+  a file dropped on the window, and a list of the session's sources to
+  place from.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),
@@ -3469,6 +3546,19 @@ holds what is open.
   channels that keeps the others' contents needs a take whose channels can
   hold different parts, which the parts list does not yet: that is the
   design question this entry carries.
+
+- ⬜ **A file dropped on the multitrack is imported** *(left out of `X45`,
+  2026-12-03)*. Every reference program imports a file dragged onto its
+  tracks from the system's file manager, landing where it is dropped. It
+  needs the host to receive a drop from outside the window, natively and in
+  a page, and to report it to the application with the place it fell on;
+  the import is then `X45`'s verbs with the place as the mark and the track.
+
+- ⬜ **A list of the session's sources to place from** *(left out of `X45`,
+  2026-12-03)*. An import that adds sources without placing them, into a
+  list beside the tracks from which a hand drags them in, is how the field
+  keeps material that is not on the timeline yet. It is a panel
+  (`crate::panels`) over the session's source table, and a design first.
 
 ## Found by use: the running list of fixes
 

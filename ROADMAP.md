@@ -230,16 +230,22 @@ its plan; the plan is where its acceptance is read.
   applications -- the client's defs sent to the engine, or named in the
   document.
 
-- ⬜ **A MIDI file and an OSC score are sources, as a sound file is, and a
-  session holds neither inside** *(`crates/clausters-document/PLAN.md`, Found
-  by use)*, **with `T10` — the server records MIDI** *(`crates/clausters-server/PLAN.md`, T
-  track)*, which writes the file this one points at. **The design:** how the
-  document keeps ids and the edit log over a file that carries none, what
-  `to_midi`/`from_midi` become, how a session written with `Location::Events`
-  opens; and for `T10` its commands and the tempo of the file's ticks. The
-  notes editor's recording (`X3.10`) waits on both and is skipped for now.
+- ⬜ **An OSC score is a source, as a sound file is, and a session holds
+  none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*, **with
+  `T10`, the server records MIDI** *(`crates/clausters-server/PLAN.md`, T
+  track)*, whose file the session points at by `O38`'s rule. **The design:**
+  what of a note for the server an OSC score keeps; and for `T10` its
+  commands and the tempo of the file's ticks. The notes editor's recording
+  (`X3.10`) waits on `T10` and is skipped for now.
 
 ### The near work
+
+- ⬜ **`O38`, then `X45`: importing audio and MIDI files into the
+  multitrack** *(`crates/clausters-document/PLAN.md`, "The turn";
+  `crates/clausters-apps/PLAN.md`, "The milestones")*. **Taken next**, at the
+  user's request: the window has no way to bring a file in. `O38` first,
+  since the import references a MIDI file as a source and a sequence's file
+  has to be one; the audio half of `X45` needs nothing before it.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

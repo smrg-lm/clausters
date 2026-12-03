@@ -416,9 +416,8 @@ Cargo feature: every build has both clocks and both queues.
   MIDI as it records audio: the bytes that reach its input
   (`crates/clausters-server/src/midi/live.rs`), each stamped with the transport's position, into a
   buffer of its own, written to a Standard MIDI File that the session then
-  points at as a source (`crates/clausters-document/PLAN.md`, Found by use,
-  "A MIDI file and an OSC score are sources, as a sound file is, and a
-  session holds neither inside"). Stamped on the transport, a MIDI take is on
+  points at as a source (`crates/clausters-document/PLAN.md`, `O38`, "A
+  sequence's file is a source"). Stamped on the transport, a MIDI take is on
   the same axis as an audio take recorded in the same pass, and in step with
   it. It is not written into an `EventSequence`: a sequence is the client's
   representation of what a `Timeline` renders to, not something recorded. A

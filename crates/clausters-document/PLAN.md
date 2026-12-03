@@ -1305,6 +1305,65 @@ The order is leaves before trunk: a projection is a function of a structure and 
 
 - ✅ **O34 - A source is a file, a clipboard holds segments, and a render is temporary** *(opened 2026-10-22 by the user, with the turn it serves: `docs/history/plans/apps.md`, "The turn: an application's takes live on disk"; done 2026-10-22: `clipboard::Content::Segments` of `SegmentPart`s naming files by absolute path and shape, no blob, so it crosses as text; `workspace::Workspace`, temporary or the session's folder; `Session::copy_segments`, `paste_segments`, `add_render`, `release_renders` over the document, the history's held sources and the clipboard, and `for_saving`; no part gained a field, so `FORMAT` stays. The clients carry a clipboard as the string they already pass to the host, so nothing in them changed; the round trip through their editors is `X28`'s, where a copy first makes one)*. The document's model already says most of it: a `Part` names a source and a frame range, and a source is a file or a list of segments. What it lacks is what an editor of files needs to stop holding samples. **The clipboard holds segments**: a `Content` of a list of parts over the sources it was copied from, with the sources' locations, so a copy of an hour is a few parts and a paste into another window or another file is a list edit. **A render's lifetime**: a file the NRT server writes for an edit is a source of the session, temporary until a save keeps it, and deleted when no history entry and no clipboard names it. **The working folder** a session's renders are written to: temporary for the audio editor, the session's own folder for a multitrack (the turn's fifth decision). The wire's `FORMAT` moves if a part gains a field. **Acceptance:** a clipboard of segments round-trips through both clients and the host's clipboard; a copy across two sessions keeps its sources by location; the history's walk frees exactly the renders nothing names, tested against a sequence of edits, undos, a redo dropped by an edit and a save; a saved session names no temporary file.
 
+- ⬜ **O38 - A sequence's file is a source** *(opened 2026-12-03 by the
+  user's decision, taking the MIDI half of the Found by use entry "A MIDI
+  file and an OSC score are sources, as a sound file is, and a session holds
+  neither inside", which keeps the OSC half; needed by
+  `crates/clausters-apps/PLAN.md` `X45`, the multitrack's import, and by
+  `crates/clausters-server/PLAN.md` `T10`, whose recording the session
+  points at)*. `Location::Events` keeps an `EventSequence` in the session
+  file, on the argument that a `.mid` would lose the ids, the lanes and every
+  key it cannot say. `X44` took that argument away: a sequence is edited **as
+  a file of one format** (MIDI 1.0, MPE, MIDI 2.0, notation), and nothing an
+  edit does leaves that format, so a sequence's file says all of it. A
+  Standard MIDI File, a Clip File and an MEI file are then sources, as a WAV
+  is, and the session points at them. The decisions:
+  - **The location is a file, and the header says what it holds.** No new
+    `Location`: a sequence's file is `Location::File`, relative in the
+    session's folder or absolute for the user's own, as a take's. What it
+    holds is read from its header, as the roll's Open reads it
+    (`clausters_apps::notes::file`, `X44.4`): a Standard MIDI File, a Clip
+    File, else a score read through the engraver the application holds. The
+    session's resolver (`clausters_apps::multitrack::sources::resolve`)
+    reads it into the sequences a box of notes reads, and one that cannot be
+    read is unresolved with the reason, as a take with no header is.
+  - **Ids are minted when the file is read**, in reading order, and live as
+    long as the read: the edit log over them is the session's while it is
+    open, and nothing is kept beside the reference. Undo that outlives a
+    session is `crates/clausters-apps/PLAN.md`'s Future direction
+    "Application crash recovery and persistent undo", which then keeps the
+    ids it needs with the log it keeps.
+  - **A save writes what was edited, and never the user's file.** A sequence
+    whose contents changed is written at the session's save, in its format,
+    by the writers the roll's file uses (`X44.4`), as stores the save
+    confirms before the session names them. A file in the session's folder
+    is written in place. A file outside it is the user's own, which a
+    session never rewrites: the edited sequence is written into the
+    folder's `sequences/` under the file's stem (numbered when the name is
+    taken) and the saved source names that file, the user's left as it was.
+    A sequence nobody edited is not written.
+  - **`Location::Events` is still read.** A session written with one opens as
+    it does today. At its next save, a sequence whose format a file says is
+    written into `sequences/` and its source becomes that file; one of the
+    `events` format stays inside, as the remaining entry says. A client's
+    `Source.events(sequence)` is how a client hands over a sequence it built,
+    and is written out by the same rule.
+  - **The clients do what the host does.** Both clients' session save writes
+    the same files through the same Rust (a door the save calls, declared in
+    `docs/bindings.md`), so a session saved by a script and one saved by the
+    window name the same files; `EventSequence.to_smf`, `from_smf`, `to_clip`
+    and `from_clip` stay the conversions they are. In a page the files are
+    the page's storage, as every path there is.
+
+  **Acceptance:** a session whose source is an absolute `.mid` opens with a
+  box over its notes and sounds; an edit in the box's roll and a save leave
+  the user's file byte for byte as it was, write `sequences/<stem>.mid` and
+  name it, and opening the session again shows the edit; a session written
+  with `Location::Events` over a MIDI 1.0 sequence saves it as a file, and
+  one over an `events` sequence keeps it inside; a session saved by each
+  client and by the host names and writes the same files, natively and in a
+  page.
+
 ## What stays out of the crate
 
 **The gesture**, in every form - the drag machine, the draw stroke, the lasso, the marquee, hit-testing, the pending overlay's drawing, the visible refusal when a zoom cannot express an edit. Those are the GUI host's and stay in `crates/clausters-gui/PLAN.md`'s D and H tracks, which are reformulated as the view halves they always were.
@@ -1412,16 +1471,15 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A MIDI file and an OSC score are sources, as a sound file is, and a
-  session holds neither inside** *(found 2026-09-29, with the user, designing
-  `crates/clausters-apps/PLAN.md` `X3.10`)*. `Location::Events` keeps an
-  `EventSequence` in the session file, on the argument that a `.mid` would
-  lose the ids, the lanes and every key it cannot say (`session.rs`). That
-  mixes two levels. A Standard MIDI File is an interchange standard, as WAV
-  is, and an OSC score is the server's own offline format; each is a
-  **source** the session points at, as it points at samples. What an edit
-  needs -- identity, undo -- lives in the document *over* the source, as a
-  region and a join live over a sound file that stays as it is.
+- ⬜ **An OSC score is a source, as a sound file is, and a session holds
+  none inside** *(found 2026-09-29, with the user, designing
+  `crates/clausters-apps/PLAN.md` `X3.10`; its MIDI half became `O38` on
+  2026-12-03, by the user's decision)*. A sequence of the `events` format (a
+  client's, for the server, whose notes carry any key and whose events may
+  be OSC messages) has no file that says all of it, so after `O38` it is
+  still kept inside the session as `Location::Events`. The server's own
+  offline format, the OSC score, is the file it would be: a source the
+  session points at, as it points at samples and at a MIDI file.
   - **An event is one kind**: a note for the server, a MIDI message or an OSC
     message, never two at once (its `type` already says which). A sequence
     that mixes MIDI and OSC events is saved as **two files**, a `.mid` and an
@@ -1432,8 +1490,7 @@ finished work, where a pending item reads as done.
     lane's data, which the server reads and never edits). What is recorded
     and stored is a file: samples, MIDI, an OSC score.
 
-  **Open:** how the document keeps ids and the edit log over a file that
-  carries none (ids minted on load and kept in the session beside the
-  reference, or edits as layers over the source); what `to_midi`/`from_midi`
-  become once the file is the source; how a session written with
-  `Location::Events` opens.
+  **Open:** what of a note for the server an OSC score keeps (its def, its
+  controls, its release are messages, its identity and its pairing are not),
+  and so whether a sequence read back from one is the one that was written;
+  `O38`'s answers for ids and for writing are the starting point.
