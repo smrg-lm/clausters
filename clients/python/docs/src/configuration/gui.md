@@ -134,7 +134,7 @@ the notation:
 | `hover` | `#2e2e2e` | `#ececec` | What the pointer is over: a row of an open list, a flat button, a tab. |
 | `text_disabled` | `#737373` | `#a1a1a1` | The text of something that cannot be acted on now: a disabled control, a disabled entry of a menu. |
 | `popup` | `#171717` | `#ffffff` | The ground of what opens over the window: a list, a menu, a tip. Opaque, since it covers what it opened over. |
-| `separator` | `#ffffff1a` | `#e5e5e5` | A line between groups: a menu's separator, a toolbar's, a group's frame. |
+| `separator` | `#ffffff1a` | `#e5e5e5` | A line between groups: a menu's separator, a toolbar's, a group's frame; between a dock's panes, laid over `background`. |
 | `trace` | `#66d99e` | `#16a34a` | A drawn signal or curve (scope trace, bpf curve, automation curve). |
 | `trace_bright` | `#73e6a8` | `#22c55e` | The brighter trace of the phase scope's beam. |
 | `trace_body` | `#d9f0b29e` | `#16a34a59` | The measured body drawn inside a signal's envelope (an RMS layer). Translucent by role: a body is read *against* the peaks it sits in. |
@@ -174,8 +174,8 @@ the notation:
 | `live` | `#f2b840` | `#f2b840` | The live/rendered marker (a sounding patch wire). |
 | `note_fill` | `#8ccc9e` | `#8ccc9e` | A note's fill in the piano roll. |
 | `note_edge` | `#c7f2d1` | `#16a34a` | A note's edge. |
-| `selected_fill` | `#cce6fa` | `#cce6fa` | A selected note's fill. |
-| `selected_edge` | `#ffffff` | `#171717` | A selected note's edge. |
+| `selected_fill` | `#474747` | `#d4d4d4` | What is selected, filled: a note, a box, a track's header. |
+| `selected_edge` | `#ffffff` | `#171717` | What is selected, its edge. |
 | `velocity` | `#b28ce6` | `#b28ce6` | A velocity bar. |
 | `osc_markers` | `#171717` | `#f5f5f5` | The OSC markers' background. |
 | `flag` | `#f2bf73` | `#f2bf73` | A marker flag (an OSC marker, an overview's pressed key). |

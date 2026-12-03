@@ -38,6 +38,14 @@ pub fn with_alpha(color: Color, a: f32) -> Color {
     [color[0], color[1], color[2], color[3] * a]
 }
 
+/// `top` laid over `under` (source over): the opaque color a translucent
+/// role shows as where nothing blends it, such as a surface cleared to it.
+pub fn over(top: Color, under: Color) -> Color {
+    let a = top[3];
+    let mix = |i: usize| top[i] * a + under[i] * (1.0 - a);
+    [mix(0), mix(1), mix(2), a + under[3] * (1.0 - a)]
+}
+
 macro_rules! theme_roles {
     ($( $(#[$doc:meta])* $name:ident = [$r:expr, $g:expr, $b:expr, $a:expr]; )+) => {
         /// The host's color roles. One instance per host; every paint site
@@ -291,9 +299,10 @@ theme_roles! {
     note_fill = [0.55, 0.80, 0.62, 1.0];
     /// A note's edge.
     note_edge = [0.78, 0.95, 0.82, 1.0];
-    /// A selected note's fill.
-    selected_fill = [0.80, 0.90, 0.98, 1.0];
-    /// A selected note's edge.
+    /// What is selected, filled: a note, a box, a track's header. A grey
+    /// as far from the header's as the light look's is, the other way.
+    selected_fill = [0.278, 0.278, 0.278, 1.0];
+    /// What is selected, its edge.
     selected_edge = [1.0, 1.0, 1.0, 1.0];
     /// A velocity bar.
     velocity = [0.70, 0.55, 0.90, 1.0];
@@ -534,6 +543,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("port_strip", "#e5e5e5"),
     ("port", "#737373"),
     ("note_edge", "#16a34a"),
+    ("selected_fill", "#d4d4d4"),
     ("selected_edge", "#171717"),
     ("osc_markers", "#f5f5f5"),
     ("warn", "#e7000b"),
@@ -871,6 +881,23 @@ mod tests {
             theme.text,
             Theme::default().text,
             "unlisted roles keep the default"
+        );
+    }
+
+    /// **A line between groups is as far from its ground in either look**:
+    /// the dark separator laid over the dark background is a grey about as
+    /// far above it as the light separator is below white, never white.
+    #[test]
+    fn the_separator_over_its_ground_is_a_grey_in_both_looks() {
+        let dark = Theme::dark();
+        let shown = over(dark.separator, dark.background);
+        assert_eq!(shown[3], 1.0);
+        let above = shown[0] - dark.background[0];
+        let light = Theme::light();
+        let below = light.background[0] - over(light.separator, light.background)[0];
+        assert!(
+            above > 0.05 && (above - below).abs() < 0.03,
+            "{above} vs {below}"
         );
     }
 

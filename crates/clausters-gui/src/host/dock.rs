@@ -33,7 +33,7 @@ use std::collections::{HashMap, HashSet};
 
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Theme;
+use clausters_gui_draw::theme::{Theme, over};
 
 use crate::gpu::Gpu;
 use crate::host::frame::Copier;
@@ -55,10 +55,12 @@ pub use edges::{DialogPlace, Edge, Overlay, PaneFloat};
 pub use pages::PagePart;
 pub use tree::{Group, Node, Path, Side};
 
-/// **The color between two panes**: the theme's `separator` role, what the
-/// dock clears its surface to before it copies the panes in.
+/// **The color between two panes**: the theme's `separator` role over its
+/// `background`, what the dock clears its surface to before it copies the
+/// panes in. A clear does not blend, so a translucent separator is laid
+/// over the ground it is meant to be seen on first.
 pub(crate) fn divider_color(theme: &Theme) -> wgpu::Color {
-    let [r, g, b, a] = theme.separator;
+    let [r, g, b, a] = over(theme.separator, theme.background);
     wgpu::Color {
         r: f64::from(r),
         g: f64::from(g),
