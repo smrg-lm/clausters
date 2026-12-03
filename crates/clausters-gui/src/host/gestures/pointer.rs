@@ -16,12 +16,12 @@
 //! [`Element::held_pointer`]: crate::host::widget::element::Element::held_pointer
 
 use super::super::Host;
-use super::super::chrome;
 use super::super::interact;
 use super::super::pointer::Pointer;
 use super::super::popup::Tip;
 use super::super::widget::{GestureStep, WidgetKind};
-use super::nav::{freq_axis, hit, value_axis};
+use super::nav::{hit, value_axis};
+use super::under::{self, Density, Strip, Under};
 use super::{Drag, GestureCtx, Gestures, card, element};
 
 impl Gestures {
@@ -30,6 +30,14 @@ impl Gestures {
     /// it on its window when it changes.
     pub fn pointer(&self) -> Pointer {
         self.pointer
+    }
+
+    /// **The window changed under a pointer standing at `(cx, cy)`**: what a
+    /// press there would do is asked again. A press in hand keeps its own.
+    pub fn repoint(&mut self, host: &mut Host, ctx: &GestureCtx, cx: f64, cy: f64) {
+        if !self.dragging() {
+            self.pointer = self.pointer_at(host, ctx, cx, cy);
+        }
     }
 
     /// The press at `(cx, cy)` was handled, and `before` is what the pointer
@@ -68,82 +76,64 @@ impl Gestures {
     /// press walks ([`Gestures::press`]), each step asking whether it would
     /// take the press rather than taking it.
     pub(super) fn pointer_at(&self, host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Pointer {
-        let def_id = ctx.def_id;
         // a hover card's text is selected by a press on it; its bars and
         // buttons are pressed
         if let Some(pointer) = card::pointer_on(host, ctx, x, y) {
             return pointer;
         }
-        // an open list, or a dialog's scrim: a press there picks or dismisses
-        if host.popup(def_id).is_some() || self.behind_dialog(host, ctx, x, y) {
-            return Pointer::Default;
-        }
-        // the work panel's button and the status bar are buttons
-        let on_band =
-            |r: Option<clausters_gui_draw::rect::Rect>| r.is_some_and(|r| r.contains(x, y));
-        if on_band(host.progress_cancel_rect(def_id, ctx.fb_w, ctx.fb_h))
-            || on_band(host.status_bar_rect(def_id, ctx.fb_w, ctx.fb_h))
-        {
-            return Pointer::Default;
-        }
-        if let Some(p) = chrome_pointer(host, ctx, x, y) {
-            return p;
-        }
-        let Some(found) = hit(host, ctx, x, y) else {
-            return self.sole_axis_pointer(host, ctx);
+        let found = match self.under(host, ctx, x, y) {
+            // a list picks, a button is pressed, a dialog's scrim dismisses
+            Under::Scrim | Under::Popup | Under::List(..) | Under::CallOff | Under::StatusBar => {
+                return Pointer::Default;
+            }
+            Under::Chrome(found) => return found.pointer(),
+            Under::Nothing => return self.sole_axis_pointer(host, ctx),
+            Under::Tree(hit) => *hit,
         };
-        // a y-ruler or a roll's keyboard: the vertical axis, panned
-        if let Some((_, axis)) = interact::time_of(&found.chain)
-            && let Some(y_axis) = axis.y
-            && y_axis.strip.contains(x, y)
-        {
-            return Pointer::Grab;
+        if let Some((_, pointer)) = under::pane_body(host, ctx, &found, x, y) {
+            return pointer;
         }
-        if freq_axis(host, ctx, &found).is_some_and(|a| a.surface.contains(x, y)) {
-            return Pointer::Grab;
+        match under::strip_at(host, ctx, &found, x, y) {
+            // a click, which unfolds it
+            Some(Strip::Folded { .. }) => return Pointer::Default,
+            Some(Strip::Vertical { .. } | Strip::Frequency { .. }) => return Pointer::Grab,
+            None => {}
         }
+        self.plans_pointer(host, ctx, &found, x, y)
+            .unwrap_or_else(|| self.sole_axis_pointer(host, ctx))
+    }
+
+    /// **What the plans over `found` would do with a press**, walked as the
+    /// press walks them: the containers innermost first, and the element
+    /// where the first plan hands it the press. `None` where every step would
+    /// decline.
+    fn plans_pointer(
+        &self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        found: &interact::Hit,
+        x: f64,
+        y: f64,
+    ) -> Option<Pointer> {
         let mut element_asked = false;
         for frame in found.chain.iter().rev() {
             for step in frame.map.plan(ctx.shift, ctx.ctrl, ctx.alt).steps() {
-                let said = match (step, frame.coords) {
-                    (GestureStep::Element, _) if element_asked => None,
-                    (GestureStep::Element, _) => {
-                        element_asked = true;
-                        element_pointer(host, ctx, &found, x, y)
+                if step == GestureStep::Element {
+                    let first = !std::mem::replace(&mut element_asked, true);
+                    if let Some(p) = first
+                        .then(|| element_pointer(host, ctx, found, x, y))
+                        .flatten()
+                    {
+                        return Some(p);
                     }
-                    (_, interact::Coords::Time(axis)) if !axis.spans(x) => None,
-                    (GestureStep::Pan, interact::Coords::Time(_)) => Some(Pointer::Grab),
-                    (GestureStep::Pan, interact::Coords::Plane(view)) => frame
-                        .id
-                        .filter(|&id| interact::plane_can_pan(host, def_id, id, frame.rect, view))
-                        .map(|_| Pointer::Grab),
-                    // a stretch of the axis swept, as text is
-                    (GestureStep::Select | GestureStep::Range, interact::Coords::Time(_)) => {
-                        Some(Pointer::Text)
-                    }
-                    // a rectangle of time and value, and the pencil: placed
-                    // precisely
-                    (
-                        GestureStep::SelectBox | GestureStep::Sample | GestureStep::Draw,
-                        interact::Coords::Time(_),
-                    ) => value_axis(host, ctx, frame, &found)
-                        .filter(|v| v.body.contains(x, y))
-                        .map(|_| Pointer::Crosshair),
-                    (GestureStep::Marquee | GestureStep::Locate, interact::Coords::Time(_)) => {
-                        Some(Pointer::Default)
-                    }
-                    (GestureStep::Marker, interact::Coords::Time(axis)) => {
-                        let strip = crate::host::frame::ruler_strip(frame.rect, axis.body);
-                        (strip.h > 0.0 && strip.contains(x, y)).then_some(Pointer::Default)
-                    }
-                    _ => None,
-                };
-                if let Some(p) = said {
-                    return p;
+                    continue;
+                }
+                if let Some(p) = step_pointer(host, ctx, frame, found, step, x, y) {
+                    return Some(p);
                 }
             }
         }
-        self.sole_axis_pointer(host, ctx)
+        None
     }
 
     /// Off everything with a plan: Shift pans the window's one axis, if it
@@ -170,29 +160,62 @@ fn is_pan(drag: &Drag) -> bool {
     )
 }
 
-/// **A container's own chrome under the pointer**: a close mark, a title
-/// strip, a scroll bar (the arrow, as buttons keep it) and a divider, which
-/// a drag pulls across the flow.
-fn chrome_pointer(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<Pointer> {
-    let metrics = *host.metrics_for(ctx.def_id);
-    let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
-    let from = chrome::modal_start(&placed).unwrap_or(0);
-    let mine = &placed[from..];
-    if chrome::close_at(mine, x, y).is_some()
-        || chrome::fold_at(mine, x, y).is_some()
-        || chrome::bar_at(mine, &metrics, x, y).is_some()
-    {
-        return Some(Pointer::Default);
+/// **What one step of a container's plan would do with a press**
+/// (`Gestures::container_press`): `None` where it would decline.
+fn step_pointer(
+    host: &Host,
+    ctx: &GestureCtx,
+    frame: &interact::Frame,
+    found: &interact::Hit,
+    step: GestureStep,
+    x: f64,
+    y: f64,
+) -> Option<Pointer> {
+    // an unaddressable container navigates nothing
+    let id = frame.id?;
+    let axis = match frame.coords {
+        interact::Coords::Time(axis) => axis,
+        interact::Coords::Plane(view) => {
+            return (step == GestureStep::Pan
+                && interact::plane_can_pan(host, ctx.def_id, id, frame.rect, view))
+            .then_some(Pointer::Grab);
+        }
+        interact::Coords::Layout => return None,
+    };
+    // a pan takes the axis wherever it is grabbed; the rest need a place on it
+    if step == GestureStep::Pan {
+        return Some(Pointer::Grab);
     }
-    chrome::divider_at(&placed, x, y, metrics.hit_slop)
-        .filter(|d| d.container >= from)
-        .map(|d| {
-            if d.row {
-                Pointer::ColResize
+    if !axis.spans(x) {
+        return None;
+    }
+    let on_values = || value_axis(host, ctx, frame, found).is_some_and(|v| v.body.contains(x, y));
+    match step {
+        // a stretch of the axis swept, as text is
+        GestureStep::Select | GestureStep::Range => Some(Pointer::Text),
+        // a rectangle of time and value: placed precisely
+        GestureStep::SelectBox => on_values().then_some(Pointer::Crosshair),
+        // a sample is there to grab where the trace draws it, and the step
+        // declines where it does not
+        GestureStep::Sample => {
+            (on_values() && Density::of(host, ctx, &axis).drawn()).then_some(Pointer::Crosshair)
+        }
+        // the pencil takes the press either way, and refuses it over a
+        // summary: nothing is drawn there
+        GestureStep::Draw => on_values().then(|| {
+            if Density::of(host, ctx, &axis).drawn() {
+                Pointer::Crosshair
             } else {
-                Pointer::RowResize
+                Pointer::Default
             }
-        })
+        }),
+        GestureStep::Marquee | GestureStep::Locate => Some(Pointer::Default),
+        GestureStep::Marker => {
+            let strip = crate::host::frame::ruler_strip(frame.rect, axis.body);
+            (strip.h > 0.0 && strip.contains(x, y)).then_some(Pointer::Default)
+        }
+        GestureStep::Element | GestureStep::Pan => None,
+    }
 }
 
 /// The element under the pointer, asked on the shape its press filters with

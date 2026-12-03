@@ -24,6 +24,7 @@ use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::piano;
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Voice, VoiceSpec};
 use crate::host::widget::parse;
 use clausters_gui_draw::draw::Draw;
@@ -240,6 +241,11 @@ impl Element for Keys {
             &self.pressed,
             self.label.as_deref(),
         );
+    }
+
+    /// The arrow: a press plays a key, or holds the strip of the range.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     /// The strip grabs the range, a key sounds. A press outside the **active**

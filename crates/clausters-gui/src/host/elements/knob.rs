@@ -16,6 +16,7 @@ use clausters_core::wire::osc::OscType;
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::graphics::controls::knob_h;
+use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
@@ -128,6 +129,11 @@ impl Element for Knob {
         let body = controls::knob_body(&self.range, input.rect, size, input.metrics);
         let (cx, cy, r) = controls::knob_disc(body, size, input.metrics);
         HitArea::Disc { cx, cy, r }
+    }
+
+    /// The value is dragged up and down.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::NsResize)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

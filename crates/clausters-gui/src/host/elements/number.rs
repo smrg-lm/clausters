@@ -18,6 +18,7 @@ use clausters_core::wire::osc::OscType;
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::graphics::controls::field_h;
+use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
@@ -63,6 +64,23 @@ fn from_props(props: &Map<String, Value>) -> Number {
 }
 
 impl Number {
+    /// The key an arrow of the stepper at `at` steps as, if one is there.
+    fn step_at(&self, at: (f64, f64), input: &Input) -> Option<Key> {
+        if !self.stepper {
+            return None;
+        }
+        let size = self.range.text_size * input.scale;
+        let body = control::body(&self.range, input);
+        let (up, down) = controls::stepper_cells(body, size, input.metrics);
+        if up.contains(at.0, at.1) {
+            Some(Key::Up)
+        } else if down.contains(at.0, at.1) {
+            Some(Key::Down)
+        } else {
+            None
+        }
+    }
+
     /// **Sets the value to the figure typed**, within the range and on the
     /// step, and reports it; nothing for no figure or one that is no number.
     fn commit(&mut self) -> Events {
@@ -141,25 +159,23 @@ impl Element for Number {
         HitArea::Rect(control::body(&self.range, input))
     }
 
+    /// The value is dragged up and down, and an arrow of the stepper is
+    /// clicked.
+    fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        Some(if self.step_at(at, input).is_some() {
+            Pointer::Default
+        } else {
+            Pointer::NsResize
+        })
+    }
+
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
-        let body = control::body(&self.range, input);
         // An arrow of the stepper is a step, by the same rule the keys step
         // it; the rest of the field is the drag it always was.
-        if self.stepper {
-            let size = self.range.text_size * input.scale;
-            let (up, down) = controls::stepper_cells(body, size, input.metrics);
-            let key = if up.contains(at.0, at.1) {
-                Some(Key::Up)
-            } else if down.contains(at.0, at.1) {
-                Some(Key::Down)
-            } else {
-                None
-            };
-            if let Some(key) = key {
-                return Claim::events(
-                    control::key(&mut self.range, &key, input.mods).unwrap_or_default(),
-                );
-            }
+        if let Some(key) = self.step_at(at, input) {
+            return Claim::events(
+                control::key(&mut self.range, &key, input.mods).unwrap_or_default(),
+            );
         }
         self.drag.press(&self.range, at, input.mods)
     }

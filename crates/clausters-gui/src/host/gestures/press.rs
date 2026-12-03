@@ -20,6 +20,7 @@ use super::super::widget::element::PendingEdit;
 use super::super::widget::{Claim, GestureStep, WidgetKind};
 use super::effects::*;
 use super::nav::*;
+use super::under::{self, Density, Strip, Under};
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element, focus};
 use clausters_core::wire::osc::OscType;
 
@@ -47,7 +48,7 @@ const NO_PENDING: &str = "this view cannot hold an edit in flight";
 /// aim at, in two readings of one fact, each in the unit that is legible in its
 /// own range: far out a pixel holds many samples, and close in a sample holds a
 /// fraction of a pixel.
-fn zoom_in(per_px: f64, radius: f32) -> String {
+fn zoom_in(Density { per_px, radius }: Density) -> String {
     let need = 1.0 / trace::drawable_per_px(radius);
     if per_px > 1.0 {
         format!(
@@ -143,129 +144,94 @@ impl Gestures {
         }
         // A press ends a rest: the tip that was up, or waiting, goes.
         self.press_began(host, ctx, (cx, cy), &mut out);
-        // **The popup layer is modal**, so it is asked before the tree: an
-        // open list takes the press either way -- a row picks, anywhere else
-        // closes -- and a title of the menu bar opens its list. The bar is
-        // chrome, like the status bar below, and under no part of the tree.
-        // **Nothing behind a dialog can be reached.** With one up and no list
-        // open, a press off it reaches not the bar, not the status log, not a
-        // widget: it asks the dialog to go, as Escape does -- all but an alert
-        // dialog, which is answered by its buttons alone.
-        if host.popup(ctx.def_id).is_none() && self.behind_dialog(host, ctx, cx, cy) {
-            self.press_on_scrim(host, ctx, &mut out);
-            return out;
-        }
-        if self.popup_press(host, ctx, cx, cy, &mut out) {
-            return out;
-        }
-        if self.own_press(host, ctx, cx, cy, &mut out) {
-            return out;
-        }
-        // **The work-in-progress panel's button calls the work off**: chrome
-        // like the status bar, over the tree, and the owner's to stop.
-        if host
-            .progress_cancel_rect(ctx.def_id, ctx.fb_w, ctx.fb_h)
-            .is_some_and(|button| button.contains(cx, cy))
-        {
-            super::effects::emit(
-                host,
-                &mut out,
-                ctx.def_id,
-                ctx.def_id,
-                vec![OscType::String(super::CALL_OFF.into())],
-            );
-            return out;
-        }
-        // **The status bar**, which is chrome and not a widget: it is under no
-        // part of the tree (the layout never got its pixels), so it is tested
-        // here and it consumes the press. A click opens it into the window's
-        // log area and the next one closes it again.
-        if let Some(band) = host.status_bar_rect(ctx.def_id, ctx.fb_w, ctx.fb_h)
-            && band.contains(cx, cy)
-        {
-            let open = !host.status_open(ctx.def_id);
-            host.set_status_open(ctx.def_id, open);
-            out.push(GestureEffect::Redraw(ctx.def_id));
-            return out;
-        }
-        // **A container's own chrome**: a title strip that folds, a scroll
-        // bar, a divider. None of them is a widget, so none is under the
-        // pointer for the hit test below.
-        if self.chrome_press(host, ctx, cx, cy, &mut out) {
-            return out;
-        }
-        let Some(mut hit) = hit(host, ctx, cx, cy) else {
-            // A press on empty space drops the focus (a caret disappears).
-            focus::on_press(host, &mut out, ctx, None);
-            self.pan_sole_axis(host, ctx, cx);
-            return out;
-        };
-        // With no body in hand, pointing at editable contents selects the
-        // existing role address. Once selected, only that body takes presses.
-        if matches!(hit.kind, WidgetKind::Pane { .. }) {
-            let metrics = host.metrics_for(ctx.def_id).at(hit.scale);
-            let time = hit
-                .kind
-                .editor()
-                .and_then(|e| host.timelines().space_of(hit.id, e.link, None));
-            let rect = match &hit.kind {
-                WidgetKind::Pane { editor, label } => crate::host::layout::timeline_body(
-                    hit.rect,
-                    editor,
-                    label.is_some(),
-                    0.0,
-                    &metrics,
-                ),
-                _ => hit.rect,
-            };
-            let at = element::At::widget(hit.id, rect, hit.scale, hit.indent);
-            let input = element::input(&metrics, ctx, at, time);
-            let layer = host
-                .window_def(ctx.def_id)
-                .and_then(|tree| tree.find(hit.id))
-                .filter(|w| crate::host::layers::active(w) == crate::host::layers::Layer::Placement)
-                .map(|w| crate::host::layers::under_pointer(w, (cx, cy), &input));
-            if let Some(layer @ crate::host::layers::Layer::Content(_)) = layer {
-                let name = {
-                    let widget = host
-                        .window_def_mut(ctx.def_id)
-                        .unwrap()
-                        .find_mut(hit.id)
-                        .unwrap();
-                    crate::host::layers::Selection::of(widget)
-                        .unwrap()
-                        .set(layer);
-                    layer.name(widget)
-                };
-                emit(
+        // **What is under the press, in the order the window's layers stand**
+        // ([`under`]): the pointer's shape read the same answer before it.
+        let mut hit = match self.under(host, ctx, cx, cy) {
+            // **Nothing behind a dialog can be reached.** With one up and no
+            // list open, a press off it reaches not the bar, not the status
+            // log, not a widget: it asks the dialog to go, as Escape does --
+            // all but an alert dialog, which is answered by its buttons alone.
+            Under::Scrim => {
+                self.press_on_scrim(host, ctx, &mut out);
+                return out;
+            }
+            // **The popup layer is modal**: an open list takes the press
+            // either way -- a row picks, anywhere else closes -- and a title
+            // of the menu bar opens its list.
+            Under::Popup => {
+                self.popup_press(host, ctx, cx, cy, &mut out);
+                return out;
+            }
+            Under::List(at, id, list) => {
+                self.own_press(host, ctx, (at, id, list), (cx, cy), &mut out);
+                return out;
+            }
+            // **The work-in-progress panel's button calls the work off**:
+            // chrome, over the tree, and the owner's to stop.
+            Under::CallOff => {
+                super::effects::emit(
                     host,
                     &mut out,
                     ctx.def_id,
-                    hit.id,
-                    vec![OscType::String("layer".into()), OscType::String(name)],
+                    ctx.def_id,
+                    vec![OscType::String(super::CALL_OFF.into())],
                 );
-                if let Some(body) = super::nav::hit(host, ctx, cx, cy) {
-                    hit = body;
-                }
+                return out;
+            }
+            // **The status bar**: a click opens it into the window's log area
+            // and the next one closes it again.
+            Under::StatusBar => {
+                let open = !host.status_open(ctx.def_id);
+                host.set_status_open(ctx.def_id, open);
+                out.push(GestureEffect::Redraw(ctx.def_id));
+                return out;
+            }
+            Under::Chrome(found) => {
+                self.chrome_press(host, ctx, found, (cx, cy), &mut out);
+                return out;
+            }
+            // A press on empty space drops the focus (a caret disappears).
+            Under::Nothing => {
+                focus::on_press(host, &mut out, ctx, None);
+                self.pan_sole_axis(host, ctx, cx);
+                return out;
+            }
+            Under::Tree(hit) => *hit,
+        };
+        // With no body in hand, pointing at editable contents selects the
+        // existing role address. Once selected, only that body takes presses.
+        if let Some((layer, _)) = under::pane_body(host, ctx, &hit, cx, cy) {
+            let name = {
+                let widget = host
+                    .window_def_mut(ctx.def_id)
+                    .unwrap()
+                    .find_mut(hit.id)
+                    .unwrap();
+                crate::host::layers::Selection::of(widget)
+                    .unwrap()
+                    .set(layer);
+                layer.name(widget)
+            };
+            emit(
+                host,
+                &mut out,
+                ctx.def_id,
+                hit.id,
+                vec![OscType::String("layer".into()), OscType::String(name)],
+            );
+            if let Some(body) = super::nav::hit(host, ctx, cx, cy) {
+                hit = body;
             }
         }
         // The focus follows the press: onto a widget that takes one, off
         // whatever held it otherwise. It is asked of the widget rather than
         // matched on its kind, so a registered element is a stop like any other.
         focus::on_press(host, &mut out, ctx, Some((hit.id, &hit.kind)));
-        // The vertical axis is grabbed on its own strip, before any modifier: a
-        // press on a y-ruler or a piano-roll's keyboard gutter means *that*
-        // axis, whatever the container maps the drag to elsewhere.
-        if let Some((id, axis)) = interact::time_of(&hit.chain)
-            && let Some(y) = axis.y
-            && y.strip.contains(cx, cy)
-        {
-            let bands = y.bands();
-            let row = bands.index_at(y.local(cy, axis.body.y as f64));
-            // **A folded row's strip is its name, and a press on it unfolds
-            // it**: there is no axis there to grab. What is folded is the
-            // owner's to say, so the press asks it rather than unfolding here.
-            if let Some(row) = row.filter(|r| y.lanes.is_folded(*r)) {
+        // An axis grabbed on its own strip, before any modifier and any plan.
+        match under::strip_at(host, ctx, &hit, cx, cy) {
+            // What is folded is the owner's to say, so the press asks it
+            // rather than unfolding here.
+            Some(Strip::Folded { id, row }) => {
                 super::effects::emit(
                     host,
                     &mut out,
@@ -275,29 +241,25 @@ impl Gestures {
                 );
                 return out;
             }
-            let row_h = row.map_or(y.row_h, |r| f64::from(bands.band(r).1).max(1.0));
-            self.drag = Some(Drag::PanY {
-                id,
-                origin_y: cy,
-                y_start: y.start,
-                row_h,
-            });
-            return out;
-        }
-        // A spectrum's **frequency** axis is grabbed on the axis itself, before
-        // any modifier and before the chain: the element is nobody's container,
-        // so there is no coordinate system over it to offer a pan, and dragging
-        // its curve sideways can mean nothing else.
-        if let Some(axis) = freq_axis(host, ctx, &hit)
-            && axis.surface.contains(cx, cy)
-        {
-            self.drag = Some(Drag::PanX {
-                id: hit.id,
-                origin_x: cx,
-                x_start: axis.start,
-                body_w: axis.body.w.max(1.0) as f64,
-            });
-            return out;
+            Some(Strip::Vertical { id, start, row_h }) => {
+                self.drag = Some(Drag::PanY {
+                    id,
+                    origin_y: cy,
+                    y_start: start,
+                    row_h,
+                });
+                return out;
+            }
+            Some(Strip::Frequency { start, body_w }) => {
+                self.drag = Some(Drag::PanX {
+                    id: hit.id,
+                    origin_x: cx,
+                    x_start: start,
+                    body_w,
+                });
+                return out;
+            }
+            None => {}
         }
         // **The click is the machine's, not a step's**, and what it places is
         // the **position cursor** -- so where the press landed on the axis is
@@ -620,9 +582,7 @@ impl Gestures {
                 // are visible and sweeps where they are not -- while a stroke
                 // that fell through would turn a refused edit into a selection,
                 // which is what a pencil must never do.
-                let radius = host.metrics_for(ctx.def_id).point_radius;
-                let per_px = axis.nav.len / axis.body.w.max(1.0) as f64;
-                if !crate::host::graphics::signal::trace::samples_are_drawn(per_px, radius) {
+                if !Density::of(host, ctx, &axis).drawn() {
                     return false;
                 }
                 let frames = interact::sample_at(
@@ -681,17 +641,16 @@ impl Gestures {
                 // nothing teaches that it sometimes does not work.
                 //
                 // The threshold is the *drawing's*, asked rather than restated
-                // (`graphics::signal::trace::samples_are_drawn`). It used to be
+                // (`trace::samples_are_drawn`). It used to be
                 // one pixel per sample, which is a different number from the one
                 // that puts the dots on the trace: between the two a stroke was
                 // allowed over a picture with no dots in it, and a drag across
                 // the body wrote hundreds of samples the hand could not aim at.
                 // The example's own instructions had the rule right all along --
                 // *zoom in until the samples are discs, then draw*.
-                let radius = host.metrics_for(def_id).point_radius;
-                let per_px = axis.nav.len / axis.body.w.max(1.0) as f64;
-                if !trace::samples_are_drawn(per_px, radius) {
-                    return refuse(host, out, def_id, id, "draw", zoom_in(per_px, radius));
+                let density = Density::of(host, ctx, &axis);
+                if !density.drawn() {
+                    return refuse(host, out, def_id, id, "draw", zoom_in(density));
                 }
                 let frames = interact::sample_at(
                     axis.nav.start,

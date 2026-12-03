@@ -138,12 +138,6 @@ impl<P> Shells<P> {
         self.main.as_ref().is_some_and(|s| s.layout.holds(def))
     }
 
-    /// Whether window `def` is a pane of a shell -- the dock or a floating
-    /// panel -- whose window shows the shell's pointer.
-    pub(crate) fn in_shell(&self, def: i32) -> bool {
-        self.is_pane(def) || self.floats.values().any(|s| s.layout.holds(def))
-    }
-
     /// The pane shell `which` has the keyboard going to.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn focus(&self, which: Which) -> Option<i32> {
@@ -321,6 +315,34 @@ pub(crate) trait Docked: Front {
         }
     }
 
+    /// **The pointer over shell `which`**, set on its window when it changed:
+    /// the chrome under it, or the pane, says what a press does.
+    fn point_shell(&mut self, which: Which) {
+        let Some(shell) = self.shells().get(which) else {
+            return;
+        };
+        let cursor = shell.layout.pointer_shape(|def| {
+            self.hand(def)
+                .map_or(Pointer::Default, |h| h.gestures.pointer())
+        });
+        if let Some(shell) = self.shells_mut().get_mut(which)
+            && cursor != shell.cursor
+        {
+            shell.cursor = cursor;
+            self.shell_pointer(which, cursor);
+        }
+    }
+
+    /// The pointer of the shell window `def` is drawn in; answers whether it
+    /// is in one ([`Front::shell_shows_pointer`]).
+    fn show_shell_pointer(&mut self, def: i32) -> bool {
+        let shell = self.shells().find(|s| s.layout.holds(def));
+        if let Some(which) = shell {
+            self.point_shell(which);
+        }
+        shell.is_some()
+    }
+
     /// **Every shell brought up to what changed in it**: every pane at the
     /// size of its place (a pane whose rectangle changed is resized and
     /// draws again whole), a pane behind another's tab told it is not seen
@@ -389,20 +411,7 @@ pub(crate) trait Docked: Front {
             };
             // the bar shows the menu of the application on the page shown
             told.extend(host.show_menus(&shell.layout));
-            let Some(shell) = self.shells().get(which) else {
-                continue;
-            };
-            // the chrome under the pointer, or the pane, says what a press does
-            let cursor = shell.layout.pointer_shape(|def| {
-                self.hand(def)
-                    .map_or(Pointer::Default, |h| h.gestures.pointer())
-            });
-            if let Some(shell) = self.shells_mut().get_mut(which)
-                && cursor != shell.cursor
-            {
-                shell.cursor = cursor;
-                self.shell_pointer(which, cursor);
-            }
+            self.point_shell(which);
             handed.take(dirty);
         }
         self.apply_gesture_effects(told);

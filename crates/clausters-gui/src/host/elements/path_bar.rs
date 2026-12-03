@@ -21,6 +21,7 @@ use clausters_core::wire::osc::OscType;
 use super::button::chord_of;
 use crate::host::graphics::controls;
 use crate::host::keymap::Chord;
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input};
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
@@ -310,6 +311,11 @@ impl Element for PathBar {
 
     fn info(&self) -> Vec<(String, Value)> {
         vec![("path".into(), Value::from(self.path.clone()))]
+    }
+
+    /// The arrow: a press is a click on a step of the path.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

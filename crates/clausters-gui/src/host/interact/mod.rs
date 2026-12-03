@@ -15,7 +15,7 @@
 //! the boundary:
 //!
 //! - [`coords`] -- *in what system?* The container vocabulary ([`Coords`],
-//!   [`TimeAxis`](coords::TimeAxis), [`Frame`], [`Hit`]) and the arithmetic that
+//!   [`TimeAxis`], [`Frame`], [`Hit`]) and the arithmetic that
 //!   inverts the renderer's maps. It never mentions the [`Host`], which is what
 //!   keeps it the vocabulary rather than a fourth door.
 //! - [`hit`](mod@hit) -- *what is under the point?* The one layout pass, and the
@@ -44,7 +44,7 @@ mod tests;
 
 /// The box geometry a clip shares with a note, re-exported so the gesture
 /// machine names one placement rather than two.
-pub(crate) use coords::{Coords, Frame, Hit, plane_of, sample_at, time_of};
+pub(crate) use coords::{Coords, Frame, Hit, TimeAxis, plane_of, sample_at, time_of};
 pub(crate) use edit::scroll_set_view;
 pub(crate) use hit::{hit, sole_time_axis};
 pub(crate) use read::plane_can_pan;

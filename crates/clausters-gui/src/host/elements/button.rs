@@ -30,6 +30,7 @@ use clausters_editing::verbs::ActionState;
 
 use crate::host::graphics::controls;
 use crate::host::keymap::Chord;
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input};
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
@@ -348,6 +349,11 @@ impl Element for Button {
 
     fn value(&self) -> Option<OscType> {
         Some(switch_value(self.on))
+    }
+
+    /// The arrow: a press is a click.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, _at: (f64, f64), _input: &Input) -> Claim {

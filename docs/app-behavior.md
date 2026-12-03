@@ -203,13 +203,23 @@ code that keeps it lives.
   edge, a divider); over a press that draws, the crosshair (a point Ctrl
   adds); a roll's tool is the icon its toolbar shows it with, drawn from the
   host's icons (the pencil over the grid it draws on, the eraser, the
-  scissors and the stretch over what they take away, cut and stretch); and
-  the arrow over buttons and
-  over everything a press only clicks. It is the press's own question
+  scissors and the stretch over what they take away, cut and stretch), and
+  a score in note entry is its tool's pencil over the staves; over a value
+  dragged up and down, the upright resize arrow (a velocity, a knob, a
+  number's field); and the arrow over buttons and
+  over everything a press only clicks, an edit it would refuse included. A
+  score's note is carried, so it shows the hand; a slur, a rest or a time
+  signature is clicked, so it shows the arrow. It is the press's own question
   asked with no button down (`Element::pointer`), so a part that changes
-  what a press does changes the pointer with it. A press keeps the shape it
+  what a press does changes the pointer with it: **an element that takes a
+  press answers for its pointer**, the arrow when it is a click, or it shows
+  the hand of the page or the column that scrolls under it. It is asked again
+  when what is under a pointer standing still changes: a tool taken, a
+  modifier held. A press keeps the shape it
   began with until the release: a selection swept out of the text keeps its
-  I-beam over the line numbers. A part that says more than its widget's
+  I-beam over the line numbers. **No application sets a pointer**: what it
+  says is its tool, its mode and its gestures, and the host reads the shape
+  off them. A part that says more than its widget's
   one tip names itself (`Element::tip_at`): a roll's note its pitch and
   velocity.
 - **Text that is read is selected as text.** The post window's lines and

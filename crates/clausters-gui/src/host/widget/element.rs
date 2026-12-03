@@ -1963,11 +1963,11 @@ pub trait Element: fmt::Debug {
     ///
     /// `None` is "a press here is not mine": the press would decline, so the
     /// question goes on to the container's plan exactly as the press would
-    /// (a sweep's I-beam over a waveform, a pan's hand). The default, which
-    /// every element without parts of its own keeps, is `None`; one that
-    /// takes a press and means a click by it answers
-    /// [`Pointer::Default`](crate::host::pointer::Pointer::Default), which
-    /// stops the question there.
+    /// (a sweep's I-beam over a waveform, a pan's hand). That is the default,
+    /// as declining is the press's, so **an element that writes
+    /// [`press`](Element::press) writes this too**: one that means a click by
+    /// it answers [`Pointer::Default`](crate::host::pointer::Pointer::Default),
+    /// which stops the question there.
     fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<crate::host::pointer::Pointer> {
         None
     }

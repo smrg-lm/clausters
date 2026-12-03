@@ -13,6 +13,7 @@ use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::chrome;
+use super::super::pointer::Pointer;
 use super::effects::{emit, redraws};
 use super::nav::{scroll_view, set_scroll_view};
 use super::{Drag, GestureCtx, GestureEffect, Gestures};
@@ -66,6 +67,77 @@ pub(super) struct BarDrag {
     pub area: Rect,
     pub bar: chrome::Bar,
     pub grip: crate::host::graphics::controls::ThumbGrip,
+}
+
+/// **What a container shows of itself, under the pointer**: with everything a
+/// press on it holds.
+pub(super) enum Found {
+    /// A dialog's close mark.
+    Close(i32),
+    /// A title strip that folds, and whether the section is folded.
+    Fold(i32, bool),
+    Bar(BarDrag),
+    Split(Split),
+}
+
+impl Found {
+    /// The pointer over it: a divider is dragged across its flow, and the
+    /// rest are buttons and bars, which keep the arrow.
+    pub(super) fn pointer(&self) -> Pointer {
+        match self {
+            Found::Split(split) if split.row => Pointer::ColResize,
+            Found::Split(_) => Pointer::RowResize,
+            Found::Close(_) | Found::Fold(..) | Found::Bar(_) => Pointer::Default,
+        }
+    }
+}
+
+/// The container chrome at `(x, y)`. With a dialog up, only the dialog's own
+/// is in reach.
+pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<Found> {
+    let metrics = *host.metrics_for(ctx.def_id);
+    let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
+    let from = chrome::modal_start(&placed).unwrap_or(0);
+    let mine = &placed[from..];
+    if let Some(id) = chrome::close_at(mine, x, y) {
+        return Some(Found::Close(id));
+    }
+    if let Some((id, folded)) = chrome::fold_at(mine, x, y) {
+        return Some(Found::Fold(id, folded));
+    }
+    if let Some((id, area, bar)) = chrome::bar_at(mine, &metrics, x, y) {
+        let start = scroll_view(host, ctx.def_id, id)
+            .map_or(0.0, |v| if bar.vertical { v.view_y } else { v.view_x });
+        if let Some((grip, _)) = bar.press((x, y), start as f32) {
+            return Some(Found::Bar(BarDrag {
+                id,
+                area,
+                bar,
+                grip,
+            }));
+        }
+        return None;
+    }
+    let d = chrome::divider_at(&placed, x, y, metrics.hit_slop).filter(|d| d.container >= from)?;
+    let kids = chrome::flow_children(&placed, d.container);
+    let sizes = kids
+        .iter()
+        .map(|&k| {
+            let r = placed[k].rect;
+            if d.row { r.w } else { r.h }
+        })
+        .collect();
+    Some(Found::Split(Split {
+        container: placed[d.container].widget.id?,
+        before: d.before,
+        row: d.row,
+        origin: if d.row { x } else { y },
+        sizes,
+        // The children's own scale: what a declared length is multiplied by
+        // where they stand.
+        unit: placed[*kids.first()?].scale,
+        least: metrics.control_h,
+    }))
 }
 
 /// The sizes a split strip's children have after the divider travelled
@@ -213,77 +285,24 @@ impl Gestures {
     }
 
     /// A press on a container's own chrome: a title strip that folds, a scroll
-    /// bar, a divider. Returns whether it was one -- the tree then never sees
-    /// the press.
+    /// bar, a divider. The tree never sees it.
     pub(super) fn chrome_press(
         &mut self,
         host: &mut Host,
         ctx: &GestureCtx,
-        cx: f64,
-        cy: f64,
+        found: Found,
+        at: (f64, f64),
         out: &mut Vec<GestureEffect>,
-    ) -> bool {
+    ) {
         let def_id = ctx.def_id;
-        let metrics = *host.metrics_for(def_id);
-        // Read what is under the pointer while the placements are in hand, and
-        // act once they are let go of: a gesture mutates the tree they borrow.
-        enum Found {
-            Close(i32),
-            Fold(i32, bool),
-            Bar(i32, Rect, chrome::Bar, f64),
-            Split(Split),
-        }
-        let found = {
-            let Some(placed) = host.layout_window(def_id, ctx.fb_w, ctx.fb_h) else {
-                return false;
-            };
-            // With a dialog up, only the dialog's own chrome is in reach.
-            let from = chrome::modal_start(&placed).unwrap_or(0);
-            if let Some(id) = chrome::close_at(&placed[from..], cx, cy) {
-                Some(Found::Close(id))
-            } else if let Some((id, folded)) = chrome::fold_at(&placed[from..], cx, cy) {
-                Some(Found::Fold(id, folded))
-            } else if let Some((id, area, bar)) = chrome::bar_at(&placed[from..], &metrics, cx, cy)
-            {
-                let start = scroll_view(host, def_id, id)
-                    .map_or(0.0, |v| if bar.vertical { v.view_y } else { v.view_x });
-                Some(Found::Bar(id, area, bar, start))
-            } else {
-                chrome::divider_at(&placed, cx, cy, metrics.hit_slop)
-                    .filter(|d| d.container >= from)
-                    .and_then(|d| {
-                        let kids = chrome::flow_children(&placed, d.container);
-                        let sizes = kids
-                            .iter()
-                            .map(|&k| {
-                                let r = placed[k].rect;
-                                if d.row { r.w } else { r.h }
-                            })
-                            .collect();
-                        Some(Found::Split(Split {
-                            container: placed[d.container].widget.id?,
-                            before: d.before,
-                            row: d.row,
-                            origin: if d.row { cx } else { cy },
-                            sizes,
-                            // The children's own scale: what a declared length
-                            // is multiplied by where they stand.
-                            unit: placed[*kids.first()?].scale,
-                            least: metrics.control_h,
-                        }))
-                    })
-            }
-        };
         match found {
-            None => false,
             // The close mark asks the dialog to go, as Escape does: reported
             // for whoever defined it to free.
-            Some(Found::Close(id)) => {
+            Found::Close(id) => {
                 emit(host, out, def_id, id, vec![OscType::String(CANCEL.into())]);
                 out.push(GestureEffect::Redraw(def_id));
-                true
             }
-            Some(Found::Fold(id, folded)) => {
+            Found::Fold(id, folded) => {
                 // The state is a prop, written where a `/gui_set` writes it, and
                 // reported so whoever keeps the session knows it moved.
                 let mut effects = Vec::new();
@@ -304,29 +323,15 @@ impl Gestures {
                     ],
                 );
                 out.push(GestureEffect::Redraw(def_id));
-                true
             }
-            Some(Found::Bar(id, area, bar, start)) => {
-                // On the groove, off the thumb: the thumb comes to the pointer,
-                // and the drag carries on from there.
-                let Some((grip, _)) = bar.press((cx, cy), start as f32) else {
-                    return false;
-                };
-                let held = BarDrag {
-                    id,
-                    area,
-                    bar,
-                    grip,
-                };
-                self.bar_to(host, ctx, &held, (cx, cy), out);
+            // On the groove, off the thumb: the thumb comes to the pointer,
+            // and the drag carries on from there.
+            Found::Bar(held) => {
+                self.bar_to(host, ctx, &held, at, out);
                 self.drag = Some(Drag::Bar(held));
                 out.push(GestureEffect::Redraw(def_id));
-                true
             }
-            Some(Found::Split(split)) => {
-                self.drag = Some(Drag::Split(split));
-                true
-            }
+            Found::Split(split) => self.drag = Some(Drag::Split(split)),
         }
     }
 

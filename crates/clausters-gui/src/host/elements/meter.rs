@@ -39,6 +39,7 @@ use clausters_core::analysis::measure::{Ballistics, CLIP_CEILING, ClipLatch, flo
 use serde_json::{Map, Value};
 
 use crate::host::graphics::meters::{self, ChannelRead, MeterAxis, MeterView, Zones};
+use crate::host::pointer::Pointer;
 use crate::host::widget::RulerDir;
 use crate::host::widget::element::{Claim, Ctx, Element, Input, Live, Needs};
 use crate::host::widget::size::Natural;
@@ -523,6 +524,11 @@ impl Element for Meter {
     /// picture while they move. Its ordinary draw draws nothing.
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
         self.paint(d, ctx);
+    }
+
+    /// The arrow: a press clears the peaks.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     /// **A click puts the lamps out.** The one thing a hand does to a meter,

@@ -4,6 +4,18 @@
 use super::*;
 use crate::host::pointer::Pointer;
 
+/// The props of a page of one note on one staff line, in a 1000x400 view box.
+#[cfg(feature = "notation")]
+macro_rules! page {
+    () => {
+        r#""vb":[1000,400],
+           "glyphs":{"E0A4":"M0 -39c0 68 73 172 200 172c66 0 114 -37 114 -95c0 -84 -106 -171 -218 -171c-58 0 -96 34 -96 93Z"},
+           "prims":[{"k":"line","pts":[[0,200],[1000,200]],"w":13,"id":"staff"},
+                    {"k":"glyph","cp":"E0A4","xf":[500,200,0.72,-0.72],"id":"n1"}],
+           "kinds":{"n1":"note","staff":"staff"}"#
+    };
+}
+
 /// The body of the time axis widget `id` is drawn against, in window 1.
 fn axis_body(host: &Host, ctx: &GestureCtx, id: i32) -> Rect {
     let r = placed_rect(host, ctx, id);
@@ -253,4 +265,258 @@ fn a_sections_fold_mark_lights_over_its_bar() {
     g.hover(&mut host, &ctx, Some(bar));
     g.hover(&mut host, &ctx, None);
     assert_eq!(lit(&host), None, "off the window");
+}
+
+/// The elements that stand on a plane, each with something under the hand.
+/// The plane pans from anywhere a press is not taken, so what it would show
+/// there is the open hand.
+fn on_a_plane() -> Vec<(&'static str, &'static str)> {
+    // a build with neither the patcher nor notation adds nothing to it
+    #[allow(unused_mut)]
+    let mut all = vec![
+        ("button", r#""type":"button","label":"Go""#),
+        ("toggle", r#""type":"toggle","label":"On""#),
+        (
+            "choice",
+            r#""type":"choice","view":"segmented","options":["a","b"]"#,
+        ),
+        ("list", r#""type":"choice","options":["a","b"]"#),
+        ("slider", r#""type":"slider""#),
+        ("knob", r#""type":"knob""#),
+        ("number", r#""type":"number","stepper":1"#),
+        ("meter", r#""type":"meter","bus":0"#),
+        ("text", r#""type":"text","value":"abc""#),
+        ("label", r#""type":"label","text":"abc""#),
+        ("separator", r#""type":"separator""#),
+        ("progress", r#""type":"progress","value":0.5"#),
+        ("canvas", r#""type":"canvas""#),
+        ("nodes", r#""type":"nodes""#),
+        ("keys", r#""type":"keys""#),
+        ("files", r#""type":"files""#),
+        ("path bar", r#""type":"path_bar","path":"/a/b/c""#),
+        (
+            "table",
+            r#""type":"table","columns":["a","b"],"rows":[["1","2"],["3","4"]]"#,
+        ),
+        ("code", r#""type":"code","text":"one\ntwo""#),
+        ("post", r#""type":"post","text":"one\ntwo""#),
+        ("docs", r#""type":"docs""#),
+        (
+            "curve",
+            r#""type":"curve","duration":100,"points":[0,0.2,1,0,50,0.8,1,0,100,0.2,1,0]"#,
+        ),
+        (
+            "read-only curve",
+            r#""type":"curve","editable":false,"duration":100,"points":[0,0.2,1,0,50,0.8,1,0,100,0.2,1,0]"#,
+        ),
+        (
+            "notes",
+            r#""type":"notes","min":48.0,"max":72.0,"notes":[0.0,1000.0,60.0,100,0]"#,
+        ),
+        (
+            "read-only notes",
+            r#""type":"notes","editable":false,"min":48.0,"max":72.0,"notes":[0.0,1000.0,60.0,100,0]"#,
+        ),
+        (
+            "multitrack",
+            r#""type":"multitrack","ruler":"samples","sample_rate":48000,
+               "tracks":["one","",120,0,0,1.0,1],"clips":["a","one",0,1000,0,"",-1]"#,
+        ),
+        (
+            "signal",
+            r#""type":"signal","view":"trace","navigable":1,"base_bucket":2,
+               "data":[0.0,0.5,-0.5,1.0,0.25,-0.25,0.75,0.0],
+               "gestures":{"drag":"select","alt":"draw","ctrl":"sample"}"#,
+        ),
+    ];
+    #[cfg(feature = "patcher")]
+    all.push((
+        "patcher",
+        r#""type":"plane","boxes":[{"def":"tone","outlets":["out"]},{"def":"out","inlets":["in"]}],"cords":[]"#,
+    ));
+    #[cfg(feature = "notation")]
+    all.extend([
+        (
+            "score",
+            concat!(r#""type":"score","editable":true,"#, page!()),
+        ),
+        (
+            "note entry",
+            concat!(r#""type":"score","editable":true,"entry":true,"#, page!()),
+        ),
+        ("read-only score", concat!(r#""type":"score","#, page!())),
+    ]);
+    all
+}
+
+/// **The open hand is shown exactly where a press closes it**, over every
+/// element, with each modifier: what it carries, or the plane it pans. An
+/// element that takes a press and says nothing of its pointer shows the hand
+/// of the plane under it, which is the defect this holds against; so is one
+/// that says a hand and carries nothing.
+#[test]
+fn the_open_hand_is_where_a_press_carries_or_pans() {
+    let def = |element: &str| {
+        format!(
+            r#"{{"type":"window","margin":0,"children":[
+                {{"id":4,"type":"plane","axis":"both","content_w":2000,"content_h":2000,
+                 "weight":1,"children":[{{"id":5,{element},"x":40,"y":40,"w":400,"h":240}}]}}]}}"#
+        )
+    };
+    let mut wrong = Vec::new();
+    for (name, element) in on_a_plane() {
+        let json = def(element);
+        for mods in ["", "shift", "ctrl", "alt"] {
+            let mut ctx = GestureCtx::new(1, 600, 400);
+            (ctx.shift, ctx.ctrl, ctx.alt) = (mods == "shift", mods == "ctrl", mods == "alt");
+            let mut host = host_from(&json);
+            assert!(
+                host.window_def(1).and_then(|w| w.find(5)).is_some(),
+                "{name} is built"
+            );
+            for at in (0..10 * 8).map(|i| {
+                let (col, row) = (i % 10, i / 10);
+                (25.0 + 43.0 * f64::from(col), 20.0 + 35.0 * f64::from(row))
+            }) {
+                let mut g = Gestures::default();
+                g.motion(&mut host, &ctx, at.0, at.1);
+                let said = g.pointer();
+                g.press(&mut host, &ctx, at.0, at.1);
+                let held = g.pointer();
+                if (said == Pointer::Grab) != (held == Pointer::Grabbing) {
+                    wrong.push(format!("{name} {mods} at {at:?}: {said:?}, then {held:?}"));
+                }
+                // what the press changed is the next one's to find as it was
+                host = host_from(&json);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A button keeps the arrow in a column that scrolls**, where the space
+/// around it pans.
+#[test]
+fn a_button_in_a_scrolled_column_keeps_the_arrow() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":4,"type":"plane","axis":"y","content_h":2000,"weight":1,"children":[
+                {"id":5,"type":"button","label":"Go","x":40,"y":40,"w":100,"h":30}]}]}"#,
+    );
+    let ctx = GestureCtx::new(1, 400, 300);
+    let mut g = Gestures::default();
+    g.motion(&mut host, &ctx, 80.0, 55.0);
+    assert_eq!(g.pointer(), Pointer::Default, "the button");
+    g.motion(&mut host, &ctx, 300.0, 200.0);
+    assert_eq!(g.pointer(), Pointer::Grab, "the column");
+}
+
+/// **A press on a page of notation says what it will do**: a note is carried,
+/// what has no pitch is clicked, paper pans; and note entry writes.
+#[cfg(feature = "notation")]
+#[test]
+fn a_score_says_what_a_press_on_it_does() {
+    let host = |entry: &str| {
+        host_from(&format!(
+            r#"{{"type":"window","margin":0,"children":[
+                {{"id":4,"type":"plane","axis":"both","content_w":1000,"content_h":400,"weight":1,
+                 "children":[{{"id":5,"type":"score","editable":true,{entry}{},
+                 "x":0,"y":0,"w":1000,"h":400}}]}}]}}"#,
+            page!()
+        ))
+    };
+    let ctx = GestureCtx::new(1, 1000, 400);
+    let (note, staff, paper) = ((550.0, 190.0), (200.0, 200.0), (200.0, 350.0));
+    let mut page = host("");
+    let mut g = Gestures::default();
+    let over = |g: &mut Gestures, host: &mut Host, at: (f64, f64)| {
+        g.motion(host, &ctx, at.0, at.1);
+        g.pointer()
+    };
+    assert_eq!(over(&mut g, &mut page, note), Pointer::Grab);
+    assert_eq!(over(&mut g, &mut page, staff), Pointer::Default);
+    assert_eq!(over(&mut g, &mut page, paper), Pointer::Grab, "it pans");
+    g.press(&mut page, &ctx, note.0, note.1);
+    assert_eq!(g.pointer(), Pointer::Grabbing, "carried");
+    g.release(&mut page, &ctx, note.0, note.1);
+    assert_eq!(g.pointer(), Pointer::Grab);
+    assert_eq!(
+        over(&mut g, &mut page, paper),
+        Pointer::Default,
+        "a press on paper lets go of the note"
+    );
+
+    let mut page = host(r#""entry":true,"#);
+    let mut g = Gestures::default();
+    assert_eq!(over(&mut g, &mut page, note), Pointer::Draw);
+    assert_eq!(over(&mut g, &mut page, staff), Pointer::Draw);
+}
+
+/// **The pointer follows a change made under it while it stands still**: a
+/// tool taken from the toolbar, a modifier going down. A press in hand keeps
+/// the shape it has.
+#[test]
+fn a_pointer_standing_still_follows_the_tool() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":90,"type":"notes","min":48.0,"max":72.0,"tool":"select",
+             "notes":[0.0,1000.0,60.0,100,0]}]}"#,
+    );
+    host.set_timeline_total(90, 10000);
+    let mut ctx = GestureCtx::new(1, 800, 400);
+    let mut g = Gestures::default();
+    let grid = axis_body(&host, &ctx, 90);
+    let at = (
+        (grid.x + grid.w * 0.6) as f64,
+        (grid.y + grid.h * 0.5) as f64,
+    );
+    g.motion(&mut host, &ctx, at.0, at.1);
+    assert_eq!(g.pointer(), Pointer::Default);
+    set_prop(&mut host, 90, "tool", "draw");
+    g.repoint(&mut host, &ctx, at.0, at.1);
+    assert_eq!(g.pointer(), Pointer::Draw, "the pencil was taken");
+    ctx.shift = true;
+    g.repoint(&mut host, &ctx, at.0, at.1);
+    assert_eq!(g.pointer(), Pointer::Grab, "Shift pans");
+    g.press(&mut host, &ctx, at.0, at.1);
+    ctx.shift = false;
+    g.repoint(&mut host, &ctx, at.0, at.1);
+    assert_eq!(g.pointer(), Pointer::Grabbing, "the pan in hand");
+}
+
+/// **A sample is grabbed, and drawn, where the trace shows it**: over a
+/// summary there is none, so the pointer promises none.
+#[test]
+fn a_sample_is_offered_only_where_it_is_drawn() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":50,"type":"signal","view":"trace","navigable":1,
+             "data":[0.0,0.5,-0.5,1.0,0.25,-0.25,0.75,0.0],"base_bucket":2,
+             "gestures":{"drag":"select","alt":"draw","ctrl":"sample select"}}]}"#,
+    );
+    let mut ctx = GestureCtx::new(1, 800, 300);
+    let mut g = Gestures::default();
+    let mut over = |host: &mut Host, ctx: &GestureCtx| {
+        let body = axis_body(host, ctx, 50);
+        g.motion(
+            host,
+            ctx,
+            (body.x + body.w * 0.4) as f64,
+            (body.y + body.h * 0.5) as f64,
+        );
+        g.pointer()
+    };
+    host.set_timeline_total(50, 8);
+    ctx.ctrl = true;
+    assert_eq!(over(&mut host, &ctx), Pointer::Crosshair, "a dot to grab");
+    (ctx.ctrl, ctx.alt) = (false, true);
+    assert_eq!(over(&mut host, &ctx), Pointer::Crosshair, "dots to draw");
+    host.set_timeline_total(50, 100_000);
+    assert_eq!(over(&mut host, &ctx), Pointer::Default, "a stroke refused");
+    (ctx.ctrl, ctx.alt) = (true, false);
+    assert_eq!(
+        over(&mut host, &ctx),
+        Pointer::Text,
+        "the sweep it falls to"
+    );
 }

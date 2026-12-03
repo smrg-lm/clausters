@@ -23,6 +23,7 @@ use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::choice::{self, Part, View};
 use crate::host::menu::Entry;
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, PopupRequest,
 };
@@ -266,6 +267,11 @@ impl Element for Choice {
     /// the cell around it.
     fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Rect(self.body(input))
+    }
+
+    /// The arrow: a press picks, or opens the list.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     /// A press on a part does what the part is: an option is chosen, a field

@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::controls::{self, ToggleView};
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input};
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
@@ -225,6 +226,11 @@ impl Element for Toggle {
             self.text_size * input.scale,
             input.metrics,
         ))
+    }
+
+    /// The arrow: a press is a click.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, _at: (f64, f64), _input: &Input) -> Claim {

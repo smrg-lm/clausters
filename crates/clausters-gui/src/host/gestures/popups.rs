@@ -399,8 +399,8 @@ fn edit_pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, id
 }
 
 impl Gestures {
-    /// A press while a stack is open, or on the menu bar. Returns whether it
-    /// was the popup layer's -- in which case the tree never sees it.
+    /// A press while a stack is open, or on the menu bar: the popup layer's,
+    /// which the tree never sees.
     ///
     /// **A list is modal**: a row picks, a row with a list of its own opens
     /// it, and a press anywhere else closes the stack and is swallowed, so the
@@ -414,7 +414,7 @@ impl Gestures {
         cx: f64,
         cy: f64,
         out: &mut Vec<GestureEffect>,
-    ) -> bool {
+    ) {
         let def_id = ctx.def_id;
         let title = bar_titles(host, ctx)
             .into_iter()
@@ -440,7 +440,7 @@ impl Gestures {
                     own: None,
                     grip,
                 });
-                return true;
+                return;
             }
             // **The key sheet goes by its close mark alone**: a press
             // anywhere else is swallowed, on it or off it.
@@ -452,7 +452,7 @@ impl Gestures {
                 {
                     host.close_popup(def_id);
                 }
-                return true;
+                return;
             }
             let target = host
                 .popup(def_id)
@@ -480,60 +480,49 @@ impl Gestures {
                     }
                 }
             }
-            return true;
+            return;
         }
+        // The bar's own band, off every title, is chrome: nothing under it.
         if let Some((title, rect)) = title {
             open_title(host, ctx, out, title, rect, false);
-            return true;
         }
-        // The bar's own band, off every title: chrome, and nothing under it.
-        host.menu_bar_rect(def_id, ctx.fb_w, ctx.fb_h)
-            .is_some_and(|band| band.contains(cx, cy))
     }
 
     /// **A press on a list an element shows of its own accord** (a code
     /// editor's completions): a row is picked by the element; a press on the
-    /// list off its rows is swallowed. Returns whether the press was on one.
-    /// The focus stays where it was, since the list is the focused
+    /// list off its rows is swallowed. The focus stays where it was, since the list is the focused
     /// element's and the keys go on to it.
     pub(super) fn own_press(
         &mut self,
         host: &mut Host,
         ctx: &GestureCtx,
-        cx: f64,
-        cy: f64,
+        (at, id, list): (element::At, i32, popup::Placed),
+        (cx, cy): (f64, f64),
         out: &mut Vec<GestureEffect>,
-    ) -> bool {
+    ) {
         let m = *host.metrics_for(ctx.def_id);
+        out.push(GestureEffect::Redraw(ctx.def_id));
         // its scroll bar: its thumb in hand, the list kept where it goes
-        if let Some((at, id, list)) = own_list(host, ctx, |_, list| list.rect.contains(cx, cy))
-            && let Some((grip, to)) = list.bar(&m).and_then(|b| b.press((cx, cy), list.scroll))
-        {
+        if let Some((grip, to)) = list.bar(&m).and_then(|b| b.press((cx, cy), list.scroll)) {
             element::with(host, ctx, at, |el, _| el.scroll_own(to));
             self.drag = Some(super::Drag::ListBar {
                 level: 0,
                 own: Some(id),
                 grip,
             });
-            out.push(GestureEffect::Redraw(ctx.def_id));
-            return true;
+            return;
         }
-        let Some((at, id, list)) = own_list(host, ctx, |_, list| list.rect.contains(cx, cy)) else {
-            return false;
-        };
         // the row under the press, one scrolled out of the list aside
         let body = list.body();
         let row = list
             .rows
             .iter()
             .position(|r| r.contains(cx, cy) && body.contains(cx, cy));
-        out.push(GestureEffect::Redraw(ctx.def_id));
         if let Some(row) = row
             && let Some(Some(events)) = element::with(host, ctx, at, |el, _| el.pick_own(row))
         {
             element::report(host, out, ctx, id, events);
         }
-        true
     }
 
     /// **The pointer moved with no button held.** The popup layer's half of
@@ -879,8 +868,8 @@ impl Gestures {
 /// **The list an element shows of its own accord** (a code editor's
 /// completions) that `pick` chooses, by the element's id and the list as
 /// placed: where the element is, its id, and the list.
-fn own_list(
-    host: &mut Host,
+pub(super) fn own_list(
+    host: &Host,
     ctx: &GestureCtx,
     pick: impl Fn(i32, &popup::Placed) -> bool,
 ) -> Option<(element::At, i32, popup::Placed)> {

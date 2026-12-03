@@ -13,6 +13,7 @@ use clausters_core::wire::osc::OscType;
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::graphics::controls::{slider_across, slider_thick};
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
 };
@@ -152,6 +153,12 @@ impl Element for Slider {
             self.vertical,
             input.metrics,
         ))
+    }
+
+    /// The arrow: the value is where the press lands, so there is a place
+    /// on screen to point at.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

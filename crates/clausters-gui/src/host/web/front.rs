@@ -108,8 +108,8 @@ impl Front for WebApp {
         }
     }
 
-    fn in_shell(&self, def: i32) -> bool {
-        self.shells.in_shell(def)
+    fn shell_shows_pointer(&mut self, def: i32) -> bool {
+        self.show_shell_pointer(def)
     }
 
     fn on_open(&mut self, event_loop: &ActiveEventLoop, id: i32, from: ClientId) {

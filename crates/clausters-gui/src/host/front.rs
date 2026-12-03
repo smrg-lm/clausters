@@ -269,9 +269,10 @@ pub(crate) trait Front {
     /// Sets the pointer's shape on the window.
     fn set_pointer(&mut self, def: i32, pointer: Pointer);
 
-    /// Whether the window is drawn inside a shell (the dock, a floating
-    /// panel), which sets the pointer's shape for it.
-    fn in_shell(&self, def: i32) -> bool;
+    /// **The pointer of a window drawn inside a shell** (the dock, a floating
+    /// panel) is its shell's to set: sets it, and answers whether the window
+    /// is in one.
+    fn shell_shows_pointer(&mut self, def: i32) -> bool;
 
     // ---- the platform: what each effect means on it ----
 
@@ -349,6 +350,8 @@ pub(crate) trait Front {
     /// **Carries out what the host asks of this front**; `from` is the
     /// client whose packet is being answered, where a reply goes.
     fn apply(&mut self, lp: Self::Loop<'_>, from: ClientId, effects: Vec<HostEffect>) {
+        // the windows whose contents changed, each asked once for its pointer
+        let mut changed = std::collections::BTreeSet::new();
         for effect in effects {
             match effect {
                 HostEffect::Reply(msg) => self.send(from, msg),
@@ -363,6 +366,7 @@ pub(crate) trait Front {
                     if self.window_open(id) {
                         self.tree_changed();
                         self.redraw(id);
+                        changed.insert(id);
                     }
                 }
                 // a live prop is a reading: nothing it writes retargets a
@@ -393,6 +397,9 @@ pub(crate) trait Front {
                 HostEffect::Dock { seq, call } => self.on_dock(lp, from, seq, call),
                 HostEffect::DockClose(close) => self.on_dock_close(lp, close),
             }
+        }
+        for def in changed {
+            self.repoint(def);
         }
     }
 
@@ -597,6 +604,7 @@ pub(crate) trait Front {
             return false;
         };
         self.apply_gesture_effects(effects);
+        self.repoint(def);
         self.settled(def, Settled::Key);
         true
     }
@@ -614,10 +622,9 @@ pub(crate) trait Front {
     }
 
     /// **The pointer's shape the machine asks for**, set on the window when
-    /// it changed. A window drawn in a shell shows its shell's, which the
-    /// shell sets.
+    /// it changed, or on the shell the window is drawn in.
     fn show_pointer(&mut self, def: i32) {
-        if self.in_shell(def) {
+        if self.shell_shows_pointer(def) {
             return;
         }
         let Some(hand) = self.hand_mut(def) else {
@@ -628,6 +635,20 @@ pub(crate) trait Front {
             hand.shown_pointer = p;
             self.set_pointer(def, p);
         }
+    }
+
+    /// **What a press would do may have changed under a pointer that stands
+    /// still**: a modifier went down, a tool was taken, the page took note
+    /// entry. The machine is asked again and its answer shown.
+    fn repoint(&mut self, def: i32) {
+        let Some((ctx, (cx, cy))) = self.pointed(def) else {
+            return;
+        };
+        let Some((hand, host)) = self.hand_and_host(def) else {
+            return;
+        };
+        hand.gestures.repoint(host, &ctx, cx, cy);
+        self.show_pointer(def);
     }
 
     /// A press: the machine acts by kind and possibly starts a drag.
@@ -825,6 +846,7 @@ pub(crate) trait Front {
                 if let Some(hand) = self.hand(def) {
                     hand.mods.set(bits);
                 }
+                self.repoint(def);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let dragging = self.hand(def).is_some_and(|h| h.gestures.dragging());

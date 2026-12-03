@@ -721,13 +721,15 @@ impl Element for Curve {
     /// up and down, and Ctrl off a point adds one where it lands; nothing of
     /// the curve's elsewhere, where the press goes back to the container.
     fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        // a press is refused, and taken
         if !self.editable {
-            return None;
+            return Some(Pointer::Default);
         }
         let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
         let point = self.grab_point(&ax, at, input.metrics);
-        if input.mods.ctrl && !self.trapezoid {
-            return Some(if point.is_some() {
+        if input.mods.ctrl {
+            // a trapezoid has its four points and no more
+            return (!self.trapezoid).then_some(if point.is_some() {
                 Pointer::Default
             } else {
                 Pointer::Crosshair

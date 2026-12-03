@@ -25,6 +25,7 @@ use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::patch::{self, PatchDraw, Port, Side};
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input, Swept};
 use crate::host::widget::parse::{label, set_label};
 use clausters_gui_draw::draw::Draw;
@@ -188,6 +189,23 @@ impl Element for Patch {
     /// the reader is looking at.
     fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Region(patch::content_rect(input.rect, &self.patch, input.scale))
+    }
+
+    /// A cord is drawn from a port, a box is carried, and the bare canvas
+    /// sweeps a rectangle -- but for Shift, which the workspace pans with.
+    fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        let (rect, scale) = (input.rect, input.scale);
+        if patch::port_hit(rect, &self.patch, at.0, at.1, scale).is_some() {
+            return Some(Pointer::Crosshair);
+        }
+        if patch::box_hit(rect, &self.patch, at.0, at.1, scale).is_some() {
+            return Some(Pointer::Grab);
+        }
+        (!input.mods.shift).then_some(Pointer::Default)
+    }
+
+    fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
+        matches!(self.drag, Some(Drag::Move { .. })).then_some(Pointer::Grabbing)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

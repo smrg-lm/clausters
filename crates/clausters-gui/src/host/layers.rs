@@ -45,6 +45,7 @@
 //! layer by what it is rather than by a number.
 
 use crate::host::graphics::track;
+use crate::host::pointer::Pointer;
 use crate::host::widget::Widget;
 use crate::host::widget::element::{BodyRole, Input, TimeSpace};
 use clausters_gui_draw::rect::Rect;
@@ -322,6 +323,20 @@ pub fn child_rules_y(widget: &Widget, index: usize) -> bool {
         Layer::Placement => content(widget).find(|(_, child)| child.visible),
     };
     ruler.is_some_and(|(child_index, _)| child_index == index)
+}
+
+/// **The shape of what a press at `at` would do in `layer`**, as if it were
+/// the one in hand -- which the press makes it.
+pub fn pointer_of(widget: &Widget, layer: Layer, at: (f64, f64), input: &Input) -> Option<Pointer> {
+    let Layer::Content(n) = layer else {
+        return None;
+    };
+    let (_, child) = content(widget).nth(n)?;
+    let mut input = layer_input(input, child);
+    if let Some(time) = &mut input.time {
+        time.active = true;
+    }
+    child.kind.as_element()?.pointer(at, &input)
 }
 
 /// The layer a press at `(x, y)` belongs to: the **topmost content layer whose

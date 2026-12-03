@@ -14,6 +14,7 @@
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too.
 
+use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
 use std::cell::Cell;
 
@@ -626,6 +627,11 @@ impl Element for Table {
 
     fn bars(&self, input: &Input) -> Vec<controls::ScrollBar> {
         self.rows.bars(&self.placed(input))
+    }
+
+    /// The arrow: a press picks a row, or sorts by a column.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

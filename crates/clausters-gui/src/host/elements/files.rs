@@ -34,6 +34,7 @@
 //! directory again. In a page it also says, under its rows, how much of the
 //! storage is used of what the browser gives the page.
 
+use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
 use serde_json::{Map, Value};
 
@@ -443,6 +444,11 @@ impl Element for Files {
 
     fn bars(&self, input: &Input) -> Vec<crate::host::graphics::controls::ScrollBar> {
         self.rows.bars(input)
+    }
+
+    /// The arrow: a press picks a row, or sorts by a column.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
+        Some(Pointer::Default)
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {

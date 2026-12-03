@@ -29,8 +29,9 @@ use serde_json::{Map, Value};
 
 use clausters_core::wire::osc::OscType;
 
-use crate::host::graphics::score::{ScoreColors, ScoreData, ScoreDrag, TextEditing};
+use crate::host::graphics::score::{Entry, ScoreColors, ScoreData, ScoreDrag, TextEditing};
 use crate::host::graphics::textedit;
+use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Needs};
 use crate::host::widget::parse;
 use clausters_gui_draw::draw::Draw;
@@ -85,7 +86,70 @@ pub(super) fn build(
     }))
 }
 
+/// **What a press does with the selection**, by the modifier held: the
+/// field's two conventions, and the plain press that replaces it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Replace,
+    Toggle,
+    Extend,
+}
+
+impl Mode {
+    fn of(input: &Input) -> Mode {
+        if input.mods.ctrl {
+            Mode::Toggle
+        } else if input.mods.shift {
+            Mode::Extend
+        } else {
+            Mode::Replace
+        }
+    }
+
+    /// The word a report says it with; a plain press says none.
+    fn word(self) -> Option<&'static str> {
+        match self {
+            Mode::Replace => None,
+            Mode::Toggle => Some("toggle"),
+            Mode::Extend => Some("extend"),
+        }
+    }
+}
+
 impl Score {
+    /// The engraved element under `at`.
+    fn element_at(&self, at: (f64, f64), input: &Input) -> Option<&str> {
+        self.data
+            .hit(input.rect, at.0 as f32, at.1 as f32, input.metrics.hit_slop)
+    }
+
+    /// Where a press at `at` writes: in note entry, unmodified, on a staff.
+    fn entry_at(&self, at: (f64, f64), input: &Input) -> Option<Entry> {
+        (self.data.entry && Mode::of(input) == Mode::Replace)
+            .then(|| self.data.entry_at(input.rect, at.0 as f32, at.1 as f32))
+            .flatten()
+    }
+
+    /// Whether a press on `picked` holds its pitch, for a drag to move.
+    fn carries(&self, picked: Option<&str>, mode: Mode) -> bool {
+        self.data.editable
+            && mode == Mode::Replace
+            && picked.is_some_and(|id| self.data.admits(id).pitch)
+    }
+
+    /// Whether a press on `picked` changes what is selected. A modified press
+    /// on paper keeps the selection it would have added to.
+    fn reselects(&self, picked: Option<&str>, mode: Mode) -> bool {
+        let selected = &self.data.selected;
+        match (picked, mode) {
+            (Some(_), Mode::Toggle) => true,
+            (Some(id), Mode::Extend) => !selected.iter().any(|s| s == id),
+            (Some(id), Mode::Replace) => !matches!(selected.as_slice(), [only] if only == id),
+            (None, Mode::Replace) => !selected.is_empty(),
+            (None, _) => false,
+        }
+    }
+
     /// **The text being typed over is done**: what was written is reported
     /// as `"text" <id> <string>` -- the page's element and what it now says,
     /// for whoever owns the score to write -- unless nothing changed, and the
@@ -282,14 +346,34 @@ impl Element for Score {
         self.finish()
     }
 
+    /// **What a press would do, by what it lands on**, in the press's order:
+    /// note entry writes on a staff, what has a pitch is carried up and down
+    /// it, anything else is a click, and a press that says nothing is the
+    /// container's, which pans the page.
+    fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        if self.data.editing.is_some() {
+            return Some(Pointer::Default);
+        }
+        if self.entry_at(at, input).is_some() {
+            return Some(Pointer::Draw);
+        }
+        let picked = self.element_at(at, input);
+        let mode = Mode::of(input);
+        if self.carries(picked, mode) {
+            return Some(Pointer::Grab);
+        }
+        self.reselects(picked, mode).then_some(Pointer::Default)
+    }
+
+    fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
+        self.origin_y.map(|_| Pointer::Grabbing)
+    }
+
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         // A press names the engraved element under it by its MEI id -- the same
         // id the client engraved from, so a driver resolves it in its own
         // score. Pressing blank paper clears the selection.
-        let picked = self
-            .data
-            .hit(input.rect, at.0 as f32, at.1 as f32, input.metrics.hit_slop)
-            .map(str::to_string);
+        let picked = self.element_at(at, input).map(str::to_string);
         // **A press while a text is being typed over ends it**, written: the
         // hand went elsewhere on the page, and that is all this press says --
         // it selects nothing and writes no note, unless it is the double
@@ -324,11 +408,7 @@ impl Element for Score {
         // under it, and the owner writes there. It selects nothing and never
         // drags. A modified press is still a selection, and a press away from
         // every staff is still what it is on any page.
-        let plain = !input.mods.ctrl && !input.mods.shift;
-        if self.data.entry
-            && plain
-            && let Some(entry) = self.data.entry_at(input.rect, at.0 as f32, at.1 as f32)
-        {
+        if let Some(entry) = self.entry_at(at, input) {
             return Claim::events(Events::message(vec![
                 OscType::String("enter".into()),
                 OscType::String(entry.at.unwrap_or_default()),
@@ -342,38 +422,21 @@ impl Element for Score {
         // between the two, across the staves between them) is the owner's to
         // say, since only the model knows time; the host keeps the two ends
         // until the owner answers with the whole range.
-        let mode = if input.mods.ctrl {
-            "toggle"
-        } else if input.mods.shift {
-            "extend"
-        } else {
-            ""
-        };
-        let next: Vec<String> = match (&picked, mode) {
-            (Some(id), "toggle") => {
-                let mut next = self.data.selected.clone();
-                match next.iter().position(|s| s == id) {
+        let mode = Mode::of(input);
+        let changed = self.reselects(picked.as_deref(), mode);
+        if changed {
+            let selected = &mut self.data.selected;
+            match (&picked, mode) {
+                (Some(id), Mode::Toggle) => match selected.iter().position(|s| s == id) {
                     Some(at) => {
-                        next.remove(at);
+                        selected.remove(at);
                     }
-                    None => next.push(id.clone()),
-                }
-                next
+                    None => selected.push(id.clone()),
+                },
+                (Some(id), Mode::Extend) => selected.push(id.clone()),
+                (picked, _) => *selected = picked.iter().cloned().collect(),
             }
-            (Some(id), "extend") => {
-                let mut next = self.data.selected.clone();
-                if !next.contains(id) {
-                    next.push(id.clone());
-                }
-                next
-            }
-            (Some(id), _) => vec![id.clone()],
-            // a modified press on paper keeps the selection it would have added to
-            (None, "toggle" | "extend") => self.data.selected.clone(),
-            (None, _) => Vec::new(),
-        };
-        let changed = next != self.data.selected;
-        self.data.selected = next;
+        }
         // ...and, on an editable score, holding it drags the element's pitch. A
         // press that does not move stays a plain selection: the release emits
         // nothing more. A read-only page (the default) still selects and
@@ -382,11 +445,7 @@ impl Element for Score {
         // fulfil. **Only what has a pitch drags** (the core's `admits`): a
         // slur, a time signature, a rest or a staff dragged like a notehead
         // and grew ledger lines, and where those sit is the engraver's.
-        let dragging = self.data.editable
-            && mode.is_empty()
-            && picked
-                .as_deref()
-                .is_some_and(|id| self.data.admits(id).pitch);
+        let dragging = self.carries(picked.as_deref(), mode);
         if dragging {
             self.data.drag = Some(ScoreDrag {
                 id: picked.clone().unwrap_or_default(),
@@ -404,8 +463,8 @@ impl Element for Score {
                     OscType::String(picked.unwrap_or_default()),
                 ];
                 // a plain press says only what it picked, as it always has
-                if !mode.is_empty() {
-                    report.push(OscType::String(mode.into()));
+                if let Some(word) = mode.word() {
+                    report.push(OscType::String(word.into()));
                 }
                 Claim::events(Events::message(report))
             }
