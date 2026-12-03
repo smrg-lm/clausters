@@ -196,7 +196,8 @@ impl PartSpan {
             return (self.src_start, self.src_start);
         }
         if !self.resampled {
-            return (self.src_start + lo, (self.src_start + hi).min(frames));
+            let first = (self.src_start + lo).min(frames);
+            return (first, (self.src_start + hi).min(frames));
         }
         let first = (self.src_start as f64 + lo as f64 * self.rate) as usize;
         let last = (self.src_start as f64 + (hi - 1) as f64 * self.rate) as usize + 2;
@@ -344,5 +345,20 @@ mod tests {
             "clamped at the end"
         );
         assert_eq!(slow.source_span(0, 8), (0, 4));
+    }
+
+    /// **A part longer than its source reads nothing past the source's
+    /// end**, at its rate or another: the span there is empty, never one
+    /// that ends before it starts. A file shortened on disk after its part
+    /// was cut is that part, and a reader that subtracted the two ends
+    /// panicked on it.
+    #[test]
+    fn a_span_past_the_sources_end_is_empty() {
+        let part = PartSpan::new(cut(4, 8), 6, 1.0, 0);
+        assert_eq!(part.source_span(0, 8), (4, 6));
+        assert_eq!(part.source_span(3, 8), (6, 6));
+        let slow = PartSpan::new(cut(4, 8), 6, 0.5, 0);
+        let (first, end) = slow.source_span(6, 8);
+        assert!(first <= end && end <= 6, "{first}..{end}");
     }
 }

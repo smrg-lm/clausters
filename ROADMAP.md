@@ -111,10 +111,6 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
   session before it; not reproduced.
 
-- ⬜ **A playback test of the application's engine hung in CI**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Once, 70 minutes; the
-  wait it hung in is bounded now, and the next failure says where.
-
 ## 2. Tests and reviews pending
 
 Nothing here is a change to the tree. Each is somebody running something and

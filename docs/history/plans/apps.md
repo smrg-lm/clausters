@@ -4351,3 +4351,29 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   The reader now also notes the loop's start when its block ended on the
   loop's end, and a block starting there plays on. Reproduced
   deterministically by `a_loop_moved_just_after_a_wrap_on_a_blocks_edge_is_crossfaded`.
+
+- ✅ **A playback test of the application's engine hung in CI** *(found
+  2026-11-12, run 43176962053, job `cargo test (synth-only)`)*.
+  `the_loop_switch_turned_while_it_plays_is_not_heard`
+  (`crates/clausters-app-engine/tests/playback.rs`) ran for 70 minutes and
+  was cancelled; the same tree passed every other run, and 160 local runs
+  under load did not hang. The test's only unbounded wait is
+  `AppEngine::fill_readers`, which waited for a reader turn with no bound,
+  so a reader that had stopped or panicked would hold it forever. Fixed
+  around it the same day: a reader says when it ends, panic included, and
+  is not waited for after; a live reader that does not rest in a minute
+  panics with a message; the two loop-switch tests no longer write the
+  same file at once (both used `app-engine-switch-<pid>.wav` in parallel,
+  and one removed it while the other ran). What is open is the cause: the
+  next failure prints it.
+  **Fixed 2026-12-02**: the reader panicked. The run that hung read a
+  take whose file the parallel test was rewriting under the same name:
+  the take's part was cut over a file of 24000 frames, the file read
+  then was shorter, and `PartSpan::source_span` clamped the end of a
+  span past the source's end and not its start, so the reader's
+  `end - first` overflowed and the thread died; a reader that died was
+  then waited for forever. The span past the source's end is now empty,
+  as its doc said. Reproduced by running the loop-switch test while a
+  thread rewrites, shortens and removes its file: the reader panicked on
+  every run before the fix, and on none after (the test fails then, on
+  the samples it hears, as it should).
