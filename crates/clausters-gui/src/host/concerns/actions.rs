@@ -6,6 +6,7 @@ use clausters_editing::verbs::{self, ActionKind, ActionState};
 use crate::host::Host;
 use crate::host::actions::{dialog_of, resolve};
 use crate::host::clipboard::Clip;
+use crate::host::keymap::Verb;
 use crate::host::menu::{Entry, EntryKind};
 use crate::host::widget::Widget;
 
@@ -51,8 +52,12 @@ impl Host {
     /// does nothing and the key sheet leaves it out (the audio editor's has no
     /// `split`, `join`, `quantize` or `snap`). A window with no readings
     /// offers every one, a verb the focused element answers itself is
-    /// offered, and a verb outside the table is its owner's.
+    /// offered, and a verb outside the table is its owner's. The storage a
+    /// page manages is offered by a page alone.
     pub(crate) fn offers(&self, def: i32, name: &str) -> bool {
+        if name == Verb::Opfs.name() && clausters_core::platform::files::STORAGE_IS_THE_DISK {
+            return false;
+        }
         self.window_def(def).is_none_or(|tree| {
             tree.actions.is_empty()
                 || verbs::find(verbs::WINDOW, name).is_none()

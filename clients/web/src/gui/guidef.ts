@@ -2648,7 +2648,8 @@ export function pathBar(
  * hears one report from.
  *
  * `mode` is what it chooses: `"open"` (a file, or several with `multiple`),
- * `"save"` (the file to write) or `"folder"`. `kinds` are the kinds of file
+ * `"save"` (the file to write), `"folder"`, or `"manage"`, which chooses
+ * nothing and shows the storage with its tools. `kinds` are the kinds of file
  * it reads or writes, each a name and its extensions
  * (`[["WAV", ["wav", "wave"]], ["FLAC", ["flac"]]]`), the first chosen; an
  * open also offers them all at once and every file, and a save offers every
@@ -2672,7 +2673,7 @@ export function pathBar(
 export function fileDialog(
     path = ".",
     options: WidgetOptions & {
-        mode?: "open" | "save" | "folder";
+        mode?: "open" | "save" | "folder" | "manage";
         kinds?: readonly (readonly [string, readonly string[]])[];
         allFiles?: boolean;
         multiple?: boolean;

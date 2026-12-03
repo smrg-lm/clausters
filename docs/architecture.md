@@ -184,7 +184,7 @@ third column is empty is a concept with one implementation.
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::math::builtins` (`at`, `fold`) | |
 | A PNG | the `png` crate (`host::picture` reads one, `host::png` writes one) | |
-| A menu bar and a toolbar of an application | `clausters_apps::chrome` | |
+| A menu bar and a toolbar of an application, and which verbs a window with no file takes (`NEEDS_NO_FILE`) | `clausters_apps::chrome` | |
 | A window or a dialog of the host's own, defined and freed | `Host::define_own`, `Host::free_own` (`host::define`), from `ClientId::own` | |
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
 | A forward FFT, an analysis window | `clausters_core::dsp::fft`, `clausters_core::dsp::window` | |
@@ -192,7 +192,7 @@ third column is empty is a concept with one implementation.
 | A peak pyramid | `clausters_core::analysis::peaks` | |
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
-| A file dialog | `host::file_dialog` | |
+| A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
 | An application's dialogs, closing and quitting (what a quit asks; the host goes over the documents, `host::quit`, in the order of `Dock::tour`) | `clausters_apps::forms`, `closing`, `quitting` | |

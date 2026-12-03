@@ -640,7 +640,7 @@ impl MultitrackEditor {
         );
         if !self.has_session() {
             for (verb, state) in &mut actions {
-                if !matches!(*verb, "close" | "keys" | "new_file" | "open_file") {
+                if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
                     state.refuse("no file is open");
                 }
             }

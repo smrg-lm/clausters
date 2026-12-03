@@ -1984,7 +1984,8 @@ def file_dialog(path: str = ".", *, mode: str = "open", kinds=None,
     hears one report from.
 
     ``mode`` is what it chooses: ``"open"`` (a file, or several with
-    ``multiple=True``), ``"save"`` (the file to write) or ``"folder"``.
+    ``multiple=True``), ``"save"`` (the file to write), ``"folder"``, or
+    ``"manage"``, which chooses nothing and shows the storage with its tools.
     ``kinds`` are the kinds of file it reads or writes, each a name and its
     extensions (``[("WAV", ["wav", "wave"]), ("FLAC", ["flac"])]``), the
     first chosen; an open also offers them all at once and every file, and a

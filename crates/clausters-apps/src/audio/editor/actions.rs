@@ -44,7 +44,7 @@ impl AudioEditor {
             .filter(|verb| !NOT_A_TAKE_S.contains(&verb.name))
             .map(|verb| {
                 let name = verb.name;
-                let window = WINDOW_LEVEL.contains(&name);
+                let window = is_window_s(name);
                 let target = if window {
                     ActionTarget::Window
                 } else {

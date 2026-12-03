@@ -795,9 +795,11 @@ code that keeps it lives.
   once (`chrome::file_menu`), the score's and the code editor's with the
   others': New, Open..., Open Recent (the files of the kinds its Open opens,
   from the host's one list of what was used, `host::recent`, a pick opening
-  one as Open would), Close File; then Save and Save As...; then what is the
-  application's own (a page's setup, an export, a conversion); then Close or
-  Quit. The words are the window's verbs' (`verbs::WINDOW`), so no
+  one as Open would), Close File; then Save and Save As...; then, in a page,
+  **OPFS** alone between two lines, the files the page keeps
+  (`host::file_dialog`, its `manage` mode); then what is the
+  application's own (a page's setup, an export, a conversion, the code
+  editor's preferences); then Close or Quit. The words are the window's verbs' (`verbs::WINDOW`), so no
   application says "session" or "file" where another says neither, and a
   scope restates one only to add the ellipsis of a verb that asks (the audio
   editor's New...). **Open, Save As and Export are one dialog, the host's
@@ -823,10 +825,10 @@ code that keeps it lives.
   over a file that exists, and a delete. It is never a line under the files,
   nor a second press of the same button. **The dialog manages the
   storage it shows, with the tools its mode enables**: New folder in every
-  one, Rename (F2) in an open and a folder's and never in a save, and in a
-  page Upload..., Download and, outside a save, Delete, of the entry selected
-  and never of the folder shown; nothing on the disk is deleted from a
-  dialog. **A name is typed where the entry
+  one, and outside a save Rename (F2) and, in a page, Upload..., Download and
+  Delete, of the entry selected and never of the folder shown. So **a save is
+  the same dialog in a page and in a window**, and nothing on the disk is
+  deleted from a dialog. **A name is typed where the entry
   is**, as in a file explorer: a rename over the entry selected, a new folder
   in a row of its own, and never in the field that holds the file's name. A
   line says why one was refused, and in a page how much of the storage is

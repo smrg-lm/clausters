@@ -134,6 +134,9 @@ pub struct File<'a> {
     pub recent: Option<&'a [FileType]>,
     /// The verb that lets go of the file in view: `close_file`, or a tab's.
     pub close_file: &'a str,
+    /// Whether the files it has are in a page's own storage, which nothing
+    /// else manages: the entry that opens it then, a group of its own.
+    pub storage: bool,
     /// The application's own entries, each group between separators.
     pub own: Vec<Vec<Value>>,
     /// What ends the menu: the window's `close`, by default.
@@ -150,11 +153,24 @@ impl<'a> File<'a> {
             saves: false,
             recent: None,
             close_file: "close_file",
+            storage: !clausters_core::platform::files::STORAGE_IS_THE_DISK,
             own: Vec::new(),
             last: vec![word(scope, "close")],
         }
     }
 }
+
+/// **The verbs a window with no file open takes**, in every application:
+/// what makes or opens one, the storage, the keys' sheet and the close. The
+/// rest refuse with why.
+pub const NEEDS_NO_FILE: &[&str] = &[
+    "new_file",
+    "open_file",
+    OPEN_RECENT,
+    "opfs",
+    "keys",
+    "close",
+];
 
 /// What a pick of a file of Open Recent reports, with the file's path.
 pub use clausters_editing::verbs::OPEN_RECENT;
@@ -205,6 +221,9 @@ pub fn file_menu(file: &File<'_>) -> Value {
     }
     if file.saves {
         groups.push(vec![word("save"), word("save_as")]);
+    }
+    if file.storage {
+        groups.push(vec![word("opfs")]);
     }
     groups.extend(file.own.iter().cloned());
     groups.push(file.last.clone());
@@ -781,6 +800,30 @@ pub(crate) mod tests {
                 "the multitrack lacks {verb}"
             );
         }
+    }
+
+    /// **Where the files are a page's own the File menu opens its storage**,
+    /// in a group of its own over the application's, whichever it is; a
+    /// window's has no such entry.
+    #[test]
+    fn a_page_s_file_menu_opens_its_storage() {
+        let labels = |storage: bool| {
+            let menu = file_menu(&File {
+                files: true,
+                saves: true,
+                storage,
+                own: vec![vec![
+                    json!({"label": "Preferences...", "verb": "preferences"}),
+                ]],
+                ..File::new(verbs::EDITOR)
+            });
+            file_labels(&json!([menu]))
+        };
+        let page = labels(true);
+        let at = page.iter().position(|l| l == "OPFS").expect("the entry");
+        assert_eq!(page[at - 1..=at + 2], ["-", "OPFS", "-", "Preferences..."]);
+        assert!(!labels(false).contains(&"OPFS".to_string()));
+        assert!(!File::new(verbs::EDITOR).storage, "a window's is the disk");
     }
 
     /// **The File menu of a window**, as its labels read: what every

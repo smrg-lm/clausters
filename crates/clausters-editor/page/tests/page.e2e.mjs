@@ -627,8 +627,51 @@ try {
       }
       return false;
     };
+    const panes = async () => (await host(`return (await host.dockCall({ verb: "layout" })).panes`)).map((p) => p.id);
+    const held = await panes();
     await host(`host.verb(${BAR}, "app:notes")`);
     check(await shownTool(false), "the session's tools are not on an application's page");
+    // **File > OPFS, in every application's menu and the editor's**: the
+    // page's storage over the window, where a folder is made and deleted,
+    // and which closes with nobody hearing of it
+    const notes = (await panes()).find((id) => !held.includes(id));
+    const fileMenu = async (win) => {
+      const menu = await host(`return (await host.query(${win})).props.menu`);
+      const bar = typeof menu === "string" ? JSON.parse(menu) : menu;
+      return bar.find((m) => m.label === "File").menu.map((e) => e.label ?? e).join(" ");
+    };
+    check((await fileMenu(BAR)).includes("Save As... - OPFS - Preferences..."), "the editor's File menu has OPFS over the preferences");
+    check((await fileMenu(notes)).includes(" - OPFS - "), "and so has an application's");
+    const root = () =>
+      evaluate(`(async () => {
+        const out = [];
+        for await (const name of (await navigator.storage.getDirectory()).keys()) out.push(name);
+        return out.sort().join(" ");
+      })()`);
+    const before = await root();
+    for (const win of [notes, BAR]) {
+      const press = (name, mods = "") => host(`host.pressKey(${win}, ${JSON.stringify(name)}, ${JSON.stringify(mods)})`);
+      const back = async (n) => {
+        for (let i = 0; i < n; i++) await press("Tab", "shift");
+        await press("space");
+        await sleep(800);
+      };
+      await host(`host.verb(${win}, "opfs")`);
+      await sleep(1000);
+      await back(2); // New folder: with nothing selected, the last tool
+      await press("a", "ctrl");
+      await host(`host.typeText(${win}, "0 managed")`);
+      await press("Return");
+      await sleep(800);
+      check((await root()) === `0 managed ${before}`.trim(), `OPFS makes a folder in the page's storage (${win === BAR ? "the editor" : "an application"})`);
+      await back(2); // Delete: the folder made is selected
+      await press("Tab");
+      await press("space");
+      await sleep(800);
+      check((await root()) === before, "and deletes the one selected");
+      await press("Escape");
+      await sleep(300);
+    }
     await host(`await host.dockCall({ verb: "page", name: "Code" })`);
     check(await shownTool(true), "and are back on the editor's page");
   }

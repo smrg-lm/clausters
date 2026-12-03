@@ -621,6 +621,12 @@ impl Gestures {
                 self.clipboard_key(host, ctx, clip, cx, cy, clipboard)
             }
             Verb::Keys => Some(super::popups::open_keys(host, ctx)),
+            Verb::Opfs => {
+                let mut effects = Vec::new();
+                host.open_storage(ctx.def_id, &mut effects);
+                host.pending_effects.extend(effects);
+                Some(vec![GestureEffect::Redraw(ctx.def_id)])
+            }
             Verb::SelectAll => self.take_span_key(host, ctx, cx, cy, None),
             Verb::Delete => self.take_span_key(host, ctx, cx, cy, Some("delete")),
             Verb::Quantize | Verb::Split | Verb::Join => None,

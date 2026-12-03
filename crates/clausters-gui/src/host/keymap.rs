@@ -66,13 +66,16 @@ pub enum Verb {
     /// Show the window's keys: the sheet of what each key does in it
     /// ([`Keymap::sheet`]).
     Keys,
+    /// Show the files the page keeps, to manage them (`Host::open_storage`).
+    /// A window's host has the disk and offers no such verb.
+    Opfs,
     /// Hold everything the view holds: every box, every note, the whole take.
     SelectAll,
 }
 
 impl Verb {
     /// Every host verb, with the name the table and the wire spell it with.
-    pub const ALL: [(Verb, &'static str); 15] = [
+    pub const ALL: [(Verb, &'static str); 16] = [
         (Verb::ViewAll, "view_all"),
         (Verb::Play, "play"),
         (Verb::Loop, "loop"),
@@ -87,6 +90,7 @@ impl Verb {
         (Verb::Join, "join"),
         (Verb::Delete, "delete"),
         (Verb::Keys, "keys"),
+        (Verb::Opfs, "opfs"),
         (Verb::SelectAll, "select_all"),
     ];
 
@@ -703,8 +707,9 @@ mod tests {
         assert_eq!(map.lookup(&Key::Char(' '), Mods::default()), Some("play"));
         assert_eq!(map.lookup(&Key::Backspace, Mods::default()), Some("delete"));
         assert_eq!(map.lookup(&Key::Char('x'), Mods::default()), None);
-        // Every host verb is bound to something by default.
-        for (_, name) in Verb::ALL {
+        // Every host verb is bound to something by default, but for a page's
+        // storage, which its File menu opens.
+        for (_, name) in Verb::ALL.iter().filter(|(v, _)| *v != Verb::Opfs) {
             assert!(map.label(name).is_some(), "{name} has no default key");
         }
     }

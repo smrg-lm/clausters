@@ -2,9 +2,16 @@
 //! replaced by what its presenter stands it in with, its `open` and its
 //! request set over the wire, what its own widgets say answered here, and
 //! its report delivered as an event of the element.
+//!
+//! **The storage's own dialog** is here too ([`Host::open_storage`]): the one
+//! file dialog no caller asked for, put in over whichever window performed
+//! the `opfs` verb and freed as it closes.
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use clausters_core::wire::osc::{OscMessage, OscType};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{Answer, Drawn, IDS, KIND, Presenter, Request, flag};
 use crate::host::files::Listing;
@@ -21,6 +28,9 @@ pub(crate) struct Presented {
     /// **Where the keys go once the tree is in**: a dialog a def opened
     /// gives them to its first stop after the window settles its own.
     keys: Option<i32>,
+    /// The window the host opened it over, for the storage's own dialog,
+    /// whose report is the host's and not a caller's.
+    over: Option<i32>,
 }
 
 /// The props that are the request's, set over the wire as they are defined.
@@ -63,6 +73,7 @@ impl Host {
                         props: Map::new(),
                         base,
                         keys: None,
+                        over: None,
                     },
                 );
             }
@@ -95,6 +106,57 @@ impl Host {
         }
         for child in &mut node.children {
             self.present_file_dialogs(child);
+        }
+    }
+
+    /// **The storage's own dialog opened over window `window`** (the `opfs`
+    /// verb): the file dialog with nothing to choose, where a hand makes,
+    /// renames and deletes what is stored and copies files in and out. It is
+    /// in the window's tree as any dialog is and no caller's: it answers to
+    /// the host, which frees it as it closes. Nothing happens under another
+    /// dialog.
+    pub(in crate::host) fn open_storage(&mut self, window: i32, effects: &mut Vec<HostEffect>) {
+        if self.window_def(window).is_none() || self.dialog(window).is_some() {
+            return;
+        }
+        let Some(id) = self
+            .widget_ids
+            .alloc_block(1)
+            .and_then(|id| i32::try_from(id).ok())
+        else {
+            return diag::warn!("the storage's dialog: the host's widget ids are spent");
+        };
+        let asked = json!({"mode": "manage", "title": "OPFS", "path": "/", "open": 1});
+        let mut node = storage_node(id, asked);
+        self.present_file_dialogs(&mut node);
+        if let Some(shown) = self.file_dialogs.get_mut(&id) {
+            shown.over = Some(window);
+        }
+        let built = self.build_tree(id, &node, &[], None, &HashMap::new());
+        match built {
+            Ok(dialog) if self.registry.add(window, id, &node) => {
+                let theme = Arc::new(self.theme.clone());
+                if let Some(tree) = self.window_defs.get_mut(&window) {
+                    tree.children.push(dialog);
+                    crate::host::widget::resolve_style(tree, &theme);
+                }
+                self.tree_changed(window, effects);
+                self.focus_opened_file_dialogs(effects);
+            }
+            Ok(_) => diag::warn!("the storage's dialog: widget id {id} is taken"),
+            Err(e) => diag::warn!("the storage's dialog: {e}"),
+        }
+    }
+
+    /// **A window defined again under the storage's own dialog keeps it**: its
+    /// owner's tree does not name it, so it is put back as it stands.
+    pub(in crate::host) fn keep_storage(&mut self, window: i32, node: &mut GuiNode) {
+        for (id, shown) in &self.file_dialogs {
+            if shown.over == Some(window) {
+                let mut props = shown.props.clone();
+                props.remove("open");
+                node.children.push(storage_node(*id, Value::Object(props)));
+            }
         }
     }
 
@@ -212,6 +274,10 @@ impl Host {
         let Some(report) = answer.report else {
             return;
         };
+        // the storage's own dialog has no caller: it closed, so it goes
+        if self.file_dialogs.get(&id).is_some_and(|d| d.over.is_some()) {
+            return self.free_own(id, effects);
+        }
         let Some(def_id) = self.registry.root_of(id) else {
             return;
         };
@@ -236,13 +302,37 @@ impl Host {
                 for k in 0..IDS as i32 {
                     self.widget_ids.free(i64::from(shown.base + k));
                 }
+                if shown.over.is_some() {
+                    self.widget_ids.free(i64::from(id));
+                }
             }
         }
     }
 }
 
+/// The `file_dialog` node `id`, with `props`.
+fn storage_node(id: i32, props: Value) -> GuiNode {
+    GuiNode {
+        id: Some(id),
+        kind: KIND.into(),
+        props: match props {
+            Value::Object(props) => props,
+            _ => Map::new(),
+        },
+        children: Vec::new(),
+    }
+}
+
 #[cfg(test)]
 impl Host {
+    /// The storage's own dialog over window `window`, when it is up.
+    pub(crate) fn storage_over(&self, window: i32) -> Option<i32> {
+        self.file_dialogs
+            .iter()
+            .find(|(_, shown)| shown.over == Some(window))
+            .map(|(&id, _)| id)
+    }
+
     /// Whether file dialog `id` is up.
     pub(crate) fn file_dialog_up(&self, id: i32) -> bool {
         self.file_dialogs

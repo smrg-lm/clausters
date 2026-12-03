@@ -133,6 +133,19 @@ impl Registry {
         outcome
     }
 
+    /// **`node` put in under widget `parent`**, the last of its children: a
+    /// dialog the host opens over a window that is not its own.
+    pub fn add(&mut self, parent: i32, id: i32, node: &GuiNode) -> bool {
+        if !self.contains(parent) || self.contains(id) {
+            return false;
+        }
+        self.insert(id, Some(parent), node, &mut DefineOutcome::default());
+        if let Some(p) = self.widgets.get_mut(&parent) {
+            p.children.push(id);
+        }
+        true
+    }
+
     fn insert(
         &mut self,
         id: i32,

@@ -86,12 +86,8 @@ pub fn menu(state: &State<'_>) -> Value {
     clausters_editing::verbs::titled(entries(state))
 }
 
-/// **The verbs a window with no document takes**: what makes or opens one,
-/// and the close ([`super::editor::Editor::allows_empty`]).
-const WITHOUT_DOCUMENT: &[&str] = &["new_file", "open_file", crate::chrome::OPEN_RECENT, "close"];
-
-/// Every entry of `entries` that is not one of [`WITHOUT_DOCUMENT`],
-/// disabled: a window with nothing open keeps its menu bar, as every
+/// Every entry of `entries` that needs a document
+/// ([`NEEDS_NO_FILE`](crate::chrome::NEEDS_NO_FILE)), disabled: a window with nothing open keeps its menu bar, as every
 /// application's does, and says by it what it cannot do yet.
 fn disable_without_document(entries: &mut Value) {
     let Some(list) = entries.as_array_mut() else {
@@ -106,7 +102,7 @@ fn disable_without_document(entries: &mut Value) {
             continue;
         }
         let verb = map.get("verb").and_then(Value::as_str).unwrap_or("");
-        if !WITHOUT_DOCUMENT.contains(&verb) {
+        if !crate::chrome::NEEDS_NO_FILE.contains(&verb) {
             map.insert("enabled".into(), json!(false));
         }
     }

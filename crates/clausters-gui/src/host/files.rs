@@ -204,11 +204,6 @@ pub struct ChangeAsk {
     pub change: Change,
 }
 
-/// **Whether the storage a chooser lists is the disk**: a window's is, and
-/// the copies to and from it (an upload, a download) mean nothing there; a
-/// page's is its own, and has them.
-pub const STORAGE_IS_THE_DISK: bool = !cfg!(target_arch = "wasm32");
-
 /// **Carries `change` out on the disk**, as `std::fs` does it. An upload, a
 /// download and a delete are a page's, whose storage is not the disk.
 #[cfg(not(target_arch = "wasm32"))]

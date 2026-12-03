@@ -1975,6 +1975,18 @@ reach, so a dialog in another's tree is what stands over it (`modal_start`,
 `dialog_of`); it is drawn whole in the batch over the first one's, which is
 why it holds words and controls and no texture view.
 
+*(2026-12-03: a save has the copies no more, and a page's storage has an
+entry of its own.)* A page's save showed Upload and Download, which nobody
+saving needs, so the same dialog looked different in a page. They were there
+because the file dialogs were the storage's only manager; the File menu of
+every application has **OPFS** now, in a page, which opens the same dialog
+with nothing to choose (`manage`). It is a verb of the window the host
+performs, as the key sheet is, and not a form of each application: what it
+shows is the page's and no document's, so no application has an answer to
+give, and four of them and the code editor would have had the same one. The
+host puts it in over the window and frees it as it closes, and a window its
+owner defines again meanwhile keeps it.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

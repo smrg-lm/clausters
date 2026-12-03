@@ -21,6 +21,11 @@
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+/// **Whether the files an application has are the disk's**: natively they
+/// are; a page has its origin's own storage, apart from the disk, so files
+/// are copied between the two and only the page manages what is there.
+pub const STORAGE_IS_THE_DISK: bool = !cfg!(target_arch = "wasm32");
+
 /// **What is known of a file or a directory**: its length in bytes, when it
 /// was last modified (milliseconds since the epoch, where the platform says),
 /// and whether it is a directory.

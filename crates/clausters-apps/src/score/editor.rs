@@ -424,7 +424,7 @@ impl ScoreEditor {
             .map(|verb| {
                 let mut state = ActionState::new(verb, ActionTarget::Window);
                 if !self.document {
-                    if !matches!(verb.name, "close" | "keys" | "new_file" | "open_file") {
+                    if !crate::chrome::NEEDS_NO_FILE.contains(&verb.name) {
                         state.refuse(NO_FILE);
                     }
                     return (verb.name, state);

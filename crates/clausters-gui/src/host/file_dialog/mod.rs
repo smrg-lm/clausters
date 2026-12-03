@@ -3,7 +3,8 @@
 //!
 //! What a caller says is a **request** ([`Request`]): open a file (or
 //! several), save one, or choose a folder; the kinds of file it reads or
-//! writes; where to start. It says only what a system's own dialog can say
+//! writes; where to start. One that chooses nothing shows the storage to be
+//! managed, and only closes. It says only what a system's own dialog can say
 //! too, so a request is presented by whatever the host presents it with,
 //! behind one seam ([`Presenter`]). The host has one presenter today, the
 //! dialog it draws ([`Drawn`]), in a window and in a page alike: a modal of
@@ -61,6 +62,21 @@ pub enum Mode {
     Save,
     /// A folder.
     Folder,
+    /// Nothing: the storage shown to be managed, and closed.
+    Manage,
+}
+
+impl Mode {
+    /// Whether it chooses something, so it has a name field and an
+    /// accepting button.
+    fn chooses(self) -> bool {
+        self != Mode::Manage
+    }
+
+    /// Whether what it chooses is a file, so it has a file type.
+    fn files(self) -> bool {
+        matches!(self, Mode::Open | Mode::Save)
+    }
 }
 
 /// **A kind of file**: what it is called and the extensions its files have,
@@ -134,12 +150,14 @@ impl Request {
         let mode = match text("mode").as_deref() {
             Some("save") => Mode::Save,
             Some("folder") => Mode::Folder,
+            Some("manage") => Mode::Manage,
             _ => Mode::Open,
         };
         let (title, accept) = match mode {
             Mode::Open => ("Open", "Open"),
             Mode::Save => ("Save as", "Save"),
             Mode::Folder => ("Choose a folder", "Choose"),
+            Mode::Manage => ("Files", "Close"),
         };
         Request {
             mode,
@@ -159,7 +177,7 @@ impl Request {
     /// opens. A save offers the kinds it writes, every file after them where
     /// it writes any name. An open offers every kind it reads at once first,
     /// where it reads several, then each of them, then every file. A folder
-    /// offers none.
+    /// offers none, as the storage on its own does, which lists every file.
     #[must_use]
     pub fn offers(&self) -> Vec<Offer> {
         let one = |k: &Kind| Offer::of(&k.name, k.extensions.clone());
@@ -170,7 +188,7 @@ impl Request {
             .collect();
         let mut out = Vec::new();
         match self.mode {
-            Mode::Folder => return out,
+            Mode::Folder | Mode::Manage => return out,
             Mode::Save => out.extend(kinds.iter().copied().map(one)),
             Mode::Open => {
                 if kinds.len() > 1 {
@@ -542,6 +560,7 @@ impl Drawn {
     fn filter(&self) -> Vec<String> {
         match self.request.mode {
             Mode::Folder => vec![FOLDERS_ONLY.into()],
+            Mode::Manage => Vec::new(),
             Mode::Open | Mode::Save => self.offer().extensions,
         }
     }
@@ -560,6 +579,14 @@ impl Drawn {
     fn typed_path(&self) -> Option<String> {
         let name = self.typed.trim();
         (!name.is_empty()).then(|| self.resolve(name))
+    }
+
+    /// **What the name field holds is `name`** now, where the dialog has one.
+    fn name_is(&mut self, name: String, answer: &mut Answer) {
+        self.typed = name;
+        if self.request.mode.chooses() {
+            answer.push(self.at(NAME), json!({"value": self.typed}));
+        }
     }
 
     fn said(&self) -> Value {
@@ -760,6 +787,7 @@ impl Drawn {
                 None => Vec::new(),
             },
             Mode::Folder => vec![self.typed_path().unwrap_or_else(|| self.dir.clone())],
+            Mode::Manage => return self.cancel(),
         };
         if paths.is_empty() {
             return self.say(match self.request.mode {
@@ -782,7 +810,7 @@ impl Drawn {
     }
 
     /// **A save to `path`**: written where its folder holds no file by its
-    /// name; else asked once, and written on the second accept. A folder
+    /// name; else asked about, in a dialog over this one. A folder
     /// other than the one shown is gone to first, the name kept, and the
     /// save decided once it is listed.
     fn save(&mut self, path: String) -> Answer {
@@ -816,8 +844,8 @@ impl Drawn {
     /// caller hears the kind and the paths.
     fn chosen(&mut self, paths: Vec<String>) -> Answer {
         let kind = match self.request.mode {
-            Mode::Folder => String::new(),
-            _ => self.offer().name,
+            Mode::Open | Mode::Save => self.offer().name,
+            Mode::Folder | Mode::Manage => String::new(),
         };
         // what is chosen is used: the folder, or each file, the first last
         // so that it heads the list
@@ -932,12 +960,10 @@ impl Drawn {
         if self.up && self.fresh && self.request.mode == Mode::Save {
             name["select"] = self.stem()["select"].clone();
         }
-        let mut captions = vec![match self.request.mode {
-            Mode::Folder => "Folder",
-            Mode::Open | Mode::Save => "Name",
-        }];
+        let files = self.request.mode.files();
+        let mut captions = vec![if files { "Name" } else { "Folder" }];
         let mut fields = vec![name];
-        if self.request.mode != Mode::Folder {
+        if files {
             let labels: Vec<String> = self.request.offers().into_iter().map(|o| o.label).collect();
             captions.push("File type");
             fields.push(
@@ -960,12 +986,15 @@ impl Drawn {
 
     /// **The dialog's widgets**, as it stands now.
     fn dialog(&self) -> Value {
-        let files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
+        let chooses = self.request.mode.chooses();
+        let mut files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
             "filter": self.filter(), "multiple": self.request.multiple, "weight": 1,
             "parent": false, "min_h": CHOOSER_MIN_H, "sort": self.order.to_value(),
             "show_hidden": self.show_hidden,
-            "tools": storage::enabled(self.request.mode).map(Tool::name).collect::<Vec<_>>(),
-            "bind": ["widget", self.at(NAME), "value"]});
+            "tools": storage::enabled(self.request.mode).map(Tool::name).collect::<Vec<_>>()});
+        if chooses {
+            files["bind"] = json!(["widget", self.at(NAME), "value"]);
+        }
         let mut places = json!({"type": "table", "id": self.at(PLACES), "w": PLACES_W,
             "columns": ["places"]});
         if let (Some(node), Value::Object(listed)) = (places.as_object_mut(), self.places()) {
@@ -973,20 +1002,28 @@ impl Drawn {
         }
         let body = json!({"type": "layout", "flow": "row", "weight": 1, "margin": 0,
             "gap": FIELD_GAP, "children": [places, files]});
-        let rows = vec![
-            self.nav(),
-            body,
-            self.fields(),
+        let mut rows = vec![self.nav(), body];
+        if chooses {
+            rows.push(self.fields());
+        }
+        rows.push(
             json!({"type": "label", "id": self.at(SAYS), "text": self.says,
             "wrap": 1, "dot": "destructive", "shown": !self.says.is_empty()}),
-        ];
+        );
+        // with nothing to choose, the one button closes it
+        let mut buttons = vec![json!({"type": "separator", "weight": 1, "line": false})];
+        if chooses {
+            buttons.push(
+                json!({"type": "button", "id": self.at(CANCEL), "label": "Cancel",
+                "variant": "outline"}),
+            );
+        }
+        buttons.push(
+            json!({"type": "button", "id": self.at(ACCEPT), "label": self.request.accept,
+            "default": true, "variant": if chooses { "default" } else { "outline" }}),
+        );
         let footer = json!({"type": "layout", "flow": "row", "hug": true, "pack": true,
-        "margin": 0, "gap": FOOTER_GAP, "children": [
-            {"type": "separator", "weight": 1, "line": false},
-            {"type": "button", "id": self.at(CANCEL), "label": "Cancel", "variant": "outline"},
-            {"type": "button", "id": self.at(ACCEPT), "label": self.request.accept,
-                "default": true, "variant": "default"},
-        ]});
+            "margin": 0, "gap": FOOTER_GAP, "children": buttons});
         json!({"type": "layout", "id": self.id, "modal": true, "large": true,
         "open": self.up,
         "title": self.request.title, "flow": "col", "children": [
@@ -1088,12 +1125,13 @@ impl Presenter for Drawn {
         answer.push(self.at(SAYS), self.said());
         // the keys go where the hand starts: a save's name, its stem
         // selected, and an open's files
-        answer.push(self.at(NAME), json!({"value": self.typed}));
+        let name = std::mem::take(&mut self.typed);
+        self.name_is(name, &mut answer);
         if self.request.mode == Mode::Save {
             // after the value, which it is a selection of
             answer.push(self.at(NAME), self.stem());
         }
-        if self.request.mode != Mode::Folder {
+        if self.request.mode.files() {
             answer.push(self.at(TYPE), json!({"options": labels, "index": 0}));
         }
         answer.push(
@@ -1194,8 +1232,8 @@ impl Presenter for Drawn {
                     if let Some(last) = self.selected.last()
                         && *last != self.typed
                     {
-                        self.typed = last.clone();
-                        answer.push(self.at(NAME), json!({"value": self.typed}));
+                        let name = last.clone();
+                        self.name_is(name, &mut answer);
                     }
                     self.usables(&mut answer);
                     answer
@@ -1225,7 +1263,7 @@ impl Presenter for Drawn {
                             self.typed.clear();
                             self.accept()
                         }
-                        Mode::Folder => Answer::default(),
+                        Mode::Folder | Mode::Manage => Answer::default(),
                     }
                 }
                 "path" => {
@@ -1244,8 +1282,7 @@ impl Presenter for Drawn {
                     let mut answer = Answer::default();
                     self.moved(dir, &mut answer);
                     if forget {
-                        self.typed.clear();
-                        answer.push(self.at(NAME), json!({"value": ""}));
+                        self.name_is(String::new(), &mut answer);
                     }
                     answer
                 }

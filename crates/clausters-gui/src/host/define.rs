@@ -92,6 +92,8 @@ impl Host {
         // node's *type* is kept as written: a query answers in the vocabulary
         // the script wrote.
         widget::flatten_tree_axes(&mut node);
+        // The host's own dialog over this window stays up over it.
+        self.keep_storage(id, &mut node);
         // A file dialog stands in the tree as its presenter draws it.
         self.present_file_dialogs(&mut node);
         // Keep the verbatim JSON: the source of truth for persistence and reload.

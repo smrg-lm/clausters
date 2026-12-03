@@ -1,4 +1,5 @@
 use super::*;
+use crate::host::guidef::GuiNode;
 use crate::host::{ClientId, GUI_SET, Host, HostEffect};
 use clausters_core::wire::osc::{OscMessage, OscPacket};
 use serde_json::json;
@@ -570,4 +571,85 @@ fn a_window_drawn_again_keeps_the_dialog_and_one_without_it_forgets_it() {
     );
     def(&mut host, r#"{"type":"window","title":"w","children":[]}"#);
     assert!(host.file_dialogs.is_empty());
+}
+
+/// **The storage on its own has nothing to choose**: no name, no file type,
+/// one button that closes it, and a file picked does nothing; what is
+/// selected is what its tools act on.
+#[test]
+fn the_storage_on_its_own_chooses_nothing() {
+    let mut d = drawn(json!({"mode": "manage", "path": "/"}));
+    let tree = d.stand_in().to_string();
+    for gone in [NAME, TYPE, CANCEL] {
+        assert!(!tree.contains(&format!("\"id\":{}", 1000 + gone)), "{gone}");
+    }
+    d.listed(1001, Ok(&listing("/", &["a.wav"])));
+    let mut all = d.open();
+    for (tag, args) in [
+        ("select", vec![s("/a.wav")]),
+        ("entry", vec![s("/a.wav")]),
+        ("pick", vec![s("/a.wav")]),
+        ("path", vec![s("/sub")]),
+    ] {
+        all.set.extend(d.event(1001, tag, &args).set);
+    }
+    assert!(d.up, "a pick chooses nothing");
+    assert!(
+        set_on(&all, 1000 + NAME).is_empty() && set_on(&all, 1000 + TYPE).is_empty(),
+        "what is not there is not set"
+    );
+    assert_eq!(
+        report(&d.event(1000 + ACCEPT, "click", &[])),
+        Some(vec!["cancel".into()])
+    );
+    assert!(!d.up);
+}
+
+/// **The host opens the storage over any window, and nobody hears of it**:
+/// it is up once, stays up over a window its owner defines again, and as it
+/// closes it leaves the window and gives its ids back.
+#[test]
+fn the_storage_opens_over_a_window_and_goes_as_it_closes() {
+    let mut host = Host::new();
+    let window = r#"{"type":"window","children":[{"id":2,"type":"text"}]}"#;
+    let define = |host: &mut Host| {
+        host.define(1, GuiNode::parse(window.as_bytes()).unwrap());
+    };
+    define(&mut host);
+    let mut effects = Vec::new();
+    host.open_storage(1, &mut effects);
+    let id = host.storage_over(1).expect("the storage's dialog");
+    assert_eq!(host.dialog(1).and_then(|d| d.id), Some(id));
+    let focused = host.focused().map(|(window, _)| window);
+    assert_eq!(focused, Some(1), "with the keys in it");
+    host.open_storage(1, &mut effects);
+    assert_eq!(host.file_dialogs.len(), 1, "one at a time");
+
+    define(&mut host);
+    assert_eq!(host.dialog(1).and_then(|d| d.id), Some(id), "it stays up");
+    assert_eq!(host.registry.root_of(id), Some(1));
+
+    let base = host.file_dialogs[&id].base;
+    let close = host.event_message(base + ACCEPT, 0, vec![s("click")]);
+    assert!(host.file_dialog_event(&close));
+    assert!(host.dialog(1).is_none() && host.storage_over(1).is_none());
+    assert!(!host.registry.contains(id) && !host.registry.contains(base));
+    assert!(
+        !host
+            .pending_effects
+            .iter()
+            .any(|e| matches!(e, HostEffect::Emit { .. })),
+        "the window's owner hears nothing"
+    );
+    define(&mut host);
+    assert!(host.dialog(1).is_none(), "and it does not come back");
+}
+
+/// A window's files are the disk's, so its host offers no storage to manage,
+/// whoever asks for the verb.
+#[test]
+fn a_window_s_host_offers_no_storage_of_its_own() {
+    let host = Host::new();
+    assert!(!host.offers(1, "opfs"));
+    assert!(host.offers(1, "keys"));
 }

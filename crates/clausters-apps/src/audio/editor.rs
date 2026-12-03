@@ -533,7 +533,7 @@ impl Converse for AudioEditor {
         }
         // **With no file open** the window's own verbs are all it answers:
         // whatever would act on a file is refused, and says why.
-        if !self.open_files.open && !WINDOW_LEVEL.contains(&message.tag.as_str()) {
+        if !self.open_files.open && !is_window_s(&message.tag) {
             out.turn = Kind::Route;
             out.answer = Some(conversation::answer(
                 message.seq,
@@ -727,22 +727,21 @@ pub struct Follow {
     pub place: bool,
 }
 
-/// **The verbs that need no file**: the window's own, which an editor with
-/// no file open still answers -- adding a file, its keys, its file list and
-/// closing it.
-const WINDOW_LEVEL: &[&str] = &[
-    "ruler_beats",
-    "ruler_time",
-    "ruler_samples",
-    "new_file",
-    "open_file",
-    crate::chrome::OPEN_RECENT,
-    "keys",
-    "toggle_files",
-    "spectrogram_settings",
-    "close",
-    "activated",
-];
+/// **Whether `verb` is the window's own**, which an editor with no file open
+/// still answers: every application's
+/// ([`NEEDS_NO_FILE`](crate::chrome::NEEDS_NO_FILE)), its ruler, its file
+/// list and its settings.
+fn is_window_s(verb: &str) -> bool {
+    const ALSO: &[&str] = &[
+        "ruler_beats",
+        "ruler_time",
+        "ruler_samples",
+        "toggle_files",
+        "spectrogram_settings",
+        "activated",
+    ];
+    crate::chrome::NEEDS_NO_FILE.contains(&verb) || ALSO.contains(&verb)
+}
 
 /// Why a take's ruler counts no bars and beats.
 const NO_BEATS: &str = "a take has no tempo: its ruler counts seconds or samples";

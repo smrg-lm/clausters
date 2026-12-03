@@ -37,7 +37,6 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::host::files;
 use crate::host::menu::{Entry, EntryKind};
 
 /// How many paths the list keeps, whichever kinds they are.
@@ -327,7 +326,7 @@ impl Recent {
 /// from (`~`); a page's storage has none.
 #[must_use]
 pub fn users_folder() -> Option<String> {
-    if !files::STORAGE_IS_THE_DISK {
+    if !clausters_core::platform::files::STORAGE_IS_THE_DISK {
         return None;
     }
     clausters_core::platform::folders::home().map(|home| home.to_string_lossy().into_owned())
