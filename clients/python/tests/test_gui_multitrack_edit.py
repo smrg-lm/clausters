@@ -333,14 +333,15 @@ def test_the_windows_file_verbs_hand_the_session_back():
 
 
 def test_a_window_a_session_left_goes_on_answering_its_own_verbs(gui_host, tmp_path):
-    """A window with no session, on a real host: it opens one from a file, Close
-    file hands that back and leaves the window empty, and its own close closes
-    it."""
+    """A window opened over nothing, on a real host: it holds a new, untitled
+    session, opens one from a file, Close file hands that back and leaves the
+    window empty, and its own close closes it."""
     path = str(tmp_path / "kept.json")
     MultitrackSession().save(path)
     editor = MultitrackEditor(None, title="empty")
     editor.open(gui_host)
-    assert gui_host.call_app(editor.window, {"query": "file"})["empty"] is True
+    untitled = gui_host.call_app(editor.window, {"query": "file"})
+    assert untitled["empty"] is False and untitled["path"] is None
     editor.open_file(path)
     assert gui_host.call_app(editor.window, {"query": "file"})["path"] == path
     window = int(editor.window)
@@ -422,11 +423,12 @@ def test_a_window_open_already_is_listed_and_taken_by_its_id(gui_host):
     window = gui_host.open_app("multitrack", {"title": "raw"})
     listed = [w for w in app_windows(gui_host) if w.window == window]
     assert listed and listed[0].app == "multitrack" and listed[0].held
-    assert listed[0].path is None, "a window over no session is in no file"
+    assert listed[0].path is None, "a window over a new session is in no file"
     editor = open_app(window=listed[0], host=gui_host)
     assert isinstance(editor, MultitrackEditor) and int(editor.window) == window
     held, version = editor.read()
-    assert held is None, "a window over no session holds no document"
+    assert held is not None and len(held.tracks) == 0, \
+        "a window opened over nothing holds a new, empty session"
     assert version == editor.version
     with pytest.raises(ValueError):
         open_app(window=window, app="multitrack", host=gui_host)

@@ -479,6 +479,17 @@ impl Editing {
                 }
                 Err(why) => Err(why),
             },
+            // **a window opened over nothing holds a new session**, made as
+            // File > New makes one
+            ActionKind::Open {
+                session: None,
+                snapshot: None,
+            } if matches!(self.member(member), Some(Member::Multitrack(editor))
+                    if !editor.has_session()) =>
+            {
+                self.change_file(member, tracks, FileChange::New, caller, ids, &mut ran)
+                    .map(|_| json!({"transport": tracks.playback.transport()}))
+            }
             ActionKind::Open {
                 session: None,
                 snapshot: None,

@@ -58,7 +58,8 @@ class MultitrackEditor(Marking, HostedEditor):
     sweep leaves is the transport's.)
 
     Args:
-        structure: ``None`` opens without a session. Otherwise, what to open: a `clausters.gui.editing.MultitrackSession`, by the
+        structure: ``None`` opens over a new, untitled session, as File >
+            New makes one. Otherwise, what to open: a `clausters.gui.editing.MultitrackSession`, by the
             file it was opened from or saved to; or a
             `clausters.document.Multitrack`, as an untitled session whose
             first `save` names its file.

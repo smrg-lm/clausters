@@ -434,7 +434,8 @@ function alreadyOpen(structure: unknown, options: EditOptions): Editor<never> | 
 /**
  * **The applications {@link openApp} opens over nothing**, by name: what each
  * opens over -- an empty sequence for the roll, no document for the score
- * editor, no file for the audio editor, no session for the multitrack.
+ * editor, no file for the audio editor, a new, untitled session for the
+ * multitrack.
  */
 export const APPS = ["multitrack", "score", "notes", "audio"] as const;
 
@@ -504,7 +505,7 @@ async function taken(window: number, host: GuiHost | undefined, title: string | 
 }
 
 /**
- * **The editor of application `app` over nothing of the page's** -- no
+ * **The editor of application `app` over nothing of the page's** -- a new
  * session, no file, no document, an empty sequence for the roll -- and what
  * keeps it where a second `edit` finds it once it is open.
  */

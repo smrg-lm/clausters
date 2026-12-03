@@ -186,7 +186,9 @@ pub fn audio(
                 }
             })?;
             let name = if in_place {
-                file_name(path)
+                std::path::Path::new(path)
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned())
             } else {
                 format!("{stem}.w64")
             };
@@ -377,13 +379,6 @@ fn tempo_of(sequence: &EventSequence) -> Vec<clausters_document::multitrack::Tem
             extra: Default::default(),
         })
         .collect()
-}
-
-/// A path's file name.
-fn file_name(path: &str) -> String {
-    std::path::Path::new(path)
-        .file_name()
-        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// A path's file name without its extension: what a track made for it is

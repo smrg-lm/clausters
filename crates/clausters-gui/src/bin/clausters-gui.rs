@@ -103,7 +103,7 @@ usage:
                             the same place the server uses ($CLAUSTERS_DATA_DIR,
                             $XDG_DATA_HOME/clausters, ~/.local/share/clausters).
       --multitrack [file]   open the multitrack editor, over a session file or
-                            over none, with **this host as its owner**: its
+                            a new one, with **this host as its owner**: its
                             takes are read from disk (their peaks kept in the
                             session's peaks/ folder), edited, undone and played
                             here, on an engine this host opens on the machine's

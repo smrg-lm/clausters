@@ -121,6 +121,25 @@ pub struct Box {
 /// [`Track::level`].
 pub const LEVEL: &str = "level";
 
+/// **What a track is called on its row**: its name, or `track N` by its id
+/// for one that has none.
+pub fn label(track: &Track) -> String {
+    track
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("track {}", track.id.0))
+}
+
+/// **A name for a track a hand adds**: `track N`, the first number no row
+/// of `tracks` is called by, so the tracks added one after another are
+/// numbered one after another.
+fn fresh_track_name<'a>(tracks: impl Iterator<Item = &'a Track> + Clone) -> String {
+    (1..)
+        .map(|n| format!("track {n}"))
+        .find(|name| tracks.clone().all(|track| label(track) != *name))
+        .expect("a number no track is called by")
+}
+
 /// The rows a multitrack draws as, top to bottom.
 pub fn rows(multitrack: &Multitrack) -> Vec<Row> {
     multitrack
@@ -131,10 +150,7 @@ pub fn rows(multitrack: &Multitrack) -> Vec<Row> {
             Some(Row {
                 track: track.id,
                 take_lane: lane.id,
-                label: track
-                    .name
-                    .clone()
-                    .unwrap_or_else(|| format!("track {}", track.id.0)),
+                label: label(track),
                 mute: track.muted,
                 solo: track.soloed,
                 gain: level_of(track),
@@ -465,7 +481,8 @@ fn unity() -> f64 {
 /// - a name that is a track's id is **that track**, with the strip's mute, solo
 ///   and level written onto it;
 /// - a name that is no track's id is a **new track**, minted here with one
-///   empty take lane, since a track that could hold nothing is not one;
+///   empty take lane, since a track that could hold nothing is not one,
+///   and named `track N` by the first number no row is called by;
 /// - a track the report does not name is **gone**, and its take lanes and regions
 ///   with it -- which is what makes deleting a track one edit rather than a
 ///   removal per box on it;
@@ -504,8 +521,13 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         let mut track = match held {
             Some(track) => track.clone(),
             None => {
-                let made = Track::new(NodeId(next), NodeId(next + 1));
+                let mut made = Track::new(NodeId(next), NodeId(next + 1));
                 next += 2;
+                // named as it is made, never by its id: the ids of a track
+                // and its take lane are minted together
+                made.name = Some(fresh_track_name(
+                    multitrack.tracks.iter().chain(tracks.iter()),
+                ));
                 made
             }
         };
@@ -1873,6 +1895,45 @@ mod tests {
             "which is what it draws"
         );
         assert!(multitrack.tracks[0].name.is_none(), "and not what it holds");
+    }
+
+    /// **Tracks a hand adds are numbered one after another**, past the
+    /// rows already called `track N`, and never by the ids they are minted
+    /// under (a track and its take lane take two).
+    #[test]
+    fn tracks_added_one_after_another_are_numbered_so() {
+        let strip = |name: &str| Strip {
+            name: name.into(),
+            mute: false,
+            solo: false,
+            gain: 1.0,
+            curves: false,
+        };
+        let mut multitrack = Multitrack::default();
+        let names = |multitrack: &Multitrack| -> Vec<String> {
+            rows(multitrack).into_iter().map(|r| r.label).collect()
+        };
+        for added in 1..=3 {
+            let mut report: Vec<Strip> = multitrack
+                .tracks
+                .iter()
+                .map(|t| strip(&t.id.0.to_string()))
+                .collect();
+            report.push(strip(&format!("new {added}")));
+            for intent in read_rows(&multitrack, &report) {
+                crate::multitrack::handle::apply(&mut multitrack, &intent, true);
+            }
+        }
+        assert_eq!(names(&multitrack), ["track 1", "track 2", "track 3"]);
+        // one that has no name keeps its row's number taken
+        let mut multitrack = self::multitrack();
+        let report = [strip("1"), strip("new")];
+        let [MultitrackIntent::SetTracks { tracks }] = &read_rows(&multitrack, &report)[..] else {
+            panic!("one edit of the tracks");
+        };
+        assert_eq!(tracks[1].name.as_deref(), Some("track 2"));
+        multitrack.tracks = tracks.clone();
+        assert_eq!(names(&multitrack), ["track 1", "track 2"]);
     }
 
     /// A name that is no automation's id is dropped rather than minted: a

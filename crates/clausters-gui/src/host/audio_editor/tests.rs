@@ -3011,28 +3011,24 @@ fn a_client_opens_a_score_in_the_hosts_application() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **A multitrack window opened over nothing holds a new session**, made
+/// as File > New makes one: untitled, nothing to save, its verbs there; and
+/// closing that session leaves the window, holding none.
 #[test]
-fn a_multitrack_window_opens_with_no_session_and_outlives_its_last() {
+fn a_multitrack_window_opens_over_a_new_session_and_outlives_its_last() {
     let mut host = host();
     let window = host.open_multitrack(None, "empty").unwrap();
     until(&mut host, "the empty window was never drawn", |host| {
         host.window_def(window).is_some()
     });
-    assert_eq!(
-        ask(&mut host, window, json!({"query":"file"})),
-        json!({"empty":true})
-    );
+    let file = ask(&mut host, window, json!({"query":"file"}));
+    assert!(file["object"].is_i64(), "a session is open: {file}");
+    assert_eq!(file["path"], Value::Null);
+    assert_eq!(file["dirty"], false);
     assert_eq!(
         ask(&mut host, window, json!({"query":"history"}))["canUndo"],
         false
     );
-    assert_eq!(
-        ask(&mut host, window, json!({"do":{"verb":"undo"}}))["why"],
-        "no file is open"
-    );
-    ask(&mut host, window, json!({"do":{"verb":"new_file"}}));
-    let object = ask(&mut host, window, json!({"query":"file"}))["object"].clone();
-    assert!(object.is_i64());
     ask(&mut host, window, json!({"do":{"verb":"close_file"}}));
     assert!(
         host.window_def(window).is_some(),
@@ -3041,6 +3037,10 @@ fn a_multitrack_window_opens_with_no_session_and_outlives_its_last() {
     assert_eq!(
         ask(&mut host, window, json!({"query":"file"})),
         json!({"empty":true})
+    );
+    assert_eq!(
+        ask(&mut host, window, json!({"do":{"verb":"undo"}}))["why"],
+        "no file is open"
     );
     host.close_audio(window);
 }

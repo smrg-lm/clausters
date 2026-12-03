@@ -345,7 +345,8 @@ def _already_open(structure, host, options):
 
 #: **The applications `open_app` opens over nothing**, by name: what each
 #: opens over -- an empty sequence for the roll, no document for the score
-#: editor, no file for the audio editor, no session for the multitrack.
+#: editor, no file for the audio editor, a new, untitled session for the
+#: multitrack.
 APPS = ("multitrack", "score", "notes", "audio")
 
 
@@ -483,7 +484,7 @@ def _taken(window: int, host, **options):
 
 def _app_editor(app: str, **options):
     """**The editor of application ``app`` over nothing of the script's**
-    -- no session, no file, no document, an empty sequence for the roll --
+    -- a new session, no file, no document, an empty sequence for the roll --
     and the list a second `edit` finds it in once it is open."""
     if app == "multitrack":
         return MultitrackEditor(None, **options), _open_multitracks
