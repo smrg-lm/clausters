@@ -2101,3 +2101,91 @@ fn a_score_s_store_landing_after_its_window_or_its_server_went() {
     assert_eq!(score_file(&mut f, member)["path"], Value::Null);
     assert!(!f.editing.files.score.operations.busy(target));
 }
+
+/// **A new session's first Save asks where, after one saved from the close
+/// form**: the session before it was written and let go, by File > New or
+/// by Close file and then New, and the new one, given a track by the hand,
+/// is saved under no path of the one before -- its Save brings up Save as.
+/// The hand's gestures carry the version the window was last told, as a
+/// host's do.
+#[test]
+fn a_new_sessions_first_save_after_a_close_form_save_asks_where() {
+    // the version a window was last told: the highest an answer carried
+    fn told(ran: &Ran, was: i64) -> i64 {
+        ran.effects
+            .iter()
+            .filter(|e| e["kind"] == "echo")
+            .filter_map(|e| e["answer"]["docVersion"].as_i64())
+            .fold(was, i64::max)
+    }
+    for first in ["new_file", "close_file"] {
+        let mut f = Fixture::new();
+        let measured = f.open(first, 1);
+        f.land(measured.run, Ok(()));
+        f.windowed(true);
+        f.marker(f.member, 7);
+        let mut seen = f.editing.version;
+        let hand =
+            |f: &mut Fixture, seen: &mut i64, widget: i32, seq: i64, tag: &str, values: Value| {
+                let mut args = vec![json!(widget), json!(seq), json!(*seen), json!(tag)];
+                args.extend(values.as_array().cloned().unwrap_or_default());
+                let ran = f.editing.start(
+                    f.member,
+                    &json!({"verb":"event", "addr":"/gui_event", "args":args}),
+                    None,
+                    &mut f.disk,
+                    &mut f.ids,
+                );
+                *seen = told(&ran, *seen);
+                ran
+            };
+        assert!(shows_close_form(&hand(
+            &mut f,
+            &mut seen,
+            39,
+            1,
+            first,
+            json!([])
+        )));
+        let render = hand(&mut f, &mut seen, 52, 2, "click", json!([]))
+            .render
+            .unwrap();
+        let [Step::Store { path, contents }] = &render.steps[..] else {
+            panic!()
+        };
+        std::fs::write(path, contents).unwrap();
+        let landed = f.land(render.run, Ok(()));
+        seen = told(&landed, seen);
+        assert!(matches!(landed.end, Some(Ok(_))), "{landed:?}");
+        if first == "close_file" {
+            let made = hand(&mut f, &mut seen, 39, 3, "new_file", json!([]));
+            assert!(!shows_close_form(&made), "{made:?}");
+        }
+        assert_eq!(f.path(), Value::Null, "{first}");
+        let added = hand(
+            &mut f,
+            &mut seen,
+            40,
+            4,
+            "tracks",
+            json!(["track 1", "", 100, 0, 0, 1, 0]),
+        );
+        assert!(
+            f.editing.can_undo(),
+            "{first}: the track is an edit: {added:?}"
+        );
+        let asked = hand(&mut f, &mut seen, 39, 5, "save", json!([]));
+        assert!(asked.render.is_none(), "{first}: {asked:?}");
+        let answer = asked
+            .effects
+            .iter()
+            .find(|e| e["kind"] == "echo")
+            .map(|e| e["answer"].clone())
+            .unwrap_or_default();
+        assert!(answer["reason"].is_null(), "{first}: {answer}");
+        assert!(
+            answer.to_string().contains(r#""open":1"#),
+            "{first}: {answer}"
+        );
+    }
+}

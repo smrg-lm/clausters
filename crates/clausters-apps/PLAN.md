@@ -3496,10 +3496,3 @@ finished work, where a pending item reads as done.
   them in the document, is a way for data to pass between clients and
   applications, which the user means to decide on its own.
 
-- ⬜ **A new session's first Save or track failed once in the eye pass** *(found by
-  the user, 2026-10-31, in the multitrack's session steps)*. Right after a session
-  was saved and closed from the close form, File > New, a track added and File >
-  Save did not do what they do; it did not happen again. Walked by script, the
-  window's version, the file and the Save as form all come out right, so what the
-  hand did differently is open, and the symptom is what to write down next time.
-

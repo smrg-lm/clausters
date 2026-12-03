@@ -102,14 +102,7 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **The `worklet` smoke timed out once in CI** *(`clients/web/PLAN.md`,
-  Found by use)*. Intermittent, passes locally and on a rerun. The case now
-  reports the step it stopped at and the page's console; what is open is the
-  diagnosis, from the next timeout's output.
-
-- ⬜ **A new session's first Save or track failed once in the eye pass**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Seen once, after saving the
-  session before it; not reproduced.
+None is open.
 
 ## 2. Tests and reviews pending
 

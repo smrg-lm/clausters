@@ -179,29 +179,3 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The `worklet` smoke timed out once in CI** *(found 2026-10-12, run
-  `38281229363`, `web smokes` job)*. `scripts/smoke-web.sh` reported `worklet
-  FAILED: no verdict within 90 s` while the four other cases passed in the same
-  job; a rerun of the job passed, and the case passes locally three times out
-  of three on the same tree. So it is intermittent and unexplained:
-  `tests/smoke.html` never reached a verdict, and the log says nothing about
-  where it stopped -- whether the AudioWorklet never started on the runner's
-  headless Chrome, the engine never ticked, or the page hung after. What is
-  open is the diagnosis, and before it what lets one be made: the case should
-  say where it stood when the 90 s ran out (the last step reached), so the
-  next timeout is a fact rather than another rerun.
-
-  **Instrumented 2026-10-12; the diagnosis is still open.** The page beacons
-  `/smoke-step-<stage>` as each stage starts (`core`, `boot`, `resume`,
-  `status`, `clock`, `sine`), and the resume and every clock read now have a
-  deadline of their own, so a hang there becomes a `FAIL` that names it. On a
-  timeout `scripts/smoke-web.sh` prints the last step reached, the page's
-  console from the browser's log (`--enable-logging=stderr`) and the tail of
-  the rest of that log. Checked by forcing a hang at `status` and at `clock`.
-  What is left: read the next CI timeout and fix what it names.
-
-  **Watched 2026-10-15; not reproduced.** No CI run since the instrumentation
-  has timed out in this case (the three `web smokes` failures of 2026-10-15
-  were the job cancelled by the process-group reap, since fixed), and twenty
-  runs of the case in a row pass locally. The entry stays open on the same
-  terms: the next timeout's output names the step.

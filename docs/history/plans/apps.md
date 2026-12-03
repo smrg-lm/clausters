@@ -4377,3 +4377,20 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   thread rewrites, shortens and removes its file: the reader panicked on
   every run before the fix, and on none after (the test fails then, on
   the samples it hears, as it should).
+
+- ✅ **A new session's first Save or track failed once in the eye pass** *(found by
+  the user, 2026-10-31, in the multitrack's session steps)*. Right after a session
+  was saved and closed from the close form, File > New, a track added and File >
+  Save did not do what they do; it did not happen again. Walked by script, the
+  window's version, the file and the Save as form all come out right, so what the
+  hand did differently is open, and the symptom is what to write down next time.
+  **Closed 2026-12-02 without a cause found.** Walked at the editing
+  context with the versions the window is told, as a host's gestures
+  carry them, both ways the steps read -- File > New answered with the
+  close form's Save, and Close file answered so and then File > New --
+  the save lands, the window holds a new session with no file, a track
+  the hand adds is an edit, and Save brings up Save as. Nothing in the
+  path differs from what the eye pass did, and the description named no
+  symptom; the steps are kept by
+  `a_new_sessions_first_save_after_a_close_form_save_asks_where`, and a
+  failure seen again is a new entry with what the window showed.
