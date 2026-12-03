@@ -2108,5 +2108,15 @@ refused until it is let go of. A client that goes lets go of what it holds:
 the host hears a TCP or WebSocket client's connection close and lets go of
 its windows, and a client on UDP, which is never heard going, lets go of
 them itself when its host handle stops and, in Python, as its interpreter
-exits. Only a process killed outright on UDP leaves its windows held until
-the host ends; its own booted host ends with it anyway.
+exits. A process killed outright on UDP lets go of nothing, so a client
+there holds its windows for a time: thirty seconds after it last renewed,
+and its handle renews every ten while it holds any (`/gui_app_renew`).
+The host keeps the time of each such client and looks at it on its loop's
+turns, waking when the next one runs out, and does nothing while no
+client on UDP holds a window. A time was chosen over the host asking each
+client in turn, since then the host would keep a timer and send for every
+client, where a client renews by itself and only while it holds a window.
+The price is that a process stopped whole (by a signal that stops it, not
+by a debugger, whose renewing thread goes on) loses its windows after
+thirty seconds, and a handle that lost one by its time is no longer told
+its changes: it takes it again by its id.

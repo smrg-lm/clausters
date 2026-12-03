@@ -18,7 +18,7 @@ import { OscWsInterface } from "../src/base/connection.ts";
 import type { Connection } from "../src/base/connection.ts";
 import { loadCore } from "../src/base/core.ts";
 import { decodePacket, encodeMessage } from "../src/base/osc.ts";
-import { formatWindowProfile, GuiHost } from "../src/gui/host.ts";
+import { formatWindowProfile, GuiHost, RENEW_EVERY } from "../src/gui/host.ts";
 import {
     button, choice, knob, label, panel, slider, stack, tabs, toJson, waveform, window,
 } from "../src/gui/guidef.ts";
@@ -606,4 +606,42 @@ test("GuiHost: a binding by reference must reach a widget of the tree", () => {
     const elsewhere = stack({}, label("x"));
     const stray = choice(["a"], { bind: ["widget", elsewhere, "index"] });
     assert.throws(() => gui.open(window({}, stray)), /not in the tree being opened/);
+});
+
+test("GuiHost: a handle on a carrier handed to it renews the windows it holds", async (t) => {
+    // No live host: the host's half (a client on UDP that stops renewing is
+    // let go of) is the host's own test; this is the client's, which renews
+    // while it holds a window and stops once it holds none.
+    await loadCore();
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const sent: string[] = [];
+    let listener: ((packet: Uint8Array) => void) | null = null;
+    const answer = (seq: number, value: unknown) =>
+        queueMicrotask(() =>
+            listener?.(encodeMessage("/gui_app_reply", [["i", seq], ["s", JSON.stringify({ ok: value })]])),
+        );
+    const gui = new GuiHost({
+        connection: {
+            send: (packet: Uint8Array) => {
+                for (const { addr, args } of decodePacket(packet)) {
+                    sent.push(addr);
+                    if (addr === "/gui_app_open") answer(Number(args[0]), { window: 7 });
+                    if (addr === "/gui_app_release") answer(Number(args[0]), {});
+                }
+            },
+            addReply: (fn: (packet: Uint8Array) => void) => {
+                listener = fn;
+            },
+            removeReply: () => {},
+        } as unknown as Connection,
+    });
+    const renewals = () => sent.filter((addr) => addr === "/gui_app_renew").length;
+    const window = await gui.openApp("multitrack", { title: "held" });
+    assert.equal(window, 7);
+    t.mock.timers.tick(RENEW_EVERY * 1000 * 2);
+    assert.equal(renewals(), 2, "renewed while it holds the window");
+    await gui.releaseApp(window);
+    t.mock.timers.tick(RENEW_EVERY * 1000 * 3);
+    assert.equal(renewals(), 2, "holding nothing, it stops renewing");
+    gui.stop();
 });

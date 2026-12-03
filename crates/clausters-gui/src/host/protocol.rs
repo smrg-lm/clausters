@@ -255,6 +255,14 @@ pub const GUI_APP_LIST: &str = "/gui_app_list";
 /// window would leave if it closed now, in the shapes [`GUI_CLOSED`]
 /// carries. The program the host runs in may let go of any.
 pub const GUI_APP_RELEASE: &str = "/gui_app_release";
+/// `/gui_app_renew`: **the client still holds its applications' windows**.
+/// A client on UDP says nothing when it goes, so it holds them for a time
+/// (`LEASE`, thirty seconds) after it last renewed, and renews every ten
+/// while it holds any; once the time is out they are let go of, as its
+/// [`GUI_APP_RELEASE`] of each would. Not answered. A connection's close
+/// says when a client on TCP or a WebSocket goes, and it holds for as long
+/// as it is connected.
+pub const GUI_APP_RENEW: &str = "/gui_app_renew";
 /// `/gui_app_changed <window> <version>`: **what an application's window
 /// holds moved by a hand**, told the client that holds it, in every
 /// application: a gesture, a verb or a step in the window (or in a roll a

@@ -3960,3 +3960,58 @@ fn a_client_that_went_lets_go_of_its_windows() {
     );
     assert_eq!(answered(&mut host, asked, 4)["ok"]["window"], window);
 }
+
+#[test]
+fn a_client_on_udp_that_stops_renewing_lets_go_of_its_windows() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    use super::LEASE;
+
+    let mut host = host();
+    let quiet = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_987)));
+    let renewing = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_989)));
+    let connected = ClientId::Tcp(3);
+    let open = |host: &mut Host, client, seq, title: &str| {
+        opened_app(
+            host,
+            client,
+            seq,
+            "notes",
+            json!({"sequence": two_notes(), "title": title}),
+        )
+    };
+    let lost = open(&mut host, quiet, 1, "quiet");
+    let kept = open(&mut host, renewing, 2, "renewing");
+    let held = open(&mut host, connected, 3, "connected");
+    let holds = |host: &mut Host, seq: i32| -> Vec<(i64, bool)> {
+        let asked = door(host, GUI_APP_LIST, vec![OscType::Int(seq)], connected);
+        answered(host, asked, seq)["ok"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w["window"].as_i64().unwrap(), w["held"].as_bool().unwrap()))
+            .collect()
+    };
+    let t0 = web_time::Instant::now();
+    // a hold's time starts when the front first looks at it
+    let next = host.lapse_holds(t0).expect("a hold on UDP runs out");
+    assert_eq!(next, t0 + LEASE);
+    let half = t0 + LEASE / 2;
+    door(&mut host, GUI_APP_RENEW, vec![], renewing);
+    host.renew_holds(renewing, half);
+    assert_eq!(host.lapse_holds(half), Some(t0 + LEASE));
+    // the quiet one's time ran out; the renewed one's and the connection's
+    // did not
+    assert_eq!(host.lapse_holds(t0 + LEASE), Some(half + LEASE));
+    until(
+        &mut host,
+        "the quiet client's window was never let go of",
+        |h| holds(h, 4).contains(&(i64::from(lost), false)),
+    );
+    let listed = holds(&mut host, 5);
+    assert!(listed.contains(&(i64::from(kept), true)), "{listed:?}");
+    assert!(listed.contains(&(i64::from(held), true)), "{listed:?}");
+    // with none of its own held, the client keeps no time
+    door(&mut host, GUI_APP_RENEW, vec![], quiet);
+    assert_eq!(host.lapse_holds(t0 + LEASE), Some(half + LEASE));
+}

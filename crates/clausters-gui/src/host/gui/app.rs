@@ -830,6 +830,12 @@ impl App {
             }
         }
 
+        // **A client on UDP that stopped renewing lets go of its windows**,
+        // looked at again when the next hold runs out
+        if let Some(t) = self.host.lapse_holds(now) {
+            next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
+        }
+
         // **A capture that waits is written by its deadline at the latest**:
         // a read that never lands wakes nothing, and a headless window has
         // no frame of its own to wake the loop with.

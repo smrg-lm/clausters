@@ -21,13 +21,14 @@ up as the interactive widgets land.
 import atexit
 import json
 import queue
+import threading
 import time
 import weakref
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..base import _osclib
-from ..base._oscinterface import OscTcpInterface, OscUdpInterface
+from ..base._oscinterface import OscTcpInterface, OscUdpInterface, OscWsInterface
 from ..log import log as _package_log
 from .guidef import to_json, view as _view
 from .handle import WindowHandle
@@ -181,6 +182,11 @@ class GuiHost:
         #: their id -- until it closes them or lets go of them: what `stop`
         #: and the interpreter's exit let go of.
         self._apps: set[int] = set()
+        #: the thread that renews the hold on them (`_renew`), while there
+        #: is one; and what tells it the handle stopped.
+        self._renewing: "threading.Thread | None" = None
+        self._renew_lock = threading.Lock()
+        self._stopped = threading.Event()
         #: the one widget-id namespace for this host client -- recycling, so a
         #: freed subtree's ids return to the pool (the GUI sibling of the audio
         #: server's `NodeIdAllocator`). Windows and widgets share it.
@@ -356,6 +362,7 @@ class GuiHost:
         return self
 
     def start(self) -> "GuiHost":
+        self._stopped.clear()
         self._osc.start()
         _started.add(self)
         return self
@@ -374,6 +381,7 @@ class GuiHost:
 
         if ambient_host() is self:
             set_ambient_host(None)
+        self._stopped.set()
         self._let_go()
         if self._loop is not None:
             # Before the carrier, not after: the loop waits on that descriptor,
@@ -391,9 +399,9 @@ class GuiHost:
         """**Let go of every application window this client holds** on a
         host it did not boot -- one it booted ends with it: a
         ``/gui_app_release`` of each, answered to nobody, since the client is
-        going. A client on UDP is never heard going, so the host holds them
-        for it until it says so; a client on TCP is heard, and the host lets
-        go of them itself."""
+        going. A client on UDP is never heard going: the host lets go of
+        them once it stops renewing them, which is later; a client on TCP is
+        heard, and the host lets go of them itself."""
         held, self._apps = self._apps, set()
         if self._process is not None:
             return
@@ -402,6 +410,40 @@ class GuiHost:
                 self._send("/gui_app_release", 0, window)
             except OSError:
                 return
+
+    def _hold(self, window: int) -> None:
+        """**``window`` is this client's** until it closes it or lets go of
+        it, and the hold on it is renewed meanwhile (`_renew`)."""
+        with self._renew_lock:
+            self._apps.add(int(window))
+            if self._renewing is None and self._renews():
+                self._renewing = threading.Thread(
+                    target=self._renew, name="clausters-gui-renew", daemon=True)
+                self._renewing.start()
+
+    def _renews(self) -> bool:
+        """Whether the host has to be told this client still holds its
+        windows: over a connection it hears it close, and over UDP it hears
+        nothing, so it holds them for a time (`RENEW_EVERY`)."""
+        return not isinstance(self._osc, (OscTcpInterface, OscWsInterface))
+
+    def _renew(self) -> None:
+        """**``/gui_app_renew`` every `RENEW_EVERY` seconds while this client
+        holds an application's window**: the host lets go of the windows of a
+        client on UDP that stopped renewing, as it does of a connection's
+        that closed, so a process killed outright leaves nothing held for
+        long. Ends when nothing is held or the handle stops."""
+        while not self._stopped.wait(RENEW_EVERY):
+            with self._renew_lock:
+                if not self._apps:
+                    self._renewing = None
+                    return
+            try:
+                self._send("/gui_app_renew")
+            except OSError:
+                pass
+        with self._renew_lock:
+            self._renewing = None
 
     # ---- windows: open / close (the tree is a `window`-rooted GuiDef) ----
 
@@ -846,7 +888,7 @@ class GuiHost:
         ``/gui_app_open`` of its own (a box's roll), held open until its
         ``/gui_closed``."""
         self._open.add(int(window))
-        self._apps.add(int(window))
+        self._hold(window)
 
     def capture(self, id, path, timeout: float = 5.0) -> str:
         """``/gui_capture <id> <path>`` -- write the picture of window ``id``
@@ -998,7 +1040,7 @@ class GuiHost:
         window = int(answer["window"])
         # open until its `/gui_closed`, as a window this client opened is
         self._open.add(window)
-        self._apps.add(window)
+        self._hold(window)
         return window
 
     def app_windows(self, timeout: float = 5.0) -> list:
@@ -1928,6 +1970,12 @@ def _activity(pairs) -> dict:
         else:
             out[key] = int(value)
     return out
+
+
+#: Seconds between two of a handle's ``/gui_app_renew``: a third of the time
+#: the host holds a client's windows on UDP after it last renewed, so a lost
+#: datagram or two lets go of nothing.
+RENEW_EVERY = 10.0
 
 
 #: Every handle started in this process, for the exit to let go of what each

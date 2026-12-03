@@ -91,6 +91,13 @@ const DEFAULT_WS_URL = `ws://127.0.0.1:${DEFAULT_WS_PORT}`;
 export type GuiTransportName = "page" | "ws";
 
 /**
+ * Seconds between two of a handle's `/gui_app_renew`: a third of the time the
+ * host holds a client's windows on UDP after it last renewed, so a lost
+ * datagram or two lets go of nothing. The reference client's `RENEW_EVERY`.
+ */
+export const RENEW_EVERY = 10.0;
+
+/**
  * The environment variable an application names its own host in, for the
  * sessions it starts: a client there attaches to that host rather than
  * opening one, so the session's windows open in the application's window
@@ -367,6 +374,10 @@ export class GuiHost {
      * go of.
      */
     private readonly apps = new Set<number>();
+    /** Whether this handle's carrier was handed to it (`connection`). */
+    private readonly handed: boolean;
+    /** What renews the hold on {@link GuiHost.apps}, while it runs. */
+    private renewing: ReturnType<typeof setInterval> | null = null;
     /**
      * id -> its child ids, for every widget this client defined -- the subtree
      * `free` walks to return the whole branch's ids to the pool.
@@ -478,7 +489,53 @@ export class GuiHost {
         this.alloc = new GuiIdAllocator(undefined, undefined, share);
         this.wholeShare = share === undefined || share.of === 1;
         this.listener = (packet) => this.dispatch(packet);
+        this.handed = connection !== undefined;
         if (connection) this.openOn(connection);
+    }
+
+    /**
+     * **`window` is this client's** until it closes it or lets go of it, and
+     * the hold on it is renewed meanwhile, where the host has to be told.
+     */
+    private hold(window: number): void {
+        this.apps.add(window);
+        if (this.renewing !== null || !this.renews()) return;
+        this.renewing = setInterval(() => this.renew(), RENEW_EVERY * 1000);
+        // a timer of its own keeps no program alive
+        (this.renewing as { unref?: () => void }).unref?.();
+    }
+
+    /**
+     * Whether the host has to be told this client still holds its windows:
+     * the page's own host and a WebSocket's end are heard going, so only a
+     * carrier handed to the handle may need it -- one on UDP, whose host
+     * holds its windows for a time and no longer.
+     */
+    private renews(): boolean {
+        return this.handed && !(this.conn instanceof OscWsInterface);
+    }
+
+    /**
+     * **`/gui_app_renew` while this client holds an application's window**:
+     * the host lets go of the windows of a client on UDP that stopped
+     * renewing, as it does of a connection's that closed. Ends when nothing
+     * is held or the handle stops.
+     */
+    private renew(): void {
+        if (this.apps.size === 0 || !this.conn) {
+            this.stopRenewing();
+            return;
+        }
+        try {
+            this.send("/gui_app_renew");
+        } catch (error) {
+            log.debug("renewing: %s", error);
+        }
+    }
+
+    private stopRenewing(): void {
+        if (this.renewing !== null) clearInterval(this.renewing);
+        this.renewing = null;
     }
 
     /** Wires this handle's reply listener onto a carrier, once it exists. */
@@ -1299,7 +1356,7 @@ export class GuiHost {
         const window = Number((answer as { window: number }).window);
         // open until its `/gui_closed`, as a window this client opened is
         this.opened.add(window);
-        this.apps.add(window);
+        this.hold(window);
         // **The box it takes**: the host opened it on a canvas of its own,
         // which the element's takes over, the way a view opened into an
         // element draws there.
@@ -1660,7 +1717,7 @@ export class GuiHost {
      */
     holdOpen(window: number): void {
         this.opened.add(window);
-        this.apps.add(window);
+        this.hold(window);
     }
 
     /** Whether `id` is a window this host opened and has not seen close. */
@@ -2111,6 +2168,7 @@ export class GuiHost {
             log.debug("letting go on stop: %s", error);
         }
         this.apps.clear();
+        this.stopRenewing();
         for (const dispose of this.fitted.values()) dispose();
         this.fitted.clear();
         this.conn?.removeReply(this.listener);

@@ -65,6 +65,9 @@ fn waker(socket: &UdpSocket) -> io::Result<Waker> {
     Waker::to(clausters_net::loopback(socket.local_addr()?))
 }
 
+/// The shortest wait for a datagram: a read timeout of zero is refused.
+const MIN_WAIT: std::time::Duration = std::time::Duration::from_millis(1);
+
 /// Runs the **protocol-only** server front -- what `--headless` runs on a
 /// machine where no adapter answers -- until an unrecoverable socket error:
 /// receive a packet (a UDP datagram, or a framed TCP request drained after the
@@ -113,6 +116,11 @@ pub fn serve(
         {
             host.client_left(ClientId::Ws(id));
         }
+        // a client on UDP that stopped renewing lets go of its windows,
+        // looked at again when the next hold runs out
+        let now = web_time::Instant::now();
+        let lapse = host.lapse_holds(now).map(|t| (t - now).max(MIN_WAIT));
+        socket.set_read_timeout(lapse)?;
         let (len, from) = match socket.recv_from(&mut buf) {
             Ok(ok) => ok,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,

@@ -495,7 +495,8 @@ code that keeps it lives.
   it and it goes on as the host's own, asking before a close loses work,
   and a code editor session that ends lets go of its applications' windows
   rather than closing them; so does a script that goes, whether it stops
-  its host handle, its interpreter exits or its connection closes. A change here
+  its host handle, its interpreter exits, its connection closes or, on UDP,
+  it stops renewing its hold for thirty seconds. A change here
   is checked in every application, the points editor in the client's
   process included.
 - **A window's verbs reach its view, with its chrome or bare.** Every

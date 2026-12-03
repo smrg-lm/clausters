@@ -478,3 +478,38 @@ def test_a_handle_that_stops_lets_go_of_its_windows(gui_host):
     assert listed and not listed[0].held, "let go of as the handle stopped"
     again = open_app(window=window, host=gui_host)
     again.close()
+
+
+def test_a_handle_on_udp_renews_the_windows_it_holds(gui_host, monkeypatch):
+    """**A handle on UDP renews its hold while it holds a window**, since the
+    host is never told it went and lets go of the windows of one that stops
+    renewing; once it holds none, it stops."""
+    from clausters.gui import host as host_module
+    from clausters.gui.editing import app_windows
+    from clausters.gui.host import GuiHost
+
+    monkeypatch.setattr(host_module, "RENEW_EVERY", 0.05)
+    other = GuiHost(port=gui_host.target[1], transport="udp").attach(adopt_ambient=False)
+    tcp = GuiHost(port=gui_host.target[1]).attach(adopt_ambient=False)
+    sent = []
+    send = other._send
+    monkeypatch.setattr(other, "_send", lambda addr, *args: (sent.append(addr), send(addr, *args)))
+    try:
+        window = other.open_app("multitrack", {"title": "renewed"})
+        tcp_window = tcp.open_app("multitrack", {"title": "connected"})
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and sent.count("/gui_app_renew") < 2:
+            time.sleep(0.02)
+        assert sent.count("/gui_app_renew") >= 2, sent
+        assert tcp._renewing is None, "a connection's close is heard: it renews nothing"
+        listed = [w for w in app_windows(gui_host) if w.window == window]
+        assert listed and listed[0].held
+        other.release_app(window)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and other._renewing is not None:
+            time.sleep(0.02)
+        assert other._renewing is None, "holding nothing, it stops renewing"
+        tcp.release_app(tcp_window)
+    finally:
+        other.stop()
+        tcp.stop()

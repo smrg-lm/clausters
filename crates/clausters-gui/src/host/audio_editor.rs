@@ -67,7 +67,17 @@ pub(crate) struct AudioHost {
     /// What the engine publishes, once it is open: its sample clock, read
     /// with no lock ([`Host::engine_clock`]).
     engine_reading: Option<clausters_app_engine::EngineReading>,
+    /// **When each client on UDP stops holding its windows** unless it
+    /// renews ([`super::GUI_APP_RENEW`]): a client there says nothing when
+    /// it goes, so its hold is for a time ([`LEASE`]), kept for the clients
+    /// that hold a window ([`Host::lapse_holds`]).
+    leases: HashMap<ClientId, web_time::Instant>,
 }
+
+/// **How long a client on UDP holds its applications' windows after it last
+/// renewed**: three of its renewals, so a lost datagram or two lets go of
+/// nothing.
+pub const LEASE: web_time::Duration = web_time::Duration::from_secs(30);
 
 /// **What the applications' engine said to a client in the host's program**
 /// ([`Host::engine_send`], [`Host::engine_samples`]), kept until the program
@@ -226,6 +236,7 @@ impl AudioHost {
             door: EngineDoor::default(),
             engine: None,
             engine_reading: None,
+            leases: HashMap::new(),
         }
     }
 
@@ -1602,7 +1613,8 @@ impl Host {
     /// every application window it held is let go of, as its
     /// `/gui_app_release` of each would let it go, and goes on as the
     /// host's own until a client takes it. A client on UDP says nothing
-    /// when it goes, so its handle lets go of them itself.
+    /// when it goes: its handle lets go of them as it stops, and they are
+    /// let go of when it stops renewing ([`lapse_holds`](Self::lapse_holds)).
     pub fn client_left(&mut self, from: ClientId) {
         let held: Vec<i32> = self
             .audio
@@ -1621,6 +1633,52 @@ impl Host {
                 diag::warn!("{from} went: window {window}: {why}");
             }
         }
+    }
+
+    /// **Client `from` renews its hold** ([`super::GUI_APP_RENEW`]): the
+    /// windows it holds are its own for another [`LEASE`] from `now`. Only
+    /// a client on UDP holds for a time; a connection's close says when
+    /// any other goes.
+    pub(super) fn renew_holds(&mut self, from: ClientId, now: web_time::Instant) {
+        if let (ClientId::Udp(_), Some(audio)) = (from, self.audio.as_mut()) {
+            audio.leases.insert(from, now + LEASE);
+        }
+    }
+
+    /// **The holds of the clients on UDP that stopped renewing, let go
+    /// of**, as [`client_left`](Self::client_left) lets go of a connection's,
+    /// by `now`; and when the next one lapses, which the front wakes for. A
+    /// hold starts its time the first time it is seen here, and a client
+    /// that holds nothing keeps no time. A front calls this on every turn
+    /// of its loop.
+    pub fn lapse_holds(&mut self, now: web_time::Instant) -> Option<web_time::Instant> {
+        let audio = self.audio.as_mut()?;
+        let holders: std::collections::HashSet<ClientId> = audio
+            .windows
+            .values()
+            .filter_map(|window| window.opener)
+            .filter(|opener| matches!(opener, ClientId::Udp(_)))
+            .collect();
+        audio.leases.retain(|client, _| holders.contains(client));
+        for client in &holders {
+            audio.leases.entry(*client).or_insert(now + LEASE);
+        }
+        let lapsed: Vec<ClientId> = audio
+            .leases
+            .iter()
+            .filter(|(_, until)| **until <= now)
+            .map(|(client, _)| *client)
+            .collect();
+        for client in lapsed {
+            diag::warn!("{client} stopped renewing: its windows are let go of");
+            self.client_left(client);
+            if let Some(audio) = self.audio.as_mut() {
+                audio.leases.remove(&client);
+            }
+        }
+        self.audio
+            .as_ref()
+            .and_then(|audio| audio.leases.values().min().copied())
     }
 
     /// **Window `def_id` was not opened, since window `window` holds the
