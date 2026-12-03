@@ -283,6 +283,29 @@ impl Rows {
         )
     }
 
+    /// **Where cell `c` of row `i` is drawn**, and the list that cuts it, for
+    /// an owner that draws something over a cell; `None` for a row no list
+    /// shows.
+    pub(crate) fn cell(
+        &self,
+        i: usize,
+        c: usize,
+        rect: Rect,
+        scale: f32,
+        m: &Metrics,
+    ) -> Option<(Rect, Rect)> {
+        let g = self.geometry(rect, scale, m);
+        let k = self.shown.iter().position(|&s| s == i)?;
+        let row = g.row(k, self.scroll.get().clamp(0.0, g.max_scroll()));
+        let (x, w) = *g.columns.get(c)?;
+        Some((Rect::new(x, row.y, w, row.h), g.list))
+    }
+
+    /// Brings row `i` into view at the next draw.
+    pub(crate) fn reveal(&self, i: usize) {
+        self.reveal.set(Some(i));
+    }
+
     /// The body the press is filtered by.
     pub(crate) fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Rect(Self::body(input.rect, input.metrics))

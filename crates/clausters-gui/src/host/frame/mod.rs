@@ -1320,7 +1320,12 @@ pub(crate) fn picture(
     // **A dialog is the tail of the placements** (`layout` places it last), and
     // it is drawn apart: everything before it is the window as it always was,
     // and the dialog goes over all of that, in the overlay.
-    let (base, dialog) = placed.split_at(chrome::modal_start(&placed).unwrap_or(placed.len()));
+    let (base, dialogs) = placed.split_at(chrome::modals_start(&placed).unwrap_or(placed.len()));
+    // the one in reach, when it stands over another, is drawn over it
+    let over_dialog = chrome::modal_start(&placed)
+        .map(|at| at - base.len())
+        .filter(|at| *at > 0);
+    let (dialog, question) = dialogs.split_at(over_dialog.unwrap_or(dialogs.len()));
     // **The header's ground**, under the strip its element draws in the slot,
     // and the line under it as under a panel's bar -- the bar's own, when a
     // dock's bar is over it.
@@ -1411,7 +1416,8 @@ pub(crate) fn picture(
         if inputs.float.is_some() {
             dialog_card = Some(dialog[0].rect);
         }
-        draw_dividers(&mut under, &placed, base.len()..placed.len(), inputs, theme);
+        let end = base.len() + dialog.len();
+        draw_dividers(&mut under, &placed, base.len()..end, inputs, theme);
         let empty = draw_timeline_meshes(
             &mut under,
             &mut above,
@@ -1425,7 +1431,7 @@ pub(crate) fn picture(
         draw_element_overlays(&mut above, dialog, inputs, theme);
         draw_bars(&mut above, dialog, inputs, theme);
         draw_timeline_heads(&mut above, &inside, waveforms, spectrograms, inputs, theme);
-        let within = live_places(&placed, base.len()..placed.len());
+        let within = live_places(&placed, base.len()..end);
         draw_live_places(
             &mut above,
             tree,
@@ -1458,6 +1464,13 @@ pub(crate) fn picture(
                 live.append(&under);
                 top.append(&above);
             }
+        }
+        if !question.is_empty() {
+            let (into, over) = match inputs.float {
+                Some(dock) => (&mut float[1], dock),
+                None => (&mut top, area),
+            };
+            draw_question(into, question, over, inputs, theme);
         }
         Some(inside)
     };
@@ -1525,6 +1538,33 @@ pub(crate) fn picture(
         layout: layout_time,
         placed: placed.len() as u64,
     }
+}
+
+/// **A dialog that stands over another**, with a scrim of its own over
+/// `area`: the one under it is out of reach, as the window is. It goes in the
+/// batch over that one's, whole, so it holds controls and text; a texture
+/// view is not drawn in one.
+fn draw_question(
+    into: &mut Mesh,
+    question: &[layout::Placed<'_>],
+    area: Rect,
+    inputs: &FrameInputs,
+    theme: &Theme,
+) {
+    let mut card = Mesh::new();
+    collect_widgets(question, &mut card, inputs, theme);
+    draw_element_overlays(&mut card, question, inputs, theme);
+    let t = inputs.entrance.map_or(1.0, |e| {
+        e.progress(&super::motion::Part::Dialog(
+            question[0].widget.id.unwrap_or(-1),
+        ))
+    });
+    let came = super::motion::motion(t, question[0].rect, None, inputs.metrics.motion_slide);
+    card.move_since(Default::default(), came);
+    into.set_clip(None);
+    into.set_ink(Ink::default());
+    into.rect(area, with_alpha(theme.scrim, theme.scrim[3] * t));
+    into.append(&card);
 }
 
 /// **Where heavy views are drawn**: a framebuffer of `fb` whose top-left

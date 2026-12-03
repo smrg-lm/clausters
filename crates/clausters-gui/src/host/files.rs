@@ -33,8 +33,9 @@
 //!
 //! **What is in the storage is changed here too** ([`Change`]): a new folder,
 //! a rename, and in a page the copies to and from the disk (an upload, a
-//! download) and a delete, which the disk refuses. The owner asks a chooser for one (its `change`
-//! prop), the front carries it out over the storage it lists -- `std::fs`
+//! download) and a delete, which the disk refuses. A hand asks for one with
+//! a chooser's [`Tool`]s, those its owner enabled, or the owner itself (its
+//! `change` prop); the front carries it out over the storage it lists -- `std::fs`
 //! natively ([`change_disk`]), OPFS in a page -- and the chooser reports
 //! `"changed"` with what went wrong, if anything, and lists its directory
 //! again. So every file dialog manages the storage it shows with one
@@ -131,6 +132,67 @@ impl Change {
     /// download, which changes nothing in it.
     pub fn relists(&self) -> bool {
         !matches!(self, Change::Download(_))
+    }
+}
+
+/// **What a hand does to the storage from a chooser.** A chooser can do all
+/// of them and does those its owner enables (its `tools` prop).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    /// The browser's file picker, its files copied into the folder shown.
+    Upload,
+    /// The file selected, handed to the browser to keep.
+    Download,
+    /// A folder in the one shown, its name typed in a row of its own.
+    NewFolder,
+    /// The entry selected, its name typed over where it is listed.
+    Rename,
+    /// The entry selected, a file or an empty folder.
+    Delete,
+}
+
+impl Tool {
+    /// Every tool, in the order they are shown.
+    pub const ALL: [Tool; 5] = [
+        Tool::Upload,
+        Tool::Download,
+        Tool::NewFolder,
+        Tool::Rename,
+        Tool::Delete,
+    ];
+
+    /// Its name on the wire.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Tool::Upload => "upload",
+            Tool::Download => "download",
+            Tool::NewFolder => "new_folder",
+            Tool::Rename => "rename",
+            Tool::Delete => "delete",
+        }
+    }
+
+    /// The tool `name` names.
+    #[must_use]
+    pub fn read(name: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|t| t.name() == name)
+    }
+
+    /// Whether what it does begins with a name typed in the chooser.
+    #[must_use]
+    pub fn names(self) -> bool {
+        matches!(self, Tool::NewFolder | Tool::Rename)
+    }
+}
+
+/// How many characters of `name` are its stem: all but its last extension,
+/// and all of a name that has none (or only starts with a dot).
+#[must_use]
+pub fn stem_len(name: &str) -> usize {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name[..dot].chars().count(),
+        _ => name.chars().count(),
     }
 }
 
@@ -412,6 +474,24 @@ impl Chooser {
             self.go(path);
         }
         true
+    }
+
+    /// **Why `name` cannot be given to an entry of the directory shown**, or
+    /// `None` when it can: it is no name, or an entry has it, whether it is
+    /// shown or not.
+    #[must_use]
+    pub fn refuses(&self, name: &str) -> Option<String> {
+        if name.is_empty() {
+            Some("Type a name.".into())
+        } else if name.contains(['/', '\\']) {
+            Some("A name has no slash in it.".into())
+        } else if name == "." || name == ".." {
+            Some(format!("{name} is no name."))
+        } else if self.entries.iter().any(|e| e.name == name) {
+            Some(format!("{name}: there is one already."))
+        } else {
+            None
+        }
     }
 
     /// The directory shown.

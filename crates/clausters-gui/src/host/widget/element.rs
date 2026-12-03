@@ -2089,6 +2089,13 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **Whether Escape is this element's** now, ahead of the dialog it
+    /// stands in: something in it is given up first, as a name being typed
+    /// over an entry. `false` by default: Escape is the dialog's.
+    fn takes_escape(&self) -> bool {
+        false
+    }
+
     /// Whether this element, while focused, is **taking typed text** -- as
     /// against reading keys as commands (a roll's arrows, a list's letters).
     ///
@@ -2388,10 +2395,16 @@ pub trait Element: fmt::Debug {
         None
     }
 
-    /// The end of the change `ticket`; `relists` says whether what it
-    /// changed is to be listed again. Answers whether the element took it.
-    fn changed(&mut self, _ticket: u64, _relists: bool) -> bool {
-        false
+    /// **The end of the change `ask`**: carried out, or why it was not.
+    /// `None` (the default) when the element did not ask it, or asked
+    /// another since; else what it reports after `"changed"`, its selection
+    /// where the change moved it.
+    fn changed(
+        &mut self,
+        _ask: &crate::host::files::ChangeAsk,
+        _done: Result<(), &str>,
+    ) -> Option<Vec<Vec<OscType>>> {
+        None
     }
 
     /// **Where its focus ring goes**, in `rect` (its placement): the box

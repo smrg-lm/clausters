@@ -1954,6 +1954,27 @@ chooser's `remove` too, which no client reaches the disk by. A page keeps
 it, since its storage has no other manager and would only grow, and there a
 folder goes only once it is empty.
 
+*(2026-12-03: the tools are the chooser's, and the dialog enables them.)* The
+dialog had both of them take the name of the file being saved: a new folder
+was named by the field that held `untitled.py`, and a rename needed the new
+name typed there over a selection. The chooser now does each tool on what is
+selected and shown, its name typed in the list as a file explorer has it, and
+does only what its owner lists in `tools`, so what a dialog admits is one
+list (`file_dialog::storage::enabled`) and no second implementation. A save
+enables New folder alone: it is where a document is written, and an entry
+renamed or deleted by a hand aiming at the name is work moved from under
+whoever else has it. A delete acts on the entry selected and never on the
+folder shown.
+
+*(2026-12-03: what may lose work is asked in a dialog over the file dialog.)*
+A delete and a save over a file were confirmed by a second press of the same
+button, the question in a quiet line under the files, where it was not seen.
+They are one alert dialog now, in the file dialog's own tree, with the name,
+the folder and Cancel under the keys. The host had one dialog at a time in
+reach, so a dialog in another's tree is what stands over it (`modal_start`,
+`dialog_of`); it is drawn whole in the batch over the first one's, which is
+why it holds words and controls and no texture view.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

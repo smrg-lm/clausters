@@ -818,10 +818,19 @@ code that keeps it lives.
   that has none of them; an application that writes any name (the code
   editor, whose sources are text) offers All files among them; an open
   offers every kind it reads at once, each of them, and All files (`*.*`).
-  A save over a file that exists asks first. **The dialog manages the
-  storage it shows**: New folder, Rename and Delete (asked first), and in a
-  page Upload... and Download, with a line they speak in, and in a page how
-  much of the storage is used. **The dialog chooses where and which kind;
+  **What may lose work is asked in a dialog over this one**, an alert that
+  names the file and the folder it is in and whose default is Cancel: a save
+  over a file that exists, and a delete. It is never a line under the files,
+  nor a second press of the same button. **The dialog manages the
+  storage it shows, with the tools its mode enables**: New folder in every
+  one, Rename (F2) in an open and a folder's and never in a save, and in a
+  page Upload..., Download and, outside a save, Delete, of the entry selected
+  and never of the folder shown; nothing on the disk is deleted from a
+  dialog. **A name is typed where the entry
+  is**, as in a file explorer: a rename over the entry selected, a new folder
+  in a row of its own, and never in the field that holds the file's name. A
+  line says why one was refused, and in a page how much of the storage is
+  used. **The dialog chooses where and which kind;
   a kind's parameters are asked after**, in the application's own form (the
   audio editor's Save As asks the bit depth once the path is chosen), and
   **a save never converts**: it offers the kinds that write the same

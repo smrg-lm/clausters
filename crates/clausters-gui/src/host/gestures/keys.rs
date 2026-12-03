@@ -71,14 +71,16 @@ impl Gestures {
         }
         // **Tab is the ring's**, unless the focused element keeps it (code,
         // where it indents): then Ctrl+Tab and Ctrl+Shift+Tab leave it.
-        if key == Key::Tab && (ctx.ctrl || !focused_takes_tab(host, ctx)) {
+        if key == Key::Tab && (ctx.ctrl || !focused_is(host, ctx, |el| el.takes_tab())) {
             return Some(focus::step(host, ctx, ctx.shift));
         }
         // **Escape asks a dialog to go**: with one up it is the dialog's,
         // reported as `"cancel"` from the dialog for whoever defined it to free
         // -- the host does not free a node a client made. It never reaches the
         // front then, whose own Escape would close the whole window behind it.
-        if key == Key::Escape {
+        // The focused element's first where it has something to give up
+        // (a name being typed over an entry).
+        if key == Key::Escape && !focused_is(host, ctx, |el| el.takes_escape()) {
             let dialog = host
                 .layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)
                 .and_then(|placed| {
@@ -1176,16 +1178,21 @@ fn walk_writes(
     out
 }
 
-/// Whether the element focused in this window keeps Tab for itself
-/// ([`Element::takes_tab`](crate::host::widget::Element::takes_tab)).
-fn focused_takes_tab(host: &Host, ctx: &GestureCtx) -> bool {
+/// Whether the element focused in this window `says` a key is its own: Tab
+/// ([`Element::takes_tab`](crate::host::widget::Element::takes_tab)) or Escape
+/// ([`Element::takes_escape`](crate::host::widget::Element::takes_escape)).
+fn focused_is(
+    host: &Host,
+    ctx: &GestureCtx,
+    says: impl Fn(&dyn crate::host::widget::Element) -> bool,
+) -> bool {
     let Some((fdef, id)) = host.focused() else {
         return false;
     };
     fdef == ctx.def_id
         && matches!(
             host.widget_kind(ctx.def_id, id),
-            Some(crate::host::widget::WidgetKind::Custom(el)) if el.takes_tab()
+            Some(crate::host::widget::WidgetKind::Custom(el)) if says(el.as_ref())
         )
 }
 

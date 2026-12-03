@@ -205,9 +205,10 @@ impl Host {
 impl Host {
     /// **Hands widget `widget` of window `def` the end of the change
     /// `ticket`**: what went wrong, or nothing. The element reports it to
-    /// its owner (`"changed"`, with the reason or an empty one) and lists
-    /// its directory again; the answer is what the front carries out, none
-    /// for an element that is gone or asked another since.
+    /// its owner (`"changed"`, with the reason or an empty one, and its
+    /// selection where the change moved it) and lists its directory again;
+    /// the answer is what the front carries out, none for an element that is
+    /// gone or asked another since.
     pub fn deliver_changed(
         &mut self,
         def: i32,
@@ -215,11 +216,11 @@ impl Host {
         ask: &files::ChangeAsk,
         done: Result<(), String>,
     ) -> Vec<GestureEffect> {
-        let taken = self
+        let said = self
             .window_def_mut(def)
             .and_then(|tree| tree.find_mut(widget))
             .and_then(|w| w.kind.as_element_mut())
-            .is_some_and(|el| el.changed(ask.ticket, ask.change.relists()));
+            .and_then(|el| el.changed(ask, done.as_ref().copied().map_err(String::as_str)));
         // **what was used recently follows the storage**: a path removed
         // leaves the list, one renamed moves in it
         if done.is_ok()
@@ -231,22 +232,24 @@ impl Host {
                 _ => {}
             }
         }
-        if !taken {
+        let Some(said) = said else {
             return Vec::new();
-        }
+        };
         let why = done.err().unwrap_or_default();
-        let seq = self.outbox.borrow_mut().stamp(def, widget);
-        vec![
-            GestureEffect::Emit {
+        let changed = vec![
+            clausters_core::wire::osc::OscType::String("changed".into()),
+            clausters_core::wire::osc::OscType::String(why),
+        ];
+        let mut out: Vec<GestureEffect> = std::iter::once(changed)
+            .chain(said)
+            .map(|args| GestureEffect::Emit {
                 def_id: def,
                 widget_id: widget,
-                seq,
-                args: vec![
-                    clausters_core::wire::osc::OscType::String("changed".into()),
-                    clausters_core::wire::osc::OscType::String(why),
-                ],
-            },
-            GestureEffect::Redraw(def),
-        ]
+                seq: self.outbox.borrow_mut().stamp(def, widget),
+                args,
+            })
+            .collect();
+        out.push(GestureEffect::Redraw(def));
+        out
     }
 }

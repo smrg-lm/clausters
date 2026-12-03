@@ -170,6 +170,17 @@ fn byte_at(s: &str, n: usize) -> usize {
 }
 
 impl Text {
+    /// **A line typed in place by another element**, as a chooser's entry is
+    /// renamed: it holds `value`, its first `selected` characters selected.
+    pub(super) fn line(value: &str, selected: usize, text_size: f32) -> Text {
+        let mut props = Map::new();
+        props.insert("value".into(), Value::from(value));
+        let mut text = from_props(&props);
+        text.text_size = text_size;
+        text.select(&Value::from(vec![0, selected]));
+        text
+    }
+
     /// **What is selected, given**: `[start, end]` in characters, the caret
     /// at the end, or one offset for the caret alone. `false` for a value
     /// that is neither.

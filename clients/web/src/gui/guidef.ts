@@ -2555,7 +2555,8 @@ export function table(
  *
  * Its **value** is the path of the file selected, so a `text` field bound to it
  * follows the selection, and `"select" ...paths` reports the files selected
- * whether or not the value is bound. A double click or Enter on a file reports
+ * whether or not the value is bound, with `"entry" path`, the entry selected
+ * last, a file or a directory (empty for none). A double click or Enter on a file reports
  * `"pick" path`, and on a directory goes into it, reported as
  * `"path" directory`; the `..` row goes up (`parent: false` leaves it out,
  * for an owner with a control of its own that goes up).
@@ -2570,14 +2571,22 @@ export function table(
  * order. The hidden entries are left out unless `showHidden`, and a name
  * typed over the rows selects the entry it starts.
  *
- * **It changes the storage it lists**: setting `change` to
+ * **It changes the storage it lists**, with the `tools` its owner enables,
+ * none by default: `"new_folder"` and `"rename"`, and in a page `"delete"`,
+ * `"upload"` and `"download"`. Setting `tool` to one uses it on what is
+ * selected, and F2 renames. The name of a new folder is typed in a row of its
+ * own and a rename over the entry, while the chooser has the focus
+ * (`focus: 1`): Enter gives the name, Escape gives it up, and one that cannot
+ * be given reports `"refused" tool why`, and `"unrefused" tool` once it is
+ * typed again. An owner that has the paths sets `change` to
  * `{ op: "make_folder", path }` or `{ op: "rename", path, to }` -- and in a
  * page `{ op: "upload", path: folder }` or `{ op: "download", path }`, the
  * copies to and from the disk, or `{ op: "remove", path }`, a file or an empty
  * folder of the page's storage, which is refused on the disk -- has the
  * host carry it out once; the chooser then reports `"changed" why`, `why`
- * empty when it went well, and lists its folder again. In a page it also
- * says how much of the page's storage is used.
+ * empty when it went well, and lists its folder again, the entry made or
+ * renamed selected. In a page it also says how much of the page's storage is
+ * used.
  */
 export function files(
     path = ".",
@@ -2588,9 +2597,10 @@ export function files(
         parent?: boolean;
         sort?: readonly [number, "up" | "down"];
         showHidden?: boolean;
+        tools?: readonly ("new_folder" | "rename" | "delete" | "upload" | "download")[];
     } = {},
 ): View {
-    const { filter, textSize, multiple, parent, sort, showHidden, ...rest } = options;
+    const { filter, textSize, multiple, parent, sort, showHidden, tools, ...rest } = options;
     return node("files", {
         ...rest,
         ...drop([
@@ -2599,6 +2609,7 @@ export function files(
             ["parent", flag(parent)],
             ["sort", sort === undefined ? undefined : [...sort]],
             ["show_hidden", flag(showHidden)],
+            ["tools", tools === undefined ? undefined : [...tools]],
             ["filter", filter === undefined ? undefined : [...filter]],
             ["text_size", textSize],
         ]),

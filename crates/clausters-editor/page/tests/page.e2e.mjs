@@ -516,13 +516,14 @@ try {
   check(tab === "one.mjs", "and its tab takes the file's name");
 
   // **The file dialog manages the storage it shows**, as every
-  // application's does: a new folder named in its field, the file selected
-  // renamed and deleted (asked first), and in a page the copies to and from
+  // application's does: a new folder and a rename named in its list, the
+  // file selected deleted (asked in a dialog over this one), and in a page the copies to and from
   // the disk. Driven by the keys: the dialog opens with them on its files,
-  // Tab goes on to the name, and Shift+Tab from the files goes back through
-  // the places beside them, then the tools, the last first.
+  // and Shift+Tab from there goes back through the places beside them, then
+  // the tools, the last first, past those with nothing to act on: a download
+  // and a delete are reached with a file selected, the others with none.
   {
-    const TOOLS = { upload: 6, download: 5, folder: 4, rename: 3, delete: 2 };
+    const TOOLS = { upload: 3, folder: 2, download: 5, delete: 2 };
     const press = (name, mods = "") => host(`host.pressKey(${BAR}, ${JSON.stringify(name)}, ${JSON.stringify(mods)})`);
     const sketches = () =>
       evaluate(`(async () => {
@@ -544,12 +545,12 @@ try {
       for (let i = 0; i < n; i++) await press("Down");
       await sleep(200);
     };
-    /** Types `text` in the name and goes back to the files. */
+    /** Types `text` over the name being typed in the list, and gives it. */
     const name = async (text) => {
-      await press("Tab");
       await press("a", "ctrl");
       await host(`host.typeText(${BAR}, ${JSON.stringify(text)})`);
-      await press("Tab", "shift");
+      await press("Return");
+      await sleep(800);
     };
     /** Presses `tool`, from the files -- with the browser's own key where
      *  the tool needs the reader's gesture (a file picker). */
@@ -563,14 +564,14 @@ try {
     // it opens in the folder of the file in the tab, /sketches
     await key("o", "ctrl");
     await sleep(1000);
-    await name("kept");
     await tool("folder");
-    check((await sketches()) === "kept/ one.mjs", "New folder makes the folder named in the field");
+    await name("kept");
+    check((await sketches()) === "kept/ one.mjs", "New folder makes the folder named in the list");
     await reopen();
     await select(2); // kept/, one.mjs
+    await press("F2");
     await name("two.mjs");
-    await tool("rename");
-    check((await sketches()) === "kept/ two.mjs", "Rename gives the file selected the name typed");
+    check((await sketches()) === "kept/ two.mjs", "F2 renames the file selected where it is listed");
     if (page.downloadInto) {
       await page.downloadInto(disk);
       await reopen();
@@ -594,10 +595,14 @@ try {
     await reopen();
     await select(page.chooseNext ? 3 : 2);
     await tool("delete");
-    check((await sketches()).includes("two.mjs"), "Delete asks first");
+    await press("Return");
+    await sleep(800);
+    check((await sketches()).includes("two.mjs"), "Delete asks in a dialog of its own, where Enter is Cancel");
+    await tool("delete");
+    await press("Tab");
     await press("space");
     await sleep(800);
-    check(!(await sketches()).includes("two.mjs"), "and deletes the file selected once asked again");
+    check((await sketches()) === (page.chooseNext ? "brought.mjs kept/" : "kept/"), "and its Delete deletes the file selected, and nothing else");
     await press("Escape");
     rmSync(disk, { recursive: true, force: true });
   }

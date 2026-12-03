@@ -1887,10 +1887,15 @@ fn a_chooser_carries_a_change_out_says_how_it_went_and_lists_again() {
         .collect();
     assert_eq!(
         said,
-        vec![vec![
-            OscType::String("changed".into()),
-            OscType::String(String::new())
-        ]]
+        vec![
+            vec![
+                OscType::String("changed".into()),
+                OscType::String(String::new())
+            ],
+            // what is selected, which the change moved
+            vec![OscType::String("select".into()), OscType::String(b.clone())],
+            vec![OscType::String("entry".into()), OscType::String(b.clone())],
+        ]
     );
     assert!(std::path::Path::new(&b).exists() && !std::path::Path::new(&a).exists());
     let (_, _, again) = host.pending_listings()[0].clone();
@@ -2207,4 +2212,43 @@ mod bundle_mount {
         // client of this host allocates from.
         assert!(i64::from(first.def_id) >= clausters_core::wire::widgetids::HOST_BASE);
     }
+}
+
+/// **A dialog of a dialog's own tree stands over it**: placed after it,
+/// and the one in reach while it is up; two dialogs side by side are both.
+#[test]
+fn a_dialog_over_a_dialog_is_the_one_in_reach() {
+    use super::chrome::{modal_start, modals_start};
+    let m = clausters_gui_draw::metrics::Metrics::default();
+    let tree = |json: &str| {
+        let node: super::guidef::GuiNode = serde_json::from_str(json).unwrap();
+        super::widget::Widget::from_node(1, &node, &[]).unwrap()
+    };
+    let area = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 400.0, 300.0);
+    let json = |open: bool| {
+        format!(
+            r#"{{"type":"window","children":[
+                {{"id":2,"type":"layout","modal":true,"children":[
+                    {{"id":3,"type":"label","text":"a"}},
+                    {{"id":4,"type":"layout","modal":true,"open":{open},"children":[
+                        {{"id":5,"type":"button","label":"b"}}]}}]}},
+                {{"id":6,"type":"label","text":"c"}}]}}"#
+        )
+    };
+    for (open, reached) in [(false, 2), (true, 4)] {
+        let w = tree(&json(open));
+        let placed = super::layout::layout(area, &w, &m);
+        let at = |found: Option<usize>| placed[found.unwrap()].widget.id;
+        assert_eq!(at(modals_start(&placed)), Some(2));
+        assert_eq!(at(modal_start(&placed)), Some(reached));
+        let up = super::actions::dialog_of(&w).and_then(|d| d.id);
+        assert_eq!(up, Some(reached), "the tree says the same");
+    }
+    let two = tree(
+        r#"{"type":"window","children":[
+            {"id":2,"type":"layout","modal":true,"children":[]},
+            {"id":3,"type":"layout","modal":true,"children":[]}]}"#,
+    );
+    let placed = super::layout::layout(area, &two, &m);
+    assert_eq!(modal_start(&placed), modals_start(&placed));
 }

@@ -47,7 +47,7 @@ use serde_json::{Map, Value, json};
 
 use crate::host::elements::path_bar::{EDIT, GO};
 use crate::host::files::{self, Listing, Order};
-use storage::{Storage, Tool};
+use storage::Tool;
 
 /// The element's type.
 pub const KIND: &str = "file_dialog";
@@ -326,6 +326,10 @@ const PLACES_W: f64 = 140.0;
 /// The chord that gives the path to the field, as a double click on the
 /// bar does.
 const TYPE_PATH_CHORD: &str = "Ctrl+L";
+/// The dialog a question is asked in, over this one, and its buttons.
+const QUESTION: i32 = 20;
+const YES: i32 = 21;
+const NO: i32 = 22;
 /// Where its nodes with no role are numbered from.
 const SPARE: i32 = 24;
 
@@ -360,6 +364,50 @@ fn root_name() -> &'static str {
     }
 }
 
+/// **What is asked before work is lost**, in a dialog of its own over the
+/// file dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Question {
+    /// Whether the save writes over the file at this path.
+    Replace(String),
+    /// Whether the entry selected is deleted.
+    Delete { path: String, folder: bool },
+}
+
+impl Question {
+    /// Its title, and what would be lost, where.
+    fn words(&self) -> (String, String) {
+        match self {
+            Question::Replace(path) => {
+                let (dir, name) = split(path);
+                (
+                    format!("Replace \"{name}\"?"),
+                    format!(
+                        "There is a file with that name in {dir}. Saving writes over it, and \
+                         what it holds now is lost."
+                    ),
+                )
+            }
+            Question::Delete { path, folder } => {
+                let (dir, name) = split(path);
+                let what = if *folder { "folder" } else { "file" };
+                (
+                    format!("Delete the {what} \"{name}\"?"),
+                    format!("It is in {dir}. It is deleted for good: there is no undoing it."),
+                )
+            }
+        }
+    }
+
+    /// What the button that does it says.
+    fn label(&self) -> &'static str {
+        match self {
+            Question::Replace(_) => "Replace",
+            Question::Delete { .. } => "Delete",
+        }
+    }
+}
+
 /// **The dialog the host draws.**
 #[derive(Debug)]
 pub struct Drawn {
@@ -379,14 +427,17 @@ pub struct Drawn {
     names: Option<Vec<String>>,
     /// The files the chooser has selected.
     selected: Vec<String>,
+    /// The entry it has selected last, a file or a folder: what a rename and
+    /// a delete act on.
+    entry: Option<String>,
     /// What the name field holds.
     typed: String,
     /// Whether the path is being typed, the field shown for the bar, and
     /// what it holds.
     editing: bool,
     typed_dir: String,
-    /// The file a save asked about replacing: a second accept replaces it.
-    replacing: Option<String>,
+    /// What was asked in a dialog over this one, until it is answered.
+    asking: Option<Question>,
     /// A save to a folder not listed yet, decided when its listing is in.
     pending: bool,
     /// Whether it was opened and nothing has been said since: the name's
@@ -394,7 +445,8 @@ pub struct Drawn {
     fresh: bool,
     /// The kind chosen, among [`Request::offers`].
     kind: usize,
-    storage: Storage,
+    /// The line under the files: why something was refused, or nothing.
+    says: String,
     /// The folder the hand last went into, kept from one opening to the
     /// next.
     last: Option<String>,
@@ -421,14 +473,15 @@ impl Drawn {
             forward: Vec::new(),
             names: None,
             selected: Vec::new(),
+            entry: None,
             typed: String::new(),
             editing: false,
             typed_dir: String::new(),
-            replacing: None,
+            asking: None,
             pending: false,
             fresh: false,
             kind: 0,
-            storage: Storage::default(),
+            says: String::new(),
             last: None,
             recent,
             order: Order::default(),
@@ -509,19 +562,19 @@ impl Drawn {
         (!name.is_empty()).then(|| self.resolve(name))
     }
 
-    fn says(&self) -> Value {
-        json!({"text": self.storage.says, "shown": !self.storage.says.is_empty()})
+    fn said(&self) -> Value {
+        json!({"text": self.says, "shown": !self.says.is_empty()})
     }
 
     fn say(&mut self, says: &str) -> Answer {
-        self.storage.says = says.into();
-        Answer::set(self.at(SAYS), self.says())
+        self.says = says.into();
+        Answer::set(self.at(SAYS), self.said())
     }
 
     /// The stem of the name field's value, as its selection: a save's name,
     /// which what is typed then replaces.
     fn stem(&self) -> Value {
-        json!({"select": [0, stem_len(&self.typed)]})
+        json!({"select": [0, files::stem_len(&self.typed)]})
     }
 
     /// **Where it opens**: a save in the folder of the file it writes, that
@@ -559,7 +612,8 @@ impl Drawn {
         self.last = Some(to.clone());
         self.names = None;
         self.selected.clear();
-        self.disarm(answer);
+        self.entry = None;
+        self.usables(answer);
         answer.push(self.at(BAR), json!({"path": to}));
         answer.push(
             self.at(PLACES),
@@ -635,14 +689,60 @@ impl Drawn {
         }
     }
 
-    /// **The question about replacing a file, taken back**: the name, the
-    /// kind or the folder changed.
-    fn disarm(&mut self, answer: &mut Answer) {
-        if self.replacing.take().is_some() {
-            self.storage.says.clear();
-            answer.push(self.at(SAYS), self.says());
-            answer.push(self.at(ACCEPT), json!({"label": self.request.accept}));
+    /// **`question` asked**, in a dialog over this one: what may lose work is
+    /// never asked in a line under the files.
+    fn ask(&mut self, question: Question) -> Answer {
+        let (title, says) = question.words();
+        let mut answer = Answer::set(self.at(YES), json!({"label": question.label()}));
+        answer.push(
+            self.at(QUESTION),
+            json!({"title": title, "description": says, "open": true}),
+        );
+        self.asking = Some(question);
+        answer
+    }
+
+    /// **The question answered**: done, or let go of with nothing done, the
+    /// keys back where they were.
+    fn answered(&mut self, yes: bool) -> Answer {
+        let mut answer = Answer::set(self.at(QUESTION), json!({"open": 0}));
+        match self.asking.take() {
+            Some(Question::Replace(path)) if yes => {
+                let chosen = self.chosen(vec![path]);
+                answer.set.extend(chosen.set);
+                answer.report = chosen.report;
+            }
+            Some(Question::Delete { .. }) => {
+                if yes {
+                    answer.push(self.at(FILES), json!({"tool": Tool::Delete.name()}));
+                }
+                answer.push(self.at(FILES), json!({"focus": 1}));
+            }
+            Some(Question::Replace(_)) => answer.push(self.at(self.keys()), json!({"focus": 1})),
+            None => {}
         }
+        answer
+    }
+
+    /// **The question's dialog**, held closed until something is asked: what
+    /// would be lost, named whole, Cancel with the keys and the act in the
+    /// destructive role.
+    fn question(&self) -> Value {
+        let (title, says) = self
+            .asking
+            .as_ref()
+            .map_or_else(Default::default, Question::words);
+        let buttons = json!({"type": "layout", "flow": "row", "hug": true, "pack": true,
+        "margin": 0, "gap": FOOTER_GAP, "children": [
+            {"type": "separator", "weight": 1, "line": false},
+            {"type": "button", "id": self.at(NO), "label": "Cancel", "variant": "outline",
+                "default": true},
+            {"type": "button", "id": self.at(YES), "variant": "destructive",
+                "label": self.asking.as_ref().map_or("", Question::label)},
+        ]});
+        json!({"type": "layout", "id": self.at(QUESTION), "modal": true, "alert": true,
+            "hug": true, "open": self.asking.is_some(), "title": title, "description": says,
+            "flow": "col", "children": [buttons]})
     }
 
     /// **Accepted**: the paths chosen, or why there are none.
@@ -686,9 +786,6 @@ impl Drawn {
     /// other than the one shown is gone to first, the name kept, and the
     /// save decided once it is listed.
     fn save(&mut self, path: String) -> Answer {
-        if self.replacing.as_ref() == Some(&path) {
-            return self.chosen(vec![path]);
-        }
         let (dir, name) = split(&path);
         let mut answer = Answer::default();
         if !dir.is_empty() && dir != self.dir {
@@ -709,17 +806,9 @@ impl Drawn {
     /// where it holds no file by that name, else asked about.
     fn decide(&mut self, path: String) -> Answer {
         let (_, name) = split(&path);
-        let mut answer = Answer::default();
         match &self.names {
-            None => self.chosen(vec![path]),
-            Some(names) if names.contains(&name) => {
-                self.storage.says = format!("{name} already exists. Replace it?");
-                self.replacing = Some(path);
-                answer.push(self.at(SAYS), self.says());
-                answer.push(self.at(ACCEPT), json!({"label": "Replace"}));
-                answer
-            }
-            Some(_) => self.chosen(vec![path]),
+            Some(names) if names.contains(&name) => self.ask(Question::Replace(path)),
+            _ => self.chosen(vec![path]),
         }
     }
 
@@ -748,30 +837,40 @@ impl Drawn {
         answer
     }
 
-    /// **A tool pressed**: the change the chooser is asked for, and what
-    /// the tools now say.
+    /// **A tool pressed**: the chooser is asked for it, the keys going to the
+    /// name it has typed there; a delete is asked about first.
     fn tool(&mut self, tool: Tool) -> Answer {
-        let typed = self.typed_path();
-        let selected = self.selected.last().cloned();
-        let pressed = self
-            .storage
-            .press(tool, &self.dir, selected.as_deref(), typed.as_deref());
-        let mut answer = Answer::default();
-        self.replacing = None;
-        answer.push(self.at(ACCEPT), json!({"label": self.request.accept}));
-        if let Some(to) = pressed.go {
-            self.go(to, &mut answer);
+        let mut answer = self.say("");
+        if tool == Tool::Delete {
+            if let Some(path) = self.entry.clone() {
+                let folder = !self.selected.contains(&path);
+                answer
+                    .set
+                    .extend(self.ask(Question::Delete { path, folder }).set);
+            }
+            return answer;
         }
-        if let Some(change) = pressed.change {
-            self.selected.clear();
-            answer.push(self.at(FILES), json!({"change": change}));
+        answer.push(self.at(FILES), json!({"tool": tool.name()}));
+        if tool.names() {
+            answer.push(self.at(FILES), json!({"focus": 1}));
         }
-        if pressed.clear_name {
-            self.typed.clear();
-            answer.push(self.at(NAME), json!({"value": ""}));
-        }
-        answer.push(self.at(SAYS), self.says());
         answer
+    }
+
+    /// Whether `tool` has what it acts on.
+    fn usable(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Upload | Tool::NewFolder => true,
+            Tool::Download => !self.selected.is_empty(),
+            Tool::Rename | Tool::Delete => self.entry.is_some(),
+        }
+    }
+
+    /// The tools that act on what is selected, enabled where something is.
+    fn usables(&self, answer: &mut Answer) {
+        for tool in storage::enabled(self.request.mode) {
+            answer.push(self.tool_id(tool), json!({"enabled": self.usable(tool)}));
+        }
     }
 
     /// **The row over the chooser**: back, forward, up, where the folder is
@@ -814,12 +913,14 @@ impl Drawn {
             node.insert("chord".into(), json!(HIDDEN_CHORD));
         }
         children.push(hidden);
-        children.extend(
-            Tool::ALL
-                .into_iter()
-                .filter(|tool| tool.shown())
-                .map(|tool| icon(self.tool_id(tool), tool.icon(), tool.label(), true)),
-        );
+        children.extend(storage::enabled(self.request.mode).map(|tool| {
+            icon(
+                self.tool_id(tool),
+                storage::icon(tool),
+                storage::label(tool),
+                self.usable(tool),
+            )
+        }));
         json!({"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": 0,
             "gap": NAV_GAP, "children": children})
     }
@@ -863,6 +964,7 @@ impl Drawn {
             "filter": self.filter(), "multiple": self.request.multiple, "weight": 1,
             "parent": false, "min_h": CHOOSER_MIN_H, "sort": self.order.to_value(),
             "show_hidden": self.show_hidden,
+            "tools": storage::enabled(self.request.mode).map(Tool::name).collect::<Vec<_>>(),
             "bind": ["widget", self.at(NAME), "value"]});
         let mut places = json!({"type": "table", "id": self.at(PLACES), "w": PLACES_W,
             "columns": ["places"]});
@@ -875,19 +977,14 @@ impl Drawn {
             self.nav(),
             body,
             self.fields(),
-            json!({"type": "label", "id": self.at(SAYS), "text": self.storage.says,
-            "wrap": 1, "muted": 1, "shown": !self.storage.says.is_empty()}),
+            json!({"type": "label", "id": self.at(SAYS), "text": self.says,
+            "wrap": 1, "dot": "destructive", "shown": !self.says.is_empty()}),
         ];
-        let accept = if self.replacing.is_some() {
-            "Replace"
-        } else {
-            self.request.accept.as_str()
-        };
         let footer = json!({"type": "layout", "flow": "row", "hug": true, "pack": true,
         "margin": 0, "gap": FOOTER_GAP, "children": [
             {"type": "separator", "weight": 1, "line": false},
             {"type": "button", "id": self.at(CANCEL), "label": "Cancel", "variant": "outline"},
-            {"type": "button", "id": self.at(ACCEPT), "label": accept,
+            {"type": "button", "id": self.at(ACCEPT), "label": self.request.accept,
                 "default": true, "variant": "default"},
         ]});
         json!({"type": "layout", "id": self.id, "modal": true, "large": true,
@@ -896,16 +993,8 @@ impl Drawn {
             {"type": "layout", "flow": "col", "weight": 1, "margin": 0, "gap": BODY_GAP,
                 "children": rows},
             footer,
+            self.question(),
         ]})
-    }
-}
-
-/// How many characters of `name` are its stem: all but its last extension,
-/// and all of a name that has none (or only starts with a dot).
-fn stem_len(name: &str) -> usize {
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => name[..dot].chars().count(),
-        _ => name.chars().count(),
     }
 }
 
@@ -986,17 +1075,17 @@ impl Presenter for Drawn {
         self.fresh = true;
         self.start();
         self.selected.clear();
+        self.entry = None;
         self.names = None;
         self.back.clear();
         self.forward.clear();
         self.editing = false;
-        self.replacing = None;
         self.pending = false;
         self.kind = 0;
-        self.storage.reset();
+        self.says.clear();
         let labels: Vec<String> = self.request.offers().into_iter().map(|o| o.label).collect();
         let mut answer = Answer::default();
-        answer.push(self.at(SAYS), self.says());
+        answer.push(self.at(SAYS), self.said());
         // the keys go where the hand starts: a save's name, its stem
         // selected, and an open's files
         answer.push(self.at(NAME), json!({"value": self.typed}));
@@ -1015,6 +1104,7 @@ impl Presenter for Drawn {
         answer.push(self.at(PLACE), json!({"index": 0}));
         answer.push(self.at(BAR), json!({"path": self.dir}));
         self.ways(&mut answer);
+        self.usables(&mut answer);
         answer.push(self.id, json!({"title": self.request.title}));
         answer.push(self.at(ACCEPT), json!({"label": self.request.accept}));
         answer.push(self.id, json!({"open": 1}));
@@ -1026,9 +1116,13 @@ impl Presenter for Drawn {
         self.up = false;
         self.selected.clear();
         self.editing = false;
-        self.replacing = None;
         self.pending = false;
-        Answer::set(self.id, json!({"open": 0}))
+        let mut answer = Answer::default();
+        if self.asking.take().is_some() {
+            answer.push(self.at(QUESTION), json!({"open": 0}));
+        }
+        answer.push(self.id, json!({"open": 0}));
+        answer
     }
 
     fn is_up(&self) -> bool {
@@ -1051,6 +1145,9 @@ impl Presenter for Drawn {
             id - self.base
         };
         match at {
+            QUESTION if tag == "cancel" => self.answered(false),
+            NO if tag == "click" => self.answered(false),
+            YES if tag == "click" => self.answered(true),
             // Escape while the path is typed gives the bar back
             DIALOG if tag == "cancel" && self.editing => self.edit(false),
             DIALOG if tag == "cancel" => self.cancel(),
@@ -1091,12 +1188,28 @@ impl Presenter for Drawn {
             FILES => match tag {
                 "select" => {
                     self.selected = paths(args);
-                    if let Some(last) = self.selected.last() {
-                        self.typed = last.clone();
-                    }
                     let mut answer = Answer::default();
-                    self.disarm(&mut answer);
+                    // the name follows a file selected by its value, and one
+                    // renamed here
+                    if let Some(last) = self.selected.last()
+                        && *last != self.typed
+                    {
+                        self.typed = last.clone();
+                        answer.push(self.at(NAME), json!({"value": self.typed}));
+                    }
+                    self.usables(&mut answer);
                     answer
+                }
+                "entry" => {
+                    self.entry = paths(args).into_iter().next().filter(|p| !p.is_empty());
+                    let mut answer = Answer::default();
+                    self.usables(&mut answer);
+                    answer
+                }
+                "unrefused" => self.say(""),
+                "refused" => {
+                    let why = paths(args).into_iter().nth(1).unwrap_or_default();
+                    self.say(&why)
                 }
                 "pick" => {
                     let picked = paths(args);
@@ -1146,27 +1259,19 @@ impl Presenter for Drawn {
                 }
                 "changed" => {
                     let why = paths(args).into_iter().next().unwrap_or_default();
-                    self.storage.changed(&why);
-                    self.selected.clear();
-                    Answer::set(self.at(SAYS), self.says())
+                    self.say(&why)
                 }
                 // its value: the file selected, one at a time
                 path if args.is_empty() && !path.is_empty() => {
                     self.selected = vec![path.to_string()];
                     self.typed = path.to_string();
-                    let mut answer = Answer::default();
-                    self.disarm(&mut answer);
-                    answer
+                    Answer::default()
                 }
                 _ => Answer::default(),
             },
             NAME if args.is_empty() && tag != "focus" => {
-                let mut answer = Answer::default();
-                if tag != self.typed {
-                    self.typed = tag.to_string();
-                    self.disarm(&mut answer);
-                }
-                answer
+                self.typed = tag.to_string();
+                Answer::default()
             }
             TYPE if tag != "focus" => {
                 let Some(i) = index_of(tag, args).filter(|i| *i < self.request.offers().len())
@@ -1174,9 +1279,7 @@ impl Presenter for Drawn {
                     return Answer::default();
                 };
                 self.kind = i;
-                let mut answer = Answer::set(self.at(FILES), json!({"filter": self.filter()}));
-                self.disarm(&mut answer);
-                answer
+                Answer::set(self.at(FILES), json!({"filter": self.filter()}))
             }
             offset
                 if (TOOLS..TOOLS + Tool::ALL.len() as i32).contains(&offset) && tag == "click" =>

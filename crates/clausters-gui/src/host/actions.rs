@@ -74,13 +74,15 @@ pub(crate) fn resolve(
 }
 
 /// The dialog up in `widget`'s subtree: a modal panel on the path a layout
-/// places -- visible, open, and on the shown page of a stack.
+/// places -- visible, open, and on the shown page of a stack -- or the one
+/// that stands over it, a dialog of its own tree.
 pub(crate) fn dialog_of(widget: &Widget) -> Option<&Widget> {
     if !widget.visible || widget.kind.is_closed_dialog() {
         return None;
     }
     if widget.kind.is_modal() {
-        return Some(widget);
+        let over = widget.children.iter().find_map(dialog_of);
+        return Some(over.unwrap_or(widget));
     }
     if let super::widget::WidgetKind::Stack { index, .. } = &widget.kind {
         return usize::try_from(*index)

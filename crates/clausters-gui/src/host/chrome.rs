@@ -385,11 +385,34 @@ pub fn bar_at(placed: &[Placed], metrics: &Metrics, x: f64, y: f64) -> Option<(i
     })
 }
 
-/// Where the **dialog** begins in a window's placements: the index of the
+/// Where the **dialogs** begin in a window's placements: the index of the
 /// first placement of a `layout` that carries `modal`. Everything from there
-/// on is the dialog, since the layout places its dialogs last.
-pub fn modal_start(placed: &[Placed]) -> Option<usize> {
+/// on is drawn over the window, since the layout places its dialogs last.
+pub fn modals_start(placed: &[Placed]) -> Option<usize> {
     placed.iter().position(|p| p.widget.kind.is_modal())
+}
+
+/// Where the dialog **in reach** begins: the window's, or the one that stands
+/// over it, a dialog of its own tree (a question a file dialog asks). It is
+/// [`dialog_of`](super::actions::dialog_of) on the placements; everything
+/// from there on is that dialog.
+pub fn modal_start(placed: &[Placed]) -> Option<usize> {
+    let mut at = modals_start(placed)?;
+    let inside = |mut i: usize, of: usize| {
+        while let Some(parent) = placed[i].parent {
+            if parent == of {
+                return true;
+            }
+            i = parent;
+        }
+        false
+    };
+    while let Some(next) =
+        (at + 1..placed.len()).find(|&i| placed[i].widget.kind.is_modal() && inside(i, at))
+    {
+        at = next;
+    }
+    Some(at)
 }
 
 /// The rectangle of the window's dialog, when one is up.

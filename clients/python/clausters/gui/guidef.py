@@ -1903,7 +1903,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
 
 
 def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool | None = None,
-          sort=None, show_hidden: bool | None = None,
+          sort=None, show_hidden: bool | None = None, tools=None,
           text_size: float | None = None, color: str | None = None, id: int | None = None,
           **props) -> View:
     """A **file chooser**: the entries of directory ``path``, drawn by the host.
@@ -1915,7 +1915,8 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
 
     Its **value** is the path of the file selected, so a `text` field bound to
     it follows the selection, and ``("select", *paths)`` reports the files
-    selected whether or not the value is bound. A double click or Enter on a
+    selected whether or not the value is bound, with ``("entry", path)``, the
+    entry selected last, a file or a directory (empty for none). A double click or Enter on a
     file reports ``("pick", path)``, and on a directory goes into it, reported
     as ``("path", directory)``; the ``..`` row goes up (``parent=False``
     leaves it out, for an owner with a control of its own that goes up).
@@ -1931,20 +1932,29 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     sets the order. The hidden entries are left out unless ``show_hidden``,
     and a name typed over the rows selects the entry it starts.
 
-    **It changes the storage it lists**: setting ``change`` to
+    **It changes the storage it lists**, with the ``tools`` its owner enables,
+    none by default: ``"new_folder"`` and ``"rename"``, and in a page
+    ``"delete"``, ``"upload"`` and ``"download"``. Setting ``tool`` to one
+    uses it on what is selected, and F2 renames. The name of a new folder is
+    typed in a row of its own and a rename over the entry, while the chooser
+    has the focus (``focus=1``): Enter gives the name, Escape gives it up, and
+    one that cannot be given reports ``("refused", tool, why)``, and
+    ``("unrefused", tool)`` once it is typed again. An owner that has the
+    paths sets ``change`` to
     ``{"op": "make_folder", "path": ...}`` or ``{"op": "rename", "path": ...,
     "to": ...}`` -- and in a page ``{"op": "upload", "path": folder}`` or
     ``{"op": "download", "path": ...}``, the copies to and from the disk, or
     ``{"op": "remove", "path": ...}``, a file or an empty folder of the page's
     storage, which is refused on the disk -- has the host carry it out once;
     the chooser then reports ``("changed", why)``, ``why`` empty when it went
-    well, and lists its folder again. In a page it also says how much of the
-    page's storage is used."""
+    well, and lists its folder again, the entry made or renamed selected. In a
+    page it also says how much of the page's storage is used."""
     extra = _drop_none(path=path, filter=None if filter is None else list(filter),
                        multiple=1 if multiple else None,
                        parent=None if parent is None else int(parent),
                        sort=None if sort is None else list(sort),
                        show_hidden=None if show_hidden is None else int(show_hidden),
+                       tools=None if tools is None else list(tools),
                        text_size=text_size, color=color)
     return node("files", id=id, **extra, **props)
 

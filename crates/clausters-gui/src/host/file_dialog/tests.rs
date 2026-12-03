@@ -124,7 +124,7 @@ fn a_save_with_no_name_says_so() {
     let answer = d.event(1006, "click", &[]);
     assert_eq!(answer.report, None);
     assert!(d.up);
-    assert!(d.storage.says.contains("name"));
+    assert!(d.says.contains("name"));
 }
 
 /// **An open opens what is selected, or the path typed**, several at once
@@ -199,33 +199,58 @@ fn a_folder_is_the_one_shown_or_typed() {
     assert!(!tree.contains("File type"));
 }
 
-/// **The tools are the dialog's**: a rename asks the chooser, whose answer
-/// is said, and no tool deletes
-/// what is on the disk.
+/// **A save makes folders and changes nothing else**: a new folder's name is
+/// typed in the chooser, and the name field is the file's, left alone.
+#[test]
+fn a_save_only_makes_folders() {
+    let mut d = drawn(json!({"mode": "save", "path": "/a/untitled.py"}));
+    d.open();
+    let tree = d.stand_in();
+    assert_eq!(find(&tree, 1001).unwrap()["tools"], json!(["new_folder"]));
+    assert!(!tree.to_string().contains("Rename") && !tree.to_string().contains("Delete"));
+    let folder = d.event(d.tool_id(Tool::NewFolder), "click", &[]);
+    let asked = set_on(&folder, 1001);
+    assert_eq!(asked["tool"], json!("new_folder"));
+    assert_eq!(asked["focus"], json!(1));
+    assert!(set_on(&folder, 1002).is_empty());
+    d.event(1001, "changed", &[s("")]);
+    d.event(1001, "select", &[]);
+    d.event(1001, "entry", &[s("/a/takes")]);
+    assert_eq!(d.typed, "untitled.py");
+}
+
+/// **The tools are the chooser's, asked for by name**: a rename is enabled
+/// over an entry, and the dialog says why one was refused.
 #[test]
 fn the_tools_ask_the_chooser_and_say_its_answer() {
     let mut d = drawn(json!({"path": "/a"}));
-    let tree = d.stand_in().to_string();
-    assert!(tree.contains("Rename") && !tree.contains("Delete"));
-    let rename = d.tool_id(Tool::Rename);
-    d.event(1001, "/a/x.wav", &[]);
-    d.event(1002, "y.wav", &[]);
-    let moved = d.event(rename, "click", &[]);
-    assert!(
-        moved.set.contains(&(
-            1001,
-            vec![(
-                "change".into(),
-                json!({"op": "rename", "path": "/a/x.wav", "to": "/a/y.wav"})
-            )]
-        )),
-        "{:?}",
-        moved.set
+    let tree = d.stand_in();
+    assert_eq!(
+        find(&tree, 1001).unwrap()["tools"],
+        json!(["new_folder", "rename"])
     );
-    let said = d.event(1001, "changed", &[s("/a/x.wav: busy")]);
-    let (id, props) = &said.set[0];
-    assert_eq!(*id, 1004);
-    assert!(props.contains(&("text".into(), json!("/a/x.wav: busy"))));
+    let rename = d.tool_id(Tool::Rename);
+    assert_eq!(
+        find(&tree, rename).unwrap()["enabled"],
+        json!(false),
+        "nothing is selected"
+    );
+    // a folder is renamed as a file is
+    let on = d.event(1001, "entry", &[s("/a/takes")]);
+    assert_eq!(set_on(&on, rename)["enabled"], json!(true));
+    let asked = d.event(rename, "click", &[]);
+    assert_eq!(set_on(&asked, 1001)["tool"], json!("rename"));
+    // a file renamed is the one selected, and the name follows it
+    let moved = d.event(1001, "select", &[s("/a/y.wav")]);
+    assert_eq!(set_on(&moved, 1002)["value"], json!("/a/y.wav"));
+    // why it was refused is said, until it is typed again
+    let why = "x.wav: there is one already.";
+    d.event(1001, "refused", &[s("rename"), s(why)]);
+    assert_eq!(d.says, why);
+    d.event(1001, "unrefused", &[s("rename")]);
+    assert_eq!(d.says, "");
+    d.event(1001, "changed", &[s("/a/x.wav: busy")]);
+    assert_eq!(d.says, "/a/x.wav: busy");
 }
 
 /// Escape, the close mark and Cancel report a cancel.
@@ -243,31 +268,69 @@ fn a_cancel_is_reported() {
     );
 }
 
-/// **A save over a file the folder holds asks first**: the accepting button
-/// says Replace, a second accept replaces it, and a name changed takes the
-/// question back.
+/// **A save over a file the folder holds asks first**, in a dialog over this
+/// one that names it and has Cancel under the keys: nothing is written until
+/// Replace is pressed there, and Escape answers no.
 #[test]
 fn a_save_over_a_file_asks_before_replacing_it() {
     let mut d = drawn(json!({"mode": "save", "kinds": [["WAV", ["wav"]]], "path": "/takes/a.wav"}));
     d.listed(1001, Ok(&listing("/takes", &["a.wav"])));
-    let asked = d.event(1006, "click", &[]);
-    assert_eq!(asked.report, None);
-    assert!(d.storage.says.contains("a.wav already exists"));
-    assert_eq!(set_on(&asked, 1006)["label"], json!("Replace"));
-    // another name: the question goes, and a new file is written at once
-    let changed = d.event(1002, "b", &[]);
-    assert_eq!(set_on(&changed, 1006)["label"], json!("Save"));
+    let (question, yes, no) = (d.at(QUESTION), d.at(YES), d.at(NO));
+    assert_eq!(find(&d.stand_in(), question).unwrap()["open"], json!(false));
+    for refuse in [(question, "cancel"), (no, "click")] {
+        let asked = d.event(1006, "click", &[]);
+        assert_eq!(asked.report, None);
+        let up = set_on(&asked, question);
+        assert_eq!(up["open"], json!(true));
+        assert!(up["title"].as_str().unwrap().contains("a.wav"));
+        assert!(up["description"].as_str().unwrap().contains("/takes"));
+        assert_eq!(set_on(&asked, yes)["label"], json!("Replace"));
+        let tree = d.stand_in();
+        assert_eq!(find(&tree, no).unwrap()["default"], json!(true));
+        let let_go = d.event(refuse.0, refuse.1, &[]);
+        assert_eq!((let_go.report.is_none(), d.is_up()), (true, true));
+        assert_eq!(set_on(&let_go, question)["open"], json!(0));
+    }
+    d.event(1006, "click", &[]);
+    let chosen = d.event(yes, "click", &[]);
+    assert_eq!(report(&chosen).unwrap()[2], "/takes/a.wav");
+    assert_eq!(set_on(&chosen, question)["open"], json!(0));
+    // a new file is written at once
+    d.open();
+    d.listed(1001, Ok(&listing("/takes", &["a.wav"])));
+    d.event(1002, "b", &[]);
     assert_eq!(
         report(&d.event(1006, "click", &[])).unwrap()[2],
         "/takes/b.wav"
     );
-    d.open();
-    d.listed(1001, Ok(&listing("/takes", &["a.wav"])));
-    d.event(1006, "click", &[]);
+}
+
+/// **A delete is asked about in the same dialog**, of the entry selected and
+/// never of the folder it is in, and only its Delete asks the chooser.
+#[test]
+fn a_delete_asks_of_the_entry_selected() {
+    let mut d = drawn(json!({"path": "/a"}));
+    assert!(d.tool(Tool::Delete).set.iter().all(|(id, _)| *id == 1004));
+    assert_eq!(d.asking, None, "nothing is selected");
+    d.event(1001, "select", &[s("/a/b.mid")]);
+    d.event(1001, "entry", &[s("/a/b.mid")]);
+    let (question, yes, no) = (d.at(QUESTION), d.at(YES), d.at(NO));
+    let asked = d.tool(Tool::Delete);
+    assert!(set_on(&asked, 1001).is_empty());
     assert_eq!(
-        report(&d.event(1006, "click", &[])).unwrap()[2],
-        "/takes/a.wav",
-        "asked once, replaced on the second"
+        set_on(&asked, question)["title"],
+        json!("Delete the file \"b.mid\"?")
+    );
+    assert!(!set_on(&d.event(no, "click", &[]), 1001).contains_key("tool"));
+    d.tool(Tool::Delete);
+    let gone = d.event(yes, "click", &[]);
+    assert_eq!(set_on(&gone, 1001)["tool"], json!("delete"));
+    d.event(1001, "select", &[]);
+    d.event(1001, "entry", &[s("/a/takes")]);
+    let asked = d.tool(Tool::Delete);
+    assert_eq!(
+        set_on(&asked, question)["title"],
+        json!("Delete the folder \"takes\"?")
     );
 }
 
@@ -289,7 +352,7 @@ fn a_save_elsewhere_goes_there_first() {
     d.event(1006, "click", &[]);
     let failed = d.listed(1001, Err("/nowhere: not found"));
     assert_eq!(failed.report, None);
-    assert!(d.storage.says.contains("not found"));
+    assert!(d.says.contains("not found"));
 }
 
 /// **A save opens with the name's stem selected**, so what is typed
@@ -305,8 +368,8 @@ fn a_save_opens_with_the_stem_selected() {
     let opened = d.open();
     assert_eq!(set_on(&opened, 1002)["select"], json!([0, 6]));
     assert!(d.stand_in().to_string().contains(r#""select":[0,6]"#));
-    assert_eq!(stem_len(".bashrc"), 7);
-    assert_eq!(stem_len("notes"), 5);
+    assert_eq!(files::stem_len(".bashrc"), 7);
+    assert_eq!(files::stem_len("notes"), 5);
 }
 
 /// **The bar says where the chooser is, as its listing resolved it**, and
