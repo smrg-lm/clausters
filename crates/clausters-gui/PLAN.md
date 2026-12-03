@@ -1536,6 +1536,14 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
+- ⬜ **What is selected, one style across the looks** *(2026-12-03, the
+  user, after the selection became a grey per look)*. `selected_fill` and
+  `selected_edge` are one pair for a note, a box and a track's header, set
+  by hand per look. The design wanted is a selection style thought out for
+  the dark and the light look together: how far a selected thing stands
+  from its ground, whether a header, a box and a note select alike, and
+  what the edge adds, derived from the set's neutrals rather than picked.
+
 - ⬜ **The platforms' own file dialogs, as a second presenter** *(2026-11-26,
   with `G47`)*. A native front may present a `file_dialog` with the system's
   dialog instead of drawing it: the xdg desktop portal on Linux (`ashpd`,
@@ -1609,4 +1617,11 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A multitrack with no tracks starts its time axis further left**
+  *(2026-12-03, headless captures)*. With no row there is no header band, so
+  the ruler's `1:1` sits about 18 pixels left of where it sits once a track
+  exists, and the first track added shifts every instant under the position
+  cursor. The header band's width is the axis' indent whether or not a row
+  draws in it.
 
