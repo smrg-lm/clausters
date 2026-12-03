@@ -69,7 +69,9 @@ with the session's tools (evaluate, interrupt, restart) put away until the
 editor's page is shown again.
 
 A tab with unsaved changes shows a dot; closing it, or closing the window, asks
-before those changes are lost. On closing the window, Save all shows each tab
-with changes, and each page of an application with them, as it saves it, and
-asks where to save the ones with no file yet; cancelling there keeps the editor
-open at that tab. Undoing back to the saved text clears the dot.
+before those changes are lost. On closing the window, the question lists every
+document with changes, the applications' too, from the tab on screen on: untick
+the ones to leave out, and the rest are saved one by one, each shown as it is
+saved and asked where when it has no file yet. Cancelling there keeps the editor
+open at that tab, with nothing lost; the changes of the unticked ones are lost
+only when the editor closes. Undoing back to the saved text clears the dot.

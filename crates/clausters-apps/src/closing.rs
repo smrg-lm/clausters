@@ -128,21 +128,27 @@ pub const TITLE: &str = "Save changes?";
 /// the dialog itself is `dialog_id`.
 #[must_use]
 pub fn dialog(dialog_id: Option<i32>, says: &str, id: impl Fn(&str) -> Option<i32>) -> Value {
-    asking(dialog_id, TITLE, says, "Save", id)
+    asking(dialog_id, TITLE, says, json!({"label": "Save"}), id)
 }
 
 /// **A question before work is lost, as an alert dialog**: [`dialog`]'s,
-/// titled `title` and with its saving button labelled `save` -- the form a
-/// quit asks in ([`crate::quitting`]) is this one over every document.
+/// titled `title`, its saving button with the props `save` (its label, at
+/// least) -- the form a quit asks in ([`crate::quitting`]) is this one over
+/// every document.
 #[must_use]
 pub fn asking(
     dialog_id: Option<i32>,
     title: &str,
     says: &str,
-    save: &str,
+    save: Value,
     id: impl Fn(&str) -> Option<i32>,
 ) -> Value {
     let spring = json!({"type": "separator", "weight": 1, "line": false});
+    let mut accept = json!({"type": "button", "id": id(SAVE), "default": true,
+        "variant": "default"});
+    if let (Some(button), Value::Object(props)) = (accept.as_object_mut(), save) {
+        button.extend(props);
+    }
     let buttons = json!({
         "type": "layout",
         "flow": "row",
@@ -154,8 +160,7 @@ pub fn asking(
             {"type": "button", "id": id(DISCARD), "label": "Don't save", "variant": "destructive"},
             spring,
             {"type": "button", "id": id(CANCEL), "label": "Cancel", "variant": "outline"},
-            {"type": "button", "id": id(SAVE), "label": save, "default": true,
-                "variant": "default"},
+            accept,
         ],
     });
     json!({

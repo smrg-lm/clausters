@@ -226,15 +226,23 @@ def test_the_quit_hooks_answer_the_hosts_question():
     import json
 
     host = _host()
-    ended, told = [], []
-    host._on_quit = (lambda: ended.append(True), lambda: False, told.append)
-    host.own_unsaved(["a.py"])
+    ended, told, asked = [], [], []
+
+    def save(document):
+        asked.append(document)
+        return False
+
+    host._on_quit = (lambda: ended.append(True), save, told.append)
+    declared = [{"window": 4, "title": "a.py"}, "notes"]
+    host.own_unsaved(declared)
     assert host._osc.sent[-1][0] == "/gui_dock"
-    assert json.loads(host._osc.sent[-1][2]) == {"verb": "own_unsaved", "unsaved": ["a.py"]}
+    assert json.loads(host._osc.sent[-1][2]) == {"verb": "own_unsaved", "unsaved": declared}
     listed = [{"window": 7, "title": "Audio"}]
     assert host.dispatch("/gui_dock_unsaved", [json.dumps({"unsaved": listed})])
     assert told == [listed]
-    assert host.dispatch("/gui_dock_quit", ['{"do": "save"}'])
+    call = {"do": "save", "window": 4, "title": "a.py"}
+    assert host.dispatch("/gui_dock_quit", [json.dumps(call)])
+    assert asked == [{"window": 4, "title": "a.py"}]
     assert json.loads(host._osc.sent[-1][2]) == {"verb": "saved", "saved": False}
     assert not ended
     assert host.dispatch("/gui_dock_quit", ['{"do": "quit"}'])

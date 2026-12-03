@@ -142,7 +142,7 @@ impl Dock {
     }
 
     /// The layout of page `at`: the shown one's as it stands.
-    fn page_tree(&self, at: usize) -> Option<&Node> {
+    pub(super) fn page_tree(&self, at: usize) -> Option<&Node> {
         if at == self.page {
             Some(&self.tree)
         } else {

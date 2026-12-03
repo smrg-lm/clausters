@@ -72,15 +72,21 @@ test("the quit hooks answer the host's question", async () => {
     const host = new GuiHost({ connection });
     const ended: boolean[] = [];
     const told: unknown[] = [];
-    await host.onQuit(() => ended.push(true), async () => false, (documents) => told.push(documents));
-    host.ownUnsaved(["a.py"]);
+    const asked: unknown[] = [];
+    await host.onQuit(() => ended.push(true), async (document) => {
+        asked.push(document);
+        return false;
+    }, (documents) => told.push(documents));
+    const declared = [{ window: 4, title: "a.py" }, "notes"];
+    host.ownUnsaved(declared);
     const last = () => JSON.parse(String(sent[sent.length - 1].args[1]));
-    assert.deepEqual(last(), { verb: "own_unsaved", unsaved: ["a.py"] });
+    assert.deepEqual(last(), { verb: "own_unsaved", unsaved: declared });
     const listed = [{ window: 7, title: "Audio" }];
     feed(message("/gui_dock_unsaved", [JSON.stringify({ unsaved: listed })]));
     assert.deepEqual(told, [listed]);
-    feed(message("/gui_dock_quit", ['{"do": "save"}']));
+    feed(message("/gui_dock_quit", ['{"do": "save", "window": 4, "title": "a.py"}']));
     await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(asked, [{ window: 4, title: "a.py" }]);
     assert.deepEqual(last(), { verb: "saved", saved: false });
     assert.deepEqual(ended, []);
     feed(message("/gui_dock_quit", ['{"do": "quit"}']));

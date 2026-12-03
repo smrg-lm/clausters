@@ -1198,6 +1198,47 @@ impl Dock {
         Ok(())
     }
 
+    /// The pane a hand last pressed in or brought forward, whatever is open
+    /// over the dock.
+    pub fn focused(&self) -> Option<i32> {
+        self.focus
+    }
+
+    /// **Every pane on a page, in the order a hand goes over them from what
+    /// is on screen**: the page shown, and in it the panel with the keyboard
+    /// from its chosen tab on, coming round to the tabs before it; then the
+    /// panels after it, each so too; then the pages after this one, coming
+    /// round to the ones before, each in its own order.
+    pub fn tour(&self) -> Vec<i32> {
+        let mut out: Vec<i32> = Vec::with_capacity(self.members.len());
+        for n in 0..self.pages.len() {
+            let Some(tree) = self.page_tree((self.page + n) % self.pages.len()) else {
+                continue;
+            };
+            let mut groups: Vec<Vec<i32>> = Vec::new();
+            let mut first = 0;
+            tree.walk(&mut |_, group| {
+                let mut panes = group.panes.clone();
+                if n == 0 {
+                    if self.focus.is_some_and(|f| panes.contains(&f)) {
+                        first = groups.len();
+                    }
+                    let chosen = group.active.min(panes.len());
+                    panes.rotate_left(chosen);
+                }
+                groups.push(panes);
+            });
+            groups.rotate_left(first);
+            for pane in groups.into_iter().flatten() {
+                // a panel on several pages is gone over once
+                if !out.contains(&pane) {
+                    out.push(pane);
+                }
+            }
+        }
+        out
+    }
+
     /// **Shows pane `def_id`** in its group, and gives it the keyboard: on
     /// another page, that page is shown first, since a pane selected where
     /// nobody sees it is not shown.

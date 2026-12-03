@@ -480,16 +480,19 @@ impl AudioEditor {
         }
     }
 
-    /// **Every file that holds unsaved work**, the one in view first: what a
-    /// quit's Save all saves, one after the other.
-    pub fn unsaved_files(&self) -> Vec<i64> {
+    /// **Every file that holds unsaved work**, the one in view first, each
+    /// with the name its list shows: what a quit asks about.
+    pub fn unsaved_files(&self) -> Vec<(i64, String)> {
         if !self.open_files.open {
             return Vec::new();
         }
         std::iter::once(&self.file)
             .chain(self.open_files.parked.values())
             .filter(|file| file.dirty)
-            .map(|file| file.id.0)
+            .map(|file| {
+                let name = crate::samples::label(file.take_name().as_deref());
+                (file.id.0, name.to_string())
+            })
             .collect()
     }
 

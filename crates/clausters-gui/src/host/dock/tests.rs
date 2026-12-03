@@ -1447,3 +1447,24 @@ fn a_panel_folds_to_its_bar_in_a_column() {
     plain.restore(&saved).unwrap();
     assert!(plain.shown(1), "but only where the window still folds");
 }
+
+/// **The tour goes over every pane from the one on screen**: the panel with
+/// the keyboard from its chosen tab on and round, the panels after it, then
+/// the other pages.
+#[test]
+fn the_tour_starts_at_the_tab_on_screen_and_comes_round() {
+    let mut ws = dock((900, 300), 3.0, &[1, 2, 3, 4]);
+    ws.restore(&json!({"split": "row", "shares": [1, 1], "parts": [
+        {"tabs": [1, 2, 3], "active": 1}, {"tabs": [4], "active": 4}]}))
+        .unwrap();
+    ws.select(2).unwrap();
+    assert_eq!(ws.tour(), [2, 3, 1, 4]);
+    ws.select(4).unwrap();
+    assert_eq!(ws.tour(), [4, 2, 3, 1]);
+    ws.add_on(5, Some("c"));
+    assert_eq!(
+        ws.tour(),
+        [5, 1, 2, 3, 4],
+        "then the next page, in its order"
+    );
+}

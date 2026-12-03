@@ -165,20 +165,25 @@ code that keeps it lives.
   always knows what would be lost -- its applications say it as it
   changes, and the client that quits the application (`own_quit`) declares
   its own documents (`own_unsaved`) -- so one question, in the host's own
-  alert over the dock, names every document whose window is its work's
-  only holder and holds unsaved work, whatever page is shown. It is
-  answered Don't save, Cancel (everything stays, the panes included) or
-  Save all. **Save all goes over the documents one at a time, each in
-  view**: its page and its tab are shown, it is saved through its own Save
-  (the client's documents first, through its `save` hook, then the
-  applications', each file of a window that holds several), and the next
-  waits until it is written, so a document with no file yet asks where over
-  its own work. One that is not saved (no place given, a disk that refused)
-  calls the quit off and stays in view, and the rest is left as it was.
-  The application ends only once nothing is left to lose: work that
-  appeared meanwhile is asked about again. With nothing to lose it ends at
+  alert over the dock, lists every document whose window is its work's
+  only holder and holds unsaved work, each file of a window that holds
+  several, whatever page is shown. **Each has a box, ticked to begin with**
+  (a single document is named, with none), and the question is answered
+  Don't save, Cancel (everything stays, the panes included) or with the
+  save of the ticked ones, whose button says how many they are once that is
+  not all of them. **They are listed and saved in the order of the tabs,
+  from the one on screen**: the tabs after it and round to the ones before,
+  the panels after that one, the next pages. **They are saved one at a
+  time, each in view**: its page and its tab are shown, it is saved through
+  its own Save (a client's through its `save` hook), and the next waits
+  until it is written, so a document with no file yet asks where over its
+  own work. One that is not saved (no place given, a disk that refused)
+  calls the quit off and stays in view, and the rest is left as it was:
+  what was unticked is let go of only at the very end. The application
+  ends only once nothing else is left to lose: work that appeared
+  meanwhile is asked about again. With nothing to lose it ends at
   the first close; a close left unanswered ends it at the second, and one
-  while Save all waits asks again. The end is the client's own (`quit`:
+  while the documents are being saved asks again. The end is the client's own (`quit`:
   what it remembers, its session) when there is one. A page cannot wait for
   the question, so it asks the browser's whenever anything would be lost,
   the applications' documents included. A pane's own close (its tab, its

@@ -135,7 +135,8 @@ pub enum Said {
     /// applications' windows listed; a window let go of.
     App { seq: i32, reply: Value },
     /// `/gui_dock_quit json`: what the editor does of the quit the host
-    /// asked about: `{"do": "save"}` its own files, or `{"do": "quit"}`.
+    /// asked about: `{"do": "save", "window", "title"}` one of its files, or
+    /// `{"do": "quit"}`.
     DockQuit(Value),
     /// `/gui_dock_unsaved json`: what the host's applications would lose,
     /// as it changed: `{"unsaved": [{"window", "title"}...]}`.

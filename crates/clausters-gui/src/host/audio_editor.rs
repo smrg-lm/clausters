@@ -859,18 +859,22 @@ impl Host {
             match one {
                 FromApp::Lists(lists) => super::disk::receive(lists),
                 FromApp::Unsaved(work) => {
-                    let work: Vec<(i32, String)> =
-                        work.into_iter().map(|u| (u.window, u.title)).collect();
+                    let work = work
+                        .into_iter()
+                        .map(|doc| super::quit::Unsaved {
+                            holder: super::quit::Holder::Application,
+                            window: Some(doc.window),
+                            file: doc.file,
+                            title: doc.title,
+                        })
+                        .collect();
                     let mut fx = Vec::new();
                     self.unsaved_said(work, &mut fx);
                     self.pending_effects.extend(fx);
                 }
-                FromApp::Front(window) => {
-                    self.pending_effects.push(HostEffect::Raise(window));
-                }
                 FromApp::Saved(saved) => {
                     let mut fx = Vec::new();
-                    self.saved_all(saved, &mut fx);
+                    self.application_saved(saved, &mut fx);
                     self.pending_effects.extend(fx);
                 }
                 FromApp::Engine {

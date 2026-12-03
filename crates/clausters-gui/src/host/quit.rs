@@ -8,33 +8,39 @@
 //! - **The host always knows what would be lost.** The applications it holds
 //!   say their unsaved documents whenever that changes, and a client that
 //!   said it quits the application (`{"verb": "own_quit"}` on [`GUI_DOCK`])
-//!   declares its own (`{"verb": "own_unsaved", "unsaved": [titles]}`). That
-//!   client is told the applications' list as it changes
-//!   ([`GUI_DOCK_UNSAVED`]), so a page asked to unload knows at once.
+//!   declares its own (`{"verb": "own_unsaved", "unsaved": [...]}`), each by
+//!   its title and the window that shows it. That client is told the
+//!   applications' list as it changes ([`GUI_DOCK_UNSAVED`]), so a page asked
+//!   to unload knows at once.
 //! - **With nothing to lose, the application ends.** With something, the
-//!   host asks one question over all of it (Don't save, Cancel, Save all) in
-//!   a window of its own along the dock's edge, which stands over whatever
-//!   page is shown.
-//! - **Save all goes over the documents one at a time, each shown as it is
-//!   saved**, in the question's order: the client is told `{"do": "save"}`
-//!   ([`GUI_DOCK_QUIT`]), saves its own and answers
-//!   `{"verb": "saved", "saved": bool}`, and then the applications save
-//!   theirs through their own Save. One that was not saved -- the place to
-//!   write it not given, a disk that refused -- calls the quit off, its
-//!   document in view.
-//! - **It ends with nothing left to lose.** Work that appeared meanwhile is
-//!   asked about again. The end is the client's
-//!   `{"do": "quit"}` when there is one -- it remembers what it keeps and
-//!   ends the program -- or every window closed when there is none.
+//!   host asks one question over all of it, in a window of its own along the
+//!   dock's edge, which stands over whatever page is shown: the documents,
+//!   each with a box to tick, and Don't save, Cancel and the save of the
+//!   ticked ones ([`asked`]).
+//! - **They go in the order of the tabs, from the one on screen**
+//!   ([`Dock::tour`](super::dock::Dock::tour)), in the question and in the
+//!   saving: one at a time, each shown as it is saved, through its holder's
+//!   own Save. One that was not saved -- the place to write it not given, a
+//!   disk that refused -- calls the quit off, its document in view.
+//! - **It ends with nothing left to lose** but what was left unticked, which
+//!   is held until then. Work that appeared meanwhile is asked about again.
+//!   The end is the client's `{"do": "quit"}` when there is one -- it
+//!   remembers what it keeps and ends the program -- or every window closed
+//!   when there is none.
 //!
 //! As a window's `ask_close` does, a second close while the first is
 //! unanswered ends it anyway: an owner that stopped answering cannot keep
-//! the application open. One while Save all is under way asks again, since
-//! the question was answered and what it waits for is the hand.
+//! the application open. One while the documents are being saved asks again,
+//! since the question was answered and what it waits for is the hand.
 
 use serde_json::{Value, json};
 
 use super::*;
+
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+mod asked;
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+pub(crate) use asked::Question;
 
 /// **What the close of the dock's window does**, as [`Host::dock_close`]
 /// decides it: the front carries it out.
@@ -49,30 +55,55 @@ pub enum DockClose {
 }
 
 /// **A quit under way.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Quitting {
     /// The question is up, unanswered.
     Asked,
-    /// Save all is under way, over the documents of this holder.
-    Saving(Holder),
+    /// The ticked documents are being saved, one at a time.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    Saving(asked::Saving),
     /// The client that quits the application was told to end, and has not
     /// yet.
     Ending,
 }
 
-/// **Whose documents a Save all is saving**, the client's first.
+/// **Who holds a document**, and saves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Holder {
     /// The client that quits the application.
     Client,
-    /// The applications this host holds.
+    /// An application this host holds.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    Applications,
+    Application,
 }
 
-/// The structure the host's own question is numbered under.
-#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-const QUESTION: i64 = -7;
+/// **One document a quit would lose work in.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Unsaved {
+    /// Who saves it.
+    pub holder: Holder,
+    /// The window that shows it: every application's, and a client's where
+    /// it says one.
+    pub window: Option<i32>,
+    /// Which of its files, for a window that holds several.
+    pub file: Option<i64>,
+    /// What it is called.
+    pub title: String,
+}
+
+impl Unsaved {
+    /// A client's document as it declares it: its title, or
+    /// `{"window", "title"}` with the window that shows it.
+    fn declared(said: &Value) -> Option<Unsaved> {
+        let title = said.as_str().or_else(|| said["title"].as_str())?;
+        Some(Unsaved {
+            holder: Holder::Client,
+            window: said["window"].as_i64().and_then(|w| i32::try_from(w).ok()),
+            file: None,
+            title: title.to_string(),
+        })
+    }
+}
 
 impl Host {
     /// **The dock's window was asked to close** -- by the desktop, or a
@@ -87,30 +118,48 @@ impl Host {
         if self.quitter.is_none() && !self.holds_applications() {
             return DockClose::Panes;
         }
-        self.ask_or_end(effects)
+        self.drop_question(effects);
+        self.ask_or_end(&[], effects)
     }
 
-    /// **The question over everything a quit would lose**, or the end with
-    /// nothing to lose.
-    fn ask_or_end(&mut self, effects: &mut Vec<HostEffect>) -> DockClose {
-        let titles = self.would_lose();
-        if titles.is_empty() {
+    /// **The question over everything a quit would lose**, ticked but for
+    /// `let_go`, or the end with nothing to lose.
+    fn ask_or_end(&mut self, let_go: &[Unsaved], effects: &mut Vec<HostEffect>) -> DockClose {
+        let work = self.would_lose();
+        if work.is_empty() {
             return self.end_quit(effects);
         }
         self.quit = Some(Quitting::Asked);
-        let titles: Vec<&str> = titles.iter().map(String::as_str).collect();
-        self.ask_question(&titles, effects);
+        self.ask_question(work, let_go, effects);
         DockClose::Asked
     }
 
-    /// **Every document a quit would lose work in, by title**: the
-    /// client's own, then the applications'.
-    fn would_lose(&self) -> Vec<String> {
-        let own = self.quitter.map(|_| self.declared.iter().cloned());
-        own.into_iter()
+    /// **Every document a quit would lose work in**, the client's and the
+    /// applications', in the order of the dock's tabs from the one on screen;
+    /// what no tab shows goes last.
+    fn would_lose(&self) -> Vec<Unsaved> {
+        let own = self.quitter.map(|_| self.declared.iter());
+        let mut work: Vec<Unsaved> = own
+            .into_iter()
             .flatten()
-            .chain(self.at_risk.iter().map(|(_, title)| title.clone()))
-            .collect()
+            .chain(&self.at_risk)
+            .cloned()
+            .collect();
+        let tour = &self.dock_tour.1;
+        work.sort_by_key(|doc| {
+            doc.window
+                .and_then(|w| tour.iter().position(|&pane| pane == w))
+                .unwrap_or(usize::MAX)
+        });
+        work
+    }
+
+    /// **The dock's layout moved, or the keyboard in it**: the order its tabs
+    /// are gone over in, kept for a quit to read.
+    pub fn note_dock(&mut self, dock: &dock::Dock, moved: bool) {
+        if moved || self.dock_tour.0 != dock.focused() {
+            self.dock_tour = (dock.focused(), dock.tour());
+        }
     }
 
     /// **The quit ends**: the client that quits the application is told to,
@@ -135,15 +184,6 @@ impl Host {
         }
     }
 
-    /// The quit ended where nothing closes the dock in answer: its close
-    /// carried out as an effect.
-    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    fn end_quit_now(&mut self, effects: &mut Vec<HostEffect>) {
-        if self.end_quit(effects) == DockClose::All {
-            effects.push(HostEffect::DockClose(DockClose::All));
-        }
-    }
-
     /// Whether this host holds an application's window.
     fn holds_applications(&self) -> bool {
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
@@ -157,7 +197,7 @@ impl Host {
     /// **What the applications would lose, as they said it changed**: kept,
     /// and told to the client that quits the application.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    pub(super) fn unsaved_said(&mut self, work: Vec<(i32, String)>, effects: &mut Vec<HostEffect>) {
+    pub(super) fn unsaved_said(&mut self, work: Vec<Unsaved>, effects: &mut Vec<HostEffect>) {
         self.at_risk = work;
         self.tell_unsaved(effects);
     }
@@ -182,7 +222,7 @@ impl Host {
     fn listed(&self) -> Vec<Value> {
         self.at_risk
             .iter()
-            .map(|(window, title)| json!({"window": window, "title": title}))
+            .map(|doc| json!({"window": doc.window, "title": doc.title}))
             .collect()
     }
 
@@ -206,14 +246,11 @@ impl Host {
                 refused("only the client that quits the application declares its documents")
             }
             "own_unsaved" => match call["unsaved"].as_array() {
-                Some(titles) => {
-                    self.declared = titles
-                        .iter()
-                        .filter_map(|t| t.as_str().map(str::to_string))
-                        .collect();
+                Some(documents) => {
+                    self.declared = documents.iter().filter_map(Unsaved::declared).collect();
                     Ok(json!({"own_unsaved": self.declared.len()}))
                 }
-                None => refused("own_unsaved needs \"unsaved\", a list of titles"),
+                None => refused("own_unsaved needs \"unsaved\", a list of documents"),
             },
             "saved" if self.quitter != Some(from) => {
                 refused("only the client that quits the application saves for it")
@@ -232,198 +269,19 @@ impl Host {
             _ => return None,
         })
     }
-
-    /// **Save all, from the question**: the client's documents, then the
-    /// applications', and the quit ends once nothing is left to lose.
-    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    fn save_all(&mut self, effects: &mut Vec<HostEffect>) {
-        match self.quitter {
-            Some(to) if !self.declared.is_empty() => {
-                self.quit = Some(Quitting::Saving(Holder::Client));
-                effects.push(HostEffect::Send {
-                    to,
-                    msg: OscMessage {
-                        addr: GUI_DOCK_QUIT.into(),
-                        args: vec![OscType::String(json!({"do": "save"}).to_string())],
-                    },
-                });
-            }
-            _ => self.save_applications(effects),
-        }
-    }
-
-    /// **The applications' share of a Save all**, and the quit's end with
-    /// none of their documents to save.
-    fn save_applications(&mut self, effects: &mut Vec<HostEffect>) {
-        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-        if !self.at_risk.is_empty()
-            && self
-                .audio_host()
-                .ask(super::audio_app::ToApp::SaveAll)
-                .is_ok()
-        {
-            self.quit = Some(Quitting::Saving(Holder::Applications));
-            return;
-        }
-        self.saved_everything(effects);
-    }
-
-    /// **Every holder saved its documents**: the quit ends, or asks again
-    /// about work that appeared while they were saved.
-    fn saved_everything(&mut self, effects: &mut Vec<HostEffect>) {
-        self.quit = None;
-        if self.ask_or_end(effects) == DockClose::All {
-            effects.push(HostEffect::DockClose(DockClose::All));
-        }
-    }
-
-    /// **The applications' Save all ended**: `true` with every document
-    /// saved; `false` calls the quit off.
-    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    pub(super) fn saved_all(&mut self, saved: bool, effects: &mut Vec<HostEffect>) {
-        if self.quit != Some(Quitting::Saving(Holder::Applications)) {
-            return;
-        }
-        if saved {
-            self.saved_everything(effects);
-        } else {
-            self.quit = None;
-        }
-    }
-
-    /// **The client saved its own documents**, or could not: `false` calls
-    /// the quit off.
-    fn owner_saved(&mut self, saved: bool, effects: &mut Vec<HostEffect>) {
-        if self.quit != Some(Quitting::Saving(Holder::Client)) {
-            return;
-        }
-        if saved {
-            // what it declared is what it saved: changed since, it says so
-            self.declared.clear();
-            self.save_applications(effects);
-        } else {
-            self.quit = None;
-        }
-    }
-
-    /// **The host's question goes up**: one alert over the dock naming every
-    /// document, in a window of the host's own along the dock's top edge.
-    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    fn ask_question(&mut self, titles: &[&str], effects: &mut Vec<HostEffect>) {
-        use clausters_apps::{closing, quitting};
-
-        let ids = [
-            self.own_widget(QUESTION, "quit", "window"),
-            self.own_widget(QUESTION, "quit", "dialog"),
-            self.own_widget(QUESTION, "quit", closing::SAVE),
-            self.own_widget(QUESTION, "quit", closing::DISCARD),
-            self.own_widget(QUESTION, "quit", closing::CANCEL),
-        ];
-        let [
-            Some(window),
-            Some(dialog),
-            Some(save),
-            Some(discard),
-            Some(cancel),
-        ] = ids
-        else {
-            return;
-        };
-        let ids = closing::Ids {
-            dialog,
-            save,
-            discard,
-            cancel,
-        };
-        let form = quitting::dialog(Some(dialog), &quitting::says(titles), titles.len(), |n| {
-            ids.button(n)
-        });
-        self.question = Some((window, ids));
-        // the dialog stands over the dock, and takes no room in the window
-        let mut def = json!({
-            "type": "window", "id": window, "title": quitting::TITLE,
-            "dock_edge": "top", "h": 1,
-            "children": [form],
-        });
-        self.number_own(&mut def, QUESTION, "quit");
-        let origin = own_origin();
-        effects.extend(self.handle_packet(
-            OscPacket::Message(OscMessage {
-                addr: GUI_DEF.into(),
-                args: vec![OscType::Int(window), OscType::String(def.to_string())],
-            }),
-            origin,
-        ));
-    }
-
-    #[cfg(all(target_arch = "wasm32", not(feature = "apps")))]
-    fn ask_question(&mut self, _titles: &[&str], _effects: &mut Vec<HostEffect>) {}
-
-    /// **An event of the host's own question**, which no client hears:
-    /// `true` when it was one.
-    pub(super) fn question_event(&mut self, def_id: i32, message: &OscMessage) -> bool {
-        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-        {
-            let Some((window, ids)) = self.question else {
-                return false;
-            };
-            if def_id != window {
-                return false;
-            }
-            let widget = match message.args.first() {
-                Some(OscType::Int(w)) => i64::from(*w),
-                _ => return true,
-            };
-            let tag = match message.args.get(3) {
-                Some(OscType::String(t)) => t.as_str(),
-                _ => "",
-            };
-            let mut effects = Vec::new();
-            match ids.read(widget, tag) {
-                Some(clausters_apps::closing::Choice::Discard) => {
-                    self.drop_question(&mut effects);
-                    self.end_quit_now(&mut effects);
-                }
-                Some(clausters_apps::closing::Choice::Cancel) => {
-                    self.quit = None;
-                    self.drop_question(&mut effects);
-                }
-                Some(clausters_apps::closing::Choice::Save) => {
-                    self.drop_question(&mut effects);
-                    self.save_all(&mut effects);
-                }
-                None => {}
-            }
-            self.pending_effects.extend(effects);
-            true
-        }
-        #[cfg(all(target_arch = "wasm32", not(feature = "apps")))]
-        {
-            let _ = (def_id, message);
-            false
-        }
-    }
-
-    /// The host's question taken down, if it is up.
-    fn drop_question(&mut self, effects: &mut Vec<HostEffect>) {
-        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-        if let Some((window, _)) = self.question.take() {
-            effects.extend(self.handle_packet(
-                OscPacket::Message(OscMessage {
-                    addr: GUI_FREE.into(),
-                    args: vec![OscType::Int(window)],
-                }),
-                own_origin(),
-            ));
-        }
-        #[cfg(all(target_arch = "wasm32", not(feature = "apps")))]
-        let _ = effects;
-    }
 }
 
-/// The origin of what the host sends itself.
-#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-fn own_origin() -> ClientId {
-    use std::net::{Ipv4Addr, SocketAddr};
-    ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+/// A host with no applications has no question to ask in: the page it is in
+/// asks the browser's.
+#[cfg(all(target_arch = "wasm32", not(feature = "apps")))]
+impl Host {
+    fn ask_question(&mut self, _: Vec<Unsaved>, _: &[Unsaved], _: &mut Vec<HostEffect>) {}
+
+    pub(super) fn question_event(&mut self, _: i32, _: &OscMessage) -> bool {
+        false
+    }
+
+    fn drop_question(&mut self, _: &mut Vec<HostEffect>) {}
+
+    fn owner_saved(&mut self, _: bool, _: &mut Vec<HostEffect>) {}
 }

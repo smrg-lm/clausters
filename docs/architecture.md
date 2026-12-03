@@ -194,7 +194,7 @@ third column is empty is a concept with one implementation.
 | A file dialog | `host::file_dialog` | |
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
-| An application's dialogs, closing and quitting (the order a Save all goes in too) | `clausters_apps::forms`, `closing`, `quitting` | |
+| An application's dialogs, closing and quitting (what a quit asks; the host goes over the documents, `host::quit`, in the order of `Dock::tour`) | `clausters_apps::forms`, `closing`, `quitting` | |
 | What an application's window holds, read whole by a client | `clausters_apps::editing::Editing::read` (an audio member's take written by its `write` action, `Command::Write`) | |
 | Which client holds an application's window, its take and its release | `AudioHost::hold` and `Host::release_app_window` (`host::audio_editor`); the application thread's version its clients know, `App::tell` (`host::audio_app`) | |
 | A gesture | `host::gestures` | |

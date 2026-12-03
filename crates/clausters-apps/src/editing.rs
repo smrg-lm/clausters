@@ -980,39 +980,28 @@ impl Editing {
         })
     }
 
-    /// **What a quit would lose** ([`crate::quitting`]): every member whose
-    /// window is the work's only holder and holds work its file does not, by
-    /// its window, named by its own title.
+    /// **What a quit would lose** ([`crate::quitting`]): the document of every
+    /// member whose window is the work's only holder and holds work its file
+    /// does not, named by its own title; each such file of a window that
+    /// holds several, the one in view first, named by its own.
     pub fn unsaved_work(&self) -> Vec<crate::quitting::Unsaved> {
+        use crate::quitting::Unsaved;
+        let of = |window, file, title| Unsaved {
+            window,
+            file,
+            title,
+        };
         (0..self.seats.len() as MemberId)
             .filter_map(|member| {
                 let (title, asks, unsaved) = self.work_of(member)?;
-                let window = self.member_window(member)?;
-                (asks && unsaved).then_some(crate::quitting::Unsaved { window, title })
-            })
-            .collect()
-    }
-
-    /// **The documents a quit's Save all saves**, in the order of
-    /// [`unsaved_work`](Self::unsaved_work): a window's one document, or each
-    /// file with unsaved work of a window that holds several, the one in view
-    /// first.
-    pub fn unsaved_documents(&self) -> Vec<crate::quitting::Document> {
-        use crate::quitting::Document;
-        (0..self.seats.len() as MemberId)
-            .filter_map(|member| {
-                let (_, asks, unsaved) = self.work_of(member)?;
                 let window = self.member_window(member).filter(|_| asks && unsaved)?;
                 Some(match self.member(member) {
                     Some(Member::Audio(editor)) => editor
                         .unsaved_files()
                         .into_iter()
-                        .map(|file| Document {
-                            window,
-                            file: Some(file),
-                        })
+                        .map(|(file, title)| of(window, Some(file), title))
                         .collect(),
-                    _ => vec![Document { window, file: None }],
+                    _ => vec![of(window, None, title)],
                 })
             })
             .flatten()

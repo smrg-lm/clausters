@@ -1156,19 +1156,22 @@ class GuiHost:
     def on_quit(self, quit, save=None, unsaved=None, timeout: float = 5.0):
         """Makes this client **the one that quits the application**: the
         close of the dock's window, from then on, is one quit and not a close
-        of each pane, and the host asks about it once -- one question over
-        every document that would lose work, the applications' it holds and
-        the ones this client declares with `own_unsaved` -- whatever page the
-        dock shows.
+        of each pane, and the host asks about it once -- one question
+        listing every document that would lose work, the applications' it
+        holds and the ones this client declares with `own_unsaved`, each with
+        a box to leave it out of the save -- whatever page the dock shows.
 
         The hooks are what this client's own end needs:
 
         - ``quit()`` ends the application (frees what it opened, `stop`),
           once nothing is left to lose or the question was answered Don't
           save.
-        - ``save()``, called on Save all before the applications save theirs,
-          saves this client's own documents, each shown as it is saved, and
-          answers whether they are; a false answer calls the quit off. Without it, there is nothing of the client's to save.
+        - ``save(document)`` saves one of this client's own documents, as it
+          declared it -- ``{"window": id, "title": name}``, the window brought
+          forward already and ``None`` where it named none -- and answers
+          whether it is saved; a false answer calls the quit off. It is called
+          for each one left ticked in the question, in turn. Without it, there
+          is nothing of the client's to save.
         - ``unsaved(documents)``, when given, is called with what the host's
           applications would lose whenever that changes -- a list of
           ``{"window": id, "title": name}`` -- so a client knows at once
@@ -1180,12 +1183,14 @@ class GuiHost:
         self._on_quit = (quit, save, unsaved)
         return self.dock_call({"verb": "own_quit"}, timeout)
 
-    def own_unsaved(self, titles) -> None:
+    def own_unsaved(self, documents) -> None:
         """Declares **this client's own documents that a quit would lose
-        work in**, by title -- the whole list, each time it changes -- for
-        the host's one question (`on_quit`). Sent without waiting, so a
-        handler may call it."""
-        call = {"verb": "own_unsaved", "unsaved": [str(t) for t in titles]}
+        work in** -- the whole list, each time it changes -- for the host's
+        one question (`on_quit`). Each is ``{"window": id, "title": name}``,
+        the window that shows it, which the host brings forward as it is
+        saved; or its title alone, for one no window shows. Sent without
+        waiting, so a handler may call it."""
+        call = {"verb": "own_unsaved", "unsaved": list(documents)}
         self._send("/gui_dock", 0, json.dumps(call))
 
     def dock_layout(self, timeout: float = 5.0) -> dict:
@@ -1781,7 +1786,8 @@ class GuiHost:
                 quit, save, _ = hooks
                 asked = json.loads(str(args[0])) if args else {}
                 if asked.get("do") == "save":
-                    saved = True if save is None else bool(save())
+                    document = {"window": asked.get("window"), "title": asked.get("title")}
+                    saved = True if save is None else bool(save(document))
                     call = {"verb": "saved", "saved": saved}
                     self._send("/gui_dock", 0, json.dumps(call))
                 elif asked.get("do") == "quit":

@@ -298,10 +298,18 @@ export const INTERFACE_EVENTS: readonly string[] = ["press", "release", "click"]
  */
 const PROBE_ID = 0;
 
-/** **A document a quit would lose work in**, as {@link GuiHost.onQuit}'s `unsaved` hook is told it. */
+/** **A document a quit would lose work in**, as {@link GuiHost.onQuit}'s `unsaved` hook is told it and {@link GuiHost.ownUnsaved} declares it. */
 export interface UnsavedDocument {
     /** The window that holds it. */
     window: number;
+    /** What it is called. */
+    title: string;
+}
+
+/** **One of this client's own documents**, as {@link GuiHost.onQuit}'s `save` hook is asked to save it. */
+export interface OwnDocument {
+    /** The window that shows it, or `null` where the client named none. */
+    window: number | null;
     /** What it is called. */
     title: string;
 }
@@ -412,7 +420,7 @@ export class GuiHost {
     private readonly onClosedHandlers = new Map<number, () => void>();
     private quitHooks: {
         quit: () => void;
-        save: (() => boolean | Promise<boolean>) | null;
+        save: ((document: OwnDocument) => boolean | Promise<boolean>) | null;
         unsaved: ((documents: UnsavedDocument[]) => void) | null;
     } | null = null;
     /** What an application left each closed window as (`/gui_closed`'s second argument), until its handler takes it. */
@@ -1434,19 +1442,21 @@ export class GuiHost {
     /**
      * Makes this client **the one that quits the application**: the close of
      * the dock's window, from then on, is one quit and not a close of each
-     * pane, and the host asks about it once -- one question over every
+     * pane, and the host asks about it once -- one question listing every
      * document that would lose work, the applications' it holds and the ones
-     * this client declares with {@link GuiHost.ownUnsaved} -- whatever page
-     * the dock shows.
+     * this client declares with {@link GuiHost.ownUnsaved}, each with a box
+     * to leave it out of the save -- whatever page the dock shows.
      *
      * The hooks are what this client's own end needs:
      *
      * - `quit()` ends the application (frees what it opened, `stop`), once
      *   nothing is left to lose or the question was answered Don't save.
-     * - `save()`, called on Save all before the applications save theirs,
-     *   saves this client's own documents, each shown as it is saved, and
-     *   answers whether they are; a false answer calls the quit off.
-     *   Without it, there is nothing of the client's to save.
+     * - `save(document)` saves one of this client's own documents, as it
+     *   declared it -- the window brought forward already, and `null` where
+     *   it named none -- and answers whether it is saved; a false answer
+     *   calls the quit off. It is called for each one left ticked in the
+     *   question, in turn. Without it, there is nothing of the client's to
+     *   save.
      * - `unsaved(documents)`, when given, is called with what the host's
      *   applications would lose whenever that changes, so a client knows at
      *   once (`dockCall({ verb: "unsaved" })` asks the same).
@@ -1456,7 +1466,7 @@ export class GuiHost {
      */
     async onQuit(
         quit: () => void,
-        save: (() => boolean | Promise<boolean>) | null = null,
+        save: ((document: OwnDocument) => boolean | Promise<boolean>) | null = null,
         unsaved: ((documents: UnsavedDocument[]) => void) | null = null,
         timeout = 5.0,
     ): Promise<Record<string, unknown>> {
@@ -1466,11 +1476,13 @@ export class GuiHost {
 
     /**
      * Declares **this client's own documents that a quit would lose work
-     * in**, by title -- the whole list, each time it changes -- for the
-     * host's one question ({@link GuiHost.onQuit}). Sent without waiting.
+     * in** -- the whole list, each time it changes -- for the host's one
+     * question ({@link GuiHost.onQuit}). Each is the window that shows it,
+     * which the host brings forward as it is saved, and its title; or its
+     * title alone, for one no window shows. Sent without waiting.
      */
-    ownUnsaved(titles: string[]): void {
-        this.send("/gui_dock", 0, JSON.stringify({ verb: "own_unsaved", unsaved: titles.map(String) }));
+    ownUnsaved(documents: (UnsavedDocument | string)[]): void {
+        this.send("/gui_dock", 0, JSON.stringify({ verb: "own_unsaved", unsaved: documents }));
     }
 
     /**
@@ -2114,7 +2126,8 @@ export class GuiHost {
             const asked = msg.args.length > 0 ? JSON.parse(String(msg.args[0])) : {};
             if (hooks && asked.do === "save") {
                 void (async () => {
-                    const saved = hooks.save ? Boolean(await hooks.save()) : true;
+                    const document = { window: asked.window ?? null, title: String(asked.title ?? "") };
+                    const saved = hooks.save ? Boolean(await hooks.save(document)) : true;
                     this.send("/gui_dock", 0, JSON.stringify({ verb: "saved", saved }));
                 })();
             } else if (hooks && asked.do === "quit") {

@@ -295,8 +295,8 @@ pub const GUI_DOCK: &str = "/gui_dock";
 pub const GUI_DOCK_REPLY: &str = "/gui_dock_reply";
 /// `/gui_dock_quit <json>`: **what the client that quits the application
 /// does of the quit** (`{"verb": "own_quit"}` on [`GUI_DOCK`]), once the
-/// host's question is answered: `{"do": "save"}` saves its own documents
-/// and answers `{"verb": "saved", "saved": bool}`; `{"do": "quit"}` ends
+/// host's question is answered: `{"do": "save", "window", "title"}` saves
+/// that document of its own and answers `{"verb": "saved", "saved": bool}`; `{"do": "quit"}` ends
 /// the application, as its own end needs ([`quit`](super::quit)).
 pub const GUI_DOCK_QUIT: &str = "/gui_dock_quit";
 /// `/gui_dock_unsaved <json>`: **what the applications this host holds

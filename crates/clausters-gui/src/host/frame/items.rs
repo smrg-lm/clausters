@@ -170,6 +170,9 @@ pub(super) fn collect_widgets(
                 };
                 draw_group(mesh, p, group, in_card, lit, m, th)
             }
+            // on a dialog's card they have no wash of their own, as a group
+            // has none there
+            WidgetKind::Scroll { .. } | WidgetKind::Stack { .. } if in_card => {}
             WidgetKind::Scroll { .. } | WidgetKind::Stack { .. } => mesh.rect(p.rect, th.panel),
             WidgetKind::TimeRuler { editor, .. } | WidgetKind::Pane { editor, .. } => {
                 let body = match &p.widget.kind {

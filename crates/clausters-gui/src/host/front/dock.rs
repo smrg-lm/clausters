@@ -428,6 +428,9 @@ pub(crate) trait Docked: Front {
             let Some(shell) = shells.get(which) else {
                 continue;
             };
+            if which == Which::Main {
+                host.note_dock(&shell.layout, dirty.layout);
+            }
             // the bar shows the menu of the application on the page shown
             told.extend(host.show_menus(&shell.layout));
             self.point_shell(which);

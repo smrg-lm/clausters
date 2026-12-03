@@ -454,8 +454,8 @@ pub enum HostEffect {
     CloseWindow(i32),
     /// **Bring the window rooted at this id to the front** -- a pane of the
     /// dock, its page and its tab shown: a document asked to be opened again
-    /// is the window that already holds it, and a quit's Save all shows each
-    /// document it saves.
+    /// is the window that already holds it, and a quit shows each document
+    /// it saves.
     Raise(i32),
     /// **The title of the window rooted at this id was set** (its `title`
     /// prop, or what a dock shows of it on its tab: `modified`, `closable`,
@@ -744,16 +744,18 @@ pub struct Host {
     quitter: Option<ClientId>,
     /// A quit under way ([`Host::dock_close`]).
     quit: Option<quit::Quitting>,
-    /// **What the applications would lose**, as they last said it: each
-    /// document's window and title.
-    at_risk: Vec<(i32, String)>,
+    /// **What the applications would lose**, as they last said it.
+    at_risk: Vec<quit::Unsaved>,
     /// **What the client that quits the application would lose**, as it
-    /// declared it: its documents' titles.
-    declared: Vec<String>,
-    /// The host's own question before a quit, while it is up: the window
-    /// it stands in, and its widgets.
+    /// declared it.
+    declared: Vec<quit::Unsaved>,
+    /// **The dock's tabs in the order a quit goes over them**
+    /// ([`Host::note_dock`]), and the pane that had the keyboard when it was
+    /// read.
+    dock_tour: (Option<i32>, Vec<i32>),
+    /// The host's own question before a quit, while it is up.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    question: Option<(i32, clausters_apps::closing::Ids)>,
+    question: Option<quit::Question>,
     /// **What the dock's window opens as**: its title and its size in
     /// logical pixels -- an application's name and the size it was left at,
     /// where an application set them, and the host's own otherwise.
@@ -939,6 +941,7 @@ impl Host {
             quitter: None,
             quit: None,
             at_risk: Vec::new(),
+            dock_tour: (None, Vec::new()),
             declared: Vec::new(),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             question: None,
