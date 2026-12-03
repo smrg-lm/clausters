@@ -1294,9 +1294,8 @@ impl App {
     fn saved(&mut self, win: i32) {
         match self.after_save.remove(&win) {
             Some(Ask::CloseTab(win)) => self.close_now(win),
-            Some(Ask::Quit) if !self.after_save.values().any(|a| *a == Ask::Quit) => {
-                self.link.dock(&json!({"verb": "saved", "saved": true}));
-            }
+            // the next with changes, or the host told there is none
+            Some(Ask::Quit) => self.save_for_quit(),
             _ => {}
         }
     }
@@ -1327,28 +1326,35 @@ impl App {
         }
     }
 
-    /// **The quit's Save all, the editor's share**: every file with changes
-    /// written -- one with no place asked where -- and the host told once
-    /// the last is, or that one was not.
+    /// **The quit's Save all, the editor's share**: the files with changes
+    /// one at a time, each shown as it is written -- one with no place asked
+    /// where -- and the host told once none is left, or that one was not
+    /// written.
     fn save_for_quit(&mut self) {
-        let unsaved: Vec<i32> = self
-            .files
-            .iter()
-            .filter(|f| f.dirty)
-            .map(|f| f.win)
-            .collect();
-        if unsaved.is_empty() {
+        // a dialog of the editor's that is up would be over the one that
+        // asks where, and what it was asked for is the quit's now
+        if self.prefs_open || self.envs_open {
+            self.close_dialog();
+        }
+        if let Some(up) = self.file_dialog.take() {
+            let hidden = self.dialogs.hide();
+            self.correct(hidden);
+            if let Purpose::SaveAs { win } = up {
+                self.after_save.remove(&win);
+            }
+        }
+        self.after_save.retain(|_, a| *a != Ask::Quit);
+        let Some(win) = self.files.iter().find(|f| f.dirty).map(|f| f.win) else {
             self.link.dock(&json!({"verb": "saved", "saved": true}));
             return;
-        }
-        for win in unsaved {
-            self.after_save.insert(win, Ask::Quit);
-            self.save(Some(win), false);
-        }
+        };
+        self.show_file(win);
+        self.after_save.insert(win, Ask::Quit);
+        self.save(Some(win), false);
     }
 
-    /// A file the quit was saving was not: the host is told, which calls
-    /// the quit off, and nothing else waits for it.
+    /// The file the quit was saving was not: the host is told, which calls
+    /// the quit off, and the file stays in view.
     fn quit_not_saved(&mut self) {
         self.after_save.retain(|_, a| *a != Ask::Quit);
         self.link.dock(&json!({"verb": "saved", "saved": false}));
@@ -2731,6 +2737,137 @@ mod tests {
         let (released, freed) = left_behind(&[5, 7], &[], &json!({"error": {}}));
         assert!(released.is_empty());
         assert_eq!(freed, vec![5, 7], "with no list every window goes");
+    }
+
+    /// A platform with one thing to say: what it was asked to write.
+    struct Disk(std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>);
+
+    impl Platform for Disk {
+        fn language(&self) -> &'static platform::Language {
+            &platform::PYTHON
+        }
+        fn offers(&self) -> Offers {
+            Offers {
+                envs: false,
+                docs_folder: false,
+                fonts: false,
+                quit: true,
+            }
+        }
+        fn start_session(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn send(&self, _: &Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn ask(&self, _: &Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn interrupt(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn restart(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&self) {}
+        fn read(&self, _: PathBuf, _: Read) {}
+        fn write(&self, path: PathBuf, _: String, _: i32) {
+            self.0.borrow_mut().push(path);
+        }
+        fn exists(&self, _: &Path) -> bool {
+            false
+        }
+        fn is_dir(&self, _: &Path) -> bool {
+            false
+        }
+        fn home(&self) -> PathBuf {
+            PathBuf::from("/home")
+        }
+        fn follow_color_scheme(&self) {}
+        fn read_docs(&self) {}
+        fn find_fonts(&self) {}
+        fn font(&self, _: &Path) -> Vec<u8> {
+            Vec::new()
+        }
+        fn open_url(&self, _: &str) {}
+        fn later(&self, _: u32, _: Msg) {}
+    }
+
+    /// **A quit's Save all goes over the files with changes one at a time**:
+    /// each shown as it is written, the next only once it was, one with no
+    /// place asked where, and the host told at the end -- or at the first
+    /// that was not written, with it in view.
+    #[test]
+    fn a_quit_shows_each_file_it_saves() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let sent = Rc::new(RefCell::new(Vec::<Value>::new()));
+        let wrote = Rc::new(RefCell::new(Vec::new()));
+        let heard = sent.clone();
+        let link = Link::new(
+            Box::new(move |msg| {
+                if msg.addr == "/gui_dock"
+                    && let Some(OscType::String(call)) = msg.args.get(1)
+                {
+                    heard
+                        .borrow_mut()
+                        .push(serde_json::from_str(call).expect("a call"));
+                }
+                true
+            }),
+            Box::new(|| {}),
+        );
+        let mut app = App::new(link, Box::new(Disk(wrote.clone())), Settings::default());
+        let wins = [
+            FILE_BASE,
+            FILE_BASE + FILE_SPARE,
+            FILE_BASE + 2 * FILE_SPARE,
+        ];
+        for (n, win) in wins.into_iter().enumerate() {
+            app.files.push(File {
+                win,
+                path: (n != 2).then(|| PathBuf::from(format!("/{n}.py"))),
+                name: format!("{n}"),
+                dirty: n != 0,
+            });
+        }
+        app.active = Some(wins[0]);
+        // what the dock was told since: the panes shown, and the answer
+        let told = || {
+            let calls: Vec<Value> = sent.borrow_mut().drain(..).collect();
+            let shown: Vec<i64> = calls
+                .iter()
+                .filter(|c| c["verb"] == "select")
+                .filter_map(|c| c["pane"].as_i64())
+                .collect();
+            let saved = calls
+                .iter()
+                .find(|c| c["verb"] == "saved")
+                .and_then(|c| c["saved"].as_bool());
+            (shown, saved)
+        };
+        let text = [("text".to_string(), OscType::String("x".into()))];
+        app.save_for_quit();
+        assert_eq!(told(), (vec![i64::from(wins[1])], None));
+        app.on_info(wins[1] + CODE, &text);
+        assert_eq!(*wrote.borrow(), [PathBuf::from("/1.py")]);
+        assert!(app.file_dialog.is_none(), "the next waits for the write");
+        app.on_written("/1.py".into(), wins[1] + CODE, Ok(()));
+        // the last has no place yet: asked over it, and not given
+        assert_eq!(told(), (vec![i64::from(wins[2])], None));
+        assert_eq!(app.file_dialog, Some(Purpose::SaveAs { win: wins[2] }));
+        app.file_dialog = None;
+        app.chosen(Purpose::SaveAs { win: wins[2] }, None);
+        assert_eq!(told(), (vec![], Some(false)));
+        assert_eq!(app.active, Some(wins[2]), "it stays in view");
+        // again, and given
+        app.save_for_quit();
+        app.file_dialog = None;
+        app.chosen(Purpose::SaveAs { win: wins[2] }, Some("/2.py".into()));
+        app.on_info(wins[2] + CODE, &text);
+        app.on_written("/2.py".into(), wins[2] + CODE, Ok(()));
+        assert_eq!(told(), (vec![i64::from(wins[2])], Some(true)));
+        assert!(!app.unsaved());
     }
 
     /// A file window's close form stays inside the ids the window owns.

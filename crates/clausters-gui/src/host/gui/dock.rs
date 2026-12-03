@@ -87,6 +87,13 @@ impl Docked for App {
         }
     }
 
+    fn shell_raise(&self, which: Which) {
+        if let Some(window) = self.shells.get(which).and_then(|s| s.own.gpu.window()) {
+            window.set_minimized(false);
+            window.focus_window();
+        }
+    }
+
     fn shell_redraw(&self, which: Which) {
         if let Some(shell) = self.shells.get(which) {
             shell.own.gpu.request_redraw();

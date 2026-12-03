@@ -452,8 +452,10 @@ pub enum HostEffect {
     OpenWindow(i32),
     /// Close the window for the GuiDef rooted at this id, if any.
     CloseWindow(i32),
-    /// **Bring the window rooted at this id to the front**: a document
-    /// asked to be opened again is the window that already holds it.
+    /// **Bring the window rooted at this id to the front** -- a pane of the
+    /// dock, its page and its tab shown: a document asked to be opened again
+    /// is the window that already holds it, and a quit's Save all shows each
+    /// document it saves.
     Raise(i32),
     /// **The title of the window rooted at this id was set** (its `title`
     /// prop, or what a dock shows of it on its tab: `modified`, `closable`,

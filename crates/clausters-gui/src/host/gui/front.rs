@@ -196,6 +196,9 @@ impl Front for App {
     }
 
     fn on_raise(&mut self, def: i32) {
+        if self.raise_pane(def) {
+            return;
+        }
         if let Some(window) = self.windows.get(&def).and_then(|ws| ws.render.gpu.window()) {
             window.set_minimized(false);
             window.focus_window();

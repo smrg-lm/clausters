@@ -181,6 +181,9 @@ pub(crate) trait Docked: Front {
     /// is seen again.
     fn pane_seen(&mut self, def: i32, seen: bool);
 
+    /// Shell `which`'s window comes forward, with the keyboard.
+    fn shell_raise(&self, which: Which);
+
     /// Asks shell `which` for a frame.
     fn shell_redraw(&self, which: Which);
 
@@ -331,6 +334,22 @@ pub(crate) trait Docked: Front {
             shell.cursor = cursor;
             self.shell_pointer(which, cursor);
         }
+    }
+
+    /// **Pane `def` brought forward**: its page and its tab shown, and the
+    /// window of the shell that holds it raised. Answers whether it is in
+    /// one; a window that is not is the platform's to raise.
+    fn raise_pane(&mut self, def: i32) -> bool {
+        let Some(which) = self.shells().find(|s| s.layout.holds(def)) else {
+            return false;
+        };
+        if let Some(shell) = self.shells_mut().get_mut(which) {
+            // it is held, so there is nothing to refuse
+            let _ = shell.layout.select(def);
+        }
+        self.settle_dock();
+        self.shell_raise(which);
+        true
     }
 
     /// The pointer of the shell window `def` is drawn in; answers whether it

@@ -1443,8 +1443,9 @@ export class GuiHost {
      *
      * - `quit()` ends the application (frees what it opened, `stop`), once
      *   nothing is left to lose or the question was answered Don't save.
-     * - `save()`, called on Save all, saves this client's own documents and
-     *   answers whether they are saved; a false answer calls the quit off.
+     * - `save()`, called on Save all before the applications save theirs,
+     *   saves this client's own documents, each shown as it is saved, and
+     *   answers whether they are; a false answer calls the quit off.
      *   Without it, there is nothing of the client's to save.
      * - `unsaved(documents)`, when given, is called with what the host's
      *   applications would lose whenever that changes, so a client knows at

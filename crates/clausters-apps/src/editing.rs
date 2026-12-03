@@ -993,12 +993,43 @@ impl Editing {
             .collect()
     }
 
-    /// **The files of audio member `member` that hold unsaved work**, the
-    /// one in view first: what a Save of each saves in turn.
-    pub fn unsaved_audio_files(&self, member: MemberId) -> Vec<i64> {
+    /// **The documents a quit's Save all saves**, in the order of
+    /// [`unsaved_work`](Self::unsaved_work): a window's one document, or each
+    /// file with unsaved work of a window that holds several, the one in view
+    /// first.
+    pub fn unsaved_documents(&self) -> Vec<crate::quitting::Document> {
+        use crate::quitting::Document;
+        (0..self.seats.len() as MemberId)
+            .filter_map(|member| {
+                let (_, asks, unsaved) = self.work_of(member)?;
+                let window = self.member_window(member).filter(|_| asks && unsaved)?;
+                Some(match self.member(member) {
+                    Some(Member::Audio(editor)) => editor
+                        .unsaved_files()
+                        .into_iter()
+                        .map(|file| Document {
+                            window,
+                            file: Some(file),
+                        })
+                        .collect(),
+                    _ => vec![Document { window, file: None }],
+                })
+            })
+            .flatten()
+            .collect()
+    }
+
+    /// **Whether a form of member `member`'s window is up**, waiting for the
+    /// hand ([`crate::turn::Converse::asking`]).
+    pub fn asking(&self, member: MemberId) -> bool {
+        use crate::turn::Converse;
         match self.member(member) {
-            Some(Member::Audio(editor)) => editor.unsaved_files(),
-            _ => Vec::new(),
+            Some(Member::Audio(editor)) => editor.asking(),
+            Some(Member::Multitrack(editor)) => editor.asking(),
+            #[cfg(feature = "notation")]
+            Some(Member::Score(editor)) => editor.asking(),
+            Some(Member::Notes(editor)) => editor.asking(),
+            _ => false,
         }
     }
 

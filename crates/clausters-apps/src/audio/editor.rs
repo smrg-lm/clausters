@@ -378,6 +378,10 @@ impl Converse for AudioEditor {
         self.has_dialogs()
     }
 
+    fn asking(&self) -> bool {
+        self.window_state.dialogs.up().is_some()
+    }
+
     /// Any file of the window with changes, but those the hand already said
     /// to let go of on the way out.
     fn unsaved(&self) -> bool {

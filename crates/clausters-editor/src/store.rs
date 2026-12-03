@@ -8,8 +8,12 @@ pub fn read(name: &str) -> Option<String> {
     imp::read(name)
 }
 
-/// Keeps `text` under `name`.
+/// Keeps `text` under `name`. A unit test keeps nothing: the preferences in
+/// that folder are the user's.
 pub fn write(name: &str, text: &str) -> Result<(), String> {
+    if cfg!(test) {
+        return Ok(());
+    }
     imp::write(name, text)
 }
 

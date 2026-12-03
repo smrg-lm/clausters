@@ -168,10 +168,17 @@ code that keeps it lives.
   alert over the dock, names every document whose window is its work's
   only holder and holds unsaved work, whatever page is shown. It is
   answered Don't save, Cancel (everything stays, the panes included) or
-  Save all (each document through its own Save, the client's through its
-  `save` hook, and the application ends only once nothing is left to
-  lose). With nothing to lose it ends at the first close; a close left
-  unanswered ends it at the second. The end is the client's own (`quit`:
+  Save all. **Save all goes over the documents one at a time, each in
+  view**: its page and its tab are shown, it is saved through its own Save
+  (the client's documents first, through its `save` hook, then the
+  applications', each file of a window that holds several), and the next
+  waits until it is written, so a document with no file yet asks where over
+  its own work. One that is not saved (no place given, a disk that refused)
+  calls the quit off and stays in view, and the rest is left as it was.
+  The application ends only once nothing is left to lose: work that
+  appeared meanwhile is asked about again. With nothing to lose it ends at
+  the first close; a close left unanswered ends it at the second, and one
+  while Save all waits asks again. The end is the client's own (`quit`:
   what it remembers, its session) when there is one. A page cannot wait for
   the question, so it asks the browser's whenever anything would be lost,
   the applications' documents included. A pane's own close (its tab, its

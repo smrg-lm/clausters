@@ -243,13 +243,15 @@ fn take(name: &str, frames: usize) -> String {
     path
 }
 
-/// The host's ticks turned until `done`, or a failure past 20 s.
-fn until(host: &mut Host, what: &str, mut done: impl FnMut(&mut Host) -> bool) {
+/// The host's ticks turned until `done`, or a failure past 20 s. Answers
+/// what they asked of the front meanwhile.
+fn until(host: &mut Host, what: &str, mut done: impl FnMut(&mut Host) -> bool) -> Vec<HostEffect> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut seen = Vec::new();
     loop {
-        host.take_effects();
+        seen.extend(host.take_effects());
         if done(host) {
-            return;
+            return seen;
         }
         assert!(std::time::Instant::now() < deadline, "{what}");
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -3419,7 +3421,7 @@ fn a_gesture_after_a_script_s_edit_is_not_refused() {
 /// everything; and a close that nobody answers is closed at the second.
 #[test]
 fn a_quit_asks_once_over_every_application() {
-    use crate::host::quit::Quitting;
+    use crate::host::quit::{Holder, Quitting};
     use crate::host::{DockClose, OscType};
 
     let paths = [take("quit-a", 24_000), take("quit-b", 24_000)];
@@ -3477,8 +3479,17 @@ fn a_quit_asks_once_over_every_application() {
     assert_eq!(host.dock_close(&mut fx), DockClose::Asked);
     let (window, ids) = question(&mut host);
     click(&mut host, window, ids.save);
-    assert!(matches!(host.quit, Some(Quitting::Saving { .. })));
-    until(&mut host, "the quit never ended", |h| h.quit.is_none());
+    assert_eq!(host.quit, Some(Quitting::Saving(Holder::Applications)));
+    // each window comes forward as it is saved, one after the other
+    let seen = until(&mut host, "the quit never ended", |h| h.quit.is_none());
+    let raised: Vec<i32> = seen
+        .iter()
+        .filter_map(|e| match e {
+            HostEffect::Raise(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(raised, windows, "each shown in turn");
     for &w in &windows {
         let title = host.window_title(w).unwrap();
         assert!(!title.starts_with('*'), "{title} was not saved");
@@ -3486,6 +3497,78 @@ fn a_quit_asks_once_over_every_application() {
     for path in &paths {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// **A document with no file yet is asked where over its own window, and the
+/// next waits for the answer**: a place not given calls the quit off with the
+/// rest untouched, and the next close goes over them again to the end.
+#[test]
+fn a_save_all_waits_for_each_place_and_stops_at_one_not_given() {
+    use crate::host::{DockClose, OscType};
+
+    let folder = std::env::temp_dir().join(format!("host-save-all-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut host = host();
+    host.dock = true;
+    let windows: Vec<i32> = (0..2)
+        .map(|n| {
+            let multitrack = json!({"tracks": [{"id": 1, "name": "a", "takeLanes": [{"id": 2}]}]});
+            host.open_multitrack_over(multitrack, &format!("song {n}"), None)
+                .expect("opened")
+        })
+        .collect();
+    for &w in &windows {
+        until(&mut host, "the window was never drawn", |h| {
+            h.window_def(w).is_some()
+        });
+        let edited = ask(
+            &mut host,
+            w,
+            json!({"do": {"verb": "handle", "call": {"verb": "apply",
+                "intent": {"intent": "setmarker", "marker": 7, "at": 1.0}}}}),
+        );
+        assert_eq!(edited["applied"], true, "{edited}");
+    }
+    until(&mut host, "never said what would be lost", |h| {
+        h.at_risk.len() == 2
+    });
+    let dialogs: Vec<i32> = windows
+        .iter()
+        .map(|w| {
+            let structure = host.audio.as_ref().unwrap().windows[w].structure;
+            host.own_widget_id(structure, AUDIO, "dialog:file").unwrap()
+        })
+        .collect();
+    let save_all = |host: &mut Host| {
+        assert_eq!(host.dock_close(&mut Vec::new()), DockClose::Asked);
+        let (window, ids) = host.question.expect("the question is up");
+        let click = host.event_message(ids.save, 9, vec![OscType::String("click".into())]);
+        assert!(host.deliver(window, &click));
+    };
+    save_all(&mut host);
+    until(&mut host, "the first was never asked where", |h| {
+        h.file_dialog_up(dialogs[0])
+    });
+    assert!(!host.file_dialog_up(dialogs[1]), "one at a time");
+    // no place given: called off, the second never asked
+    let cancel = host.event_message(dialogs[0], 10, vec![OscType::String("cancel".into())]);
+    assert!(host.deliver(windows[0], &cancel));
+    until(&mut host, "the quit was never called off", |h| {
+        h.quit.is_none()
+    });
+    assert!(!host.file_dialog_up(dialogs[1]));
+    assert_eq!(host.at_risk.len(), 2, "nothing was let go");
+    // again, a place given to each
+    save_all(&mut host);
+    for (n, &w) in windows.iter().enumerate() {
+        let path = folder.join(format!("{n}.json"));
+        choose_in(&mut host, w, dialogs[n], &path.display().to_string());
+    }
+    until(&mut host, "the quit never ended", |h| h.quit.is_none());
+    assert!(host.at_risk.is_empty());
+    assert!(folder.join("0.json").exists() && folder.join("1.json").exists());
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// **A client asks the host for its applications' engine**: the answer
@@ -3555,11 +3638,11 @@ fn a_programs_client_is_served_on_the_applications_thread() {
 /// **A client that quits the application is one of the holders the host's
 /// question asks about**: it is told what the applications would lose as
 /// that changes, its own documents and theirs are named in one question,
-/// Save all saves the applications' through their own Save and tells it to
-/// save its own, and once it says it did it is told to end.
+/// Save all tells it to save its own and, once it says it did, saves the
+/// applications' through their own Save, and then it is told to end.
 #[test]
 fn a_quit_asks_once_over_the_applications_and_the_client_that_quits() {
-    use crate::host::quit::Quitting;
+    use crate::host::quit::{Holder, Quitting};
     use crate::host::{GUI_DOCK, GUI_DOCK_QUIT, GUI_DOCK_UNSAVED, OscType};
     use std::net::{Ipv4Addr, SocketAddr};
 
@@ -3619,6 +3702,7 @@ fn a_quit_asks_once_over_the_applications_and_the_client_that_quits() {
         json!({"verb": "own_unsaved", "unsaved": ["a.py"]}),
     );
     // one question over both
+    let app = window;
     let mut fx = Vec::new();
     assert_eq!(host.dock_close(&mut fx), DockClose::Asked);
     let (window, ids) = host.question.expect("the question is up");
@@ -3636,20 +3720,33 @@ fn a_quit_asks_once_over_the_applications_and_the_client_that_quits() {
         Some(json!({"do": "save"})),
         "{fx:?}"
     );
-    until(&mut host, "the application never saved", |h| {
-        !h.window_title(window).is_some_and(|t| t.starts_with('*'))
-    });
-    until(&mut host, "the application never said it saved", |h| {
-        h.quit
-            == Some(Quitting::Saving {
-                apps: false,
-                owner: true,
-            })
-    });
-    // the client saved: it is told to end
-    let fx = dock(&mut host, 4, json!({"verb": "saved", "saved": true}));
-    let mut fx = fx;
-    fx.extend(std::mem::take(&mut host.pending_effects));
+    assert_eq!(host.quit, Some(Quitting::Saving(Holder::Client)));
+    // a close meanwhile asks again: what is waited for is the hand
+    assert_eq!(host.dock_close(&mut Vec::new()), DockClose::Asked);
+    let (asked, ids) = host.question.expect("asked again");
+    let click = host.event_message(ids.save, 10, vec![OscType::String("click".into())]);
+    assert!(host.deliver(asked, &click));
+    assert!(
+        host.window_title(app).is_some_and(|t| t.starts_with('*')),
+        "the application waits for the client"
+    );
+    assert_eq!(
+        told(&host.take_effects(), GUI_DOCK_QUIT),
+        Some(json!({"do": "save"})),
+        "told again"
+    );
+    // the client saved: the application saves, and the client is told to end
+    let mut fx = dock(&mut host, 4, json!({"verb": "saved", "saved": true}));
+    assert_eq!(host.quit, Some(Quitting::Saving(Holder::Applications)));
+    fx.extend(until(&mut host, "the application never saved", |h| {
+        h.quit == Some(Quitting::Ending)
+    }));
+    assert!(!host.window_title(app).unwrap().starts_with('*'));
+    assert!(
+        fx.iter()
+            .any(|e| matches!(e, HostEffect::Raise(id) if *id == app)),
+        "its window comes forward as it is saved"
+    );
     assert_eq!(
         told(&fx, GUI_DOCK_QUIT),
         Some(json!({"do": "quit"})),

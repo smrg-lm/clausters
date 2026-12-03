@@ -214,6 +214,10 @@ pub trait Converse {
     fn has_close_form(&self) -> bool {
         false
     }
+    /// **Whether one of its forms is up**, waiting for the hand.
+    fn asking(&self) -> bool {
+        false
+    }
     /// Whether the structure holds changes its file does not.
     fn unsaved(&self) -> bool {
         false

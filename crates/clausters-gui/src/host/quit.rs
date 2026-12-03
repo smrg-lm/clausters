@@ -15,16 +15,22 @@
 //!   host asks one question over all of it (Don't save, Cancel, Save all) in
 //!   a window of its own along the dock's edge, which stands over whatever
 //!   page is shown.
-//! - **Each holder does what its own end needs.** Save all saves the
-//!   applications' documents through their own Save and tells the client
-//!   `{"do": "save"}` ([`GUI_DOCK_QUIT`]), which saves its own and answers
-//!   `{"verb": "saved", "saved": bool}`; the end is the client's
+//! - **Save all goes over the documents one at a time, each shown as it is
+//!   saved**, in the question's order: the client is told `{"do": "save"}`
+//!   ([`GUI_DOCK_QUIT`]), saves its own and answers
+//!   `{"verb": "saved", "saved": bool}`, and then the applications save
+//!   theirs through their own Save. One that was not saved -- the place to
+//!   write it not given, a disk that refused -- calls the quit off, its
+//!   document in view.
+//! - **It ends with nothing left to lose.** Work that appeared meanwhile is
+//!   asked about again. The end is the client's
 //!   `{"do": "quit"}` when there is one -- it remembers what it keeps and
 //!   ends the program -- or every window closed when there is none.
 //!
 //! As a window's `ask_close` does, a second close while the first is
 //! unanswered ends it anyway: an owner that stopped answering cannot keep
-//! the application open.
+//! the application open. One while Save all is under way asks again, since
+//! the question was answered and what it waits for is the hand.
 
 use serde_json::{Value, json};
 
@@ -47,12 +53,21 @@ pub enum DockClose {
 pub(crate) enum Quitting {
     /// The question is up, unanswered.
     Asked,
-    /// Save all is under way: whether the applications' documents and the
-    /// client's own are still being saved.
-    Saving { apps: bool, owner: bool },
+    /// Save all is under way, over the documents of this holder.
+    Saving(Holder),
     /// The client that quits the application was told to end, and has not
     /// yet.
     Ending,
+}
+
+/// **Whose documents a Save all is saving**, the client's first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The client that quits the application.
+    Client,
+    /// The applications this host holds.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    Applications,
 }
 
 /// The structure the host's own question is numbered under.
@@ -63,7 +78,7 @@ impl Host {
     /// **The dock's window was asked to close** -- by the desktop, or a
     /// script's `{"verb": "close"}`: what to do, by what would be lost.
     pub fn dock_close(&mut self, effects: &mut Vec<HostEffect>) -> DockClose {
-        if self.quit.is_some() {
+        if matches!(self.quit, Some(Quitting::Asked | Quitting::Ending)) {
             // asked once and not answered: it goes anyway
             self.quit = None;
             self.drop_question(effects);
@@ -72,6 +87,12 @@ impl Host {
         if self.quitter.is_none() && !self.holds_applications() {
             return DockClose::Panes;
         }
+        self.ask_or_end(effects)
+    }
+
+    /// **The question over everything a quit would lose**, or the end with
+    /// nothing to lose.
+    fn ask_or_end(&mut self, effects: &mut Vec<HostEffect>) -> DockClose {
         let titles = self.would_lose();
         if titles.is_empty() {
             return self.end_quit(effects);
@@ -116,6 +137,7 @@ impl Host {
 
     /// The quit ended where nothing closes the dock in answer: its close
     /// carried out as an effect.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     fn end_quit_now(&mut self, effects: &mut Vec<HostEffect>) {
         if self.end_quit(effects) == DockClose::All {
             effects.push(HostEffect::DockClose(DockClose::All));
@@ -211,18 +233,13 @@ impl Host {
         })
     }
 
-    /// **Save all, from the question**: the applications' documents saved
-    /// through their own Save and the client told to save its own; the
-    /// quit ends once both say so.
+    /// **Save all, from the question**: the client's documents, then the
+    /// applications', and the quit ends once nothing is left to lose.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     fn save_all(&mut self, effects: &mut Vec<HostEffect>) {
-        let apps = !self.at_risk.is_empty()
-            && self
-                .audio_host()
-                .ask(super::audio_app::ToApp::SaveAll)
-                .is_ok();
-        let owner = match self.quitter {
+        match self.quitter {
             Some(to) if !self.declared.is_empty() => {
+                self.quit = Some(Quitting::Saving(Holder::Client));
                 effects.push(HostEffect::Send {
                     to,
                     msg: OscMessage {
@@ -230,42 +247,62 @@ impl Host {
                         args: vec![OscType::String(json!({"do": "save"}).to_string())],
                     },
                 });
-                true
             }
-            _ => false,
-        };
-        self.quit = Some(Quitting::Saving { apps, owner });
-        self.saving_went_on(effects);
-    }
-
-    /// The quit ends when nothing is left being saved.
-    fn saving_went_on(&mut self, effects: &mut Vec<HostEffect>) {
-        if self.quit
-            == Some(Quitting::Saving {
-                apps: false,
-                owner: false,
-            })
-        {
-            self.end_quit_now(effects);
+            _ => self.save_applications(effects),
         }
     }
 
-    /// **The applications' Save all ended**: `true` with nothing left to
-    /// lose; `false` calls the quit off.
+    /// **The applications' share of a Save all**, and the quit's end with
+    /// none of their documents to save.
+    fn save_applications(&mut self, effects: &mut Vec<HostEffect>) {
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if !self.at_risk.is_empty()
+            && self
+                .audio_host()
+                .ask(super::audio_app::ToApp::SaveAll)
+                .is_ok()
+        {
+            self.quit = Some(Quitting::Saving(Holder::Applications));
+            return;
+        }
+        self.saved_everything(effects);
+    }
+
+    /// **Every holder saved its documents**: the quit ends, or asks again
+    /// about work that appeared while they were saved.
+    fn saved_everything(&mut self, effects: &mut Vec<HostEffect>) {
+        self.quit = None;
+        if self.ask_or_end(effects) == DockClose::All {
+            effects.push(HostEffect::DockClose(DockClose::All));
+        }
+    }
+
+    /// **The applications' Save all ended**: `true` with every document
+    /// saved; `false` calls the quit off.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn saved_all(&mut self, saved: bool, effects: &mut Vec<HostEffect>) {
-        if let Some(Quitting::Saving { owner, .. }) = self.quit {
-            self.quit = saved.then_some(Quitting::Saving { apps: false, owner });
-            self.saving_went_on(effects);
+        if self.quit != Some(Quitting::Saving(Holder::Applications)) {
+            return;
+        }
+        if saved {
+            self.saved_everything(effects);
+        } else {
+            self.quit = None;
         }
     }
 
     /// **The client saved its own documents**, or could not: `false` calls
     /// the quit off.
     fn owner_saved(&mut self, saved: bool, effects: &mut Vec<HostEffect>) {
-        if let Some(Quitting::Saving { apps, .. }) = self.quit {
-            self.quit = saved.then_some(Quitting::Saving { apps, owner: false });
-            self.saving_went_on(effects);
+        if self.quit != Some(Quitting::Saving(Holder::Client)) {
+            return;
+        }
+        if saved {
+            // what it declared is what it saved: changed since, it says so
+            self.declared.clear();
+            self.save_applications(effects);
+        } else {
+            self.quit = None;
         }
     }
 

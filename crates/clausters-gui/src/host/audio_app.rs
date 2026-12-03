@@ -279,9 +279,8 @@ pub(super) enum ToApp {
     /// application knows.
     List { listed: Vec<Value>, reply: Reply },
     /// **A quit's Save all**: every document a quit would lose work in is
-    /// saved through its own Save, and [`FromApp::Saved`] says so once
-    /// nothing is left -- or that the saving was called off, when work
-    /// appeared that was not there to be saved.
+    /// brought forward and saved through its own Save, one after the other,
+    /// and [`FromApp::Saved`] says so once they are -- or that one was not.
     SaveAll,
     /// **A packet from a client of the engine** tagged `peer`: served by the
     /// engine's server on this thread, which may wait where the host's may
@@ -305,9 +304,11 @@ pub(super) enum FromApp {
     /// changes ([`clausters_apps::quitting`]), so the host knows it at once
     /// when the dock is closed or a page is left.
     Unsaved(Vec<clausters_apps::quitting::Unsaved>),
-    /// A quit's Save all ended ([`ToApp::SaveAll`]): `true` with nothing
-    /// left to lose, `false` called off.
+    /// A quit's Save all ended ([`ToApp::SaveAll`]): `true` with every
+    /// document saved, `false` called off by one that was not.
     Saved(bool),
+    /// This window comes forward: a quit's Save all is at its document.
+    Front(i32),
     /// The takes what follows names by number, handed over by reference
     /// (`clausters_apps::audio::shared`, the context's): sent before the answer that names
     /// them, so the host holds each one when it reads its number.
@@ -448,9 +449,8 @@ struct App {
     asked: HashMap<u64, (i32, Reply)>,
     next_token: u64,
     out: Said,
-    /// **A quit's Save all under way**: the windows it saves, until nothing
-    /// is left to lose in them.
-    saving_all: Option<Vec<i32>>,
+    /// **A quit's Save all under way**: the documents it goes over.
+    saving_all: Option<clausters_apps::quitting::SaveAll>,
     /// What a quit would lose, as last said ([`FromApp::Unsaved`]).
     unsaved: Vec<clausters_apps::quitting::Unsaved>,
     /// **Whether each window's transport rolled** when last looked at, so
@@ -625,8 +625,10 @@ fn run(make: MakeEngine, rx: Receiver<ToApp>, out: Said) {
             }
         }
         state.landed();
-        state.saved_all();
+        // what is left is said before the end of a Save all, which the host
+        // reads it at
         state.unsaved();
+        state.save_next();
         state.transports();
         if !asked {
             std::thread::park_timeout(if state.app.busy() { IDLE } else { REST });
@@ -946,28 +948,49 @@ impl App {
         self.said(def_id, ran, false);
     }
 
-    /// **A quit's Save all begins**: each document with unsaved work saved
-    /// through its window's own Save -- an audio window's files one after
-    /// the other, each brought into view first -- and one with no file yet
-    /// asks where in its window. What is said once it ends is
-    /// [`saved_all`](Self::saved_all)'s.
+    /// **A quit's Save all begins**, over every document with unsaved work:
+    /// [`save_next`](Self::save_next) takes it on from here.
     fn save_all(&mut self) {
-        let work = self.editing.unsaved_work();
-        let windows: Vec<i32> = work.iter().map(|u| u.window).collect();
-        for window in &windows {
-            let Some(member) = self.windows.get(window).map(|w| w.member) else {
+        let work = self.editing.unsaved_documents();
+        self.saving_all = Some(clausters_apps::quitting::SaveAll::over(&work));
+    }
+
+    /// **A quit's Save all goes on**, asked after every turn while one is
+    /// under way: the next document's window comes forward, a file of
+    /// several in view in it, and is saved through its own Save; one with no
+    /// file yet asks where there, and the rest waits for the answer.
+    fn save_next(&mut self) {
+        use clausters_apps::quitting::{Saving, Stands};
+        while let Some(mut walk) = self.saving_all.take() {
+            let work = self.editing.unsaved_documents();
+            let next = walk.next(&work, |window| match self.windows.get(&window) {
+                Some(w) if self.app.rendering(w.member) => Stands::Busy,
+                Some(w) if self.editing.asking(w.member) => Stands::Asking,
+                _ => Stands::Still,
+            });
+            let doc = match next {
+                Saving::Wait => {
+                    self.saving_all = Some(walk);
+                    return;
+                }
+                Saving::Over(saved) => {
+                    self.unsaved();
+                    self.out.send(self.editing.said(), FromApp::Saved(saved));
+                    return;
+                }
+                Saving::Save(doc) => doc,
+            };
+            self.saving_all = Some(walk);
+            self.out
+                .send(self.editing.said(), FromApp::Front(doc.window));
+            let Some(member) = self.windows.get(&doc.window).map(|w| w.member) else {
                 continue;
             };
-            let files = self.editing.unsaved_audio_files(member);
-            if files.is_empty() {
-                self.window_verb(*window, member, "save");
+            if let Some(file) = doc.file {
+                self.focus_file(doc.window, member, file);
             }
-            for file in files {
-                self.focus_file(*window, member, file);
-                self.window_verb(*window, member, "save");
-            }
+            self.window_verb(doc.window, member, "save");
         }
-        self.saving_all = Some(windows);
     }
 
     /// **What a quit would lose, said when it changed**: asked after every
@@ -978,22 +1001,6 @@ impl App {
         if work != self.unsaved {
             self.unsaved.clone_from(&work);
             self.out.send(self.editing.said(), FromApp::Unsaved(work));
-        }
-    }
-
-    /// **Whether a quit's Save all ended**, asked after every turn while one
-    /// is under way: with nothing left to lose it did; with work in a window
-    /// it was not saving, a hand edited since, and the quit is called off.
-    fn saved_all(&mut self) {
-        let Some(windows) = &self.saving_all else {
-            return;
-        };
-        let work = self.editing.unsaved_work();
-        let done = work.is_empty();
-        let off = work.iter().any(|u| !windows.contains(&u.window));
-        if done || off {
-            self.saving_all = None;
-            self.out.send(self.editing.said(), FromApp::Saved(done));
         }
     }
 

@@ -1551,6 +1551,10 @@ impl Converse for NotesEditor {
         self.dialogs.numbered(dialogs::forms())
     }
 
+    fn asking(&self) -> bool {
+        self.dialogs.up().is_some()
+    }
+
     fn unsaved(&self) -> bool {
         NotesEditor::unsaved(self)
     }

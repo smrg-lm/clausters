@@ -89,6 +89,13 @@ impl Docked for WebApp {
         }
     }
 
+    fn shell_raise(&self, which: Which) {
+        if let Some(canvas) = self.shells.get(which).and_then(|s| s.own.window.canvas()) {
+            canvas.scroll_into_view();
+            let _ = canvas.focus();
+        }
+    }
+
     fn shell_redraw(&self, which: Which) {
         if let Some(shell) = self.shells.get(which) {
             shell.own.window.request_redraw();

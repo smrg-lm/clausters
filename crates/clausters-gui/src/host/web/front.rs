@@ -168,6 +168,9 @@ impl Front for WebApp {
 
     /// A page's window is a canvas in it: scrolled into view.
     fn on_raise(&mut self, id: i32) {
+        if self.raise_pane(id) {
+            return;
+        }
         if let Some(canvas) = self.canvases.get(&id).and_then(|s| s.window.canvas()) {
             canvas.scroll_into_view();
             let _ = canvas.focus();

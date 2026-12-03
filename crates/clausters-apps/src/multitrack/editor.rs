@@ -165,6 +165,10 @@ impl Converse for MultitrackEditor {
         self.close_form.is_some()
     }
 
+    fn asking(&self) -> bool {
+        self.dialogs.up().is_some() || self.leaving.is_some()
+    }
+
     fn unsaved(&self) -> bool {
         self.unsaved && self.has_session()
     }

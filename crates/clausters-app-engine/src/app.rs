@@ -78,6 +78,8 @@ pub struct App {
     notes: (Sender<Note>, Receiver<Note>),
     /// Each member's renders under way, which [`App::forget`] lets go.
     live: HashMap<MemberId, Vec<Arc<AtomicBool>>>,
+    /// The renders handed off and not landed yet, a member each.
+    rendering: Vec<MemberId>,
     /// The thread it was made on, which looks for what landed: a render
     /// that ends wakes it, since it is no longer [`busy`](App::busy) once
     /// the render's thread is done.
@@ -150,6 +152,7 @@ impl App {
             ids: IdSpaces::new(shape, crate::APPS_SHARE),
             notes: channel(),
             live: HashMap::new(),
+            rendering: Vec::new(),
             waker: std::thread::current(),
         }
     }
@@ -177,6 +180,12 @@ impl App {
             .flatten()
             .any(|r| r.load(Ordering::Acquire) && Arc::strong_count(r) > 1)
             || self.engine.lock().unwrap_or_else(|e| e.into_inner()).busy()
+    }
+
+    /// **Whether a render of member `member` is under way**: handed off, and
+    /// not taken back by [`landed`](Self::landed) yet.
+    pub fn rendering(&self, member: MemberId) -> bool {
+        self.rendering.contains(&member)
     }
 
     /// The engine it holds.
@@ -251,6 +260,9 @@ impl App {
                     result,
                     lease,
                 } => {
+                    if let Some(at) = self.rendering.iter().position(|&m| m == member) {
+                        self.rendering.swap_remove(at);
+                    }
                     let ran = editing.land(
                         member,
                         run,
@@ -311,6 +323,7 @@ impl App {
         steps: Vec<Step>,
         lease: Option<u64>,
     ) {
+        self.rendering.push(member);
         let tx = self.notes.0.clone();
         let waker = self.waker.clone();
         let live = Arc::new(AtomicBool::new(true));

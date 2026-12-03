@@ -2293,6 +2293,10 @@ impl Converse for ScoreEditor {
         self.dialogs.numbered(dialogs::forms())
     }
 
+    fn asking(&self) -> bool {
+        self.dialogs.up().is_some()
+    }
+
     fn unsaved(&self) -> bool {
         ScoreEditor::unsaved(self)
     }

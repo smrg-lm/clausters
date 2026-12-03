@@ -865,6 +865,9 @@ impl Host {
                     self.unsaved_said(work, &mut fx);
                     self.pending_effects.extend(fx);
                 }
+                FromApp::Front(window) => {
+                    self.pending_effects.push(HostEffect::Raise(window));
+                }
                 FromApp::Saved(saved) => {
                     let mut fx = Vec::new();
                     self.saved_all(saved, &mut fx);
