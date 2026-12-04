@@ -21,6 +21,7 @@ default `score` feature links it; `--no-default-features` leaves it out):
 
 ```sh
 cargo run -p clausters-editor --release -- script.py other.py   # each file in a tab
+cargo run -p clausters-editor --release -- piece/               # a folder: the project
 cargo run -p clausters-editor --release -- --help
 ```
 
@@ -154,7 +155,8 @@ among the folders the desktop looks in.
   2 spaces or 4 (the default).
 - **Reopening the last session's files** (File → Preferences, off by default):
   at startup each editor opens again the files it had open, and shows the one
-  that was on screen.
+  that was on screen. Started over no file and in no project, it opens the
+  project it was in too.
 - The environment, the documentation folder and the startup code are kept in
   `~/.config/clausters-editor/config.json`; the theme, the size of the text,
   the indentation, the panels' arrangement, the open files and the window's

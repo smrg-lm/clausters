@@ -8,6 +8,7 @@
 //! from subprocesses) as a `sys` one.
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -63,6 +64,8 @@ struct Inner {
     /// The process's id, outside the mutex: interrupting must not wait on a
     /// blocked write.
     pid: AtomicU32,
+    /// The project the next process runs in.
+    project: Mutex<Option<PathBuf>>,
     tx: Sender<Msg>,
 }
 
@@ -96,9 +99,20 @@ impl Session {
                 proc: Mutex::new(None),
                 generation: AtomicU64::new(0),
                 pid: AtomicU32::new(0),
+                project: Mutex::new(None),
                 tx,
             }),
         }
+    }
+
+    /// **The session runs in the project at `root`** from its next start, or
+    /// where the editor does.
+    pub fn run_in(&self, root: Option<PathBuf>) {
+        *self
+            .inner
+            .project
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = root;
     }
 
     /// The process slot, taken whether or not a thread panicked holding it.
@@ -133,6 +147,21 @@ impl Session {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // **The session is in the editor's project**, and so is what it
+        // launches: the folder is where it runs, and the driver puts it in the
+        // import path. In none it is told of none, whatever the editor was.
+        let project = self.inner.project.lock();
+        match project.unwrap_or_else(PoisonError::into_inner).as_ref() {
+            Some(root) => {
+                command
+                    .arg(root)
+                    .current_dir(root)
+                    .env(clausters_core::formats::project::ENV, root);
+            }
+            None => {
+                command.env_remove(clausters_core::formats::project::ENV);
+            }
+        }
         // **The session goes with the editor**, however the editor ends: a
         // process killed or crashed never reaches `kill`, and its session
         // would run on with nothing to talk to.

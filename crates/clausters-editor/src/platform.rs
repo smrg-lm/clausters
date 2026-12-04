@@ -68,6 +68,8 @@ pub struct Offers {
     pub fonts: bool,
     /// A quit of the program's own (a page's tab is closed by the browser).
     pub quit: bool,
+    /// Projects to open and to make.
+    pub projects: bool,
 }
 
 /// What a file dialog was opened for, handed back with what was chosen.
@@ -79,6 +81,8 @@ pub enum Purpose {
     SaveAs { win: i32 },
     /// The documentation folder.
     DocsFolder,
+    /// A project's folder: one there is, or with `make` one to be it.
+    Project { make: bool },
 }
 
 /// One environment, as the environments' dialog lists it.
@@ -110,6 +114,9 @@ pub enum Read {
     Open,
     /// Opened again at start, as the last run left it.
     Reopen,
+    /// Picked in the project's tree: a document opens in its application, and
+    /// any other as a hand opens one.
+    Pick,
 }
 
 /// **The editor's platform.** See the module.
@@ -161,6 +168,17 @@ pub trait Platform {
     /// The user's folder, where a new file is saved first, empty where
     /// there is none.
     fn home(&self) -> PathBuf;
+
+    // -- the project, where it [`Offers::projects`]
+
+    /// Whether `folder` is a project, made one first with `make`:
+    /// `Msg::Project`.
+    fn find_project(&self, _folder: PathBuf, _make: bool) {}
+    /// **The session runs in the project at `root`** from its next start: its
+    /// folder is the working directory, modules are imported from it, and what
+    /// the session launches is in it. With none it runs where the program
+    /// does.
+    fn run_in(&self, _root: Option<&Path>) {}
 
     // -- the look and the documentation
 

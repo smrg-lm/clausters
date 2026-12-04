@@ -2545,6 +2545,16 @@ export function table(
     });
 }
 
+/** Something the owner of a {@link files} chooser does to a file. */
+export interface FileAction {
+    /** What its menu's entry says. */
+    label: string;
+    /** The name it is reported by. */
+    name: string;
+    /** The extensions it is for; none, every file. */
+    filter?: readonly string[];
+}
+
 /**
  * A **file chooser**: the entries of directory `path`, drawn by the host.
  *
@@ -2585,8 +2595,19 @@ export function table(
  * folder of the page's storage, which is refused on the disk -- has the
  * host carry it out once; the chooser then reports `"changed" why`, `why`
  * empty when it went well, and lists its folder again, the entry made or
- * renamed selected. In a page it also says how much of the page's storage is
- * used.
+ * renamed selected, and reports a rename as `"renamed" path to` too. In a page
+ * it also says how much of the page's storage is used.
+ *
+ * With `tree` its folders **open in place** under the one it is on, the names
+ * its one column: a folder is opened and closed by its mark, a double click or
+ * the arrows, and a new one is made in the folder selected. Setting `refresh`
+ * lists again what is shown, what is open and selected kept, and so does its
+ * window coming to the front.
+ *
+ * `actions` are what else its owner does to a file, each a
+ * `{ label, name, filter }` for the extensions of `filter` (none, every file):
+ * they are in the menu the secondary button opens over an entry, with the
+ * tools, and report `"action" name path`.
  */
 export function files(
     path = ".",
@@ -2598,9 +2619,12 @@ export function files(
         sort?: readonly [number, "up" | "down"];
         showHidden?: boolean;
         tools?: readonly ("new_folder" | "rename" | "delete" | "upload" | "download")[];
+        tree?: boolean;
+        actions?: readonly FileAction[];
     } = {},
 ): View {
-    const { filter, textSize, multiple, parent, sort, showHidden, tools, ...rest } = options;
+    const { filter, textSize, multiple, parent, sort, showHidden, tools, tree, actions, ...rest } =
+        options;
     return node("files", {
         ...rest,
         ...drop([
@@ -2610,6 +2634,8 @@ export function files(
             ["sort", sort === undefined ? undefined : [...sort]],
             ["show_hidden", flag(showHidden)],
             ["tools", tools === undefined ? undefined : [...tools]],
+            ["tree", flag(tree)],
+            ["actions", actions === undefined ? undefined : [...actions]],
             ["filter", filter === undefined ? undefined : [...filter]],
             ["text_size", textSize],
         ]),

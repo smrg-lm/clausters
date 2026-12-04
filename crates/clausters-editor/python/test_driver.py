@@ -26,9 +26,9 @@ TIMEOUT = 20.0
 class Driver:
     """One session: the process, and the messages it has written so far."""
 
-    def __init__(self):
+    def __init__(self, *args):
         self.proc = subprocess.Popen(
-            [sys.executable, "-u", DRIVER],
+            [sys.executable, "-u", DRIVER, *args],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -118,6 +118,28 @@ class TheDriver(unittest.TestCase):
     def test_it_says_it_is_ready_with_its_version(self):
         self.assertEqual(self.driver.ready["type"], "ready")
         self.assertIn(sys.version.split()[0], self.driver.ready["text"])
+
+    def test_a_document_imports_the_modules_beside_it_and_the_projects(self):
+        with tempfile.TemporaryDirectory() as root:
+            for folder, name in [("", "shared"), ("a", "mine"), ("b", "mine")]:
+                os.makedirs(os.path.join(root, folder), exist_ok=True)
+                with open(os.path.join(root, folder, name + ".py"), "w") as f:
+                    f.write(f"where = {folder!r}\n")
+            # with no project, a module beside the document and no other's
+            run = "import mine, sys\nprint(mine.where, len(sys.argv))\ndel sys.modules['mine']"
+            for n, folder in enumerate(["a", "b"]):
+                document = os.path.join(root, folder, "main.py")
+                self.driver.send(id=n, op="eval", code=run, file=document, line=1)
+                self.assertEqual(text(self.driver.until_done(n), "out"), f"{folder} 1\n")
+            self.driver.send(id=8, op="eval", code="import mine", file="<untitled>", line=1)
+            self.assertIn("ModuleNotFoundError", text(self.driver.until_done(8), "err"))
+            # in a project, its root's from any document and from an unsaved one
+            session = Driver(root)
+            self.addCleanup(session.close)
+            run = "import shared, sys\nprint(shared.where == '', len(sys.argv))"
+            for n, file in enumerate([os.path.join(root, "a", "main.py"), "<untitled>"]):
+                session.send(id=n, op="eval", code=run, file=file, line=1)
+                self.assertEqual(text(session.until_done(n), "out"), "True 1\n")
 
     def test_an_evaluation_prints_and_answers_its_last_expression(self):
         self.driver.send(id=1, op="eval", code="print('hello')\n2 + 3", line=1)

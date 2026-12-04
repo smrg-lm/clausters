@@ -15,12 +15,13 @@ use std::sync::Arc;
 
 use clap::Parser;
 use clausters_core::formats::config::cli::ProjectFlags;
-use clausters_core::formats::project::Place;
+use clausters_core::formats::project::{Choice, Place, Project};
 use clausters_gui::host::Host;
 use clausters_gui::host::gui::LocalReplies;
 
 use clausters_editor::app::{App, Msg};
 use clausters_editor::native::Native;
+use clausters_editor::platform::Platform;
 use clausters_editor::settings::{Settings, ThemePref};
 use clausters_editor::theme;
 use clausters_editor::wire::{Link, Said};
@@ -35,8 +36,9 @@ use clausters_editor::wire::{Link, Said};
                   Logs go to stderr."
 )]
 struct Cli {
-    /// Files to open, each in a tab of its own. A file that does not exist
-    /// yet opens empty and is made when it is saved.
+    /// Files to open, each in a tab of its own, and at most one folder, the
+    /// project to open. A file that does not exist yet opens empty and is made
+    /// when it is saved; a folder that is no project yet is asked about.
     #[arg(value_name = "FILE", value_parser = file_arg)]
     files: Vec<PathBuf>,
     #[command(flatten)]
@@ -56,13 +58,48 @@ struct Cli {
 }
 
 /// A `FILE` argument, made absolute against the directory the command runs
-/// in. A directory is refused: there is nothing to open in a tab.
+/// in.
 fn file_arg(arg: &str) -> Result<PathBuf, String> {
-    let path = std::path::absolute(Path::new(arg)).map_err(|e| e.to_string())?;
-    if path.is_dir() {
-        return Err("is a directory".into());
+    std::path::absolute(Path::new(arg)).map_err(|e| e.to_string())
+}
+
+/// **Where the editor starts**: what it opens in tabs, the project it is in,
+/// and a folder named that is no project yet, which it asks about.
+#[derive(Debug, Default, PartialEq)]
+struct Start {
+    files: Vec<PathBuf>,
+    project: Option<Project>,
+    asked: Option<PathBuf>,
+}
+
+impl Start {
+    /// A folder on the line is the project. With none, the editor is in the
+    /// project of the first file, else of the directory it is run in, as the
+    /// server and the host are; and run over nothing and in none, in `last`,
+    /// the one it was in, unless it was told otherwise.
+    fn of(args: Vec<PathBuf>, choice: &Choice, last: Option<&Path>) -> Result<Start, String> {
+        let (mut folders, files): (Vec<PathBuf>, Vec<PathBuf>) =
+            args.into_iter().partition(|path| path.is_dir());
+        let Some(folder) = folders.pop() else {
+            let place = Place::over(choice, files.first().map(PathBuf::as_path))?;
+            let again = files.is_empty() && *choice == Choice::default();
+            let last = last.filter(|_| again).and_then(Project::at);
+            return Ok(Start {
+                files,
+                project: place.project.or(last),
+                asked: None,
+            });
+        };
+        if !folders.is_empty() || *choice != Choice::default() {
+            return Err("the editor opens one project: name one folder".into());
+        }
+        let project = Project::at(&folder);
+        Ok(Start {
+            files,
+            asked: project.is_none().then_some(folder),
+            project,
+        })
     }
-    Ok(path)
 }
 
 /// Reads a line (without the program's name): the log's verbosity first, as
@@ -89,17 +126,18 @@ fn run(cli: Cli) -> Result<(), String> {
     // the webview application's folders, under the program's name now
     clausters_editor::native::paths::migrate();
     let settings = Settings::load();
-    // the editor is in the project of the file it opens, else of the
-    // directory it is run in, as the server and the host are
-    let place = Place::over(
+    let last = settings.project.as_ref().map(PathBuf::from);
+    let start = Start::of(
+        cli.files,
         &cli.project.choice(),
-        cli.files.first().map(PathBuf::as_path),
+        last.as_deref().filter(|_| settings.reopen_files),
     )?;
-    if let Some(problem) = place.project.as_ref().and_then(|p| p.problem()) {
+    if let Some(problem) = start.project.as_ref().and_then(|p| p.problem()) {
         tracing::warn!("{problem}");
     }
+    let root = start.project.as_ref().map(|p| p.root().to_path_buf());
     let mut host = Host::new();
-    host.set_project(place.project);
+    host.set_project(start.project);
     // the defs kept in the project and in the user's folder, which the session
     // and every application play
     host.keep_defs(clausters_core::formats::project::Data::default());
@@ -149,7 +187,7 @@ fn run(cli: Cli) -> Result<(), String> {
             socket.local_addr().map_err(|e| e.to_string())?
         );
     }
-    let files = cli.files;
+    let (files, asked) = (start.files, start.asked);
     // a session's client reaches this host over TCP as it reaches any, on
     // the same port, so a large tree is not bounded by a datagram
     let frame = clausters_core::wire::osc::DEFAULT_MAX_FRAME;
@@ -199,7 +237,11 @@ fn run(cli: Cli) -> Result<(), String> {
                             ends.quit();
                         }),
                     );
-                    App::new(link, Box::new(Native::new(tx)), settings).run(rx, files)
+                    let native = Native::new(tx);
+                    native.run_in(root.as_deref());
+                    App::new(link, Box::new(native), settings)
+                        .in_project(root)
+                        .run(rx, files, asked)
                 })
                 .expect("the application's thread starts");
             replies
@@ -222,5 +264,36 @@ mod tests {
         assert!(cli.headless);
         assert_eq!(line(&[]).unwrap().0, 0);
         assert!(line(&["--bogus"]).is_err());
+    }
+
+    /// **A folder on the line is the project**, asked about when it is none
+    /// yet, and the one of the last run is opened again only over nothing.
+    #[test]
+    fn a_folder_is_the_project() {
+        let dir = std::env::temp_dir().join(format!("editor-start-{}", std::process::id()));
+        let (piece, plain) = (dir.join("piece"), dir.join("plain"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&plain).unwrap();
+        let project = Project::create(&piece).unwrap();
+        let start = |args: &[&Path], choice: Choice, last: Option<&Path>| {
+            Start::of(
+                args.iter().map(|p| p.to_path_buf()).collect(),
+                &choice,
+                last,
+            )
+        };
+        let root = |s: &Start| s.project.as_ref().map(|p| p.root().to_path_buf());
+        let file = piece.join("main.py");
+        let opened = start(&[&piece, &file], Choice::default(), None).unwrap();
+        assert_eq!(root(&opened).as_deref(), Some(project.root()));
+        assert_eq!((opened.files, opened.asked), (vec![file.clone()], None));
+        let asked = start(&[&plain], Choice::default(), Some(&piece)).unwrap();
+        assert_eq!((root(&asked), asked.asked), (None, Some(plain.clone())));
+        assert!(start(&[&plain, &piece], Choice::default(), None).is_err());
+        assert!(start(&[&piece], Choice::None, None).is_err());
+        // a file is in its own folder's project, whatever the last run was in
+        let loose = start(&[&plain.join("a.py")], Choice::None, Some(&piece)).unwrap();
+        assert_eq!(root(&loose), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

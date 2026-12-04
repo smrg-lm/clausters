@@ -700,3 +700,19 @@ multitrack's, and not an extension of its own: what a file is, is told by what
 it holds, as a MIDI file is told by its header, and a reader of either refuses
 the other's by name. Writing MIDI is a conversion, as going to notation is, with
 a verb for it.
+
+## The project's folder is listed again, not watched, and the disk keeps what is in it (2026-12-04)
+
+The code editor's tree could have watched its folder through the platform's
+notifications. It lists again the folders it has open when its window comes to
+the front, after a save and after an evaluation, which is when the files change.
+That costs nothing at rest, needs no library per platform, and is the same in a
+page, whose storage notifies nobody.
+
+It makes folders and renames, and deletes nothing on the disk: a delete from a
+chooser would skip the desktop's trash. In a page, whose storage no other
+program reaches, it does.
+
+**Changing project leaves the open tabs alone.** They are files and belong to no
+project, so there is nothing of theirs to ask about; what is in a project is the
+session, which starts again, and the applications' windows, which close.

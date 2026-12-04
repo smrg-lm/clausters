@@ -27,8 +27,8 @@
 //! before it replaces it, and a save opens with the name's stem selected,
 //! so what is typed replaces it.
 //!
-//! **Beside the chooser are the places** ([`places`]): the root, the
-//! user's folder natively, and the folders used recently, the host's list
+//! **Beside the chooser are the places** ([`places`]): the project the host
+//! is in, the root, the user's folder natively, and the folders used recently, the host's list
 //! (`host::recent`), which what a dialog chooses adds to. The chooser's columns are the name, the size and the date, and a
 //! press on a header orders by one; the hidden files show on asking (its
 //! eye, or `Ctrl+H`); a name typed over the list selects the first that
@@ -606,7 +606,8 @@ impl Drawn {
 
     /// **Where it opens**: a save in the folder of the file it writes, that
     /// file's name typed; an open and a folder where the hand last went, else
-    /// where the caller said, else in the folder used last.
+    /// where the caller said, else in the project, or the folder used last. In a
+    /// project a name with no folder is saved by the same rule.
     fn start(&mut self) {
         let given = self.request.path.trim().to_string();
         self.typed.clear();
@@ -615,8 +616,12 @@ impl Drawn {
             Mode::Save if !given.is_empty() => {
                 if !dir.is_empty() {
                     self.dir = dir;
-                } else if let Some(last) = &self.last {
-                    self.dir = last.clone();
+                } else if let Some(last) = self
+                    .last
+                    .clone()
+                    .or_else(|| places::in_project(&self.recent))
+                {
+                    self.dir = last;
                 }
                 self.typed = name;
             }
@@ -625,7 +630,7 @@ impl Drawn {
                     .last
                     .clone()
                     .or_else(|| (!given.is_empty()).then_some(given))
-                    .or_else(|| places::last(&self.recent))
+                    .or_else(|| places::start(&self.recent))
                     .unwrap_or_else(|| START.into());
             }
         }
@@ -946,8 +951,8 @@ impl Drawn {
         children.extend(storage::enabled(self.request.mode).map(|tool| {
             icon(
                 self.tool_id(tool),
-                storage::icon(tool),
-                storage::label(tool),
+                tool.icon(),
+                tool.label(),
                 self.usable(tool),
             )
         }));

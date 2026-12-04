@@ -3033,7 +3033,7 @@ nothing.
   as a multitrack is refused by name; one written by each client is the same
   bytes.
 
-- ⬜ **X53 - The code editor opens a project.** `crates/clausters-editor`, the
+- ✅ **X53 - The code editor opens a project.** `crates/clausters-editor`, the
   one place where a hand works with the folder. It opens loose files, refuses a
   folder as an argument and runs its session in whatever folder it was started
   from; a script cannot import the module beside it.

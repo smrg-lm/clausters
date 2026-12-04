@@ -1,5 +1,5 @@
-//! **The editor's file dialogs**: its Open, its Save as and the folder of
-//! its documentation, file requests of the mechanism every application's
+//! **The editor's file dialogs**: its Open, its Save as, the folder of its
+//! documentation and the one of a project, file requests of the mechanism every application's
 //! dialogs are ([`clausters_apps::forms`]).
 //!
 //! The code editor is an application like the others, so its files are
@@ -30,6 +30,8 @@ pub enum Form {
     SaveAs(&'static [FileType]),
     /// The folder the documentation is read from.
     Folder,
+    /// The folder of a project, or with `make` the one to be it.
+    Project { make: bool },
 }
 
 impl Spec for Form {
@@ -38,6 +40,8 @@ impl Spec for Form {
             Form::Open(_) => "open",
             Form::SaveAs(_) => "file",
             Form::Folder => "folder",
+            Form::Project { make: false } => "project",
+            Form::Project { make: true } => "new_project",
         }
     }
 
@@ -46,6 +50,8 @@ impl Spec for Form {
             Form::Open(_) => "Open",
             Form::SaveAs(_) => "Save as",
             Form::Folder => "Documentation folder",
+            Form::Project { make: false } => "Open project",
+            Form::Project { make: true } => "New project",
         }
     }
 
@@ -57,7 +63,7 @@ impl Spec for Form {
         Some(match self {
             Form::Open(types) => FileRequest::open(types, false),
             Form::SaveAs(types) => FileRequest::save(types),
-            Form::Folder => FileRequest::folder(),
+            Form::Folder | Form::Project { .. } => FileRequest::folder(),
         })
     }
 
@@ -66,6 +72,8 @@ impl Spec for Form {
             Form::Open(_) => "Open",
             Form::SaveAs(_) => "Save",
             Form::Folder => "Choose",
+            Form::Project { make: false } => "Open",
+            Form::Project { make: true } => "Make project",
         }
     }
 }
@@ -73,8 +81,14 @@ impl Spec for Form {
 /// **The forms the dialog place holds**, in the order of their pages, over
 /// the kinds of file `types`.
 #[must_use]
-pub fn forms(types: &'static [FileType]) -> [Form; 3] {
-    [Form::Open(types), Form::SaveAs(types), Form::Folder]
+pub fn forms(types: &'static [FileType]) -> [Form; 5] {
+    [
+        Form::Open(types),
+        Form::SaveAs(types),
+        Form::Folder,
+        Form::Project { make: false },
+        Form::Project { make: true },
+    ]
 }
 
 /// **Every widget of the dialogs, numbered** from the editor's range.
@@ -139,7 +153,7 @@ mod tests {
     fn each_request_is_the_host_s_file_dialog() {
         let d = dialogs();
         let files = d.dialogs(&forms(JAVASCRIPT.types)).unwrap();
-        assert_eq!(files.len(), 3);
+        assert_eq!(files.len(), 5);
         let of = |id: i32| files.iter().find(|f| f["id"] == id).unwrap();
         let save = of(d.ids["file"]);
         assert_eq!(save["type"], "file_dialog");

@@ -2376,6 +2376,11 @@ pub trait Element: fmt::Debug {
         None
     }
 
+    /// **What this element shows of the storage may have changed** behind it:
+    /// its window came to the front, or its owner says so. One that shows a
+    /// directory lists it again; the default shows none.
+    fn relist(&mut self) {}
+
     /// The answer to the ask `ticket` -- the listing, or why it could not be
     /// read. Answers whether the element took it; one that has asked again
     /// since does not, whichever directory either ask named.

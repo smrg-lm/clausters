@@ -48,6 +48,8 @@ pub struct Settings {
     pub open_files: Vec<String>,
     /// The one on screen.
     pub active_file: Option<String>,
+    /// The project the editor was in, opened again as the files are.
+    pub project: Option<String>,
     /// The dock's arrangement as it answered it, by the panels' roles.
     pub layout: Option<Value>,
     /// The window's size, in logical pixels.
@@ -71,6 +73,7 @@ impl Default for Settings {
             reopen_files: false,
             open_files: Vec::new(),
             active_file: None,
+            project: None,
             layout: None,
             window: None,
             position: None,

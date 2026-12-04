@@ -37,6 +37,16 @@ impl Host {
     /// before anything opened.
     pub fn set_project(&mut self, project: Option<Project>) {
         self.project = project;
+        self.place_project();
+    }
+
+    /// **The file dialogs start in the project**, and list it first
+    /// ([`recent`](super::recent)).
+    pub(super) fn place_project(&self) {
+        if let Ok(mut recent) = self.recent.lock() {
+            let root = self.project.as_ref().map(|p| p.root());
+            recent.set_project(root.map(|r| r.to_string_lossy().into_owned()));
+        }
     }
 
     /// **Keeps the named GuiDefs on disk, and plays the defs kept there**: the
@@ -143,6 +153,11 @@ impl Host {
             self.closed_by_user(window);
         }
         self.project = turning.to;
+        // one opened by hand is offered by the next run
+        if let Some(project) = &self.project {
+            self.used(&project.root().to_string_lossy(), true);
+        }
+        self.place_project();
         self.open_stores();
         self.answer_project(turning.from, turning.seq, effects);
     }

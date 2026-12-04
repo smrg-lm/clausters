@@ -463,6 +463,9 @@ pub const EDITOR_SCOPE: &str = "editor";
 /// the menu and for a panel the element is not in.
 pub const EDITOR: &[Verb] = &[
     verb("close_tab", &["Ctrl+W"], "Close tab"),
+    verb("open_project", &[], "Open project..."),
+    verb("new_project", &[], "New project..."),
+    verb("close_project", &[], "Close project"),
     verb("quit", &["Ctrl+Q"], "Quit"),
     verb("preferences", &["Ctrl+,"], "Preferences..."),
     verb(
@@ -480,6 +483,7 @@ pub const EDITOR: &[Verb] = &[
     verb("restart", &[], "Restart session"),
     verb("environments", &[], "Python environments..."),
     verb("clear_post", &["Ctrl+Shift+P"], "Clear post window"),
+    toggle("show_project", &[], "Project"),
     toggle("show_docs", &[], "Documentation"),
     toggle("split_editor", &[], "Split editor"),
     verb("move_tab", &[], "Move tab to other editor"),

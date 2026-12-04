@@ -1,5 +1,5 @@
-//! **The places a file dialog lists beside its chooser**: the root of the
-//! storage, the user's folder where there is one, and the folders used
+//! **The places a file dialog lists beside its chooser**: the folder of the
+//! project the host is in, the root of the storage, the user's folder where there is one, and the folders used
 //! recently, each a press away.
 //!
 //! The folders used recently are the host's list of what was used
@@ -19,39 +19,56 @@ pub struct Place {
     pub path: String,
 }
 
-/// **The places listed**: the root, the user's folder, then the folders
-/// used recently that are neither, each called by its last name.
+/// What a folder is called: its last name.
+fn named(folder: String) -> Place {
+    let name = std::path::Path::new(&folder)
+        .file_name()
+        .map_or_else(|| folder.clone(), |n| n.to_string_lossy().into_owned());
+    Place { name, path: folder }
+}
+
+/// **The places listed**: the project's folder, the root, the user's folder,
+/// then the folders used recently that are none of them.
 #[must_use]
 pub fn places(recent: &Shared) -> Vec<Place> {
-    let mut out = vec![Place {
+    let (project, list) = recent
+        .lock()
+        .map(|mut l| (l.project().map(str::to_string), l.folders()))
+        .unwrap_or_default();
+    let mut out: Vec<Place> = project.map(named).into_iter().collect();
+    out.push(Place {
         name: root_name().into(),
         path: "/".into(),
-    }];
+    });
     if let Some(home) = recent::users_folder() {
         out.push(Place {
             name: "Home".into(),
             path: home,
         });
     }
-    let list = recent.lock().map(|mut l| l.folders()).unwrap_or_default();
     for folder in list {
         if out.iter().any(|p| p.path == folder) {
             continue;
         }
-        let name = std::path::Path::new(&folder)
-            .file_name()
-            .map_or_else(|| folder.clone(), |n| n.to_string_lossy().into_owned());
-        out.push(Place { name, path: folder });
+        out.push(named(folder));
     }
     out
 }
 
-/// **The folder used last**, where a dialog with nowhere else to start
-/// starts.
+/// **Where a dialog with nowhere else to start starts** ([`Recent::start`]).
+///
+/// [`Recent::start`]: crate::host::recent::Recent::start
 #[must_use]
-pub fn last(recent: &Shared) -> Option<String> {
+pub fn start(recent: &Shared) -> Option<String> {
+    recent.lock().ok()?.start()
+}
+
+/// [`start`], where the host is in a project.
+#[must_use]
+pub fn in_project(recent: &Shared) -> Option<String> {
     let mut held = recent.lock().ok()?;
-    held.folders().into_iter().next()
+    held.project()?;
+    held.start()
 }
 
 #[cfg(test)]
@@ -72,5 +89,28 @@ mod tests {
             1,
             "the root once"
         );
+    }
+
+    /// **The project is the first place, and where a dialog starts** until the
+    /// hand uses another folder; with none the places are as they were.
+    #[test]
+    fn the_project_is_the_first_place_and_the_start() {
+        let recent = Shared::default();
+        recent.lock().unwrap().used("/takes/drums/kick.wav", false);
+        assert_eq!(start(&recent).as_deref(), Some("/takes/drums"));
+        recent
+            .lock()
+            .unwrap()
+            .set_project(Some("/work/piece/".into()));
+        let first = &places(&recent)[0];
+        assert_eq!((&*first.name, &*first.path), ("piece", "/work/piece"));
+        assert_eq!(start(&recent).as_deref(), Some("/work/piece"));
+        recent
+            .lock()
+            .unwrap()
+            .used("/work/piece/audio/a.wav", false);
+        assert_eq!(start(&recent).as_deref(), Some("/work/piece/audio"));
+        recent.lock().unwrap().set_project(None);
+        assert_eq!(places(&recent)[0].path, "/");
     }
 }

@@ -254,6 +254,7 @@ impl Platform for Page {
             docs_folder: false,
             fonts: false,
             quit: false,
+            projects: false,
         }
     }
 

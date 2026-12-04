@@ -30,6 +30,18 @@
 //! out unless its `show_hidden` prop is on, and a name typed over the rows
 //! selects the first that starts with it.
 //!
+//! **With its `tree` prop on, its folders open in place**: the one it is on is
+//! the root, a folder is opened and closed by its mark, a double click or the
+//! arrows, as any tree's branch, and the names are its one column. It never
+//! goes into a folder, so it reports no `"path"`, and a new folder is made in
+//! the one selected, or beside the file selected. Its `refresh` prop lists
+//! again what it shows, keeping what is open and selected, and a tree does it
+//! as its window comes to the front ([`Element::relist`]).
+//!
+//! **What else is done to a file is its owner's** (its `actions` prop, a
+//! [`FileAction`]): offered with the tools in the menu the secondary button
+//! opens over an entry, and reported as `"action" <name> <path>`.
+//!
 //! **It changes the storage it lists.** What a hand can do from it is its
 //! `tools` ([`Tool`]: a new folder, a rename, a delete, the copies of a
 //! page), and it does the ones its owner enabled, none by default; the owner
@@ -55,9 +67,10 @@ use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 
 use crate::host::dates;
 use crate::host::files::{
-    self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Tool, Usage,
+    self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Shown, Tool, Usage,
 };
 use crate::host::graphics::table::{Column, Row};
+use crate::host::menu::Entry;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb, refusal,
 };
@@ -73,6 +86,44 @@ use naming::Naming;
 /// either side of a cell and the hairline between columns.
 const CELL_PAD: f32 = 16.0;
 
+/// **One entry of the list**, as the hand picked it.
+#[derive(Debug, Clone)]
+struct Item {
+    name: String,
+    /// The folder it is in.
+    folder: String,
+    dir: bool,
+}
+
+impl Item {
+    fn path(&self) -> String {
+        files::join(&self.folder, &self.name)
+    }
+}
+
+impl From<Shown<'_>> for Item {
+    fn from(shown: Shown) -> Item {
+        Item {
+            name: shown.entry.name.clone(),
+            folder: shown.folder.to_string(),
+            dir: shown.entry.dir,
+        }
+    }
+}
+
+/// **Something its owner does to a file of its kinds**: what the menu calls
+/// it, the name it is reported by, and the extensions it is for (none, every
+/// file).
+#[derive(Debug, Clone, PartialEq)]
+struct FileAction {
+    label: String,
+    name: String,
+    filter: Vec<String>,
+}
+
+/// What an action's entry is called in the menu, before its name.
+const ACTION: &str = "action:";
+
 /// A file chooser: what it is doing ([`Chooser`]) and the rows it is drawn as.
 #[derive(Debug, Clone)]
 pub struct Files {
@@ -87,9 +138,11 @@ pub struct Files {
     tools: Vec<Tool>,
     /// The name being typed in the list, if one is.
     naming: Option<Naming>,
-    /// What to select once the directory is listed again after a change, by
-    /// name.
+    /// What to select once what it shows is listed again after a change, by
+    /// path.
     reselect: Vec<String>,
+    /// The `actions` prop.
+    actions: Vec<FileAction>,
 }
 
 pub(super) fn build(
@@ -138,7 +191,16 @@ fn from_props(props: &Map<String, Value>) -> Files {
         tools: props.get("tools").map(tools_of).unwrap_or_default(),
         naming: None,
         reselect: Vec::new(),
+        actions: props.get("actions").map(actions_of).unwrap_or_default(),
     };
+    if props
+        .get("tree")
+        .and_then(crate::host::widget::parse::truthy)
+        .unwrap_or(false)
+    {
+        files.chooser.set_tree(true);
+        files.rows.columns = vec![Column::default()];
+    }
     if let Some(on) = props
         .get("show_hidden")
         .and_then(crate::host::widget::parse::truthy)
@@ -162,6 +224,30 @@ fn tools_of(v: &Value) -> Vec<Tool> {
             tool
         })
         .collect()
+}
+
+/// **The actions an `actions` prop names**: a list of `{"label", "name",
+/// "filter"}`, or its JSON.
+fn actions_of(v: &Value) -> Vec<FileAction> {
+    match v {
+        Value::Array(list) => list
+            .iter()
+            .filter_map(|a| {
+                let text = |key: &str| a.get(key).and_then(Value::as_str).map(str::to_string);
+                Some(FileAction {
+                    label: text("label")?,
+                    name: text("name")?,
+                    filter: filter_of(a.get("filter")),
+                })
+            })
+            .collect(),
+        Value::String(json) => serde_json::from_str(json)
+            .ok()
+            .filter(Value::is_array)
+            .map(|v| actions_of(&v))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 /// **The extensions a `filter` names**: a list, or one extension alone --
@@ -235,7 +321,8 @@ impl Files {
 
     /// Rebuilds the rows from what the chooser shows; nothing stays selected.
     fn refill(&mut self) {
-        self.up = self.parent && self.chooser.up().is_some();
+        let tree = self.chooser.is_tree();
+        self.up = self.parent && !tree && self.chooser.up().is_some();
         let now = dates::now();
         let date = |e: &DirEntry| {
             e.modified
@@ -250,60 +337,82 @@ impl Files {
             });
         }
         // a name being typed is the field's to draw, over a cell with none
-        if self.makes_folder() {
-            rows.push(Row {
-                cells: vec![String::new(); 3],
-                ..Row::default()
-            });
-        }
-        let renamed = self
-            .naming
-            .as_ref()
-            .and_then(|n| n.entry.as_ref())
-            .map(|e| e.name.as_str());
-        rows.extend(self.chooser.shown().iter().map(|e| {
-            let (name, size) = if e.dir {
-                (format!("{}/", e.name), String::new())
-            } else {
-                (e.name.clone(), size_text(e.size))
+        let renamed = self.naming.as_ref().and_then(|n| n.entry.as_ref());
+        let shown = self.chooser.shown();
+        rows.extend(shown.iter().map(|shown| {
+            let e = shown.entry;
+            let named = renamed.is_some_and(|r| r.name == e.name && r.folder == shown.folder);
+            let name = match (named, e.dir && !tree) {
+                (true, _) => String::new(),
+                (_, true) => format!("{}/", e.name),
+                _ => e.name.clone(),
             };
-            let name = if renamed == Some(e.name.as_str()) {
+            let size = if e.dir {
                 String::new()
             } else {
-                name
+                size_text(e.size)
             };
             Row {
-                cells: vec![name, size, date(e)],
-                ..Row::default()
+                cells: if tree {
+                    vec![name]
+                } else {
+                    vec![name, size, date(e)]
+                },
+                depth: shown.depth,
+                open: shown.open,
             }
         }));
+        if let Some(i) = self.made_row() {
+            let above = i.checked_sub(1).and_then(|above| rows.get(above));
+            let depth = above.map_or(0, |r| r.depth + u32::from(r.open == Some(true)));
+            rows.insert(
+                i,
+                Row {
+                    cells: vec![String::new(); if tree { 1 } else { 3 }],
+                    depth: if tree { depth } else { 0 },
+                    open: None,
+                },
+            );
+        }
         self.rows.replace_rows(rows);
         self.rows.selected.clear();
     }
 
-    /// Whether the list holds the row a new folder's name is typed in.
-    fn makes_folder(&self) -> bool {
-        self.naming.as_ref().is_some_and(|n| n.entry.is_none())
+    /// **The row a new folder's name is typed in**, the first of the folder
+    /// it is made in; `None` while none is being made.
+    fn made_row(&self) -> Option<usize> {
+        let naming = self.naming.as_ref().filter(|n| n.entry.is_none())?;
+        let first = usize::from(self.up);
+        if naming.folder == self.chooser.path() {
+            return Some(first);
+        }
+        let of = |s: &Shown| s.path() == naming.folder;
+        Some(first + self.chooser.shown().iter().position(of)? + 1)
     }
 
-    /// The row of the first entry: after the way up and the one a new
-    /// folder's name is typed in.
-    fn first(&self) -> usize {
-        usize::from(self.up) + usize::from(self.makes_folder())
+    /// The row of the `k`-th entry shown: after the way up, and the one a new
+    /// folder's name is typed in where that is above it.
+    fn row_of(&self, k: usize) -> usize {
+        let i = usize::from(self.up) + k;
+        i + usize::from(self.made_row().is_some_and(|made| made <= i))
     }
 
-    /// The entry row `i` stands for, or `None` for the `..` row.
-    fn entry(&self, i: usize) -> Option<DirEntry> {
-        let k = i.checked_sub(self.first())?;
-        self.chooser.shown().get(k).map(|e| (*e).clone())
+    /// The entry row `i` stands for, or `None` for a row of none: the `..`
+    /// one, and the one a new folder's name is typed in.
+    fn entry(&self, i: usize) -> Option<Item> {
+        let made = self.made_row();
+        if made == Some(i) {
+            return None;
+        }
+        let below = usize::from(made.is_some_and(|made| made < i));
+        let k = i.checked_sub(usize::from(self.up) + below)?;
+        self.chooser.shown().get(k).map(|shown| Item::from(*shown))
     }
 
     /// The path of the file selected, if a file is.
     fn selected_file(&self) -> Option<String> {
         let i = *self.rows.selected.last()?;
-        self.entry(i)
-            .filter(|e| !e.dir)
-            .map(|e| files::join(self.chooser.path(), &e.name))
+        self.entry(i).filter(|e| !e.dir).map(|e| e.path())
     }
 
     fn selected_files(&self) -> Vec<OscType> {
@@ -312,7 +421,7 @@ impl Files {
             .iter()
             .filter_map(|&i| self.entry(i))
             .filter(|e| !e.dir)
-            .map(|e| OscType::String(files::join(self.chooser.path(), &e.name)))
+            .map(|e| OscType::String(e.path()))
             .collect()
     }
 
@@ -320,38 +429,63 @@ impl Files {
     /// kept**: what a new order or the hidden entries shown or left out
     /// moves, the hand's selection staying on the same files.
     fn keeping(&mut self, change: impl FnOnce(&mut Self)) {
-        let kept = self.selected_names();
+        let kept = self.selected_paths();
         change(self);
         self.refill();
-        self.select_names(&kept);
+        self.select_paths(&kept);
     }
 
-    /// The entries selected, by name.
-    fn selected_names(&self) -> Vec<String> {
+    /// The entries selected, by path.
+    fn selected_paths(&self) -> Vec<String> {
         self.rows
             .selected
             .iter()
             .filter_map(|&i| self.entry(i))
-            .map(|e| e.name)
+            .map(|e| e.path())
             .collect()
     }
 
-    /// Selects the entries named, where they are shown.
-    fn select_names(&mut self, names: &[String]) {
-        let first = self.first();
+    /// Selects the entries at `paths`, where they are shown.
+    fn select_paths(&mut self, paths: &[String]) {
+        if paths.is_empty() {
+            return self.rows.selected.clear();
+        }
         let shown = self.chooser.shown();
-        self.rows.selected = shown
+        let at: Vec<usize> = shown
             .iter()
             .enumerate()
-            .filter(|(_, e)| names.contains(&e.name))
-            .map(|(k, _)| k + first)
+            .filter(|(_, e)| paths.contains(&e.path()))
+            .map(|(k, _)| self.row_of(k))
             .collect();
+        self.rows.selected = at;
     }
 
     /// The path of the entry selected last, a file or a directory.
     fn selected_entry(&self) -> Option<String> {
-        let e = self.entry(*self.rows.selected.last()?)?;
-        Some(files::join(self.chooser.path(), &e.name))
+        Some(self.entry(*self.rows.selected.last()?)?.path())
+    }
+
+    /// **The folder something is made in**: the one shown, and in a tree the
+    /// one selected, or the one the file selected is in.
+    fn folder_at(&self) -> String {
+        let selected = self.rows.selected.last().and_then(|&i| self.entry(i));
+        match selected.filter(|_| self.chooser.is_tree()) {
+            Some(e) if e.dir => e.path(),
+            Some(e) => e.folder,
+            None => self.chooser.path().to_string(),
+        }
+    }
+
+    /// **Folder `path` of the tree opened or closed**, what is selected kept
+    /// where it is still shown.
+    fn set_open(&mut self, path: &str, open: bool) -> Events {
+        let before = self.selected_paths();
+        self.keeping(|f| f.chooser.set_open(path, open));
+        if self.selected_paths() == before {
+            Events::none()
+        } else {
+            self.selection()
+        }
     }
 
     /// **`tool` used on what is selected and shown.** Answers whether it was:
@@ -364,7 +498,7 @@ impl Files {
             return self.start_naming(tool);
         }
         let change = match tool {
-            Tool::Upload => Some(Change::Upload(self.chooser.path().to_string())),
+            Tool::Upload => Some(Change::Upload(self.folder_at())),
             Tool::Download => self.selected_file().map(Change::Download),
             Tool::Delete => self.selected_entry().map(Change::Remove),
             Tool::NewFolder | Tool::Rename => None,
@@ -390,7 +524,10 @@ impl Files {
             };
             Naming::rename(entry, size)
         } else {
-            Naming::folder(|name| self.chooser.refuses(name).is_some(), size)
+            let folder = self.folder_at();
+            self.set_open(&folder, true);
+            let taken = |name: &str| self.chooser.refuses(&folder, name).is_some();
+            Naming::folder(folder.clone(), taken, size)
         };
         self.keeping(|f| f.naming = Some(naming));
         if let Some(i) = self.naming_row() {
@@ -402,13 +539,13 @@ impl Files {
     /// The row the name is typed in, where the list shows it.
     fn naming_row(&self) -> Option<usize> {
         match &self.naming.as_ref()?.entry {
-            None => Some(usize::from(self.up)),
+            None => self.made_row(),
             Some(named) => self
                 .chooser
                 .shown()
                 .iter()
-                .position(|e| e.name == named.name)
-                .map(|k| k + self.first()),
+                .position(|s| s.entry.name == named.name && s.folder == named.folder)
+                .map(|k| self.row_of(k)),
         }
     }
 
@@ -448,7 +585,7 @@ impl Files {
         if naming.same() || (leaving && naming.untouched()) {
             return self.give_up();
         }
-        if let Some(why) = self.chooser.refuses(naming.typed()) {
+        if let Some(why) = self.chooser.refuses(&naming.folder, naming.typed()) {
             naming.field.invalid = true;
             let refused = refusal(naming.tool().name(), &why);
             if leaving {
@@ -456,7 +593,7 @@ impl Files {
             }
             return Events::none().and_interface(refused);
         }
-        let change = naming.change(self.chooser.path());
+        let change = naming.change();
         self.chooser.ask_change(change);
         self.stop_naming();
         Events::none()
@@ -525,12 +662,13 @@ impl Files {
                 Some(up) => self.go(up),
                 None => Events::none(),
             },
-            Some(e) if e.dir => {
-                let to = files::join(self.chooser.path(), &e.name);
-                self.go(to)
+            Some(e) if e.dir && self.chooser.is_tree() => {
+                let open = self.rows.is_open(i);
+                self.set_open(&e.path(), !open)
             }
+            Some(e) if e.dir => self.go(e.path()),
             Some(e) => {
-                let path = files::join(self.chooser.path(), &e.name);
+                let path = e.path();
                 let picked = if self.rows.multiple {
                     self.selected_files()
                 } else {
@@ -594,6 +732,14 @@ impl Element for Files {
                     false
                 }
             },
+            "refresh" => {
+                self.chooser.refresh();
+                true
+            }
+            "actions" => {
+                self.actions = actions_of(v);
+                true
+            }
             "tools" => {
                 self.tools = tools_of(v);
                 true
@@ -629,11 +775,11 @@ impl Element for Files {
         }
     }
 
-    /// A change asked for is carried out once and kept nowhere, and so is a
-    /// tool: a window built again from what it was set to must not do it
+    /// A change asked for is carried out once and kept nowhere, and so are a
+    /// tool and a refresh: a window built again from what it was set to must not do it
     /// again.
     fn writes(&self, key: &str) -> bool {
-        matches!(key, "change" | "tool")
+        matches!(key, "change" | "tool" | "refresh")
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
@@ -686,6 +832,10 @@ impl Element for Files {
         ];
         if let Some(file) = self.selected_file() {
             out.push(("selected".into(), Value::from(file)));
+        }
+        if self.chooser.is_tree() {
+            let open: Vec<&str> = self.chooser.opened().collect();
+            out.push(("open".into(), Value::from(open)));
         }
         if let Some(usage) = self.chooser.usage() {
             out.push(("used".into(), Value::from(usage.used)));
@@ -740,7 +890,8 @@ impl Element for Files {
                 })
             }
             Some(Hit::Header(c)) => Claim::events(self.sort_by(c)),
-            _ => Claim::take(),
+            Some(Hit::Disclosure(i)) => Claim::events(self.open(i)),
+            None => Claim::take(),
         }
     }
 
@@ -807,7 +958,24 @@ impl Element for Files {
         self.named(did)
     }
 
+    /// A pick of its menu ([`Element::context_menu`]), or the field's the
+    /// name is typed in.
     fn command(&mut self, name: &str, input: &mut KeyInput) -> Option<Events> {
+        if self.naming.is_none() {
+            if let Some(action) = name.strip_prefix(ACTION) {
+                let file = self.selected_file()?;
+                return Some(
+                    Events::none().and_interface(
+                        ["action", action, &file]
+                            .map(|s| OscType::String(s.into()))
+                            .into(),
+                    ),
+                );
+            }
+            return Tool::read(name)
+                .filter(|tool| self.use_tool(*tool))
+                .map(|_| Events::none());
+        }
         let did = self.naming.as_mut()?.field.command(name, input);
         self.named(did)
     }
@@ -827,6 +995,10 @@ impl Element for Files {
             return Some(Events::none());
         }
         let changed = self.rows.key(key, input.mods, input.now_ms)?;
+        if let Some((i, open)) = changed.open {
+            let path = self.entry(i)?.path();
+            return Some(self.set_open(&path, open));
+        }
         if let Some(i) = changed.activate {
             return Some(self.open(i));
         }
@@ -856,20 +1028,81 @@ impl Element for Files {
     }
 
     fn listed(&mut self, ticket: u64, listing: Result<Listing, String>) -> bool {
+        let kept = self.selected_paths();
         let taken = self.chooser.listed(ticket, listing);
         if taken {
-            self.refill();
-            // an entry being renamed that is gone takes its field with it
+            // an entry being renamed that is gone takes its field with it, and
+            // so does a folder something was being made in
             if self.naming.is_some() && self.naming_row().is_none() {
                 self.naming = None;
             }
-            let names = std::mem::take(&mut self.reselect);
-            self.select_names(&names);
-            if let Some(&i) = self.rows.selected.last() {
-                self.rows.reveal(i);
+            self.refill();
+            if self.reselect.is_empty() {
+                self.select_paths(&kept);
+            } else {
+                // what a change made is shown once its folder is listed
+                let made = self.reselect.clone();
+                self.select_paths(&made);
+                if let Some(&i) = self.rows.selected.last() {
+                    self.rows.reveal(i);
+                }
+                if self.chooser.settled() {
+                    self.reselect.clear();
+                }
             }
         }
         taken
+    }
+
+    /// A tree stays on screen while the storage changes; a list is asked for
+    /// as it is gone into, and one nobody sees is not read again.
+    fn relist(&mut self) {
+        if self.chooser.is_tree() {
+            self.chooser.refresh();
+        }
+    }
+
+    /// **What is done to the entry under the pointer**, which it selects: its
+    /// owner's actions on a file of their kinds, then the tools it is enabled.
+    /// In a list it has none but those, and where there is nothing to offer it
+    /// has no menu.
+    fn context_menu(&mut self, at: (f64, f64), input: &Input) -> Option<Vec<Entry>> {
+        let input = &self.placed(input);
+        if self.naming.is_some() {
+            return None;
+        }
+        match self.rows.hit(at, input) {
+            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
+                if !self.rows.selected.contains(&i) {
+                    self.rows.selected = vec![i];
+                }
+            }
+            // over no entry: what is made is made in the folder shown
+            _ => self.rows.selected.clear(),
+        }
+        let file = self.selected_file();
+        let mut menu: Vec<Entry> = self
+            .actions
+            .iter()
+            .filter(|a| {
+                file.as_deref()
+                    .is_some_and(|f| files::of_kinds(f, &a.filter))
+            })
+            .map(|a| Entry::action(&a.label, &format!("{ACTION}{}", a.name)))
+            .collect();
+        if !menu.is_empty() && !self.tools.is_empty() {
+            menu.push(Entry::separator());
+        }
+        menu.extend(self.tools.iter().map(|&tool| {
+            let entry = Entry::action(tool.label(), tool.name());
+            let acts = match tool {
+                Tool::Upload | Tool::NewFolder => true,
+                Tool::Download => file.is_some(),
+                Tool::Rename | Tool::Delete => self.selected_entry().is_some(),
+            };
+            if acts { entry } else { entry.disabled() }
+        }));
+        (!menu.is_empty()).then_some(menu)
     }
 
     fn wants_change(&mut self) -> Option<ChangeAsk> {
@@ -880,24 +1113,24 @@ impl Element for Files {
     /// so**, as the listing after it shows; what else was selected is kept.
     fn changed(&mut self, ask: &ChangeAsk, done: Result<(), &str>) -> Option<Vec<Vec<OscType>>> {
         let relists = ask.change.relists();
-        let kept = self.selected_names();
+        let kept = self.selected_paths();
         let renamed_file = match &ask.change {
-            Change::Rename(from, _) => {
-                let file = |e: &DirEntry| files::join(self.chooser.path(), &e.name) == *from;
-                self.chooser
-                    .shown()
-                    .into_iter()
-                    .find(|e| file(e))
-                    .map(|e| !e.dir)
-            }
+            Change::Rename(from, _) => self
+                .chooser
+                .shown()
+                .into_iter()
+                .find(|shown| shown.path() == *from)
+                .map(|shown| !shown.entry.dir),
             _ => None,
         };
         if !self.chooser.changed(ask.ticket, relists) {
             return None;
         }
         if relists {
-            self.refill();
             self.reselect = kept;
+        }
+        if let (Change::Rename(from, to), Ok(())) = (&ask.change, done) {
+            self.chooser.renamed(from, to);
         }
         let (path, file) = match (&ask.change, done) {
             (Change::MakeFolder(path), Ok(())) => (path.as_str(), false),
@@ -905,7 +1138,7 @@ impl Element for Files {
             (Change::Remove(_), Ok(())) => ("", false),
             _ => return Some(Vec::new()),
         };
-        self.reselect = vec![files::name(path).to_string()];
+        self.reselect = vec![path.to_string()];
         let said = |tag: &str| vec![OscType::String(tag.into())];
         let mut select = said("select");
         if file {
@@ -913,7 +1146,13 @@ impl Element for Files {
         }
         let mut entry = said("entry");
         entry.push(OscType::String(path.into()));
-        Some(vec![select, entry])
+        let mut reports = vec![select, entry];
+        // whoever holds the file by its path hears the one it has now
+        if let Change::Rename(from, to) = &ask.change {
+            let paths = [from, to].map(|p| OscType::String(p.clone()));
+            reports.push(said("renamed").into_iter().chain(paths).collect());
+        }
+        Some(reports)
     }
 
     fn clone_box(&self) -> Box<dyn Element> {
@@ -977,6 +1216,193 @@ mod tests {
         let g = f.rows.geometry(input(m).rect, 1.0, m);
         let r = g.row(k, 0.0);
         ((r.x + r.w * 0.5) as f64, (r.y + r.h * 0.5) as f64)
+    }
+
+    /// A folder of `/work` as the storage has it, its entries by name, a
+    /// folder's with a slash.
+    fn folder(path: &str, names: &[&str]) -> Listing {
+        let entry = |name: &&str| DirEntry {
+            name: name.trim_end_matches('/').into(),
+            dir: name.ends_with('/'),
+            size: 0,
+            modified: None,
+        };
+        Listing::ordered(path.into(), names.iter().map(entry).collect())
+    }
+
+    /// Answers every ask with what `storage` has at its path.
+    fn serve(f: &mut Files, storage: &[(&str, &[&str])]) {
+        while let Some(ask) = f.wants_listing() {
+            let names = storage.iter().find(|(path, _)| *path == ask.path);
+            let listing = names.map(|(path, names)| folder(path, names));
+            assert!(f.listed(ask.ticket, listing.ok_or("gone".into())));
+        }
+    }
+
+    /// The rows as a reader sees them: a name under its depth.
+    fn tree(f: &Files) -> Vec<String> {
+        let row = |r: &Row| format!("{}{}", "  ".repeat(r.depth as usize), r.cells[0]);
+        f.rows.rows().iter().map(row).collect()
+    }
+
+    const WORK: &[(&str, &[&str])] = &[
+        ("/work", &["audio/", "synths/", "main.py"]),
+        ("/work/audio", &["take.wav"]),
+        ("/work/synths", &["pads/", "bass.py"]),
+        ("/work/synths/pads", &["warm.py"]),
+    ];
+
+    /// **In a tree the folders open in place**: by their mark, a double click
+    /// and the arrows, each listed as it opens, and no way up.
+    #[test]
+    fn a_tree_opens_its_folders_in_place() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"/work","tree":true}"#);
+        serve(&mut f, WORK);
+        assert_eq!(tree(&f), ["audio", "synths", "main.py"]);
+        // a double click opens, and goes nowhere
+        let twice = Input {
+            clicks: 2,
+            ..input(&m)
+        };
+        f.press(on_row(&f, &m, 1), &twice);
+        serve(&mut f, WORK);
+        assert_eq!(
+            tree(&f),
+            ["audio", "synths", "  pads", "  bass.py", "main.py"]
+        );
+        assert_eq!(f.chooser.path(), "/work");
+        assert_eq!(f.selected_entry().as_deref(), Some("/work/synths"));
+        // its mark opens the one in it
+        let g = f.rows.geometry(input(&m).rect, 1.0, &m);
+        let mark = g.disclosure(g.row(2, 0.0), 1, f.rows.text_size, &m);
+        let at = |r: Rect| (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
+        f.press(at(mark), &input(&m));
+        serve(&mut f, WORK);
+        assert_eq!(tree(&f)[3], "    warm.py");
+        let open = f.info().into_iter().find(|(k, _)| k == "open").unwrap().1;
+        assert_eq!(
+            open,
+            serde_json::json!(["/work/synths", "/work/synths/pads"])
+        );
+        // and the arrows close it again, what is in it forgotten
+        key_in(&mut f, &Key::Left);
+        assert_eq!(tree(&f), ["audio", "synths", "main.py"]);
+    }
+
+    /// **A tree listed again keeps what is open and selected**, and lets go
+    /// of a folder that is gone.
+    #[test]
+    fn a_tree_listed_again_keeps_what_is_open_and_selected() {
+        let mut f = chooser(r#"{"path":"/work","tree":true}"#);
+        serve(&mut f, WORK);
+        f.set_open("/work/audio", true);
+        f.set_open("/work/synths", true);
+        serve(&mut f, WORK);
+        f.select_paths(&["/work/synths/bass.py".into()]);
+        assert!(f.set("refresh", &Value::from(1)));
+        assert_eq!(tree(&f).len(), 6, "nothing goes while it is listed");
+        serve(
+            &mut f,
+            &[
+                ("/work", &["new.py", "synths/"]),
+                ("/work/synths", &["bass.py", "lead.py"]),
+            ],
+        );
+        assert_eq!(tree(&f), ["synths", "  bass.py", "  lead.py", "new.py"]);
+        assert_eq!(f.selected_file().as_deref(), Some("/work/synths/bass.py"));
+        assert_eq!(f.chooser.opened().collect::<Vec<_>>(), ["/work/synths"]);
+    }
+
+    /// **A folder is made in the one selected**, its name typed in its first
+    /// row, and a folder renamed stays open.
+    #[test]
+    fn a_tree_makes_a_folder_in_the_one_selected() {
+        let mut f = chooser(r#"{"path":"/work","tree":true,"tools":["new_folder","rename"]}"#);
+        serve(&mut f, WORK);
+        f.select_paths(&["/work/synths".into()]);
+        assert!(f.use_tool(Tool::NewFolder));
+        serve(&mut f, WORK);
+        assert_eq!(
+            tree(&f),
+            ["audio", "synths", "  ", "  pads", "  bass.py", "main.py"]
+        );
+        assert_eq!(f.selected_entry().as_deref(), Some("/work/synths"));
+        assert_eq!(
+            f.entry(3).map(|e| e.path()),
+            Some("/work/synths/pads".into())
+        );
+        f.finish_naming(false);
+        let ask = f.wants_change().expect("asked");
+        assert_eq!(
+            ask.change,
+            Change::MakeFolder("/work/synths/New folder".into())
+        );
+        f.changed(&ask, Ok(()));
+        serve(
+            &mut f,
+            &[
+                ("/work", &["synths/"]),
+                ("/work/synths", &["New folder/", "bass.py"]),
+            ],
+        );
+        assert_eq!(
+            f.selected_entry().as_deref(),
+            Some("/work/synths/New folder")
+        );
+        // the one it is in, renamed
+        let ask = ChangeAsk {
+            ticket: 0,
+            change: Change::Rename("/work/synths".into(), "/work/voices".into()),
+        };
+        f.chooser.ask_change(ask.change);
+        let ask = f.wants_change().unwrap();
+        let said = f.changed(&ask, Ok(())).unwrap();
+        let text = |s: &str| OscType::String(s.into());
+        assert!(said.contains(&vec![
+            text("renamed"),
+            text("/work/synths"),
+            text("/work/voices")
+        ]));
+        serve(
+            &mut f,
+            &[("/work", &["voices/"]), ("/work/voices", &["bass.py"])],
+        );
+        assert_eq!(tree(&f), ["voices", "  bass.py"]);
+    }
+
+    /// **The secondary button selects the entry under it and offers what is
+    /// done to it**: its owner's actions on the files of their kinds, and the
+    /// tools enabled.
+    #[test]
+    fn the_menu_over_an_entry_is_of_that_entry() {
+        let m = Metrics::default();
+        let mut f = chooser(
+            r#"{"path":"/work","tree":true,"tools":["new_folder","rename"],
+                "actions":[{"label":"Hear","name":"hear","filter":["wav"]}]}"#,
+        );
+        serve(&mut f, WORK);
+        f.set_open("/work/audio", true);
+        serve(&mut f, WORK);
+        let verbs = |f: &mut Files, at: (f64, f64)| -> Vec<String> {
+            let menu = f.context_menu(at, &input(&m)).expect("a menu");
+            menu.iter().filter_map(|e| e.verb.clone()).collect()
+        };
+        let take = on_row(&f, &m, 1);
+        assert_eq!(verbs(&mut f, take), ["action:hear", "new_folder", "rename"]);
+        assert_eq!(f.selected_file().as_deref(), Some("/work/audio/take.wav"));
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let mut keys = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        let picked = f.command("action:hear", &mut keys).unwrap();
+        let said = ["action", "hear", "/work/audio/take.wav"].map(|s| OscType::String(s.into()));
+        assert_eq!(picked, Events::none().and_interface(said.into()));
+        let folder = on_row(&f, &m, 0);
+        assert_eq!(verbs(&mut f, folder), ["new_folder", "rename"]);
     }
 
     /// Answers the chooser's ask with `listing`, as a front does.
@@ -1181,7 +1607,10 @@ mod tests {
         );
         assert_eq!(filter_of(Some(&Value::from("wav"))), ["wav"]);
         assert!(answer(&mut f, Ok(listing())));
-        assert!(f.chooser.shown().iter().any(|e| !e.dir), "a file passes");
+        assert!(
+            f.chooser.shown().iter().any(|e| !e.entry.dir),
+            "a file passes"
+        );
     }
 
     #[test]

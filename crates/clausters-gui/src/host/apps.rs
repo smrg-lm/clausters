@@ -240,8 +240,9 @@ impl Host {
         }
     }
 
-    /// **A roll opened for a client**, over a sequence its options hand over
-    /// (`sequence`) or the one a window it holds shows (`over`), or why not.
+    /// **A roll opened for a client**, over the file its options name (`path`),
+    /// a sequence they hand over (`sequence`) or the one a window it holds
+    /// shows (`over`), or why not.
     /// The rest of the options are how the roll opens (`domain`, `editable`,
     /// `midi_in`, `chrome`, `w`, `h`).
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
@@ -255,6 +256,7 @@ impl Host {
         let reply = opener(from, seq, options);
         let over = options["over"].as_i64().map(|over| over as i32);
         let opened = self.open_app_notes_for(
+            options["path"].as_str(),
             over,
             options.clone(),
             options["title"].as_str().unwrap_or("Notes"),

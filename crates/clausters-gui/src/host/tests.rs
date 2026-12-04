@@ -1895,6 +1895,12 @@ fn a_chooser_carries_a_change_out_says_how_it_went_and_lists_again() {
             // what is selected, which the change moved
             vec![OscType::String("select".into()), OscType::String(b.clone())],
             vec![OscType::String("entry".into()), OscType::String(b.clone())],
+            // for whoever holds the file by the path it had
+            vec![
+                OscType::String("renamed".into()),
+                OscType::String(a.clone()),
+                OscType::String(b.clone())
+            ],
         ]
     );
     assert!(std::path::Path::new(&b).exists() && !std::path::Path::new(&a).exists());

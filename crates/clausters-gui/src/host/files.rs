@@ -27,6 +27,11 @@
 //! window was drawn again -- replaces nothing, even when it names the same
 //! directory as the ask now waiting.
 //!
+//! **A chooser shows a folder, or a tree of them** ([`Chooser::set_tree`]): in
+//! a tree the folders open in place, each listed under an ask of its own when
+//! it is opened, and a change of the storage lists the open ones again. What
+//! was there stays shown until the new listing arrives.
+//!
 //! A **path** means what it means to every verb that takes one: a path on the
 //! disk natively, a path in the page's storage in a tab, where `/` is the
 //! storage's root (`docs/decisions.md`, "A path in a page is its own storage").
@@ -43,8 +48,10 @@
 //!
 //! [`Element::wants_listing`]: super::widget::Element::wants_listing
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use clausters_apps::files::{Tool, moved};
 use serde_json::Value;
 
 /// One entry of a directory.
@@ -132,57 +139,6 @@ impl Change {
     /// download, which changes nothing in it.
     pub fn relists(&self) -> bool {
         !matches!(self, Change::Download(_))
-    }
-}
-
-/// **What a hand does to the storage from a chooser.** A chooser can do all
-/// of them and does those its owner enables (its `tools` prop).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tool {
-    /// The browser's file picker, its files copied into the folder shown.
-    Upload,
-    /// The file selected, handed to the browser to keep.
-    Download,
-    /// A folder in the one shown, its name typed in a row of its own.
-    NewFolder,
-    /// The entry selected, its name typed over where it is listed.
-    Rename,
-    /// The entry selected, a file or an empty folder.
-    Delete,
-}
-
-impl Tool {
-    /// Every tool, in the order they are shown.
-    pub const ALL: [Tool; 5] = [
-        Tool::Upload,
-        Tool::Download,
-        Tool::NewFolder,
-        Tool::Rename,
-        Tool::Delete,
-    ];
-
-    /// Its name on the wire.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Tool::Upload => "upload",
-            Tool::Download => "download",
-            Tool::NewFolder => "new_folder",
-            Tool::Rename => "rename",
-            Tool::Delete => "delete",
-        }
-    }
-
-    /// The tool `name` names.
-    #[must_use]
-    pub fn read(name: &str) -> Option<Tool> {
-        Tool::ALL.into_iter().find(|t| t.name() == name)
-    }
-
-    /// Whether what it does begins with a name typed in the chooser.
-    #[must_use]
-    pub fn names(self) -> bool {
-        matches!(self, Tool::NewFolder | Tool::Rename)
     }
 }
 
@@ -390,6 +346,50 @@ pub enum Status {
     Failed(String),
 }
 
+/// **One folder a chooser holds**: what it has, and where its listing stands.
+#[derive(Debug, Clone)]
+struct Folder {
+    entries: Vec<DirEntry>,
+    status: Status,
+    /// The ticket of its ask; only its answer is taken.
+    ticket: u64,
+}
+
+impl Folder {
+    /// A folder to be asked for, nothing known of it.
+    fn asking() -> Folder {
+        Folder {
+            entries: Vec::new(),
+            status: Status::Asking,
+            ticket: ticket(),
+        }
+    }
+
+    /// It is asked for again, what it had shown until the answer.
+    fn again(&mut self) {
+        self.status = Status::Asking;
+        self.ticket = ticket();
+    }
+}
+
+/// **One entry a chooser shows**: what it is, the folder it is in, how deep
+/// that is under the one shown, and for a folder of a tree whether it is open.
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    pub entry: &'a DirEntry,
+    pub folder: &'a str,
+    pub depth: u32,
+    pub open: Option<bool>,
+}
+
+impl Shown<'_> {
+    /// Its path.
+    #[must_use]
+    pub fn path(&self) -> String {
+        join(self.folder, &self.entry.name)
+    }
+}
+
 /// **What a file chooser is doing**, apart from how it is drawn: the
 /// directory it shows, the extensions it lets through, the ask it waits on
 /// and what the last answer held.
@@ -401,10 +401,12 @@ pub struct Chooser {
     /// The extensions a file must have to be shown, lowercase and without
     /// the dot; empty shows every file.
     filter: Vec<String>,
-    entries: Vec<DirEntry>,
-    status: Status,
-    /// The ticket of the ask for `path`; only its answer is taken.
-    ticket: u64,
+    /// What that directory has.
+    root: Folder,
+    /// Whether the folders in it open in place.
+    tree: bool,
+    /// The folders open in it, by path.
+    open: BTreeMap<String, Folder>,
     /// The storage's use, as the last listing said it.
     usage: Option<Usage>,
     /// A change asked for and not carried out yet.
@@ -424,9 +426,9 @@ impl Chooser {
         Chooser {
             path: path.into(),
             filter: normal_filter(filter),
-            entries: Vec::new(),
-            status: Status::Asking,
-            ticket: ticket(),
+            root: Folder::asking(),
+            tree: false,
+            open: BTreeMap::new(),
             usage: None,
             change: None,
             changing: None,
@@ -457,32 +459,86 @@ impl Chooser {
     }
 
     /// **The answer to a change**, taken only when it is the one carried
-    /// out; the directory shown is then listed again where the change
-    /// moved something. Answers whether it was taken.
+    /// out; what is shown is then listed again where the change moved
+    /// something. Answers whether it was taken.
     pub fn changed(&mut self, ticket: u64, relists: bool) -> bool {
         if self.changing != Some(ticket) {
             return false;
         }
         self.changing = None;
         if relists {
-            let path = self.path.clone();
-            self.go(path);
+            self.refresh();
         }
         true
     }
 
-    /// **Why `name` cannot be given to an entry of the directory shown**, or
-    /// `None` when it can: it is no name, or an entry has it, whether it is
-    /// shown or not.
+    /// **Everything shown is listed again**, and stays as it is until each
+    /// answer arrives.
+    pub fn refresh(&mut self) {
+        self.root.again();
+        self.open.values_mut().for_each(Folder::again);
+    }
+
+    /// **The folders open in place**, or not: a tree, or the one directory.
+    pub fn set_tree(&mut self, tree: bool) {
+        self.tree = tree;
+        self.open.clear();
+    }
+
+    /// Whether the folders open in place.
+    pub fn is_tree(&self) -> bool {
+        self.tree
+    }
+
+    /// **Folder `path` of the tree is opened**, and asked for, or closed, which
+    /// forgets what it had.
+    pub fn set_open(&mut self, path: &str, open: bool) {
+        if !self.tree || path == self.path {
+        } else if open {
+            self.open
+                .entry(path.to_string())
+                .or_insert_with(Folder::asking);
+        } else {
+            self.open.remove(path);
+        }
+    }
+
+    /// The folders open in the tree, by path.
+    pub fn opened(&self) -> impl Iterator<Item = &str> {
+        self.open.keys().map(String::as_str)
+    }
+
+    /// **`from` given the path `to`**: what is open in it stays open.
+    pub fn renamed(&mut self, from: &str, to: &str) {
+        self.open = std::mem::take(&mut self.open)
+            .into_iter()
+            .map(|(path, folder)| (moved(&path, from, to).unwrap_or(path), folder))
+            .collect();
+    }
+
+    /// What folder `path` has, where the chooser holds it.
+    fn folder(&self, path: &str) -> Option<&Folder> {
+        if path == self.path {
+            Some(&self.root)
+        } else {
+            self.open.get(path)
+        }
+    }
+
+    /// **Why `name` cannot be given to an entry of `folder`**, or `None` when
+    /// it can: it is no name, or an entry has it, whether it is shown or not.
     #[must_use]
-    pub fn refuses(&self, name: &str) -> Option<String> {
+    pub fn refuses(&self, folder: &str, name: &str) -> Option<String> {
         if name.is_empty() {
             Some("Type a name.".into())
         } else if name.contains(['/', '\\']) {
             Some("A name has no slash in it.".into())
         } else if name == "." || name == ".." {
             Some(format!("{name} is no name."))
-        } else if self.entries.iter().any(|e| e.name == name) {
+        } else if self
+            .folder(folder)
+            .is_some_and(|f| f.entries.iter().any(|e| e.name == name))
+        {
             Some(format!("{name}: there is one already."))
         } else {
             None
@@ -496,7 +552,14 @@ impl Chooser {
 
     /// Where its listing stands.
     pub fn status(&self) -> &Status {
-        &self.status
+        &self.root.status
+    }
+
+    /// Whether every folder it holds was listed, or could not be.
+    pub fn settled(&self) -> bool {
+        std::iter::once(&self.root)
+            .chain(self.open.values())
+            .all(|f| matches!(f.status, Status::Listed | Status::Failed(_)))
     }
 
     /// Shows the hidden entries, or leaves them out, from now on.
@@ -512,7 +575,10 @@ impl Chooser {
     /// **Orders the entries by `order`**, from now on.
     pub fn set_order(&mut self, order: Order) {
         self.order = order;
-        order.sort(&mut self.entries);
+        order.sort(&mut self.root.entries);
+        for folder in self.open.values_mut() {
+            order.sort(&mut folder.entries);
+        }
     }
 
     /// What the entries are ordered by.
@@ -530,47 +596,76 @@ impl Chooser {
     /// which is how a chooser opened again reads it afresh.
     pub fn go(&mut self, to: impl Into<String>) {
         self.path = to.into();
-        self.entries.clear();
-        self.status = Status::Asking;
-        self.ticket = ticket();
+        self.root = Folder::asking();
+        self.open.clear();
     }
 
-    /// **The directory to list**, once: asked, it waits for its answer.
+    /// **A directory to list**, once each: asked, it waits for its answer.
     pub fn ask(&mut self) -> Option<Ask> {
-        if self.status != Status::Asking {
-            return None;
-        }
-        self.status = Status::Waiting;
+        let (path, folder) = std::iter::once((&self.path, &mut self.root))
+            .chain(self.open.iter_mut())
+            .find(|(_, f)| f.status == Status::Asking)?;
+        folder.status = Status::Waiting;
         Some(Ask {
-            ticket: self.ticket,
-            path: self.path.clone(),
+            ticket: folder.ticket,
+            path: path.clone(),
         })
     }
 
-    /// **An answer**, taken only when it is the one the chooser waits on --
+    /// **An answer**, taken only when it is one the chooser waits on --
     /// whatever directory it names. Answers whether it was taken.
+    ///
+    /// The directory shown is called from then on as the listing resolved it;
+    /// one open in a tree keeps the path it has there, since a link to a
+    /// folder is listed from somewhere else.
     pub fn listed(&mut self, ticket: u64, listing: Result<Listing, String>) -> bool {
-        if self.status != Status::Waiting || ticket != self.ticket {
+        let waits = |f: &Folder| f.status == Status::Waiting && f.ticket == ticket;
+        let order = self.order;
+        let (at, folder) = if waits(&self.root) {
+            (None, &mut self.root)
+        } else if let Some((path, folder)) = self.open.iter_mut().find(|(_, f)| waits(f)) {
+            (Some(path.clone()), folder)
+        } else {
             return false;
-        }
+        };
         match listing {
             Ok(Listing {
                 path,
                 entries,
                 usage,
             }) => {
-                self.path = path;
-                self.entries = entries;
-                self.order.sort(&mut self.entries);
+                folder.entries = entries;
+                order.sort(&mut folder.entries);
+                folder.status = Status::Listed;
                 self.usage = usage;
-                self.status = Status::Listed;
+                if at.is_none() {
+                    self.path = path;
+                }
             }
             Err(why) => {
-                self.entries.clear();
-                self.status = Status::Failed(why);
+                folder.entries.clear();
+                folder.status = Status::Failed(why);
             }
         }
+        self.forget_gone(&at.unwrap_or_else(|| self.path.clone()));
         true
+    }
+
+    /// The folders open under `folder` that it no longer has.
+    fn forget_gone(&mut self, folder: &str) {
+        let Some(here) = self.folder(folder) else {
+            return;
+        };
+        let gone: Vec<String> = self
+            .open
+            .keys()
+            .filter(|path| parent(path).as_deref() == Some(folder))
+            .filter(|path| !here.entries.iter().any(|e| e.dir && e.name == name(path)))
+            .cloned()
+            .collect();
+        for gone in gone {
+            self.open.retain(|path, _| moved(path, &gone, "").is_none());
+        }
     }
 
     /// The directory above the one shown, where there is one. A path still as
@@ -580,9 +675,34 @@ impl Chooser {
     }
 
     /// The entries shown, in its order: every directory, and the files the
-    /// filter lets through; the hidden ones only when it shows them.
-    pub fn shown(&self) -> Vec<&DirEntry> {
-        self.entries
+    /// filter lets through; the hidden ones only when it shows them. In a tree
+    /// what an open folder has follows it.
+    pub fn shown(&self) -> Vec<Shown<'_>> {
+        let mut out = Vec::with_capacity(self.root.entries.len());
+        self.show(&self.path, &self.root, 0, &mut out);
+        out
+    }
+
+    /// What is shown of `folder`, at `path`, and of the ones open in it.
+    fn show<'a>(&'a self, path: &'a str, folder: &'a Folder, depth: u32, out: &mut Vec<Shown<'a>>) {
+        for entry in self.passing(&folder.entries) {
+            let open =
+                (self.tree && entry.dir).then(|| self.open.get_key_value(&join(path, &entry.name)));
+            out.push(Shown {
+                entry,
+                folder: path,
+                depth,
+                open: open.map(|o| o.is_some()),
+            });
+            if let Some(Some((path, folder))) = open {
+                self.show(path, folder, depth + 1, out);
+            }
+        }
+    }
+
+    /// The ones of `entries` it shows.
+    fn passing<'a>(&'a self, entries: &'a [DirEntry]) -> impl Iterator<Item = &'a DirEntry> {
+        entries
             .iter()
             .filter(|e| self.show_hidden || !hidden(&e.name))
             .filter(|e| {
@@ -592,17 +712,16 @@ impl Chooser {
                         .rsplit_once('.')
                         .is_some_and(|(_, ext)| self.filter.contains(&ext.to_lowercase()))
             })
-            .collect()
     }
 
     /// What is drawn where no entry is: the wait, the reason, or that the
     /// directory holds nothing to show.
     pub fn placeholder(&self) -> Option<&str> {
-        match &self.status {
-            Status::Asking | Status::Waiting => Some("listing..."),
+        match &self.root.status {
             Status::Failed(why) => Some(why),
-            Status::Listed if self.shown().is_empty() => Some("(empty)"),
-            Status::Listed => None,
+            _ if self.passing(&self.root.entries).next().is_some() => None,
+            Status::Asking | Status::Waiting => Some("listing..."),
+            Status::Listed => Some("(empty)"),
         }
     }
 }
@@ -634,6 +753,19 @@ pub fn parent(path: &str) -> Option<String> {
 /// The last part of `path`: the name of what it leads to.
 pub fn name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// Whether file `path` is of one of `kinds` (extensions without the dot),
+/// every file being of none.
+#[must_use]
+pub fn of_kinds(path: &str, kinds: &[String]) -> bool {
+    if kinds.is_empty() {
+        return true;
+    }
+    let Some((_, ext)) = name(path).rsplit_once('.') else {
+        return false;
+    };
+    kinds.iter().any(|k| k.eq_ignore_ascii_case(ext))
 }
 
 /// `name` inside directory `path`.
@@ -729,8 +861,9 @@ mod tests {
             ],
         );
         assert!(c.listed(ask.ticket, Ok(listing)));
-        let names =
-            |c: &Chooser| -> Vec<String> { c.shown().iter().map(|e| e.name.clone()).collect() };
+        let names = |c: &Chooser| -> Vec<String> {
+            c.shown().iter().map(|e| e.entry.name.clone()).collect()
+        };
         assert_eq!(names(&c), ["old", "a.wav", "b.wav"]);
         c.set_show_hidden(true);
         assert_eq!(names(&c), [".cache", "old", ".hum.wav", "a.wav", "b.wav"]);
@@ -805,7 +938,7 @@ mod tests {
         assert_eq!(c.status(), &Status::Waiting);
         assert!(c.listed(ask.ticket, Ok(takes())));
         assert_eq!(c.path(), "/takes", "as the listing resolved it");
-        let names: Vec<&str> = c.shown().iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<&str> = c.shown().iter().map(|e| e.entry.name.as_str()).collect();
         assert_eq!(
             names,
             vec!["old", "kick.wav"],

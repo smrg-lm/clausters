@@ -23,7 +23,7 @@ differs, and its own chapter says it.
 
 File → Open Recent reopens the files of its language last opened or saved, in
 the editor or in another program of the project, and File → Preferences can
-open the last session's files at startup.
+open the last session's files and project at startup.
 
 ## Evaluating
 
@@ -36,6 +36,23 @@ around the cursor that no blank line separates, as one block.
 A file with **cells** -- lines starting with `# %%` in Python and `// %%` in
 JavaScript, as VS Code and Jupyter write them -- is evaluated a cell at a time:
 `Ctrl+Enter` evaluates the cell the cursor is in and moves to the next one.
+
+## Projects
+
+A **project** is a folder with a file named `clausters-project.json` in it. File
+→ Open Project opens one, as `clausters-editor <folder>` does, and File → New
+Project makes a folder one, which writes that file and nothing else. The editor
+needs none: File → Close Project goes back to loose files. Changing project
+keeps the open tabs, closes the applications' windows (asking first about
+changes that are not saved) and starts the session again.
+
+The folder is a tree in a panel of its own (View → Project). A file double
+clicked opens in what edits it: a sound in the audio editor, MIDI in the roll, a
+score in the score editor, a multitrack or a sequence saved as `.json` in its
+application, and anything else as text. The secondary button offers the rest:
+opening a score in the roll or as text, a new folder, a rename, which the open
+tabs follow. The tree is read again when the editor comes to the front, after a
+save and after an evaluation.
 
 ## The documentation
 

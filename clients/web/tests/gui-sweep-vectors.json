@@ -743,6 +743,16 @@
  },
  {
   "builder": "files",
+  "option": "tree",
+  "value": true,
+  "tree": {
+   "type": "files",
+   "path": ".",
+   "tree": 1
+  }
+ },
+ {
+  "builder": "files",
   "option": "text_size",
   "value": 3.5,
   "tree": {

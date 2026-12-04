@@ -1,0 +1,357 @@
+//! **The project the editor is in** (`clausters_core::formats::project`): the
+//! folder opened, its tree in a panel of the dock, and the session run in it.
+//!
+//! The host is in one project at a time and its applications are in it, so
+//! the editor asks the host to go there (`/gui_project`), which asks first
+//! about work the applications would lose, and follows where it went: the
+//! platform runs the session in that folder from its next start, and the panel
+//! shows it. The editor's own files are files, in a project or not, and stay
+//! open whichever it is in.
+//!
+//! The panel is the host's `files` element as a tree, so listing the folder,
+//! opening one in place and its tools are the host's. What the editor decides
+//! is what a file opens in ([`clausters_apps::kinds::opens`]).
+
+use clausters_apps::files::{Tool, moved};
+use clausters_apps::kinds::{self, Opens};
+use clausters_core::platform::files::STORAGE_IS_THE_DISK;
+
+use super::*;
+
+/// The panel, and the tree in it.
+pub(super) const PROJECT_WIN: i32 = IDS + 80;
+const TREE: i32 = IDS + 81;
+/// The panel's tools, one id each.
+const TREE_TOOLS: i32 = IDS + 82;
+/// The question over a folder that is no project yet, its buttons, and where
+/// its nodes with no role are numbered from.
+pub(super) const MAKE_DIALOG: i32 = IDS + 90;
+const MAKE: i32 = IDS + 91;
+const MAKE_CANCEL: i32 = IDS + 92;
+const MAKE_SPARE: i32 = IDS + 93;
+
+/// **The `seq` of a change of project**, and of the list of the applications'
+/// windows asked before a file is opened in one.
+pub(super) const TURNED: i32 = 2;
+pub(super) const PICKED: i32 = 3;
+
+/// The panel's share of the dock's width.
+const SHARE: f64 = 0.18;
+
+/// The verbs its tools perform, after the tool's name.
+const TOOL_VERB: &str = "project:";
+
+/// The actions its tree offers on a file, beside opening it.
+const IN_THE_ROLL: &str = "notes";
+const AS_TEXT: &str = "text";
+
+/// The tools the tree enables: an upload, a download and a delete are a
+/// page's, whose storage has no desktop to do them.
+fn tools() -> impl Iterator<Item = Tool> {
+    Tool::ALL
+        .into_iter()
+        .filter(|t| !STORAGE_IS_THE_DISK || matches!(t, Tool::NewFolder | Tool::Rename))
+}
+
+impl App {
+    /// **The editor is in the project at `root`** from its start, or in none.
+    #[must_use]
+    pub fn in_project(mut self, root: Option<PathBuf>) -> Self {
+        self.project = root;
+        self
+    }
+
+    /// Whether the panel is in the dock.
+    pub(super) fn project_panel(&self) -> bool {
+        self.project.is_some() && self.project_shown
+    }
+
+    /// The entries of File.
+    pub(super) fn project_words(&self) -> Vec<Value> {
+        use clausters_apps::chrome::word;
+        use clausters_editing::verbs::EDITOR;
+        let mut close = word(EDITOR, "close_project");
+        close["enabled"] = json!(self.project.is_some());
+        vec![
+            word(EDITOR, "open_project"),
+            word(EDITOR, "new_project"),
+            close,
+        ]
+    }
+
+    /// **A verb of the project's**; `false` for one that is not.
+    pub(super) fn project_verb(&mut self, verb: &str) -> bool {
+        match verb {
+            "open_project" => self.choose_project(false),
+            "new_project" => self.choose_project(true),
+            "close_project" => self.turn_to(None),
+            "show_project" => self.toggle_project_panel(),
+            _ => match verb.strip_prefix(TOOL_VERB) {
+                Some(tool) => self.link.set(TREE, &[("tool", json!(tool))]),
+                None => return false,
+            },
+        }
+        true
+    }
+
+    // -- which project
+
+    fn choose_project(&mut self, make: bool) {
+        if self.offers.projects {
+            self.ask_path(Purpose::Project { make }, None);
+        }
+    }
+
+    /// **The folder looked at**, or why it could not be: a project is gone
+    /// into, and one that is none is asked about.
+    pub(super) fn on_project(&mut self, folder: &Path, found: Result<bool, String>) {
+        match found {
+            Ok(true) => self.turn_to(Some(folder)),
+            Ok(false) => self.ask_to_make(folder),
+            Err(why) => self.post("info", &format!("{why}\n")),
+        }
+    }
+
+    /// **A folder that is no project yet is asked about once**: made one, or
+    /// left alone. Nothing but its marker is written in it.
+    fn ask_to_make(&mut self, folder: &Path) {
+        if self.dialog_up() {
+            return;
+        }
+        let says = format!(
+            "{} is not a project yet. Making it one writes the file {} in it; nothing else in it changes.",
+            folder.display(),
+            clausters_core::formats::project::FILE,
+        );
+        let dialog = json!({
+            "id": MAKE_DIALOG, "type": "layout", "modal": 1, "wide": 1, "hug": 1,
+            "title": "Make the folder a project?", "flow": "col",
+            "children": [
+                {"type": "label", "text": says, "wrap": 1, "muted": 1},
+                footer_of(&[
+                    json!({"id": MAKE_CANCEL, "type": "button", "label": "Cancel",
+                        "variant": "outline"}),
+                    json!({"id": MAKE, "type": "button", "label": "Make project", "default": 1,
+                        "variant": "default"}),
+                ]),
+            ]
+        });
+        self.making = Some(folder.to_path_buf());
+        self.show_dialog(dialog, MAKE_SPARE);
+    }
+
+    /// **The host is asked to go to the project at `folder`**, or to none: it
+    /// asks first about what its applications would lose, and answers where it
+    /// is ([`TURNED`]).
+    fn turn_to(&mut self, folder: Option<&Path>) {
+        let folder = folder.map_or(String::new(), |f| f.to_string_lossy().into_owned());
+        self.link.send(
+            "/gui_project",
+            vec![OscType::Int(TURNED), OscType::String(folder)],
+        );
+    }
+
+    /// **Where the host is**: gone to another project, the session starts
+    /// again in it and the panel shows it; where it stayed, nothing changes.
+    pub(super) fn turned(&mut self, reply: &Value) {
+        if let Some(why) = reply["error"]["message"].as_str() {
+            return self.post("info", &format!("{why}\n"));
+        }
+        let root = reply["ok"]["root"].as_str().map(PathBuf::from);
+        if reply.get("ok").is_none() || root == self.project {
+            return;
+        }
+        if self.project_panel() {
+            self.link.free(PROJECT_WIN);
+        }
+        self.project = root;
+        self.platform.run_in(self.project.as_deref());
+        self.keep_project();
+        if self.project.is_some() {
+            self.project_shown = true;
+            self.open_project_panel();
+            self.place_project();
+        }
+        self.menus();
+        self.restart();
+    }
+
+    /// The project the next run opens again.
+    pub(super) fn keep_project(&mut self) {
+        let root = self.project.as_ref();
+        self.settings.project = root.map(|r| r.to_string_lossy().into_owned());
+        self.settings.save();
+    }
+
+    // -- the panel
+
+    pub(super) fn open_project_panel(&mut self) {
+        let Some(root) = &self.project else {
+            return;
+        };
+        let mut tree = self.window(PROJECT_WIN, &file_name(root));
+        tree["dock_tip"] = json!(root.to_string_lossy());
+        tree["main"] = json!(TREE);
+        let buttons: Vec<Value> = (TREE_TOOLS..)
+            .zip(tools())
+            .map(|(id, tool)| {
+                json!({"id": id, "type": "button", "icon": tool.icon(), "flat": 1,
+                    "w": TOOL, "h": TOOL, "tip": tool.label(),
+                    "verb": format!("{TOOL_VERB}{}", tool.name())})
+            })
+            .collect();
+        let kinds = |of: &[clausters_apps::forms::FileType]| -> Vec<&str> {
+            of.iter().flat_map(|k| k.extensions).copied().collect()
+        };
+        let scores = kinds(kinds::SCORES);
+        let texts = [scores.clone(), vec!["json"]].concat();
+        tree["children"] = json!([{
+            "type": "layout", "flow": "col", "margin": 0, "gap": 0, "children": [
+                {"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": 4, "gap": 0,
+                    "children": buttons},
+                {"id": TREE, "type": "files", "path": root.to_string_lossy(), "tree": 1,
+                    "weight": 1, "tools": tools().map(Tool::name).collect::<Vec<_>>(),
+                    "actions": [
+                        {"label": "Open in the Roll", "name": IN_THE_ROLL, "filter": scores},
+                        {"label": "Open as Text", "name": AS_TEXT, "filter": texts},
+                    ]},
+            ]
+        }]);
+        number(&mut tree, PROJECT_SPARE);
+        self.link.def(PROJECT_WIN, &tree);
+    }
+
+    /// The panel along the dock's left, once it is in it ([`DockFor::Project`]).
+    pub(super) fn place_project(&mut self) {
+        self.dock(json!({"verb": "layout"}), DockFor::Project);
+    }
+
+    /// **The panel put where the dock's answer has it nowhere of its own**:
+    /// the arrangement as it is, with the panel beside it.
+    pub(super) fn arrange_project(&mut self, state: &Value, groups: &[Vec<i32>]) {
+        if !self.project_panel() {
+            return;
+        }
+        if !groups.iter().flatten().any(|id| *id == PROJECT_WIN) {
+            return self.platform.later(30, Msg::PlaceProject);
+        }
+        let Some(page) = post_page(state) else {
+            return;
+        };
+        if let Some(layout) = arrangement::beside(&page["layout"], PROJECT_WIN, SHARE) {
+            self.link
+                .dock(&json!({"verb": "restore", "layout": layout}));
+        }
+    }
+
+    fn toggle_project_panel(&mut self) {
+        if self.project.is_none() {
+            return;
+        }
+        self.project_shown = !self.project_shown;
+        if self.project_shown {
+            self.open_project_panel();
+            self.place_project();
+        } else {
+            self.link.free(PROJECT_WIN);
+        }
+        self.menus();
+    }
+
+    /// **What the folder holds may have changed**: the tree lists it again.
+    pub(super) fn relist(&self) {
+        if self.project_panel() {
+            self.link.set(TREE, &[("refresh", json!(1))]);
+        }
+    }
+
+    // -- what its widgets say
+
+    /// Whether `id` is of the project's panel or its question.
+    pub(super) fn is_projects(id: i32) -> bool {
+        (TREE..=MAKE_CANCEL).contains(&id)
+    }
+
+    pub(super) fn on_project_event(&mut self, id: i32, tag: &str, args: &[OscType]) {
+        match (id, tag) {
+            (TREE, "pick") => self.pick(&wire::text(args, 0)),
+            (TREE, "action") => {
+                let (action, path) = (wire::text(args, 0), wire::text(args, 1));
+                match action.as_str() {
+                    AS_TEXT => {
+                        self.open_path(Path::new(&path), Read::Open);
+                    }
+                    app => self.show_in(app, &path),
+                }
+            }
+            (TREE, "renamed") => self.renamed(&wire::text(args, 0), &wire::text(args, 1)),
+            (TREE, "changed") => {
+                let why = wire::text(args, 0);
+                if !why.is_empty() {
+                    self.post("info", &format!("{why}\n"));
+                }
+            }
+            (MAKE, "click") => {
+                let folder = self.making.take();
+                self.close_dialog();
+                if let Some(folder) = folder {
+                    self.platform.find_project(folder, true);
+                }
+            }
+            (MAKE_CANCEL, "click") | (MAKE_DIALOG, "cancel") => self.close_dialog(),
+            _ => {}
+        }
+    }
+
+    /// **A file picked in the tree opens in what edits it.**
+    fn pick(&mut self, path: &str) {
+        match kinds::opens(path) {
+            Opens::App(app) => self.show_in(&app, path),
+            // its contents say which application it belongs to, if any
+            Opens::Json => self.platform.read(PathBuf::from(path), Read::Pick),
+            Opens::Text => {
+                self.open_path(Path::new(path), Read::Open);
+            }
+        }
+    }
+
+    /// **The file at `path` in application `app`**: the window it is open in
+    /// is shown, and else one is opened ([`Self::picked`]).
+    pub(super) fn show_in(&mut self, app: &str, path: &str) {
+        self.picking = Some((app.to_string(), path.to_string()));
+        self.link.send("/gui_app_list", vec![OscType::Int(PICKED)]);
+    }
+
+    /// The applications' windows, listed for the file picked.
+    pub(super) fn picked(&mut self, listed: &Value) {
+        let Some((app, path)) = self.picking.take() else {
+            return;
+        };
+        self.used(Path::new(&path));
+        let windows = listed["ok"].as_array().into_iter().flatten();
+        let open = windows
+            .filter(|w| w["app"] == app && w["path"] == path)
+            .find_map(|w| w["window"].as_i64());
+        match open {
+            Some(window) => self.dock(json!({"verb": "select", "pane": window}), DockFor::Look),
+            None => self.open_app(
+                &app,
+                &json!({"path": path, "title": file_name(Path::new(&path))}),
+            ),
+        }
+    }
+
+    /// **A file renamed, or a folder**: the tabs over it are the file's it is
+    /// now.
+    fn renamed(&mut self, from: &str, to: &str) {
+        for file in &mut self.files {
+            let path = file.path.as_ref().map(|p| p.to_string_lossy().into_owned());
+            if let Some(path) = path.and_then(|p| moved(&p, from, to)) {
+                file.name = file_name(Path::new(&path));
+                file.path = Some(PathBuf::from(path));
+                self.link.set(file.win, &file.tab());
+            }
+        }
+        self.remember_files();
+    }
+}

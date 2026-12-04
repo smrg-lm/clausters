@@ -1904,6 +1904,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
 
 def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool | None = None,
           sort=None, show_hidden: bool | None = None, tools=None,
+          tree: bool | None = None, actions=None,
           text_size: float | None = None, color: str | None = None, id: int | None = None,
           **props) -> View:
     """A **file chooser**: the entries of directory ``path``, drawn by the host.
@@ -1947,14 +1948,28 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     ``{"op": "remove", "path": ...}``, a file or an empty folder of the page's
     storage, which is refused on the disk -- has the host carry it out once;
     the chooser then reports ``("changed", why)``, ``why`` empty when it went
-    well, and lists its folder again, the entry made or renamed selected. In a
-    page it also says how much of the page's storage is used."""
+    well, and lists its folder again, the entry made or renamed selected, and
+    reports a rename as ``("renamed", path, to)`` too. In a
+    page it also says how much of the page's storage is used.
+
+    With ``tree`` its folders **open in place** under the one it is on, the
+    names its one column: a folder is opened and closed by its mark, a double
+    click or the arrows, and a new one is made in the folder selected. Setting
+    ``refresh`` lists again what is shown, what is open and selected kept, and
+    so does its window coming to the front.
+
+    ``actions`` are what else its owner does to a file, each a
+    ``{"label", "name", "filter"}`` for the extensions of ``filter`` (none,
+    every file): they are in the menu the secondary button opens over an
+    entry, with the tools, and report ``("action", name, path)``."""
     extra = _drop_none(path=path, filter=None if filter is None else list(filter),
                        multiple=1 if multiple else None,
                        parent=None if parent is None else int(parent),
                        sort=None if sort is None else list(sort),
                        show_hidden=None if show_hidden is None else int(show_hidden),
                        tools=None if tools is None else list(tools),
+                       tree=None if tree is None else int(tree),
+                       actions=None if actions is None else list(actions),
                        text_size=text_size, color=color)
     return node("files", id=id, **extra, **props)
 

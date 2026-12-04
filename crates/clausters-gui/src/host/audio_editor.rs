@@ -574,10 +574,12 @@ impl Host {
         )
     }
 
-    /// **A roll opened over a sequence**, handed over in `request` or the
-    /// one window `over` shows, answered to `reply` once it opened.
+    /// **A roll opened over a sequence**: the one the file at `path` holds,
+    /// the one handed over in `request` or the one window `over` shows,
+    /// answered to `reply` once it opened.
     pub(super) fn open_app_notes_for(
         &mut self,
+        path: Option<&str>,
         over: Option<i32>,
         request: Value,
         title: &str,
@@ -585,7 +587,7 @@ impl Host {
     ) -> Result<i32, String> {
         self.open_app_saving(
             AppKind::Notes,
-            None,
+            path,
             Some(super::audio_app::AppData::Notes { over, request }),
             title,
             reply,
@@ -1012,7 +1014,7 @@ impl Host {
                 } => self.open_roll_of(parent, source, reply),
                 FromApp::Converted { sequence, title } => {
                     let request = json!({ "sequence": sequence });
-                    if let Err(why) = self.open_app_notes_for(None, request, &title, None) {
+                    if let Err(why) = self.open_app_notes_for(None, None, request, &title, None) {
                         diag::warn!("the conversion's roll did not open: {why}");
                     }
                 }

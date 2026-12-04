@@ -64,6 +64,7 @@ impl Platform for Native {
             docs_folder: true,
             fonts: true,
             quit: true,
+            projects: true,
         }
     }
 
@@ -118,6 +119,24 @@ impl Platform for Native {
 
     fn home(&self) -> PathBuf {
         clausters_core::platform::folders::home().unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    fn find_project(&self, folder: PathBuf, make: bool) {
+        use clausters_core::formats::project::Project;
+        let found = if make {
+            Project::create(&folder)
+                .map(|_| true)
+                .map_err(|e| format!("{}: {e}", folder.display()))
+        } else if folder.is_dir() {
+            Ok(Project::at(&folder).is_some())
+        } else {
+            Err(format!("{} is no folder", folder.display()))
+        };
+        let _ = self.tx.send(Msg::Project { folder, found });
+    }
+
+    fn run_in(&self, root: Option<&Path>) {
+        self.session.run_in(root.map(Path::to_path_buf));
     }
 
     fn follow_color_scheme(&self) {

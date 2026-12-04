@@ -236,11 +236,11 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The project: a work folder, `X53`-`X55`**
+- ⬜ **The project: a work folder, `X54`-`X55`**
   *(`crates/clausters-apps/PLAN.md`, "The project: a work folder")*. A folder
   with a `clausters-project.json`: its defs over the user's, the base of
   relative paths, and the folder the code editor opens. Next is
-  the code editor (`X53`).
+  the page (`X54`).
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

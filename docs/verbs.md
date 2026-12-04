@@ -220,6 +220,9 @@ The verdict is one of three:
 | `note_entry` | `dot` | `ScoreEditor.dotted` | `ScoreEditor.dotted` | **api** |
 | `note_entry` | `enter_rest` | `ScoreEditor.enter_rest` | `ScoreEditor.enterRest` | **api** |
 | `editor` | `close_tab` | — | — | **n/a** |
+| `editor` | `open_project` | — | — | **n/a** |
+| `editor` | `new_project` | — | — | **n/a** |
+| `editor` | `close_project` | — | — | **n/a** |
 | `editor` | `quit` | — | — | **n/a** |
 | `editor` | `preferences` | — | — | **n/a** |
 | `editor` | `evaluate_line` | — | — | **n/a** |
@@ -229,6 +232,7 @@ The verdict is one of three:
 | `editor` | `restart` | — | — | **n/a** |
 | `editor` | `environments` | — | — | **n/a** |
 | `editor` | `clear_post` | — | — | **n/a** |
+| `editor` | `show_project` | — | — | **n/a** |
 | `editor` | `show_docs` | — | — | **n/a** |
 | `editor` | `split_editor` | — | — | **n/a** |
 | `editor` | `move_tab` | — | — | **n/a** |

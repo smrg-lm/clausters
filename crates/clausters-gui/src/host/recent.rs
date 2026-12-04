@@ -17,8 +17,8 @@
 //!   which opens it as its Open would, and the entry that clears the list
 //!   is the host's own;
 //! - **the file dialog's places**: the folders of what was used
-//!   ([`Recent::folders`]), and the folder a dialog with nowhere else to
-//!   start starts in.
+//!   ([`Recent::folders`]) under the project the host is in, and the folder a
+//!   dialog with nowhere else to start starts in ([`Recent::start`]).
 //!
 //! **It is kept across runs** ([`Keep`]): natively in the data directory
 //! (`recent.json`, beside the stores' `defs/`), in a page in its storage
@@ -37,6 +37,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
+use crate::host::files::{moved, of_kinds};
 use crate::host::menu::{Entry, EntryKind};
 
 /// How many paths the list keeps, whichever kinds they are.
@@ -109,6 +110,10 @@ pub trait Keep: Send {
 pub struct Recent {
     list: Vec<Used>,
     keep: Option<Box<dyn Keep>>,
+    /// The folder of the project the host is in.
+    project: Option<String>,
+    /// The folder the hand used last in this run, in this project.
+    here: Option<String>,
 }
 
 impl std::fmt::Debug for Recent {
@@ -146,26 +151,6 @@ fn parent(path: &str) -> String {
     }
 }
 
-/// Whether `path` is `at` or inside it.
-fn within(path: &str, at: &str) -> bool {
-    path == at
-        || path
-            .strip_prefix(at)
-            .is_some_and(|rest| at.ends_with('/') || rest.starts_with(['/', '\\']))
-}
-
-/// Whether file `path` is of one of `kinds` (extensions without the dot),
-/// every file being of none.
-fn of_kinds(path: &str, kinds: &[String]) -> bool {
-    if kinds.is_empty() {
-        return true;
-    }
-    let Some((_, ext)) = super::files::name(path).rsplit_once('.') else {
-        return false;
-    };
-    kinds.iter().any(|k| k.eq_ignore_ascii_case(ext))
-}
-
 impl Recent {
     /// The list kept by `keep`, read from it now.
     pub fn kept(keep: Box<dyn Keep>) -> Recent {
@@ -173,7 +158,31 @@ impl Recent {
         Recent {
             list,
             keep: Some(keep),
+            ..Recent::default()
         }
+    }
+
+    /// **The host is in the project at `folder`**, or in none: the place a
+    /// file dialog lists first, and the one it starts in until the hand uses
+    /// another.
+    pub fn set_project(&mut self, folder: Option<String>) {
+        self.project = folder.map(|f| normal(&f, true));
+        self.here = None;
+    }
+
+    /// The folder of the project the host is in.
+    #[must_use]
+    pub fn project(&self) -> Option<&str> {
+        self.project.as_deref()
+    }
+
+    /// **Where a dialog with nowhere else to start starts**: the folder the
+    /// hand used last in this run, the project, or the folder used last in
+    /// another.
+    #[must_use]
+    pub fn start(&mut self) -> Option<String> {
+        let here = self.here.clone().or_else(|| self.project.clone());
+        here.or_else(|| self.folders().into_iter().next())
     }
 
     /// The list as it is kept now: what another program changed since is
@@ -204,6 +213,10 @@ impl Recent {
             return;
         }
         let path = normal(path, folder);
+        let here = if folder { path.clone() } else { parent(&path) };
+        if !here.is_empty() {
+            self.here = Some(here);
+        }
         self.change(|list| {
             list.retain(|u| u.path != path);
             list.insert(0, Used { path, folder });
@@ -213,7 +226,7 @@ impl Recent {
     /// **`path` removed**: it leaves the list, with what was inside it.
     pub fn removed(&mut self, path: &str) {
         let at = normal(path, true);
-        self.change(|list| list.retain(|u| !within(&u.path, &at)));
+        self.change(|list| list.retain(|u| moved(&u.path, &at, "").is_none()));
     }
 
     /// **`from` given the path `to`**: what the list holds of it moves.
@@ -221,8 +234,8 @@ impl Recent {
         let (from, to) = (normal(from, true), normal(to, true));
         self.change(|list| {
             for u in list.iter_mut() {
-                if within(&u.path, &from) {
-                    u.path = format!("{to}{}", &u.path[from.len()..]);
+                if let Some(path) = moved(&u.path, &from, &to) {
+                    u.path = path;
                 }
             }
         });

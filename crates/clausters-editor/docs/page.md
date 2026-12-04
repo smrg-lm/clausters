@@ -7,7 +7,7 @@ Python one. Its session plays on the
 [clausters](https://clausters-web.readthedocs.io/) engine the page runs, and
 draws on the same host.
 
-What the page has not, the menus do not offer: environments (its session is
+What the page has not, the menus do not offer: projects, environments (its session is
 the page's worker), a documentation folder of your own, the system's fonts,
 and Quit (the browser closes the tab, and asks first when a file has changes
 that are not saved). The keys, the documentation and the window are the

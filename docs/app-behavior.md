@@ -862,6 +862,15 @@ code that keeps it lives.
   Save As had no All files; found 2026-11-26: the host's `file_dialog` had
   been written beside the applications' file forms and no application used
   it, so the dialog with the path bar was in nobody's File menu).
+- **The code editor's project is its host's.** Opening, making or closing one
+  asks the host (`/gui_project`), which asks first about the work its
+  applications would lose; the editor follows the answer and, where it changed,
+  starts its session again in the folder. Open tabs stay, and with no project
+  the editor is as it is without the feature: no panel, its session where the
+  program was started. The panel is the host's `files` element as a tree, a file
+  picked there opens in what `clausters_apps::kinds::opens` says, one already
+  open in an application is shown instead of opened twice, and File > Open opens
+  text as ever. Check it with the editor's tests and the `files` element's.
 - **A step tells the window where it left the context once it has landed.**
   Undo or redo from one window of a shared order may restore a file another
   window holds; the asking window learns the new version only after that walk

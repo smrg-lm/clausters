@@ -1141,6 +1141,7 @@ impl Host {
         if let Ok(mut held) = self.recent.lock() {
             *held = recent::Recent::kept(keep);
         }
+        self.place_project();
     }
 
     /// **`path` used**: first among the files used recently, or with

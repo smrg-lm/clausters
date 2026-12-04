@@ -85,6 +85,11 @@ pub fn visible(rows: &[Row]) -> Vec<usize> {
     out
 }
 
+/// Whether the rows are a tree: one of them is a branch.
+pub fn is_tree(rows: &[Row]) -> bool {
+    rows.iter().any(|r| r.open.is_some())
+}
+
 /// The row a `Left` on row `i` goes to: the branch it is under, if any.
 pub fn parent(rows: &[Row], i: usize) -> Option<usize> {
     let depth = rows.get(i)?.depth;
@@ -226,6 +231,13 @@ impl Geometry {
             .position(|(at, w)| x >= *at as f64 && x < (*at + *w) as f64)
     }
 
+    /// **How far in row `row`'s first cell starts**: its depth, and in a tree
+    /// the room a branch's mark takes, so the leaves line up under their
+    /// branches.
+    pub fn indent(row: &Row, tree: bool, size: f32, m: &Metrics) -> f32 {
+        (row.depth + u32::from(tree)) as f32 * level_w(size, m)
+    }
+
     /// The disclosure mark of a branch row at `depth`, inside `row`.
     pub fn disclosure(&self, row: Rect, depth: u32, size: f32, m: &Metrics) -> Rect {
         let w = level_w(size, m);
@@ -333,9 +345,7 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
         );
     }
     let level = level_w(size, m);
-    // In a tree every first cell keeps the room a branch's mark takes, so the
-    // leaves line up under their branches.
-    let tree = look.rows.iter().any(|r| r.open.is_some());
+    let tree = is_tree(look.rows);
     for k in g.on_screen(look.shown.len(), look.scroll) {
         let i = look.shown[k];
         let row = &look.rows[i];
@@ -371,7 +381,7 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
                         theme.accent,
                     );
                 }
-                left += indent + if tree { level } else { 0.0 };
+                left += Geometry::indent(row, tree, size, m);
             }
             let text = row.cells.get(c).map_or("", String::as_str);
             font::text_ellipsis(

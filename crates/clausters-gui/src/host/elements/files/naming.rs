@@ -3,7 +3,8 @@
 //! field is the `text` element's, placed in the row.
 
 use super::super::text::Text;
-use crate::host::files::{Change, DirEntry, Tool, join, stem_len};
+use super::Item;
+use crate::host::files::{Change, Tool, join, stem_len};
 
 /// What a new folder is called until something is typed.
 const NEW_FOLDER: &str = "New folder";
@@ -12,7 +13,9 @@ const NEW_FOLDER: &str = "New folder";
 #[derive(Debug, Clone)]
 pub(super) struct Naming {
     /// The entry renamed; none, for a folder to be made.
-    pub entry: Option<DirEntry>,
+    pub entry: Option<Item>,
+    /// The folder it is in, or is made in.
+    pub folder: String,
     pub field: Text,
     /// What the field held before anything was typed.
     initial: String,
@@ -21,7 +24,7 @@ pub(super) struct Naming {
 impl Naming {
     /// `entry`'s name to be typed over: a file's stem selected, so its
     /// extension stays, and a folder's whole name.
-    pub fn rename(entry: DirEntry, size: f32) -> Naming {
+    pub fn rename(entry: Item, size: f32) -> Naming {
         let selected = if entry.dir {
             entry.name.chars().count()
         } else {
@@ -30,12 +33,14 @@ impl Naming {
         Naming {
             field: Text::line(&entry.name, selected, size),
             initial: entry.name.clone(),
+            folder: entry.folder.clone(),
             entry: Some(entry),
         }
     }
 
-    /// A new folder's, its name one that no entry `taken` has.
-    pub fn folder(taken: impl Fn(&str) -> bool, size: f32) -> Naming {
+    /// A folder's to be made in `folder`, its name one that no entry `taken`
+    /// has.
+    pub fn folder(folder: String, taken: impl Fn(&str) -> bool, size: f32) -> Naming {
         let mut name = NEW_FOLDER.to_string();
         let mut n = 2;
         while taken(&name) {
@@ -45,6 +50,7 @@ impl Naming {
         Naming {
             field: Text::line(&name, name.chars().count(), size),
             initial: name,
+            folder,
             entry: None,
         }
     }
@@ -73,11 +79,11 @@ impl Naming {
         self.entry.as_ref().is_some_and(|e| e.name == self.typed())
     }
 
-    /// The change it asks for, in directory `dir`.
-    pub fn change(&self, dir: &str) -> Change {
-        let to = join(dir, self.typed());
+    /// The change it asks for.
+    pub fn change(&self) -> Change {
+        let to = join(&self.folder, self.typed());
         match &self.entry {
-            Some(e) => Change::Rename(join(dir, &e.name), to),
+            Some(e) => Change::Rename(e.path(), to),
             None => Change::MakeFolder(to),
         }
     }

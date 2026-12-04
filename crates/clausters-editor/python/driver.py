@@ -11,6 +11,9 @@ Requests:  {"id": 1, "op": "eval", "code": "...", "file": "a.py", "line": 10}
 Messages:  {"type": "out" | "err" | "result" | "help" | "done", "id": 1, "text": "..."}
            {"type": "inspect" | "signatures" | "complete", "id": 3, "data": ...}
 
+Run with a folder, the project's, the session imports its modules; whatever a
+saved document runs imports the modules beside it, as when Python runs the file.
+
 Evaluations run on the main thread, one at a time. "help", "inspect",
 "signatures" and "complete" are answered by the reader thread right away, so the
 documentation and the code intelligence respond even while code is running.
@@ -37,6 +40,11 @@ os.dup2(2, 1)
 _requests = sys.stdin
 # Interrupting = SIGINT, even if the parent process ignores it.
 signal.signal(signal.SIGINT, signal.default_int_handler)
+
+# The import path starts with this file's folder, the editor's own and nobody's
+# to import from: the project's takes its place. A document reads no arguments.
+sys.path[0:1] = sys.argv[1:2]
+del sys.argv[1:]
 
 namespace = {"__name__": "__main__", "__builtins__": builtins}
 
@@ -77,6 +85,28 @@ sys.stdout, sys.stderr, sys.stdin = out, err, io.StringIO()
 builtins.input = _no_input
 
 
+class Beside:
+    """**The folder of the document last run, first in the import path**, as
+    Python puts a script's: one at a time, so a module is never found beside a
+    document run before."""
+
+    folder = None
+
+    def of(self, filename):
+        folder = None if filename.startswith("<") else os.path.dirname(filename)
+        if folder == self.folder:
+            return
+        if self.folder in sys.path:
+            sys.path.remove(self.folder)
+        # one that is there already, the project's, stays where it is
+        self.folder = folder if folder and folder not in sys.path else None
+        if self.folder:
+            sys.path.insert(0, self.folder)
+
+
+_beside = Beside()
+
+
 def run(req):
     filename = req.get("file") or "<editor>"
     line = max(int(req.get("line") or 1), 1)
@@ -93,6 +123,7 @@ def run(req):
         namespace.pop("__file__", None)
     else:
         namespace["__file__"] = filename
+    _beside.of(filename)
 
     tree = ast.parse(source, filename, "exec")
     last = None

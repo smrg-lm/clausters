@@ -60,6 +60,20 @@ pub fn rename(layout: &Value, rename: &dyn Fn(&Value) -> Option<Value>) -> Optio
     }
 }
 
+/// **`layout` with `pane` along its left**, taking `share` of the width: out
+/// of wherever it was, so what is there keeps its place. `None` when there is
+/// nothing beside it.
+pub fn beside(layout: &Value, pane: i32, share: f64) -> Option<Value> {
+    let others = rename(layout, &|id| {
+        (id.as_i64() != Some(pane.into())).then(|| id.clone())
+    })?;
+    Some(
+        json!({"split": "row", "shares": [share, 1.0 - share], "parts": [
+            {"tabs": [pane], "active": pane}, others,
+        ]}),
+    )
+}
+
 /// Every pane `layout` names, in the order its groups list them.
 pub fn panes(layout: &Value) -> Vec<Value> {
     if let Some(tabs) = layout.get("tabs").and_then(Value::as_array) {
@@ -136,6 +150,16 @@ mod tests {
         let only = rename(&roles, &|r| (r.as_str() == Some("post")).then(|| json!(5))).unwrap();
         assert_eq!(only, json!({"tabs": [5], "active": 5}));
         assert!(rename(&roles, &|_| None).is_none());
+    }
+
+    /// A pane put beside the rest leaves where it was, and the rest as it is.
+    #[test]
+    fn a_pane_is_put_beside_the_rest() {
+        let beside = beside(&layout(), 2, 0.25).unwrap();
+        assert_eq!(beside["shares"], json!([0.25, 0.75]));
+        assert_eq!(beside["parts"][0], json!({"tabs": [2], "active": 2}));
+        assert_eq!(panes(&beside["parts"][1]).len(), 5);
+        assert!(super::beside(&json!({"tabs": [2], "active": 2}), 2, 0.5).is_none());
     }
 
     /// The shares of what stays sum to one again.

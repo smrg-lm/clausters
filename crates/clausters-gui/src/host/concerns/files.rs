@@ -11,14 +11,27 @@ impl Host {
         let mut out = Vec::new();
         for (&def, tree) in self.window_defs.iter_mut() {
             tree.walk_mut(&mut |w| {
-                if let (Some(id), Some(el)) = (w.id, w.kind.as_element_mut())
-                    && let Some(ask) = el.wants_listing()
-                {
-                    out.push((def, id, ask));
+                if let (Some(id), Some(el)) = (w.id, w.kind.as_element_mut()) {
+                    while let Some(ask) = el.wants_listing() {
+                        out.push((def, id, ask));
+                    }
                 }
             });
         }
         out
+    }
+
+    /// **What window `def` shows of the storage is listed again**, where it is
+    /// something that stays shown while the storage changes
+    /// ([`Element::relist`](crate::host::widget::element::Element::relist)).
+    pub fn relist(&mut self, def: i32) {
+        if let Some(tree) = self.window_def_mut(def) {
+            tree.walk_mut(&mut |w| {
+                if let Some(el) = w.kind.as_element_mut() {
+                    el.relist();
+                }
+            });
+        }
     }
 
     /// **Every file an element of an open window waits to have read**, as

@@ -776,6 +776,10 @@ pub(crate) trait Front {
         if let Some(effects) = hand.gestures.activated(host, &ctx, active) {
             self.apply_gesture_effects(effects);
         }
+        // another program may have changed what a window shows of the storage
+        if active && let Some((_, host)) = self.hand_and_host(def) {
+            host.relist(def);
+        }
     }
 
     /// Whether window `def` holds a clip drag pinned against a lane's edge,

@@ -55,3 +55,86 @@ pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC];
 /// **The kinds of file a score editor opens**: what it reads as text --
 /// MEI, MusicXML and ABC.
 pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC];
+
+/// **What opens a file picked from a folder**: an application, by the name it
+/// is opened by, or a text editor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// The application of this name.
+    App(String),
+    /// Any JSON: a document's says which application it belongs to
+    /// ([`application_of`]), and any other is text.
+    Json,
+    /// A text editor, as everything no application opens.
+    Text,
+}
+
+/// **What opens the file at `path`**, by its extension: sound the audio
+/// editor, a score the score editor (which a roll opens too), MIDI the roll.
+#[must_use]
+pub fn opens(path: &str) -> Opens {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    let among = |kinds: &[FileType]| kinds.iter().any(|k| k.extensions.contains(&&*extension));
+    if among(AUDIO) {
+        Opens::App("audio".into())
+    } else if among(SCORES) {
+        Opens::App("score".into())
+    } else if among(&[SMF, CLIP]) {
+        Opens::App("notes".into())
+    } else if extension == "json" {
+        Opens::Json
+    } else {
+        Opens::Text
+    }
+}
+
+/// **The application the JSON document in `text` belongs to**, `None` for one
+/// that is no application's. The envelope is read and not the document, so an
+/// application's file it cannot read still opens there, which says why.
+#[must_use]
+pub fn application_of(text: &str) -> Option<String> {
+    let file: serde_json::Value = serde_json::from_str(text).ok()?;
+    file["format"].as_u64()?;
+    match file["metadata"]["application"].as_str() {
+        Some(application) => Some(application.to_string()),
+        // written before the envelope named it: the one there was
+        None => file["multitrack"].is_object().then(|| "multitrack".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **Each kind of file opens in what edits it**, and a JSON where it says.
+    #[test]
+    fn a_file_opens_in_what_edits_it() {
+        let app = |name: &str| Opens::App(name.into());
+        for (path, what) in [
+            ("/w/audio/kick.WAV", app("audio")),
+            ("/w/line.mid", app("notes")),
+            ("/w/line.midi2", app("notes")),
+            ("/w/page.mei", app("score")),
+            ("/w/tune.abc", app("score")),
+            ("/w/song.json", Opens::Json),
+            ("/w/main.py", Opens::Text),
+            ("/w.mid/README", Opens::Text),
+        ] {
+            assert_eq!(opens(path), what, "{path}");
+        }
+        let notes = crate::notes::file::write(&clausters_document::EventSequence::default());
+        let notes = String::from_utf8(notes.unwrap()).unwrap();
+        assert_eq!(application_of(&notes).as_deref(), Some("notes"));
+        assert_eq!(
+            application_of(r#"{"format": 4, "multitrack": {}}"#).as_deref(),
+            Some("multitrack")
+        );
+        assert_eq!(
+            application_of(r#"{"format": 1}"#),
+            None,
+            "a project's marker"
+        );
+        assert_eq!(application_of("[1, 2]"), None);
+    }
+}

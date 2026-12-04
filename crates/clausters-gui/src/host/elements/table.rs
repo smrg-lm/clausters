@@ -284,8 +284,8 @@ impl Rows {
     }
 
     /// **Where cell `c` of row `i` is drawn**, and the list that cuts it, for
-    /// an owner that draws something over a cell; `None` for a row no list
-    /// shows.
+    /// an owner that draws something over a cell: the first one past its row's
+    /// place in a tree. `None` for a row no list shows.
     pub(crate) fn cell(
         &self,
         i: usize,
@@ -298,7 +298,12 @@ impl Rows {
         let k = self.shown.iter().position(|&s| s == i)?;
         let row = g.row(k, self.scroll.get().clamp(0.0, g.max_scroll()));
         let (x, w) = *g.columns.get(c)?;
-        Some((Rect::new(x, row.y, w, row.h), g.list))
+        let tree = table::is_tree(&self.rows);
+        let indent = match self.rows.get(i) {
+            Some(row) if c == 0 => Geometry::indent(row, tree, self.text_size * scale, m),
+            _ => 0.0,
+        };
+        Some((Rect::new(x + indent, row.y, w - indent, row.h), g.list))
     }
 
     /// Brings row `i` into view at the next draw.
@@ -309,6 +314,11 @@ impl Rows {
     /// The body the press is filtered by.
     pub(crate) fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Rect(Self::body(input.rect, input.metrics))
+    }
+
+    /// Whether row `i` is a branch that is open.
+    pub(crate) fn is_open(&self, i: usize) -> bool {
+        self.rows.get(i).is_some_and(|row| row.open == Some(true))
     }
 
     /// What is under `at`.

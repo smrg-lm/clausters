@@ -98,7 +98,7 @@ fn a_roll_opens_a_midi_file_and_saves_it_where_the_host_said() {
 fn a_roll_opened_over_nothing_is_an_empty_sequence() {
     let mut host = host();
     let roll = host
-        .open_app_notes_for(None, json!({}), "roll", None)
+        .open_app_notes_for(None, None, json!({}), "roll", None)
         .expect("opened");
     until(&mut host, "the roll was never drawn", |h| {
         h.window_def(roll).is_some()
@@ -133,7 +133,7 @@ fn a_roll_opened_over_nothing_is_an_empty_sequence() {
 fn a_roll_s_play_tool_pauses_and_its_stop_tool_stops() {
     let mut host = host();
     let roll = host
-        .open_app_notes_for(None, json!({}), "roll", None)
+        .open_app_notes_for(None, None, json!({}), "roll", None)
         .expect("opened");
     until(&mut host, "the roll was never drawn", |h| {
         h.window_def(roll).is_some()

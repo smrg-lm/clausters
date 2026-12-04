@@ -8,6 +8,8 @@
 //! what the hand did (`wire`), so the host draws and edits and this only
 //! decides: what a verb does, what the session is asked, what is saved.
 
+mod project;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
@@ -55,6 +57,14 @@ pub enum Msg {
         why: Read,
         text: Result<String, String>,
     },
+    /// **A folder looked at**: whether it is a project, or why it cannot be
+    /// said or could not be made one.
+    Project {
+        folder: PathBuf,
+        found: Result<bool, String>,
+    },
+    /// Time to ask the dock again whether the project's panel has arrived.
+    PlaceProject,
     /// The save of the code `code` written to `path`, or why it was not.
     Written {
         path: PathBuf,
@@ -148,6 +158,8 @@ const ENVS_ROWS: i32 = IDS + 300;
 /// Where the nodes of the two dialogs with no role of their own are
 /// numbered from.
 const PREFS_SPARE: i32 = IDS + 100;
+/// The nodes with no role of the project's panel.
+const PROJECT_SPARE: i32 = IDS + 200;
 const ENVS_SPARE: i32 = IDS + 150;
 
 /// A file window's ids, from its base: the window, its column, the code,
@@ -232,6 +244,8 @@ enum DockFor {
     MoveTab,
     /// The window's size, before the editor ends.
     Quit,
+    /// Put the project's panel beside what there is.
+    Project,
     /// Nothing but the state.
     Look,
     /// The session's windows freed: it ended, and nothing answers for them.
@@ -293,6 +307,15 @@ pub struct App {
     declared: Vec<(i32, String)>,
     prefs_open: bool,
     envs_open: bool,
+    /// The folder the question about making it a project is up over.
+    making: Option<PathBuf>,
+    /// The project the editor is in, as its host is.
+    project: Option<PathBuf>,
+    /// Whether its panel is open, where there is a project to show.
+    project_shown: bool,
+    /// The application and the file to show in it, until the host says
+    /// whether a window has it.
+    picking: Option<(String, String)>,
     /// The fields' values as last typed.
     fields: HashMap<i32, String>,
     /// A help asked before the documentation was read.
@@ -346,6 +369,10 @@ impl App {
             declared: Vec::new(),
             prefs_open: false,
             envs_open: false,
+            making: None,
+            project: None,
+            project_shown: true,
+            picking: None,
             fields: HashMap::new(),
             help_waiting: None,
             quitting: false,
@@ -360,9 +387,13 @@ impl App {
     }
 
     /// **The application's turn**: what is open at start, then every
-    /// message as it comes, until the editor ends.
-    pub fn run(mut self, rx: Receiver<Msg>, files: Vec<PathBuf>) {
+    /// message as it comes, until the editor ends. `asked` is a folder to open
+    /// that may be no project yet.
+    pub fn run(mut self, rx: Receiver<Msg>, files: Vec<PathBuf>, asked: Option<PathBuf>) {
         self.start(files);
+        if let Some(folder) = asked {
+            self.platform.find_project(folder, false);
+        }
         while let Ok(msg) = rx.recv() {
             self.on(msg);
         }
@@ -393,6 +424,8 @@ impl App {
         self.open_footer();
         self.open_post();
         self.open_docs();
+        self.open_project_panel();
+        self.keep_project();
         // the files of the last run, then the ones the command line names,
         // the last of them on screen
         let mut reading = 0;
@@ -493,6 +526,8 @@ impl App {
                 }
             }
             Msg::Read { path, why, text } => self.on_read(path, why, text),
+            Msg::Project { folder, found } => self.on_project(&folder, found),
+            Msg::PlaceProject => self.place_project(),
             Msg::Written { path, code, done } => self.on_written(path, code, done),
         }
     }
@@ -514,12 +549,22 @@ impl App {
             },
             Said::DockUnsaved(said) => {
                 self.host_unsaved = said["unsaved"].as_array().is_some_and(|l| !l.is_empty());
+                // one that has nothing to lose any more was saved
+                self.relist();
             }
             // an application the bar could not open says why
             Said::App {
                 seq: ORPHANS,
                 reply,
             } => self.settle_orphans(&reply),
+            Said::App {
+                seq: project::TURNED,
+                reply,
+            } => self.turned(&reply),
+            Said::App {
+                seq: project::PICKED,
+                reply,
+            } => self.picked(&reply),
             Said::App { reply, .. } => {
                 if let Some(message) = reply["error"]["message"].as_str() {
                     self.post("info", &format!("{message}\n"));
@@ -588,6 +633,7 @@ impl App {
                 }
             }
             ENVS_CREATE if tag == "click" => self.envs_create(),
+            id if Self::is_projects(id) => self.on_project_event(id, tag, args),
             id if filedialog::owns(id) => self.on_file_dialog(id, tag, args),
             ENVS_CLOSE if tag == "click" => self.close_dialog(),
             id if (ENVS_ROWS..ENVS_ROWS + 500).contains(&id) && tag == "click" => self.envs_row(id),
@@ -654,6 +700,7 @@ impl App {
             // window does
             BAR_WIN | FOOT_WIN => return,
             DOCS_WIN => self.docs_shown = false,
+            project::PROJECT_WIN => self.project_shown = false,
             _ => return self.forget_file(id),
         }
         self.remember_files();
@@ -689,6 +736,9 @@ impl App {
                 self.link.free(win);
                 self.docs_shown = false;
                 self.menus();
+            }
+            project::PROJECT_WIN => {
+                self.project_verb("show_project");
             }
             win => self.close_tab(Some(win)),
         }
@@ -735,6 +785,7 @@ impl App {
             }
             DockFor::Split => self.split_or_join(&groups),
             DockFor::MoveTab => self.move_tab(&groups),
+            DockFor::Project => self.arrange_project(state, &groups),
             DockFor::Quit => {
                 self.keep_arrangement(state);
                 self.quit_now()
@@ -802,6 +853,7 @@ impl App {
                     self.link.set(win, &f.tab());
                 }
                 self.used(&path);
+                self.relist();
                 self.remember_files();
                 self.declare();
                 self.menus();
@@ -822,6 +874,9 @@ impl App {
     /// new state.
     fn verb(&mut self, from: i32, verb: &str, state: bool) {
         let file = self.file_win(from);
+        if self.project_verb(verb) {
+            return;
+        }
         match verb {
             "new_file" => self.new_file(),
             "open_file" => self.choose(Purpose::Open, file),
@@ -844,7 +899,9 @@ impl App {
                 self.menus();
             }
             "interrupt" => self.interrupt(),
-            _ if verb.starts_with("app:") => self.open_app(verb.trim_start_matches("app:")),
+            _ if verb.starts_with("app:") => {
+                self.open_app(verb.trim_start_matches("app:"), &json!({}));
+            }
             "restart" => self.restart(),
             "environments" => self.open_envs(),
             "clear_post" => self.link.set(POST, &[("clear", json!(1))]),
@@ -937,6 +994,15 @@ impl App {
     /// **A file read for a tab**: it opens, taking the place of an empty
     /// one, and one opened by a hand is used.
     fn on_read(&mut self, path: PathBuf, why: Read, text: Result<String, String>) {
+        // one picked in the project's tree: its application's, if it has one
+        if why == Read::Pick
+            && let Some(app) = text
+                .as_deref()
+                .ok()
+                .and_then(clausters_apps::kinds::application_of)
+        {
+            return self.show_in(&app, &path.to_string_lossy());
+        }
         match text {
             // a tab opened for it meanwhile is the one it has
             Ok(_) if self.file_at(&path).is_some() => self.opened = true,
@@ -947,7 +1013,7 @@ impl App {
                     self.link.free(win);
                     self.forget_file(win);
                 }
-                if why == Read::Open {
+                if why != Read::Reopen {
                     self.used(&path);
                 }
                 self.opened = true;
@@ -1103,9 +1169,10 @@ impl App {
             }
             (path, _) => {
                 let name = format!("{}.{}", file.name.replace(' ', "_"), self.lang.extension);
-                let start = path
-                    .clone()
-                    .unwrap_or_else(|| self.platform.home().join(name));
+                let start = path.clone().unwrap_or_else(|| {
+                    let project = self.project.clone();
+                    project.unwrap_or_else(|| self.platform.home()).join(name)
+                });
                 let purpose = Purpose::SaveAs { win: file.win };
                 self.ask_path(purpose, Some(start));
             }
@@ -1128,8 +1195,8 @@ impl App {
     fn ask_path(&mut self, purpose: Purpose, start: Option<PathBuf>) {
         // the documentation's folder is chosen over the preferences, which
         // say it
-        let over_prefs = self.prefs_open && purpose != Purpose::DocsFolder;
-        if over_prefs || self.envs_open || self.file_dialog.is_some() {
+        let over_prefs = self.prefs_open && purpose == Purpose::DocsFolder;
+        if self.dialog_up() && !over_prefs {
             return;
         }
         let text = |p: &Path| p.to_string_lossy().into_owned();
@@ -1144,6 +1211,7 @@ impl App {
                 (Form::Open(types), dir)
             }
             Purpose::DocsFolder => (Form::Folder, start.as_deref().map(text)),
+            Purpose::Project { make } => (Form::Project { make }, None),
         };
         let values = at
             .filter(|p| !p.is_empty())
@@ -1212,6 +1280,7 @@ impl App {
                 self.link.query(win + CODE);
             }
             Purpose::DocsFolder => self.set_docs_dir(Some(path.to_string_lossy().into_owned())),
+            Purpose::Project { make } => self.platform.find_project(path, make),
         }
     }
 
@@ -1338,7 +1407,7 @@ impl App {
     fn save_for_quit(&mut self, win: i32) {
         // a dialog of the editor's that is up would be over the one that
         // asks where, and what it was asked for is the quit's now
-        if self.prefs_open || self.envs_open {
+        if self.prefs_open || self.envs_open || self.making.is_some() {
             self.close_dialog();
         }
         if let Some(up) = self.file_dialog.take() {
@@ -1436,6 +1505,9 @@ impl App {
         if self.docs_shown {
             wanted.push(DOCS_WIN);
         }
+        if self.project_panel() {
+            wanted.push(project::PROJECT_WIN);
+        }
         wanted.extend(self.files.iter().map(|f| f.win));
         if !wanted.iter().all(|w| present.contains(w)) {
             self.platform.later(30, Msg::Arrange);
@@ -1445,6 +1517,10 @@ impl App {
             return;
         };
         if self.restore_arrangement() {
+            let kept = self.settings.layout.as_ref().map(arrangement::panes);
+            if !kept.is_some_and(|panes| panes.contains(&json!("project"))) {
+                self.place_project();
+            }
             if let Some(win) = self.active {
                 self.show_file(win);
             }
@@ -1464,6 +1540,7 @@ impl App {
             self.link
                 .dock(&json!({"verb": "split", "pane": POST_WIN, "side": "right", "of": first}));
         }
+        self.place_project();
         if let Some(win) = self.active {
             self.show_file(win);
         }
@@ -1513,6 +1590,7 @@ impl App {
         match win {
             POST_WIN => Some("post".into()),
             DOCS_WIN => Some("docs".into()),
+            project::PROJECT_WIN => Some("project".into()),
             _ => self
                 .files
                 .iter()
@@ -1527,6 +1605,7 @@ impl App {
         match role {
             "post" => Some(POST_WIN),
             "docs" => self.docs_shown.then_some(DOCS_WIN),
+            "project" => self.project_panel().then_some(project::PROJECT_WIN),
             _ => {
                 let path = Path::new(role.strip_prefix("file:")?);
                 self.file_at(path).map(|f| f.win)
@@ -1594,8 +1673,10 @@ impl App {
     }
 
     fn is_window(&self, id: i32) -> bool {
-        matches!(id, BAR_WIN | FOOT_WIN | POST_WIN | DOCS_WIN)
-            || self.files.iter().any(|f| f.win == id)
+        matches!(
+            id,
+            BAR_WIN | FOOT_WIN | POST_WIN | DOCS_WIN | project::PROJECT_WIN
+        ) || self.files.iter().any(|f| f.win == id)
     }
 
     // -- the application's bar, the post window and the documentation
@@ -1640,6 +1721,7 @@ impl App {
                 // as it opens, over the dock
                 {"id": PREFS_DIALOG, "type": "layout", "modal": 1, "open": 0},
                 {"id": ENVS_DIALOG, "type": "layout", "modal": 1, "open": 0},
+                {"id": project::MAKE_DIALOG, "type": "layout", "modal": 1, "open": 0},
             ],
         }]);
         // the file dialogs, the host's, in the bar from the start: an open
@@ -1817,6 +1899,8 @@ impl App {
                     self.py.busy.remove(&id);
                 }
                 self.say_session();
+                // what ran may have written in the project
+                self.relist();
             }
             "out" | "err" | "result" | "info" => self.post(kind, text),
             "sys" => self.post("out", text),
@@ -1943,16 +2027,16 @@ impl App {
         self.eval(&code, "<startup code>", 1);
     }
 
-    /// **A new, empty application of `kind`**, which the host opens on a
-    /// page of its own (`/gui_app_open`): the host's to hold, the editor's
-    /// session none of its business.
-    fn open_app(&mut self, kind: &str) {
+    /// **An application of `kind`**, over what `options` say or empty, which
+    /// the host opens on a page of its own (`/gui_app_open`): the host's to
+    /// hold, the editor's session none of its business.
+    fn open_app(&mut self, kind: &str, options: &Value) {
         self.link.send(
             "/gui_app_open",
             vec![
                 OscType::Int(0),
                 OscType::String(kind.into()),
-                OscType::String("{}".into()),
+                OscType::String(options.to_string()),
             ],
         );
     }
@@ -2149,6 +2233,8 @@ impl App {
                     theme("theme_system", "System", ThemePref::System),
                 ]},
                 "-",
+                {"label": "Project", "verb": "show_project", "checked": self.project_panel(),
+                    "enabled": self.project.is_some()},
                 {"label": "Documentation", "verb": "show_docs", "checked": self.docs_shown},
                 {"label": "Split Editor", "verb": "split_editor", "checked": split},
                 {"label": "Move Tab to Other Editor", "verb": "move_tab", "enabled": split},
@@ -2180,6 +2266,14 @@ impl App {
         if !self.offers.fonts {
             hidden.push("Font");
         }
+        if !self.offers.projects {
+            hidden.extend([
+                "open_project",
+                "new_project",
+                "close_project",
+                "show_project",
+            ]);
+        }
         hide(&mut menu, &hidden);
         menu
     }
@@ -2196,7 +2290,7 @@ impl App {
             saves: true,
             recent: Some(self.platform.language().types),
             close_file: "close_tab",
-            own: vec![vec![word(EDITOR, "preferences")]],
+            own: vec![self.project_words(), vec![word(EDITOR, "preferences")]],
             last: vec![word(EDITOR, "quit")],
             ..File::new(EDITOR)
         }))
@@ -2245,18 +2339,24 @@ impl App {
         self.menus();
     }
 
+    /// Whether a dialog is up, which takes everything behind it.
+    fn dialog_up(&self) -> bool {
+        self.prefs_open || self.envs_open || self.making.is_some() || self.file_dialog.is_some()
+    }
+
     /// The dialog of the application's that is up goes.
     fn close_dialog(&mut self) {
         self.prefs_open = false;
         self.envs_open = false;
-        for id in [PREFS_DIALOG, ENVS_DIALOG] {
+        self.making = None;
+        for id in [PREFS_DIALOG, ENVS_DIALOG, project::MAKE_DIALOG] {
             self.link.set(id, &[("open", json!(0))]);
         }
         self.menus();
     }
 
     fn open_prefs(&mut self) {
-        if self.prefs_open || self.envs_open || self.file_dialog.is_some() {
+        if self.dialog_up() {
             return;
         }
         let config = config::get();
@@ -2274,7 +2374,7 @@ impl App {
             "title": "Preferences", "flow": "col",
             "children": [
                 {"id": PREFS_REOPEN, "type": "toggle",
-                    "label": "Open the last session's files at startup",
+                    "label": "Open the last session's files and project at startup",
                     "value": i32::from(self.settings.reopen_files)},
                 field(&[
                     caption("Theme"),
@@ -2334,7 +2434,7 @@ impl App {
     }
 
     fn open_envs(&mut self) {
-        if self.prefs_open || self.envs_open || self.file_dialog.is_some() {
+        if self.dialog_up() {
             return;
         }
         let dialog = json!({
@@ -2756,6 +2856,7 @@ mod tests {
                 docs_folder: false,
                 fonts: false,
                 quit: true,
+                projects: false,
             }
         }
         fn start_session(&self) -> Result<(), String> {
