@@ -152,7 +152,7 @@ and made from the same menu, with the same tree. Its tree has the tools of File
 The session runs in the project's folder: a relative path is read from there,
 `Project.find()` answers the project, and the defs the session sends are kept
 in the project's `defs/`, which the applications play too. Changing project
-starts the session again. The page opens the last one again by itself.
+starts the session again.
 
 **A project moves between the page and the disk as a folder.** File → OPFS shows
 the whole storage: there, Download on the project's folder gives a `.zip` of it,

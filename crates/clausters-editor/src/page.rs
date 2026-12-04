@@ -140,11 +140,13 @@ impl PageEditor {
         PageEditor { inner, js }
     }
 
-    /// The editor starts: the project of the last visit, if the storage still
-    /// has it, its panels, the files the last visit left open, the session.
+    /// The editor starts: what the last visit left open where the preference
+    /// says so, the project if the storage still has it, the panels, the
+    /// session.
     pub fn start(&self) {
         let inner = self.inner.clone();
-        let Some(last) = Settings::load().project else {
+        let settings = Settings::load();
+        let Some(last) = settings.last_project().map(str::to_string) else {
             return begin(&inner, None);
         };
         let found = self.js.find_project(&last, false);

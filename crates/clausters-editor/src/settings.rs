@@ -41,7 +41,8 @@ pub struct Settings {
     /// never written again.
     #[serde(skip_serializing)]
     pub recent: Vec<String>,
-    /// At start, the files open when the editor was closed open again.
+    /// At start, the files and the project open when the editor was closed
+    /// open again.
     pub reopen_files: bool,
     /// The files open now, in tab order, kept whether or not `reopen_files`
     /// is on so that turning it on finds them.
@@ -85,6 +86,12 @@ impl Default for Settings {
 const NAME: &str = "settings.json";
 
 impl Settings {
+    /// **The project to open again at start**, when the preference says so.
+    #[must_use]
+    pub fn last_project(&self) -> Option<&str> {
+        self.project.as_deref().filter(|_| self.reopen_files)
+    }
+
     pub fn load() -> Self {
         let mut s: Settings = crate::store::read(NAME)
             .and_then(|text| serde_json::from_str(&text).ok())

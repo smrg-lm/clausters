@@ -23,6 +23,12 @@ const connection = await portConnection(runtime.gui.link().port);
 /** The folder holding `path`. */
 const parentOf = (path: string) => path.replace(/\/[^/]*$/, "") || "/";
 
+/** Whether the storage holds a folder at `path`. */
+const isFolder = async (path: string) =>
+  path === "/" ||
+  ((await opfs.listDirectory(parentOf(path))).includes(path.slice(path.lastIndexOf("/") + 1)) &&
+    !(await opfs.exists(path)));
+
 const editor = new PageEditor({
   send: (packet: Uint8Array) => {
     if (connection.gone()) return false;
@@ -49,6 +55,7 @@ const editor = new PageEditor({
   },
   findProject: async (folder: string, make: boolean) => {
     if (make) await Project.create(folder);
+    else if (!(await isFolder(folder))) throw new Error(`${folder} is no folder`);
     return (await Project.find(folder))?.root === folder;
   },
   runIn: (folder: string | undefined) => session.runIn(folder),

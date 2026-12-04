@@ -126,12 +126,8 @@ fn run(cli: Cli) -> Result<(), String> {
     // the webview application's folders, under the program's name now
     clausters_editor::native::paths::migrate();
     let settings = Settings::load();
-    let last = settings.project.as_ref().map(PathBuf::from);
-    let start = Start::of(
-        cli.files,
-        &cli.project.choice(),
-        last.as_deref().filter(|_| settings.reopen_files),
-    )?;
+    let last = settings.last_project().map(Path::new);
+    let start = Start::of(cli.files, &cli.project.choice(), last)?;
     if let Some(problem) = start.project.as_ref().and_then(|p| p.problem()) {
         tracing::warn!("{problem}");
     }
