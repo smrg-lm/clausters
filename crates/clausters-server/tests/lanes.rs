@@ -1182,10 +1182,11 @@ fn subtree(server: &mut ClaustersHeadless, group: i32) -> usize {
         if let Ok(OscPacket::Message(m)) = clausters::osc::decode_packet(&buf[..len])
             && m.addr == "/group_queryTree.reply"
         {
-            // flag, group, children, name, then an id per node.
+            // flag, group, children, name, then an id, its children and its
+            // def's name per node.
             return m.args[4..]
                 .iter()
-                .filter(|a| matches!(a, OscType::Int(_)))
+                .filter(|a| matches!(a, OscType::String(_)))
                 .count();
         }
     }
