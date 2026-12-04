@@ -291,28 +291,51 @@ fn a_roll_says_the_def_it_lacks() {
     );
 }
 
+/// [`keep`], for a Faust def.
+#[cfg(feature = "faust")]
+fn keep_faust(folder: &Path, name: &str, level: &str) {
+    use clausters::faust::cache::FaustRecord;
+    use clausters::faust::compiler::CompilePayload;
+
+    let source = CompilePayload::Source(format!("process = {level};"));
+    FaustRecord::new(name, &source, String::new()).keep(&folder.join("defs/faustdefs"));
+}
+
+/// **A def still being compiled when its project is left is not the next
+/// one's**: it lands and is nobody's, and the next one's of that name is.
+#[cfg(feature = "faust")]
+#[test]
+fn a_faust_def_of_the_project_left_does_not_land_in_the_next() {
+    let folder = Folder::new("app-defs-faust-left");
+    let of = |name: &str| folder.0.join(name);
+    keep_faust(&of("one"), "alone", "0.5");
+    keep_faust(&of("one"), "both", "0.5");
+    keep_faust(&of("two"), "both", "0.25");
+    keep_faust(&of("two"), "last", "0.125");
+    let mut played = Played::over(&[of("one")]);
+    played.app.lock().unwrap().keep_defs(&[of("two")]);
+    // the compiler takes them in turn, so this one is there after the rest
+    for (name, level) in [("last", 0.125), ("both", 0.25), ("alone", 0.0)] {
+        let start = std::time::Instant::now();
+        let mut heard = 0.0;
+        while heard == 0.0 && start.elapsed().as_secs() < 20 {
+            heard = played.play(&notes(name));
+            if level == 0.0 && played.unfound() == [name] {
+                break;
+            }
+        }
+        assert_eq!(heard, level, "{name}");
+    }
+}
+
 /// **A play waits for the Faust def its notes name** to be compiled, and then
 /// sounds it from its first note.
 #[cfg(feature = "faust")]
 #[test]
 fn a_play_waits_for_its_faust_def() {
-    use clausters::faust::cache::FaustRecord;
-    use clausters::faust::compiler::CompilePayload;
-
     let folder = Folder::new("app-defs-faust");
     let mut played = Played::over(std::slice::from_ref(&folder.0));
-    let record = FaustRecord::new(
-        "steady",
-        &CompilePayload::Source("process = 0.375;".to_string()),
-        String::new(),
-    );
-    let dir = folder.0.join("defs/faustdefs");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("steady.json"),
-        serde_json::to_vec(&record).unwrap(),
-    )
-    .unwrap();
+    keep_faust(&folder.0, "steady", "0.375");
     let sequence = notes("steady");
     played
         .playback

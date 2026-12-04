@@ -46,15 +46,40 @@ impl Stamp {
 #[derive(Debug, Default)]
 pub(in crate::osc::server) struct Restored {
     stamps: HashMap<String, Stamp>,
-    /// The Faust defs read and not compiled yet, by name.
-    awaited: HashSet<String>,
+    /// The Faust defs read and not compiled yet, by name, with how many times
+    /// each was read since.
+    awaited: HashMap<String, usize>,
+    /// The ones of a store given up before they were compiled: what lands of
+    /// them first is that store's, and nobody's.
+    given_up: HashMap<String, usize>,
 }
 
 impl Restored {
-    /// The compile of `name` ended, either way.
+    /// The compile of `name` ended, either way. Answers whether it is the def
+    /// of the store there is, and not of one given up meanwhile.
     #[cfg(feature = "faust")]
-    pub(in crate::osc::server) fn landed(&mut self, name: &str) {
-        self.awaited.remove(name);
+    pub(in crate::osc::server) fn landed(&mut self, name: &str) -> bool {
+        let one_less = |of: &mut HashMap<String, usize>| {
+            let Some(left) = of.get_mut(name) else {
+                return false;
+            };
+            *left -= 1;
+            if *left == 0 {
+                of.remove(name);
+            }
+            true
+        };
+        // compiled in the order they were asked, so the older ones land first
+        !one_less(&mut self.given_up) && one_less(&mut self.awaited)
+    }
+
+    /// Everything restored is given up, what is being compiled with it.
+    /// Answers the stems that were.
+    fn give_up(&mut self) -> HashMap<String, Stamp> {
+        for (name, times) in self.awaited.drain() {
+            *self.given_up.entry(name).or_default() += times;
+        }
+        std::mem::take(&mut self.stamps)
     }
 }
 
@@ -208,7 +233,7 @@ impl OscServer {
             return Err("the compiler thread is down".into());
         }
         self.faust_submitted += 1;
-        self.restored.awaited.insert(name);
+        *self.restored.awaited.entry(name).or_default() += 1;
         Ok(())
     }
 
@@ -280,7 +305,7 @@ impl OscServer {
     /// The defs of the store it had, given up, the ones read from it and the
     /// ones a client sent that it keeps: what sounds keeps its own.
     fn give_up_restored(&mut self) {
-        let was = std::mem::take(&mut self.restored);
+        let was = self.restored.give_up();
         let Some(store) = &self.store else {
             return;
         };
@@ -291,7 +316,7 @@ impl OscServer {
             .filter(|name| {
                 let stem = sanitize_name(name);
                 !self.own_defs.contains(&stem)
-                    && (was.stamps.contains_key(&stem) || store.find(name).is_some())
+                    && (was.contains_key(&stem) || store.find(name).is_some())
             })
             .collect();
         self.translator.free_defs(&names);
@@ -324,7 +349,8 @@ impl OscServer {
             }
             if let Some(graph) = self.translator.graph_defs.get(&name) {
                 left.extend(graph.members.iter().map(|member| member.def.clone()));
-            } else if !self.translator.has_def(&name) && !self.restored.awaited.contains(&name) {
+            } else if !self.translator.has_def(&name) && !self.restored.awaited.contains_key(&name)
+            {
                 missing.push(name);
             }
         }
@@ -386,7 +412,7 @@ impl OscServer {
             if !seen.insert(name) {
                 continue;
             }
-            if self.restored.awaited.contains(name) {
+            if self.restored.awaited.contains_key(name) {
                 return true;
             }
             if let Some(graph) = self.translator.graph_defs.get(name) {

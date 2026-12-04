@@ -17,8 +17,8 @@ impl OscServer {
     pub(in crate::osc::server) fn collect_faust_results(&mut self) {
         while let Some(result) = self.faust_compiler.try_result() {
             self.faust_drained += 1;
-            if result.client.is_none() {
-                self.restored.landed(&result.name);
+            if result.client.is_none() && !self.restored.landed(&result.name) {
+                continue;
             }
             match result.outcome {
                 Ok(def) => {
