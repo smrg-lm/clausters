@@ -226,12 +226,6 @@ its plan; the plan is where its acceptance is read.
 
 
 
-- ⬜ **A def a client sent does not sound in an application's engine**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*: found moving the roll to
-  the host. **The decision**, the user's: how data passes between clients and
-  applications -- the client's defs sent to the engine, or named in the
-  document.
-
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*, **with
   `T10`, the server records MIDI** *(`crates/clausters-server/PLAN.md`, T
@@ -241,6 +235,17 @@ its plan; the plan is where its acceptance is read.
   (`X3.10`) waits on `T10` and is skipped for now.
 
 ### The near work
+
+- ⬜ **The project: a work folder, `X46`-`X55`**
+  *(`crates/clausters-apps/PLAN.md`, "The project: a work folder")*. A folder
+  with a `clausters-project.json`: its defs over the user's, the base of
+  relative paths, and the folder the code editor opens. Designed and
+  in order: the names first (`X46`), since the rest is written with them, then
+  what a project is (`X47`), the def store (`X48`) and the applications'
+  engine (`X49`). `X50` (a client's relative paths) depends on nothing, and
+  `X52` (a file for a sequence of events) only on the names. **Related:** "A
+  def a client sent does not sound in an application's engine" (Found by use)
+  closes with `X49`.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
