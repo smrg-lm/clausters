@@ -2962,7 +2962,7 @@ nothing.
   no def is on the status line; the engine's start stays within what it takes
   today with an empty store, and a play with nothing new reads no record.
 
-- ⬜ **X50 - A relative path a client sends is the client's.** `Buffer.read`,
+- ✅ **X50 - A relative path a client sends is the client's.** `Buffer.read`,
   `read_channels`, `read_into` and `write`, and every path an editor's handle
   sends (`open_file`, `save`, `import_audio`, `export`), travel as they were
   typed and are read against the folder the *other* process started in. It

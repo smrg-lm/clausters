@@ -387,8 +387,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * written.
      */
     async save(path: string | null = null): Promise<string> {
-        const answer = ((await this.act("save", path === null ? {} : { path: String(path) })) ?? {}) as Record<string, any>;
-        const written = String(answer.destination ?? path ?? this.filed);
+        const args = path === null ? {} : { path: this.sent(path) };
+        const answer = ((await this.act("save", args)) ?? {}) as Record<string, any>;
+        const written = String(answer.destination ?? args.path ?? this.filed);
         this.filed = written;
         return written;
     }
@@ -413,7 +414,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * rejects.
      */
     async openFile(path: string): Promise<void> {
-        await this.act("open", { path: String(path) });
+        await this.act("open", { path: this.sent(path) });
     }
 
     /**
@@ -450,7 +451,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         paths: string | Iterable<string>,
         options: { copy?: boolean; at?: number; track?: Track } = {},
     ): Promise<number[]> {
-        const list = typeof paths === "string" ? [paths] : [...paths].map(String);
+        const list = (typeof paths === "string" ? [paths] : [...paths]).map((path) => this.sent(path));
         const args: Record<string, unknown> = { kind: "audio", paths: list, copy: Boolean(options.copy) };
         if (options.at !== undefined) args.at = Number(options.at);
         if (options.track !== undefined) args.track = options.track.ident;
@@ -479,7 +480,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         paths: string | Iterable<string>,
         options: { split?: boolean; tempo?: boolean; at?: number; track?: Track } = {},
     ): Promise<number[]> {
-        const list = typeof paths === "string" ? [paths] : [...paths].map(String);
+        const list = (typeof paths === "string" ? [paths] : [...paths]).map((path) => this.sent(path));
         const args: Record<string, unknown> = { kind: "midi", paths: list, split: options.split ?? true };
         if (options.tempo !== undefined) args.tempo = Boolean(options.tempo);
         if (options.at !== undefined) args.at = Number(options.at);

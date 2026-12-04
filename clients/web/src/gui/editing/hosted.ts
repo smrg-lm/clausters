@@ -24,6 +24,7 @@
  * @module
  */
 
+import { sentPath } from "../../base/files.ts";
 import type { GuiHost, Stage, WindowActivity, WindowProfile } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 
@@ -205,6 +206,7 @@ export abstract class HostedEditor {
             throw new RangeError("this structure is open in a window of another host: close it there first");
         }
         const options: Record<string, unknown> = { title: this.title, ...this.openingOptions(beside) };
+        if (typeof options.path === "string") options.path = sentPath(options.path, resolved.connection);
         if (this.size[0] !== undefined) options.w = Math.trunc(this.size[0]);
         if (this.size[1] !== undefined) options.h = Math.trunc(this.size[1]);
         if (!this.chrome) options.chrome = false;
@@ -379,6 +381,11 @@ export abstract class HostedEditor {
     /** One of its readings: `transport`, `actions`, `selected` or `history`. */
     async query(name: string): Promise<Record<string, any>> {
         return ((await this.call({ query: name })) ?? {}) as Record<string, any>;
+    }
+
+    /** `path` as this window's application is told it; with no window the verb itself refuses. */
+    protected sent(path: string): string {
+        return this.hostOf === null ? String(path) : sentPath(path, this.hostOf.connection);
     }
 
     /** One action of the application, carried to its end, and its result. */

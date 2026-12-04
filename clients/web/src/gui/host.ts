@@ -22,6 +22,7 @@
 // "never block the clock" discipline of the reference client is here simply
 // the language.
 
+import { sentPath } from "../base/files.ts";
 import { area } from "../base/log.ts";
 import { decodePacket, encodeMessage, oscArg } from "../base/osc.ts";
 import type { MsgArg, OscMessage } from "../base/osc.ts";
@@ -1154,7 +1155,9 @@ export class GuiHost {
      * size, and reads it back. Live views -- a meter, a playhead -- are where
      * they are at the moment the host handles it. A path means what it means
      * to every verb that takes one: in a page, a path in the page's own
-     * storage; against a native host, a path on its disk.
+     * storage; against a native host, one of its disk, a relative one being
+     * this program's when the host is on this machine. Answers the path
+     * written.
      *
      * **It waits for the turns before it.** A verb or a gesture that edits
      * goes to the window's owner, and the owner's corrections come back as
@@ -1169,6 +1172,7 @@ export class GuiHost {
      */
     async capture(id: number | { id: number }, path: string, timeout = 5.0): Promise<string> {
         const window = typeof id === "number" ? id : id.id;
+        path = sentPath(path, this.connection);
         await this.query(window, timeout);
         const reply = this.awaitReply(
             (msg) =>
@@ -1562,7 +1566,7 @@ export class GuiHost {
      * whole. A path means what it means to {@link GuiHost.capture}.
      */
     async dockCapture(path: string, timeout = 5.0): Promise<string> {
-        return String((await this.dockCall({ verb: "capture", path }, timeout)).path);
+        return String((await this.dockCall({ verb: "capture", path: sentPath(path, this.connection) }, timeout)).path);
     }
 
     /**

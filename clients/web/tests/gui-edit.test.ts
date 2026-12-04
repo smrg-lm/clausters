@@ -52,6 +52,8 @@ const TEMPO = 2.0;
 
 /** What the host is told, so an answer can be read. */
 class FakeHost {
+    /** A carrier over another machine's files: a path goes as typed. */
+    readonly connection = {};
     acks: [number, [number, Record<string, PropValue>][], string | undefined][] = [];
     trees: GuiNode[] = [];
     /** What `headClock` was told: `[id, which, transport]`. */

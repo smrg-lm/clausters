@@ -29,6 +29,8 @@ type Call = Record<string, any>;
  * as the application's does.
  */
 class FakeHost {
+    /** A carrier over another machine's files: a path goes as typed. */
+    readonly connection = {};
     calls: (["open", string, Record<string, unknown>] | ["call", number, Call])[] = [];
     verbs: [number, string][] = [];
     open = new Set<number>();

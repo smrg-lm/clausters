@@ -22,6 +22,8 @@ type Call = Record<string, any>;
 
 /** A host that answers the door, its window holding a sequence of its own, which a `handle` call reads and edits. */
 class FakeHost {
+    /** A carrier over another machine's files: a path goes as typed. */
+    readonly connection = {};
     calls: Call[] = [];
     verbs: string[] = [];
     held: JsEventSequence | null = null;

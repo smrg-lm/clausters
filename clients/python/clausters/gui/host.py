@@ -30,6 +30,7 @@ from typing import Any
 
 from ..base import _osclib
 from ..base._oscinterface import OscTcpInterface, OscUdpInterface, OscWsInterface
+from .._paths import sent
 from ..log import log as _package_log
 from ..project import Project
 from .guidef import to_json, view as _view
@@ -918,9 +919,9 @@ class GuiHost:
         then the owner has applied them all and sent what they answered -- and
         only then asks for the picture.
 
-        A path means what it means to every verb that takes one: a path on the
-        host's disk, relative to its working directory unless absolute -- the
-        script's own when the host was booted from it. Raises `clausters.errors.CaptureError` when the host
+        A path means what it means to every verb that takes one: one of the
+        host's disk, a relative one being this script's when the host is on
+        this machine. Answers the path written. Raises `clausters.errors.CaptureError` when the host
         says it wrote nothing, and `clausters.errors.ReplyTimeout` when it does
         not answer within ``timeout`` seconds. Called from the event loop's own
         thread -- inside a callback -- it would wait for what that thread has to
@@ -931,7 +932,7 @@ class GuiHost:
                 "capture() from the event loop's own thread would wait for what "
                 "this thread is the one to deliver -- call it from the script")
         window = int(getattr(id, "id", id))
-        path = str(path)
+        path = self._sent(path)
         # The turns before it: the answer to a question comes after every event
         # the host sent before, so once it is here the owner has had them all.
         self._send("/gui_query", window)
@@ -1029,6 +1030,11 @@ class GuiHost:
                 return addr, args
             if addr not in _HostSource.REPLIES:
                 self.deliver(addr, args)
+
+    def _sent(self, path) -> str:
+        """``path`` as a message to this host names a file
+        (`clausters._paths.sent`)."""
+        return sent(path, self._osc, self.target[0])
 
     def open_app(self, app: str, options: "dict | None" = None,
                  timeout: float = 5.0) -> int:
@@ -1246,7 +1252,7 @@ class GuiHost:
         """Writes the dock's picture -- every shown pane, its tabs and its
         dividers -- to ``path`` as a PNG, and answers the path once the file
         is whole. A path means what it means to `capture`."""
-        return self.dock_call({"verb": "capture", "path": str(path)}, timeout)["path"]
+        return self.dock_call({"verb": "capture", "path": self._sent(path)}, timeout)["path"]
 
     def _app_request(self, addr: str, *args, timeout: "float | None",
                      answers: str = "/gui_app_reply"):

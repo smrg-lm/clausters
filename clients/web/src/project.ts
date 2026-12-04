@@ -6,7 +6,7 @@
 // files, since a page's own thread cannot wait for its storage inside it.
 
 import { loadCore } from "./base/core.ts";
-import { makeDirectoryAt, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
+import { absolutePath, makeDirectoryAt, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
 import { project_candidates, project_problem, project_text } from "./core/clausters_core_web.js";
 
 /**
@@ -52,7 +52,7 @@ export class Project {
         const named = underNode() ? process.env["CLAUSTERS_PROJECT"] : undefined;
         if (named) return _projectAt(named, "$CLAUSTERS_PROJECT: ");
         for (const from of start === undefined ? await starts() : [start]) {
-            for (const file of project_candidates(await absolute(from))) {
+            for (const file of project_candidates(absolutePath(from))) {
                 const found = await read(file);
                 if (found !== null) return found;
             }
@@ -69,7 +69,7 @@ export class Project {
      */
     static async create(folder: string): Promise<Project> {
         await loadCore();
-        const root = await absolute(folder);
+        const root = absolutePath(folder);
         const file = markerOf(root);
         const there = await read(file);
         if (there !== null) return there;
@@ -103,7 +103,7 @@ export class Project {
  */
 export async function _projectAt(folder: string, says = ""): Promise<Project> {
     await loadCore();
-    const root = await absolute(folder);
+    const root = absolutePath(folder);
     const found = await read(markerOf(root));
     if (found === null) {
         throw new RangeError(`${says}${folder} is no project: it holds no clausters-project.json`);
@@ -133,21 +133,6 @@ async function read(file: string): Promise<Project | null> {
 
 function isAbsolute(path: string): boolean {
     return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
-}
-
-/** `folder` made absolute, its separators `/`: against the working directory
- * under node, and against the storage's root in a page. */
-async function absolute(folder: string): Promise<string> {
-    if (underNode()) {
-        const { resolve } = await import("node:path");
-        return resolve(folder).replaceAll("\\", "/");
-    }
-    const parts: string[] = [];
-    for (const part of folder.split("/")) {
-        if (part === "..") parts.pop();
-        else if (part !== "" && part !== ".") parts.push(part);
-    }
-    return `/${parts.join("/")}`;
 }
 
 /** Where a program is: the folder of the script node runs, and then the

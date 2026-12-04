@@ -769,7 +769,7 @@ export class ScoreEditor extends SequenceHandler {
      * then not a change the File menu's Close asks about.
      */
     async save(path: string | null = null): Promise<string> {
-        const answer = (await this.act("save", path === null ? {} : { path: String(path) })) ?? {};
+        const answer = (await this.act("save", path === null ? {} : { path: this.sent(path) })) ?? {};
         const written = String(answer.destination);
         if (this.#score !== null) this.#score.path = written;
         return written;
@@ -801,7 +801,7 @@ export class ScoreEditor extends SequenceHandler {
      * forward and rejects.
      */
     async openFile(path: string): Promise<void> {
-        await this.act("open_file", { path: String(path) });
+        await this.act("open_file", { path: this.sent(path) });
     }
 
     /**

@@ -22,6 +22,7 @@
 // stamps a bundle with the wall clock, a score with seconds from the render's
 // start. The Python client's `OscNrtInterface`, at this client's seam.
 
+import { loopback, underNode } from "./files.ts";
 import { encodeScore, encodeScoreBundle, encodeScoreBundleOf, oscArg } from "./osc.ts";
 import type { BundleMessage, MsgArg, OscArg } from "./osc.ts";
 import { server } from "../engine/server.ts";
@@ -83,6 +84,13 @@ export interface Connection {
     removeReply(listener: (packet: Uint8Array) => void): void;
     /** Releases the carrier (never stops the shared in-page engine). */
     close(): void;
+    /**
+     * Whether the process at the other end opens the files this program does:
+     * what decides that a relative path is sent absolute. A carrier that
+     * leaves it out sends it as typed, which is a page's, since a page has no
+     * working folder, and a score's, which is rendered where it is run.
+     */
+    sharesFiles?(): boolean;
     /**
      * Whether the other end is **gone** -- the socket closed, the engine
      * stopped -- so this carrier reaches nothing and never will again.
@@ -210,6 +218,11 @@ export class OscWsInterface implements Connection {
 
     close(): void {
         this.socket.close();
+    }
+
+    /** A program under node, over a server of its own machine. */
+    sharesFiles(): boolean {
+        return underNode() && loopback(new URL(this.url).hostname);
     }
 
     /**

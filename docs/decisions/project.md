@@ -646,3 +646,24 @@ They share one engine, and the engine's defs are the project's. The documents
 of a client that the host holds nothing of, a code editor's files among them,
 are the client's to ask about, so the host's question is over its applications
 alone.
+
+## A relative path in a command is the client's, and one in a def is the def's (2026-12-04)
+
+A client sent the paths it was given, and the process at the other end read
+them against the folder it had been started in. That was the script's own when
+the script launched it, and another one when it was running already, so the
+same line worked or not by who had started the server.
+
+**The client makes it absolute**, because the client is the one that knows its
+folder, when the process is on this machine: over loopback, a segment or an
+engine in the process. A server on another machine gets it as typed, since an
+absolute path of this disk means nothing there, and so does an offline score,
+which is rendered where it is run and is compared between machines. A page has
+no folder of its own, and a relative path there is read from the root of its
+storage.
+
+**What a def or a GuiDef names is left as written**: a `disk_in`'s file, a
+waveform's `path`. A def is not a command but a thing that is kept, in a
+project among other places, and a folder written into it when it was sent would
+tie it to one machine. A script that wants one of its files there says which
+(`project.path(...)`, or an absolute path).

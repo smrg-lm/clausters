@@ -30,6 +30,7 @@ if TYPE_CHECKING:                       # `render` returns one; importing it at
     from ...render import RenderStats   # runtime would close an import cycle
 
 from ... import _native
+from ..._paths import sent
 from ...config import client_config
 from ...log import log as _package_log
 from ...base import _osclib
@@ -448,6 +449,11 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         return self._on_engine
 
     # ---- raw OSC: immediate and timed ----
+
+    def _sent(self, path) -> str:
+        """``path`` as a command to this server names a file
+        (`clausters._paths.sent`)."""
+        return sent(path, self.interface, self.target.host)
 
     def send_msg(self, addr, *args):
         """Send one message. **A message has no time**: in a bundle it would

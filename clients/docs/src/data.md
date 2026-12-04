@@ -396,6 +396,24 @@ That one stays in-page by cost rather than by impossibility: over a socket the
 same file would travel sample by sample through `setSamples`, where a native
 server reads it in one command<!-- /web -->.
 
+### Files by their path
+
+A path in a command, `Buffer.read`'s as much as the ones an editor's handle
+saves, opens or imports, names a file of the **other process**: the server's or
+the GUI host's. **A relative one is your script's all the same** when that
+process is on this machine, wherever it was started, because the client sends
+it absolute; the buffer's `path`, and what a save answers, is that path. To a
+server on another machine it goes as typed and is read against the folder that
+server was started in, and so does an offline score, which is rendered where it
+is run.<!-- web --> A page has no working folder: a relative path there is read
+from the root of its storage.<!-- /web --> The folder is the one the script is
+run from; a file beside the script, wherever that is, is named through its
+project (`project.path("takes", "voice.wav")`).
+
+A path written in a **def** ({{alt `disk_in` || `diskIn`}}'s file) or in a
+GuiDef (a waveform's `path`) is left as written, since those are kept and read
+again later: give those an absolute one.
+
 ### The peak pyramid
 
 A waveform is never drawn sample by sample. The samples are reduced once into a

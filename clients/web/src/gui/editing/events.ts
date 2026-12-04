@@ -211,7 +211,7 @@ export class NotesEditor extends SequenceHandler {
      * that does not read rejects and leaves everything as it was.
      */
     async openFile(path: string): Promise<void> {
-        await this.act("open_file", { path: String(path) });
+        await this.act("open_file", { path: this.sent(path) });
     }
 
     /**

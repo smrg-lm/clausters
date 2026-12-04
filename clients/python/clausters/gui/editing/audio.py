@@ -320,7 +320,7 @@ class AudioEditor(HostedEditor):
         """
         request = {"format": str(sample_format)}
         if path is not None:
-            request["path"] = str(path)
+            request["path"] = self._sent(path)
         return str(self._do("save", request=request)["destination"]["path"])
 
     def read(self, path: "str | None" = None, *, sample_format: str = "float"):
@@ -343,7 +343,7 @@ class AudioEditor(HostedEditor):
 
         request = {"format": str(sample_format)}
         if path is not None:
-            request["path"] = str(path)
+            request["path"] = self._sent(path)
         wrote = self._do("write", request=request)["destination"]
         held = SoundFile(str(wrote["path"]), int(wrote["frames"]), int(wrote["channels"]),
                          float(wrote["rate"]), None, str(sample_format))
@@ -367,8 +367,8 @@ class AudioEditor(HostedEditor):
         editor it is focused, and in another window that window comes forward
         with it in focus.
         """
-        self._do("openFile", paths=list(paths) if isinstance(paths, (list, tuple))
-                 else str(paths))
+        self._do("openFile", paths=[self._sent(p) for p in paths]
+                 if isinstance(paths, (list, tuple)) else self._sent(paths))
 
     def focus_file(self, index: int) -> None:
         """Focus the file at zero-based ``index``, with its cursor and selection."""

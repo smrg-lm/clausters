@@ -265,6 +265,8 @@ class HostedEditor(WindowVerbs):
             raise ValueError("this structure is open in a window of another host: "
                              "close it there first")
         options = {"title": self.title, **self._options(beside)}
+        if options.get("path") is not None:
+            options["path"] = host._sent(options["path"])
         if self._size[0] is not None:
             options["w"] = int(self._size[0])
         if self._size[1] is not None:
@@ -437,6 +439,11 @@ class HostedEditor(WindowVerbs):
     def _do(self, verb: str, **args):
         """One action of the application, carried to its end, and its result."""
         return self._app_call({"do": {"verb": verb, **args}})
+
+    def _sent(self, path) -> str:
+        """``path`` as this window's application is told it."""
+        # with no window the verb itself refuses
+        return str(path) if self.host is None else self.host._sent(path)
 
     # ---- the history its window walks ----
 

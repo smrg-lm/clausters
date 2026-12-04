@@ -392,7 +392,7 @@ export class AudioEditor extends HostedEditor {
      */
     async save({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<string> {
         const request: Record<string, unknown> = { format: String(sampleFormat) };
-        if (path !== undefined) request.path = String(path);
+        if (path !== undefined) request.path = this.sent(path);
         const answer = await this.act("save", { request });
         return String(answer.destination.path);
     }
@@ -412,7 +412,7 @@ export class AudioEditor extends HostedEditor {
      */
     override async read({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<[SoundFile, number]> {
         const request: Record<string, unknown> = { format: String(sampleFormat) };
-        if (path !== undefined) request.path = String(path);
+        if (path !== undefined) request.path = this.sent(path);
         const wrote = (await this.act("write", { request })).destination;
         const held = new SoundFile(
             String(wrote.path),
@@ -454,7 +454,7 @@ export class AudioEditor extends HostedEditor {
      * with it in focus.
      */
     async openFile(paths: string | readonly string[]): Promise<void> {
-        await this.act("openFile", { paths: typeof paths === "string" ? paths : [...paths] });
+        await this.act("openFile", { paths: typeof paths === "string" ? this.sent(paths) : paths.map((path) => this.sent(path)) });
     }
 
     /** Focus the file at zero-based `index`, with its cursor and selection. */

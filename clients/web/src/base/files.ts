@@ -6,12 +6,61 @@
 // session -- and the server's `/buffer_allocRead` in a tab already reads that
 // same storage.
 
+import type { Connection } from "./connection.ts";
 import * as opfs from "../engine/opfs.ts";
 
 /** Whether this is node rather than a browser (a real `process.versions.node`). */
 export function underNode(): boolean {
     const proc = (globalThis as { process?: { versions?: { node?: string } } }).process;
     return typeof proc?.versions?.node === "string";
+}
+
+/**
+ * `path` made absolute, its separators `/`: against the working directory
+ * under node, and against the storage's root in a page.
+ */
+export function absolutePath(path: string): string {
+    let root = "";
+    if (underNode()) {
+        const windows = process.platform === "win32";
+        const slashes = (p: string) => (windows ? p.replaceAll("\\", "/") : p);
+        path = slashes(path);
+        const drive = windows ? (/^[A-Za-z]:(?=\/)/.exec(path)?.[0] ?? null) : "";
+        if (drive === null || !path.startsWith(`${drive}/`)) path = `${slashes(process.cwd())}/${path}`;
+        root = windows ? (/^[A-Za-z]:/.exec(path)?.[0] ?? "") : "";
+        path = path.slice(root.length);
+    }
+    const parts: string[] = [];
+    for (const part of path.split("/")) {
+        if (part === "..") parts.pop();
+        else if (part !== "" && part !== ".") parts.push(part);
+    }
+    return `${root}/${parts.join("/")}`;
+}
+
+/** Whether two paths this program holds name one file, however each is
+ * written. `null` names none. */
+export function samePath(a: string | null | undefined, b: string | null | undefined): boolean {
+    return typeof a === "string" && typeof b === "string" && absolutePath(a) === absolutePath(b);
+}
+
+/** Whether `host` is an address of this machine's own loopback. */
+export function loopback(host: string): boolean {
+    return host.toLowerCase() === "localhost" || host === "[::1]" || /^127(\.\d+){3}$/.test(host);
+}
+
+/**
+ * `path` as a command over `connection` names it to the process at its other
+ * end: what every command that names a file sends.
+ *
+ * A relative path is this program's, so a process that has its files gets it
+ * absolute, whatever folder it was started in. One on another machine gets it
+ * as typed, a path of its own disk, and so does an offline score, which is
+ * rendered where it is run. In a page a relative path is read from the
+ * storage's root, and is sent as typed too.
+ */
+export function sentPath(path: string, connection: Connection): string {
+    return connection.sharesFiles?.() ? absolutePath(path) : String(path);
 }
 
 /** A file's bytes: from the disk under node, from the page's storage in a tab. */

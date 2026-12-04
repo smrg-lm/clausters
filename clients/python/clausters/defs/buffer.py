@@ -188,17 +188,21 @@ class Buffer:
         ``frames``/``channels`` at 0 until you call `info` yourself.
 
         ``path`` is a path or a `clausters.SoundFile`; one not written yet has
-        nothing to read (`clausters.SoundFile.to_buffer` allocates it)."""
+        nothing to read (`clausters.SoundFile.to_buffer` allocates it). A
+        relative one is this script's, wherever a server on this machine was
+        started, and the buffer's `path` is the absolute one. On another
+        machine, and in an offline score, it goes as typed."""
         path = _file_path(path)
         srv = _resolve(server)
+        path = srv._sent(path)
         bufnum = srv.buffers.alloc()
         buf = cls(bufnum, server=srv)
-        buf.path = str(path)
+        buf.path = path
         extra = [int(file_start), int(num_frames)] if (file_start or num_frames) else []
         if buf._scored() or not wait:
-            srv.send_msg("/buffer_allocRead", bufnum, str(path), *extra)
+            srv.send_msg("/buffer_allocRead", bufnum, path, *extra)
             return buf
-        addr, args = srv.request("/buffer_allocRead", bufnum, str(path), *extra,
+        addr, args = srv.request("/buffer_allocRead", bufnum, path, *extra,
                                  timeout=timeout, expect=("/done", "/fail"))
         if addr == "/fail":
             srv.buffers.free(bufnum)
@@ -223,10 +227,11 @@ class Buffer:
         *and* the selection. ``path`` is a path or a `clausters.SoundFile`."""
         path = _file_path(path)
         srv = _resolve(server)
+        path = srv._sent(path)
         bufnum = srv.buffers.alloc()
         buf = cls(bufnum, server=srv)
-        buf.path = str(path)
-        args = (bufnum, str(path), int(file_start), int(num_frames),
+        buf.path = path
+        args = (bufnum, path, int(file_start), int(num_frames),
                 *(int(c) for c in channels))
         if buf._scored() or not wait:
             srv.send_msg("/buffer_allocReadChannel", *args)
@@ -278,8 +283,8 @@ class Buffer:
         (``/buffer_readChannel``), keeping its shape -- so the selection must
         have as many channels as the buffer does. `read_channels` is the form
         that allocates for you. ``path`` is a path or a `clausters.SoundFile`."""
-        path = _file_path(path)
-        args = (self.bufnum, str(path), int(file_start), int(num_frames),
+        path = self._server()._sent(_file_path(path))
+        args = (self.bufnum, path, int(file_start), int(num_frames),
                 int(buf_start), *(int(c) for c in channels))
         srv = self._server()
         if self._scored() or not wait:
@@ -314,8 +319,8 @@ class Buffer:
         NRT scores at time 0; RT ``wait=True`` blocks on ``/done``. ``path`` is
         a path or a `clausters.SoundFile`."""
         srv = self._server()
-        path = _file_path(path)
-        args = [self.bufnum, str(path), int(file_start), int(num_frames),
+        path = srv._sent(_file_path(path))
+        args = [self.bufnum, path, int(file_start), int(num_frames),
                 int(buf_start)]
         if self._scored() or not wait:
             srv.send_msg("/buffer_read", *args)
@@ -334,11 +339,13 @@ class Buffer:
 
         Answers the `clausters.SoundFile` written, its shape the buffer's span,
         when this buffer knows its shape and the write was waited for; ``None``
-        otherwise. The path is the server's filesystem."""
+        otherwise. The path is one of the server's disk, and a relative one is
+        `read`'s."""
         from ..soundfile import SoundFile
 
         srv = self._server()
-        args = [self.bufnum, str(path), "wav", str(sample_format),
+        path = srv._sent(path)
+        args = [self.bufnum, path, "wav", str(sample_format),
                 int(num_frames), int(buf_start)]
         if self._scored() or not wait:
             srv.send_msg("/buffer_write", *args)
@@ -351,7 +358,7 @@ class Buffer:
             return None
         start = min(max(0, int(buf_start)), self.frames)
         frames = self.frames - start if num_frames < 0 else min(int(num_frames), self.frames - start)
-        return SoundFile(str(path), frames, self.channels, float(self.sample_rate), "wav",
+        return SoundFile(path, frames, self.channels, float(self.sample_rate), "wav",
                          "float" if sample_format == "float32" else str(sample_format))
 
     def zero(self, *, wait: bool = True, timeout: "float | None" = None):

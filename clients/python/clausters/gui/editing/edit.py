@@ -49,6 +49,7 @@ for its history means, and `edit` inherits it for free.
 from dataclasses import dataclass
 from typing import overload
 
+from ..._paths import same as same_path
 from ...defs.node import Node
 from ...document import Editing
 from ...seq.timeline import Timeline
@@ -308,15 +309,15 @@ def _already_open(structure, host, options):
     if isinstance(structure, SoundFile):
         _open_audio[:] = [e for e in _open_audio if not e.closed]
         return next((e for e in _open_audio
-                     if e._file is not None and e._file.path == structure.path
+                     if e._file is not None and same_path(e._file.path, structure.path)
                      and e.chrome == chrome
                      and (host is None or e.host is host)), None)
     if _is_saved_session(structure) or is_multitrack(structure):
         _open_multitracks[:] = [e for e in _open_multitracks if not e.closed]
         return next((e for e in _open_multitracks
                      if (e.multitrack is structure or (
-                         _is_saved_session(structure) and structure.path is not None
-                         and e.path == str(structure.path)))
+                         _is_saved_session(structure)
+                         and same_path(e.path, structure.path)))
                      and e.chrome == chrome
                      and (host is None or e.host is host)), None)
     if is_events(structure) or is_score(structure):

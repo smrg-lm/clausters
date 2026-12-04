@@ -373,9 +373,9 @@ class MultitrackEditor(Marking, HostedEditor):
         then writes over. An untitled one needs a ``path`` the first time.
         Every file inside the multitrack's folder is written relative to it.
         Answers the path written."""
-        args = {} if path is None else {"path": str(path)}
+        args = {} if path is None else {"path": self._sent(path)}
         answer = self._do("save", **args) or {}
-        written = answer.get("destination", path if path is not None else self._path)
+        written = answer.get("destination", args.get("path", self._path))
         if written is not None:
             self._path = str(written)
         return written
@@ -394,7 +394,7 @@ class MultitrackEditor(Marking, HostedEditor):
         opens one, letting go of the multitrack it was opened over as
         `new_file` does. A multitrack another window of the host holds is not
         opened twice: that window comes forward and this raises."""
-        self._do("open", path=str(path))
+        self._do("open", path=self._sent(path))
 
     def close_file(self) -> None:
         """**No multitrack in the window**, as its File > Close file leaves
@@ -426,7 +426,7 @@ class MultitrackEditor(Marking, HostedEditor):
         """
         if isinstance(paths, (str, os.PathLike)):
             paths = [paths]
-        args = {"kind": "audio", "paths": [str(p) for p in paths], "copy": bool(copy)}
+        args = {"kind": "audio", "paths": [self._sent(p) for p in paths], "copy": bool(copy)}
         if at is not None:
             args["at"] = float(at)
         if track is not None:
@@ -454,7 +454,7 @@ class MultitrackEditor(Marking, HostedEditor):
         """
         if isinstance(paths, (str, os.PathLike)):
             paths = [paths]
-        args = {"kind": "midi", "paths": [str(p) for p in paths], "split": bool(split)}
+        args = {"kind": "midi", "paths": [self._sent(p) for p in paths], "split": bool(split)}
         if tempo is not None:
             args["tempo"] = bool(tempo)
         if at is not None:

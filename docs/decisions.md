@@ -370,3 +370,4 @@ quoted title lands here, on the link to the entry.
 - [A module exports the same names in both clients, and what only a platform has is a module of its own (2026-11-15)](decisions/project.md#a-module-exports-the-same-names-in-both-clients-and-what-only-a-platform-has-is-a-module-of-its-own-2026-11-15)
 - [A session is a running one, and a file is a document file (2026-12-04)](decisions/project.md#a-session-is-a-running-one-and-a-file-is-a-document-file-2026-12-04)
 - [A project is a folder with a file of its own, and one that is named must hold it (2026-12-04)](decisions/project.md#a-project-is-a-folder-with-a-file-of-its-own-and-one-that-is-named-must-hold-it-2026-12-04)
+- [A relative path in a command is the client's, and one in a def is the def's (2026-12-04)](decisions/project.md#a-relative-path-in-a-command-is-the-clients-and-one-in-a-def-is-the-defs-2026-12-04)

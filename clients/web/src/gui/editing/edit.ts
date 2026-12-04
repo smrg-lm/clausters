@@ -35,6 +35,7 @@
  * @module
  */
 
+import { samePath } from "../../base/files.ts";
 import type { Application } from "./application.ts";
 import { Editing } from "../../document/history.ts";
 import type { Editor } from "./editor.ts";
@@ -307,7 +308,7 @@ async function audioEditor(file: SoundFile, options: EditOptions): Promise<Audio
     for (let i = openAudio.length - 1; i >= 0; i--) if (openAudio[i]!.closed) openAudio.splice(i, 1);
     if (options.open !== false) {
         const current = openAudio.find((editor) =>
-            editor.opening?.path === file.path &&
+            samePath(editor.opening?.path, file.path) &&
             editor.chrome === (options.chrome ?? true) &&
             (options.host === undefined || editor.host === options.host));
         if (current !== undefined) return current;
@@ -342,8 +343,7 @@ async function multitrackEditor(
     if (options.open !== false) {
         const current = openMultitracks.find((editor) =>
             (editor.multitrack === structure ||
-                (structure instanceof MultitrackFile && structure.path !== null &&
-                    editor.path === String(structure.path))) &&
+                (structure instanceof MultitrackFile && samePath(editor.path, structure.path))) &&
             editor.chrome === (options.chrome ?? true) &&
             (options.host === undefined || editor.host === options.host));
         if (current !== undefined) return current;

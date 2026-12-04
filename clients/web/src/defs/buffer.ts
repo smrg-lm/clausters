@@ -17,6 +17,7 @@
 import { AllocationError, CommandError } from "../errors.ts";
 import { IdSpaces, requireCore } from "../base/core.ts";
 import { blobToSamples, samplesToBlob } from "../base/bulk.ts";
+import { sentPath } from "../base/files.ts";
 import { fetchSoundfile } from "../data/samples.ts";
 import type { MsgArg } from "../base/osc.ts";
 import { parseBufferList } from "./info.ts";
@@ -154,7 +155,10 @@ export class Buffer {
      * network, decoded by the browser.
      *
      * `file` is a path or a {@link SoundFile}; one not written yet has nothing
-     * to read ({@link SoundFile.toBuffer} allocates it).
+     * to read ({@link SoundFile.toBuffer} allocates it). A relative one is this
+     * program's, under node, wherever a server on this machine was started, and
+     * the buffer's `path` is the absolute one. On another machine, and in an
+     * offline score, it goes as typed.
      */
     static async read(
         file: string | SoundFile,
@@ -165,8 +169,9 @@ export class Buffer {
             server: on,
         }: BufferOptions & { fileStart?: number; numFrames?: number } = {},
     ): Promise<Buffer> {
-        const path = filePath(file);
+        const named = filePath(file);
         const server = resolveServer(on);
+        const path = sentPath(named, server.connection);
         const bufnum = server.buffers.alloc();
         try {
             await server.command(
@@ -208,8 +213,9 @@ export class Buffer {
             server: on,
         }: BufferOptions & { fileStart?: number; numFrames?: number } = {},
     ): Promise<Buffer> {
-        const path = filePath(file);
+        const named = filePath(file);
         const server = resolveServer(on);
+        const path = sentPath(named, server.connection);
         const bufnum = server.buffers.alloc();
         try {
             await server.command(
@@ -393,7 +399,7 @@ export class Buffer {
             timeout?: number;
         } = {},
     ): Promise<void> {
-        const path = filePath(file);
+        const path = sentPath(filePath(file), this.srv().connection);
         const args: MsgArg[] = [
             ["i", this.bufnum],
             path,
@@ -433,6 +439,7 @@ export class Buffer {
             timeout?: number;
         } = {},
     ): Promise<SoundFile | null> {
+        path = sentPath(path, this.srv().connection);
         const args: MsgArg[] = [
             ["i", this.bufnum],
             path,
@@ -579,7 +586,7 @@ export class Buffer {
             timeout?: number;
         } = {},
     ): Promise<void> {
-        const path = filePath(file);
+        const path = sentPath(filePath(file), this.srv().connection);
         await this.edit(
             "/buffer_readChannel",
             [

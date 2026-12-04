@@ -28,6 +28,8 @@ type Call = Record<string, any>;
 
 /** A host whose window holds a score of its own, which the door's `page` calls read. */
 class FakeHost {
+    /** A carrier over another machine's files: a path goes as typed. */
+    readonly connection = {};
     calls: Call[] = [];
     verbs: string[] = [];
     window: Score | null = null;

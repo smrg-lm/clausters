@@ -638,7 +638,7 @@ class ScoreEditor(SequenceHandler):
         or the one it was read from or last saved to -- and answer the path.
         The File menu's Save, as a method. The application writes it, and what
         is written is then not a change the File menu's Close asks about."""
-        args = {} if path is None else {"path": str(path)}
+        args = {} if path is None else {"path": self._sent(path)}
         written = (self._do("save", **args) or {}).get("destination")
         if written is not None and self.score is not None:
             self.score.path = str(written)
@@ -666,7 +666,7 @@ class ScoreEditor(SequenceHandler):
         `new_file` does. A file that does not read raises and leaves everything
         as it was, and one another window holds brings that window forward and
         raises."""
-        self._do("open_file", path=str(path))
+        self._do("open_file", path=self._sent(path))
 
     def close_file(self) -> None:
         """**No document in the window**, as its File menu's Close file leaves

@@ -16,6 +16,7 @@ import socket
 import threading
 import time
 
+from .._paths import loopback
 from . import _osclib
 
 
@@ -152,6 +153,12 @@ class OscInterface:
         """One reply packet, or ``None``. Only real-time interfaces reply; the
         default (NRT/one-way) has nothing to return."""
         return None
+
+    def shares_files(self, host) -> bool:
+        """Whether the process at the other end, at ``host``, opens the files
+        this one does: what decides that a relative path is sent absolute. A
+        carrier over the network answers by the address."""
+        return loopback(host)
 
     def fileno(self):
         """The descriptor an event loop can wait on, or ``None`` when this
@@ -484,6 +491,9 @@ class OscNrtInterface(OscInterface):
 
     time_mode = "score"
 
+    def shares_files(self, host) -> bool:
+        return False  # rendered where it is run
+
     def __init__(self):
         self.score = OscScore()
 
@@ -572,6 +582,9 @@ class OscShmInterface(OscInterface):
 
     time_mode = "unix"
 
+    def shares_files(self, host) -> bool:
+        return True  # a segment is this machine's
+
     def __init__(self, path: str):
         import fcntl
 
@@ -652,6 +665,9 @@ class OscEmbedInterface(OscInterface):
     """
 
     time_mode = "unix"
+
+    def shares_files(self, host) -> bool:
+        return True  # the engine is this process's
 
     def __init__(self, server=None, *, workers: int = 0, lib_path: str | None = None):
         from .. import ipc

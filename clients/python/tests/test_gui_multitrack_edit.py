@@ -48,6 +48,9 @@ class FakeHost:
     def loop(self):
         return None
 
+    def _sent(self, path):
+        return str(path)
+
     def open_app(self, app, options=None, timeout=5.0):
         options = dict(options or {})
         self.calls.append(("open", app, options))

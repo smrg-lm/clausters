@@ -1426,8 +1426,8 @@ await editor.quantize();
 await editor.capture("/out/tidy.png"); // the window, as a PNG
 ```
 
-The path is on the host's disk, relative to its working directory unless
-absolute<!-- web -->, and in a tab the page's own storage<!-- /web -->. With no window open the call {{alt raises `RuntimeError`. || rejects.}}
+The path is on the host's disk, a relative one being the script's when the host
+is on this machine ([Files by their path](data.md#files-by-their-path))<!-- web -->, and in a tab the page's own storage<!-- /web -->. With no window open the call {{alt raises `RuntimeError`. || rejects.}}
 
 **A hand** is played to the window the same way: `editor.drag(start, end)`
 presses at `start`, moves along the line to `end` and releases there, and

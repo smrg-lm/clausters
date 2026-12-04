@@ -203,7 +203,7 @@ class NotesEditor(Marking, SequenceHandler):
         MIDI File, a Clip File, MEI), as its File > Open opens one, letting
         go of the sequence it was opened over as `new_file` does. A file
         that does not read raises and leaves everything as it was."""
-        self._do("open_file", path=str(path))
+        self._do("open_file", path=self._sent(path))
 
     def close_file(self) -> None:
         """**No sequence in the window**, as its File > Close File leaves it,
