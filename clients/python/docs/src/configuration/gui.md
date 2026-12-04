@@ -27,7 +27,7 @@ Every key is optional, and unknown keys are ignored.
 | `max_frame` | integer (bytes) | `16777216` (16 MiB) | `--max-frame` | Largest OSC frame on the stream legs, TCP and WebSocket alike |
 | `server` | string `host:port` | off | `--server` | Also attach the **client leg** to a running audio server: what a `buffer`-fed waveform and a bound widget need |
 | `shm` | string (path) | off | `--shm` | Map the audio server's shared-memory segment (its own `--shm` path) for zero-message meters, scopes and playheads |
-| `data_dir` | string (path) | the same place the server uses | `--data-dir` | The GuiDef store: where a named GuiDef persists and `/gui_load` reads from |
+| `data_dir` | string (path) | the same place the server uses | `--data-dir` | The user's GuiDef store, where a named GuiDef persists and `/gui_load` reads from; a project's goes over it, and the flag names the only one |
 | `headless` | boolean | `false` | `--headless` | Show no window: draw each one offscreen, to be captured and played to from a script, on any adapter a software one included; with none at all, run the protocol alone (tests, machines with no GPU) |
 | `font` | string (path) | off — the host's own face | `--font` | The typeface to draw text with, on a host built with a rasterizer (its optional `font-atlas` feature); with the feature and no path, one of the system's faces. Any other build draws its embedded bitmap face and ignores this |
 | `msaa` | integer | `1` — off | `--msaa` | Antialiasing: the MSAA sample count of every window's render pass (`4` is the usual smoothing). One multisampled attachment per window and nothing per widget; a count the GPU does not offer for the surface format falls back to `1` |

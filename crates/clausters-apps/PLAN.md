@@ -2912,7 +2912,7 @@ nothing.
   gives none; a nested project is the nearest one; making one changes no file
   that was there; `data_dir = "store"` is the same folder from any subfolder.
 
-- ⬜ **X48 - The def store reads two layers and writes one.** `server::defstore`
+- ✅ **X48 - The def store reads two layers and writes one.** `server::defstore`
   and the host's `GuiStore`, over one rule in `clausters_core::platform`.
   - **Read**: the project's layer over the user's, by name. A name of the
     project hides that name of the user's whatever its kind, and the hidden one

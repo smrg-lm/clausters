@@ -745,6 +745,10 @@ pub struct Host {
     quitter: Option<ClientId>,
     /// **The project this host is in** ([`project`]).
     project: Option<clausters_core::formats::project::Project>,
+    /// **What its program was told of its data folders**, which the defs of a
+    /// project go over ([`Host::keep_defs`]); none keeps no defs.
+    #[cfg(not(target_arch = "wasm32"))]
+    data: Option<clausters_core::formats::project::Data>,
     /// A change of project whose question is up ([`project`]).
     turning: Option<project::Turning>,
     /// A quit under way ([`Host::dock_close`]).
@@ -945,6 +949,8 @@ impl Host {
             dock: false,
             quitter: None,
             project: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            data: None,
             turning: None,
             quit: None,
             at_risk: Vec::new(),

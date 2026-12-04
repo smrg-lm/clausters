@@ -165,7 +165,7 @@ third column is empty is a concept with one implementation.
 | An OSC score file | `clausters_core::wire::osc::score` (`read`, `write`, and `frame` for bundles already encoded) | |
 | The platform's folders (configuration, data, cache, home) | `clausters_core::platform::folders` (over `dirs`; the Python client asks for its configuration file through `clausters_core_config_user_path`) | |
 | Which project a program is in, and where its `clausters.toml` is searched from | `clausters_core::formats::project` (`Place`; the clients through `clausters_core_project`, and a page through `project_candidates`, `project_text` and `project_problem`) | |
-| A named def kept on disk | `server::defstore`, over `clausters_core::platform::records` (a record's file, its write, its directory read back) | |
+| A named def kept on disk | `server::defstore`, over `clausters_core::platform::records` (a record's file, its write, its directory read back, and `Layers`, a project's folder over the user's); which folders is `formats::project::Data` | |
 | A prop read as a flag | `clausters_editing::intake::truthy` | |
 | A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |
 | What was used recently | `host::recent` | |
@@ -319,7 +319,7 @@ NRT is the sanctioned exception: an offline score has no real-time bound on ids 
 
 ### Def persistence (`server::defstore`, `faust::cache`)
 
-Loaded defs optionally outlive the process: when a data directory is configured (default on, `--data-dir`/`--no-persist`/`$CLAUSTERS_DATA_DIR`, resolved by `defstore::resolve_data_dir`), `/def_send synth` and `/def_send faust` write the def to disk and the server reloads everything on startup. The wire format and layout are in [`schemas.md`](schemas.md#persisting-defs-across-restarts); the mechanics:
+Loaded defs optionally outlive the process: when a data directory is configured (default on, `--data-dir`/`--no-persist`/`$CLAUSTERS_DATA_DIR`, resolved by `clausters_core::formats::project::Data`: one folder, or a project's read over the user's and written alone, `platform::records::Layers`), `/def_send synth` and `/def_send faust` write the def to disk and the server reloads everything on startup. The wire format and layout are in [`schemas.md`](schemas.md#persisting-defs-across-restarts); the mechanics:
 
 - **Source of truth is the definition, never a compiled artifact.** A `FaustDef`'s factory is opaque LLVM JIT state and is *not* serialized. `defs/synthdefs/<name>.json` stores the `SynthDefSpec` verbatim; `defs/faustdefs/<name>.json` stores a `FaustRecord` (original source/JSON + libfaust version + payload SHA-256). Reloading recompiles from that — the same path a fresh `/def_send` takes.
 - **The Faust bitcode (`<name>.<sha>.bc`) is a non-authoritative speed cache** (layer "A"). On reload `faust::cache::try_restore` re-creates the factory from bitcode — skipping Faust's front-end — only if the libfaust version matches and the file reads cleanly; any miss falls back to a full compile and rewrites the cache. So a libfaust upgrade invalidates every `.bc`, and a corrupt cache can never serve a wrong def. The `.bc` is named by the payload's SHA so a stale file (interrupted overwrite) is never paired with a fresher record.

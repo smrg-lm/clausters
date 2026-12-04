@@ -11,15 +11,16 @@
 //! `skeleton.py` (protocol only).
 
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clausters_core::formats::config::{Config, cli};
-use clausters_core::formats::project::{Place, Project};
+use clausters_core::formats::project::{Data, Place, Project};
 use clausters_core::wire::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
-use clausters_gui::host::native::store::{self, GuiStore};
+#[cfg(feature = "standalone")]
+use clausters_gui::host::native::store::GuiStore;
 use clausters_gui::host::native::transport::{self, DEFAULT_PORT};
 use clausters_gui::host::recent::DiskKeep;
 use clausters_gui::host::{Host, ServerLeg, gui};
@@ -228,9 +229,10 @@ struct Look {
     font: Option<String>,
     /// Whether nothing draws, so no face is read.
     headless: bool,
-    /// The data directory the files used recently are kept under. Not a
-    /// look either, and here for `follow_block`'s reason.
-    data_dir: Option<PathBuf>,
+    /// Where data is kept: the defs, over a project's, and the files used
+    /// recently, which are the user's alone. Not a look either, and here for
+    /// `follow_block`'s reason.
+    data: Data,
     /// The project this host starts in.
     project: Option<Project>,
 }
@@ -256,10 +258,11 @@ impl Look {
         // and what a hand used is kept for the next run, as the sizes are:
         // a headless host's hand is a script's
         if !self.headless
-            && let Some(dir) = &self.data_dir
+            && let Some(dir) = self.data.user()
         {
-            host.keep_recent(Box::new(DiskKeep::under(dir)));
+            host.keep_recent(Box::new(DiskKeep::under(&dir)));
         }
+        host.keep_defs(self.data);
     }
 }
 
@@ -441,6 +444,17 @@ fn run(args: &[String]) -> Result<(), String> {
     // summary. Zero or less means every tick, which is what it did before the
     // block existed and what a measurement wants.
     let follow_block = line.follow_block.or(cfg.gui.follow_block).unwrap_or(0.0);
+    // The data folders: a flag, or the bundle's folder when one is booted,
+    // names the only one there is; otherwise a project's goes over the user's,
+    // which the gui section may name.
+    let data = Data {
+        only: fronts.data_dir().map(str::to_string).or_else(|| {
+            standalone_flag
+                .then(|| cfg.standalone.data_dir.clone())
+                .flatten()
+        }),
+        user: cfg.gui.data_dir.clone(),
+    };
     let look = Look {
         theme,
         metrics,
@@ -451,27 +465,9 @@ fn run(args: &[String]) -> Result<(), String> {
         motion: !line.no_motion && cfg.gui.motion != Some(false),
         font: line.font.or_else(|| cfg.gui.font.clone()),
         headless,
-        data_dir: None,
+        data,
         project: place.project,
     };
-    // The data directory: an explicit flag wins; otherwise the standalone
-    // section (when booting one) then the gui section provide it; finally the
-    // XDG fallback resolves a default.
-    let data_dir = fronts
-        .data_dir()
-        .map(str::to_string)
-        .or_else(|| {
-            standalone_flag
-                .then(|| cfg.standalone.data_dir.clone())
-                .flatten()
-        })
-        .or_else(|| cfg.gui.data_dir.clone());
-    let resolved_dir = store::resolve_data_dir(data_dir.as_deref());
-    let look = Look {
-        data_dir: resolved_dir.clone(),
-        ..look
-    };
-
     // The audio editor: the host opens it, owns it and holds its engine.
     if let Some(path) = line.audio {
         return run_audio(path.as_deref(), udp_bind, look);
@@ -518,29 +514,22 @@ fn run(args: &[String]) -> Result<(), String> {
         let run_boot = cfg.standalone.boot != Some(false);
         #[cfg(feature = "standalone")]
         {
-            let dir = resolved_dir.ok_or_else(|| {
-                "--standalone needs a data directory (--data-dir, [standalone].data_dir, or \
-                 $CLAUSTERS_DATA_DIR / $XDG_DATA_HOME / $HOME); none could be resolved"
-                    .to_string()
-            })?;
-            let store = GuiStore::open(&dir).map_err(|e| {
+            let store = GuiStore::over(&look.data.layers(look.project.as_ref())).map_err(|e| {
                 format!(
-                    "--standalone: cannot open the GuiDef store at {}: {e}",
-                    dir.display()
+                    "--standalone: cannot open a GuiDef store (--data-dir, \
+                         [standalone].data_dir, a project, or $CLAUSTERS_DATA_DIR): {e}"
                 )
             })?;
-            return run_standalone(&name, store, &dir, udp_bind, run_boot, look);
+            return run_standalone(&name, store, udp_bind, run_boot, look);
         }
         #[cfg(not(feature = "standalone"))]
         {
-            let _ = (&name, &resolved_dir, udp_bind, run_boot, look);
+            let _ = (&name, udp_bind, run_boot, look);
             return Err("this clausters-gui was built without standalone support; \
                         rebuild with `--features standalone` (it links the embedded server)"
                 .to_string());
         }
     }
-
-    let store = resolved_dir.as_deref().and_then(open_store);
 
     let socket =
         UdpSocket::bind(udp_bind).map_err(|e| format!("failed to bind UDP {udp_bind}: {e}"))?;
@@ -551,9 +540,6 @@ fn run(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     host.set_head_clock(line.clock.unwrap_or_default());
     look.apply(&mut host);
-    if let Some(store) = store {
-        host = host.with_store(store);
-    }
     if let Some(spec) = server {
         let target = resolve(&spec)?;
         let leg = ServerLeg::connect(target).map_err(|e| format!("client leg: {e}"))?;
@@ -670,21 +656,6 @@ fn load_face(host: &mut Host, path: Option<String>, headless: bool) {
                 "--font needs a host built with `--features font-atlas`; \
                  drawing with the embedded bitmap face"
             );
-        }
-    }
-}
-
-/// Opens the GuiDef store at the resolved data directory, logging and disabling
-/// persistence on failure (rather than refusing to start).
-fn open_store(dir: &Path) -> Option<GuiStore> {
-    match GuiStore::open(dir) {
-        Ok(store) => {
-            tracing::info!("GuiDef store at {}", dir.join("defs/guidefs").display());
-            Some(store)
-        }
-        Err(e) => {
-            tracing::warn!("cannot open the GuiDef store at {}: {e}", dir.display());
-            None
         }
     }
 }
@@ -815,7 +786,6 @@ fn parse_share(v: &str) -> Result<IdShare, String> {
 fn run_standalone(
     name: &str,
     store: GuiStore,
-    data_dir: &Path,
     udp_bind: SocketAddr,
     run_boot: bool,
     look: Look,
@@ -823,6 +793,11 @@ fn run_standalone(
     let (id, json) = store
         .load(name)
         .map_err(|e| format!("--standalone: loading GuiDef \"{name}\": {e}"))?;
+
+    // what was saved with it is beside it, in whichever folder has it
+    let data_dir = store
+        .folder_of(name)
+        .ok_or_else(|| format!("--standalone: GuiDef \"{name}\" is gone"))?;
 
     // A manifest that declares the component contract makes this bundle a
     // *template*: its symbols are allocated and its holes resolved, the same
@@ -867,7 +842,7 @@ fn run_standalone(
     // (SynthDefs, FaustDefs with the `faust` feature, GraphDefs, MIDI bindings
     // and the boot.json preset) -- the same startup the standalone server binary
     // performs, so the GUI no longer replays specs by hand.
-    let embed = EmbedServer::open_with_data_dir(Some(data_dir))?;
+    let embed = EmbedServer::open_with_data(store.folders())?;
     tracing::info!(
         "standalone: embedded audio server started, defs loaded from {}",
         data_dir.display()
@@ -879,7 +854,7 @@ fn run_standalone(
     if run_boot {
         let boot = match &mounted {
             Some(mount) => mount.messages.clone(),
-            None => store::boot_messages(&json),
+            None => bundle::boot_messages(&json),
         };
         for msg in &boot {
             send_osc(&embed, msg.clone())?;
@@ -899,9 +874,7 @@ fn run_standalone(
 
     // Register the GuiDef so the windowed front opens it on resume. The embed is
     // the host's server link, so bound widgets drive it directly.
-    let mut host = host
-        .with_server_link(ServerLink::Embed(embed))
-        .with_store(store);
+    let mut host = host.with_server_link(ServerLink::Embed(embed));
     host.on_link_attached();
     look.apply(&mut host);
     host.handle_packet(

@@ -34,17 +34,17 @@ impl EmbedServer {
     /// Starts an embedded server on the default audio device, with no def store
     /// attached. The error carries the device/engine failure verbatim.
     pub fn open() -> Result<EmbedServer, String> {
-        EmbedServer::open_with_data_dir(None)
+        EmbedServer::open_with_data(&[])
     }
 
-    /// Starts an embedded server that also loads the persisted defs at
-    /// `data_dir` (SynthDefs, Faust defs, GraphDefs, MIDI bindings and the
+    /// Starts an embedded server that also loads the persisted defs of
+    /// `folders`, the first over the rest (SynthDefs, Faust defs, GraphDefs, MIDI bindings and the
     /// `boot.json` preset) before serving -- how the standalone mode brings a
-    /// whole bundle up from disk. `None` starts the server empty.
-    pub fn open_with_data_dir(data_dir: Option<&Path>) -> Result<EmbedServer, String> {
+    /// whole bundle up from disk. None starts the server empty.
+    pub fn open_with_data(folders: &[std::path::PathBuf]) -> Result<EmbedServer, String> {
         // 0 workers: the embedded server picks a sensible default.
         Ok(EmbedServer {
-            inner: Clausters::open_with_data_dir(0, data_dir)?,
+            inner: Clausters::open_with_data(0, folders)?,
         })
     }
 

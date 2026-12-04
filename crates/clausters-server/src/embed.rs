@@ -28,7 +28,6 @@
 #![cfg(feature = "embed")]
 
 #[cfg(feature = "realtime")]
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 #[cfg(feature = "realtime")]
@@ -684,21 +683,21 @@ impl Clausters {
     /// (`workers` engine helper threads; 0 picks a sensible default). The
     /// returned handle owns the audio stream and the network thread; dropping
     /// it shuts the server down. No def store is attached -- use
-    /// [`Clausters::open_with_data_dir`] to also load persisted defs.
+    /// [`Clausters::open_with_data`] to also load persisted defs.
     pub fn open(workers: usize) -> Result<Clausters, String> {
-        Clausters::open_with_data_dir(workers, None)
+        Clausters::open_with_data(workers, &[])
     }
 
-    /// Like [`Clausters::open`] but also attaches the on-disk def store at
-    /// `data_dir`, loading whatever it holds before the server starts serving:
+    /// Like [`Clausters::open`] but also attaches the on-disk def store over
+    /// `folders`, the first one written (`DefStore::over`), loading whatever it holds before the server starts serving:
     /// persisted SynthDefs, Faust defs (with the `faust` feature), GraphDefs,
     /// MIDI bindings and the `boot.json` preset -- the same startup the
     /// standalone server binary performs. This is how the GUI's standalone mode
-    /// brings a whole bundle up from a data directory. `None` keeps the server
+    /// brings a whole bundle up from a data directory. None keeps the server
     /// empty. A store that cannot be opened is logged and skipped, not fatal.
-    pub fn open_with_data_dir(
+    pub fn open_with_data(
         workers: usize,
-        data_dir: Option<&Path>,
+        folders: &[std::path::PathBuf],
     ) -> Result<Clausters, String> {
         use crate::osc::server::{OscServer, ServerInfo};
 
@@ -739,8 +738,8 @@ impl Clausters {
         server
             .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
             .map_err(|e| e.to_string())?;
-        if let Some(dir) = data_dir {
-            match crate::server::defstore::DefStore::open(dir) {
+        if let Some(dir) = folders.first() {
+            match crate::server::defstore::DefStore::over(folders) {
                 Ok(store) => {
                     server.attach_store(store);
                     tracing::info!("embed: loaded persisted defs from {}", dir.display());

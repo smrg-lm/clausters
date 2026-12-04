@@ -524,11 +524,11 @@ impl OscServer {
             if dirs.is_empty() {
                 dirs = clausters_plugin_host::runtime::default_dirs();
             }
+            // what the machine's plugins are is the user's and no project's
             let cache = self
                 .store
                 .as_ref()
-                .and_then(|s| s.defs_dir().parent())
-                .map(std::path::Path::to_path_buf);
+                .and_then(|s| s.folders().last().cloned());
             self.plugin_workers
                 .scan
                 .submit(PluginJob::Scan(ScanRequest {

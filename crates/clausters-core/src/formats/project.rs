@@ -5,7 +5,7 @@
 //! makes nothing a project.
 //!
 //! A project repeats part of the user's data folder and goes first
-//! ([`layers`]), and it is the base of the relative paths of what is in it.
+//! ([`Data::layers`]), and it is the base of the relative paths of what is in it.
 //! Only the folders programs write have fixed names: `defs/` with a folder
 //! for each family, `audio/`, `sequences/` and `peaks/`. Everything else is
 //! the user's to arrange. What is the user's and not the work's (the recent
@@ -258,21 +258,38 @@ impl Place {
     }
 }
 
-/// **The folders a program's data is read from**, the first one first, and
-/// the first is also the one written. With `--data-dir` (`only`) that folder
-/// is all there is. Otherwise the project's goes first and the user's after
-/// it, where `user` is the folder the configuration names for the user's, as
-/// [`folders::data_dir`] resolves it. Empty when there is neither, which is
-/// no persistence.
-pub fn layers(only: Option<&str>, project: Option<&Project>, user: Option<&str>) -> Vec<PathBuf> {
-    if let Some(only) = only {
-        return vec![PathBuf::from(only)];
+/// **What a program was told of where its data is kept.** With a folder named
+/// for it alone (`--data-dir`), that one is all there is. Otherwise a project's
+/// goes over the user's, and the configuration names the user's alone.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Data {
+    /// The only folder: `--data-dir`, or a bundle's.
+    pub only: Option<String>,
+    /// The user's, as the configuration names it; unnamed, it is where
+    /// [`folders::data_dir`] finds it.
+    pub user: Option<String>,
+}
+
+impl Data {
+    /// **The folders read**, the first one first, which is also the one
+    /// written. Empty when there is none, which is no persistence.
+    pub fn layers(&self, project: Option<&Project>) -> Vec<PathBuf> {
+        let project = project.filter(|_| self.only.is_none());
+        project
+            .map(|project| project.root.clone())
+            .into_iter()
+            .chain(self.user())
+            .collect()
     }
-    project
-        .map(|project| project.root.clone())
-        .into_iter()
-        .chain(folders::data_dir(user))
-        .collect()
+
+    /// The folder of what is the user's and no project's: the recent files,
+    /// what is known of the machine.
+    pub fn user(&self) -> Option<PathBuf> {
+        match &self.only {
+            Some(only) => Some(PathBuf::from(only)),
+            None => folders::data_dir(self.user.as_deref()),
+        }
+    }
 }
 
 /// **The project, asked by a client**, as one JSON document in and one out,
@@ -445,16 +462,20 @@ mod tests {
     #[test]
     fn the_project_goes_over_the_user_s_and_a_data_folder_told_is_alone() {
         let dir = folder("layers", "");
+        let data = |only: Option<&str>, user: Option<&str>| Data {
+            only: only.map(str::to_string),
+            user: user.map(str::to_string),
+        };
         let project = Project::create(&dir).unwrap();
         assert_eq!(
-            layers(Some("/d"), Some(&project), Some("/u")),
+            data(Some("/d"), Some("/u")).layers(Some(&project)),
             [PathBuf::from("/d")]
         );
         assert_eq!(
-            layers(None, Some(&project), Some("/u")),
+            data(None, Some("/u")).layers(Some(&project)),
             [dir.clone(), PathBuf::from("/u")]
         );
-        assert_eq!(layers(None, None, Some("/u")), [PathBuf::from("/u")]);
+        assert_eq!(data(None, Some("/u")).layers(None), [PathBuf::from("/u")]);
         std::fs::remove_dir_all(dir).ok();
     }
 

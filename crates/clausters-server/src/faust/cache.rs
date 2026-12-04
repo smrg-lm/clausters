@@ -152,6 +152,10 @@ fn clear_bitcode(dir: &Path, name: &str) {
 /// authoritative JSON record. Both atomic.
 pub fn persist(factory: &FaustFactory, name: &str, payload: &CompilePayload, dir: &Path) {
     let record = FaustRecord::new(name, payload);
+    // libfaust writes the bitcode itself, into a folder that is there
+    if let Err(e) = std::fs::create_dir_all(dir) {
+        return tracing::warn!("faust cache: {}: {e}", dir.display());
+    }
     clear_bitcode(dir, name);
     write_bitcode(factory, &bitcode_path(dir, name, &record.payload_sha256));
     match serde_json::to_vec_pretty(&record) {
@@ -178,12 +182,25 @@ pub fn try_restore(record: &FaustRecord, dir: &Path) -> Result<FaustFactory, Str
     read_bitcode(&bitcode_path(dir, &record.name, &record.payload_sha256))
 }
 
-/// Reads every persisted Faust record in `dir` (skipping unparseable ones),
-/// for the startup reload.
+/// Reads every persisted Faust record in `dir` (skipping unparseable ones).
 pub fn load_records(dir: &Path) -> Vec<FaustRecord> {
-    read_json_files(dir)
+    read_records(read_json_files(dir))
         .into_iter()
-        .filter_map(|(_, bytes)| serde_json::from_slice(&bytes).ok())
+        .map(|(_, record)| record)
+        .collect()
+}
+
+/// The persisted Faust records among `files` (skipping unparseable ones), each
+/// with the folder it and its bitcode are in, for the startup reload.
+pub fn read_records(files: Vec<(PathBuf, Vec<u8>)>) -> Vec<(PathBuf, FaustRecord)> {
+    files
+        .into_iter()
+        .filter_map(|(path, bytes)| {
+            Some((
+                path.parent()?.to_path_buf(),
+                serde_json::from_slice(&bytes).ok()?,
+            ))
+        })
         .collect()
 }
 

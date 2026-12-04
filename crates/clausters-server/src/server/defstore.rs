@@ -33,6 +33,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clausters_core::platform::records::Layers;
+
 /// Name prefix marking a def as **ephemeral**: built to carry an expression
 /// rather than named by anyone, so it has no business outliving the process
 /// that sent it. See [`is_ephemeral`].
@@ -79,46 +81,92 @@ pub enum DefKind {
     Plugin,
 }
 
-/// The on-disk def directories and config files, created on open.
+/// The folders of the def kinds, under a data folder. They share one set of
+/// names.
+const SYNTHDEFS: &str = "defs/synthdefs";
+const FAUSTDEFS: &str = "defs/faustdefs";
+const GRAPHDEFS: &str = "defs/graphdefs";
+const PLUGINDEFS: &str = "defs/plugindefs";
+const KINDS: [&str; 4] = [SYNTHDEFS, FAUSTDEFS, GRAPHDEFS, PLUGINDEFS];
+
+/// The MIDI bindings, under a data folder.
+const BINDINGS: &str = "midi.json";
+/// The boot preset of standalone graphs, under a data folder.
+const BOOT: &str = "boot.json";
+
+/// **The defs kept on disk**, over one data folder or several ([`Layers`]): a
+/// project's goes over the user's, its names hide the user's of any kind, and
+/// it is the only one written. A folder is made at the first write into it.
 pub struct DefStore {
+    layers: Layers,
     synthdefs_dir: PathBuf,
     faustdefs_dir: PathBuf,
     graphdefs_dir: PathBuf,
     plugindefs_dir: PathBuf,
     /// `<data_dir>/midi.json` -- persisted MIDI bindings.
     bindings_path: PathBuf,
-    /// `<data_dir>/boot.json` -- the boot preset of standalone graphs.
-    boot_path: PathBuf,
 }
 
 impl DefStore {
-    /// Opens (creating if needed) the def subdirectories under `<data_dir>/defs`
-    /// (`synthdefs`, `faustdefs`, `graphdefs`). The data directory itself holds
-    /// the other persistent files (`midi.json`, `boot.json`).
+    /// Opens the store of one data folder. Nothing is made until something is
+    /// kept.
     pub fn open(data_dir: &Path) -> io::Result<Self> {
-        let defs_dir = data_dir.join("defs");
-        let synthdefs_dir = defs_dir.join("synthdefs");
-        let faustdefs_dir = defs_dir.join("faustdefs");
-        let graphdefs_dir = defs_dir.join("graphdefs");
-        let plugindefs_dir = defs_dir.join("plugindefs");
-        std::fs::create_dir_all(&plugindefs_dir)?;
-        std::fs::create_dir_all(&synthdefs_dir)?;
-        std::fs::create_dir_all(&faustdefs_dir)?;
-        std::fs::create_dir_all(&graphdefs_dir)?;
+        Self::over(&[data_dir.to_path_buf()])
+    }
+
+    /// **Opens the store over `folders`**, the first one written and the rest
+    /// read under it (`clausters_core::formats::project::Data::layers`). An error
+    /// where there is none, or where the first is a file.
+    pub fn over(folders: &[PathBuf]) -> io::Result<Self> {
+        let layers = Layers::new(folders)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no data folder"))?;
+        let data_dir = layers.written();
+        if std::fs::metadata(data_dir).is_ok_and(|m| !m.is_dir()) {
+            return Err(io::Error::new(io::ErrorKind::NotADirectory, "not a folder"));
+        }
         Ok(Self {
-            synthdefs_dir,
-            faustdefs_dir,
-            graphdefs_dir,
-            plugindefs_dir,
-            bindings_path: data_dir.join("midi.json"),
-            boot_path: data_dir.join("boot.json"),
+            synthdefs_dir: data_dir.join(SYNTHDEFS),
+            faustdefs_dir: data_dir.join(FAUSTDEFS),
+            graphdefs_dir: data_dir.join(GRAPHDEFS),
+            plugindefs_dir: data_dir.join(PLUGINDEFS),
+            bindings_path: data_dir.join(BINDINGS),
+            layers,
         })
     }
 
-    /// Persistent native references, retained when binaries are unavailable.
-    pub fn plugindefs_dir(&self) -> &Path {
-        &self.plugindefs_dir
+    /// The data folders, the one written first.
+    pub fn folders(&self) -> &[PathBuf] {
+        self.layers.folders()
     }
+
+    /// The data folder the record at `path` is in.
+    pub fn holding(&self, path: &Path) -> Option<&Path> {
+        self.layers.holding(path)
+    }
+
+    /// Whether the record at `path` is in the folder this store writes: the
+    /// one it may remove it from.
+    pub fn writes(&self, path: &Path) -> bool {
+        self.layers.writes(path)
+    }
+
+    /// Whether the folder written holds the Faust def `name`.
+    pub fn writes_faustdef(&self, name: &str) -> bool {
+        self.faustdefs_dir.join(file_name(name)).exists()
+    }
+
+    /// Every persisted plugin def's record, as `(path, raw JSON bytes)`:
+    /// native references, retained when binaries are unavailable.
+    pub fn load_plugindef_records(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        self.layers.read(PLUGINDEFS, &KINDS)
+    }
+
+    /// Every persisted Faust def's record, as `(path, raw JSON bytes)`: what
+    /// `faust::cache` reads, its bitcode beside the record.
+    pub fn load_faustdef_records(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        self.layers.read(FAUSTDEFS, &KINDS)
+    }
+
     /// Store a plugin def's `reference` and, when it was probed, the
     /// `surface` the probe found, so a restore need not load the plugin.
     pub fn save_plugindef(
@@ -143,22 +191,10 @@ impl DefStore {
         let _ = std::fs::remove_file(self.plugindefs_dir.join(file_name(name)));
     }
 
-    /// The Faust def directory, where `faust::cache` reads/writes records and
-    /// bitcode.
+    /// The Faust def directory this store writes, where `faust::cache` keeps
+    /// records and bitcode.
     pub fn faustdefs_dir(&self) -> &Path {
         &self.faustdefs_dir
-    }
-
-    /// The SynthDef spec directory (`defs/synthdefs`).
-    pub fn synthdefs_dir(&self) -> &Path {
-        &self.synthdefs_dir
-    }
-
-    /// The `defs` directory the three kinds live under -- what a warning about
-    /// a def that will not load names, so the reader knows which library it is
-    /// being told about.
-    pub fn defs_dir(&self) -> &Path {
-        self.synthdefs_dir.parent().unwrap_or(&self.synthdefs_dir)
     }
 
     fn synthdef_path(&self, name: &str) -> PathBuf {
@@ -182,7 +218,7 @@ impl DefStore {
     /// a spec that no longer compiles has to be nameable -- both in the warning
     /// and to whoever drops it.
     pub fn load_synthdef_specs(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        read_json_files(&self.synthdefs_dir)
+        self.layers.read(SYNTHDEFS, &KINDS)
     }
 
     fn graphdef_path(&self, name: &str) -> PathBuf {
@@ -201,7 +237,8 @@ impl DefStore {
         let _ = std::fs::remove_file(self.graphdef_path(name));
     }
 
-    /// Frees `name` in every def kind **except** `keep`, on disk.
+    /// Frees `name` in every def kind **except** `keep`, in the folder written.
+    /// In one under it the name is hidden whatever its kind.
     ///
     /// A name identifies one def, so a def arriving under a name another kind
     /// holds replaces it rather than sitting beside it. Without this the two
@@ -227,7 +264,7 @@ impl DefStore {
     /// Reads every persisted GraphDef spec as `(path, raw JSON bytes)` for the
     /// startup reload, fed back through the normal `/def_send graph` path.
     pub fn load_graphdef_specs(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        read_json_files(&self.graphdefs_dir)
+        self.layers.read(GRAPHDEFS, &KINDS)
     }
 
     /// Writes the MIDI bindings to `midi.json`. Best-effort: the caller
@@ -237,20 +274,22 @@ impl DefStore {
         atomic_write(&self.bindings_path, &json)
     }
 
-    /// Reads the persisted MIDI bindings (empty if absent or unreadable).
+    /// Reads the persisted MIDI bindings (empty if absent or unreadable), whole
+    /// from the first folder that has them: one is learned against the others.
     pub fn load_bindings(&self) -> Vec<crate::midi::PersistedBinding> {
-        std::fs::read(&self.bindings_path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+        self.layers
+            .first(BINDINGS)
+            .and_then(|(_, b)| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
-    /// Reads the boot preset of standalone graphs (empty if absent). The file
+    /// Reads the boot preset of standalone graphs (empty if absent), whole from
+    /// the first folder that has one. The file
     /// is authored by the user / a client; the server only reads it.
     pub fn load_boot(&self) -> Vec<crate::osc::graphdef::BootInstance> {
-        std::fs::read(&self.boot_path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+        self.layers
+            .first(BOOT)
+            .and_then(|(_, b)| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 }

@@ -39,6 +39,42 @@ impl Host {
         self.project = project;
     }
 
+    /// **Keeps the named GuiDefs on disk**: in the project's `defs/` over the
+    /// user's, in the folders `data` says, from now on and in whatever project
+    /// the host goes to.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_defs(&mut self, data: clausters_core::formats::project::Data) {
+        self.data = Some(data);
+        self.open_stores();
+    }
+
+    /// The data folders of the project the host is in, the one written first;
+    /// none where it keeps no defs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn data_folders(&self) -> Vec<PathBuf> {
+        self.data
+            .as_ref()
+            .map(|data| data.layers(self.project.as_ref()))
+            .unwrap_or_default()
+    }
+
+    /// What is kept in the project's folder, opened over the one it is in now.
+    fn open_stores(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.data.is_some() {
+            self.store = match native::store::GuiStore::over(&self.data_folders()) {
+                Ok(store) => {
+                    diag::info!("GuiDefs kept in {}", store.folders()[0].display());
+                    Some(Box::new(store))
+                }
+                Err(e) => {
+                    diag::warn!("no GuiDef is kept: {e}");
+                    None
+                }
+            };
+        }
+    }
+
     /// `/gui_project <seq> [folder]` ([`GUI_PROJECT`]).
     pub(super) fn on_project(
         &mut self,
@@ -85,6 +121,7 @@ impl Host {
             self.closed_by_user(window);
         }
         self.project = turning.to;
+        self.open_stores();
         self.answer_project(turning.from, turning.seq, effects);
     }
 

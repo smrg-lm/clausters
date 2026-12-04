@@ -52,6 +52,28 @@ elsewhere:
 | Shared-memory segment | `/dev/shm/clausters_<pid>_<n>` (else `$TMPDIR/...`); removed on exit | `--shm` / `[server].shm` |
 | Faust standard library (read only) | searched under `$FAUST_PREFIX/share/faust`, then `~/.local/share/faust`, then `/usr/local/share/faust` | `$FAUST_PREFIX` |
 
+**In a project the defs are in the project.** The folder of the table is the
+user's, and a [project](#the-project-a-program-is-in) goes over it: the server
+and the GUI host read both and write the project's alone, in its own `defs/`,
+made at the first def kept.
+
+- **A name of the project hides the user's**, whatever kind of def each is, and
+  the hidden one is not compiled. Outside the project the user's answers as
+  ever.
+- **Only the project's changes.** A def sent again, one whose kind changes, a
+  `/def_free` and `--prune-defs` touch the project's folder and never the
+  user's under it. A def freed in a project whose name the user also has is the
+  user's again at the next start.
+- **`midi.json` and `boot.json` come whole** from the project when it has one,
+  else from the user's: bindings are learned against each other, so two tables
+  are never merged.
+- **`--data-dir` is the one folder there is**, read and written alone, in a
+  project or out of it. `[server].data_dir`, `[gui].data_dir` and
+  `$CLAUSTERS_DATA_DIR` name the user's.
+
+What is the user's and not the work's is never in a project: the recent files,
+the window sizes, what a plugin scan found.
+
 Def persistence is **on by default**: a server — including one a Python session
 launches — reloads its def store on boot and writes new defs to it, so the only
 directory the library creates under your home is that one (`~/.local/share/clausters`

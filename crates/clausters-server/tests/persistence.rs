@@ -214,6 +214,12 @@ mod harness {
         }
 
         pub fn spawn_with(data_dir: &std::path::Path, prune: bool) -> Self {
+            Self::spawn_over(&[data_dir.to_path_buf()], prune)
+        }
+
+        /// The same over several data folders, the first one written: a
+        /// project's and the user's under it.
+        pub fn spawn_over(folders: &[std::path::PathBuf], prune: bool) -> Self {
             let (_engine, engine_handle) = engine_pair(SR, 2);
             let info = ServerInfo {
                 nominal_sample_rate: SR as f64,
@@ -221,7 +227,7 @@ mod harness {
             };
             let mut server = OscServer::bind(("127.0.0.1", 0), info, engine_handle).unwrap();
             server.prune_dead_defs(prune);
-            server.attach_store(DefStore::open(data_dir).unwrap());
+            server.attach_store(DefStore::over(folders).unwrap());
             let addr = server.local_addr().unwrap();
             let handle = std::thread::spawn(move || server.run());
             let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
@@ -352,6 +358,106 @@ fn a_def_that_no_longer_loads_is_named_and_dropped_only_on_request() {
         synthdefs.join("alive.json").exists(),
         "and only the dead one"
     );
+}
+
+/// **A project's defs go over the user's and are the only ones written**: a
+/// name sent in the project is kept there and answers there, under any kind,
+/// while the user's of that name is untouched and answers outside; pruning and
+/// freeing in the project touch the project's alone; and a project that keeps
+/// nothing is left with nothing.
+#[cfg(feature = "synth")]
+#[test]
+fn a_project_s_defs_go_over_the_user_s() {
+    use clausters::rosc::OscType;
+    use harness::TestServer;
+
+    let dir = TempDir::new("layers");
+    let (project, user) = (dir.path().join("project"), dir.path().join("user"));
+    let both = [project.clone(), user.clone()];
+    let sine = |name: &str| {
+        format!(
+            r#"{{"name":"{name}","ugens":[{{"kind":"Sine","inputs":[{{"const":440.0}}]}},{{"kind":"Out","inputs":[{{"const":0.0}},{{"ugen":0}}]}}]}}"#
+        )
+    };
+    let stale = r#"{"name":"stale","ugens":[{"kind":"Sine","inputs":[]},{"kind":"Out","inputs":[{"const":0.0},{"ugen":0}]}]}"#;
+    let of_user = DefStore::open(&user).unwrap();
+    for name in ["voice", "other"] {
+        of_user.save_synthdef(name, sine(name).as_bytes()).unwrap();
+    }
+    of_user.save_synthdef("stale", stale.as_bytes()).unwrap();
+    std::fs::write(user.join("midi.json"), "[]").unwrap();
+
+    // in the project with nothing of its own, the user's sound and nothing is
+    // made
+    let server = TestServer::spawn_over(&both, true);
+    server.wait_for_def_count(3); // the built-in default, `voice` and `other`
+    assert!(
+        !project.exists(),
+        "a project that is read is left as it was"
+    );
+    assert!(
+        user.join("defs/synthdefs/stale.json").exists(),
+        "pruning in a project leaves the user's"
+    );
+    // the same name, another kind: the project's
+    let graph = r#"{"name":"voice","members":[]}"#.to_string();
+    server.send(
+        "/def_send",
+        vec![OscType::String("graph".into()), OscType::String(graph)],
+    );
+    server.recv_until("/done");
+    server.quit();
+    assert!(project.join("defs/graphdefs/voice.json").exists());
+    assert!(
+        !project.join("defs/synthdefs").exists(),
+        "made when written"
+    );
+    assert!(user.join("defs/synthdefs/voice.json").exists());
+
+    // read again, the project's hides the user's of the other kind
+    let store = DefStore::over(&both).unwrap();
+    let names = |specs: Vec<(std::path::PathBuf, Vec<u8>)>| {
+        let mut names: Vec<String> = specs
+            .iter()
+            .map(|(p, _)| p.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(store.load_synthdef_specs()), ["other", "stale"]);
+    assert_eq!(names(store.load_graphdef_specs()), ["voice"]);
+    assert_eq!(
+        names(of_user.load_synthdef_specs()),
+        ["other", "stale", "voice"]
+    );
+
+    // freed in the project, the user's answers again at the next start
+    let server = TestServer::spawn_over(&both, false);
+    server.send("/def_free", vec![OscType::String("voice".into())]);
+    server.send("/def_free", vec![OscType::String("other".into())]);
+    server.send("/server_sync", vec![OscType::Int(1)]);
+    server.recv_until("/server_sync.reply");
+    server.quit();
+    assert!(store.load_graphdef_specs().is_empty());
+    assert_eq!(
+        names(store.load_synthdef_specs()),
+        ["other", "stale", "voice"]
+    );
+}
+
+/// **One table is one table**: the MIDI bindings and the boot preset come whole
+/// from the first folder that has them.
+#[test]
+fn a_table_comes_whole_from_the_first_folder_that_has_it() {
+    let dir = TempDir::new("tables");
+    let (project, user) = (dir.path().join("project"), dir.path().join("user"));
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&user).unwrap();
+    std::fs::write(user.join("boot.json"), r#"[{"graph":"a"},{"graph":"b"}]"#).unwrap();
+    let store = DefStore::over(&[project.clone(), user]).unwrap();
+    assert_eq!(store.load_boot().len(), 2);
+    std::fs::write(project.join("boot.json"), r#"[{"graph":"c"}]"#).unwrap();
+    assert_eq!(store.load_boot().len(), 1);
 }
 
 #[cfg(feature = "faust")]

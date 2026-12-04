@@ -46,17 +46,23 @@ impl OscServer {
                             // `store` is unused in a page: there is no def
                             // store there, so this arm cannot be reached.
                             #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
-                            (true, Some(store)) => {
+                            (true, Some(store)) if store.writes_faustdef(&result.name) => {
                                 // A page has no def store, so nothing lands
                                 // in this arm there and there is no cache.
                                 #[cfg(not(target_arch = "wasm32"))]
                                 crate::faust::cache::remove(store.faustdefs_dir(), &result.name);
                                 warn!("pruned the persisted def '{}'", result.name);
                             }
-                            (false, Some(store)) => warn!(
+                            (_, Some(store)) => warn!(
                                 "it will warn again at every boot; it is in {} -- drop the dead \
-                                 ones with `clausters --prune-defs`",
-                                store.defs_dir().display()
+                                 ones with `clausters --prune-defs`, which drops a project's \
+                                 alone (`--no-project` for the user's)",
+                                store
+                                    .folders()
+                                    .iter()
+                                    .map(|folder| folder.join("defs").display().to_string())
+                                    .collect::<Vec<_>>()
+                                    .join(" or ")
                             ),
                             _ => {}
                         }

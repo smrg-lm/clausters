@@ -248,22 +248,21 @@ impl OscServer {
         // Same courtesy as the Faust case below: a build without the `synth`
         // family cannot reload persisted SynthDefs, so say it once.
         #[cfg(not(feature = "synth"))]
-        if std::fs::read_dir(store.synthdefs_dir())
-            .map(|mut entries| entries.any(|e| e.is_ok()))
-            .unwrap_or(false)
-        {
+        if !store.load_synthdef_specs().is_empty() {
             warn!(
                 "persisted SynthDefs found but this build lacks the `synth` feature; skipping them"
             );
         }
         #[cfg(all(feature = "faust", not(target_arch = "wasm32")))]
-        for record in crate::faust::cache::load_records(store.faustdefs_dir()) {
+        for (dir, record) in crate::faust::cache::read_records(store.load_faustdef_records()) {
             let request = CompileRequest {
                 name: record.name.clone(),
                 payload: record.to_payload(),
                 client: None,
                 cache: Some(Box::new(CacheJob {
-                    dir: store.faustdefs_dir().to_path_buf(),
+                    // its own folder, where its bitcode is: one this store
+                    // only reads too, since what is written there is a cache
+                    dir,
                     restore: Some(record),
                     by_content: false,
                 })),
@@ -278,10 +277,7 @@ impl OscServer {
         // bundle's Faust defs are silently inert -- warn so a standalone built
         // without `faust` does not look like it "lost" instruments.
         #[cfg(not(feature = "faust"))]
-        if std::fs::read_dir(store.faustdefs_dir())
-            .map(|mut entries| entries.any(|e| e.is_ok()))
-            .unwrap_or(false)
-        {
+        if !store.load_faustdef_records().is_empty() {
             warn!(
                 "persisted Faust defs found but this build lacks the `faust` feature; skipping them"
             );
@@ -290,21 +286,9 @@ impl OscServer {
             any(feature = "plugin-clap", feature = "plugin-vst3"),
             target_os = "linux"
         ))]
-        for entry in std::fs::read_dir(store.plugindefs_dir())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = entry.path();
-            if path.extension().is_none_or(|e| e != "json") {
-                continue;
-            }
-            let loaded = std::fs::read(&path)
+        for (path, bytes) in store.load_plugindef_records() {
+            let loaded = serde_json::from_slice::<crate::plugin::PluginRecord>(&bytes)
                 .map_err(|e| e.to_string())
-                .and_then(|bytes| {
-                    serde_json::from_slice::<crate::plugin::PluginRecord>(&bytes)
-                        .map_err(|e| e.to_string())
-                })
                 .and_then(|record| match record.surface {
                     // The probe ran when the def was sent; a node's first
                     // instance checks the binary still matches it.
@@ -323,6 +307,11 @@ impl OscServer {
                             })
                             .map_err(std::io::Error::from)
                             .and_then(|(reference, surface)| {
+                                // only where this store writes: the record
+                                // of a folder under it is left as it is
+                                if !store.writes(&path) {
+                                    return Ok(());
+                                }
                                 store.save_plugindef(&record.name, &reference, Some(&surface))
                             });
                         if let Err(error) = rewritten {
@@ -361,7 +350,7 @@ impl OscServer {
                 dead.push(path);
             }
         }
-        self.retire_dead_defs(&dead, store.defs_dir());
+        self.retire_dead_defs(&dead, &store);
         // Boot order: defs -> graphdefs -> bindings -> boot preset, so a
         // binding's instrument and a boot graph's name already resolve.
         for pb in store.load_bindings() {
@@ -406,20 +395,33 @@ impl OscServer {
     /// were repeating every boot forever with no way to tell what they were
     /// about (a `PlayBuf` that grew from four inputs to seven left seven of
     /// them on the author's machine).
-    fn retire_dead_defs(&self, dead: &[std::path::PathBuf], defs_dir: &std::path::Path) {
-        if dead.is_empty() {
-            return;
+    ///
+    /// A server in a project drops the project's alone: the user's under it are
+    /// what every other program of theirs uses, and they are named.
+    fn retire_dead_defs(&self, dead: &[std::path::PathBuf], store: &DefStore) {
+        for folder in store.folders() {
+            let count = dead
+                .iter()
+                .filter(|path| store.holding(path) == Some(folder))
+                .count();
+            let pruned = self.prune_dead_defs && store.writes(folder);
+            if count > 0 && !pruned {
+                warn!(
+                    "{count} persisted def(s) did not load, and will warn again at every boot; \
+                     they are in {} -- drop them with `clausters --prune-defs`{}",
+                    folder.join("defs").display(),
+                    if store.writes(folder) {
+                        ""
+                    } else {
+                        " --no-project"
+                    }
+                );
+            }
         }
         if !self.prune_dead_defs {
-            warn!(
-                "{} persisted def(s) did not load, and will warn again at every boot; they are in \
-                 {} -- drop them with `clausters --prune-defs`",
-                dead.len(),
-                defs_dir.display()
-            );
             return;
         }
-        for path in dead {
+        for path in dead.iter().filter(|path| store.writes(path)) {
             match std::fs::remove_file(path) {
                 Ok(()) => warn!("pruned the persisted def '{}'", def_name(path)),
                 Err(e) => warn!("cannot prune {}: {e}", path.display()),

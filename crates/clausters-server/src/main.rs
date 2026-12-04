@@ -348,9 +348,10 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use clausters_core::formats::config::MidiSetting;
 
     use clausters::dsp::Limits;
-    use clausters::server::defstore::{DefStore, resolve_data_dir};
+    use clausters::server::defstore::DefStore;
     use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
     use clausters::server::ipc::{IpcPeer, Regions, Role, Segment};
+    use clausters_core::formats::project::Data;
 
     let Some(line) = cli::parse::<LiveLine>(args, USAGE)? else {
         return Ok(());
@@ -372,10 +373,12 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let workers = line.workers.or(cfg.workers).unwrap_or(0);
     let seed: Option<u64> = line.seed.or(cfg.seed);
     let shm_path: Option<String> = fronts.shm().map(str::to_string).or(cfg.shm.clone());
-    let data_dir: Option<String> = fronts
-        .data_dir()
-        .map(str::to_string)
-        .or(cfg.data_dir.clone());
+    // `--data-dir` is the one folder there is; the config names the user's,
+    // which a project's goes over.
+    let data = Data {
+        only: fronts.data_dir().map(str::to_string),
+        user: cfg.data_dir.clone(),
+    };
     // `persist = false` in config is the same as `--no-persist`; the flag can
     // still force it off, there is no flag to force it back on.
     let no_persist = line.no_persist || cfg.persist == Some(false);
@@ -630,8 +633,9 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     osc.set_max_frame(max_frame);
     osc.set_max_clients(max_clients);
     osc.set_max_stream_buses(max_stream_buses);
-    if !no_persist && let Some(dir) = resolve_data_dir(data_dir.as_deref()) {
-        match DefStore::open(&dir) {
+    let folders = data.layers(place.project.as_ref());
+    if !no_persist && let Some(dir) = folders.first() {
+        match DefStore::over(&folders) {
             Ok(store) => {
                 osc.prune_dead_defs(prune_defs);
                 osc.attach_store(store);
