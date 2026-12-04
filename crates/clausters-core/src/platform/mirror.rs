@@ -11,7 +11,7 @@
 //! are read.
 //!
 //! A folder here is the files under it: one is there while a file is, and
-//! making one is nothing to do. [`attach`] answers the process's files from one
+//! making one is nothing to do. `attach` answers the process's files from one
 //! mirror, which is a page's engine and nothing else.
 
 use std::collections::{BTreeMap, BTreeSet};

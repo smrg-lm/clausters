@@ -44,7 +44,7 @@
 //! # Where a file may carry one, and where nothing may
 //!
 //! A multitrack's file may hold views
-//! ([`super::multitrack::MultitrackFile::views`]), because reopening a
+//! ([`super::file::MultitrackFile::views`]), because reopening a
 //! multitrack into the window it was left in is what every program in the
 //! field does. Nothing here ever reaches the **document** or the **history**:
 //! a view is not edited through an intent, an undo never puts a scroll back,
