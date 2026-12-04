@@ -22,7 +22,9 @@
       applications' engine, which is another, and so does one that names a Faust
       def another project kept. Two multitracks over one take
       write one `peaks/`, and the project moved to another folder measures
-      nothing again.
+      nothing again. A multitrack saved at the storage's root, in no project,
+      names its files from there, writes over no sequence, and goes on naming
+      them from another folder.
     -->
     <script type="module">
       import {
@@ -71,8 +73,33 @@
 
       try {
         if (!crossOriginIsolated) throw new Error("the page is not cross-origin isolated");
-        for (const folder of ["songs", "defs"]) await opfs.removeDirectory(folder, true);
+        for (const folder of ["songs", "defs", "sequences"]) await opfs.removeDirectory(folder, true);
         const project = await Project.create("/songs/first");
+        {
+          const tune = (note) => {
+            const sequence = new EventSequence([[0, new Event({ midinote: note, sustain: 1 })]]);
+            sequence.setMidi("1.0");
+            return sequence;
+          };
+          await opfs.makeDirectory("sequences");
+          await opfs.writeFile("sequences/sequence-1.mid", tune(72).toSmf());
+          const another = await opfs.readFile("sequences/sequence-1.mid");
+          const loose = new MultitrackFile();
+          loose.sources.set(1, Source.events(tune(60)));
+          loose.sources.set(2, Source.file("takes/a.wav"));
+          const named = async (path) => {
+            const { sources } = JSON.parse(new TextDecoder().decode(await opfs.readFile(path)));
+            return [1, 2].map((id) => sources[id].location.path).join(" ");
+          };
+          same(await named(await loose.save("/loose.json")),
+            "sequences/sequence-1-2.mid takes/a.wav", "saved at the root");
+          same(String(await opfs.readFile("sequences/sequence-1.mid")), String(another), "the sequence there");
+          same(await named(await loose.save("/songs/loose.json")),
+            "/sequences/sequence-1-2.mid /takes/a.wav", "saved into another folder");
+          await opfs.removeFile("loose.json");
+          await opfs.removeFile("songs/loose.json");
+          log("a multitrack at the storage's root: its files are named, and none written over");
+        }
         same(await list("/songs/first"), "clausters-project.json", "a new project holds");
 
         // what a session in it sends is the project's, and said once it is kept

@@ -53,6 +53,16 @@ export function absolutePath(path: string): string {
     return `${root}/${parts.join("/")}`;
 }
 
+/** The folder of the file at `path`, an absolute one: `/` for one at the root. */
+export function folderOf(path: string): string {
+    return path.slice(0, path.lastIndexOf("/")) || "/";
+}
+
+/** `name` inside `folder`, whether or not that is the root. */
+export function inFolder(folder: string, name: string): string {
+    return `${folder.replace(/\/+$/, "")}/${name}`;
+}
+
 /** Whether two paths this program holds name one file, however each is
  * written. `null` names none. */
 export function samePath(a: string | null | undefined, b: string | null | undefined): boolean {

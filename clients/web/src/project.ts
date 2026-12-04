@@ -6,7 +6,7 @@
 // files, since a page's own thread cannot wait for its storage inside it.
 
 import { loadCore } from "./base/core.ts";
-import { absolutePath, makeDirectoryAt, pageFolder, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
+import { absolutePath, folderOf, inFolder, makeDirectoryAt, pageFolder, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
 import { project_candidates, project_problem, project_text } from "./core/clausters_core_web.js";
 
 /**
@@ -90,10 +90,7 @@ export class Project {
      * `project.path("takes", "voice.wav")`. Nothing is read or made.
      */
     path(...parts: string[]): string {
-        return parts.reduce(
-            (at, part) => (isAbsolute(part) ? part : `${at.replace(/\/+$/, "")}/${part}`),
-            this.root_,
-        );
+        return parts.reduce((at, part) => (isAbsolute(part) ? part : inFolder(at, part)), this.root_);
     }
 }
 
@@ -134,7 +131,7 @@ export async function _dataFolders(project?: Project | string | false): Promise<
 export async function _projectOfFile(path: string): Promise<string | null> {
     await loadCore();
     for (const file of project_candidates(absolutePath(path)).slice(1)) {
-        if ((await statAt(file)) !== null) return file.slice(0, file.lastIndexOf("/")) || "/";
+        if ((await statAt(file)) !== null) return folderOf(file);
     }
     return null;
 }
@@ -148,7 +145,7 @@ function markerOf(root: string): string {
  * cannot be read is said and is a project all the same. */
 async function read(file: string): Promise<Project | null> {
     if ((await statAt(file)) === null) return null;
-    const root = file.slice(0, file.lastIndexOf("/")) || "/";
+    const root = folderOf(file);
     let problem: string | undefined;
     try {
         problem = project_problem(await readFileAt(file));

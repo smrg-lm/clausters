@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT_FORMAT } from "./format.ts";
-import { absolutePath, listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
+import { absolutePath, folderOf, inFolder, listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
 import { _projectOfFile, type Project } from "../project.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
@@ -313,10 +313,9 @@ export class DocumentFile {
         }
         let written = this.write();
         const held = [...this.sources].filter(([, source]) => source.sequence !== undefined);
-        const folderOf = (path: string): string => absolutePath(path).replace(/\/[^/]*$/, "");
-        const folder = folderOf(target);
+        const folder = folderOf(absolutePath(target));
         // the folder its relative paths are read from until now
-        const was = this.path === null ? null : folderOf(this.path);
+        const was = this.path === null ? null : folderOf(absolutePath(this.path));
         if (held.length > 0 || (was !== null && was !== folder)) {
             const project = await _projectOfFile(target);
             const read: Record<string, unknown> = {};
@@ -324,8 +323,8 @@ export class DocumentFile {
                 const opened = (source.sequence as EventSequence).opened;
                 if (opened !== null) read[String(id)] = opened;
             }
-            const under = `${project ?? folder}/sequences`;
-            const taken = (await listDirectoryAt(under)).map((name) => `${under}/${name}`);
+            const under = inFolder(project ?? folder, "sequences");
+            const taken = (await listDirectoryAt(under)).map((name) => inFolder(under, name));
             const answer = documentAnswer({
                 sequence_files: { file: written, folder, project, from: was, read, taken },
             }).value as { file: Extra; write: { source: number; path: string }[] };
@@ -333,8 +332,7 @@ export class DocumentFile {
             for (const file of answer.write) {
                 const sequence = sequences.get(file.source);
                 if (sequence === undefined) continue;
-                const at = file.path.lastIndexOf("/");
-                if (at > 0) await makeDirectoryAt(file.path.slice(0, at));
+                await makeDirectoryAt(folderOf(file.path));
                 await sequence.save(file.path);
             }
             written = answer.file;
