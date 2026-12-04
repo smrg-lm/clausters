@@ -3741,6 +3741,59 @@ fn a_running_host_is_told_its_project() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **The applications' engine has the defs of the host's project**, over the
+/// user's, and follows the host to another.
+#[test]
+fn the_engine_has_the_defs_of_the_host_s_project() {
+    use clausters_core::formats::project::{Data, Project};
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let dir = std::env::temp_dir().join(format!("host-defs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let song = Project::create(&dir.join("song")).unwrap();
+    let user = dir.join("user");
+    for (folder, name) in [(song.root(), "theirs"), (user.as_path(), "mine")] {
+        let kept = folder.join("defs/synthdefs");
+        std::fs::create_dir_all(&kept).unwrap();
+        let spec = json!({"name": name, "ugens": [
+            {"kind": "Out", "inputs": [{"const": 0.0}, {"const": 0.5}]}]});
+        std::fs::write(kept.join(format!("{name}.json")), spec.to_string()).unwrap();
+    }
+    let (engine, _processed) = AppEngine::detached(48_000.0, 2);
+    let engine = Arc::new(Mutex::new(engine));
+    let mut host = Host::new();
+    host.keep_defs(Data {
+        only: None,
+        user: Some(user.to_string_lossy().into_owned()),
+    });
+    host.hold_audio_engine(Arc::clone(&engine));
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_996)));
+    let has = |name: &str| engine.lock().unwrap().translator().has_def(name);
+    // asked for, so it is open
+    door(&mut host, GUI_ENGINE, vec![OscType::Int(1)], client);
+    until(&mut host, "the user's def never came", |_| has("mine"));
+    assert!(!has("theirs"));
+    let mut tell = |folder: &str| {
+        let args = vec![OscType::Int(2), OscType::String(folder.into())];
+        door(&mut host, GUI_PROJECT, args, client);
+    };
+    let deadline = || std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let wait = |why: &str, done: &dyn Fn() -> bool| {
+        let end = deadline();
+        while !done() {
+            assert!(std::time::Instant::now() < end, "{why}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    tell(&song.root().to_string_lossy());
+    wait("the project's def never came", &|| has("theirs"));
+    assert!(has("mine"), "the user's are under it");
+    tell("");
+    wait("the project's def stayed", &|| !has("theirs"));
+    assert!(has("mine"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **A client asks the host for its applications' engine**: the answer
 /// waits until the engine is open, and an engine with no segment (one a
 /// test drives by hand) says a client has nothing to reach it through.

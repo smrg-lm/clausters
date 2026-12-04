@@ -55,6 +55,7 @@ mod dispatch;
 pub mod lanes;
 mod lifecycle;
 mod profile;
+mod restore;
 mod streams;
 mod transports;
 
@@ -261,6 +262,11 @@ pub struct OscServer {
     /// missing a def family fails to load one for a reason that is the
     /// build's, not the def's.
     prune_dead_defs: bool,
+    /// What was read from `store`, and what is still being compiled of it.
+    restored: restore::Restored,
+    /// The defs of the program that holds this server, by the stem a record
+    /// of that name would have ([`Self::own_def`]).
+    own_defs: std::collections::HashSet<String>,
     /// The compiler thread is owned here and dies with the server.
     #[cfg(feature = "faust")]
     faust_compiler: CompilerThread,
@@ -614,6 +620,11 @@ impl OscServer {
     /// **The translator**, whose typed doors build an embedding
     /// application's commands: the one this server's clients are served
     /// with, so the node tree, the buffers and the ids are one.
+    pub fn translator(&self) -> &CmdTranslator {
+        &self.translator
+    }
+
+    /// The same, to build with.
     pub fn translator_mut(&mut self) -> &mut CmdTranslator {
         &mut self.translator
     }

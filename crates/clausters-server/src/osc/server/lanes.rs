@@ -722,6 +722,42 @@ impl EventLanes {
             .collect()
     }
 
+    /// **The defs lane `id`'s events play**, each once: a note's own, what the
+    /// graph a note is a slot of is made of, and the one a message makes a node
+    /// of.
+    pub fn defs(&self, id: i32, t: &CmdTranslator) -> Vec<String> {
+        let Some(lane) = self.lanes.get(&id) else {
+            return Vec::new();
+        };
+        let mut names: HashSet<&str> = HashSet::new();
+        let mut graphs: HashSet<i32> = HashSet::new();
+        for (_, event) in &lane.events {
+            match event {
+                EventLaneEvent::Note { destination, .. } => match destination {
+                    EventLaneDestination::Def(def) => {
+                        names.insert(def);
+                    }
+                    EventLaneDestination::Slot { graph, .. } => {
+                        graphs.insert(*graph);
+                    }
+                    EventLaneDestination::Node(_) => {}
+                },
+                EventLaneEvent::Message(message)
+                    if matches!(message.addr.as_str(), "/synth_new" | "/graph_new") =>
+                {
+                    if let Some(OscType::String(def)) = message.args.first() {
+                        names.insert(def);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for instance in graphs.iter().filter_map(|g| t.graph_instances.get(g)) {
+            names.extend(instance.def.members.iter().map(|m| m.def.as_str()));
+        }
+        names.into_iter().map(str::to_string).collect()
+    }
+
     /// Every lane, with the transport it is on.
     pub fn all(&self) -> Vec<(i32, usize)> {
         self.lanes

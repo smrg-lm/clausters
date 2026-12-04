@@ -621,6 +621,8 @@ session = Session.live(engine=host).activate()   # the host's engine, over its s
 window = host.open_app("multitrack")             # plays on the same engine
 ```
 
+The engine has the defs kept on disk, a [project](https://clausters.readthedocs.io/en/latest/configuration.html)'s over the user's, as a server has: what a script sends to its own server is played by the applications, and a def sent to the engine is kept too. It starts no graph of `boot.json` and restores no MIDI binding, which are a server's.
+
 The applications allocate from one half of the engine's ids and a session on it from the other, which `host.engine()` answers with the segment. A segment's ring has one client, so a second session on the same engine is refused while the first is open. A host on a display opens its engine as it starts; a headless one opens it at the first thing that asks.
 
 **An editor's script plays on the editor's engine by default.** clausters-editor names its host's engine to the session it runs (`CLAUSTERS_ENGINE_SHM`), and `Session.live()` with no server named is made on it. It is a default and never a restriction: naming a server (`Session.live(host, port)`, or `boot=False` with an address) reaches that one.

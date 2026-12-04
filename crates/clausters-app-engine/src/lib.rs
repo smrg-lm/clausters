@@ -74,7 +74,16 @@ const TRANSPORTS: usize = 64;
 /// A transport's loop and end mark, as last told.
 type Standing = (Option<(u64, u64)>, Option<u64>);
 
-/// **One thing that waits for a cue**: a command, or an event lane made,
+/// **What something waits for** before it reaches the engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hold {
+    /// The end of this transport's cue.
+    Cue(usize),
+    /// The defs this transport's lanes play, read and being compiled.
+    Defs(usize),
+}
+
+/// **One thing that waits** ([`Hold`]): a command, or an event lane made,
 /// set or freed, which the engine takes in the order they were asked.
 enum Waiting {
     Cmd(Cmd),
@@ -105,13 +114,16 @@ pub struct AppEngine {
     server: OscServer,
     sample_rate: f32,
     channels: usize,
-    /// **What waits for a cue**: the commands pushed after a transport's cue,
-    /// held until the engine says the cue is over, so a play rolls once its
-    /// readers hold the frames it starts on -- as a client waits for the
-    /// cue's `/done` before it rolls a server's transport. The cued
-    /// transport, and the commands and lane changes after it in the order
-    /// they were asked.
-    held: VecDeque<(usize, Vec<Waiting>)>,
+    /// **What waits for a cue, or for a def**: the commands pushed after a
+    /// transport's cue, held until the engine says the cue is over, so a play
+    /// rolls once its readers hold the frames it starts on -- as a client waits
+    /// for the cue's `/done` before it rolls a server's transport. A play whose
+    /// notes name a def that is being compiled waits the same way. The commands
+    /// and lane changes after it are in the order they were asked.
+    held: VecDeque<(Hold, Vec<Waiting>)>,
+    /// **The defs each transport's last play named and nobody has**, until the
+    /// application takes them ([`Self::take_unfound`]).
+    unfound: HashMap<usize, Vec<String>>,
     /// Whether each transport was last told to roll, and has not stopped on
     /// its end mark since.
     rolling: HashMap<usize, bool>,
@@ -181,6 +193,7 @@ impl AppEngine {
             sample_rate,
             channels,
             held: VecDeque::new(),
+            unfound: HashMap::new(),
             rolling: HashMap::new(),
             freed: std::collections::HashSet::new(),
             lanes: Default::default(),
@@ -269,6 +282,89 @@ impl AppEngine {
             engine.segment = Some((segment, path.to_path_buf()));
         }
         Ok(engine)
+    }
+
+    /// **The defs kept in `folders`** are the engine's from now on, the first
+    /// folder written and the rest read under it
+    /// (`clausters_core::formats::project::Data::layers`): every application
+    /// plays them, and one a client of the engine sends is kept, as a server
+    /// keeps it. Told again, for another project, what was read from the ones
+    /// before is given up; with no folder, nothing is kept.
+    ///
+    /// The applications' own defs are never written, and none of that name is
+    /// read over them. Neither are the MIDI bindings and the graphs that start
+    /// with a server: those are the server's.
+    pub fn keep_defs(&mut self, folders: &[std::path::PathBuf]) {
+        use clausters::server::defstore::DefStore;
+        match DefStore::over(folders) {
+            Ok(store) => self.server.attach_store(store.defs_only()),
+            Err(e) => {
+                self.server.detach_store();
+                if !folders.is_empty() {
+                    tracing::warn!("app engine: no def is kept: {e}");
+                }
+            }
+        }
+    }
+
+    /// **The defs the last play of `transport` named and nobody has**, told
+    /// once: their notes are silent.
+    pub fn take_unfound(&mut self, transport: usize) -> Vec<String> {
+        self.unfound.remove(&transport).unwrap_or_default()
+    }
+
+    /// **The defs lane `lane` plays, as the store has them now**: one read for
+    /// it clears what the lane had built with the one before. Answers the ones
+    /// nobody has.
+    fn refresh_lane(&mut self, lane: i32) -> Vec<String> {
+        let names = self.lanes.defs(lane, self.server.translator());
+        let (read, missing) = self.server.refresh_defs(&names);
+        if read && let Some(cmd) = self.lanes.clear(lane, false, self.server.translator_mut()) {
+            let _ = self.server.handle_mut().send(cmd);
+        }
+        missing
+    }
+
+    /// Whether lane `lane` plays a def that is being compiled.
+    fn lane_waits(&self, lane: i32) -> bool {
+        self.server.compiles_restored()
+            && self
+                .server
+                .awaits_defs(&self.lanes.defs(lane, self.server.translator()))
+    }
+
+    /// Whether a lane on `transport` does.
+    fn transport_waits(&self, transport: usize) -> bool {
+        self.server.compiles_restored()
+            && self
+                .lanes
+                .on(transport)
+                .into_iter()
+                .any(|lane| self.lane_waits(lane))
+    }
+
+    /// **A play is about to roll `transport`**: what its lanes name is looked up
+    /// again, and read when its record is another. Answers whether one of them
+    /// is still being compiled, which the play waits for.
+    fn ready_defs(&mut self, transport: usize) -> bool {
+        let mut missing = Vec::new();
+        for lane in self.lanes.on(transport) {
+            missing.extend(self.refresh_lane(lane));
+        }
+        if self.transport_waits(transport) {
+            return false;
+        }
+        missing.sort();
+        missing.dedup();
+        for lane in self.lanes.on(transport) {
+            self.feed_lane(lane);
+        }
+        if missing.is_empty() {
+            self.unfound.remove(&transport);
+        } else {
+            self.unfound.insert(transport, missing);
+        }
+        true
     }
 
     /// **The file of the segment a client reaches the engine through**, when
@@ -477,6 +573,17 @@ impl AppEngine {
         self.push(batch);
     }
 
+    /// **`hold` is over**: what waited first for it goes.
+    fn held_over(&mut self, hold: Hold) {
+        if self.held.front().is_some_and(|(h, _)| *h == hold)
+            && let Some((_, waited)) = self.held.pop_front()
+        {
+            let later = std::mem::take(&mut self.held);
+            self.release(waited);
+            self.held.extend(later);
+        }
+    }
+
     /// A lane's change, behind what waits for a cue or now.
     fn lane(&mut self, change: Waiting) {
         match self.wait_behind(change) {
@@ -501,6 +608,7 @@ impl AppEngine {
                         if let Some(cmd) = cleared {
                             let _ = self.server.handle_mut().send(cmd);
                         }
+                        self.refresh_lane(lane);
                         self.feed_lane(lane);
                     }
                     Err(why) => tracing::warn!("app engine: lane {lane}: {why}"),
@@ -516,8 +624,23 @@ impl AppEngine {
     }
 
     /// Sends `cmds` up to and including the first cue, and holds the rest
-    /// under the transport it cues.
+    /// under the transport it cues. A play whose notes wait for a def holds
+    /// all of it ([`Self::ready_defs`]).
     fn send(&mut self, mut cmds: Vec<Cmd>) -> bool {
+        let plays = cmds.iter().find_map(|cmd| match cmd {
+            Cmd::TransportRun {
+                transport,
+                rolling: true,
+            } => Some(*transport),
+            _ => None,
+        });
+        if let Some(transport) = plays
+            && !self.ready_defs(transport)
+        {
+            let waiting = cmds.into_iter().map(Waiting::Cmd).collect();
+            self.held.push_back((Hold::Defs(transport), waiting));
+            return true;
+        }
         let cue = cmds
             .iter()
             .position(|cmd| matches!(cmd, Cmd::TransportCue { .. }));
@@ -526,7 +649,7 @@ impl AppEngine {
             let rest = cmds.split_off(at + 1);
             if let Some(Cmd::TransportCue { transport }) = cmds.last() {
                 let rest = rest.into_iter().map(Waiting::Cmd).collect();
-                self.held.push_back((*transport, rest));
+                self.held.push_back((Hold::Cue(*transport), rest));
             }
         }
         let mut jumped = Vec::new();
@@ -642,7 +765,11 @@ impl AppEngine {
     }
 
     /// Lane `lane`, on transport `transport`, topped up ahead of `position`.
+    /// One whose def is being compiled is fed once it is there.
     fn feed_lane_from(&mut self, lane: i32, transport: usize, position: u64) {
+        if self.lane_waits(lane) {
+            return;
+        }
         let (looping, end) = self.standings.get(&transport).copied().unwrap_or_default();
         let standing = clausters::osc::server::lanes::Standing {
             position,
@@ -766,15 +893,15 @@ impl AppEngine {
                 }
                 // the cue is over: what waited for it goes
                 Handed::Cued(transport) => {
-                    if self.held.front().is_some_and(|(t, _)| *t == transport)
-                        && let Some((_, waited)) = self.held.pop_front()
-                    {
-                        let later = std::mem::take(&mut self.held);
-                        self.release(waited);
-                        self.held.extend(later);
-                    }
+                    self.held_over(Hold::Cue(transport));
                 }
             }
+        }
+        // the defs a play waited for are there
+        if let Some(&(hold @ Hold::Defs(transport), _)) = self.held.front()
+            && !self.transport_waits(transport)
+        {
+            self.held_over(hold);
         }
         // **The lanes topped up**, each ahead of its transport
         for (lane, _) in self.lanes.all() {
@@ -873,6 +1000,11 @@ impl EngineMedium {
         ids: &mut IdSpaces,
         cmds: &mut Vec<Cmd>,
     ) -> Result<(), IdError> {
+        if let Op::Def { spec, .. } = &op
+            && let Some(name) = spec.get("name").and_then(serde_json::Value::as_str)
+        {
+            engine.server.own_def(name);
+        }
         let t = engine.server.translator_mut();
         let result: Result<(), String> = match op {
             Op::Def { family, spec } => match family.as_str() {
@@ -1202,7 +1334,7 @@ mod tests {
         app.push(vec![Cmd::TransportCue { transport: 1 }]);
         app.lane_new(5, 1, ROOT_NODE_ID);
         assert!(app.lanes.all().is_empty(), "made ahead of the cue");
-        assert!(matches!(app.held.back(), Some((1, waited)) if waited.len() == 1));
+        assert!(matches!(app.held.back(), Some((Hold::Cue(1), waited)) if waited.len() == 1));
         let mut out = vec![0.0f32; BLOCK_SIZE * 2];
         for _ in 0..64 {
             engine.process_block(&mut out);

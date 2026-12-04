@@ -100,6 +100,9 @@ fn run(cli: Cli) -> Result<(), String> {
     }
     let mut host = Host::new();
     host.set_project(place.project);
+    // the defs kept in the project and in the user's folder, which the session
+    // and every application play
+    host.keep_defs(clausters_core::formats::project::Data::default());
     host.dock = true;
     let size = settings.window.unwrap_or((1280, 800));
     host.dock_opens = Some(("clausters-editor".into(), size));

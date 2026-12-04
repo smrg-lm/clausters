@@ -202,6 +202,9 @@ fn mark_outlines(codes: &[&str]) -> std::collections::BTreeMap<String, String> {
 /// What the host asks of the application.
 #[derive(Debug)]
 pub(super) enum ToApp {
+    /// The engine has the defs kept in these folders, the one written first
+    /// ([`AppEngine::keep_defs`]): the host is in another project.
+    Defs(Vec<std::path::PathBuf>),
     /// Open an application in window `def_id`: the audio editor over the
     /// file at `path`, the multitrack at `path`, or either
     /// over none.
@@ -511,11 +514,12 @@ impl Said {
 /// answers sent on `out`. Answers the channel it is asked on.
 pub(super) fn start(
     make: MakeEngine,
+    defs: Vec<std::path::PathBuf>,
     out: Said,
 ) -> std::io::Result<(Sender<ToApp>, clausters_core::platform::threads::Spawned)> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned =
-        clausters_core::platform::threads::spawn("audio-editor", move || run(make, rx, out))?;
+        clausters_core::platform::threads::spawn("audio-editor", move || run(make, defs, rx, out))?;
     Ok((tx, spawned))
 }
 
@@ -534,7 +538,7 @@ fn engine_segment(engine: &AppEngine) -> Option<String> {
     }
 }
 
-fn run(make: MakeEngine, rx: Receiver<ToApp>, out: Said) {
+fn run(make: MakeEngine, defs: Vec<std::path::PathBuf>, rx: Receiver<ToApp>, out: Said) {
     let engine = match make() {
         Ok(engine) => engine,
         Err(e) => {
@@ -556,7 +560,11 @@ fn run(make: MakeEngine, rx: Receiver<ToApp>, out: Said) {
         }
     };
     let (reading, shm) = {
-        let engine = engine.lock().unwrap_or_else(|e| e.into_inner());
+        let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
+        // before anybody reaches it, so the first to ask finds its defs
+        if !defs.is_empty() {
+            engine.keep_defs(&defs);
+        }
         (engine.reading(), engine_segment(&engine))
     };
     // **a client of the engine is served while the application rests**: the
@@ -680,6 +688,13 @@ impl App {
 
     fn handle_ask(&mut self, ask: ToApp) {
         match ask {
+            ToApp::Defs(folders) => {
+                let engine = self.app.engine();
+                engine
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .keep_defs(&folders);
+            }
             ToApp::Packet { bytes, peer } => {
                 let engine = Arc::clone(self.app.engine());
                 let Ok(mut engine) = engine.lock() else {

@@ -568,6 +568,12 @@ code that keeps it lives.
   start puts the cursor before the first frame, which plays too; going to the
   end puts it past the last, where the take has played out: a play from there
   stops at once unless it loops, and a paste there goes after all of it.
+- **A play has its notes' defs as they are kept when it starts.** The
+  engine the applications share looks the names up in the project's defs and
+  the user's, reads what is new, and waits for a Faust def to compile rather
+  than rolling past its first notes. A name nobody has is said on the status
+  line of the window that plays, once per play, and the rest of the notes
+  sound (`AppEngine::ready_defs`, `Editing::unfound`).
 - **A pass that ends on its own is taken in at once, in every application.**
   The transport stops at the end of the take, the selection, the notes, the
   score or the multitrack's contents and goes back to the position cursor,

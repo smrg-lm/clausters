@@ -49,6 +49,11 @@ pub(super) struct Tracks {
 }
 
 impl Tracks {
+    /// The transport it plays on, once it has one.
+    pub(super) fn transport(&self) -> Option<i32> {
+        self.playback.transport()
+    }
+
     /// **What a pass is read off**, in the playback's samples: a selection
     /// `range` and a position `cursor`, in seconds.
     fn view(&self, range: Option<(f64, f64)>, cursor: Option<f64>) -> View {

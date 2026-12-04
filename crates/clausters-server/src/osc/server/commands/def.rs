@@ -22,27 +22,12 @@ impl OscServer {
     /// is the honest reading of the request: the client said this name is a
     /// Faust def now.
     pub(in crate::osc::server) fn claim_def_name(&mut self, name: &str, kind: DefKind) {
-        #[cfg(feature = "synth")]
-        if kind != DefKind::Synth {
-            self.translator.synth_defs.remove(name);
-        }
-        #[cfg(feature = "faust")]
-        if kind != DefKind::Faust {
-            self.translator.faust_defs.remove(name);
-        }
         #[cfg(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
             target_os = "linux"
         ))]
-        {
-            self.plugin_claims.remove(name);
-            if kind != DefKind::Plugin {
-                self.translator.plugin_defs.remove(name);
-            }
-        }
-        if kind != DefKind::Graph {
-            self.translator.graph_defs.remove(name);
-        }
+        self.plugin_claims.remove(name);
+        self.translator.forget_other_kinds(name, kind);
         if let Some(store) = &self.store {
             store.remove_other_kinds(name, kind);
         }

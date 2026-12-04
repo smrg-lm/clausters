@@ -9,14 +9,6 @@
 
 use super::*;
 
-/// The def's name as the store spells it: the file stem, which is what
-/// `DefStore` writes a def under.
-fn def_name(path: &std::path::Path) -> std::borrow::Cow<'_, str> {
-    path.file_stem()
-        .map(|s| s.to_string_lossy())
-        .unwrap_or_else(|| path.to_string_lossy())
-}
-
 impl OscServer {
     pub fn bind(
         addr: impl ToSocketAddrs,
@@ -177,6 +169,8 @@ impl OscServer {
             midi: None,
             store: None,
             prune_dead_defs: false,
+            restored: Default::default(),
+            own_defs: Default::default(),
             recv_buf: vec![0; RECV_BUF_SIZE],
             #[cfg(feature = "faust")]
             faust_compiler: CompilerThread::spawn(waker, meters),
@@ -228,210 +222,9 @@ impl OscServer {
         self.prune_dead_defs = on;
     }
 
-    /// Enables on-disk persistence and reloads whatever defs the store
-    /// already holds. SynthDefs are recompiled inline (cheap); Faust defs are
-    /// queued on the compiler thread, restoring from the bitcode cache when
-    /// possible, so the socket starts serving immediately and the library
-    /// loads incrementally.
-    pub fn attach_store(&mut self, store: DefStore) {
-        let mut dead: Vec<std::path::PathBuf> = Vec::new();
-        #[cfg(feature = "synth")]
-        for (path, spec) in store.load_synthdef_specs() {
-            if let Err(e) = self.translator.d_recv(&[OscType::Blob(spec)]) {
-                warn!(
-                    "persisted SynthDef '{}' failed to load: {e}",
-                    def_name(&path)
-                );
-                dead.push(path);
-            }
-        }
-        // Same courtesy as the Faust case below: a build without the `synth`
-        // family cannot reload persisted SynthDefs, so say it once.
-        #[cfg(not(feature = "synth"))]
-        if !store.load_synthdef_specs().is_empty() {
-            warn!(
-                "persisted SynthDefs found but this build lacks the `synth` feature; skipping them"
-            );
-        }
-        #[cfg(all(feature = "faust", not(target_arch = "wasm32")))]
-        for (dir, record) in crate::faust::cache::read_records(store.load_faustdef_records()) {
-            let request = CompileRequest {
-                name: record.name.clone(),
-                payload: record.to_payload(),
-                client: None,
-                cache: Some(Box::new(CacheJob {
-                    // its own folder, where its bitcode is: one this store
-                    // only reads too, since what is written there is a cache
-                    dir,
-                    restore: Some(record),
-                    by_content: false,
-                })),
-            };
-            if self.faust_compiler.submit(request).is_err() {
-                warn!("compiler thread down: cannot reload persisted Faust defs");
-                break;
-            }
-            self.faust_submitted += 1;
-        }
-        // Without the `faust` feature there is no compiler to reload them, so a
-        // bundle's Faust defs are silently inert -- warn so a standalone built
-        // without `faust` does not look like it "lost" instruments.
-        #[cfg(not(feature = "faust"))]
-        if !store.load_faustdef_records().is_empty() {
-            warn!(
-                "persisted Faust defs found but this build lacks the `faust` feature; skipping them"
-            );
-        }
-        #[cfg(all(
-            any(feature = "plugin-clap", feature = "plugin-vst3"),
-            target_os = "linux"
-        ))]
-        for (path, bytes) in store.load_plugindef_records() {
-            let loaded = serde_json::from_slice::<crate::plugin::PluginRecord>(&bytes)
-                .map_err(|e| e.to_string())
-                .and_then(|record| match record.surface {
-                    // The probe ran when the def was sent; a node's first
-                    // instance checks the binary still matches it.
-                    Some(surface) => crate::plugin::PluginDef::restore(record.reference, surface)
-                        .map(|def| (record.name, def)),
-                    // A record from before surfaces were kept is probed once
-                    // and rewritten with the surface it reports.
-                    None => {
-                        let def = crate::plugin::PluginDef::probe(
-                            record.reference,
-                            self.handle.sample_rate,
-                        )?;
-                        let rewritten = serde_json::to_vec(&def.reference)
-                            .and_then(|reference| {
-                                Ok((reference, serde_json::to_vec(&def.surface())?))
-                            })
-                            .map_err(std::io::Error::from)
-                            .and_then(|(reference, surface)| {
-                                // only where this store writes: the record
-                                // of a folder under it is left as it is
-                                if !store.writes(&path) {
-                                    return Ok(());
-                                }
-                                store.save_plugindef(&record.name, &reference, Some(&surface))
-                            });
-                        if let Err(error) = rewritten {
-                            warn!(
-                                "persisted plugin def '{}' not rewritten with its surface: {error}",
-                                path.display()
-                            );
-                        }
-                        Ok((record.name, def))
-                    }
-                });
-            match loaded {
-                Ok((name, def)) => {
-                    self.translator.plugin_defs.insert(name, Arc::new(def));
-                }
-                Err(error) => {
-                    warn!(
-                        "persisted plugin def '{}' unavailable: {error}; retained unless --prune-defs is requested",
-                        path.display()
-                    );
-                    if self.prune_dead_defs {
-                        dead.push(path);
-                    }
-                }
-            }
-        }
-        // GraphDefs load after the synth/faust defs (their members may
-        // reference those names); validation is structural, so any still-
-        // missing member only fails later at /graph_new.
-        for (path, spec) in store.load_graphdef_specs() {
-            if let Err(e) = self.translator.d_graph(&[OscType::Blob(spec)]) {
-                warn!(
-                    "persisted GraphDef '{}' failed to load: {e}",
-                    def_name(&path)
-                );
-                dead.push(path);
-            }
-        }
-        self.retire_dead_defs(&dead, &store);
-        // Boot order: defs -> graphdefs -> bindings -> boot preset, so a
-        // binding's instrument and a boot graph's name already resolve.
-        for pb in store.load_bindings() {
-            let channel = pb.channel;
-            let mut cmds = Vec::new();
-            match self.translator.restore_binding(pb, &mut cmds) {
-                Ok(()) => self.ship_boot_cmds(cmds),
-                Err(e) => warn!("persisted MIDI binding (channel {channel}) failed: {e}"),
-            }
-        }
-        for boot in store.load_boot() {
-            let mut args = vec![
-                OscType::String(boot.graph.clone()),
-                OscType::Int(-1),
-                OscType::Int(0),
-                OscType::Int(0),
-            ];
-            for (port, value) in boot.ports {
-                args.push(OscType::String(port));
-                args.push(OscType::Float(value));
-            }
-            let msg = OscMessage {
-                addr: "/graph_new".into(),
-                args,
-            };
-            let mut cmds = Vec::new();
-            match self.translator.translate(&msg, &mut cmds) {
-                Ok(()) => self.ship_boot_cmds(cmds),
-                Err(e) => warn!("boot graph '{}' failed: {e}", boot.graph),
-            }
-        }
-        self.store = Some(store);
-    }
-
-    /// What a reload does with the defs that did not load: name them, or --
-    /// under `--prune-defs` -- drop them.
-    ///
-    /// Failing to load is **not** by itself a reason to delete: a def whose
-    /// family this build lacks fails too, and a `--no-default-features` boot
-    /// would eat the library. So the default is to say which def and where the
-    /// library is, once, with the one command that clears it -- the warnings
-    /// were repeating every boot forever with no way to tell what they were
-    /// about (a `PlayBuf` that grew from four inputs to seven left seven of
-    /// them on the author's machine).
-    ///
-    /// A server in a project drops the project's alone: the user's under it are
-    /// what every other program of theirs uses, and they are named.
-    fn retire_dead_defs(&self, dead: &[std::path::PathBuf], store: &DefStore) {
-        for folder in store.folders() {
-            let count = dead
-                .iter()
-                .filter(|path| store.holding(path) == Some(folder))
-                .count();
-            let pruned = self.prune_dead_defs && store.writes(folder);
-            if count > 0 && !pruned {
-                warn!(
-                    "{count} persisted def(s) did not load, and will warn again at every boot; \
-                     they are in {} -- drop them with `clausters --prune-defs`{}",
-                    folder.join("defs").display(),
-                    if store.writes(folder) {
-                        ""
-                    } else {
-                        " --no-project"
-                    }
-                );
-            }
-        }
-        if !self.prune_dead_defs {
-            return;
-        }
-        for path in dead.iter().filter(|path| store.writes(path)) {
-            match std::fs::remove_file(path) {
-                Ok(()) => warn!("pruned the persisted def '{}'", def_name(path)),
-                Err(e) => warn!("cannot prune {}: {e}", path.display()),
-            }
-        }
-    }
-
     /// Ships commands produced during the boot reload (binding restore / boot
     /// preset) to the engine. A full FIFO at boot is logged, not fatal.
-    fn ship_boot_cmds(&mut self, cmds: Vec<Cmd>) {
+    pub(in crate::osc::server) fn ship_boot_cmds(&mut self, cmds: Vec<Cmd>) {
         if let Err(e) = self.send_all(cmds) {
             warn!("{e} during boot reload");
         }

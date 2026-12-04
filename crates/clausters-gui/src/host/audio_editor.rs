@@ -45,6 +45,9 @@ const ROLES: &[&str] = &[
 pub(crate) struct AudioHost {
     /// What makes the engine, until the thread starts and takes it.
     make: Option<MakeEngine>,
+    /// The folders whose defs the engine has, the one written first
+    /// ([`Self::keep_defs`]).
+    defs: Vec<std::path::PathBuf>,
     /// What the host asks of the application, once its thread runs.
     to_app: Option<Sender<ToApp>>,
     /// What the application says back, read on the host's tick.
@@ -226,6 +229,7 @@ impl AudioHost {
         let out = Said::new(out, wake);
         AudioHost {
             make: Some(make),
+            defs: Vec::new(),
             to_app: None,
             from_app,
             out,
@@ -240,6 +244,18 @@ impl AudioHost {
         }
     }
 
+    /// **The engine has the defs kept in `folders`** from now on, or from when
+    /// it opens.
+    pub(super) fn keep_defs(&mut self, folders: Vec<std::path::PathBuf>) {
+        if self.defs == folders {
+            return;
+        }
+        self.defs = folders.clone();
+        if self.to_app.is_some() {
+            let _ = self.ask(ToApp::Defs(folders));
+        }
+    }
+
     /// **Starts the application's thread**, which opens the engine, if it
     /// has not started: what a host does as it starts, so a client finds the
     /// engine open, and what a client's ask for the engine does in a host
@@ -247,7 +263,7 @@ impl AudioHost {
     pub(super) fn start(&mut self) -> Result<(), String> {
         if self.to_app.is_none() {
             let make = self.make.take().ok_or("the audio editor's thread ended")?;
-            let (tx, thread) = super::audio_app::start(make, self.out.clone())
+            let (tx, thread) = super::audio_app::start(make, self.defs.clone(), self.out.clone())
                 .map_err(|e| format!("no thread for the audio editor: {e}"))?;
             self.to_app = Some(tx);
             self.thread = Some(thread);
@@ -436,18 +452,18 @@ impl Host {
     /// own (a test driving it block by block); [`Host::open_audio`] opens one
     /// on the machine's output otherwise.
     pub fn hold_audio_engine(&mut self, engine: Arc<Mutex<AppEngine>>) {
-        self.audio = Some(AudioHost::new(
-            Box::new(move || Ok(engine)),
-            self.app_wake.clone(),
-        ));
+        let mut audio = AudioHost::new(Box::new(move || Ok(engine)), self.app_wake.clone());
+        audio.keep_defs(self.data_folders());
+        self.audio = Some(audio);
     }
 
     /// The audio editor's application, made on the first open: its engine
     /// on the machine's output, or in a page on the page's.
     pub(super) fn audio_host(&mut self) -> &mut AudioHost {
         let wake = self.app_wake.clone();
+        let defs = self.data_folders();
         self.audio.get_or_insert_with(|| {
-            AudioHost::new(
+            let mut audio = AudioHost::new(
                 Box::new(|| {
                     #[cfg(not(target_arch = "wasm32"))]
                     let engine = AppEngine::open_at(engine_segment_path().as_deref());
@@ -456,7 +472,9 @@ impl Host {
                     engine.map(|engine| Arc::new(Mutex::new(engine)))
                 }),
                 wake,
-            )
+            );
+            audio.keep_defs(defs);
+            audio
         })
     }
 

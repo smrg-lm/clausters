@@ -20,7 +20,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::files;
+use super::files::{self, Metadata};
 
 /// Maps an arbitrary record name to a safe file stem by percent-encoding any
 /// character outside `[A-Za-z0-9._-]`. Lossy is fine: the real name is stored
@@ -153,6 +153,20 @@ impl Layers {
         records
     }
 
+    /// **The file of the record named `name`**, which folder of `kinds` it is
+    /// in and what is known of the file, from the first data folder that has
+    /// one; nothing is read.
+    pub fn find<'k>(&self, name: &str, kinds: &[&'k str]) -> Option<(&'k str, PathBuf, Metadata)> {
+        let file = file_name(name);
+        self.0.iter().find_map(|folder| {
+            kinds.iter().find_map(|kind| {
+                let path = folder.join(kind).join(&file);
+                let known = files::metadata(&path).ok()?;
+                Some((*kind, path, known))
+            })
+        })
+    }
+
     /// **The file at `name`, whole, from the first folder that has it**: what
     /// is one table rather than a record for each name, which merged would be
     /// a table nobody made.
@@ -220,6 +234,14 @@ mod tests {
         }
         atomic_write(&under.join("table.json"), b"under").unwrap();
         let layers = Layers::new(&[over.clone(), under.clone(), over.clone()]).unwrap();
+        let found = |name| {
+            layers
+                .find(name, &kinds)
+                .map(|(kind, path, _)| (kind, path))
+        };
+        assert_eq!(found("x"), Some(("defs/a", over.join("defs/a/x.json"))));
+        assert_eq!(found("y"), Some(("defs/a", under.join("defs/a/y.json"))));
+        assert_eq!(found("z"), None);
         assert_eq!(layers.folders().len(), 2, "one named twice counts once");
         let read = |kind| {
             let mut paths: Vec<_> = layers.read(kind, &kinds).into_iter().map(|r| r.0).collect();

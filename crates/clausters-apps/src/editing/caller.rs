@@ -213,6 +213,40 @@ impl Editing {
         members
     }
 
+    /// **The plays that began with notes nobody can sound**, and what each
+    /// window says of it: the defs its notes name that are neither in the
+    /// engine nor kept anywhere it reads.
+    pub fn unfound(&mut self) -> Vec<(MemberId, String)> {
+        let Some(engine) = self.engine.as_mut() else {
+            return Vec::new();
+        };
+        let rolls = self
+            .rolls
+            .iter()
+            .map(|(member, roll)| (*member, roll.playback.transport()));
+        let tracks = self
+            .tracks
+            .iter()
+            .map(|(member, tracks)| (*member, tracks.transport()));
+        rolls
+            .chain(tracks)
+            .filter_map(|(member, transport)| {
+                let names = engine.unfound(transport?);
+                let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
+                (!names.is_empty()).then(|| {
+                    let why = match &quoted[..] {
+                        [one] => format!("no def is named {one}: its notes are silent"),
+                        many => format!(
+                            "no def is named {}: their notes are silent",
+                            many.join(", ")
+                        ),
+                    };
+                    (member, why)
+                })
+            })
+            .collect()
+    }
+
     /// **What something else freed is made again**, in every application --
     /// a client's panic on the engine, a script's free: each playback that
     /// lost a node forgets what is gone and frees what is left, keeping its

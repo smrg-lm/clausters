@@ -17,8 +17,12 @@ a transport of the window's own, so playing it moves no multitrack and no other
 window, and a pause, a stop and a locate are the transport's. An edit sends the
 lane its new data, so a note moved ahead of the line is heard where it lands,
 and what is sounding keeps its release. The space bar over the window plays and
-pauses. A note names the def it plays with: the application's engine knows
-``default``, and a def sent to a client's server is not there.
+pauses. A note names the def it plays with, ``default`` with none named: the
+application's engine has the defs kept in the project and in the user's
+folder, so one a script sent to its own server on this machine plays, as it is
+when the play starts. One nobody kept (a server that keeps none, one on another
+machine) is sent to the engine itself, over ``Session.live(engine=host)``; a
+name that is nowhere is said on the window's status line.
 """
 
 from typing import Any

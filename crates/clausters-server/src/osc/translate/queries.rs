@@ -35,21 +35,47 @@ impl CmdTranslator {
         match names {
             Some(names) => names.iter().map(|n| self.one_def_info(n)).collect(),
             None => {
-                let mut all: Vec<String> = Vec::new();
-                #[cfg(feature = "synth")]
-                all.extend(self.synth_defs.keys().cloned());
-                #[cfg(feature = "faust")]
-                all.extend(self.faust_defs.keys().cloned());
-                #[cfg(all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                ))]
-                all.extend(self.plugin_defs.keys().cloned());
-                all.extend(self.graph_defs.keys().cloned());
+                let mut all = self.def_names();
                 all.sort();
                 all.iter().map(|n| self.one_def_info(n)).collect()
             }
         }
+    }
+
+    /// The name of every def loaded, of every kind.
+    pub fn def_names(&self) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        #[cfg(feature = "synth")]
+        all.extend(self.synth_defs.keys().cloned());
+        #[cfg(feature = "faust")]
+        all.extend(self.faust_defs.keys().cloned());
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        all.extend(self.plugin_defs.keys().cloned());
+        all.extend(self.graph_defs.keys().cloned());
+        all
+    }
+
+    /// Whether a def of any kind is loaded under `name`.
+    pub fn has_def(&self, name: &str) -> bool {
+        #[cfg(feature = "synth")]
+        if self.synth_defs.contains_key(name) {
+            return true;
+        }
+        #[cfg(feature = "faust")]
+        if self.faust_defs.contains_key(name) {
+            return true;
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        if self.plugin_defs.contains_key(name) {
+            return true;
+        }
+        self.graph_defs.contains_key(name)
     }
 
     fn one_def_info(&self, name: &str) -> Vec<OscType> {

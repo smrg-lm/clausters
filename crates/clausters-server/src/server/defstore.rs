@@ -33,6 +33,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clausters_core::platform::files;
 use clausters_core::platform::records::Layers;
 
 /// Name prefix marking a def as **ephemeral**: built to carry an expression
@@ -105,6 +106,9 @@ pub struct DefStore {
     plugindefs_dir: PathBuf,
     /// `<data_dir>/midi.json` -- persisted MIDI bindings.
     bindings_path: PathBuf,
+    /// Whether the bindings and the boot preset are kept too, or the defs
+    /// alone ([`Self::defs_only`]).
+    tables: bool,
 }
 
 impl DefStore {
@@ -131,7 +135,40 @@ impl DefStore {
             plugindefs_dir: data_dir.join(PLUGINDEFS),
             bindings_path: data_dir.join(BINDINGS),
             layers,
+            tables: true,
         })
+    }
+
+    /// **The defs and nothing else**: no MIDI binding is read or written and no
+    /// graph starts, which are a server's. What an application's engine opens:
+    /// it has no MIDI input to bind, and a graph that starts with the server
+    /// would sound twice beside it.
+    pub fn defs_only(mut self) -> Self {
+        self.tables = false;
+        self
+    }
+
+    /// **The record of the def named `name`**, its kind, its file and what is
+    /// known of it, from the first folder that has one. Nothing is read.
+    pub fn find(&self, name: &str) -> Option<(DefKind, PathBuf, files::Metadata)> {
+        let (kind, path, known) = self.layers.find(name, &KINDS)?;
+        let kind = match kind {
+            SYNTHDEFS => DefKind::Synth,
+            FAUSTDEFS => DefKind::Faust,
+            GRAPHDEFS => DefKind::Graph,
+            _ => DefKind::Plugin,
+        };
+        Some((kind, path, known))
+    }
+
+    /// Every record of `kind` no folder above its own hides, as `(path, bytes)`.
+    pub fn records(&self, kind: DefKind) -> Vec<(PathBuf, Vec<u8>)> {
+        match kind {
+            DefKind::Synth => self.load_synthdef_specs(),
+            DefKind::Faust => self.load_faustdef_records(),
+            DefKind::Graph => self.load_graphdef_specs(),
+            DefKind::Plugin => self.load_plugindef_records(),
+        }
     }
 
     /// The data folders, the one written first.
@@ -270,6 +307,9 @@ impl DefStore {
     /// Writes the MIDI bindings to `midi.json`. Best-effort: the caller
     /// logs an error, never fatal.
     pub fn save_bindings(&self, bindings: &[crate::midi::PersistedBinding]) -> io::Result<()> {
+        if !self.tables {
+            return Ok(());
+        }
         let json = serde_json::to_vec_pretty(bindings).map_err(io::Error::other)?;
         atomic_write(&self.bindings_path, &json)
     }
@@ -277,8 +317,7 @@ impl DefStore {
     /// Reads the persisted MIDI bindings (empty if absent or unreadable), whole
     /// from the first folder that has them: one is learned against the others.
     pub fn load_bindings(&self) -> Vec<crate::midi::PersistedBinding> {
-        self.layers
-            .first(BINDINGS)
+        self.table(BINDINGS)
             .and_then(|(_, b)| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
@@ -287,10 +326,13 @@ impl DefStore {
     /// the first folder that has one. The file
     /// is authored by the user / a client; the server only reads it.
     pub fn load_boot(&self) -> Vec<crate::osc::graphdef::BootInstance> {
-        self.layers
-            .first(BOOT)
+        self.table(BOOT)
             .and_then(|(_, b)| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
+    }
+
+    fn table(&self, name: &str) -> Option<(PathBuf, Vec<u8>)> {
+        self.layers.first(name).filter(|_| self.tables)
     }
 }
 

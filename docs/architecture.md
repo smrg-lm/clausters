@@ -321,6 +321,7 @@ NRT is the sanctioned exception: an offline score has no real-time bound on ids 
 
 Loaded defs optionally outlive the process: when a data directory is configured (default on, `--data-dir`/`--no-persist`/`$CLAUSTERS_DATA_DIR`, resolved by `clausters_core::formats::project::Data`: one folder, or a project's read over the user's and written alone, `platform::records::Layers`), `/def_send synth` and `/def_send faust` write the def to disk and the server reloads everything on startup. The wire format and layout are in [`schemas.md`](schemas.md#persisting-defs-across-restarts); the mechanics:
 
+- **What is restored, and when** (`osc::server::restore`). A server reads every record as the store is attached. An engine an application holds also reads one by name when a play names it, told by the record's file, its length and its time, so a name with nothing new reads nothing.
 - **Source of truth is the definition, never a compiled artifact.** A `FaustDef`'s factory is opaque LLVM JIT state and is *not* serialized. `defs/synthdefs/<name>.json` stores the `SynthDefSpec` verbatim; `defs/faustdefs/<name>.json` stores a `FaustRecord` (original source/JSON + libfaust version + payload SHA-256). Reloading recompiles from that — the same path a fresh `/def_send` takes.
 - **The Faust bitcode (`<name>.<sha>.bc`) is a non-authoritative speed cache** (layer "A"). On reload `faust::cache::try_restore` re-creates the factory from bitcode — skipping Faust's front-end — only if the libfaust version matches and the file reads cleanly; any miss falls back to a full compile and rewrites the cache. So a libfaust upgrade invalidates every `.bc`, and a corrupt cache can never serve a wrong def. The `.bc` is named by the payload's SHA so a stale file (interrupted overwrite) is never paired with a fresher record.
 - **Threading.** Writes happen on the network thread (`/def_send synth`) or the compiler thread (`/def_send faust`, which holds the factory); both are non-RT. Reloads are queued on the compiler thread with `client = None` (no reply) and drained by `collect_faust_results`, so the socket serves immediately and a large library loads incrementally. All disk writes are atomic (temp file + rename).
@@ -1178,7 +1179,15 @@ roll or stop of a transport, the groups at the top of the tree a client's
 free reached: `take_handed`). The last two are how an application learns
 what a client did to it, a panic above all: `Editing::recover` asks each
 playback's medium whether it lost a node (`Medium::lost`), and the one that
-did is cleared and made again. The applications allocate from their half of the engine's
+did is cleared and made again. **Its defs are the store's**
+(`AppEngine::keep_defs`, over the folders of the host's project): the engine
+restores them as a server does, without the MIDI bindings and the boot graphs,
+and a play looks its lanes' defs up again as it starts
+(`OscServer::refresh_defs`), reading the ones whose record moved. A play that
+needs a Faust def still being compiled waits for it as it waits for a cue
+(`Hold`), and the names nobody has go to the window's status line
+(`Editing::unfound`). An application's own defs are marked as such
+(`own_def`), so no record is read over them. The applications allocate from their half of the engine's
 ids (`APPS_SHARE`), and a client of the engine from the other
 (`CLIENT_SHARE`). `EngineMedium` is a playback's
 medium over it (`clausters_editing::apply::Medium`, whose other implementation

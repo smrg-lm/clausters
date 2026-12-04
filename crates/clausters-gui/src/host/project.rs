@@ -39,9 +39,10 @@ impl Host {
         self.project = project;
     }
 
-    /// **Keeps the named GuiDefs on disk**: in the project's `defs/` over the
-    /// user's, in the folders `data` says, from now on and in whatever project
-    /// the host goes to.
+    /// **Keeps the named GuiDefs on disk, and plays the defs kept there**: the
+    /// ones in the project's `defs/` over the user's, in the folders `data`
+    /// says, from now on and in whatever project the host goes to. The defs are
+    /// the applications' engine's.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn keep_defs(&mut self, data: clausters_core::formats::project::Data) {
         self.data = Some(data);
@@ -50,16 +51,28 @@ impl Host {
 
     /// The data folders of the project the host is in, the one written first;
     /// none where it keeps no defs.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn data_folders(&self) -> Vec<PathBuf> {
-        self.data
+        #[cfg(not(target_arch = "wasm32"))]
+        return self
+            .data
             .as_ref()
             .map(|data| data.layers(self.project.as_ref()))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        #[cfg(target_arch = "wasm32")]
+        Vec::new()
     }
 
-    /// What is kept in the project's folder, opened over the one it is in now.
+    /// What is kept in the project's folder, opened over the one it is in now:
+    /// the GuiDefs, and the defs of the applications' engine.
     fn open_stores(&mut self) {
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        {
+            let folders = self.data_folders();
+            if let Some(audio) = self.audio.as_mut() {
+                audio.keep_defs(folders);
+            }
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if self.data.is_some() {
             self.store = match native::store::GuiStore::over(&self.data_folders()) {

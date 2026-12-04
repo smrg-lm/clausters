@@ -48,6 +48,11 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn close_member(&mut self, member: MemberId, ids: &mut IdSpaces);
     /// Whether `transport` rolls, as the engine says now.
     fn rolling(&self, transport: i32) -> bool;
+    /// **The defs the last play of `transport` named and nobody has**, told
+    /// once: their notes are silent. None on an engine that cannot tell.
+    fn unfound(&mut self, _transport: i32) -> Vec<String> {
+        Vec::new()
+    }
     /// How many times the engine's node tree has changed: equal to an
     /// earlier reading, no node has come or gone since.
     fn tree_revision(&self) -> u64;

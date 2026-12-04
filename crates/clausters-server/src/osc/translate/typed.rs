@@ -9,6 +9,7 @@
 //! work taken as a library; the OSC commands decode their arguments and call
 //! them, and there is one implementation of each.
 
+use crate::server::defstore::DefKind;
 use rosc::OscType;
 
 use super::{CmdTranslator, NodeDef};
@@ -200,6 +201,28 @@ impl CmdTranslator {
                 target_os = "linux"
             ))]
             self.plugin_defs.remove(name);
+            self.graph_defs.remove(name);
+        }
+    }
+
+    /// Frees `name` in every def kind but `keep`: a name is one def.
+    pub fn forget_other_kinds(&mut self, name: &str, keep: DefKind) {
+        #[cfg(feature = "synth")]
+        if keep != DefKind::Synth {
+            self.synth_defs.remove(name);
+        }
+        #[cfg(feature = "faust")]
+        if keep != DefKind::Faust {
+            self.faust_defs.remove(name);
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        if keep != DefKind::Plugin {
+            self.plugin_defs.remove(name);
+        }
+        if keep != DefKind::Graph {
             self.graph_defs.remove(name);
         }
     }

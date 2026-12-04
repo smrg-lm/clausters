@@ -284,6 +284,15 @@ impl App {
             let playing = json!({"verb": "playing", "window": true});
             out.push(self.act(editing, member, playing, 0, None));
         }
+        // **A play that began with notes nobody can sound** says so
+        for (member, reason) in editing.unfound() {
+            out.push(Ran {
+                member,
+                token: 0,
+                effects: vec![json!({"kind": "say", "reason": reason})],
+                end: None,
+            });
+        }
         // **What something else freed is made again**: a panic on the
         // engine, a script's free. An audio member syncs its file in view
         // again through its own action, as an open does.

@@ -4394,3 +4394,15 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   symptom; the steps are kept by
   `a_new_sessions_first_save_after_a_close_form_save_asks_where`, and a
   failure seen again is a new entry with what the window showed.
+
+- ✅ **A def a client sent does not sound in an application's engine**
+  *(found 2026-10-31, moving the roll to the host)*. A note names its def, and
+  an application's engine has its own: a sequence whose `instrument` is a def
+  sent to the client's server plays silence in its roll, as a box of notes in
+  the multitrack already did. Decided 2026-12-04: the engine reads the def
+  store, the project's and the user's, which is `X49` ("The project: a work
+  folder").
+  **Fixed 2026-12-04**: the engine restores the defs of the host's project and
+  of the user's as a server does, and a play looks the names of its lanes up
+  again as it starts. What was wrong is that it was the one engine of the
+  machine that opened no store.

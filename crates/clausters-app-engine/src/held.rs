@@ -187,6 +187,10 @@ impl HeldEngine for Readers {
         usize::try_from(transport).is_ok_and(|t| self.engine().rolling(t))
     }
 
+    fn unfound(&mut self, transport: i32) -> Vec<String> {
+        usize::try_from(transport).map_or_else(|_| Vec::new(), |t| self.engine().take_unfound(t))
+    }
+
     fn tree_revision(&self) -> u64 {
         self.engine().tree_revision()
     }

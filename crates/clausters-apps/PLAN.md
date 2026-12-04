@@ -2934,7 +2934,7 @@ nothing.
   its `clausters-project.json` and nothing else; with no project, the store's tests
   pass unedited.
 
-- ⬜ **X49 - The applications' engine has the store's defs.** Closes "A def a
+- ✅ **X49 - The applications' engine has the store's defs.** Closes "A def a
   client sent does not sound in an application's engine" (Found by use). The
   engine starts with no store, so a note whose `instrument` is a def of the
   user's is silent in a roll and in a box of notes, except in the code editor,
@@ -3934,11 +3934,4 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A def a client sent does not sound in an application's engine**
-  *(found 2026-10-31, moving the roll to the host)*. A note names its def, and
-  an application's engine has its own: a sequence whose `instrument` is a def
-  sent to the client's server plays silence in its roll, as a box of notes in
-  the multitrack already did. Decided 2026-12-04: the engine reads the def
-  store, the project's and the user's, which is `X49` ("The project: a work
-  folder").
-
+Nothing is open.
