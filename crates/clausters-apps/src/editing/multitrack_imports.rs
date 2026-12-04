@@ -15,6 +15,7 @@ use super::{Caller, Editing, Member, MemberId, Ran};
 use crate::application::runtime::Dispatch;
 use crate::multitrack::import::{self, Folders, Importing, Kind, Request};
 use crate::multitrack::operations::Command;
+use crate::multitrack::sources::Place;
 use crate::turn::{Leg, Record};
 
 impl Editing {
@@ -42,13 +43,12 @@ impl Editing {
             (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
             _ => None,
         };
-        let folder = saved_at.map(|path| {
-            std::path::Path::new(&path)
-                .parent()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        });
-        let work = editor.workspace().unwrap_or_default().to_string();
+        // one with no file yet has a place when the host is in a project
+        let place = match saved_at {
+            Some(path) => Some(Place::of(&path)),
+            None => Place::untitled(editor.project()),
+        };
+        let work = Place::at(editor.workspace().unwrap_or_default(), None);
         let at = request.at.or(editor.cursor()).unwrap_or(0.0).max(0.0);
         let multitrack = editor.multitrack().clone();
         let empty = multitrack.regions().next().is_none();
@@ -59,7 +59,7 @@ impl Editing {
             id
         };
         let folders = Folders {
-            doc: folder.as_deref(),
+            doc: place.as_ref(),
             work: &work,
         };
         let importing = match request.kind {
@@ -71,10 +71,10 @@ impl Editing {
             })?,
         };
         // what a copy or a decode writes goes into a folder that is there
-        if let Some(folder) = &folder
+        if let Some(place) = &place
             && importing.files.iter().any(|f| !f.makes.is_empty())
         {
-            let audio = crate::multitrack::sources::located(folder, import::AUDIO);
+            let audio = place.folder_of(import::AUDIO);
             clausters_core::platform::files::create_dir_all(&audio)
                 .map_err(|e| format!("{audio}: {e}"))?;
         }

@@ -667,3 +667,21 @@ waveform's `path`. A def is not a command but a thing that is kept, in a
 project among other places, and a folder written into it when it was sent would
 tie it to one machine. A script that wants one of its files there says which
 (`project.path(...)`, or an absolute path).
+
+## What a multitrack keeps is in the project of its file, whatever project the program is in (2026-12-04)
+
+A multitrack owns a folder, the `audio/`, `sequences/` and `peaks/` beside its
+file, and in a project that folder is the project's. The project could have been
+the one its host is in, which every application already has. It is the nearest
+one above the file, because the same file is written by a window of any host and
+by a client's `save`, and where its takes go cannot depend on who saves it. A
+multitrack with no file yet has only its host to go by, and takes that one.
+
+Inside a project every path is written from the file, with a `..` for each
+folder up, and outside it whole. The alternative, a path from the project's
+root, would be read by nothing that is not in the project: the file opened by
+itself would find none of its takes.
+
+**A save writes over a sequence's file only in `sequences/`.** Outside a project
+the rule is the file's folder, which in a project would take in the rolls and
+the scores the user keeps anywhere in it.

@@ -383,8 +383,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **Write the multitrack as the edits have left it**: over the file it was
      * opened from, or, given a `path`, there, which a later `save` then writes
      * over. An untitled one needs a `path` the first time. Every file inside
-     * the multitrack's folder is written relative to it. Resolves to the path
-     * written.
+     * the multitrack's folder, or inside its project ({@link Project}), is
+     * written relative to it. Resolves to the path written.
      */
     async save(path: string | null = null): Promise<string> {
         const args = path === null ? {} : { path: this.sent(path) };
@@ -442,7 +442,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * copied into the multitrack's `audio/` folder first, and the multitrack reads
      * the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
      * there, since a box reads its samples in place. Either needs a multitrack
-     * with a folder: an untitled one refuses them, saying so.
+     * with a folder: an untitled one outside a project refuses them, saying so.
      *
      * Resolves to the sources the files became, in order, once they are
      * placed.

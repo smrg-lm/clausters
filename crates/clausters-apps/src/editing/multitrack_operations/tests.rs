@@ -2517,6 +2517,136 @@ fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
     std::fs::remove_dir_all(&outside).unwrap();
 }
 
+/// **In a project a multitrack keeps its files in the project's folders**, by
+/// names that move with it: two multitracks share a take's peaks, an edit in a
+/// box never writes over a file of the user's that is in the project, and the
+/// project opens whole from another folder, measuring nothing.
+#[test]
+fn a_multitrack_in_a_project_keeps_its_files_there() {
+    let mut f = Fixture::new();
+    clausters_core::formats::project::Project::create(&f.folder).unwrap();
+    for folder in ["multitrack", "audio", "roll"] {
+        std::fs::create_dir_all(f.folder.join(folder)).unwrap();
+    }
+    let lead = f.folder.join("roll/lead.mid");
+    std::fs::write(&lead, midi_file(60)).unwrap();
+    let original = std::fs::read(&lead).unwrap();
+    let at = |f: &Fixture, path: &str| f.folder.join(path).to_string_lossy().into_owned();
+    let sources = |f: &Fixture| {
+        vec![
+            (1, Source::file(at(f, "audio/take.wav"), Lifetime::External)),
+            (2, Source::file("../roll/lead.mid", Lifetime::External)),
+        ]
+    };
+    let table = sources(&f);
+    let a = f.open_with("multitrack/a", table);
+    let peaks = |f: &Fixture| {
+        let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+            panic!()
+        };
+        editor.take(SourceId(1)).unwrap().peaks.clone().unwrap()
+    };
+    let measured = peaks(&f);
+    assert!(measured.starts_with(&at(&f, "peaks/take-")), "{measured}");
+    assert!(!f.folder.join("multitrack/peaks").exists());
+    std::fs::write(&*measured, b"peaks").unwrap();
+    // another multitrack of the project finds them
+    let table = sources(&f);
+    f.open_with("multitrack/b", table);
+    assert_eq!(peaks(&f), measured);
+    // an edit of the user's roll is written beside the other sequences
+    f.open_with_path(&a);
+    {
+        let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
+            panic!()
+        };
+        let shared = editor.sequence(SourceId(2)).unwrap().clone();
+        shared.lock().unwrap().events[0].data.0["midinote"] = json!(62.0);
+    }
+    f.editing.moved();
+    assert_eq!(
+        f.save_here(),
+        [at(&f, "sequences/lead.mid"), at(&f, "multitrack/a.json")]
+    );
+    assert_eq!(std::fs::read(&lead).unwrap(), original);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&a).unwrap()).unwrap();
+    assert_eq!(
+        saved["sources"]["1"]["location"]["path"],
+        "../audio/take.wav"
+    );
+    assert_eq!(
+        saved["sources"]["2"]["location"]["path"],
+        "../sequences/lead.mid"
+    );
+    // moved whole, it opens and measures nothing
+    let moved = f.folder.with_extension("moved");
+    std::fs::rename(&f.folder, &moved).unwrap();
+    f.folder = moved;
+    let ran = f.editing.start(
+        f.member,
+        &json!({"verb":"open", "path": f.folder.join("multitrack/a.json")}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    assert!(ran.render.is_none(), "nothing is measured");
+    assert_eq!(f.first_pitch(2), 62.0);
+    assert!(peaks(&f).starts_with(&at(&f, "peaks/take-")));
+}
+
+/// **A multitrack saved into another folder goes on reading its files**: a
+/// name read from the folder it was in is written from the one it is in now.
+#[test]
+fn a_save_into_another_folder_still_names_the_files() {
+    let mut f = Fixture::new();
+    let there = f.folder.join("there");
+    std::fs::create_dir_all(&there).unwrap();
+    f.open_with(
+        "here",
+        vec![(1, Source::file("take.wav", Lifetime::External))],
+    );
+    let path = there.join("copy.json");
+    let save = f.editing.start(
+        f.member,
+        &json!({"verb":"save", "path": path}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    let storage = save.render.expect("a save stores");
+    let [Step::Store { contents, .. }] = &storage.steps[..] else {
+        panic!("{:?}", storage.steps)
+    };
+    let saved: Value = serde_json::from_slice(contents).unwrap();
+    assert_eq!(
+        saved["sources"]["1"]["location"]["path"],
+        json!(f.folder.join("take.wav"))
+    );
+}
+
+/// A multitrack with no file yet, in a project, has a place from the start: a
+/// copy goes into the project, where its save will name it from.
+#[test]
+fn an_untitled_multitrack_in_a_project_copies_into_it() {
+    let mut f = Fixture::new();
+    clausters_core::formats::project::Project::create(&f.folder).unwrap();
+    let opened: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb": "openMultitrack", "key": "untitled", "multitrack": {},
+                "project": f.folder})
+        .to_string(),
+    ))
+    .unwrap();
+    f.member = opened["member"].as_u64().unwrap() as u32;
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/kick.wav"], "copy": true}));
+    let copy = ran.render.expect("the copy is carried out");
+    let [Step::Copy { to, .. }] = &copy.steps[..] else {
+        panic!("{:?}", copy.steps)
+    };
+    assert_eq!(to, &f.folder.join("audio/kick.wav").to_string_lossy());
+}
+
 /// A multitrack written with its sequences inside writes a MIDI one out at
 /// its next save, and keeps one of the `events` format inside.
 #[test]

@@ -190,15 +190,17 @@ impl Editing {
             saved: checkpoint,
             read,
         } = snapshot;
-        let destination = path.as_deref().unwrap_or("");
-        let folder = std::path::Path::new(destination)
-            .parent()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let place = match (&path, self.member(member)) {
+            (Some(path), _) => sources::Place::of(path),
+            (None, Some(Member::Multitrack(editor))) => {
+                sources::Place::untitled(editor.project()).unwrap_or_default()
+            }
+            (None, _) => sources::Place::default(),
+        };
         let scores = self.scores.0.clone();
         let mut resolved = sources::resolve(
             &doc,
-            &folder,
+            &place,
             &mut |file| caller.header(file),
             scores.as_ref(),
         );
@@ -209,10 +211,8 @@ impl Editing {
             }
         }
         if !resolved.measure.is_empty() {
-            let _ = clausters_core::platform::files::create_dir_all(sources::located(
-                &folder,
-                sources::PEAKS,
-            ));
+            let _ =
+                clausters_core::platform::files::create_dir_all(place.folder_of(sources::PEAKS));
         }
         let unresolved: Vec<Value> = resolved
             .unresolved

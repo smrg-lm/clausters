@@ -2980,7 +2980,7 @@ nothing.
   reads, writes, opens and imports by relative paths and each lands in the
   script's; the parity vectors of the scores do not move.
 
-- ⬜ **X51 - A multitrack in a project.** Its file describes tracks, regions
+- ✅ **X51 - A multitrack in a project.** Its file describes tracks, regions
   and the mix, and it also owns a folder: the `audio/`, `peaks/` and
   `sequences/` beside it, and the base of its paths. The second is the
   project's when there is one.

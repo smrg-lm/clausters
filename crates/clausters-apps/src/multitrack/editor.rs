@@ -406,6 +406,8 @@ pub struct MultitrackEditor {
     /// **The window's working folder**, where the peaks of the files an
     /// untitled multitrack reads are kept: the holder's, said as it opens.
     workspace: Option<String>,
+    /// The project its host is in ([`MultitrackEditor::project`]).
+    project: Option<String>,
     /// Whether the window is composed with no chrome ([`Window::bare`]).
     bare: bool,
     /// **The grid a box lands on, in beats** ([`crate::DEFAULT_GRID`] until
@@ -601,6 +603,7 @@ impl MultitrackEditor {
             dialogs: dialogs::Dialogs::default(),
             importing: None,
             workspace: None,
+            project: None,
             bare: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
@@ -922,6 +925,12 @@ impl MultitrackEditor {
     /// one.
     pub fn workspace(&self) -> Option<&str> {
         self.workspace.as_deref()
+    }
+
+    /// **The project its host is in**, which is where a multitrack with no
+    /// file yet keeps what it makes; none outside one.
+    pub fn project(&self) -> Option<&str> {
+        self.project.as_deref()
     }
 
     /// **Every source the window knows**: the multitrack's and the table's,
@@ -2479,6 +2488,9 @@ struct New {
     /// The window's working folder ([`MultitrackEditor::workspace`]).
     #[serde(default)]
     workspace: Option<String>,
+    /// The project its host is in ([`MultitrackEditor::project`]).
+    #[serde(default)]
+    project: Option<String>,
 }
 
 fn yes() -> bool {
@@ -2514,6 +2526,7 @@ fn built(multitrack: super::Shared, request: New) -> MultitrackEditor {
     editor.displayed_document = (!request.empty).then_some(0);
     editor.set_bare(!request.chrome);
     editor.workspace = request.workspace.filter(|w| !w.is_empty());
+    editor.project = request.project.filter(|p| !p.is_empty());
     editor
 }
 

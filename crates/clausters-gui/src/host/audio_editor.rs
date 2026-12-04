@@ -19,7 +19,9 @@ use clausters_app_engine::AppEngine;
 use clausters_editing::conversation::Answer;
 use serde_json::{Value, json};
 
-use super::audio_app::{AppKind, FromApp, MakeEngine, Reply, Said, ToApp, Wake, WakeSlot};
+use super::audio_app::{
+    AppKind, FromApp, InProject, MakeEngine, Reply, Said, ToApp, Wake, WakeSlot,
+};
 use super::*;
 
 /// The role an audio editor's widgets play, in the names the host's own
@@ -45,9 +47,9 @@ const ROLES: &[&str] = &[
 pub(crate) struct AudioHost {
     /// What makes the engine, until the thread starts and takes it.
     make: Option<MakeEngine>,
-    /// The folders whose defs the engine has, the one written first
-    /// ([`Self::keep_defs`]).
-    defs: Vec<std::path::PathBuf>,
+    /// What the applications have of the project the host is in
+    /// ([`Self::set_project`]).
+    project: InProject,
     /// What the host asks of the application, once its thread runs.
     to_app: Option<Sender<ToApp>>,
     /// What the application says back, read on the host's tick.
@@ -229,7 +231,7 @@ impl AudioHost {
         let out = Said::new(out, wake);
         AudioHost {
             make: Some(make),
-            defs: Vec::new(),
+            project: InProject::default(),
             to_app: None,
             from_app,
             out,
@@ -244,15 +246,15 @@ impl AudioHost {
         }
     }
 
-    /// **The engine has the defs kept in `folders`** from now on, or from when
-    /// it opens.
-    pub(super) fn keep_defs(&mut self, folders: Vec<std::path::PathBuf>) {
-        if self.defs == folders {
+    /// **The applications are in `project`** from now on, or from when they
+    /// start.
+    pub(super) fn set_project(&mut self, project: InProject) {
+        if self.project == project {
             return;
         }
-        self.defs = folders.clone();
+        self.project = project.clone();
         if self.to_app.is_some() {
-            let _ = self.ask(ToApp::Defs(folders));
+            let _ = self.ask(ToApp::Project(project));
         }
     }
 
@@ -263,8 +265,9 @@ impl AudioHost {
     pub(super) fn start(&mut self) -> Result<(), String> {
         if self.to_app.is_none() {
             let make = self.make.take().ok_or("the audio editor's thread ended")?;
-            let (tx, thread) = super::audio_app::start(make, self.defs.clone(), self.out.clone())
-                .map_err(|e| format!("no thread for the audio editor: {e}"))?;
+            let (tx, thread) =
+                super::audio_app::start(make, self.project.clone(), self.out.clone())
+                    .map_err(|e| format!("no thread for the audio editor: {e}"))?;
             self.to_app = Some(tx);
             self.thread = Some(thread);
         }
@@ -453,7 +456,7 @@ impl Host {
     /// on the machine's output otherwise.
     pub fn hold_audio_engine(&mut self, engine: Arc<Mutex<AppEngine>>) {
         let mut audio = AudioHost::new(Box::new(move || Ok(engine)), self.app_wake.clone());
-        audio.keep_defs(self.data_folders());
+        audio.set_project(self.in_project());
         self.audio = Some(audio);
     }
 
@@ -461,7 +464,7 @@ impl Host {
     /// on the machine's output, or in a page on the page's.
     pub(super) fn audio_host(&mut self) -> &mut AudioHost {
         let wake = self.app_wake.clone();
-        let defs = self.data_folders();
+        let project = self.in_project();
         self.audio.get_or_insert_with(|| {
             let mut audio = AudioHost::new(
                 Box::new(|| {
@@ -473,7 +476,7 @@ impl Host {
                 }),
                 wake,
             );
-            audio.keep_defs(defs);
+            audio.set_project(project);
             audio
         })
     }

@@ -199,12 +199,22 @@ fn mark_outlines(codes: &[&str]) -> std::collections::BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+/// **What the applications have of the project the host is in.**
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct InProject {
+    /// The folders whose defs the engine has, the one written first
+    /// ([`AppEngine::keep_defs`]): the project's over the user's.
+    pub(super) defs: Vec<std::path::PathBuf>,
+    /// The project's folder, where a multitrack with no file yet keeps what
+    /// it makes.
+    pub(super) root: Option<std::path::PathBuf>,
+}
+
 /// What the host asks of the application.
 #[derive(Debug)]
 pub(super) enum ToApp {
-    /// The engine has the defs kept in these folders, the one written first
-    /// ([`AppEngine::keep_defs`]): the host is in another project.
-    Defs(Vec<std::path::PathBuf>),
+    /// The host is in another project, or in none.
+    Project(InProject),
     /// Open an application in window `def_id`: the audio editor over the
     /// file at `path`, the multitrack at `path`, or either
     /// over none.
@@ -463,6 +473,8 @@ struct App {
     /// no path, made at the first: it lasts as long as the host does, and a
     /// sweep takes it after, as it takes a window's.
     reads: Option<crate::host::workspace::Workspace>,
+    /// The folder of the project the host is in ([`InProject::root`]).
+    project: Option<std::path::PathBuf>,
     /// **The context's version as its clients last knew it**: told after a
     /// hand moved it, taken as known after a client's call or the host's
     /// own ask moved it, since whoever asked follows what it asked.
@@ -514,12 +526,13 @@ impl Said {
 /// answers sent on `out`. Answers the channel it is asked on.
 pub(super) fn start(
     make: MakeEngine,
-    defs: Vec<std::path::PathBuf>,
+    project: InProject,
     out: Said,
 ) -> std::io::Result<(Sender<ToApp>, clausters_core::platform::threads::Spawned)> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let spawned =
-        clausters_core::platform::threads::spawn("audio-editor", move || run(make, defs, rx, out))?;
+    let spawned = clausters_core::platform::threads::spawn("audio-editor", move || {
+        run(make, project, rx, out)
+    })?;
     Ok((tx, spawned))
 }
 
@@ -538,7 +551,7 @@ fn engine_segment(engine: &AppEngine) -> Option<String> {
     }
 }
 
-fn run(make: MakeEngine, defs: Vec<std::path::PathBuf>, rx: Receiver<ToApp>, out: Said) {
+fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
     let engine = match make() {
         Ok(engine) => engine,
         Err(e) => {
@@ -562,8 +575,8 @@ fn run(make: MakeEngine, defs: Vec<std::path::PathBuf>, rx: Receiver<ToApp>, out
     let (reading, shm) = {
         let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
         // before anybody reaches it, so the first to ask finds its defs
-        if !defs.is_empty() {
-            engine.keep_defs(&defs);
+        if !project.defs.is_empty() {
+            engine.keep_defs(&project.defs);
         }
         (engine.reading(), engine_segment(&engine))
     };
@@ -612,6 +625,7 @@ fn run(make: MakeEngine, defs: Vec<std::path::PathBuf>, rx: Receiver<ToApp>, out
         quit_saves: None,
         rolled: HashMap::new(),
         reads: None,
+        project: project.root,
         told: 0,
         handed: std::collections::HashSet::new(),
         unsaved: Vec::new(),
@@ -688,12 +702,13 @@ impl App {
 
     fn handle_ask(&mut self, ask: ToApp) {
         match ask {
-            ToApp::Defs(folders) => {
+            ToApp::Project(project) => {
                 let engine = self.app.engine();
                 engine
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .keep_defs(&folders);
+                    .keep_defs(&project.defs);
+                self.project = project.root;
             }
             ToApp::Packet { bytes, peer } => {
                 let engine = Arc::clone(self.app.engine());
@@ -1113,6 +1128,7 @@ impl App {
             &mut self.editing,
             &json!({"verb": "openMultitrack", "key": key,
                 "workspace": workspace.path().to_string_lossy(),
+                "project": self.project.as_ref().map(|p| p.to_string_lossy()),
                 "multitrack": multitrack, "empty": empty,
                 "rate": rate, "title": title, "transport": true, "chrome": chrome,
                 "w": MULTITRACK_SIZE.0, "h": MULTITRACK_SIZE.1}),

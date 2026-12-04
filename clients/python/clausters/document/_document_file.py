@@ -260,7 +260,10 @@ class DocumentFile:
         ``sequences/``, and the table names the file -- unless it was opened
         from a file (`clausters.seq.EventSequence.open`) and not edited
         since, when the table names that file and nothing is written; a file
-        the user keeps outside the file's folder is never written over.
+        the user keeps outside the file's folder is never written over. In
+        a project (`clausters.Project`) the folder is the project's, and
+        every file of the project but the ones in its ``sequences/`` is
+        the user's.
         One of the ``events`` format, which no file says, stays inside.
 
         Raises:
@@ -274,25 +277,29 @@ class DocumentFile:
             raise ValueError("this file has nowhere to save to: give it a path")
         written = self.write()
         held = {id: s for id, s in self.sources.items() if s.sequence is not None}
-        if held:
+        folder = os.path.dirname(os.path.abspath(target))
+        # the folder its relative paths are read from until now
+        was = None if self.path is None else os.path.dirname(os.path.abspath(self.path))
+        if held or (was is not None and was != folder):
             from .. import _native
 
-            folder = os.path.dirname(os.path.abspath(target))
+            project = _native.project({"of_file": os.path.abspath(target)})["root"]
             read = {}
             for id, source in held.items():
                 opened = source.sequence.__dict__.get("_opened")
                 if opened is not None:
                     read[str(id)] = {"path": opened[0], "sequence": opened[1]}
-            under = os.path.join(folder, "sequences")
+            under = os.path.join(project or folder, "sequences")
             taken = [os.path.join(under, name) for name in os.listdir(under)] \
                 if os.path.isdir(under) else []
             answer = _native.document_value({"sequence_files": {
-                "file": written, "folder": folder, "read": read, "taken": taken}})["value"]
+                "file": written, "folder": folder, "project": project, "from": was,
+                "read": read, "taken": taken}})["value"]
             for file in answer["write"]:
                 os.makedirs(os.path.dirname(file["path"]), exist_ok=True)
                 self.sources[int(file["source"])].sequence.save(file["path"])
             written = answer["file"]
-            for id, source in held.items():
+            for id, source in self.sources.items():
                 location = written["sources"][str(id)]["location"]
                 if location.get("at") == "file":
                     source.location = dict(location)

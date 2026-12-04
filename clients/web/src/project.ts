@@ -111,6 +111,20 @@ export async function _projectAt(folder: string, says = ""): Promise<Project> {
     return found;
 }
 
+/**
+ * The folder of the project the file at `path` is in, or `null`: where what a
+ * document keeps beside it goes, whichever project the program is in.
+ *
+ * @internal
+ */
+export async function _projectOfFile(path: string): Promise<string | null> {
+    await loadCore();
+    for (const file of project_candidates(absolutePath(path)).slice(1)) {
+        if ((await statAt(file)) !== null) return file.slice(0, file.lastIndexOf("/")) || "/";
+    }
+    return null;
+}
+
 /** The project's file in `root`, the nearest of those the core looks for. */
 function markerOf(root: string): string {
     return project_candidates(root)[0]!;

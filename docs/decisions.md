@@ -371,3 +371,4 @@ quoted title lands here, on the link to the entry.
 - [A session is a running one, and a file is a document file (2026-12-04)](decisions/project.md#a-session-is-a-running-one-and-a-file-is-a-document-file-2026-12-04)
 - [A project is a folder with a file of its own, and one that is named must hold it (2026-12-04)](decisions/project.md#a-project-is-a-folder-with-a-file-of-its-own-and-one-that-is-named-must-hold-it-2026-12-04)
 - [A relative path in a command is the client's, and one in a def is the def's (2026-12-04)](decisions/project.md#a-relative-path-in-a-command-is-the-clients-and-one-in-a-def-is-the-defs-2026-12-04)
+- [What a multitrack keeps is in the project of its file, whatever project the program is in (2026-12-04)](decisions/project.md#what-a-multitrack-keeps-is-in-the-project-of-its-file-whatever-project-the-program-is-in-2026-12-04)

@@ -66,16 +66,19 @@ pub fn answer(request: &Value) -> Value {
 /// - `{"sequence_read": [byte, ...]}`: the sequence a MIDI file holds;
 /// - `{"sequence_write": <sequence>}`: `{"bytes", "extension"}`, the file of
 ///   its format;
-/// - `{"sequence_files": {"multitrack", "folder", "read", "taken"}}`: the
-///   multitrack file as a save into `folder` writes it -- each sequence it held
-///   inside named by its file, relative when the file is in the folder --
-///   and `write`, each sequence file it writes (`{"source", "path"}`);
+/// - `{"sequence_files": {"file", "folder", "project", "from", "read",
+///   "taken"}}`: the multitrack file as a save into `folder` writes it, in the
+///   project at `project` when the file is in one -- each sequence it held
+///   inside named by its file, relative when it moves with the folder or the
+///   project, and a relative path read in the folder `from` named from this one
+///   --   and `write`, each sequence file it writes (`{"source", "path"}`);
 ///   `read` is each sequence's file as it was read (`{id: {"path",
 ///   "sequence"}}`) and `taken` the paths already there.
 ///
 /// `None` for a request of none of these.
 fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
     use crate::multitrack::sequences;
+    use crate::multitrack::sources::Place;
     use clausters_document::EventSequence;
     let bytes = |value: &Value| -> Result<Vec<u8>, String> {
         serde_json::from_value(value.clone()).map_err(|e| format!("not bytes: {e}"))
@@ -101,32 +104,32 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
     Some((|| {
         let mut doc: clausters_document::file::DocumentFile =
             serde_json::from_value(saving["file"].clone()).map_err(|e| e.to_string())?;
-        let folder = saving["folder"].as_str().unwrap_or_default();
+        let place = Place::at(
+            saving["folder"].as_str().unwrap_or_default(),
+            saving["project"].as_str(),
+        );
         let read: std::collections::HashMap<clausters_document::SourceId, sequences::Read> =
             serde_json::from_value(saving.get("read").cloned().unwrap_or(json!({})))
                 .map_err(|e| format!("read: {e}"))?;
         let taken: std::collections::HashSet<String> =
             serde_json::from_value(saving.get("taken").cloned().unwrap_or(json!([])))
                 .map_err(|e| format!("taken: {e}"))?;
-        let inside: Vec<clausters_document::SourceId> = doc
-            .sources
-            .iter()
-            .filter(|(_, source)| {
-                matches!(
-                    source.location,
-                    clausters_document::file::Location::Events { .. }
-                )
-            })
-            .map(|(id, _)| *id)
-            .collect();
+        let from = Place::at(
+            saving["from"].as_str().unwrap_or_default(),
+            saving["project"].as_str(),
+        );
+        // what the save did not touch keeps how it was named
+        let named = doc.sources.clone();
+        crate::multitrack::sources::moved(&mut doc, &from, &place);
         let written =
-            sequences::externalized(&mut doc, folder, &read, &|path| taken.contains(path));
+            sequences::externalized(&mut doc, &place, &read, &|path| taken.contains(path));
         // the sequences named by a file now, as the multitrack names its files
-        for id in inside {
-            if let Some(source) = doc.sources.get_mut(&id)
-                && let clausters_document::file::Location::File { path } = &mut source.location
+        for (id, source) in &mut doc.sources {
+            if let clausters_document::file::Location::File { path } = &mut source.location
+                && named.get(id).map(|was| &was.location)
+                    != Some(&clausters_document::file::Location::File { path: path.clone() })
             {
-                *path = crate::multitrack::sources::named(folder, path);
+                *path = place.named(path);
             }
         }
         let write: Vec<Value> = written
@@ -190,6 +193,27 @@ mod tests {
             "/s/takes/a.wav"
         );
         assert_eq!(saved["file"]["multitrack"], json!({"tracks": []}));
+        // in a project, its sequences are the project's; a name read in
+        // another folder is written from this one
+        let doc = json!({"format": clausters_document::file::FORMAT,
+            "sources": {"1": {"location": {"at": "events", "sequence": read},
+                              "lifetime": "session", "generation": 0},
+                        "2": {"location": {"at": "file", "path": "take.wav"},
+                              "lifetime": "session", "generation": 0}}});
+        let saved = answer(&json!({"sequence_files": {
+            "file": doc, "folder": "/p/multitrack", "project": "/p",
+            "from": "/p/audio"}}))["value"]
+            .clone();
+        assert_eq!(
+            saved["write"],
+            json!([{"source": 1, "path": "/p/sequences/sequence-1.mid"}])
+        );
+        let sources = &saved["file"]["sources"];
+        assert_eq!(
+            sources["1"]["location"]["path"],
+            "../sequences/sequence-1.mid"
+        );
+        assert_eq!(sources["2"]["location"]["path"], "../audio/take.wav");
     }
 
     /// A source the tree names is dangling as one a region names is.

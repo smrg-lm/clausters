@@ -427,6 +427,38 @@ def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path)
     assert len(EventSequence.open(folder / "sequences" / "song.mid").events) == 2
 
 
+def test_a_multitrack_in_a_project_names_and_writes_its_files_there(tmp_path):
+    """Its sequences are the project's, the user's own in the project are never
+    written over, and one saved into another folder still names its takes."""
+    import json as _json
+
+    from clausters import Project
+    from clausters.seq import Event, EventSequence
+
+    project = Project.create(tmp_path / "song")
+    for name in ("multitrack", "roll"):
+        project.path(name).mkdir()
+    lead = project.path("roll", "lead.mid")
+    tune = EventSequence([(0.0, Event(midinote=60, sustain=1.0))])
+    tune.set_midi("1.0")
+    lead.write_bytes(tune.to_smf())
+    original = lead.read_bytes()
+    opened = EventSequence.open(lead)
+    file = MultitrackFile(sources={1: Source.events(opened), 2: Source.file("audio/take.wav")})
+
+    def saved(path):
+        written = _json.loads(open(path).read())["sources"]
+        return [written[id]["location"]["path"] for id in ("1", "2")]
+
+    file.path = str(project.path("old.json"))
+    assert saved(file.save(project.path("multitrack", "a.json"))) == [
+        "../roll/lead.mid", "../audio/take.wav"]
+    opened.events.add(1.0, Event(midinote=64, sustain=1.0))
+    assert saved(file.save()) == ["../sequences/lead.mid", "../audio/take.wav"]
+    assert lead.read_bytes() == original
+    assert not project.path("multitrack", "sequences").exists()
+
+
 def test_a_frozen_source_keeps_what_the_table_said():
     # A multitrack opened with no way to read its files must still write back every
     # location it was given -- without this it would save with every source

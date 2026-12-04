@@ -28,6 +28,7 @@ use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Step;
 use serde::Deserialize;
 
+use super::sources::Place;
 use super::{sequences, sources};
 use crate::takes::Header;
 
@@ -73,21 +74,21 @@ fn yes() -> bool {
     true
 }
 
-/// **Where an import's files go**: the multitrack's folder, or none for a
-/// multitrack with no file yet; and the window's working folder, where the
-/// peaks of what an untitled multitrack reads are kept.
+/// **Where an import's files go**: the multitrack's place, or none for a
+/// multitrack with no file yet that is in no project; and the window's working
+/// folder, where the peaks of what such a one reads are kept.
 #[derive(Clone, Copy, Debug)]
 pub struct Folders<'a> {
-    /// The multitrack's folder, when the multitrack has a file.
-    pub doc: Option<&'a str>,
+    /// Where the multitrack is.
+    pub doc: Option<&'a Place>,
     /// The window's working folder.
-    pub work: &'a str,
+    pub work: &'a Place,
 }
 
 impl Folders<'_> {
     /// The folder a multitrack's peaks are found in: its own, or the
     /// working one while it has none.
-    fn peaks(&self) -> &str {
+    fn peaks(&self) -> &Place {
         self.doc.unwrap_or(self.work)
     }
 }
@@ -175,13 +176,13 @@ pub fn audio(
         let source = fresh();
         let stem = stem(path);
         let (take, makes, measure) = if !in_place || request.copy {
-            let folder = folders.doc.ok_or_else(|| {
+            let place = folders.doc.ok_or_else(|| {
                 if in_place {
                     "the multitrack has no folder to copy into yet: save it first".to_string()
                 } else {
                     format!(
-                        "{path} is decoded into the doc's folder, \
-                         and the doc has none yet: save it first"
+                        "{path} is decoded into the multitrack's folder, \
+                         which has none yet: save it first"
                     )
                 }
             })?;
@@ -192,7 +193,7 @@ pub fn audio(
             } else {
                 format!("{stem}.w64")
             };
-            let to = unique(folder, &name, &mut chosen);
+            let to = unique(place, &name, &mut chosen);
             let file = TakeFile {
                 path: to.as_str().into(),
                 peaks: None,
@@ -201,7 +202,7 @@ pub fn audio(
                 rate: info.rate,
             };
             if in_place {
-                let measure = sources::measure(&to, &info, folder);
+                let measure = sources::measure(&to, &info, place);
                 let copy = Step::Copy {
                     from: path.clone(),
                     to: to.clone(),
@@ -209,7 +210,7 @@ pub fn audio(
                 (file, vec![copy], Some(measure))
             } else {
                 // a decode writes the file and its peaks together
-                let peaks = sources::peaks_for(folder, &to);
+                let peaks = place.peaks_for(&to);
                 let out = crate::audio::renders::Output {
                     path: to.clone(),
                     peaks: peaks.clone(),
@@ -390,10 +391,10 @@ pub fn stem(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// **Where a file named `name` goes in the `audio/` of a multitrack in
-/// `folder`**: that name, or the stem numbered (`take-2.wav`) when a file
+/// **Where a file named `name` goes in the `audio/` of a multitrack at
+/// `place`**: that name, or the stem numbered (`take-2.wav`) when a file
 /// is there already or this import chose it for another.
-fn unique(folder: &str, name: &str, chosen: &mut HashSet<String>) -> String {
+fn unique(place: &Place, name: &str, chosen: &mut HashSet<String>) -> String {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (name, String::new()),
@@ -405,7 +406,7 @@ fn unique(folder: &str, name: &str, chosen: &mut HashSet<String>) -> String {
         } else {
             format!("{stem}-{n}{extension}")
         };
-        let path = sources::located(folder, &format!("{AUDIO}/{name}"));
+        let path = place.own(AUDIO, &name);
         if !chosen.contains(&path) && !clausters_core::platform::files::exists(&path) {
             chosen.insert(path.clone());
             return path;
@@ -464,14 +465,24 @@ pub(crate) mod tests {
         }
     }
 
-    const TITLED: Folders<'static> = Folders {
-        doc: Some("/nowhere-s"),
-        work: "/nowhere-w",
-    };
-    const UNTITLED: Folders<'static> = Folders {
-        doc: None,
-        work: "/nowhere-w",
-    };
+    static PLACE: std::sync::LazyLock<Place> =
+        std::sync::LazyLock::new(|| Place::at("/nowhere-s", None));
+    static WORK: std::sync::LazyLock<Place> =
+        std::sync::LazyLock::new(|| Place::at("/nowhere-w", None));
+
+    fn titled() -> Folders<'static> {
+        Folders {
+            doc: Some(&PLACE),
+            work: &WORK,
+        }
+    }
+
+    fn untitled() -> Folders<'static> {
+        Folders {
+            doc: None,
+            work: &WORK,
+        }
+    }
 
     /// A file read where it is makes nothing: its take is the file, its
     /// region as long as it, named after it, and its peaks measured after.
@@ -479,7 +490,7 @@ pub(crate) mod tests {
     fn a_referenced_file_is_read_where_it_is() {
         let prepared = audio(
             &request(&["/music/kick.wav"], false),
-            TITLED,
+            titled(),
             1.5,
             &mut counter(),
             &mut wav,
@@ -508,7 +519,7 @@ pub(crate) mod tests {
     fn a_copy_goes_into_the_multitrack_s_folder_and_names_never_collide() {
         let prepared = audio(
             &request(&["/a/take.wav", "/b/take.wav"], true),
-            TITLED,
+            titled(),
             0.0,
             &mut counter(),
             &mut wav,
@@ -535,7 +546,7 @@ pub(crate) mod tests {
     fn a_compressed_file_is_decoded_into_the_multitrack_s_folder() {
         let prepared = audio(
             &request(&["/music/song.flac"], false),
-            TITLED,
+            titled(),
             0.0,
             &mut counter(),
             &mut flac,
@@ -554,7 +565,7 @@ pub(crate) mod tests {
     fn an_untitled_multitrack_refuses_a_copy_and_a_decode() {
         let read = audio(
             &request(&["/music/kick.wav"], false),
-            UNTITLED,
+            untitled(),
             0.0,
             &mut counter(),
             &mut wav,
@@ -570,7 +581,7 @@ pub(crate) mod tests {
         );
         let copy = audio(
             &request(&["/music/kick.wav"], true),
-            UNTITLED,
+            untitled(),
             0.0,
             &mut counter(),
             &mut wav,
@@ -578,7 +589,7 @@ pub(crate) mod tests {
         assert!(copy.unwrap_err().contains("save it first"));
         let decode = audio(
             &request(&["/music/song.flac"], false),
-            UNTITLED,
+            untitled(),
             0.0,
             &mut counter(),
             &mut flac,
@@ -587,7 +598,7 @@ pub(crate) mod tests {
         assert!(
             audio(
                 &request(&[], false),
-                UNTITLED,
+                untitled(),
                 0.0,
                 &mut counter(),
                 &mut wav

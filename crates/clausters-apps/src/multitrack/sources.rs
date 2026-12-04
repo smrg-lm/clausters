@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use clausters_core::formats::project::Project;
 use clausters_document::SourceId;
 use clausters_document::file::{Location, Part};
 use clausters_document::parts::TakeFile;
@@ -47,9 +48,155 @@ pub struct Resolved {
     pub unresolved: Vec<(SourceId, String)>,
 }
 
-/// **Where `path` is**, as a multitrack in `folder` names it: in the folder
-/// when it is relative.
-pub fn located(folder: &str, path: &str) -> String {
+/// **Where a multitrack is**: the folder its file is in, which its relative
+/// paths are read from, and the one it keeps its own files in, `audio/`,
+/// `sequences/` and `peaks/`.
+///
+/// They are the file's folder, both, unless the file is in a project: what it
+/// keeps is then the project's, so two multitracks of a project share a take
+/// and its peaks. Which project is the file's own ([`Place::of`]), not the one
+/// the program is in, so every program that writes the file writes the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Place {
+    /// The folder of the multitrack's file; empty while it has none.
+    folder: String,
+    /// The project's folder, when it is in one.
+    project: Option<String>,
+}
+
+impl Place {
+    /// The place of the multitrack whose file is at `path`.
+    #[must_use]
+    pub fn of(path: &str) -> Place {
+        let folder = std::path::Path::new(path)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if folder.is_empty() {
+            return Place::default();
+        }
+        let project = Project::of_file(std::path::Path::new(path));
+        Place {
+            // in a project the folder is as plain as the project's, which it
+            // is compared with
+            folder: match &project {
+                Some(_) => plain(&folder),
+                None => folder,
+            },
+            project: project.map(|p| p.root().to_string_lossy().into_owned()),
+        }
+    }
+
+    /// The place of a multitrack with no file yet in the project at `root`;
+    /// none has a place outside one.
+    #[must_use]
+    pub fn untitled(root: Option<&str>) -> Option<Place> {
+        root.map(|root| Place {
+            folder: String::new(),
+            project: Some(root.to_string()),
+        })
+    }
+
+    /// A place in `folder`, in the project at `project` when the caller found
+    /// one: what a client says, and a window's working folder.
+    #[must_use]
+    pub fn at(folder: &str, project: Option<&str>) -> Place {
+        Place {
+            folder: folder.to_string(),
+            project: project.map(str::to_string),
+        }
+    }
+
+    /// The folder its own files are kept in, in folders of their own.
+    fn root(&self) -> &str {
+        self.project.as_deref().unwrap_or(&self.folder)
+    }
+
+    /// **Where `path` is**, as the multitrack names it: from its file's folder
+    /// when it is relative.
+    #[must_use]
+    pub fn located(&self, path: &str) -> String {
+        let at = joined(&self.folder, path);
+        if self.project.is_some() && !path.starts_with('/') {
+            plain(&at)
+        } else {
+            at
+        }
+    }
+
+    /// **Where a file of its own is**, `name` in its `audio/`, its
+    /// `sequences/` or its `peaks/`.
+    #[must_use]
+    pub fn own(&self, kind: &str, name: &str) -> String {
+        joined(self.root(), &format!("{kind}/{name}"))
+    }
+
+    /// The folder `audio/`, `sequences/` or `peaks/` is.
+    #[must_use]
+    pub fn folder_of(&self, kind: &str) -> String {
+        joined(self.root(), kind)
+    }
+
+    /// **How the multitrack names `path`**: from its file's folder when it is
+    /// inside the folder, and in a project when it is inside the project, with
+    /// a `..` for each folder up; as it is otherwise. What moves with the file
+    /// is named relative to it, and what is the user's elsewhere is not.
+    #[must_use]
+    pub fn named(&self, path: &str) -> String {
+        // a multitrack with no folder names every file as it is
+        if self.folder.is_empty() || path.split('/').any(|part| part == "..") {
+            return path.to_string();
+        }
+        if let Some(inside) = within(&self.folder, path) {
+            return inside.to_string();
+        }
+        let Some(project) = &self.project else {
+            return path.to_string();
+        };
+        let folder = format!("{}/", self.folder);
+        let (Some(inside), Some(folder)) = (within(project, path), within(project, &folder)) else {
+            return path.to_string();
+        };
+        let mut up = folder.split('/').filter(|f| !f.is_empty()).peekable();
+        let mut down = inside.split('/').peekable();
+        while up.peek().is_some() && up.peek() == down.peek() {
+            up.next();
+            down.next();
+        }
+        let mut parts = vec![".."; up.count()];
+        parts.extend(down);
+        parts.join("/")
+    }
+
+    /// **Whether a save writes over the sequence's file at `path`**: one the
+    /// multitrack wrote. Outside a project that is any file in its folder; in
+    /// a project, the ones in `sequences/`, since every other is the user's,
+    /// wherever it is in the project.
+    #[must_use]
+    pub fn writes_over(&self, path: &str) -> bool {
+        match &self.project {
+            Some(_) => within(&self.folder_of(super::sequences::SEQUENCES), path).is_some(),
+            None => self.named(path) != path,
+        }
+    }
+
+    /// **Where the peaks of the take at `path` are kept**: the `peaks/`,
+    /// named after the file and its path, so two takes of one name are two
+    /// files. In a project the path is the project's, so a project that moved
+    /// measures nothing again.
+    #[must_use]
+    pub fn peaks_for(&self, path: &str) -> String {
+        let of = self
+            .project
+            .as_deref()
+            .and_then(|project| within(project, path))
+            .unwrap_or(path);
+        crate::audio::editor::peaks_for_opened(&self.folder_of(PEAKS), of)
+    }
+}
+
+/// `path` from `folder`, when it is relative and there is a folder.
+fn joined(folder: &str, path: &str) -> String {
     if path.starts_with('/') || folder.is_empty() {
         path.to_string()
     } else {
@@ -57,28 +204,20 @@ pub fn located(folder: &str, path: &str) -> String {
     }
 }
 
-/// **How a multitrack in `folder` names `path`**: relative when it is inside
-/// the folder, as it is otherwise.
-pub fn named(folder: &str, path: &str) -> String {
-    // a multitrack with no folder names every file as it is
-    if folder.is_empty() {
-        return path.to_string();
-    }
-    let folder = format!("{}/", folder.trim_end_matches('/'));
-    match path.strip_prefix(&folder) {
-        Some(inside) if !folder.is_empty() && !inside.contains("..") => inside.to_string(),
-        _ => path.to_string(),
-    }
+/// `path` from inside `folder`, or `None` when it is elsewhere.
+fn within<'a>(folder: &str, path: &'a str) -> Option<&'a str> {
+    path.strip_prefix(folder.trim_end_matches('/'))?
+        .strip_prefix('/')
 }
 
-/// **Where the peaks of the take at `path` are kept**, for a multitrack in
-/// `folder`: its `peaks/` folder, named after the file and its path, so two
-/// takes of one name are two files.
-pub fn peaks_for(folder: &str, path: &str) -> String {
-    crate::audio::editor::peaks_for_opened(&located(folder, PEAKS), path)
+/// `path` with its `.` and its `..` taken out.
+fn plain(path: &str) -> String {
+    clausters_core::formats::project::absolute(std::path::Path::new(path))
+        .to_string_lossy()
+        .into_owned()
 }
 
-/// **The sources of `doc`, in `folder`, resolved**: each sound file's
+/// **The sources of `doc`, at `place`, resolved**: each sound file's
 /// header read through `header`, its peaks found in the multitrack's `peaks/`
 /// or a render to measure them; each sequence's file read, a MIDI file by
 /// its first bytes and a score through `scores` when the application holds
@@ -86,7 +225,7 @@ pub fn peaks_for(folder: &str, path: &str) -> String {
 /// unresolved.
 pub fn resolve(
     doc: &MultitrackFile,
-    folder: &str,
+    place: &Place,
     header: &mut dyn FnMut(&str) -> Result<Header, String>,
     scores: Option<&crate::notes::file::ScoreReader>,
 ) -> Resolved {
@@ -95,7 +234,7 @@ pub fn resolve(
     for (id, source) in &doc.sources {
         match &source.location {
             Location::File { path } => {
-                let path = located(folder, path);
+                let path = place.located(path);
                 let sequence = || {
                     sequences::open(&path, scores).map(|sequence| sequences::Read {
                         path: path.clone(),
@@ -105,7 +244,7 @@ pub fn resolve(
                 let read = if sequences::is_midi(&sequences::head(&path)) {
                     Some(sequence())
                 } else {
-                    match take(&path, folder, header) {
+                    match take(&path, place, header) {
                         Ok((file, measure)) => {
                             if let Some((peaks, step)) = measure {
                                 resolved.measure.push((*id, peaks, step));
@@ -140,18 +279,18 @@ pub fn resolve(
     resolved
 }
 
-/// **A take's file, as a multitrack in `folder` reads it**: its header read
+/// **A take's file, as a multitrack at `place` reads it**: its header read
 /// through `header`, its peaks found in the multitrack's `peaks/`, or the
 /// render that measures them there when they are not -- the peaks' path and
 /// the step. What opening a multitrack does for each of its files, and what
 /// an import does for each file it brings in.
 pub fn take(
     path: &str,
-    folder: &str,
+    place: &Place,
     header: &mut dyn FnMut(&str) -> Result<Header, String>,
 ) -> Result<(TakeFile, Option<(String, Step)>), String> {
     let info = header(path)?;
-    let peaks = peaks_for(folder, path);
+    let peaks = place.peaks_for(path);
     let file = TakeFile {
         path: path.into(),
         peaks: clausters_core::platform::files::exists(&peaks).then(|| peaks.as_str().into()),
@@ -162,15 +301,15 @@ pub fn take(
     if file.peaks.is_some() {
         return Ok((file, None));
     }
-    Ok((file, Some(measure(path, &info, folder))))
+    Ok((file, Some(measure(path, &info, place))))
 }
 
 /// **The render that measures the peaks of the file at `path`**, whose
-/// header is `info`, into the `peaks/` of a multitrack in `folder`: the peaks'
+/// header is `info`, into the `peaks/` of a multitrack at `place`: the peaks'
 /// path and the step. Read before the file is there too, for a file a step
 /// before it writes.
-pub fn measure(path: &str, info: &Header, folder: &str) -> (String, Step) {
-    let peaks = peaks_for(folder, path);
+pub fn measure(path: &str, info: &Header, place: &Place) -> (String, Step) {
+    let peaks = place.peaks_for(path);
     let part = clausters_document::clipboard::SegmentPart {
         path: path.to_string(),
         start: 0,
@@ -189,21 +328,30 @@ pub fn measure(path: &str, info: &Header, folder: &str) -> (String, Step) {
     (peaks, step)
 }
 
-/// **`doc` as a multitrack in `folder` writes it**: every file inside the
-/// folder named relative to it, so the folder can be moved.
-pub fn written(mut doc: MultitrackFile, folder: &str) -> MultitrackFile {
-    relative(&mut doc.file, folder);
-    doc
-}
-
-/// **Every file of `doc`'s table inside `folder` named relative to
-/// it**: what any application's multitrack file is written with.
-pub fn relative(doc: &mut clausters_document::file::DocumentFile, folder: &str) {
+/// **`doc`, read at `from`, on its way to `to`**: a save into another folder.
+/// A relative path is read from its file's folder, so it names its file whole
+/// before the file is somewhere else, and [`written`] names it from there.
+/// Nothing changes for a file saved where it is.
+pub fn moved(doc: &mut clausters_document::file::DocumentFile, from: &Place, to: &Place) {
+    if from.folder.is_empty() || from.folder == to.folder {
+        return;
+    }
     for source in doc.sources.values_mut() {
         if let Location::File { path } = &mut source.location {
-            *path = named(folder, path);
+            *path = from.located(path);
         }
     }
+}
+
+/// **`doc` as a multitrack at `place` writes it**: every file that moves with
+/// it named relative to it ([`Place::named`]).
+pub fn written(mut doc: MultitrackFile, place: &Place) -> MultitrackFile {
+    for source in doc.file.sources.values_mut() {
+        if let Location::File { path } = &mut source.location {
+            *path = place.named(path);
+        }
+    }
+    doc
 }
 
 #[cfg(test)]
@@ -214,13 +362,47 @@ mod tests {
 
     #[test]
     fn a_path_inside_the_multitrack_s_folder_is_written_relative() {
-        assert_eq!(located("/s", "takes/a.wav"), "/s/takes/a.wav");
-        assert_eq!(located("/s", "/home/u/a.wav"), "/home/u/a.wav");
-        assert_eq!(named("/s", "/s/takes/a.wav"), "takes/a.wav");
-        assert_eq!(named("/s", "/home/u/a.wav"), "/home/u/a.wav");
-        assert_eq!(named("/s", "/s/../a.wav"), "/s/../a.wav");
-        assert_eq!(named("", "/home/u/a.wav"), "/home/u/a.wav");
-        assert!(peaks_for("/s", "/s/takes/a.wav").starts_with("/s/peaks/a-"));
+        let s = Place::at("/s", None);
+        assert_eq!(s.located("takes/a.wav"), "/s/takes/a.wav");
+        assert_eq!(s.located("/home/u/a.wav"), "/home/u/a.wav");
+        assert_eq!(s.named("/s/takes/a.wav"), "takes/a.wav");
+        assert_eq!(s.named("/home/u/a.wav"), "/home/u/a.wav");
+        assert_eq!(s.named("/s/../a.wav"), "/s/../a.wav");
+        assert_eq!(Place::default().named("/home/u/a.wav"), "/home/u/a.wav");
+        assert!(s.peaks_for("/s/takes/a.wav").starts_with("/s/peaks/a-"));
+        assert!(s.writes_over("/s/rolls/a.mid") && !s.writes_over("/home/u/a.mid"));
+    }
+
+    /// **In a project what a multitrack keeps is the project's**, and every
+    /// file of it is named from the multitrack's own, wherever the two are.
+    #[test]
+    fn a_multitrack_in_a_project_keeps_and_names_its_files_there() {
+        let a = Place::at("/p/multitrack", Some("/p"));
+        assert_eq!(a.own("audio", "take.wav"), "/p/audio/take.wav");
+        assert_eq!(a.named("/p/audio/take.wav"), "../audio/take.wav");
+        assert_eq!(a.located("../audio/take.wav"), "/p/audio/take.wav");
+        assert_eq!(a.named("/p/multitrack/take.wav"), "take.wav");
+        assert_eq!(a.named("/pp/take.wav"), "/pp/take.wav");
+        let deep = Place::at("/p/a/b", Some("/p"));
+        assert_eq!(deep.named("/p/a/c/take.wav"), "../c/take.wav");
+        assert_eq!(deep.named("/p/take.wav"), "../../take.wav");
+        assert_eq!(
+            Place::at("/p", Some("/p")).named("/p/audio/a.wav"),
+            "audio/a.wav"
+        );
+        // only what a save wrote is written over
+        assert!(a.writes_over("/p/sequences/lead.mid"));
+        assert!(!a.writes_over("/p/roll/lead.mid") && !a.writes_over("/p/multitrack/lead.mid"));
+        // a take's peaks are the project's, and go with it
+        let moved = Place::at("/q/b", Some("/q"));
+        assert_eq!(
+            a.peaks_for("/p/audio/take.wav").strip_prefix("/p"),
+            moved.peaks_for("/q/audio/take.wav").strip_prefix("/q")
+        );
+        assert_ne!(
+            a.peaks_for("/p/audio/take.wav"),
+            a.peaks_for("/p/other/take.wav")
+        );
     }
 
     /// A file's header is read and its peaks, missing, are measured into
@@ -233,7 +415,7 @@ mod tests {
             .with_source(SourceId(2), Source::volatile(Lifetime::Session));
         let resolved = resolve(
             &doc,
-            "/nowhere-s",
+            &Place::at("/nowhere-s", None),
             &mut |path| {
                 assert_eq!(path, "/nowhere-s/takes/a.wav");
                 Ok(Header {

@@ -203,6 +203,7 @@ third column is empty is a concept with one implementation.
 | What is under the pointer, for a press and for the shape said before it | `host::gestures::under` | |
 | Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
 | Where an import's boxes go | `clausters_document::multitrack::import::place` | |
+| Where a multitrack keeps its own files, and how it names any file | `clausters_apps::multitrack::sources::Place`, for the window's save and the clients' | |
 | A sequence's file: read, written, and which of a multitrack's sequences a save writes where | `clausters_apps::multitrack::sequences` (`open`, `externalized`) over `clausters_apps::notes::file`; both clients' `EventSequence.open`/`save` and their `DocumentFile.save` through `clausters_apps::values` | |
 | A MIDI file read track by track | `clausters_midi::read_smf_tracks`, beside `read_smf` over one parse | |
 

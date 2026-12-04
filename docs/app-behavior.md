@@ -974,6 +974,15 @@ code that keeps it lives.
 
 
 - **A failed repair remains reachable.** After resolving an I/O failure, an audio editor's `retry_pending()` / `retryPending()` retries its pending repairs without repeating the edits or measurements. Until repair succeeds, the affected objects remain locked and their sources retained. Concurrent retries cannot dispatch the same repair twice; a successful retry does not repeat the original gesture receipt or change history. A multitrack's session work has nothing to restore, so its refusals are repaired at once and leave nothing to retry.
+- **A multitrack keeps its files in its project, when its file is in one.**
+  The `audio/`, `sequences/` and `peaks/` are the project's, so two multitracks
+  of a project share a take and its peaks, and beside the file otherwise
+  (`multitrack::sources::Place`). Which project is the file's own, the nearest
+  above it, not the one the host is in; only a multitrack with no file yet takes
+  the host's. In a project a save writes over no sequence but the ones in
+  `sequences/`.
+- **A save into another folder goes on naming the same files.** A path read
+  from the folder the file was in is written from the one it is in now.
 - **A multitrack summary belongs to the multitrack that asked for it.** Source measurements publish together after their operation succeeds. A duplicate completion cannot advance a later batch, and a response from a replaced or closed multitrack cannot attach peaks to its successor, even when the source ids are the same.
 - **A multitrack save confirms its captured contents.** The multitrack's destination and checkpoint change only after storage confirms the prepared document. Later edits remain unsaved; conversation and navigation alone do not make it dirty. A save-and-close waits for confirmation, and a failed save keeps the window and the previous destination and checkpoint.
 - **A close form goes down with its answer, in every application.** Its Save runs with the window usable: what the form was up for waits for the confirmed write, stays undone if the write fails, and stays undone if the contents moved meanwhile, the status line saying why. Only a save over the file a take reads refuses edits while it runs, since the file is moved under the list that reads it.

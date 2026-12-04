@@ -80,6 +80,14 @@ impl Project {
         })
     }
 
+    /// **The project `file` is in**: the nearest at or above the file's
+    /// folder, whichever project its program is in. Where a document's own
+    /// files go is a fact of the document, so every program that writes it
+    /// writes them in one place.
+    pub fn of_file(file: &Path) -> Option<Project> {
+        Project::at(nearest(absolute(file).parent()?, FILE)?.parent()?)
+    }
+
     /// **The project at `root`, as its program was told it**: for a page's
     /// own thread, whose client read the folder before naming it.
     pub fn told(root: PathBuf) -> Project {
@@ -299,6 +307,8 @@ impl Data {
 ///   answers [`Place::find`]: `{"root", "start", "problem"}`, each a string or
 ///   null. `project` is what the program was told: nothing, that it has none,
 ///   or the folder.
+/// - `{"of_file": path}` answers [`Project::of_file`]: `{"root"}`, a string or
+///   null.
 /// - `{"create": folder}` answers [`Project::create`]: `{"root"}`.
 /// - `{"config": folder}` answers the nearest `clausters.toml` at or above it:
 ///   `{"path"}`, a string or null.
@@ -331,6 +341,10 @@ fn asked(request: &Value) -> Result<Value, String> {
             "problem": project.and_then(Project::problem),
         }));
     }
+    if let Some(file) = request.get("of_file").and_then(folder_of) {
+        let project = Project::of_file(&file);
+        return Ok(json!({ "root": project.as_ref().map(|p| text(p.root())) }));
+    }
     if let Some(create) = request.get("create").and_then(folder_of) {
         let made = Project::create(&create).map_err(|e| format!("{}: {e}", create.display()))?;
         return Ok(json!({ "root": text(made.root()) }));
@@ -339,7 +353,7 @@ fn asked(request: &Value) -> Result<Value, String> {
         let path = nearest(&start, super::config::FILE);
         return Ok(json!({ "path": path.as_deref().map(text) }));
     }
-    Err("a project is asked to find, create or config".into())
+    Err("a project is asked to find, of_file, create or config".into())
 }
 
 fn folder_of(value: &Value) -> Option<PathBuf> {

@@ -63,14 +63,23 @@ impl Host {
         Vec::new()
     }
 
+    /// What the applications have of the project the host is in.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(super) fn in_project(&self) -> super::audio_app::InProject {
+        super::audio_app::InProject {
+            defs: self.data_folders(),
+            root: self.project.as_ref().map(|p| p.root().to_path_buf()),
+        }
+    }
+
     /// What is kept in the project's folder, opened over the one it is in now:
     /// the GuiDefs, and the defs of the applications' engine.
     fn open_stores(&mut self) {
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
         {
-            let folders = self.data_folders();
+            let project = self.in_project();
             if let Some(audio) = self.audio.as_mut() {
-                audio.keep_defs(folders);
+                audio.set_project(project);
             }
         }
         #[cfg(not(target_arch = "wasm32"))]

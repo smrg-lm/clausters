@@ -371,7 +371,8 @@ class MultitrackEditor(Marking, HostedEditor):
         """**Write the multitrack as the edits have left it**: over the file it
         was opened from, or, given a ``path``, there, which a later `save`
         then writes over. An untitled one needs a ``path`` the first time.
-        Every file inside the multitrack's folder is written relative to it.
+        Every file inside the multitrack's folder, or inside its project
+        (`clausters.Project`), is written relative to it.
         Answers the path written."""
         args = {} if path is None else {"path": self._sent(path)}
         answer = self._do("save", **args) or {}
@@ -419,7 +420,8 @@ class MultitrackEditor(Marking, HostedEditor):
         copied into the multitrack's ``audio/`` folder first, and the multitrack
         reads the copy; a compressed file (FLAC, Ogg, MP3...) is always
         decoded there, since a box reads its samples in place. Either needs
-        a multitrack with a folder: an untitled one refuses them, saying so.
+        a multitrack with a folder: an untitled one outside a project
+        refuses them, saying so.
 
         Answers the sources the files became, in order, once they are
         placed.

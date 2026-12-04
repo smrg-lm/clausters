@@ -78,7 +78,10 @@ over the multitrack's file: {{alt `edit(MultitrackFile.open(path))` || `await ed
 {{alt `saved.save(path)` || `await saved.save(path)`}} has a file too; one with none is refused). Its
 takes are read where they are, never loaded whole: their headers as it opens,
 their peaks as the window draws them -- kept in the multitrack's own `peaks/`
-folder, beside nothing of yours, and measured once when they are missing -- and
+folder, beside nothing of yours, and measured once when they are missing (**in a
+project** the `audio/`, `sequences/` and `peaks/` a multitrack keeps are the
+project's, wherever in it the file is, so two multitracks share a take and its
+peaks) -- and
 their samples as the transport reads each track's regions, summed where they
 overlap. A box of notes plays the sequence the multitrack holds, and a double
 click on one opens its roll in the same application, one history with the
@@ -1124,7 +1127,7 @@ reached held beside it.
 
 {{alt `examples/editors/edit_multitrack.py` || `examples/editors/edit-multitrack.html`}} is the whole of it, by ear and by eye.
 
-**Files come in as File > Import brings them.** {{alt `editor.import_audio(paths, copy=False, at=None, track=None)` || `await editor.importAudio(paths, { copy, at, track })`}} brings sound files into the multitrack: each file a source of the multitrack and a box of its whole length starting at `at` (seconds; the window's mark when not given). The first goes on `track`, on top of what it overlaps there, and each further one on a new track of its own right below it; with no `track` every file goes on a new track at the end, named after its file. **A file is read where it is, and never written**: with `copy` it is copied into the multitrack's `audio/` folder first and the multitrack reads the copy, and a compressed file (FLAC, Ogg, MP3...) is always decoded there, since a box reads its samples in place -- so either needs a multitrack with a folder, and an untitled one says so. {{alt `editor.import_midi(paths, split=True, tempo=None, ...)` || `await editor.importMidi(paths, { split, tempo, ... })`}} brings in a Standard MIDI File or a Clip File the same way, a box of notes as long as its sequence sounds: with `split` each MIDI track that plays notes is a sequence on a track of its own, named after it, and without it the file is one box whose source is the file itself. `tempo` says whether the multitrack takes the first file's tempo map; left out, it does when the multitrack holds no region yet. **An import is one entry of the history**, the tracks it made and the tempo with it, and it ends once what it placed is measured, so a save asked next has nothing to wait for. In the window the File menu's Import submenu asks the same: the files in a chooser, then whether to copy them or how to read a MIDI file, the track the hand holds and the mark. {{alt `examples/editors/import_multitrack.py` || `examples/editors/import-multitrack.html`}} does each of them.
+**Files come in as File > Import brings them.** {{alt `editor.import_audio(paths, copy=False, at=None, track=None)` || `await editor.importAudio(paths, { copy, at, track })`}} brings sound files into the multitrack: each file a source of the multitrack and a box of its whole length starting at `at` (seconds; the window's mark when not given). The first goes on `track`, on top of what it overlaps there, and each further one on a new track of its own right below it; with no `track` every file goes on a new track at the end, named after its file. **A file is read where it is, and never written**: with `copy` it is copied into the multitrack's `audio/` folder first and the multitrack reads the copy, and a compressed file (FLAC, Ogg, MP3...) is always decoded there, since a box reads its samples in place -- so either needs a multitrack with a folder, and an untitled one outside a project says so. {{alt `editor.import_midi(paths, split=True, tempo=None, ...)` || `await editor.importMidi(paths, { split, tempo, ... })`}} brings in a Standard MIDI File or a Clip File the same way, a box of notes as long as its sequence sounds: with `split` each MIDI track that plays notes is a sequence on a track of its own, named after it, and without it the file is one box whose source is the file itself. `tempo` says whether the multitrack takes the first file's tempo map; left out, it does when the multitrack holds no region yet. **An import is one entry of the history**, the tracks it made and the tempo with it, and it ends once what it placed is measured, so a save asked next has nothing to wait for. In the window the File menu's Import submenu asks the same: the files in a chooser, then whether to copy them or how to read a MIDI file, the track the hand holds and the mark. {{alt `examples/editors/import_multitrack.py` || `examples/editors/import-multitrack.html`}} does each of them.
 
 ## The presentation: what a window shows, beside what the multitrack is
 
@@ -1624,8 +1627,9 @@ A buffer read from a file knows its `path` and is written as that file; one allo
 written **volatile** (`Source.volatile()`) — it existed only while the {{alt process || page}}
 did, and a file that promised otherwise would reopen with silence where it
 promised samples. A path inside the multitrack's own folder is written relative, so
-the pair of files moves together; one outside it stays absolute, because a
-save never claims to own the user's file.
+the pair of files moves together, and in a project so is any path inside the
+project, with a `..` for each folder up, so the project moves whole; one outside
+stays absolute, because a save never claims to own the user's file.
 
 **A sequence of events is a source too**: `Source.events(notes)` puts an
 `EventSequence` in the table, and a region whose window names that source is a
@@ -1636,8 +1640,8 @@ MEI, in the multitrack's `sequences/` folder, which the multitrack then names. A
 sequence read from a file with {{alt `EventSequence.open(path)` || `await EventSequence.open(path)`}}
 (see [Event sequences](timelines.md#event-sequences-events-as-data)) is written
 only when it was edited, and never over that file unless it is in the multitrack's
-own folder: an edit of the user's file is saved beside the multitrack under its
-name. A sequence of the `events` format, which no file says, stays inside the
+own folder (in a project, in its `sequences/`): an edit of the user's file is
+saved beside the multitrack under its name. A sequence of the `events` format, which no file says, stays inside the
 multitrack's file. `saved.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
 lane, into its track: the track's fader, its curves, its mute and its meter are
 over its notes as they are over a take (below, "What a multitrack is as

@@ -165,10 +165,11 @@ impl Application for MultitrackEditor {
                 Change::Import(importing)
             }
             Command::Save(mut saved) => {
-                let folder = std::path::Path::new(&saved.path)
-                    .parent()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                let place = super::sources::Place::of(&saved.path);
+                if let Some(path) = &self.file().path {
+                    let from = super::sources::Place::of(path);
+                    super::sources::moved(&mut saved.doc.file, &from, &place);
+                }
                 let mut doc = saved.doc.clone();
                 // a sequence only an undone import minted is not the file's:
                 // no box names it and the multitrack did not hold it
@@ -185,11 +186,11 @@ impl Application for MultitrackEditor {
                 });
                 let sequences = super::sequences::externalized(
                     &mut doc.file,
-                    &folder,
+                    &place,
                     &self.document_read(),
                     &|path| clausters_core::platform::files::exists(path),
                 );
-                let written = super::sources::written(doc, &folder);
+                let written = super::sources::written(doc, &place);
                 let contents = serde_json::to_vec_pretty(&written).map_err(|e| e.to_string())?;
                 let mut steps = Vec::with_capacity(sequences.len() + 1);
                 for file in &sequences {

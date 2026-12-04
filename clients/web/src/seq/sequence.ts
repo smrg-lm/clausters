@@ -18,7 +18,7 @@ import {
     event_of_midi as coreEventOfMidi,
 } from "../core/clausters_core_web.js";
 import { midiReadClip, midiReadSmf, midiWriteClipUmp, midiWriteSmfTempo, requireCore } from "../base/core.ts";
-import { readFileAt, writeFileAt } from "../base/files.ts";
+import { absolutePath, readFileAt, writeFileAt } from "../base/files.ts";
 import { documentAnswer } from "../document/format.ts";
 import { Moment } from "../base/moment.ts";
 import type { TempoClock } from "../base/clock.ts";
@@ -750,7 +750,7 @@ export class EventSequence {
         const bytes = await readFileAt(path);
         const read = documentAnswer({ sequence_read: Array.from(bytes) }).value;
         const sequence = EventSequence.fromData(read);
-        sequence.opened = { path, sequence: read };
+        sequence.opened = { path: absolutePath(path), sequence: read };
         return sequence;
     }
 
@@ -764,7 +764,7 @@ export class EventSequence {
     async save(path: string): Promise<string> {
         const written = documentAnswer({ sequence_write: this.data() }).value as { bytes: number[] };
         await writeFileAt(path, Uint8Array.from(written.bytes));
-        this.opened = { path, sequence: this.data() };
+        this.opened = { path: absolutePath(path), sequence: this.data() };
         return path;
     }
 

@@ -19,6 +19,7 @@ import test from "node:test";
 
 import { loadCore } from "../src/base/core.ts";
 import { DOCUMENT_FORMAT } from "../src/document.ts";
+import { Project } from "../src/project.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
@@ -431,6 +432,41 @@ test("a sequence is saved as a file and the user's is never written", async () =
         assert.deepEqual(written["1"].location, { at: "file", path: "sequences/song.mid" });
         assert.deepEqual(await read(song), original);
         assert.equal([...(await EventSequence.open(`${root}/file/sequences/song.mid`)).events].length, 2);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test("a multitrack in a project names and writes its files there", async () => {
+    // Its sequences are the project's, the user's own in the project are never
+    // written over, and one saved into another folder still names its takes.
+    await loadCore();
+    const { mkdtemp, mkdir, readFile: read, writeFile, rm, stat } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const root = await mkdtemp(`${tmpdir()}/multitrack-project-`);
+    try {
+        const project = await Project.create(`${root}/song`);
+        for (const name of ["multitrack", "roll"]) await mkdir(project.path(name));
+        const lead = project.path("roll", "lead.mid");
+        const tune = new EventSequence([[0.0, new Event({ midinote: 60, sustain: 1.0 })]]);
+        tune.setMidi("1.0");
+        await writeFile(lead, tune.toSmf());
+        const original = await read(lead);
+        const opened = await EventSequence.open(lead);
+        const file = new MultitrackFile();
+        file.sources.set(1, Source.events(opened));
+        file.sources.set(2, Source.file("audio/take.wav"));
+        const saved = async (path: string) => {
+            const written = JSON.parse(await read(path, "utf8")).sources as Record<string, { location: { path: string } }>;
+            return ["1", "2"].map((id) => written[id]!.location.path);
+        };
+        file.path = project.path("old.json");
+        assert.deepEqual(await saved(await file.save(project.path("multitrack", "a.json"))),
+            ["../roll/lead.mid", "../audio/take.wav"]);
+        opened.events.add(1.0, new Event({ midinote: 64, sustain: 1.0 }));
+        assert.deepEqual(await saved(await file.save()), ["../sequences/lead.mid", "../audio/take.wav"]);
+        assert.deepEqual(await read(lead), original);
+        await assert.rejects(stat(project.path("multitrack", "sequences")));
     } finally {
         await rm(root, { recursive: true, force: true });
     }

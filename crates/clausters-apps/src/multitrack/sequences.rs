@@ -12,7 +12,9 @@
 //! for a client's ([`externalized`]): a sequence read from a file and left
 //! as it was is not written and is named where it is; one edited is
 //! written in place when its file is in the multitrack's folder, and into the
-//! folder's `sequences/` under its file's stem when the file is the user's;
+//! folder's `sequences/` under its file's stem when the file is the user's,
+//! which in a project is every file but the ones in its `sequences/`
+//! ([`Place::writes_over`](super::sources::Place::writes_over));
 //! a sequence no file holds yet (a multitrack written with the sequence
 //! inside, one a client handed over, a MIDI track an import kept apart) is
 //! written into `sequences/` the same way. A sequence of the `events`
@@ -26,7 +28,7 @@ use clausters_document::{EventSequence, SourceId};
 
 use clausters_document::file::DocumentFile;
 
-use super::sources::{located, named};
+use super::sources::Place;
 
 /// The folder of a multitrack's folder its sequences are written into.
 pub const SEQUENCES: &str = "sequences";
@@ -91,7 +93,7 @@ pub struct Written {
     pub sequence: EventSequence,
 }
 
-/// **The sequence files a save of `doc` into `folder` writes**, the
+/// **The sequence files a save of `doc` at `place` writes**, the
 /// multitrack's table changed to name them -- each sequence it holds inside
 /// (`Location::Events`) named by a file instead, as the module says, the
 /// rest left as they are. `read` is how each sequence's file was read;
@@ -103,7 +105,7 @@ pub struct Written {
 /// (a page, in a build with no engraver), stays inside.
 pub fn externalized(
     doc: &mut DocumentFile,
-    folder: &str,
+    place: &Place,
     read: &HashMap<SourceId, Read>,
     taken: &dyn Fn(&str) -> bool,
 ) -> Vec<Written> {
@@ -113,7 +115,7 @@ pub fn externalized(
         .sources
         .values()
         .filter_map(|source| match &source.location {
-            Location::File { path } => Some(located(folder, path)),
+            Location::File { path } => Some(place.located(path)),
             _ => None,
         })
         .collect();
@@ -132,14 +134,14 @@ pub fn externalized(
                 };
                 continue;
             }
-            Some(was) if named(folder, &was.path) != was.path => was.path.clone(),
+            Some(was) if place.writes_over(&was.path) => was.path.clone(),
             was => {
                 let stem = was.map_or_else(
                     || format!("sequence-{}", id.0),
                     |was| super::import::stem(&was.path),
                 );
                 let extension = crate::notes::file::extension(sequence.format());
-                let path = unique(folder, &stem, extension, &chosen, taken);
+                let path = unique(place, &stem, extension, &chosen, taken);
                 chosen.insert(path.clone());
                 path
             }
@@ -157,10 +159,10 @@ pub fn externalized(
     written
 }
 
-/// `stem.extension` in the `sequences/` of a multitrack in `folder`, numbered
+/// `stem.extension` in the `sequences/` of a multitrack at `place`, numbered
 /// (`stem-2.mid`) past a name the multitrack or the disk has.
 fn unique(
-    folder: &str,
+    place: &Place,
     stem: &str,
     extension: &str,
     chosen: &BTreeSet<String>,
@@ -173,7 +175,7 @@ fn unique(
         } else {
             format!("{stem}-{n}.{extension}")
         };
-        let path = located(folder, &format!("{SEQUENCES}/{name}"));
+        let path = place.own(SEQUENCES, &name);
         if !chosen.contains(&path) && !taken(&path) {
             return path;
         }
@@ -228,7 +230,7 @@ mod tests {
             },
         )]);
         let mut saved = doc(vec![inside(1, notes(60.0))]);
-        let written = externalized(&mut saved, "/s", &read, &|_| false);
+        let written = externalized(&mut saved, &Place::at("/s", None), &read, &|_| false);
         assert!(written.is_empty());
         assert_eq!(
             location(&saved, 1),
@@ -259,7 +261,7 @@ mod tests {
             ),
         ]);
         let mut saved = doc(vec![inside(1, notes(62.0)), inside(2, notes(64.0))]);
-        let written = externalized(&mut saved, "/s", &read, &|path| {
+        let written = externalized(&mut saved, &Place::at("/s", None), &read, &|path| {
             path == "/s/sequences/song.mid"
         });
         let paths: Vec<_> = written.iter().map(|w| w.path.as_str()).collect();
@@ -279,7 +281,9 @@ mod tests {
         let mut events = notes(60.0);
         events.midi = None;
         let mut saved = doc(vec![inside(3, notes(60.0)), inside(4, events)]);
-        let written = externalized(&mut saved, "/s", &HashMap::new(), &|_| false);
+        let written = externalized(&mut saved, &Place::at("/s", None), &HashMap::new(), &|_| {
+            false
+        });
         assert_eq!(written.len(), 1);
         assert_eq!(written[0].path, "/s/sequences/sequence-3.mid");
         assert!(matches!(location(&saved, 4), Location::Events { .. }));

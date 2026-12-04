@@ -7,7 +7,8 @@
  */
 
 import { DOCUMENT_FORMAT } from "./format.ts";
-import { listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
+import { absolutePath, listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
+import { _projectOfFile, type Project } from "../project.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
 import { type Extra, documentAnswer, num, readWhole, unknownFields, writeValue } from "./format.ts";
@@ -300,8 +301,10 @@ export class DocumentFile {
      * and the table names the file -- unless it was opened from a file
      * ({@link EventSequence.open}) and not edited since, when the table names
      * that file and nothing is written; a file the user keeps outside the
-     * file's folder is never written over. One of the `events` format,
-     * which no file says, stays inside.
+     * file's folder is never written over. In a project ({@link Project}) the
+     * folder is the project's, and every file of the project but the ones in
+     * its `sequences/` is the user's. One of the `events` format, which no file
+     * says, stays inside.
      */
     async save(path?: string): Promise<string> {
         const target = path ?? this.path;
@@ -310,18 +313,22 @@ export class DocumentFile {
         }
         let written = this.write();
         const held = [...this.sources].filter(([, source]) => source.sequence !== undefined);
-        if (held.length > 0) {
-            const cut = target.lastIndexOf("/");
-            const folder = cut < 0 ? "" : target.slice(0, cut);
+        const folderOf = (path: string): string => absolutePath(path).replace(/\/[^/]*$/, "");
+        const folder = folderOf(target);
+        // the folder its relative paths are read from until now
+        const was = this.path === null ? null : folderOf(this.path);
+        if (held.length > 0 || (was !== null && was !== folder)) {
+            const project = await _projectOfFile(target);
             const read: Record<string, unknown> = {};
             for (const [id, source] of held) {
                 const opened = (source.sequence as EventSequence).opened;
                 if (opened !== null) read[String(id)] = opened;
             }
-            const under = folder === "" ? "sequences" : `${folder}/sequences`;
+            const under = `${project ?? folder}/sequences`;
             const taken = (await listDirectoryAt(under)).map((name) => `${under}/${name}`);
-            const answer = documentAnswer({ sequence_files: { file: written, folder, read, taken } })
-                .value as { file: Extra; write: { source: number; path: string }[] };
+            const answer = documentAnswer({
+                sequence_files: { file: written, folder, project, from: was, read, taken },
+            }).value as { file: Extra; write: { source: number; path: string }[] };
             const sequences = new Map(held.map(([id, source]) => [id, source.sequence as EventSequence]));
             for (const file of answer.write) {
                 const sequence = sequences.get(file.source);
@@ -332,7 +339,7 @@ export class DocumentFile {
             }
             written = answer.file;
             const table = written.sources as Record<string, { location: Extra }>;
-            for (const [id, source] of held) {
+            for (const [id, source] of this.sources) {
                 const location = table[String(id)].location;
                 if (location.at === "file") source.location = { ...location };
             }
