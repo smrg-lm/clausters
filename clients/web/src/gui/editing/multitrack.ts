@@ -461,8 +461,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **MIDI files brought into the multitrack**, as File > Import > MIDI
-     * file... brings them: a Standard MIDI File or a MIDI 2.0 Clip File,
-     * placed at `at` (seconds; the window's mark when not given) on `track`
+     * file... brings them: a Standard MIDI File, a MIDI 2.0 Clip File or a
+     * sequence's own ({@link EventSequence.save}), placed at `at` (seconds; the window's mark when not given) on `track`
      * and below it, as {@link MultitrackEditor.importAudio} places sound
      * files, a box of notes as long as its sequence sounds.
      *

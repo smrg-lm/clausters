@@ -262,7 +262,7 @@ pub fn audio(
     })
 }
 
-/// **MIDI files, prepared**: each read through `read` as the roll's Open
+/// **Files of notes, prepared**, a MIDI file or a sequence's own: each read through `read` as the roll's Open
 /// reads one, given a source by `fresh` -- the file itself, which the
 /// multitrack then names, or, where `request` asks for a track for each MIDI
 /// track and the file has several that play notes, each of those a
@@ -270,8 +270,8 @@ pub fn audio(
 /// the sequence's own tempo. The multitrack takes the first file's tempo
 /// map where `request` says so, or, saying nothing, where it is `empty`.
 ///
-/// Refused, with the reason, for no files and for a file that is no MIDI
-/// file.
+/// Refused, with the reason, for no files and for a file that holds no
+/// sequence, a score among them.
 pub fn midi(
     request: &Request,
     at: f64,
@@ -286,8 +286,8 @@ pub fn midi(
     let mut tempo = None;
     for path in &request.paths {
         let bytes = read(path).map_err(|why| format!("{path}: {why}"))?;
-        if !sequences::is_midi(&bytes) {
-            return Err(format!("{path}: not a MIDI file"));
+        if !crate::notes::file::is_sequence(&bytes) {
+            return Err(format!("{path}: neither a MIDI file nor a sequence's own"));
         }
         let stem = stem(path);
         let whole = || -> Result<Vec<(String, EventSequence, Option<sequences::Read>)>, String> {
@@ -681,7 +681,7 @@ pub(crate) mod tests {
 
     /// **One box for the whole file**: the source is the user's file,
     /// read as it was; a multitrack that holds regions keeps its tempo
-    /// unless asked; and a file that is no MIDI file is refused.
+    /// unless asked; and a file that holds no sequence is refused.
     #[test]
     fn a_midi_file_whole_is_the_file_itself() {
         let bytes = smf(&[("Lead", 72), ("Bass", 40)]);
@@ -710,6 +710,6 @@ pub(crate) mod tests {
             &mut counter(),
             &mut |_| Ok(b"RIFF\0\0\0\0WAVE".to_vec()),
         );
-        assert!(refused.unwrap_err().contains("not a MIDI file"));
+        assert!(refused.unwrap_err().contains("neither a MIDI file"));
     }
 }

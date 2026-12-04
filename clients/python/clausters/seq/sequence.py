@@ -604,16 +604,16 @@ class EventSequence:
 
     @classmethod
     def open(cls, path) -> "EventSequence":
-        """**The sequence the MIDI file at ``path`` holds**, as a sound file is
+        """**The sequence the file at ``path`` holds**, as a sound file is
         opened: a Standard MIDI File or a MIDI 2.0 Clip File, told by its
-        header and read as `from_smf` and `from_clip` read one -- the reading
-        the applications do. The sequence remembers the file and what it held,
+        header and read as `from_smf` and `from_clip` read one, or a
+        sequence's own file (`save`) -- the reading the applications do. The sequence remembers the file and what it held,
         so a session that names it (`clausters.document.Source.events`) saves
         it only when it was edited, and never over this file unless it is in
         the session's own folder.
 
         Raises:
-            ValueError: a file that is no MIDI file.
+            ValueError: a file of none of these, or another application's.
         """
         import os
 
@@ -626,8 +626,11 @@ class EventSequence:
 
     def save(self, path) -> str:
         """**Writes the sequence as the file of its format** at ``path``: a
-        Standard MIDI File for MIDI 1.0, MPE and a sequence that states no
-        spec, a MIDI 2.0 Clip File for 2.0 -- as the applications write one.
+        Standard MIDI File for MIDI 1.0 and MPE, a MIDI 2.0 Clip File for 2.0
+        -- as the applications write one. A sequence that states no spec, one
+        for the server, has a file of its own, JSON, which holds it whole: its
+        `instrument`s, every key of every event and its automation. `to_smf`
+        and `to_clip` write it as MIDI, with what MIDI says of it.
         From then on the sequence is the file's (`open`). Answers the path."""
         import os
 

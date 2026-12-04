@@ -1,5 +1,5 @@
 //! **A sequence's file is a source**: a Standard MIDI File, a MIDI 2.0 Clip
-//! File or a score, named by a multitrack as a take is, read when the multitrack
+//! File, a sequence's own or a score, named by a multitrack as a take is, read when the multitrack
 //! opens, and written at its save only when it was edited -- and never over
 //! the user's own file.
 //!
@@ -17,8 +17,8 @@
 //! ([`Place::writes_over`](super::sources::Place::writes_over));
 //! a sequence no file holds yet (a multitrack written with the sequence
 //! inside, one a client handed over, a MIDI track an import kept apart) is
-//! written into `sequences/` the same way. A sequence of the `events`
-//! format, which no file says, stays inside the multitrack.
+//! written into `sequences/` the same way. A sequence for the server that was
+//! read from no file stays inside the multitrack, whose file holds one whole.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -43,15 +43,9 @@ pub struct Read {
     pub sequence: EventSequence,
 }
 
-/// **Whether a file's first bytes are a MIDI file's**: a Standard MIDI
-/// File's `MThd` or a Clip File's `SMF2CLIP`. A score is told by being read.
-#[must_use]
-pub fn is_midi(head: &[u8]) -> bool {
-    head.starts_with(b"MThd") || head.starts_with(b"SMF2CLIP")
-}
-
 /// **The first bytes of the file at `path`**, through the core's file
-/// layer: what tells a MIDI file from a sound file without reading either.
+/// layer: what tells a sequence from a sound file without reading either
+/// ([`crate::notes::file::is_sequence`]).
 #[must_use]
 pub fn head(path: &str) -> Vec<u8> {
     use std::io::Read as _;
@@ -101,8 +95,8 @@ pub struct Written {
 /// numbered past. Any application's multitrack file: the table is the
 /// envelope's.
 ///
-/// A sequence whose format no file says, or one a writer here cannot write
-/// (a page, in a build with no engraver), stays inside.
+/// A sequence for the server that no file held, or one a writer here cannot
+/// write (a page, in a build with no engraver), stays inside.
 pub fn externalized(
     doc: &mut DocumentFile,
     place: &Place,
@@ -124,7 +118,9 @@ pub fn externalized(
             continue;
         };
         let sequence = (**sequence).clone();
-        if sequence.format() == Format::Events {
+        // one for the server that no file holds is the multitrack's own
+        let own = |was: &Read| was.sequence.format() == Format::Events;
+        if sequence.format() == Format::Events && !read.get(id).is_some_and(own) {
             continue;
         }
         let path = match read.get(id) {
@@ -275,9 +271,9 @@ mod tests {
     }
 
     /// A sequence no file held is written under the source's number; one
-    /// of the `events` format stays inside.
+    /// for the server stays inside.
     #[test]
-    fn a_sequence_held_inside_is_written_out_unless_no_file_says_it() {
+    fn a_sequence_held_inside_is_written_out_unless_it_is_for_the_server() {
         let mut events = notes(60.0);
         events.midi = None;
         let mut saved = doc(vec![inside(3, notes(60.0)), inside(4, events)]);
@@ -289,10 +285,37 @@ mod tests {
         assert!(matches!(location(&saved, 4), Location::Events { .. }));
     }
 
+    /// **A sequence for the server that a file holds is that file**, as one of
+    /// a MIDI format is: named where it is while nobody edits it, and an edit
+    /// written as its own kind beside the multitrack.
     #[test]
-    fn a_midi_file_is_told_by_its_first_bytes() {
-        assert!(is_midi(b"MThd\0\0\0\x06"));
-        assert!(is_midi(b"SMF2CLIP"));
-        assert!(!is_midi(b"RIFF\0\0\0\0"));
+    fn a_sequence_for_the_server_read_from_its_file_is_a_source_too() {
+        let events = |pitch| EventSequence {
+            midi: None,
+            ..notes(pitch)
+        };
+        let read = [(1, "/u/a.json"), (2, "/u/b.json")]
+            .into_iter()
+            .map(|(id, path)| {
+                let sequence = events(60.0);
+                (
+                    SourceId(id),
+                    Read {
+                        path: path.into(),
+                        sequence,
+                    },
+                )
+            })
+            .collect();
+        let mut saved = doc(vec![inside(1, events(60.0)), inside(2, events(62.0))]);
+        let written = externalized(&mut saved, &Place::at("/s", None), &read, &|_| false);
+        let paths: Vec<_> = written.iter().map(|w| w.path.as_str()).collect();
+        assert_eq!(paths, ["/s/sequences/b.json"]);
+        assert_eq!(
+            location(&saved, 1),
+            &Location::File {
+                path: "/u/a.json".into()
+            }
+        );
     }
 }

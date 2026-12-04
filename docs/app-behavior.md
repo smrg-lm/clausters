@@ -1051,8 +1051,10 @@ code that keeps it lives.
   close or a change of file with changes the file does not hold asks first,
   as every application's window does (`crate::file`, the score editor's
   rule written once). Save writes the file of the format: MEI for a page, a
-  Standard MIDI File for MIDI 1.0, MPE and a sequence for the server, a Clip
-  File for MIDI 2.0. A roll over a client's sequence hands it back when New,
+  Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0, and for a
+  sequence for the server a file of its own, which holds all of it. No save
+  changes the format: a MIDI file of a sequence for the server is a
+  conversion. A roll over a client's sequence hands it back when New,
   Open... or Close File put another in its place, as a multitrack does, and
   saves nothing. A roll over a multitrack box's sequence, or opened beside
   another window over its sequence, is a view of that window's document:

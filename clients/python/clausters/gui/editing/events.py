@@ -200,7 +200,7 @@ class NotesEditor(Marking, SequenceHandler):
 
     def open_file(self, path) -> None:
         """**The sequence in the file at ``path`` in the window** (a Standard
-        MIDI File, a Clip File, MEI), as its File > Open opens one, letting
+        MIDI File, a Clip File, a sequence's own, MEI), as its File > Open opens one, letting
         go of the sequence it was opened over as `new_file` does. A file
         that does not read raises and leaves everything as it was."""
         self._do("open_file", path=self._sent(path))

@@ -439,8 +439,8 @@ class MultitrackEditor(Marking, HostedEditor):
     def import_midi(self, paths, *, split: bool = True, tempo: "bool | None" = None,
                     at: "float | None" = None, track=None) -> list:
         """**MIDI files brought into the multitrack**, as File > Import >
-        MIDI file... brings them: a Standard MIDI File or a MIDI 2.0 Clip
-        File, placed at ``at`` (seconds; the window's mark when not given)
+        MIDI file... brings them: a Standard MIDI File, a MIDI 2.0 Clip
+        File or a sequence's own (`clausters.seq.EventSequence.save`), placed at ``at`` (seconds; the window's mark when not given)
         on ``track`` and below it, as `import_audio` places sound files, a
         box of notes as long as its sequence sounds.
 

@@ -264,7 +264,8 @@ class DocumentFile:
         a project (`clausters.Project`) the folder is the project's, and
         every file of the project but the ones in its ``sequences/`` is
         the user's.
-        One of the ``events`` format, which no file says, stays inside.
+        One of the ``events`` format that was opened from no file stays
+        inside, whole.
 
         Raises:
             ValueError: when there is no ``path`` and the file was never

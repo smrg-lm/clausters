@@ -3008,7 +3008,7 @@ nothing.
   leaves that file as it was; a multitrack with no project is saved byte for
   byte as today.
 
-- ⬜ **X52 - A sequence of events has a file.** A sequence for the server is the
+- ✅ **X52 - A sequence of events has a file.** A sequence for the server is the
   one structure an application edits that no standard file says: saved as MIDI
   it loses its `instrument` and every key a note has beyond pitch, time and
   velocity, and only a multitrack's file or a script keeps it. It is also what

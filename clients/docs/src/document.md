@@ -1641,8 +1641,8 @@ sequence read from a file with {{alt `EventSequence.open(path)` || `await EventS
 (see [Event sequences](timelines.md#event-sequences-events-as-data)) is written
 only when it was edited, and never over that file unless it is in the multitrack's
 own folder (in a project, in its `sequences/`): an edit of the user's file is
-saved beside the multitrack under its name. A sequence of the `events` format, which no file says, stays inside the
-multitrack's file. `saved.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
+saved beside the multitrack under its name. A sequence for the server (`events`) is a file too when it was opened from one or saved as one; built in the script, it stays inside the
+multitrack's file, which holds one whole. `saved.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
 lane, into its track: the track's fader, its curves, its mute and its meter are
 over its notes as they are over a take (below, "What a multitrack is as
 nodes"). And **a double click on it opens its roll** — a notes editor over the

@@ -3,16 +3,24 @@
 //! A sequence is edited as a file of one format
 //! (`clausters_document::events::format`), so its file is what that format
 //! is: an MEI file for a page, a Standard MIDI File for MIDI 1.0 and MPE, a
-//! MIDI 2.0 Clip File for MIDI 2.0 -- and a sequence for the server, which
-//! states no spec, a Standard MIDI File, the spelling every reader has. A
-//! file is read back by what it is: a MIDI file by its header, and any other
-//! as a score, through the engraver the application holds
-//! ([`ScoreReader`]), since this crate links none.
+//! MIDI 2.0 Clip File for MIDI 2.0. **A sequence for the server has a file of
+//! its own**, since no file of the field says which def a note plays and every
+//! key it gives it: the envelope every application's file is
+//! ([`DocumentFile`]), belonging to [`APPLICATION`], with the sequence in its
+//! contents. Written as a MIDI file instead it is another sequence, which is
+//! what a conversion makes.
+//!
+//! A file is read back by what it is, whatever its name: a MIDI file by its
+//! header, a sequence's own by being JSON, and any other as a score, through
+//! the engraver the application holds ([`ScoreReader`]), since this crate links
+//! none.
 
 use std::sync::Arc;
 
-use clausters_document::EventSequence;
+use clausters_core::formats::bundle::write::canonical;
 use clausters_document::events::{Format, MidiSpec};
+use clausters_document::file::DocumentFile;
+use clausters_document::{Document, EventSequence};
 
 use crate::forms::FileType;
 
@@ -39,7 +47,14 @@ const PPQ: u16 = 480;
 /// The kinds of file a roll opens, and the ones it writes
 /// ([`crate::kinds`]).
 pub use crate::kinds::ROLLS as OPENS;
-use crate::kinds::{CLIP, MEI, SMF};
+use crate::kinds::{CLIP, EVENTS, MEI, SMF};
+
+/// **The application a sequence's own file belongs to**, as its metadata names
+/// it.
+pub const APPLICATION: &str = "notes";
+
+/// The key the sequence is under in its file's contents.
+const SEQUENCE: &str = "sequence";
 
 /// **The kind of file a sequence of `format` is saved as**: the one its
 /// format is written in ([`extension`]).
@@ -48,7 +63,8 @@ pub fn written(format: Format) -> &'static [FileType] {
     match format {
         Format::Notation => &[MEI],
         Format::Midi(MidiSpec::Midi2) => &[CLIP],
-        Format::Midi(_) | Format::Events => &[SMF],
+        Format::Midi(_) => &[SMF],
+        Format::Events => &[EVENTS],
     }
 }
 
@@ -58,18 +74,34 @@ pub fn extension(format: Format) -> &'static str {
     match format {
         Format::Notation => "mei",
         Format::Midi(MidiSpec::Midi2) => "midi2",
-        Format::Midi(_) | Format::Events => "mid",
+        Format::Midi(_) => "mid",
+        Format::Events => "json",
     }
+}
+
+/// **Whether a file's first bytes are a MIDI file's**: a Standard MIDI
+/// File's `MThd` or a Clip File's `SMF2CLIP`.
+#[must_use]
+pub fn is_midi(head: &[u8]) -> bool {
+    head.starts_with(b"MThd") || head.starts_with(b"SMF2CLIP")
+}
+
+/// **Whether a file's first bytes say it holds a sequence** that needs no
+/// engraver: a MIDI file's, or a JSON document's, which only its whole says
+/// whose it is. A score is told by being read.
+#[must_use]
+pub fn is_sequence(head: &[u8]) -> bool {
+    is_midi(head) || head.trim_ascii_start().starts_with(b"{")
 }
 
 /// **The sequence a file's bytes hold**: a Standard MIDI File (`MThd`) or a
 /// MIDI 2.0 Clip File (`SMF2CLIP`) by its header, read as a client's
-/// `from_smf` and `from_clip` read one, and any other file as a score through
-/// `scores`.
+/// `from_smf` and `from_clip` read one, a sequence's own file by being JSON,
+/// and any other file as a score through `scores`.
 ///
 /// # Errors
-/// When the bytes are no file of these, or a score with no engraver to read
-/// it.
+/// When the bytes are no file of these, another application's file, or a score
+/// with no engraver to read it.
 pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence, String> {
     if bytes.starts_with(b"SMF2CLIP") {
         let read = clausters_midi::read_clip(bytes)?;
@@ -79,6 +111,9 @@ pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence,
         let read = clausters_midi::read_smf(bytes)?;
         let tempo: Vec<(u32, u32)> = read.tempo.iter().map(|m| (m.tick, m.micros)).collect();
         return EventSequence::from_midi(read.ppq, &read.events, &tempo);
+    }
+    if is_sequence(bytes) {
+        return read_own(bytes);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "neither a MIDI file nor a score")?;
     let scores = scores
@@ -95,8 +130,37 @@ pub fn write(sequence: &EventSequence) -> Result<Vec<u8>, String> {
     match sequence.format() {
         Format::Notation => page(sequence),
         Format::Midi(MidiSpec::Midi2) => Ok(midi_file(sequence, true)),
-        Format::Midi(_) | Format::Events => Ok(midi_file(sequence, false)),
+        Format::Midi(_) => Ok(midi_file(sequence, false)),
+        Format::Events => own_file(sequence),
     }
+}
+
+/// **A sequence in its own file**: every key of every event, the automation,
+/// the tempo and the rest, as a multitrack's file holds one inside. It is
+/// canonical JSON, so both clients and every application write the same
+/// bytes: a client's `1.0` and another's `1` are one number.
+fn own_file(sequence: &EventSequence) -> Result<Vec<u8>, String> {
+    let mut file = DocumentFile::new(APPLICATION, Document::empty());
+    let written = serde_json::to_value(sequence).map_err(|e| e.to_string())?;
+    file.contents.insert(SEQUENCE.to_string(), written);
+    let file = serde_json::to_value(&file).map_err(|e| e.to_string())?;
+    Ok((canonical(&file, Some(2)) + "\n").into_bytes())
+}
+
+/// The sequence [`own_file`] wrote.
+fn read_own(bytes: &[u8]) -> Result<EventSequence, String> {
+    let mut file = DocumentFile::read_slice(bytes).map_err(|e| format!("not a sequence: {e}"))?;
+    if !file.belongs_to(APPLICATION) {
+        return Err(format!(
+            "the file belongs to the {} application, and holds no sequence of its own",
+            file.metadata.application
+        ));
+    }
+    let sequence = file
+        .contents
+        .remove(SEQUENCE)
+        .ok_or("the file holds no sequence")?;
+    serde_json::from_value(sequence).map_err(|e| format!("not a sequence: {e}"))
 }
 
 /// **`sequence` as a MIDI file**, a MIDI 2.0 Clip File when `clip`, else a
@@ -191,6 +255,38 @@ mod tests {
             assert_eq!(back.format(), Format::Midi(spec));
         }
         assert_eq!(extension(Format::Midi(MidiSpec::Midi2)), "midi2");
+    }
+
+    #[test]
+    fn a_file_of_notes_is_told_by_its_first_bytes() {
+        assert!(is_midi(b"MThd\0\0\0\x06") && is_midi(b"SMF2CLIP"));
+        assert!(is_sequence(b"MThd\0\0\0\x06") && is_sequence(b" \n{\"form"));
+        assert!(!is_midi(b"RIFF\0\0\0\0") && !is_sequence(b"RIFF\0\0\0\0"));
+        assert!(!is_sequence(b"<mei/>") && !is_sequence(b""));
+    }
+
+    /// **A sequence for the server is written whole in a file of its own**, and
+    /// another application's file is refused by its name, each way.
+    #[test]
+    fn a_sequence_for_the_server_has_a_file_that_says_all_of_it() {
+        let mut sequence = EventSequence::new(vec![Event::new(
+            0.5,
+            json!({"midinote": 60, "sustain": 1, "instrument": "pluck", "pan": -0.25}),
+        )]);
+        sequence.tempo_map = Some(clausters_core::timing::tempomap::TempoMap::new(1.5));
+        let bytes = write(&sequence).unwrap();
+        assert!(is_sequence(&bytes) && !is_midi(&bytes));
+        assert_eq!(read(&bytes, None).unwrap(), sequence);
+        assert_eq!(extension(Format::Events), "json");
+        assert_eq!(written(Format::Events), [EVENTS]);
+        let refused = crate::multitrack::file::MultitrackFile::read_slice(&bytes).unwrap_err();
+        assert!(
+            refused.to_string().contains("notes application"),
+            "{refused}"
+        );
+        let other = crate::multitrack::file::MultitrackFile::new(Document::empty());
+        let refused = read(&serde_json::to_vec(&other).unwrap(), None).unwrap_err();
+        assert!(refused.contains("multitrack application"), "{refused}");
     }
 
     /// **A score is read through the engraver handed in**, and without one

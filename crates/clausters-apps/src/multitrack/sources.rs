@@ -241,7 +241,7 @@ pub fn resolve(
                         sequence,
                     })
                 };
-                let read = if sequences::is_midi(&sequences::head(&path)) {
+                let read = if crate::notes::file::is_sequence(&sequences::head(&path)) {
                     Some(sequence())
                 } else {
                     match take(&path, place, header) {

@@ -7,6 +7,9 @@
 // reading alike.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { loadCore } from "../src/base/core.ts";
@@ -357,6 +360,36 @@ test("a sequence's curves go to a MIDI file and back", () => {
     const bent = [...back.events].find((e) => e.automation.length > 0)!;
     assert.deepEqual(bent.automation.item(0).target, { bend: true });
     assert.ok(Math.abs(Number(bent.automation.item(0).points[0].value) - 6.0) < 1e-9);
+});
+
+// The file of the next test, without its spaces: the same text in both suites,
+// so both clients write the same one.
+const OWN_FILE =
+    '{"format":5,"metadata":{"application":"notes"},"sequence":{"automation":[{"i' +
+    'd":2,"points":[{"at":0,"value":0.5},{"at":2,"value":1}],"target":{"control":' +
+    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"dur":1,"has_' +
+    'gate":false,"instrument":"pluck","legato":0.8,"midinote":60,"octave":5,"pan"' +
+    ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,' +
+    '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}';
+
+test("a sequence for the server has a file of its own", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "clausters-sequence-"));
+    const seq = new EventSequence([], { tempoMap: new TempoMap(1.5) });
+    seq.events.add(0.0, { instrument: "pluck", midinote: 60, sustain: 1.0, pan: -0.25 });
+    const points: [number, number][] = [
+        [0.0, 0.5],
+        [2.0, 1.0],
+    ];
+    seq.automation.add({ control: "cutoff" }, { points });
+    const path = join(folder, "line.json");
+    assert.equal(await seq.save(path), path);
+    assert.equal(readFileSync(path, "utf8").replace(/\s/g, ""), OWN_FILE);
+    const back = await EventSequence.open(path);
+    assert.equal(back.format, "events");
+    assert.deepEqual(back.data(), seq.data());
+    const other = join(folder, "other.json");
+    writeFileSync(other, '{"format": 5, "metadata": {"application": "multitrack"}}');
+    await assert.rejects(EventSequence.open(other), /multitrack application/);
 });
 
 test("a sequence goes to a MIDI 2.0 clip and back", () => {

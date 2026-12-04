@@ -206,7 +206,7 @@ export class NotesEditor extends SequenceHandler {
 
     /**
      * **The sequence in the file at `path` in the window** (a Standard MIDI
-     * File, a Clip File, MEI), as its File > Open opens one, letting go of the
+     * File, a Clip File, a sequence's own, MEI), as its File > Open opens one, letting go of the
      * sequence it was opened over as {@link NotesEditor.newFile} does. A file
      * that does not read rejects and leaves everything as it was.
      */

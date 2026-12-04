@@ -685,3 +685,18 @@ itself would find none of its takes.
 **A save writes over a sequence's file only in `sequences/`.** Outside a project
 the rule is the file's folder, which in a project would take in the rolls and
 the scores the user keeps anywhere in it.
+
+## A sequence for the server has a file of its own, and no save converts (2026-12-04)
+
+A roll saved a sequence for the server, the one that states no MIDI spec, as a
+Standard MIDI File, the spelling every reader has. What it opened again was
+another sequence: without the `instrument` each note names, nor any key of
+theirs MIDI has no word for, and in another format. It was the one structure an
+application edits that its own Save lost.
+
+Its file is the envelope every application's document is in, with `notes` as its
+application, so there is no second format to migrate. It is `.json`, like the
+multitrack's, and not an extension of its own: what a file is, is told by what
+it holds, as a MIDI file is told by its header, and a reader of either refuses
+the other's by name. Writing MIDI is a conversion, as going to notation is, with
+a verb for it.

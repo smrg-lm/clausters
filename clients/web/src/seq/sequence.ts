@@ -736,15 +736,16 @@ export class EventSequence {
      * when the file declares a zone, else MIDI 1.0.
      */
     /**
-     * **The sequence the MIDI file at `path` holds**, as a sound file is
+     * **The sequence the file at `path` holds**, as a sound file is
      * opened: a Standard MIDI File or a MIDI 2.0 Clip File, told by its header
      * and read as {@link EventSequence.fromSmf} and
-     * {@link EventSequence.fromClip} read one -- the reading the applications
-     * do. The sequence remembers the file and what it held, so a session that
+     * {@link EventSequence.fromClip} read one, or a sequence's own file
+     * ({@link EventSequence.save}) -- the reading the applications do. The sequence remembers the file and what it held, so a session that
      * names it (`Source.events`) saves it only when it was edited, and
      * never over this file unless it is in the session's own folder. The path
      * is on the filesystem `Buffer.read` names: the disk under node, the
-     * page's own storage in a tab. Rejects a file that is no MIDI file.
+     * page's own storage in a tab. Rejects a file of none of these, and
+     * another application's.
      */
     static async open(path: string): Promise<EventSequence> {
         const bytes = await readFileAt(path);
@@ -756,8 +757,11 @@ export class EventSequence {
 
     /**
      * **Writes the sequence as the file of its format** at `path`: a Standard
-     * MIDI File for MIDI 1.0, MPE and a sequence that states no spec, a MIDI
-     * 2.0 Clip File for 2.0 -- as the applications write one. From then on
+     * MIDI File for MIDI 1.0 and MPE, a MIDI 2.0 Clip File for 2.0 -- as the
+     * applications write one. A sequence that states no spec, one for the
+     * server, has a file of its own, JSON, which holds it whole: its
+     * `instrument`s, every key of every event and its automation. `toSmf` and
+     * `toClip` write it as MIDI, with what MIDI says of it. From then on
      * the sequence is the file's ({@link EventSequence.open}). Resolves to the
      * path.
      */

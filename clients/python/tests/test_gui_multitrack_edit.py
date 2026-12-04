@@ -372,6 +372,33 @@ def test_every_application_with_no_file_answers_its_window_verbs(gui_host, app):
     assert window not in gui_host.windows
 
 
+def test_the_file_of_a_sequence_for_the_server_is_imported_and_opened(gui_host, tmp_path):
+    """**A sequence's own file goes where a MIDI file goes**, on a real host: a
+    multitrack's import makes a box over it, which the saved file names, and a
+    roll opens it and refuses the multitrack's."""
+    from clausters.gui.editing import NotesEditor
+    from clausters.seq import EventSequence
+    from clausters.seq.event import Event
+
+    notes = EventSequence([(0.0, Event(instrument="pluck", midinote=72, sustain=0.4, pan=0.5))])
+    path = notes.save(tmp_path / "line.json")
+    file = MultitrackFile()
+    file.save(str(tmp_path / "work.json"))
+    editor = MultitrackEditor(file, title="work")
+    editor.open(gui_host)
+    [source] = editor.import_midi(path)
+    editor.save()
+    editor.close()
+    saved = MultitrackFile.open(str(tmp_path / "work.json"))
+    assert saved.sources[source].path == "line.json"
+    roll = NotesEditor(EventSequence())
+    roll.open(gui_host)
+    roll.open_file(path)
+    with pytest.raises(Exception, match="multitrack application"):
+        roll.open_file(tmp_path / "work.json")
+    roll.close()
+
+
 def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     """**A box's roll, asked by the script**, on a real host: `open_roll`
     answers the roll's notes editor -- the same one while its window is open --

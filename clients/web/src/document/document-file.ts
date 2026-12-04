@@ -303,8 +303,8 @@ export class DocumentFile {
      * that file and nothing is written; a file the user keeps outside the
      * file's folder is never written over. In a project ({@link Project}) the
      * folder is the project's, and every file of the project but the ones in
-     * its `sequences/` is the user's. One of the `events` format, which no file
-     * says, stays inside.
+     * its `sequences/` is the user's. One of the `events` format that was opened
+     * from no file stays inside, whole.
      */
     async save(path?: string): Promise<string> {
         const target = path ?? this.path;

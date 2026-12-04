@@ -110,7 +110,8 @@ impl Spec for Form {
 
 /// **The kinds of file an import of MIDI reads**: a Standard MIDI File and
 /// a MIDI 2.0 Clip File.
-pub const MIDI: &[crate::forms::FileType] = &[crate::kinds::SMF, crate::kinds::CLIP];
+pub const MIDI: &[crate::forms::FileType] =
+    &[crate::kinds::SMF, crate::kinds::CLIP, crate::kinds::EVENTS];
 
 /// The kind of file a multitrack opens and saves ([`crate::kinds`]).
 pub use crate::kinds::MULTITRACKS;

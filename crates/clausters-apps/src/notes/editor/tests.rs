@@ -1319,7 +1319,7 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     let out = e.event(&window_verb("save"), 1);
     assert!(out.save.is_none());
     let told = serde_json::to_string(&out.answer).unwrap();
-    assert!(told.contains("untitled.mid"), "{told}");
+    assert!(told.contains("untitled.json"), "{told}");
     let said = |e: &mut NotesEditor, name: &str, tag: &str| {
         let event = Event {
             addr: "/gui_event".into(),

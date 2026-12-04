@@ -594,7 +594,8 @@ impl Host {
     }
 
     /// **The roll over the file at `path`, for this host alone**: what
-    /// `--roll` opens. A MIDI file is read as the sequence it holds, and a
+    /// `--roll` opens. A MIDI file and a sequence's own are read as the
+    /// sequence they hold, and a
     /// score (MEI, MusicXML, ABC -- what the engraver reads) as the sequence
     /// it plays as, as the roll's own File > Open reads one
     /// (`clausters_apps::notes::file::read`); with no file the roll opens

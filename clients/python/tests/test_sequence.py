@@ -328,6 +328,34 @@ def test_a_sequences_curves_go_to_a_midi_file_and_back():
     assert bent.automation[0].points[0]["value"] == pytest.approx(6.0)
 
 
+# The file of `test_a_sequence_for_the_server_has_a_file_of_its_own`, without its
+# spaces: the same text in both suites, so both clients write the same one.
+OWN_FILE = (
+    '{"format":5,"metadata":{"application":"notes"},"sequence":{"automation":[{"i'
+    'd":2,"points":[{"at":0,"value":0.5},{"at":2,"value":1}],"target":{"control":'
+    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"dur":1,"has_'
+    'gate":false,"instrument":"pluck","legato":0.8,"midinote":60,"octave":5,"pan"'
+    ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,'
+    '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}'
+)
+
+
+def test_a_sequence_for_the_server_has_a_file_of_its_own(tmp_path):
+    seq = EventSequence(tempo_map=TempoMap(1.5))
+    seq.events.add(0.0, {"instrument": "pluck", "midinote": 60, "sustain": 1.0, "pan": -0.25})
+    seq.automation.add({"control": "cutoff"}, [(0.0, 0.5), (2.0, 1.0)])
+    path = tmp_path / "line.json"
+    assert seq.save(path) == str(path)
+    assert "".join(path.read_text().split()) == OWN_FILE
+    back = EventSequence.open(path)
+    assert back.format == "events"
+    assert back.data() == seq.data()
+    other = tmp_path / "other.json"
+    other.write_text('{"format": 5, "metadata": {"application": "multitrack"}}')
+    with pytest.raises(ValueError, match="multitrack application"):
+        EventSequence.open(other)
+
+
 def test_a_sequence_goes_to_a_midi2_clip_and_back():
     seq = EventSequence([(0.0, Event(midinote=60, velocity=100, sustain=1.0))])
     seq.set_midi("2.0")

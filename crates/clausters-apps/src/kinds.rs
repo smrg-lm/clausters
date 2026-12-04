@@ -31,8 +31,11 @@ pub const AUDIO_WRITES: &[FileType] = &[WAV];
 /// as JSON.
 pub const MULTITRACKS: &[FileType] = &[FileType::new("Multitrack", &["json"])];
 
-/// A Standard MIDI File: what MIDI 1.0, MPE and a sequence for the server
-/// are written as, and a score exported for MIDI 1.0.
+/// A sequence for the server in its own file, JSON: what one is written as,
+/// since no file of the field says its defs and their keys.
+pub const EVENTS: FileType = FileType::new("Sequence of events", &["json"]);
+/// A Standard MIDI File: what MIDI 1.0 and MPE are written as, and a score
+/// exported for MIDI 1.0.
 pub const SMF: FileType = FileType::new("MIDI file", &["mid", "midi", "smf"]);
 /// A MIDI 2.0 Clip File: what MIDI 2.0 is written as, and a score
 /// exported for MIDI 2.0.
@@ -45,8 +48,9 @@ pub const MUSICXML: FileType = FileType::new("MusicXML", &["musicxml", "xml"]);
 /// An ABC file, read as a score.
 pub const ABC: FileType = FileType::new("ABC", &["abc"]);
 
-/// **The kinds of file a roll opens**, a MIDI file and a score.
-pub const ROLLS: &[FileType] = &[SMF, CLIP, MEI, MUSICXML, ABC];
+/// **The kinds of file a roll opens**: a sequence's own, a MIDI file and a
+/// score.
+pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC];
 
 /// **The kinds of file a score editor opens**: what it reads as text --
 /// MEI, MusicXML and ABC.
