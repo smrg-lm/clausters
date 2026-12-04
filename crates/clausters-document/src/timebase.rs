@@ -1,6 +1,6 @@
-//! The three axes a session measures time on, as **types that do not mix**.
+//! The three axes a multitrack measures time on, as **types that do not mix**.
 //!
-//! A session carries several of them at once and they are not
+//! A multitrack carries several of them at once and they are not
 //! interchangeable:
 //!
 //! - [`Second`] -- **physical** time, the multitrack's axis. Where a region
@@ -174,7 +174,7 @@ axis! {
     ///
     /// The [`ContentFrame`] of material that has no frames. A window onto a
     /// timeline of notes opens at one of these, and it moves with that
-    /// content's own tempo rather than with the session's.
+    /// content's own tempo rather than with the multitrack's.
     ContentBeat(f64)
 }
 

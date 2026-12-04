@@ -1,9 +1,9 @@
 //! **What the tests of a document share**: the small values a test builds a
-//! document from, and one document holding one of everything the session
+//! document from, and one document holding one of everything the file
 //! format has to carry.
 //!
 //! Compiled for this crate's tests and, behind the `test-support` feature,
-//! for the tests of a crate above it (the applications' session file reads
+//! for the tests of a crate above it (the applications' document file reads
 //! the same document), so a fixture is written once rather than per suite.
 
 use crate::{

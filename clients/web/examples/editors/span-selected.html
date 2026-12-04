@@ -76,7 +76,7 @@ editors. Press the buttons in order; each step says what to look at.</div>
       import { Session, SoundFile, gui } from "../../dist/index.js";
       import { loadCore, opfs } from "../../dist/page.js";
       import { Content, Multitrack, Source } from "../../dist/document.js";
-      import { MultitrackSession } from "../../dist/gui/editing/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
       import { Segment } from "../../dist/segments.js";
       import { Event, EventSequence } from "../../dist/seq/index.js";
 
@@ -145,7 +145,7 @@ editors. Press the buttons in order; each step says what to look at.</div>
         await n.unselect();       // nothing marked
       });
 
-      // MULTITRACK 1: two takes in two tracks, saved as a session
+      // MULTITRACK 1: two takes in two tracks, saved as a multitrack's file
       step("multitrack1", ["multitrack2"], async () => {
         await opfs.makeDirectory("out");
         frames = Math.trunc(2.0 * rate);
@@ -160,7 +160,7 @@ editors. Press the buttons in order; each step says what to look at.</div>
         b = mt.tracks.add("two").activeTakeLane.regions.add(
           2.0, 2.0, Content.onto({ source: { source: 2, lifetime: "session", generation: 0 },
                                    start: 0.0, duration: 2.0 }), { name: "990" });
-        const saved = new MultitrackSession();
+        const saved = new MultitrackFile();
         saved.multitrack = mt;
         saved.sources.set(1, Source.file("span_selected-660.wav").shaped(1, frames, rate));
         saved.sources.set(2, Source.file("span_selected-990.wav").shaped(1, frames, rate));

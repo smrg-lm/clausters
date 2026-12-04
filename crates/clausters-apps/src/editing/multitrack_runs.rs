@@ -5,7 +5,7 @@
 //! The audio editor's coordinator ([`super::coordinator`]) runs its actions
 //! as runs that stop on what only the caller does, a render above all. A
 //! multitrack edit moves where things are and never the samples they read.
-//! Session storage and source measurement wait on identified operations;
+//! Multitrack storage and source measurement wait on identified operations;
 //! other actions complete in this turn. Playback hands each track's take
 //! ([`HeldTake`]) to the engine, into the track's fed buffers. An edit of a track's
 //! regions hands the track's take over again and makes no node.
@@ -100,7 +100,7 @@ fn refused(kind: &str, message: impl Into<String>) -> Ran {
 }
 
 impl Editing {
-    /// Start an action in this member's editing order. Session storage and
+    /// Start an action in this member's editing order. Multitrack storage and
     /// measurements may wait on their identified operation; edits and
     /// transport use the application's engine and ids.
     pub(crate) fn multitrack_act(
@@ -124,10 +124,10 @@ impl Editing {
         caller: &mut dyn Caller,
         ids: &mut IdSpaces,
     ) -> Ran {
-        // with no session, what answers is the window's: its File verbs and
+        // with no multitrack, what answers is the window's: its File verbs and
         // the forms they put up
         if matches!(self.member(member), Some(Member::Multitrack(editor))
-            if !editor.has_session() && !action.allows_empty()
+            if !editor.has_document() && !action.allows_empty()
                 && !matches!(&action.kind, ActionKind::Event(event) if editor.holds_form(event)))
         {
             return refused("value", "no file is open");
@@ -145,12 +145,12 @@ impl Editing {
         ran
     }
 
-    /// **A session opened over member `member`**: read from `path` through
+    /// **A multitrack opened over member `member`**: read from `path` through
     /// the file layer, its multitrack put in the editor, its takes' headers
     /// read through `caller`, its joins known, and the peaks it has not got
     /// measured by a render handed back. A source that is not there is
     /// said, and its boxes are silent.
-    fn open_session(
+    fn open_document(
         &mut self,
         member: MemberId,
         path: &str,
@@ -159,19 +159,19 @@ impl Editing {
     ) -> Result<Value, String> {
         let bytes =
             clausters_core::platform::files::read(path).map_err(|e| format!("{path}: {e}"))?;
-        let session: crate::multitrack::session::MultitrackSession =
-            crate::multitrack::session::MultitrackSession::read_slice(&bytes)
-                .map_err(|e| format!("{path}: not a session: {e}"))?;
+        let doc: crate::multitrack::file::MultitrackFile =
+            crate::multitrack::file::MultitrackFile::read_slice(&bytes)
+                .map_err(|e| format!("{path}: not a multitrack: {e}"))?;
         let snapshot = crate::multitrack::operations::Snapshot {
-            session,
+            doc,
             path: Some(path.to_string()),
             saved: None,
             read: Default::default(),
         };
-        self.open_session_snapshot(member, snapshot, caller, ran)
+        self.open_document_snapshot(member, snapshot, caller, ran)
     }
 
-    fn open_session_snapshot(
+    fn open_document_snapshot(
         &mut self,
         member: MemberId,
         snapshot: crate::multitrack::operations::Snapshot,
@@ -180,7 +180,7 @@ impl Editing {
     ) -> Result<Value, String> {
         use crate::multitrack::sources;
         let crate::multitrack::operations::Snapshot {
-            session,
+            doc,
             path,
             saved: checkpoint,
             read,
@@ -192,7 +192,7 @@ impl Editing {
             .unwrap_or_default();
         let scores = self.scores.0.clone();
         let mut resolved = sources::resolve(
-            &session,
+            &doc,
             &folder,
             &mut |file| caller.header(file),
             scores.as_ref(),
@@ -215,11 +215,11 @@ impl Editing {
             .map(|(id, why)| json!({"source": id.0, "reason": why}))
             .collect();
         let measured = std::mem::take(&mut resolved.measure);
-        self.change_multitrack_session(
+        self.change_document(
             member,
             crate::multitrack::operations::Command::Open(Box::new(
                 crate::multitrack::operations::Opened {
-                    session: session.clone(),
+                    doc: doc.clone(),
                     resolved,
                 },
             )),
@@ -229,20 +229,20 @@ impl Editing {
             self.measure_multitrack(member, measured, ran)?;
         }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-            editor.file_mut().session = Some(session);
+            editor.file_mut().doc = Some(doc);
             editor.file_mut().path = path;
             editor.set_checkpoint(Some(
-                checkpoint.unwrap_or_else(|| editor.session_snapshot()),
+                checkpoint.unwrap_or_else(|| editor.document_snapshot()),
             ));
         }
         Ok(json!({"unresolved": unresolved}))
     }
 
-    /// **The window's session changed** (`command` a new session, an open
-    /// or none at all): one transition through the session's runtime. The
-    /// session it let go of is said (`released`), for the host to hand its
+    /// **The window's multitrack changed** (`command` a new multitrack, an open
+    /// or none at all): one transition through the multitrack's runtime. The
+    /// multitrack it let go of is said (`released`), for the host to hand its
     /// holder what the window left it as.
-    fn change_multitrack_session(
+    fn change_document(
         &mut self,
         member: MemberId,
         command: crate::multitrack::operations::Command,
@@ -258,7 +258,7 @@ impl Editing {
         let request = crate::multitrack::operations::Request {
             target: crate::application::operations::Target {
                 member,
-                object: editor.session_binding(),
+                object: editor.document_binding(),
                 server: seat.server,
             },
             command,
@@ -278,7 +278,7 @@ impl Editing {
             &mut self.version,
         );
         if settled.protocol.committed != Some(true) {
-            return Err("the session changed before confirmation".into());
+            return Err("the multitrack changed before confirmation".into());
         }
         if let Some(released) = settled.outcome.and_then(|outcome| outcome.released) {
             ran.effects.push(effect(
@@ -292,10 +292,10 @@ impl Editing {
         Ok(())
     }
 
-    /// **The window's session changed** (File > New, Open, Close file, or
-    /// the door's verbs): a new untitled session, the one at a path, or
+    /// **The window's multitrack changed** (File > New, Open, Close file, or
+    /// the door's verbs): a new untitled multitrack, the one at a path, or
     /// none, the window drawn again over it and its tracks sounded. A
-    /// session another window holds is not opened twice: that window comes
+    /// multitrack another window holds is not opened twice: that window comes
     /// forward and this one stays as it is.
     pub(super) fn change_file(
         &mut self,
@@ -309,10 +309,10 @@ impl Editing {
         use crate::multitrack::operations::Command;
         let answer = match &change {
             FileChange::New => self
-                .change_multitrack_session(member, Command::New, ran)
+                .change_document(member, Command::New, ran)
                 .map(|()| Value::Null)?,
             FileChange::Close => self
-                .change_multitrack_session(member, Command::Unbind, ran)
+                .change_document(member, Command::Unbind, ran)
                 .map(|()| Value::Null)?,
             FileChange::Open(path) => {
                 let here = match self.member(member) {
@@ -326,7 +326,7 @@ impl Editing {
                     ran.effects.push(effect("front", json!({"window": window})));
                     return Err(format!("{path} is open in another window"));
                 }
-                self.open_session(member, path, caller, ran)?
+                self.open_document(member, path, caller, ran)?
             }
         };
         self.stop_multitrack(member, tracks, ids);
@@ -335,25 +335,25 @@ impl Editing {
         }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             if let FileChange::Open(_) = change {
-                editor.set_checkpoint(Some(editor.session_snapshot()));
+                editor.set_checkpoint(Some(editor.document_snapshot()));
             }
-            // a window opened read-only was so over the session it opened:
+            // a window opened read-only was so over the multitrack it opened:
             // the one in its place saves
             editor.set_saves(true);
         }
         ran.effects.push(effect("publish", json!({})));
         ran.effects.push(effect("resync", json!({})));
-        // a gesture made against the session it let go of is refused, and one
+        // a gesture made against the multitrack it let go of is refused, and one
         // made after is not
         ran.effects.push(self.told_version());
         Ok(answer)
     }
 
-    /// **The session written** at `path`, or where it was opened from: the
+    /// **The multitrack written** at `path`, or where it was opened from: the
     /// multitrack as it now is, its takes and its joins in the table, every
-    /// file inside the session's folder named relative to it. A multitrack
-    /// opened over no session asks for a path.
-    fn save_session(
+    /// file inside the multitrack's folder named relative to it. A multitrack
+    /// opened over no multitrack asks for a path.
+    fn save_document(
         &mut self,
         member: MemberId,
         save: super::multitrack_operations::SaveTo,
@@ -374,19 +374,21 @@ impl Editing {
             (Some(path), _, _) => path.to_string(),
             (None, Some(Some(path)), _) => path.clone(),
             (None, Some(None), _) => {
-                return Err("this session is read-only: it was opened with nowhere to save".into());
+                return Err(
+                    "this multitrack is read-only: it was opened with nowhere to save".into(),
+                );
             }
             (None, None, Some(path)) => path.clone(),
-            (None, None, None) => return Err("the session has no file yet: save it as".into()),
+            (None, None, None) => return Err("the multitrack has no file yet: save it as".into()),
         };
-        let session = editor.session_snapshot();
+        let doc = editor.document_snapshot();
         let target = crate::application::operations::Target {
             member,
-            object: editor.session_binding(),
+            object: editor.document_binding(),
             server: self.seats[member as usize].server,
         };
         let saved = crate::multitrack::operations::Saved {
-            session,
+            doc,
             path: path.clone(),
             then: save.then,
             save_as: save.save_as,
@@ -402,7 +404,7 @@ impl Editing {
         )?;
         let dispatch = self.multitrack_runtime.next(ticket);
         let crate::application::runtime::Dispatch::Response(protocol) = dispatch else {
-            unreachable!("a session save waits on its storage batch");
+            unreachable!("a multitrack save waits on its storage batch");
         };
         self.wait_multitrack_operation(protocol.batch.expect("a storage batch"), ran);
         Ok(json!({"destination": path}))
@@ -441,7 +443,7 @@ impl Editing {
                 ..
             } => {
                 let opened =
-                    self.open_session_snapshot(member, (**snapshot).clone(), caller, &mut ran);
+                    self.open_document_snapshot(member, (**snapshot).clone(), caller, &mut ran);
                 if opened.is_ok() {
                     self.stop_multitrack(member, tracks, ids);
                     self.sound(member, tracks, ids);
@@ -449,8 +451,7 @@ impl Editing {
                 opened
             }
             ActionKind::Open {
-                session: Some(path),
-                ..
+                path: Some(path), ..
             } => self
                 .change_file(
                     member,
@@ -464,7 +465,7 @@ impl Editing {
                     answer["transport"] = json!(tracks.playback.transport());
                     answer
                 }),
-            ActionKind::Save { path } => match self.save_session(
+            ActionKind::Save { path } => match self.save_document(
                 member,
                 super::multitrack_operations::SaveTo {
                     path: path.clone(),
@@ -479,19 +480,19 @@ impl Editing {
                 }
                 Err(why) => Err(why),
             },
-            // **a window opened over nothing holds a new session**, made as
+            // **a window opened over nothing holds a new multitrack**, made as
             // File > New makes one
             ActionKind::Open {
-                session: None,
+                path: None,
                 snapshot: None,
             } if matches!(self.member(member), Some(Member::Multitrack(editor))
-                    if !editor.has_session()) =>
+                    if !editor.has_document()) =>
             {
                 self.change_file(member, tracks, FileChange::New, caller, ids, &mut ran)
                     .map(|_| json!({"transport": tracks.playback.transport()}))
             }
             ActionKind::Open {
-                session: None,
+                path: None,
                 snapshot: None,
             }
             | ActionKind::Sound => {
@@ -499,7 +500,7 @@ impl Editing {
                 if matches!(action.kind, ActionKind::Open { .. })
                     && let Some(Member::Multitrack(editor)) = self.member_mut(member)
                 {
-                    editor.set_checkpoint(Some(editor.session_snapshot()));
+                    editor.set_checkpoint(Some(editor.document_snapshot()));
                 }
                 Ok(json!({"transport": tracks.playback.transport()}))
             }
@@ -614,8 +615,8 @@ impl Editing {
                 Ok(json!(false))
             }
         };
-        // **where the session it opened saves**, when the opener said: the
-        // session the window held before was another's
+        // **where the multitrack it opened saves**, when the opener said: the
+        // multitrack the window held before was another's
         if result.is_ok()
             && matches!(action.kind, ActionKind::Open { .. } | ActionKind::NewFile)
             && let Some(save_to) = &action.save_to
@@ -677,7 +678,7 @@ impl Editing {
                 .operations
                 .check_write(crate::application::operations::Target {
                     member,
-                    object: editor.session_binding(),
+                    object: editor.document_binding(),
                     server: self.seats[member as usize].server,
                 })
                 .map_err(str::to_string)?;
@@ -735,7 +736,7 @@ impl Editing {
     }
 
     /// **The window told the version it draws now**, after what moved it came
-    /// by no gesture of its own: a script's edit, or a change of session. What
+    /// by no gesture of its own: a script's edit, or a change of multitrack. What
     /// it draws is already that, so the next gesture is made against it and is
     /// not refused as overtaken.
     pub(super) fn told_version(&self) -> Value {
@@ -832,7 +833,7 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Value {
-        // what a close asks about: whether anything moved since the session
+        // what a close asks about: whether anything moved since the multitrack
         // was last written
         let version = self.version;
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
@@ -965,7 +966,7 @@ impl Editing {
                 ran.effects.push(effect("echo", json!({"answer": settled})));
             }
         }
-        // **The close form's Save** (or Ctrl+S): the session written where it
+        // **The close form's Save** (or Ctrl+S): the multitrack written where it
         // saves, and a close only once it is -- a save that fails keeps the
         // window, and says why
         if outcome.save || outcome.save_as.is_some() {
@@ -980,7 +981,7 @@ impl Editing {
                 then,
                 save_as: outcome.save_as.is_some(),
             };
-            match self.save_session(member, save, ran) {
+            match self.save_document(member, save, ran) {
                 Ok(_) => tracks.storing = true,
                 Err(why) => ran.effects.push(effect("say", json!({"reason":why}))),
             }
@@ -1013,7 +1014,7 @@ impl Editing {
     /// written into the multitrack (the widest of its regions, which a save
     /// keeps), and the nodes brought in step.
     pub(super) fn sound(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
-        if matches!(self.member(member), Some(Member::Multitrack(editor)) if !editor.observes_session())
+        if matches!(self.member(member), Some(Member::Multitrack(editor)) if !editor.observes_document())
         {
             return;
         }
@@ -1127,7 +1128,7 @@ impl Editing {
         ids: &mut IdSpaces,
     ) {
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-            editor.invalidate_session_binding();
+            editor.invalidate_document_binding();
         }
         self.stop_multitrack(member, tracks, ids);
         let _ = tracks.playback.give_back(ids);
@@ -1170,17 +1171,17 @@ impl Editing {
             return json!({"error":"the member is not a multitrack"});
         };
         if query == "file" {
-            return if !editor.has_session() {
+            return if !editor.has_document() {
                 json!({"empty":true})
             } else {
-                json!({"empty":false, "object":editor.session_binding(), "path":editor.file().path.as_ref(),
+                json!({"empty":false, "object":editor.document_binding(), "path":editor.file().path.as_ref(),
                     "dirty":editor.unsaved_at(version)})
             };
         }
-        if query == "session" && editor.has_session() {
+        if query == "snapshot" && editor.has_document() {
             return serde_json::to_value(editor.file_snapshot()).unwrap_or(Value::Null);
         }
-        if !editor.has_session() {
+        if !editor.has_document() {
             return if query == "history" {
                 json!({"canUndo":false,"canRedo":false,"undoLabel":null,"redoLabel":null})
             } else if query == "transport" {
@@ -1196,7 +1197,7 @@ impl Editing {
         }
         self.select_member(member);
         let Some(mut tracks) = self.tracks.remove(&member) else {
-            return json!({"error": "the multitrack has no session"});
+            return json!({"error": "the multitrack has no multitrack"});
         };
         let answer = match query {
             "transport" => json!({
@@ -1235,10 +1236,10 @@ impl Editing {
         if let Some(mut tracks) = self.tracks.remove(&member) {
             self.close_tracks(member, &mut tracks, ids);
         }
-        // nothing walks its session again: a window that opens it next is a
+        // nothing walks its multitrack again: a window that opens it next is a
         // new member, over what this one left
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-            let id = editor.session_binding();
+            let id = editor.document_binding();
             self.services
                 .histories
                 .close_order(crate::application::histories::Object { member, id });

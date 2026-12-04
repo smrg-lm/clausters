@@ -11,7 +11,7 @@ import pathlib
 
 from clausters import Session, SoundFile, open_app
 from clausters.document import Content, Multitrack, Source
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 from clausters.segments import Segment
 from clausters.seq import EventSequence
 from clausters.seq.event import Event
@@ -50,7 +50,7 @@ print(n.selected)
 print(n.selected)
 n.unselect()                  # nothing marked
 
-# %% MULTITRACK 1: two takes in two tracks, saved as a session
+# %% MULTITRACK 1: two takes in two tracks, saved as a multitrack's file
 out = pathlib.Path(__file__).resolve().parents[1] / "out"
 out.mkdir(exist_ok=True)
 frames = int(2.0 * rate)
@@ -66,7 +66,7 @@ b = mt.tracks.add("two").active_take_lane.regions.add(
     2.0, 2.0, Content.onto({"source": {"source": 2, "lifetime": "session",
                                        "generation": 0},
                             "start": 0.0, "duration": 2.0}), name="990")
-saved = MultitrackSession(multitrack=mt)
+saved = MultitrackFile(multitrack=mt)
 saved.sources[1] = Source.file("span_selected-660.wav").shaped(1, frames, rate)
 saved.sources[2] = Source.file("span_selected-990.wav").shaped(1, frames, rate)
 saved.save(out / "span_selected.json")

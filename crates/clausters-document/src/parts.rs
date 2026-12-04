@@ -1,6 +1,6 @@
 //! **A join's parts, as a list an edit is made of.**
 //!
-//! A join ([`Location::Segments`](crate::session::Location::Segments)) is a
+//! A join ([`Location::Segments`](crate::file::Location::Segments)) is a
 //! flat list of [`Part`]s: spans of takes, read back to back. That is what the
 //! multitrack mints when boxes are joined, and it is also what an audio editor
 //! holds while a take is edited: a cut, a paste, a deletion or a new take put
@@ -45,7 +45,7 @@
 
 use serde_json::json;
 
-use crate::session::{Part, SeamShape};
+use crate::file::{Part, SeamShape};
 use crate::{Opaque, Range, SourceId};
 
 pub mod tree;

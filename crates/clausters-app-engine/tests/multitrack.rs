@@ -447,15 +447,15 @@ fn blocks(
     left
 }
 
-/// **A session opens from its folder**: its take's header read, its peaks
-/// measured into the session's `peaks/` while the window is already open,
+/// **A multitrack opens from its folder**: its take's header read, its peaks
+/// measured into the multitrack's `peaks/` while the window is already open,
 /// its track heard; and a save writes the take relative to the folder.
 #[test]
-fn a_session_opens_from_its_files_and_saves_relative_paths() {
+fn a_multitrack_opens_from_its_files_and_saves_relative_paths() {
     use clausters_app_engine::app::App;
     use clausters_apps::editing::Editing;
-    use clausters_apps::multitrack::session::MultitrackSession;
-    use clausters_document::session::Source;
+    use clausters_apps::multitrack::file::MultitrackFile;
+    use clausters_document::file::Source;
     use clausters_document::{Document, Lifetime};
 
     let folder = std::env::temp_dir().join(format!("mt-session-{}", std::process::id()));
@@ -465,11 +465,11 @@ fn a_session_opens_from_its_files_and_saves_relative_paths() {
     std::fs::rename(&made, folder.join("take.wav")).unwrap();
     let mut region = region(0.0, 0.5, 0.0, 1.0, false);
     region.fade_in = Some(Fade::of(Second(0.0)));
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(multitrack(region))
         .with_source(SourceId(9), Source::file("take.wav", Lifetime::Session));
     let path = folder.join("song.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
 
     let (mut engine, handle) = engine_pair(SR as f32, 2);
     let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
@@ -485,7 +485,7 @@ fn a_session_opens_from_its_files_and_saves_relative_paths() {
     let ran = app.act(
         &mut editing,
         member,
-        serde_json::json!({"verb": "open", "session": path.to_str().unwrap()}),
+        serde_json::json!({"verb": "open", "path": path.to_str().unwrap()}),
         1,
         None,
     );
@@ -513,7 +513,7 @@ fn a_session_opens_from_its_files_and_saves_relative_paths() {
     let measured: Vec<_> = std::fs::read_dir(&peaks).unwrap().collect();
     assert!(
         !measured.is_empty(),
-        "the peaks are in the session's folder"
+        "the peaks are in the multitrack's folder"
     );
 
     app.act(
@@ -525,7 +525,7 @@ fn a_session_opens_from_its_files_and_saves_relative_paths() {
     );
     let left = blocks(&mut engine, &app_engine, &mut app, &mut editing, 12_000);
     let heard = left.iter().fold(0.0f32, |a, b| a.max(b.abs()));
-    assert!(heard > 0.3, "the session's track is heard: {heard}");
+    assert!(heard > 0.3, "the multitrack's track is heard: {heard}");
     let _ = values;
 
     let saved_to = folder.join("again.json");
@@ -559,15 +559,15 @@ fn a_session_opens_from_its_files_and_saves_relative_paths() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A box of notes plays in the application**: a session's sequence, bound
+/// **A box of notes plays in the application**: a multitrack's sequence, bound
 /// to the box over it, is the transport's event lane, fed on the
 /// application's turn, and its notes sound through the box's track.
-/// **A session of one box of notes** over source 5, four notes in its first
+/// **A multitrack of one box of notes** over source 5, four notes in its first
 /// second, written into `folder`; answers its path.
-fn notes_session(folder: &std::path::Path) -> std::path::PathBuf {
-    use clausters_apps::multitrack::session::MultitrackSession;
+fn notes_file(folder: &std::path::Path) -> std::path::PathBuf {
+    use clausters_apps::multitrack::file::MultitrackFile;
     use clausters_document::events::{Event, EventSequence};
-    use clausters_document::session::{Location, Source};
+    use clausters_document::file::{Location, Source};
     use clausters_document::{Document, Lifetime};
 
     let notes: Vec<Event> = (0..4)
@@ -606,14 +606,14 @@ fn notes_session(folder: &std::path::Path) -> std::path::PathBuf {
         )],
         ..TakeLane::new(NodeId(2))
     };
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(Multitrack {
             tracks: vec![track],
             ..Multitrack::default()
         })
         .with_source(SourceId(5), source);
     let path = folder.join("notes.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     path
 }
 
@@ -625,7 +625,7 @@ fn a_box_of_notes_plays_on_an_engine_the_application_holds() {
     let folder = std::env::temp_dir().join(format!("mt-notes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let path = notes_session(&folder);
+    let path = notes_file(&folder);
 
     let (mut engine, handle) = engine_pair(SR as f32, 2);
     let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
@@ -640,7 +640,7 @@ fn a_box_of_notes_plays_on_an_engine_the_application_holds() {
     let ran = app.act(
         &mut editing,
         member,
-        serde_json::json!({"verb": "open", "session": path.to_str().unwrap()}),
+        serde_json::json!({"verb": "open", "path": path.to_str().unwrap()}),
         1,
         None,
     );
@@ -669,7 +669,7 @@ fn a_roll_plays_its_notes_on_a_transport_of_its_own() {
     let folder = std::env::temp_dir().join(format!("mt-roll-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let path = notes_session(&folder);
+    let path = notes_file(&folder);
 
     let (mut engine, handle) = engine_pair(SR as f32, 2);
     let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
@@ -684,7 +684,7 @@ fn a_roll_plays_its_notes_on_a_transport_of_its_own() {
     let ran = app.act(
         &mut editing,
         multitrack,
-        serde_json::json!({"verb": "open", "session": path.to_str().unwrap()}),
+        serde_json::json!({"verb": "open", "path": path.to_str().unwrap()}),
         1,
         None,
     );
@@ -765,8 +765,8 @@ fn a_roll_plays_its_notes_on_a_transport_of_its_own() {
 fn a_track_wider_than_stereo_folds_onto_the_master() {
     use clausters_app_engine::app::App;
     use clausters_apps::editing::Editing;
-    use clausters_apps::multitrack::session::MultitrackSession;
-    use clausters_document::session::Source;
+    use clausters_apps::multitrack::file::MultitrackFile;
+    use clausters_document::file::Source;
     use clausters_document::{Document, Lifetime};
 
     let folder = std::env::temp_dir().join(format!("mt-wide-{}", std::process::id()));
@@ -811,7 +811,7 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
         )],
         ..TakeLane::new(NodeId(2))
     };
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(Multitrack {
             tracks: vec![track],
             channels: 2,
@@ -819,7 +819,7 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
         })
         .with_source(SourceId(9), Source::file("wide.wav", Lifetime::Session));
     let path = folder.join("wide.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
 
     let (mut engine, handle) = engine_pair(SR as f32, 2);
     let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
@@ -834,7 +834,7 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
     let ran = app.act(
         &mut editing,
         member,
-        serde_json::json!({"verb": "open", "session": path.to_str().unwrap()}),
+        serde_json::json!({"verb": "open", "path": path.to_str().unwrap()}),
         1,
         None,
     );

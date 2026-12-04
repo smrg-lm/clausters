@@ -29,7 +29,7 @@
 //!
 //! A multitrack drawn in two windows has two views, and they disagree on purpose --
 //! that is what a second window is *for*: one track may be a column of slots
-//! in one picture and a timeline of clips in another, so a session holds a list.
+//! in one picture and a timeline of clips in another, so a multitrack holds a list.
 //! A format that could carry only one would push the second back to being
 //! anonymous, which is the thing this module exists to stop.
 //!
@@ -43,8 +43,8 @@
 //!
 //! # Where a file may carry one, and where nothing may
 //!
-//! A multitrack's session file may hold views
-//! ([`super::session::MultitrackSession::views`]), because reopening a
+//! A multitrack's file may hold views
+//! ([`super::multitrack::MultitrackFile::views`]), because reopening a
 //! multitrack into the window it was left in is what every program in the
 //! field does. Nothing here ever reaches the **document** or the **history**:
 //! a view is not edited through an intent, an undo never puts a scroll back,
@@ -148,7 +148,7 @@ pub struct TrackView {
     pub take_lanes_shown: bool,
     /// The colour the track is drawn in, as the client writes a colour, carried
     /// and never read. A colour is presentation by every definition this
-    /// project uses, and it is saved with the session for the same reason a
+    /// project uses, and it is saved with the multitrack for the same reason a
     /// height is: the person chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,

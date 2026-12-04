@@ -98,18 +98,18 @@ pub struct Outcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open: Option<u64>,
     /// **Save before closing**: the close form's Save. The holder writes
-    /// the session where it saves it, and closes the window once it is
+    /// the multitrack where it saves it, and closes the window once it is
     /// written -- a save that fails keeps the window.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub save: bool,
     /// **Save under this path**: the Save as form's `OK`. The holder writes
-    /// the session there, and saves there from then on.
+    /// the multitrack there, and saves there from then on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub save_as: Option<String>,
-    /// Captured session and destination after storage confirmation.
+    /// Captured multitrack and destination after storage confirmation.
     #[serde(skip)]
     pub saved: Option<Box<super::operations::Saved>>,
-    /// **The session the window let go of** in this turn, whose holder is
+    /// **The multitrack the window let go of** in this turn, whose holder is
     /// handed what the window left it as.
     #[serde(skip)]
     pub released: Option<Box<Released>>,
@@ -117,9 +117,9 @@ pub struct Outcome {
     /// it, with nothing to lose or nothing to ask in.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub close: bool,
-    /// **The window's session to change** (File > New, Open, Close file),
+    /// **The window's multitrack to change** (File > New, Open, Close file),
     /// with nothing to lose or once the close form was answered. With
-    /// [`save`](Self::save) the change waits for the session to be written.
+    /// [`save`](Self::save) the change waits for the multitrack to be written.
     #[serde(skip)]
     pub file: Option<FileChange>,
     /// **Files to import**, as the window's forms asked: the holder
@@ -170,7 +170,7 @@ impl Converse for MultitrackEditor {
     }
 
     fn unsaved(&self) -> bool {
-        self.unsaved && self.has_session()
+        self.unsaved && self.has_document()
     }
 
     fn ask_before(
@@ -189,7 +189,7 @@ impl Converse for MultitrackEditor {
         MultitrackEditor::resync(self, widget)
     }
 
-    /// **The window's File > New, Open and Close file**: its session
+    /// **The window's File > New, Open and Close file**: its multitrack
     /// changes, asking first when that loses work. They name no data a
     /// gesture was made against, so they are never stale: a menu picked
     /// after a script's edit is not refused as overtaken.
@@ -199,7 +199,7 @@ impl Converse for MultitrackEditor {
         args: &[Value],
         out: &mut Outcome,
     ) -> bool {
-        // **a session of Open Recent** is opened as the Open form's is
+        // **a multitrack of Open Recent** is opened as the Open form's is
         if message.addr == "/gui_event"
             && message.is_window
             && let Some(path) = crate::chrome::recent_pick(args)
@@ -226,8 +226,8 @@ impl Converse for MultitrackEditor {
         out.turn = Kind::Route;
         let (reason, corrections) = match message.tag.as_str() {
             NEW_FILE_VERB => crate::closing::change_file(self, FileChange::New, out),
-            OPEN_FILE_VERB => self.open_session_form(),
-            _ if !self.has_session() => (Some("no file is open".into()), Vec::new()),
+            OPEN_FILE_VERB => self.open_file_form(),
+            _ if !self.has_document() => (Some("no file is open".into()), Vec::new()),
             _ => crate::closing::change_file(self, FileChange::Close, out),
         };
         out.answer = Some(conversation::answer(
@@ -247,7 +247,7 @@ impl Converse for MultitrackEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         // **The close form's answer**: Save writes and then does what the
-        // form was up for (closes the window, changes its session), Don't
+        // form was up for (closes the window, changes its multitrack), Don't
         // save does it now, Cancel keeps the window as it is -- and the form
         // goes down
         if let Some(ids) = self.close_form.filter(|ids| ids.contains(widget)) {
@@ -324,7 +324,7 @@ pub enum TransportVerb {
 /// refused elsewhere ([`MultitrackEditor::before_step`]).
 pub(crate) struct Kept(
     clausters_document::multitrack::Multitrack,
-    HashMap<SourceId, Vec<clausters_document::session::Part>>,
+    HashMap<SourceId, Vec<clausters_document::file::Part>>,
 );
 
 /// What one payload of a history step did to the multitrack.
@@ -345,10 +345,10 @@ pub struct Applied {
 #[derive(Clone, Debug)]
 pub struct MultitrackEditor {
     rate: f64,
-    session: SessionState,
-    next_session: i64,
-    session_open: bool,
-    displayed_session: Option<i64>,
+    doc: DocumentState,
+    next_document: i64,
+    document_open: bool,
+    displayed_document: Option<i64>,
     binding_generation: u64,
     /// **The checkpoint's generation**: moved by each [`set_checkpoint`],
     /// for [`unsaved_at`] to tell a new checkpoint from the one it read.
@@ -390,12 +390,12 @@ pub struct MultitrackEditor {
     /// What the close form is up for, while it is.
     leaving: Option<Leaving>,
     /// Whether the holder's work has changes its file does not hold, as the
-    /// holder last said: the session is the holder's, not this editor's.
+    /// holder last said: the multitrack is the holder's, not this editor's.
     unsaved: bool,
-    /// **Whether the window saves its session** ([`Window::saves`]), as the
+    /// **Whether the window saves its multitrack** ([`Window::saves`]), as the
     /// holder said: not one it opened read-only.
     saves: bool,
-    /// **Whether the session has no file yet**, as the holder last said: a
+    /// **Whether the multitrack has no file yet**, as the holder last said: a
     /// Save then asks where, in the Save as form.
     untitled: bool,
     /// The window's dialogs ([`dialogs`]): the Save as form.
@@ -404,7 +404,7 @@ pub struct MultitrackEditor {
     /// in, the track the first file lands on, and the files once chosen.
     importing: Option<(super::import::Kind, Option<u64>, Vec<String>)>,
     /// **The window's working folder**, where the peaks of the files an
-    /// untitled session reads are kept: the holder's, said as it opens.
+    /// untitled multitrack reads are kept: the holder's, said as it opens.
     workspace: Option<String>,
     /// Whether the window is composed with no chrome ([`Window::bare`]).
     bare: bool,
@@ -425,13 +425,13 @@ pub struct MultitrackEditor {
     ruler_unit: crate::ruler::Unit,
 }
 
-/// The file facts of one session, retained with its contents and history.
+/// The file facts of one multitrack, retained with its contents and history.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SessionFile {
-    pub session: Option<crate::multitrack::session::MultitrackSession>,
+pub(crate) struct WindowFile {
+    pub doc: Option<crate::multitrack::file::MultitrackFile>,
     pub path: Option<String>,
     pub save_to: Option<Option<String>>,
-    pub saved: Option<crate::multitrack::session::MultitrackSession>,
+    pub saved: Option<crate::multitrack::file::MultitrackFile>,
 }
 
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
@@ -439,24 +439,24 @@ pub(crate) struct SessionFile {
 struct DirtyKey {
     version: i64,
     multitrack: u64,
-    session: i64,
+    doc: i64,
     checkpoint: u64,
 }
 
-/// **A session the window let go of**: its identity, whose order closes,
+/// **A multitrack the window let go of**: its identity, whose order closes,
 /// and what the window left it as, which its holder is handed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Released {
-    /// The session's identity in the window.
+    /// The multitrack's identity in the window.
     pub id: i64,
     /// What the window left it as.
     pub snapshot: super::operations::Snapshot,
 }
 
-/// Contents and resolved sources of the session a window holds.
+/// Contents and resolved sources of the multitrack a window holds.
 #[derive(Clone, Debug)]
-pub(crate) struct SessionState {
-    file: SessionFile,
+pub(crate) struct DocumentState {
+    file: WindowFile,
     /// **The multitrack, shared with whoever holds it** -- a script's handle
     /// over it edits what this editor draws, and a turn here is what that
     /// handle reads.
@@ -466,10 +466,10 @@ pub(crate) struct SessionState {
     /// join over a box that reads past the end of its take.
     lengths: HashMap<SourceId, u64>,
     /// **The segments each join this editor knows is made of**: the ones it
-    /// minted, and the ones a caller opened a session with. Read-only objects
+    /// minted, and the ones a caller opened a multitrack with. Read-only objects
     /// -- a join is replaced, never edited -- so they are kept as they were
     /// made, and a later join over a box that windows one reads through them.
-    segments: HashMap<SourceId, Vec<clausters_document::session::Part>>,
+    segments: HashMap<SourceId, Vec<clausters_document::file::Part>>,
     /// **The event sequences its notes regions read**, shared with whoever
     /// holds them -- a notes editor opened on one edits what these boxes draw.
     sequences: HashMap<SourceId, crate::notes::Shared>,
@@ -479,17 +479,17 @@ pub(crate) struct SessionState {
     /// **How each sequence read from a file was read**: what tells a save
     /// whether it was edited ([`super::sequences`]).
     read: HashMap<SourceId, super::sequences::Read>,
-    // A session replacement has its own identity even when it reuses source
+    // A multitrack replacement has its own identity even when it reuses source
     // ids and file paths. Measurement replies name the original binding.
     id: i64,
 }
 
-impl SessionState {
+impl DocumentState {
     fn new(id: i64, multitrack: super::Shared) -> Self {
         Self {
             id,
             multitrack,
-            file: SessionFile::default(),
+            file: WindowFile::default(),
             sources: HashMap::new(),
             lengths: HashMap::new(),
             segments: HashMap::new(),
@@ -499,19 +499,21 @@ impl SessionState {
         }
     }
 
-    fn snapshot(&self) -> crate::multitrack::session::MultitrackSession {
-        use clausters_document::session::{Location, Source};
+    fn snapshot(&self) -> crate::multitrack::file::MultitrackFile {
+        use clausters_document::file::{Location, Source};
         use clausters_document::{Document, Lifetime};
-        let mut session = self.file.session.clone().unwrap_or_else(|| {
-            crate::multitrack::session::MultitrackSession::new(Document::empty())
-        });
-        session.multitrack = self
+        let mut doc = self
+            .file
+            .doc
+            .clone()
+            .unwrap_or_else(|| crate::multitrack::file::MultitrackFile::new(Document::empty()));
+        doc.multitrack = self
             .multitrack
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         for (id, file) in &self.takes {
-            session.sources.entry(*id).or_insert_with(|| {
+            doc.sources.entry(*id).or_insert_with(|| {
                 Source::file(file.path.to_string(), Lifetime::Session).shaped(
                     file.channels,
                     file.frames,
@@ -521,21 +523,21 @@ impl SessionState {
         }
         for (id, shared) in &self.sequences {
             let sequence = Box::new(shared.lock().unwrap_or_else(|e| e.into_inner()).clone());
-            if let Some(source) = session.sources.get_mut(id) {
+            if let Some(source) = doc.sources.get_mut(id) {
                 source.location = Location::Events { sequence };
             } else {
                 let mut source = Source::file("", Lifetime::Session);
                 source.location = Location::Events { sequence };
-                session.sources.insert(*id, source);
+                doc.sources.insert(*id, source);
             }
         }
-        for source in session
+        for source in doc
             .multitrack
             .regions()
             .filter_map(|region| region.content.source())
         {
             if let Some(parts) = self.segments.get(&source) {
-                session.file.sources.entry(source).or_insert_with(|| {
+                doc.file.sources.entry(source).or_insert_with(|| {
                     let mut entry = Source::file("", Lifetime::Session);
                     entry.location = Location::Segments {
                         parts: parts.clone(),
@@ -544,12 +546,12 @@ impl SessionState {
                 });
             }
         }
-        session
+        doc
     }
 
     fn file_snapshot(&self) -> super::operations::Snapshot {
         super::operations::Snapshot {
-            session: self.snapshot(),
+            doc: self.snapshot(),
             path: self.file.path.clone(),
             saved: self.file.saved.clone(),
             read: self.read.clone(),
@@ -569,10 +571,10 @@ impl MultitrackEditor {
     pub fn over(multitrack: super::Shared, rate: f64, version: i64) -> Self {
         Self {
             rate,
-            session: SessionState::new(0, multitrack),
-            next_session: 1,
-            session_open: true,
-            displayed_session: Some(0),
+            doc: DocumentState::new(0, multitrack),
+            next_document: 1,
+            document_open: true,
+            displayed_document: Some(0),
             binding_generation: 0,
             checkpoint: 0,
             dirty: std::cell::Cell::new(None),
@@ -619,9 +621,9 @@ impl MultitrackEditor {
         stops_at_end: Option<bool>,
     ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
         let crossfade = self.multitrack().defaults.crossfade;
-        // with no session, what refuses a verb is that nothing is open, not
+        // with no multitrack, what refuses a verb is that nothing is open, not
         // what the history reads: the first reason given is the one kept
-        let open = self.has_session();
+        let open = self.has_document();
         let mut actions = crate::chrome::grid_actions(
             crate::chrome::App::Multitrack,
             true,
@@ -638,7 +640,7 @@ impl MultitrackEditor {
                 _ => self.ruler_unit.chosen_by(verb),
             },
         );
-        if !self.has_session() {
+        if !self.has_document() {
             for (verb, state) in &mut actions {
                 if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
                     state.refuse("no file is open");
@@ -674,13 +676,13 @@ impl MultitrackEditor {
         self.unsaved = unsaved;
     }
 
-    /// **Whether the window saves its session itself**: File has Save and
+    /// **Whether the window saves its multitrack itself**: File has Save and
     /// Save as. Said before [`window`](Self::window).
     pub fn set_saves(&mut self, saves: bool) {
         self.saves = saves;
     }
 
-    /// Whether the session has no file yet: what a Save asks about. The
+    /// Whether the multitrack has no file yet: what a Save asks about. The
     /// holder says so before each turn.
     pub fn set_untitled(&mut self, untitled: bool) {
         self.untitled = untitled;
@@ -693,7 +695,7 @@ impl MultitrackEditor {
         self.dialogs.ids = ids;
     }
 
-    /// **A save from the window**: where the session saves, or -- for one
+    /// **A save from the window**: where the multitrack saves, or -- for one
     /// with no file yet, in a window with dialogs -- the Save as form, which
     /// asks where.
     fn save_from_window(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
@@ -707,7 +709,7 @@ impl MultitrackEditor {
         (None, Vec::new())
     }
 
-    /// **The Save as form, up**, its field holding nothing: a session is
+    /// **The Save as form, up**, its field holding nothing: a multitrack is
     /// named by where it is written.
     fn open_save_as(&mut self) -> (Option<String>, Vec<Correction>) {
         if !self.saves {
@@ -721,7 +723,7 @@ impl MultitrackEditor {
     }
 
     /// **Whether `event` is said by one of the window's forms**: its
-    /// dialogs or its close form, which answer with no session open.
+    /// dialogs or its close form, which answer with no multitrack open.
     pub(crate) fn holds_form(&self, event: &Event) -> bool {
         let Some(widget) = event.args.first().and_then(Value::as_i64) else {
             return false;
@@ -748,7 +750,7 @@ impl MultitrackEditor {
 
     /// **The Open form, up**: the host's file dialog, where the hand last
     /// left it.
-    fn open_session_form(&mut self) -> (Option<String>, Vec<Correction>) {
+    fn open_file_form(&mut self) -> (Option<String>, Vec<Correction>) {
         if !self.dialogs.numbered(dialogs::forms()) {
             return (Some("this window has no dialogs".into()), Vec::new());
         }
@@ -757,8 +759,8 @@ impl MultitrackEditor {
     }
 
     /// **What a widget of the dialogs said**: the file dialog cancelled, or
-    /// what it chose -- the path the session is saved under, which the
-    /// outcome names for the holder to write, or the session to open, which
+    /// what it chose -- the path the multitrack is saved under, which the
+    /// outcome names for the holder to write, or the multitrack to open, which
     /// is opened as File > Open opens it.
     fn form_event(
         &mut self,
@@ -795,7 +797,7 @@ impl MultitrackEditor {
                 let path = open.path();
                 let hidden = crate::forms::corrections(self.dialogs.hide());
                 let Some(path) = path else {
-                    return (Some("a session is saved under a path".into()), hidden);
+                    return (Some("a multitrack is saved under a path".into()), hidden);
                 };
                 out.save_as = Some(path);
                 (None, hidden)
@@ -804,8 +806,8 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The session chosen in the Open form, opened**: the form goes down
-    /// and the window's session changes, asking first when it has unsaved
+    /// **The multitrack chosen in the Open form, opened**: the form goes down
+    /// and the window's multitrack changes, asking first when it has unsaved
     /// work. With none chosen the form stays up and says so.
     fn open_chosen(
         &mut self,
@@ -813,7 +815,7 @@ impl MultitrackEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let Some(path) = paths.first().cloned() else {
-            return (Some("select a session to open".into()), Vec::new());
+            return (Some("select a multitrack to open".into()), Vec::new());
         };
         let mut corrections = crate::forms::corrections(self.dialogs.hide());
         let (reason, asked) = crate::closing::change_file(self, FileChange::Open(path), out);
@@ -828,7 +830,7 @@ impl MultitrackEditor {
         kind: super::import::Kind,
         track: Option<u64>,
     ) -> (Option<String>, Vec<Correction>) {
-        if !self.has_session() {
+        if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
         }
         if !self.dialogs.numbered(dialogs::forms()) {
@@ -844,7 +846,7 @@ impl MultitrackEditor {
     }
 
     /// **An import's form answered**: the files chosen, and then what to do
-    /// with them asked -- of sound files only where the session has a
+    /// with them asked -- of sound files only where the multitrack has a
     /// folder to copy into -- or, with that answered too, the import handed
     /// to the holder.
     fn import_answered(
@@ -916,7 +918,7 @@ impl MultitrackEditor {
     }
 
     /// **The window's working folder**, where the peaks of what an
-    /// untitled session reads are kept; none for a window opened without
+    /// untitled multitrack reads are kept; none for a window opened without
     /// one.
     pub fn workspace(&self) -> Option<&str> {
         self.workspace.as_deref()
@@ -926,12 +928,12 @@ impl MultitrackEditor {
     /// what a new source is minted past -- a source nothing windows any
     /// more may still be held by an undo.
     pub fn known_sources(&self) -> Vec<SourceId> {
-        let mut known: Vec<SourceId> = self.session.sources.keys().copied().collect();
-        known.extend(self.session.takes.keys().copied());
-        known.extend(self.session.segments.keys().copied());
-        known.extend(self.session.sequences.keys().copied());
-        if let Some(session) = &self.file().session {
-            known.extend(session.sources.keys().copied());
+        let mut known: Vec<SourceId> = self.doc.sources.keys().copied().collect();
+        known.extend(self.doc.takes.keys().copied());
+        known.extend(self.doc.segments.keys().copied());
+        known.extend(self.doc.sequences.keys().copied());
+        if let Some(doc) = &self.file().doc {
+            known.extend(doc.sources.keys().copied());
         }
         known
     }
@@ -972,7 +974,7 @@ impl MultitrackEditor {
 
     /// The multitrack, held while the guard lives.
     pub fn multitrack(&self) -> std::sync::MutexGuard<'_, Multitrack> {
-        self.session
+        self.doc
             .multitrack
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -981,7 +983,7 @@ impl MultitrackEditor {
     /// The multitrack as it is shared: what a handle opened over this editor's
     /// structure holds.
     pub fn shared(&self) -> super::Shared {
-        self.session.multitrack.clone()
+        self.doc.multitrack.clone()
     }
 
     /// Replaces the multitrack -- a caller that edited it by a route that was not a
@@ -990,45 +992,45 @@ impl MultitrackEditor {
         *self.multitrack() = multitrack;
     }
 
-    /// File facts retained with the active session.
-    pub(crate) fn file(&self) -> &SessionFile {
-        &self.session.file
+    /// File facts retained with the active multitrack.
+    pub(crate) fn file(&self) -> &WindowFile {
+        &self.doc.file
     }
-    pub(crate) fn file_mut(&mut self) -> &mut SessionFile {
-        &mut self.session.file
+    pub(crate) fn file_mut(&mut self) -> &mut WindowFile {
+        &mut self.doc.file
     }
 
     /// Capture the current multitrack, source table and shared sequences.
-    pub(crate) fn session_snapshot(&self) -> crate::multitrack::session::MultitrackSession {
-        self.session.snapshot()
+    pub(crate) fn document_snapshot(&self) -> crate::multitrack::file::MultitrackFile {
+        self.doc.snapshot()
     }
 
     pub(crate) fn file_snapshot(&self) -> super::operations::Snapshot {
-        self.session.file_snapshot()
+        self.doc.file_snapshot()
     }
 
-    /// **The session's confirmed checkpoint**: what it was last opened or
+    /// **The multitrack's confirmed checkpoint**: what it was last opened or
     /// saved as, or none.
     pub(crate) fn set_checkpoint(
         &mut self,
-        saved: Option<crate::multitrack::session::MultitrackSession>,
+        saved: Option<crate::multitrack::file::MultitrackFile>,
     ) {
-        self.session.file.saved = saved;
+        self.doc.file.saved = saved;
         self.checkpoint += 1;
     }
 
     /// **Whether there is unsaved work**, read at the context's `version`:
     /// [`unsaved_contents`] again only when something it reads may have
-    /// moved (the context, the multitrack, the session, the checkpoint),
+    /// moved (the context, the multitrack, its file, the checkpoint),
     /// and its last answer otherwise. A window asks at every event, and
-    /// building the session to compare it is not a pointer's cost.
+    /// building the multitrack to compare it is not a pointer's cost.
     ///
     /// [`unsaved_contents`]: Self::unsaved_contents
     pub(crate) fn unsaved_at(&self, version: i64) -> bool {
         let key = DirtyKey {
             version,
             multitrack: self.multitrack().version,
-            session: self.session.id,
+            doc: self.doc.id,
             checkpoint: self.checkpoint,
         };
         if let Some((read, dirty)) = self.dirty.get()
@@ -1048,13 +1050,13 @@ impl MultitrackEditor {
         let Some(saved) = &self.file().saved else {
             return false;
         };
-        let mut current = self.session_snapshot();
+        let mut current = self.document_snapshot();
         current.multitrack.version = saved.multitrack.version;
         current.document.version = saved.document.version;
         for (id, source) in &mut current.sources {
-            use clausters_document::session::Location;
+            use clausters_document::file::Location;
             if let Location::Events { sequence } = &mut source.location
-                && let Some(clausters_document::session::Source {
+                && let Some(clausters_document::file::Source {
                     location: Location::Events { sequence: previous },
                     ..
                 }) = saved.sources.get(id)
@@ -1066,23 +1068,23 @@ impl MultitrackEditor {
     }
 
     /// **What the client that opened the window is handed when it goes**:
-    /// the session the window shows, or `null` with none.
+    /// the multitrack the window shows, or `null` with none.
     pub(crate) fn closing_snapshot(&self) -> Value {
-        if self.has_session() {
+        if self.has_document() {
             serde_json::to_value(self.file_snapshot()).unwrap_or(Value::Null)
         } else {
             Value::Null
         }
     }
 
-    /// The active session binding, independent of the conversation version.
-    pub(crate) fn session_binding(&self) -> i64 {
-        self.session.id
+    /// The active multitrack binding, independent of the conversation version.
+    pub(crate) fn document_binding(&self) -> i64 {
+        self.doc.id
     }
 
     /// Retire pending results without freeing the retained multitrack.
-    pub(crate) fn invalidate_session_binding(&mut self) {
-        self.displayed_session = None;
+    pub(crate) fn invalidate_document_binding(&mut self) {
+        self.displayed_document = None;
         self.binding_generation += 1;
     }
 
@@ -1090,23 +1092,23 @@ impl MultitrackEditor {
         self.binding_generation
     }
 
-    /// **A new session in the window**, with an identity of its own: the
+    /// **A new multitrack in the window**, with an identity of its own: the
     /// one it showed, if any, is let go and answered, for its order to be
     /// closed and its holder to be handed what the window left it as. One
-    /// session file per window: nothing keeps the one let go.
-    pub(crate) fn replace_session_binding(&mut self) -> Option<Released> {
-        // where the one it replaces saved is that one's: a new session
+    /// multitrack file per window: nothing keeps the one let go.
+    pub(crate) fn replace_document_binding(&mut self) -> Option<Released> {
+        // where the one it replaces saved is that one's: a new multitrack
         // saves by its own path, or asks for one
-        let next = SessionState::new(self.next_session, super::shared(Multitrack::new()));
-        self.next_session += 1;
-        let previous = std::mem::replace(&mut self.session, next);
-        let released = self.session_open.then(|| Released {
+        let next = DocumentState::new(self.next_document, super::shared(Multitrack::new()));
+        self.next_document += 1;
+        let previous = std::mem::replace(&mut self.doc, next);
+        let released = self.document_open.then(|| Released {
             id: previous.id,
             snapshot: previous.file_snapshot(),
         });
-        self.session_open = true;
+        self.document_open = true;
         self.binding_generation += 1;
-        self.displayed_session = Some(self.session.id);
+        self.displayed_document = Some(self.doc.id);
         released
     }
 
@@ -1115,27 +1117,27 @@ impl MultitrackEditor {
         &self.title
     }
 
-    /// Whether this window has a session, including a new empty session.
-    pub fn has_session(&self) -> bool {
-        self.session_open
+    /// Whether this window has a multitrack, including a new, empty one.
+    pub fn has_document(&self) -> bool {
+        self.document_open
     }
 
-    /// Whether object work belongs to the session this window displays.
-    pub(crate) fn observes_session(&self) -> bool {
-        self.session_open && self.displayed_session == Some(self.session.id)
+    /// Whether object work belongs to the multitrack this window displays.
+    pub(crate) fn observes_document(&self) -> bool {
+        self.document_open && self.displayed_document == Some(self.doc.id)
     }
 
-    /// **The window left with no session**: the one it showed is let go,
-    /// as [`replace_session_binding`] lets it go.
+    /// **The window left with no multitrack**: the one it showed is let go,
+    /// as [`replace_document_binding`] lets it go.
     ///
-    /// [`replace_session_binding`]: Self::replace_session_binding
-    pub(crate) fn unbind_session(&mut self) -> Option<Released> {
-        if !self.session_open {
+    /// [`replace_document_binding`]: Self::replace_document_binding
+    pub(crate) fn unbind_document(&mut self) -> Option<Released> {
+        if !self.document_open {
             return None;
         }
-        let released = self.replace_session_binding();
-        self.session_open = false;
-        self.displayed_session = None;
+        let released = self.replace_document_binding();
+        self.document_open = false;
+        self.displayed_document = None;
         self.cursor = None;
         self.range = None;
         self.told = None;
@@ -1150,36 +1152,36 @@ impl MultitrackEditor {
         self.told = None;
     }
 
-    /// **Work on session `id`**, when it is the one the window holds: a
-    /// history leg or a reply naming a session the window let go of
+    /// **Work on multitrack `id`**, when it is the one the window holds: a
+    /// history leg or a reply naming a multitrack the window let go of
     /// reaches nothing.
-    pub(crate) fn over_session<R>(
+    pub(crate) fn over_document<R>(
         &mut self,
         id: i64,
         apply: impl FnOnce(&mut Self) -> R,
     ) -> Option<R> {
-        (self.session_open && self.session.id == id).then(|| apply(self))
+        (self.document_open && self.doc.id == id).then(|| apply(self))
     }
 
     /// **The joins a caller holds**, by source -- the segments each is made
     /// of, added to the ones this editor minted itself: what a standalone host
-    /// opening a session with joins in it hands over.
+    /// opening a multitrack with joins in it hands over.
     pub fn set_segments(
         &mut self,
-        segments: HashMap<SourceId, Vec<clausters_document::session::Part>>,
+        segments: HashMap<SourceId, Vec<clausters_document::file::Part>>,
     ) {
         for id in segments.keys() {
             self.number_join(*id);
         }
-        self.session.segments.extend(segments);
+        self.doc.segments.extend(segments);
     }
 
     /// **Names a join by its own id**, as a take is named, where the
     /// application draws the takes from their files: its boxes name it by
     /// that number, and the window draws it from its list ([`Self::lists`]).
     fn number_join(&mut self, id: SourceId) {
-        if !self.session.takes.is_empty() {
-            self.session.sources.entry(id).or_insert(id.0 as i64);
+        if !self.doc.takes.is_empty() {
+            self.doc.sources.entry(id).or_insert(id.0 as i64);
         }
     }
 
@@ -1191,16 +1193,16 @@ impl MultitrackEditor {
         ) else {
             return;
         };
-        if let clausters_document::session::Location::Segments { parts } = made.source.location {
+        if let clausters_document::file::Location::Segments { parts } = made.source.location {
             self.number_join(made.id);
-            self.session.segments.insert(made.id, parts);
+            self.doc.segments.insert(made.id, parts);
         }
     }
 
     /// **The joins an edit names**: the sources `payload` makes something read
     /// that are joins this editor knows. What a leg holds, so a join stays
     /// while an undo or a redo can still name it and comes back to be freed
-    /// once none can. A take is not one of them: it is the session's, loaded
+    /// once none can. A take is not one of them: it is the multitrack's, loaded
     /// from a file, and outlives every edit over it.
     pub(crate) fn joins_named(&self, payload: &Value) -> Vec<u64> {
         clausters_document::multitrack::edit::intent_of(&Opaque(payload.clone()))
@@ -1213,15 +1215,15 @@ impl MultitrackEditor {
         intent
             .sources()
             .into_iter()
-            .filter(|source| self.session.segments.contains_key(source))
+            .filter(|source| self.doc.segments.contains_key(source))
             .map(|source| source.0)
             .collect()
     }
 
     /// Whether `source` is a join this editor knows: one it minted, or one a
-    /// session it was opened with held.
+    /// multitrack it was opened with held.
     pub fn is_join(&self, source: SourceId) -> bool {
-        self.session.segments.contains_key(&source)
+        self.doc.segments.contains_key(&source)
     }
 
     /// **The joins the multitrack reads now**: what a released join is checked
@@ -1231,38 +1233,38 @@ impl MultitrackEditor {
         self.multitrack()
             .regions()
             .filter_map(|region| region.content.source())
-            .filter(|source| self.session.segments.contains_key(source))
+            .filter(|source| self.doc.segments.contains_key(source))
             .collect()
     }
 
     /// **Forgets a join** nothing reaches any more: it leaves the editor's
     /// table with its segments, so a later edit cannot read through it.
     pub fn forget_join(&mut self, source: SourceId) {
-        self.session.segments.remove(&source);
-        self.session.sources.remove(&source);
-        self.session.lengths.remove(&source);
+        self.doc.segments.remove(&source);
+        self.doc.sources.remove(&source);
+        self.doc.lengths.remove(&source);
     }
 
     /// **How each sequence read from a file was read.**
-    pub(crate) fn session_read(&self) -> HashMap<SourceId, super::sequences::Read> {
-        self.session.read.clone()
+    pub(crate) fn document_read(&self) -> HashMap<SourceId, super::sequences::Read> {
+        self.doc.read.clone()
     }
 
-    /// The sequences the session opened read from their files.
+    /// The sequences the multitrack opened read from their files.
     pub(crate) fn set_read(&mut self, read: HashMap<SourceId, super::sequences::Read>) {
-        self.session.read = read;
+        self.doc.read = read;
     }
 
     /// **Source `source` is read from a file now**, as `read` says: a
     /// save wrote it there.
     pub(crate) fn read_from(&mut self, source: SourceId, read: super::sequences::Read) {
-        self.session.read.insert(source, read);
+        self.doc.read.insert(source, read);
     }
 
     /// **Binds source `source` to a sequence** the caller shares: a region
     /// over that source draws the sequence's notes, as it stands when drawn.
     pub fn bind_sequence(&mut self, source: SourceId, sequence: crate::notes::Shared) {
-        self.session.sequences.insert(source, sequence);
+        self.doc.sequences.insert(source, sequence);
     }
 
     /// **The sequence the box of `region` reads**, by its source, when the
@@ -1273,13 +1275,13 @@ impl MultitrackEditor {
             .into_iter()
             .find(|b| b.region.0.to_string() == region)
             .and_then(|b| b.source)
-            .filter(|source| self.session.sequences.contains_key(source))
+            .filter(|source| self.doc.sequences.contains_key(source))
             .map(|source| source.0)
     }
 
     /// The sequence bound to `source`, when one is.
     pub fn sequence(&self, source: SourceId) -> Option<&crate::notes::Shared> {
-        self.session.sequences.get(&source)
+        self.doc.sequences.get(&source)
     }
 
     /// **What each take is on disk**: the files the application reads the
@@ -1287,10 +1289,10 @@ impl MultitrackEditor {
     pub fn set_takes(&mut self, takes: HashMap<SourceId, clausters_document::parts::TakeFile>) {
         // a take is drawn from its file, named by its own id
         for (id, file) in &takes {
-            self.session.sources.insert(*id, id.0 as i64);
-            self.session.lengths.insert(*id, file.frames);
+            self.doc.sources.insert(*id, id.0 as i64);
+            self.doc.lengths.insert(*id, file.frames);
         }
-        self.session.takes = takes;
+        self.doc.takes = takes;
     }
 
     /// **The takes the window draws from their files**: each take's file and
@@ -1303,12 +1305,12 @@ impl MultitrackEditor {
     /// whose takes are not all resolved is left out, and its boxes draw
     /// their frames and nothing in them until they are.
     pub fn lists(&self) -> Option<Value> {
-        use clausters_document::session::Part;
-        if self.session.takes.is_empty() {
+        use clausters_document::file::Part;
+        if self.doc.takes.is_empty() {
             return None;
         }
         let files: crate::audio::editor::sources::Sources = self
-            .session
+            .doc
             .takes
             .iter()
             .map(|(id, file)| {
@@ -1331,7 +1333,7 @@ impl MultitrackEditor {
             let mut part = part.clone();
             if part.source.range.is_none() {
                 let frames = self
-                    .session
+                    .doc
                     .takes
                     .get(&part.source.source)
                     .map_or(0, |t| t.frames);
@@ -1358,7 +1360,7 @@ impl MultitrackEditor {
             })]
         };
         let mut lists: Map<String, Value> = self
-            .session
+            .doc
             .takes
             .iter()
             .map(|(id, file)| {
@@ -1371,10 +1373,8 @@ impl MultitrackEditor {
                 (id.0.to_string(), list)
             })
             .collect();
-        for (id, parts) in &self.session.segments {
-            let mut takes = parts
-                .iter()
-                .map(|p| self.session.takes.get(&p.source.source));
+        for (id, parts) in &self.doc.segments {
+            let mut takes = parts.iter().map(|p| self.doc.takes.get(&p.source.source));
             if takes.clone().any(|t| t.is_none()) {
                 continue;
             }
@@ -1383,7 +1383,7 @@ impl MultitrackEditor {
             };
             let channels = parts
                 .iter()
-                .filter_map(|p| self.session.takes.get(&p.source.source))
+                .filter_map(|p| self.doc.takes.get(&p.source.source))
                 .map(|t| t.channels)
                 .max()
                 .unwrap_or(1);
@@ -1403,19 +1403,19 @@ impl MultitrackEditor {
 
     /// One take's file, resolved again (its peaks measured).
     pub fn set_take(&mut self, source: SourceId, file: clausters_document::parts::TakeFile) {
-        self.session.sources.insert(source, source.0 as i64);
-        self.session.lengths.insert(source, file.frames);
-        self.session.takes.insert(source, file);
+        self.doc.sources.insert(source, source.0 as i64);
+        self.doc.lengths.insert(source, file.frames);
+        self.doc.takes.insert(source, file);
     }
 
     /// The parts a join this editor knows is made of.
-    pub fn segments_of(&self, source: SourceId) -> Option<Vec<clausters_document::session::Part>> {
-        self.session.segments.get(&source).cloned()
+    pub fn segments_of(&self, source: SourceId) -> Option<Vec<clausters_document::file::Part>> {
+        self.doc.segments.get(&source).cloned()
     }
 
     /// The file a take is, when the application resolved it.
     pub fn take(&self, source: SourceId) -> Option<&clausters_document::parts::TakeFile> {
-        self.session.takes.get(&source)
+        self.doc.takes.get(&source)
     }
 
     /// **What the tracks' readers read**: each source's shape, and what it
@@ -1434,7 +1434,7 @@ impl MultitrackEditor {
         use clausters_document::parts::{FileList, Rates, Tree};
         let mut shapes = HashMap::new();
         let mut sources = std::collections::BTreeMap::new();
-        for (id, file) in &self.session.takes {
+        for (id, file) in &self.doc.takes {
             shapes.insert(
                 *id,
                 SourceShape {
@@ -1445,12 +1445,12 @@ impl MultitrackEditor {
             );
             sources.insert(*id, PlacedSource::File(file.clone()));
         }
-        for (id, parts) in &self.session.segments {
+        for (id, parts) in &self.doc.segments {
             let files: Option<std::collections::BTreeMap<SourceId, _>> = parts
                 .iter()
                 .map(|part| {
                     let source = part.source.source;
-                    self.session
+                    self.doc
                         .takes
                         .get(&source)
                         .map(|file| (source, file.clone()))
@@ -1499,13 +1499,13 @@ impl MultitrackEditor {
 
     /// Which buffer each source was read into.
     pub fn set_sources(&mut self, sources: HashMap<SourceId, i64>) {
-        self.session.sources = sources;
+        self.doc.sources = sources;
     }
 
     /// How many frames each take holds. A take left out is one whose length
     /// is not known, and a join over it is not checked against it.
     pub fn set_lengths(&mut self, lengths: HashMap<SourceId, u64>) {
-        self.session.lengths = lengths;
+        self.doc.lengths = lengths;
     }
 
     /// Where each track's meters are read from, as last told.
@@ -1565,7 +1565,7 @@ impl MultitrackEditor {
     pub fn set_window(&mut self, window: Option<i32>) {
         if self.window != window {
             self.binding_generation += 1;
-            self.displayed_session = window.and(self.session_open.then_some(self.session.id));
+            self.displayed_document = window.and(self.document_open.then_some(self.doc.id));
         }
         self.window = window;
     }
@@ -1733,13 +1733,13 @@ impl MultitrackEditor {
     /// **What a history step is put back to** when another structure of the
     /// same step refuses it: the multitrack and the joins this editor knows.
     pub(crate) fn before_step(&self) -> Kept {
-        Kept(self.multitrack().clone(), self.session.segments.clone())
+        Kept(self.multitrack().clone(), self.doc.segments.clone())
     }
 
     /// Puts back what [`before_step`](Self::before_step) kept.
     pub(crate) fn put_back(&mut self, kept: Kept) {
         *self.multitrack() = kept.0;
-        self.session.segments = kept.1;
+        self.doc.segments = kept.1;
     }
 
     /// **One payload of a history step**, applied to the multitrack -- the inverse
@@ -1799,7 +1799,7 @@ impl MultitrackEditor {
     /// a history step leaves behind, and what a second window over the multitrack
     /// is told when this one edited it.
     pub fn resync_all(&mut self, version: i64) -> Answer {
-        if self.has_session() && !self.observes_session() {
+        if self.has_document() && !self.observes_document() {
             return Answer::Silent;
         }
         let mut corrections = Vec::new();
@@ -1842,10 +1842,10 @@ impl MultitrackEditor {
     /// the multitrack's playback hands its event lane.
     pub fn placed_notes(&self) -> clausters_editing::notes_playback::Placement {
         let table = Table {
-            buffers: &self.session.sources,
-            lengths: &self.session.lengths,
-            segments: &self.session.segments,
-            sequences: &self.session.sequences,
+            buffers: &self.doc.sources,
+            lengths: &self.doc.lengths,
+            segments: &self.doc.segments,
+            sequences: &self.doc.sequences,
         };
         projection::placed_notes(&self.multitrack(), &table)
     }
@@ -1861,10 +1861,10 @@ impl MultitrackEditor {
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table = Table {
-            buffers: &self.session.sources,
-            lengths: &self.session.lengths,
-            segments: &self.session.segments,
-            sequences: &self.session.sequences,
+            buffers: &self.doc.sources,
+            lengths: &self.doc.lengths,
+            segments: &self.doc.segments,
+            sequences: &self.doc.sequences,
         };
         let look = Look {
             rate: self.rate,
@@ -2103,10 +2103,10 @@ impl MultitrackEditor {
         }
         let taken = {
             let table = Table {
-                buffers: &self.session.sources,
-                lengths: &self.session.lengths,
-                segments: &self.session.segments,
-                sequences: &self.session.sequences,
+                buffers: &self.doc.sources,
+                lengths: &self.doc.lengths,
+                segments: &self.doc.segments,
+                sequences: &self.doc.sequences,
             };
             let look = Look {
                 rate: self.rate,
@@ -2335,20 +2335,20 @@ pub const LOOP_KEY: &str = "loop";
 /// Pause, what the transport row's play/pause button does.
 pub const PAUSE_VERB: &str = "pause";
 
-/// **The window's Save**: the session written where it saves, or the Save as
+/// **The window's Save**: the multitrack written where it saves, or the Save as
 /// form for one with no file yet.
 pub const SAVE_VERB: &str = "save";
-/// **The window's Save as**: the form that asks where the session is written.
+/// **The window's Save as**: the form that asks where the multitrack is written.
 pub const SAVE_AS_VERB: &str = "save_as";
-/// **The window's File > New**: a new, untitled session in its place.
+/// **The window's File > New**: a new, untitled multitrack in its place.
 pub const NEW_FILE_VERB: &str = "new_file";
-/// **The window's File > Open**: the form that chooses the session to open.
+/// **The window's File > Open**: the form that chooses the multitrack to open.
 pub const OPEN_FILE_VERB: &str = "open_file";
 /// File > Import > Audio file...: sound files brought in ([`super::import`]).
 pub const IMPORT_AUDIO_VERB: &str = "import_audio";
 /// File > Import > MIDI file...: MIDI files brought in.
 pub const IMPORT_MIDI_VERB: &str = "import_midi";
-/// **The window's File > Close file**: the window goes on with no session.
+/// **The window's File > Close file**: the window goes on with no multitrack.
 pub const CLOSE_FILE_VERB: &str = "close_file";
 
 /// A box of samples drawn as its take's waveform: the `view` word.
@@ -2406,7 +2406,7 @@ fn set_on(def: &mut Value, widget: i32, key: &str, value: &Value) -> bool {
 struct Table<'a> {
     buffers: &'a HashMap<SourceId, i64>,
     lengths: &'a HashMap<SourceId, u64>,
-    segments: &'a HashMap<SourceId, Vec<clausters_document::session::Part>>,
+    segments: &'a HashMap<SourceId, Vec<clausters_document::file::Part>>,
     sequences: &'a HashMap<SourceId, crate::notes::Shared>,
 }
 
@@ -2428,7 +2428,7 @@ impl projection::Buffers for Table<'_> {
         projection::Buffers::source(self.buffers, bufnum)
     }
 
-    fn parts(&self, source: SourceId) -> Option<Vec<clausters_document::session::Part>> {
+    fn parts(&self, source: SourceId) -> Option<Vec<clausters_document::file::Part>> {
         self.segments.get(&source).cloned()
     }
 
@@ -2510,8 +2510,8 @@ fn built(multitrack: super::Shared, request: New) -> MultitrackEditor {
         &request.title,
         (request.w, request.h),
     );
-    editor.session_open = !request.empty;
-    editor.displayed_session = (!request.empty).then_some(0);
+    editor.document_open = !request.empty;
+    editor.displayed_document = (!request.empty).then_some(0);
     editor.set_bare(!request.chrome);
     editor.workspace = request.workspace.filter(|w| !w.is_empty());
     editor
@@ -2593,17 +2593,17 @@ mod tests {
     }
 
     /// **A window asks whether there is unsaved work at every event**, and
-    /// the session is built to compare only when something it reads moved.
+    /// the multitrack is built to compare only when something it reads moved.
     #[test]
     fn an_unsaved_reading_is_read_again_only_when_what_it_reads_moved() {
         let mut editor = editor();
-        editor.set_checkpoint(Some(editor.session_snapshot()));
+        editor.set_checkpoint(Some(editor.document_snapshot()));
         assert!(!editor.unsaved_at(1));
         // a change that moves no counter is not seen until one moves
         editor.multitrack().channels = 6;
         assert!(!editor.unsaved_at(1), "the same reading at the same key");
         assert!(editor.unsaved_at(2), "the context moved: read again");
-        editor.set_checkpoint(Some(editor.session_snapshot()));
+        editor.set_checkpoint(Some(editor.document_snapshot()));
         assert!(!editor.unsaved_at(2), "a new checkpoint is read again");
     }
 
@@ -2613,7 +2613,7 @@ mod tests {
         let mut editor = MultitrackEditor::new(Multitrack::new(), SR, 0);
         let sequence = std::sync::Arc::new(std::sync::Mutex::new(EventSequence::default()));
         editor.bind_sequence(SourceId(7), sequence.clone());
-        editor.set_checkpoint(Some(editor.session_snapshot()));
+        editor.set_checkpoint(Some(editor.document_snapshot()));
         let before = sequence.lock().unwrap().state();
         sequence
             .lock()
@@ -2630,9 +2630,9 @@ mod tests {
         );
         assert_eq!(sequence.lock().unwrap().next_id, 1);
         assert!(!editor.unsaved_contents());
-        let released = editor.replace_session_binding().unwrap();
-        let clausters_document::session::Location::Events { sequence } =
-            &released.snapshot.session.sources[&SourceId(7)].location
+        let released = editor.replace_document_binding().unwrap();
+        let clausters_document::file::Location::Events { sequence } =
+            &released.snapshot.doc.sources[&SourceId(7)].location
         else {
             panic!()
         };
@@ -2700,12 +2700,12 @@ mod tests {
         assert_eq!(out.record.map(|r| r.legs.len()), Some(1));
     }
 
-    /// **The window that is the session's one holder asks before it closes
+    /// **The window that is the multitrack's one holder asks before it closes
     /// with something unsaved**, in the form it holds: Save writes and
     /// closes, Don't save closes, Cancel keeps it. A window a client holds,
     /// or one with nothing unsaved, closes at once.
     #[test]
-    fn the_sessions_one_window_asks_before_a_close_loses_work() {
+    fn the_multitracks_one_window_asks_before_a_close_loses_work() {
         let ids = crate::closing::Ids {
             dialog: 51,
             save: 52,
@@ -3300,9 +3300,9 @@ mod tests {
         );
     }
 
-    /// **A Save with no file asks where**: an untitled session's Save opens
+    /// **A Save with no file asks where**: an untitled multitrack's Save opens
     /// the Save as form, whose `OK` names the path the holder writes; a
-    /// session with a file is saved at once, and a read-only window saves
+    /// multitrack with a file is saved at once, and a read-only window saves
     /// nothing and says so.
     #[test]
     fn an_untitled_save_opens_the_save_as_form() {
@@ -3345,7 +3345,7 @@ mod tests {
                 3,
                 1,
                 "chosen",
-                vec![json!("Multitrack session"), json!("/songs/a.json")],
+                vec![json!("Multitrack"), json!("/songs/a.json")],
             ),
             1,
         );
@@ -3353,7 +3353,7 @@ mod tests {
         // with a file, Save writes at once
         ed.set_untitled(false);
         assert!(ed.event(&event(39, 4, 1, SAVE_VERB, vec![]), 1).save);
-        // Save as asks again, whatever the session's file
+        // Save as asks again, whatever the multitrack's file
         assert!(
             ed.event(&event(39, 5, 1, SAVE_AS_VERB, vec![]), 1)
                 .answer
@@ -3529,10 +3529,10 @@ mod tests {
         assert_eq!(ed.clock(1.5), "   1.500 s   of 6.000 s");
     }
 
-    /// **A session of Open Recent is opened as the Open form's is**: the
-    /// pick the host reports changes the window's session to it.
+    /// **A multitrack of Open Recent is opened as the Open form's is**: the
+    /// pick the host reports changes the window's multitrack to it.
     #[test]
-    fn a_session_of_open_recent_changes_the_window_s_session() {
+    fn a_multitrack_of_open_recent_changes_the_window_s_multitrack() {
         let mut ed = editor();
         let picked = event(
             39,

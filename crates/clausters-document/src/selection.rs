@@ -37,7 +37,7 @@
 //! Frames over samples, beats over a tree -- and the crate does not
 //! convert between them, because the beats<->samples bridge belongs to whoever
 //! renders. Both travel as `f64`, which holds a frame index exactly past any
-//! length a session will have, and which is what the wire already sends.
+//! length a multitrack will have, and which is what the wire already sends.
 //!
 //! # The round trip is the plain one
 //!

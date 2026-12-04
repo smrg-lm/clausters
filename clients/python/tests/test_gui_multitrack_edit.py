@@ -1,5 +1,5 @@
 """`MultitrackEditor`: the handler of the multitrack the GUI host holds, over
-a saved session or over a multitrack handed to it whole.
+a saved file or over a multitrack handed to it whole.
 
 What is checked is this client's half: which call each member makes through
 the application door (`GuiHost.open_app`, `GuiHost.call_app`), how it reads
@@ -16,7 +16,7 @@ from clausters import _native
 from clausters.gui import edit, open_app
 from clausters.gui.editing import MultitrackEditor
 from clausters.document import Multitrack, Region
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 
 
 class FakeHost:
@@ -53,7 +53,7 @@ class FakeHost:
         self.calls.append(("open", app, options))
         if "snapshot" in options:
             snapshot = options["snapshot"]
-            self.bind(snapshot["session"].get("multitrack", {}), snapshot.get("path"))
+            self.bind(snapshot["file"].get("multitrack", {}), snapshot.get("path"))
         elif "path" in options or "multitrack" in options:
             self.bind(options.get("multitrack", {}), options.get("path"))
         else:
@@ -79,24 +79,24 @@ class FakeHost:
             self.close_window()
             return False
         if do["verb"] in ("new_file", "close_file") or (
-                do["verb"] == "open" and "session" in do):
-            # the window lets go of its session, as the host says it
-            path = do.get("session")
+                do["verb"] == "open" and "file" in do):
+            # the window lets go of its file, as the host says it
+            path = do.get("file")
             self.release(None if do["verb"] == "close_file" else Multitrack().write(), path)
             return None
         return self.answers.get(do["verb"])
 
     def bind(self, written, path=None):
-        """The session the window shows, as the application holds it."""
+        """The file the window shows, as the application holds it."""
         self.path = path
         self.held = None if written is None else _native.MultitrackHandle(written)
 
     def snapshot_of(self):
-        """What the window hands back of its session: a ``/gui_app_open``
+        """What the window hands back of its file: a ``/gui_app_open``
         snapshot."""
         if self.held is None:
             return None
-        return {"session": {"format": MultitrackSession.format,
+        return {"file": {"format": MultitrackFile.format,
                             "multitrack": self.held.call("state"), "sources": {}},
                 "path": self.path, "saved": None}
 
@@ -110,7 +110,7 @@ class FakeHost:
             self.closed_handler[1]()
 
     def release(self, written=None, path=None):
-        """The hand put another session in the window (``/gui_app_released``):
+        """The hand put another file in the window (``/gui_app_released``):
         its opener is handed the first, and the window goes on."""
         self.snapshot = self.snapshot_of()
         self.bind(written, path)
@@ -141,21 +141,21 @@ class FakeHost:
         self.released_handler = (window, func)
 
 
-def a_session(path="/songs/song.json") -> MultitrackSession:
-    session = MultitrackSession()
-    session.path = path
-    return session
+def a_file(path="/songs/song.json") -> MultitrackFile:
+    file = MultitrackFile()
+    file.path = path
+    return file
 
 
-def test_open_app_opens_a_saved_session_in_the_multitrack_application():
+def test_open_app_opens_a_saved_file_in_the_multitrack_application():
     host = FakeHost()
-    application = open_app(a_session(), host=host)
+    application = open_app(a_file(), host=host)
     assert isinstance(application, MultitrackEditor)
     assert host.calls[0] == ("open", "multitrack",
                              {"title": "song.json", "path": "/songs/song.json",
                               "keeps": True})
     assert application.window is not None and not application.closed
-    assert open_app(a_session(), host=host) is application, "a second call finds it"
+    assert open_app(a_file(), host=host) is application, "a second call finds it"
 
 
 def test_open_app_opens_an_application_over_nothing_and_edit_the_view():
@@ -166,20 +166,20 @@ def test_open_app_opens_an_application_over_nothing_and_edit_the_view():
     with pytest.raises(ValueError, match="no application"):
         open_app(app="spreadsheet", host=host)
     with pytest.raises(ValueError, match="not both"):
-        open_app(a_session(), app="multitrack", host=host)
-    view = edit(a_session(), host=host)
+        open_app(a_file(), app="multitrack", host=host)
+    view = edit(a_file(), host=host)
     assert host.calls[-1] == ("open", "multitrack", {"title": "song.json",
                                                      "path": "/songs/song.json",
                                                      "chrome": False, "keeps": True})
     assert not view.chrome
 
 
-def test_a_session_with_no_file_is_refused():
+def test_a_file_with_no_file_is_refused():
     with pytest.raises(ValueError, match="save it first"):
-        MultitrackEditor(MultitrackSession())
+        MultitrackEditor(MultitrackFile())
 
 
-def test_a_multitrack_opens_as_an_untitled_session():
+def test_a_multitrack_opens_as_an_untitled_file():
     host = FakeHost()
     multitrack = Multitrack()
     multitrack.tracks.add("drums")
@@ -188,7 +188,7 @@ def test_a_multitrack_opens_as_an_untitled_session():
     _, app, options = host.calls[0]
     assert app == "multitrack" and options["title"] == "Untitled"
     assert options["multitrack"]["tracks"][0]["name"] == "drums"
-    assert editor.path is None and editor.session is None
+    assert editor.path is None and editor.file is None
     assert edit(multitrack, host=host) is editor, "a second edit finds it"
 
 
@@ -225,7 +225,7 @@ def test_the_scripts_multitrack_is_the_windows_while_it_is_open():
 
 def test_the_transport_and_the_save_are_calls_to_the_application():
     host = FakeHost()
-    editor = MultitrackEditor(a_session("/songs/other.json"), title="mix")
+    editor = MultitrackEditor(a_file("/songs/other.json"), title="mix")
     editor.open(host)
     editor.transport.play(1.0, 2.0, looping=True)
     assert host.calls[-1][2] == {"do": {"verb": "play", "looping": True,
@@ -246,7 +246,7 @@ def test_the_transport_and_the_save_are_calls_to_the_application():
 
 def test_the_grid_is_the_windows():
     host = FakeHost({"verb": {"grid": 0.5, "snap": True}})
-    editor = edit(a_session(), host=host)
+    editor = edit(a_file(), host=host)
     assert editor.grid == 0.5 and editor.snap_to_grid
     editor.grid = 0.25
     assert host.calls[-1][2] == {"do": {"verb": "verb", "call": {"verb": "sync", "grid": 0.25}}}
@@ -272,7 +272,7 @@ def test_what_the_hand_holds_is_the_windows():
     assert editor.selected == [], "nothing is marked with no window open"
 
 
-def test_a_window_that_lets_go_of_the_session_hands_the_multitrack_back():
+def test_a_window_that_lets_go_of_the_file_hands_the_multitrack_back():
     host = FakeHost()
     original = Multitrack()
     track = original.tracks.add("original")
@@ -290,7 +290,7 @@ def test_a_window_that_lets_go_of_the_session_hands_the_multitrack_back():
     assert host.held.call("state")["tracks"][0]["name"] == "replacement"
 
 
-def test_an_editor_can_open_without_a_session():
+def test_an_editor_can_open_without_a_file():
     host = FakeHost()
     editor = MultitrackEditor()
     editor.open(host)
@@ -316,7 +316,7 @@ def test_reopening_keeps_the_same_object_and_its_local_changes():
     assert track.name == "after close"
 
 
-def test_the_windows_file_verbs_hand_the_session_back():
+def test_the_windows_file_verbs_hand_the_file_back():
     host = FakeHost()
     original = Multitrack()
     original.tracks.add("original")
@@ -325,19 +325,19 @@ def test_the_windows_file_verbs_hand_the_session_back():
     assert host.calls[-1][2] == {"do": {"verb": "new_file"}}
     assert not editor.closed and editor.multitrack is original
     editor.open_file("/songs/next.json")
-    assert host.calls[-1][2] == {"do": {"verb": "open", "session": "/songs/next.json"}}
+    assert host.calls[-1][2] == {"do": {"verb": "open", "path": "/songs/next.json"}}
     assert not editor.closed, "the window is still the handler's"
     editor.close_file()
     assert host.calls[-1][2] == {"do": {"verb": "close_file"}}
     assert not editor.closed and host.held is None
 
 
-def test_a_window_a_session_left_goes_on_answering_its_own_verbs(gui_host, tmp_path):
+def test_a_window_a_file_left_goes_on_answering_its_own_verbs(gui_host, tmp_path):
     """A window opened over nothing, on a real host: it holds a new, untitled
-    session, opens one from a file, Close file hands that back and leaves the
+    file, opens one from a file, Close file hands that back and leaves the
     window empty, and its own close closes it."""
     path = str(tmp_path / "kept.json")
-    MultitrackSession().save(path)
+    MultitrackFile().save(path)
     editor = MultitrackEditor(None, title="empty")
     editor.open(gui_host)
     untitled = gui_host.call_app(editor.window, {"query": "file"})
@@ -372,7 +372,7 @@ def test_every_application_with_no_file_answers_its_window_verbs(gui_host, app):
 def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     """**A box's roll, asked by the script**, on a real host: `open_roll`
     answers the roll's notes editor -- the same one while its window is open --
-    over the session's sequence, which reads the window's; an edit there is
+    over the file's sequence, which reads the window's; an edit there is
     undone from the multitrack, a box of no notes is refused before anything
     opens, and the roll goes with the multitrack."""
     from clausters.document import Content, Source
@@ -390,11 +390,11 @@ def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     keys = multitrack.tracks.add("keys")
     box = keys.active_take_lane.regions.add(0.0, 2.0, window(7), name="keys")
     other = keys.active_take_lane.regions.add(4.0, 2.0, window(3), name="take")
-    session = MultitrackSession()
-    session.multitrack = multitrack
-    session.sources[7] = Source.events(notes)
-    session.save(str(tmp_path / "notes.json"))
-    editor = MultitrackEditor(session, title="notes")
+    file = MultitrackFile()
+    file.multitrack = multitrack
+    file.sources[7] = Source.events(notes)
+    file.save(str(tmp_path / "notes.json"))
+    editor = MultitrackEditor(file, title="notes")
     editor.open(gui_host)
     with pytest.raises(ValueError):
         editor.open_roll(other)
@@ -423,12 +423,12 @@ def test_a_window_open_already_is_listed_and_taken_by_its_id(gui_host):
     window = gui_host.open_app("multitrack", {"title": "raw"})
     listed = [w for w in app_windows(gui_host) if w.window == window]
     assert listed and listed[0].app == "multitrack" and listed[0].held
-    assert listed[0].path is None, "a window over a new session is in no file"
+    assert listed[0].path is None, "a window over a new file is in no file"
     editor = open_app(window=listed[0], host=gui_host)
     assert isinstance(editor, MultitrackEditor) and int(editor.window) == window
     held, version = editor.read()
     assert held is not None and len(held.tracks) == 0, \
-        "a window opened over nothing holds a new, empty session"
+        "a window opened over nothing holds a new, empty file"
     assert version == editor.version
     with pytest.raises(ValueError):
         open_app(window=window, app="multitrack", host=gui_host)

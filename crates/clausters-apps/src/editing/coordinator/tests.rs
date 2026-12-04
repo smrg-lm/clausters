@@ -1280,7 +1280,7 @@ fn saves_of_different_applications_land_each_on_its_own() {
     client.run(&mut editing, audio, action);
     let multitrack = client.call(
         &mut editing,
-        json!({"verb": "openMultitrack", "key": "session", "multitrack": {}}),
+        json!({"verb": "openMultitrack", "key":"song", "multitrack": {}}),
     )["member"]
         .as_u64()
         .unwrap() as MemberId;

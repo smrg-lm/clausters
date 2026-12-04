@@ -6,7 +6,7 @@
 //! picture measures, and [`NOT_AN_EDIT`] which `/gui_event` tags name screen
 //! state rather than an edit -- the line every application draws between what
 //! enters a history and what a window keeps for itself. A multitrack's own
-//! window state, saved in its session file, is
+//! window state, saved in its file, is
 //! [`crate::multitrack::view`].
 
 pub mod catalogue;

@@ -1,53 +1,53 @@
-//! **Where a session's renders are written, and when one goes.**
+//! **Where a document's renders are written, and when one goes.**
 //!
 //! In an editor whose takes live on disk, an edit's processing is a render: an
 //! offline server writes the result to a new file, and the edit makes a part
-//! of the list name it. That file is a source of the session like any other,
+//! of the list name it. That file is a source of the document like any other,
 //! with one difference -- nobody chose to keep it. So a render is a source of
-//! [`Lifetime::Temporary`] in a **workspace**, the folder the session's
+//! [`Lifetime::Temporary`] in a **workspace**, the folder the document's
 //! renders are written to:
 //!
 //! - **the audio editor's** is temporary: renders and peaks go there, nothing
 //!   is written beside the user's file, and the folder goes when the editor
 //!   closes ([`Workspace::temporary`]);
-//! - **a multitrack's** is the session's own folder, which a save keeps
-//!   ([`Workspace::session`]).
+//! - **a multitrack's** is the document's own folder, which a save keeps
+//!   ([`Workspace::document`]).
 //!
 //! A render goes **as soon as nothing names it**: not the document, not an
 //! entry of the history (which an undo or a redo would read again), and not
-//! the clipboard. [`SessionFile::release_renders`] walks the three and hands back
+//! the clipboard. [`DocumentFile::release_renders`] walks the three and hands back
 //! the files to delete; deleting them is the caller's, since this crate does
-//! no I/O. A save writes a session that names no temporary file
-//! ([`SessionFile::for_saving`]): a render the document still names is kept, in
-//! the session's folder, and the ones it does not are not written down.
+//! no I/O. A save writes a document that names no temporary file
+//! ([`DocumentFile::for_saving`]): a render the document still names is kept, in
+//! the document's folder, and the ones it does not are not written down.
 //!
 //! **A clipboard holds segments by location.** A copy of a span of a take is
 //! the parts it is made of, each naming its file by an absolute path
 //! ([`crate::clipboard::SegmentPart`]), so a copy of an hour is a few parts
-//! and a paste into another session is an edit of a list whose sources that
-//! session adds by the same paths ([`SessionFile::copy_segments`],
-//! [`SessionFile::paste_segments`]).
+//! and a paste into another document is an edit of a list whose sources that
+//! document adds by the same paths ([`DocumentFile::copy_segments`],
+//! [`DocumentFile::paste_segments`]).
 
 use std::path::{Path, PathBuf};
 
 use crate::clipboard::{Clipboard, SegmentPart};
+use crate::file::{DocumentFile, Location, Part, Source};
 use crate::history::History;
-use crate::session::{Location, Part, SessionFile, Source};
 use crate::{Lifetime, Range, SourceId, SourceRef};
 
-/// The folder a session's renders are written to, and whether it outlives
-/// the session.
+/// The folder a document's renders are written to, and whether it outlives
+/// the document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
     /// The folder.
     pub folder: PathBuf,
-    /// Whether it goes when the session closes: the audio editor's does, a
-    /// multitrack's -- the session's own folder -- does not.
+    /// Whether it goes when the document closes: the audio editor's does, a
+    /// multitrack's -- the document's own folder -- does not.
     pub temporary: bool,
 }
 
 impl Workspace {
-    /// A folder that goes when the session closes: the audio editor's.
+    /// A folder that goes when the document closes: the audio editor's.
     pub fn temporary(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
@@ -55,16 +55,16 @@ impl Workspace {
         }
     }
 
-    /// The session's own folder, which a save keeps: a multitrack's. A
-    /// relative path in the session resolves against it.
-    pub fn session(folder: impl Into<PathBuf>) -> Self {
+    /// The document's own folder, which a save keeps: a multitrack's. A
+    /// relative path in the document resolves against it.
+    pub fn doc(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
             temporary: false,
         }
     }
 
-    /// Where `path` is: as written when absolute, and against the session's
+    /// Where `path` is: as written when absolute, and against the document's
     /// folder when relative and the workspace is that folder.
     pub fn resolve(&self, path: &str) -> PathBuf {
         let p = Path::new(path);
@@ -86,8 +86,8 @@ impl Workspace {
     }
 }
 
-impl SessionFile {
-    /// An id no source of this session has.
+impl DocumentFile {
+    /// An id no source of this document has.
     pub fn next_source_id(&self) -> SourceId {
         SourceId(self.sources.keys().map(|id| id.0 + 1).max().unwrap_or(1))
     }
@@ -115,7 +115,7 @@ impl SessionFile {
         (id, path)
     }
 
-    /// **The sources the session names**: `contents`, the ones its
+    /// **The sources the document names**: `contents`, the ones its
     /// application's contents name (a multitrack's regions), and the general
     /// tree's, and through a join every source its parts read.
     pub fn named(&self, contents: &[SourceId]) -> Vec<SourceId> {
@@ -180,7 +180,7 @@ impl SessionFile {
         let source = self
             .sources
             .get(&id)
-            .ok_or_else(|| format!("source {} is not in the session", id.0))?;
+            .ok_or_else(|| format!("source {} is not in the document", id.0))?;
         let frames = source.frames;
         let range = part.source.range.unwrap_or(Range {
             start: 0,
@@ -271,7 +271,7 @@ impl SessionFile {
         }
     }
 
-    /// **A paste of segments**: the parts as this session's, each file found
+    /// **A paste of segments**: the parts as this document's, each file found
     /// in the table by its path or added to it -- a render of this
     /// workspace's as temporary, anyone else's file as the user's own.
     pub fn paste_segments(&mut self, parts: &[SegmentPart], workspace: &Workspace) -> Vec<Part> {
@@ -381,18 +381,18 @@ impl SessionFile {
             .collect()
     }
 
-    /// **The session as a save writes it**, naming no temporary file: a render
-    /// the document names is kept, as a source of the session's own folder,
+    /// **The document as a save writes it**, naming no temporary file: a render
+    /// the document names is kept, as a source of the document's own folder,
     /// written relative to it; one it does not name is not written down. A
-    /// workspace that goes when the session closes cannot keep one, and a
+    /// workspace that goes when the document closes cannot keep one, and a
     /// render the document names there is refused, by name. `contents` are the
-    /// sources the application's contents name, as [`SessionFile::named`] takes
+    /// sources the application's contents name, as [`DocumentFile::named`] takes
     /// them.
     pub fn for_saving(
         &self,
         workspace: &Workspace,
         contents: &[SourceId],
-    ) -> Result<SessionFile, String> {
+    ) -> Result<DocumentFile, String> {
         let named = self.named(contents);
         let mut saved = self.clone();
         saved.sources.retain(|id, s| {
@@ -408,7 +408,7 @@ impl SessionFile {
             if workspace.temporary || !workspace.holds(path) {
                 return Err(format!(
                     "source {} is a temporary file ({path}) the document names: a saved \
-                     session names none, so render it into the session's folder first",
+                     doc names none, so render it into the doc's folder first",
                     id.0
                 ));
             }

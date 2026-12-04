@@ -55,10 +55,10 @@ opens, which is why the curve row below names three unrelated types:
 | `edit(x)` where x is | opens | over | its vocabulary |
 |---|---|---|---|
 | a `SoundFile` | `AudioEditor`, the handler of the GUI host's audio editor | a `waveform` | `parts` |
-| a saved `MultitrackSession` | `MultitrackEditor`, the handler of the GUI host's multitrack | a `multitrack` | `clips`/`tracks` |
+| a saved `MultitrackFile` | `MultitrackEditor`, the handler of the GUI host's multitrack | a `multitrack` | `clips`/`tracks` |
 | a curve — a `Bpf`, an `Env`, an `Automation` | `PointsEditor` | a `bpf` | `points` |
 | an `EventSequence`, or a `Timeline` rendered into one | `NotesEditor` | a `pianoroll` | `events` |
-| a `Multitrack` | `MultitrackEditor`, over an untitled session | a `multitrack` | `clips`/`tracks` |
+| a `Multitrack` | `MultitrackEditor`, untitled | a `multitrack` | `clips`/`tracks` |
 | a `Score` (a symbolic score) | `ScoreEditor` | a `score` page | `score` |
 
 **A curve's window has a menu bar and no tools**: File, Edit (undo and redo) and Help; {{alt `chrome=False` || `chrome: false`}} draws the curve alone. A curve plays nothing here, has no grid and its points have no clipboard, so a key or a verb that asks for one of those says why on the status line, and its key sheet does not list them. Its holder may play it: with `{{api on_play}}` set, the space bar and a widget that names the `play` verb call it. It needs no engine, no device and no playback.
@@ -73,17 +73,17 @@ opens, which is why the curve row below names three unrelated types:
 
 **A roll can paint what is played**: `edit(sequence, {{alt midi_in=True)` || { midiIn: true })`}} asks the host to open its MIDI input and write each incoming note into the roll — on the step cursor while the transport is stopped, at the play line while it plays, held as long as the key. Each is an edit of the sequence like a note a hand drew, so it is in the history and in every other window over it. A native host opens a port named `clausters-gui` to route a keyboard into<!-- python -->.<!-- /python --><!-- web -->; the host in a page listens to every MIDI input the browser has, and the browser asks the person's permission for that the first time a roll that listens is opened.<!-- /web -->
 
-**A saved session opens in the multitrack**, an application the GUI host holds,
-over the session's file: {{alt `edit(MultitrackSession.open(path))` || `await edit(await MultitrackSession.open(path))`}} (a session saved with
-{{alt `session.save(path)` || `await session.save(path)`}} has a file too; one with none is refused). The session's
+**A saved multitrack opens in the multitrack editor**, an application the GUI host holds,
+over the multitrack's file: {{alt `edit(MultitrackFile.open(path))` || `await edit(await MultitrackFile.open(path))`}} (a multitrack saved with
+{{alt `saved.save(path)` || `await saved.save(path)`}} has a file too; one with none is refused). Its
 takes are read where they are, never loaded whole: their headers as it opens,
-their peaks as the window draws them -- kept in the session's own `peaks/`
+their peaks as the window draws them -- kept in the multitrack's own `peaks/`
 folder, beside nothing of yours, and measured once when they are missing -- and
 their samples as the transport reads each track's regions, summed where they
-overlap. A box of notes plays the sequence the session holds, and a double
+overlap. A box of notes plays the sequence the multitrack holds, and a double
 click on one opens its roll in the same application, one history with the
 multitrack; `{{api editor.open_roll}}(region)` opens it from the {{alt script || page}} and answers the
-roll's notes editor. A `Multitrack` opens the same way, as an **untitled session** over
+roll's notes editor. A `Multitrack` opens the same way, **untitled**, over
 it: no file behind it until the first `save(path)` names one. What comes back,
 {{alt `clausters.gui.editing.MultitrackEditor`, || `gui.editing.MultitrackEditor`,}} is its handler:
 `transport.play(start, end, {{alt looping=True)`, || { looping: true })`,}} `pause`, `stop(mark)`,
@@ -94,11 +94,11 @@ objects, `select(regions)` and `unselect()`, which are the window's and enter
 no history; {{alt `grid` and `snap_to_grid`, which a script sets too; `output`, || `grid()` and `snapToGrid()`, each with
 its setter (`setGrid`, ...); `output()`,}} each track's meter
 and the samples played as silence (`starved`); and {{alt `save(path=None)`, || `save(path)`,}} which
-writes the session as the edits have left it, every file inside its folder
+writes the multitrack as the edits have left it, every file inside its folder
 named relative to it. The window saves too: its Save writes
-where the session saves, and an untitled one asks where in the Save as form,
+where the multitrack saves, and an untitled one asks where in the Save as form,
 as Save as always does. **The {{alt script's || page's}} multitrack is the window's while it is
-open**: a change made through the objects of the session's `multitrack`, or of
+open**: a change made through the objects of the file's `multitrack`, or of
 the one handed over, is an edit of the window's, in the order the {{alt script || page}}
 made them, that its Ctrl+Z takes back, and `multitrack.history` is the window's
 history ({{alt `with multitrack.history("tidy"):` || `multitrack.history.entry("tidy", () => { ... })`}}
@@ -111,26 +111,26 @@ which the host tells the page. A read made right after a hand's gesture can
 still answer what was there before it, until the copy arrives; the Python
 client reads the window's at every read.<!-- /web -->
 
-{{alt `MultitrackEditor()` || `new MultitrackEditor()`}} opens without a session, and its `multitrack` is {{alt `None`. || `null`.}}
-A window holds one session file at a time. When the hand puts another session
+{{alt `MultitrackEditor()` || `new MultitrackEditor()`}} opens over nothing, and its `multitrack` is {{alt `None`. || `null`.}}
+A window holds one multitrack at a time. When the hand puts another one
 in its place (File > New, Open or Close), the window hands the {{alt script's || page's}}
 multitrack back as it left it, as a close does, and the multitrack is the
 {{alt script's || page's}} again. The editor goes on holding the window: it is not `closed`,
-it hears the window's changes and its close, and `read()` reads the session the
-window holds now. The window asks before it loses that session's work, since
-nothing the {{alt script || page}} keeps holds it. A client-held session does not ask to discard work on
+it hears the window's changes and its close, and `read()` reads the multitrack the
+window holds now. The window asks before it loses that multitrack's work, since
+nothing the {{alt script || page}} keeps holds it. A client-held multitrack does not ask to discard work on
 window close, because the {{alt script's || page's}} multitrack holds it.
 
-**The window's File menu changes its session**: New puts an empty, untitled
-one in its place, Open... chooses a session file in the host's chooser and
+**The window's File menu changes its multitrack**: New puts an empty, untitled
+one in its place, Open... chooses a multitrack's file in the host's chooser and
 opens it, Close File leaves the window with none. The
 handler has the same three, `{{api new_file}}()`, `{{api open_file}}(path)` and
 `{{api close_file}}()`, and each hands the {{alt script's || page's}} multitrack back as above. A window
-the host holds alone asks first when its session has unsaved work (Don't
-save, Cancel, Save), and a Save there changes the session once the file is
-written, and not if the session moved while it was. A session already open in
+the host holds alone asks first when its multitrack has unsaved work (Don't
+save, Cancel, Save), and a Save there changes the multitrack once the file is
+written, and not if the multitrack moved while it was. A multitrack already open in
 another window of the host is not opened again: that window comes forward,
-and {{alt `open_file` raises. || `openFile` rejects.}} A session opened read-only is so alone: the one the
+and {{alt `open_file` raises. || `openFile` rejects.}} A multitrack opened read-only is so alone: the one the
 window opens or makes in its place saves where its own file is.
 
 **A `SoundFile` opens in the audio editor**, an application the GUI host holds: the host
@@ -855,7 +855,7 @@ score editor, over one document.
 
 The vocabulary is the field's own:
 
-- A **source** is samples. It lives outside the multitrack — the session's
+- A **source** is samples. It lives outside the multitrack — the file's
   table says where — and is never overwritten.
 - A **region** is one placed thing: a span of the timeline (where it starts, how
   long, its fades, which of the overlapping ones is on top) plus what fills it.
@@ -937,7 +937,7 @@ points, a marker, the loop — while what fills a region is measured in its own
 source's units, so the two are not the same axis. The tempo and meter maps are
 structures the multitrack holds rather than its axis: a ruler draws beats and bars
 from them and a snap reads them, and an edit of the tempo moves no region. A
-session saved in beats, before this, is converted when it is read.
+multitrack saved in beats, before this, is converted when it is read.
 
 ### Editing a multitrack: the verbs a multitrack admits
 
@@ -1056,7 +1056,7 @@ moved. The multitrack carries **its own version** for exactly that: an editor of
 multitrack is not editing the tree, so one counter for both would make every edit to
 either look like a change to both.
 
-## Editing a multitrack: `edit(session)`, and what it plays
+## Editing a multitrack: `edit(saved)`, and what it plays
 
 A `Multitrack` opens with the same
 verb the others do, and what opens is the **multitrack**, the GUI host's
@@ -1065,20 +1065,20 @@ automation rows and its own boxes, in a window of the host's, playing on an
 engine of its own.
 
 ```python
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 
-saved = MultitrackSession.open(path)              # or a Multitrack, as an untitled session
+saved = MultitrackFile.open(path)              # or a Multitrack, untitled
 editor = edit(saved, title="multitrack")
 ```
 
 ```ts
-import { MultitrackSession } from "clausters/gui/editing";
+import { MultitrackFile } from "clausters/gui/editing";
 
-const saved = await MultitrackSession.open(path);   // or a Multitrack, as an untitled session
+const saved = await MultitrackFile.open(path);   // or a Multitrack, untitled
 const editor = await edit(saved, { title: "multitrack" });
 ```
 
-The document names a **source id**, never a path; the session's table says
+The document names a **source id**, never a path; the file's table says
 where each source is, and the application reads the takes from there<!-- web --> (in a
 page, the page's own storage)<!-- /web -->.
 
@@ -1098,8 +1098,8 @@ switched by **Shift+L**: rolling on past the contents, or stopping where the
 last region ends — the Transport menu's *Stop at end* and the tool beside Loop
 are the same verb, and `{{api editor.stop_at_end}}()` the {{alt script's. || page's.}} A region placed past
 an end marker takes the marker with it. An end is where a pass stops and nothing
-else: it bounds no view, and a window scrolls and zooms out past it. A session
-keeps it as `MultitrackSession.end`, so a multitrack opened again stops where it stopped
+else: it bounds no view, and a window scrolls and zooms out past it. A multitrack
+keeps it as `MultitrackFile.end`, so a multitrack opened again stops where it stopped
 before.
 
 Two cursors, and only one of them is placed: a click on the ruler — or on the
@@ -1124,7 +1124,7 @@ reached held beside it.
 
 {{alt `examples/editors/edit_multitrack.py` || `examples/editors/edit-multitrack.html`}} is the whole of it, by ear and by eye.
 
-**Files come in as File > Import brings them.** {{alt `editor.import_audio(paths, copy=False, at=None, track=None)` || `await editor.importAudio(paths, { copy, at, track })`}} brings sound files into the multitrack: each file a source of the session and a box of its whole length starting at `at` (seconds; the window's mark when not given). The first goes on `track`, on top of what it overlaps there, and each further one on a new track of its own right below it; with no `track` every file goes on a new track at the end, named after its file. **A file is read where it is, and never written**: with `copy` it is copied into the session's `audio/` folder first and the session reads the copy, and a compressed file (FLAC, Ogg, MP3...) is always decoded there, since a box reads its samples in place -- so either needs a session with a folder, and an untitled one says so. {{alt `editor.import_midi(paths, split=True, tempo=None, ...)` || `await editor.importMidi(paths, { split, tempo, ... })`}} brings in a Standard MIDI File or a Clip File the same way, a box of notes as long as its sequence sounds: with `split` each MIDI track that plays notes is a sequence on a track of its own, named after it, and without it the file is one box whose source is the file itself. `tempo` says whether the multitrack takes the first file's tempo map; left out, it does when the multitrack holds no region yet. **An import is one entry of the history**, the tracks it made and the tempo with it, and it ends once what it placed is measured, so a save asked next has nothing to wait for. In the window the File menu's Import submenu asks the same: the files in a chooser, then whether to copy them or how to read a MIDI file, the track the hand holds and the mark. {{alt `examples/editors/import_multitrack.py` || `examples/editors/import-multitrack.html`}} does each of them.
+**Files come in as File > Import brings them.** {{alt `editor.import_audio(paths, copy=False, at=None, track=None)` || `await editor.importAudio(paths, { copy, at, track })`}} brings sound files into the multitrack: each file a source of the multitrack and a box of its whole length starting at `at` (seconds; the window's mark when not given). The first goes on `track`, on top of what it overlaps there, and each further one on a new track of its own right below it; with no `track` every file goes on a new track at the end, named after its file. **A file is read where it is, and never written**: with `copy` it is copied into the multitrack's `audio/` folder first and the multitrack reads the copy, and a compressed file (FLAC, Ogg, MP3...) is always decoded there, since a box reads its samples in place -- so either needs a multitrack with a folder, and an untitled one says so. {{alt `editor.import_midi(paths, split=True, tempo=None, ...)` || `await editor.importMidi(paths, { split, tempo, ... })`}} brings in a Standard MIDI File or a Clip File the same way, a box of notes as long as its sequence sounds: with `split` each MIDI track that plays notes is a sequence on a track of its own, named after it, and without it the file is one box whose source is the file itself. `tempo` says whether the multitrack takes the first file's tempo map; left out, it does when the multitrack holds no region yet. **An import is one entry of the history**, the tracks it made and the tempo with it, and it ends once what it placed is measured, so a save asked next has nothing to wait for. In the window the File menu's Import submenu asks the same: the files in a chooser, then whether to copy them or how to read a MIDI file, the track the hand holds and the mark. {{alt `examples/editors/import_multitrack.py` || `examples/editors/import-multitrack.html`}} does each of them.
 
 ## The presentation: what a window shows, beside what the multitrack is
 
@@ -1140,19 +1140,19 @@ id, and a `Multitrack` round-trips the same whether or not a view of it exists.
 
 ```python
 from clausters.document import Span
-from clausters.gui.editing import MultitrackSession, MultitrackView
+from clausters.gui.editing import MultitrackFile, MultitrackView
 
 window = MultitrackView(name="arranger", visible=Span(0.0, 48.0), quant=4.0)
 window.track_view(drums).height = 96.0
 window.track_view(drums).take_lanes_shown = True      # comping open
 window.selected = [20, 32]
 
-session = MultitrackSession(multitrack=multitrack, views=[window])
+saved = MultitrackFile(multitrack=multitrack, views=[window])
 ```
 
 ```javascript
 import { Span } from "clausters/document";
-import { MultitrackSession, MultitrackView } from "clausters/gui/editing";
+import { MultitrackFile, MultitrackView } from "clausters/gui/editing";
 
 const window = new MultitrackView();
 window.name = "arranger";
@@ -1162,14 +1162,14 @@ window.trackView(drums).height = 96;
 window.trackView(drums).takeLanesShown = true;      // comping open
 window.selected = [20, 32];
 
-const session = new MultitrackSession();
-session.multitrack = multitrack;
-session.views = [window];
+const saved = new MultitrackFile();
+saved.multitrack = multitrack;
+saved.views = [window];
 ```
 
 **There is more than one of them.** A multitrack drawn in two windows has two views
 and they disagree on purpose — the arranger snapping to a bar, the editor below
-it to a sixteenth — which is why a session carries a list rather than a view.
+it to a sixteenth — which is why a file carries a list rather than a view.
 
 **A view entry for something the multitrack no longer holds is dropped.** `prune`
 does it, and the rule is the one this project already fixed a class of defects
@@ -1187,7 +1187,7 @@ window.prune(multitrack);     // true when something went
 
 **What a view never reaches.** Not the document, and not the history: a view is
 not edited through an intent, an undo never puts a scroll back, and nothing here
-is consulted when an edit is applied. A session file may carry one because
+is consulted when an edit is applied. A multitrack's file may carry one because
 reopening a multitrack into the window it was left in is what every program in the
 field does — and a reader that ignores the field opens exactly the same music.
 
@@ -1570,31 +1570,31 @@ the editor converts, and the block keeps the spread it was copied with.
 
 A document says what plays when and deliberately not where a source lives — in a
 running system a source is a server buffer, a mapped file or a rendered result,
-and the tree has no business knowing which. A **session** is the document plus
+and the tree has no business knowing which. A **document file** is the document plus
 that missing half:
 
 ```python
 from clausters.document import Source
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 
-session = MultitrackSession(multitrack=multitrack, provenance={"script": "song.py"})
-session.sources[7] = Source.file("takes/vocal.wav", lifetime="external")
+saved = MultitrackFile(multitrack=multitrack, provenance={"script": "song.py"})
+saved.sources[7] = Source.file("takes/vocal.wav", lifetime="external")
 
-session.save("song.json")
-session = MultitrackSession.open("song.json")
+saved.save("song.json")
+saved = MultitrackFile.open("song.json")
 ```
 
 ```ts
 import { Source } from "clausters/document";
-import { MultitrackSession } from "clausters/gui/editing";
+import { MultitrackFile } from "clausters/gui/editing";
 
-const session = new MultitrackSession();
-session.multitrack = multitrack;
-session.provenance = { page: "song.html" };
-session.sources.set(7, Source.file("takes/vocal.wav", "external"));
+const saved = new MultitrackFile();
+saved.multitrack = multitrack;
+saved.provenance = { page: "song.html" };
+saved.sources.set(7, Source.file("takes/vocal.wav", "external"));
 
-await session.save("song.json");
-const reopened = await MultitrackSession.open("song.json");
+await saved.save("song.json");
+const reopened = await MultitrackFile.open("song.json");
 ```
 
 `save` writes the crate's JSON and `open` reads it back; `write` and `read` are
@@ -1602,9 +1602,9 @@ the same two steps without the file, for a caller that keeps it elsewhere. The
 file is on the same filesystem `Buffer.read` names: the disk<!-- web -->, and in a tab the
 page's own storage<!-- /web -->.
 
-**A session file says whose it is.** Every application's file is JSON, so the
+**A multitrack's file says whose it is.** Every application's file is JSON, so the
 extension cannot tell them apart: the file's `metadata` names the application of
-the host it belongs to, {{alt `{"application": "multitrack"}`, || `{ application: "multitrack" }`,}} and a session's
+the host it belongs to, {{alt `{"application": "multitrack"}`, || `{ application: "multitrack" }`,}} and `MultitrackFile`'s
 `metadata` holds it. A file written before the field existed is the multitrack's,
 and `read` refuses one whose metadata names another application rather than
 reading it as an empty multitrack.
@@ -1612,7 +1612,7 @@ reading it as an empty multitrack.
 A source's **lifetime** is what makes saving honest: `external` is the user's own
 file, which is never written; `session` is persisted beside the document;
 `temporary` is a destructive edit's working copy. Saving in the middle of such an
-edit promotes the working copy (`session.promote(id)`) and **leaves the edit
+edit promotes the working copy (`saved.promote(id)`) and **leaves the edit
 open** — a save is not an edit, and refusing to save until you decide would
 block the safest habit in the program.
 
@@ -1622,70 +1622,70 @@ how, which is the same rule the opaque generator follows one level down.
 
 A buffer read from a file knows its `path` and is written as that file; one allocated in this run is
 written **volatile** (`Source.volatile()`) — it existed only while the {{alt process || page}}
-did, and a session that promised otherwise would reopen with silence where it
-promised samples. A path inside the session's own folder is written relative, so
+did, and a file that promised otherwise would reopen with silence where it
+promised samples. A path inside the multitrack's own folder is written relative, so
 the pair of files moves together; one outside it stays absolute, because a
-session never claims to own the user's file.
+save never claims to own the user's file.
 
 **A sequence of events is a source too**: `Source.events(notes)` puts an
 `EventSequence` in the table, and a region whose window names that source is a
 window onto its beats, in seconds through its tempo map. The table holds the
 handle itself, so a save writes what an editor did to it, and **writes it as a
 file of its format**, as a take is one: a Standard MIDI File, a Clip File or
-MEI, in the session's `sequences/` folder, which the session then names. A
+MEI, in the multitrack's `sequences/` folder, which the multitrack then names. A
 sequence read from a file with {{alt `EventSequence.open(path)` || `await EventSequence.open(path)`}}
 (see [Event sequences](timelines.md#event-sequences-events-as-data)) is written
-only when it was edited, and never over that file unless it is in the session's
-own folder: an edit of the user's file is saved beside the session under its
+only when it was edited, and never over that file unless it is in the multitrack's
+own folder: an edit of the user's file is saved beside the multitrack under its
 name. A sequence of the `events` format, which no file says, stays inside the
-session file. `session.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
+multitrack's file. `saved.sequences()` hands the handles back. Such a box draws the notes it reads and plays them from the transport's event
 lane, into its track: the track's fader, its curves, its mute and its meter are
 over its notes as they are over a take (below, "What a multitrack is as
 nodes"). And **a double click on it opens its roll** — a notes editor over the
 same sequence, in the multitrack's undo order, which edits what the box draws:
 both hold one sequence, and nothing is copied. `{{api editor.open_roll}}(region)` opens the same window
 from the {{alt script || page}}, or finds it open, and answers its notes editor, whose
-`structure` is the session's sequence for the box.
+`structure` is the multitrack's sequence for the box.
 
 Three questions a save asks the table, and each has an answer rather than an
-exception: `session.volatile()` is what is not written down anywhere,
-`{{api session.open_edits}}()` is what is still undecided, and `session.dangling()` is
+exception: `saved.volatile()` is what is not written down anywhere,
+`{{api saved.open_edits}}()` is what is still undecided, and `saved.dangling()` is
 what the multitrack names and the table does not hold — **every** take lane walked, not
 only the ones that play, because an alternate take names its source whether or
-not anyone has chosen it yet. A session whose table does not cover its own
+not anyone has chosen it yet. A file whose table does not cover its own
 multitrack is reported so, rather than reopening with a take that draws nothing
 saying why.
 
 ## Reopening: structures, not a description
 
-`MultitrackSession.read` gives the multitrack and its table back, and by itself that is half a
+`MultitrackFile.read` gives the multitrack and its table back, and by itself that is half a
 verb: every take is a bare source number. The other half — what a source *is*
 while it plays — is the multitrack application's, which resolves the table as
-it opens the session:
+it opens the file:
 
 ```python
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 
-session = MultitrackSession.open(path)
-editor = edit(session)
+saved = MultitrackFile.open(path)
+editor = edit(saved)
 ```
 
 ```ts
-import { MultitrackSession } from "clausters/gui/editing";
+import { MultitrackFile } from "clausters/gui/editing";
 
-const session = await MultitrackSession.open(path);
-const editor = await edit(session);
+const saved = await MultitrackFile.open(path);
+const editor = await edit(saved);
 ```
 
 Each take is read from its file **once per source**, a relative path against
-the folder the session was opened from: two clips over one take are two windows
+the folder the multitrack was opened from: two clips over one take are two windows
 onto one take, never two copies that drift apart on the first edit. A **join**
 is read from the takes it is made of, so it plays the spans the file states. What
 is read and how is the shared crate's, so the {{alt web || Python}} client and `clausters-gui
---multitrack` open the same session the same way.
+--multitrack` open the same multitrack the same way.
 
 A *volatile* source opens unresolved rather than as a lie -- its box drawn,
-placed and silent -- and the rest of the multitrack opens: half a session is worth
+placed and silent -- and the rest of the multitrack opens: half of it is worth
 opening. And a generator whose reference `defs` does not have keeps what it last
 **rendered** as its floor, which is the same thing a host with no language
 attached shows.
@@ -1694,7 +1694,7 @@ The editor's `save` waits for storage confirmation. It writes the contents
 captured when the save began: an edit made while it waits remains unsaved.
 Failure preserves the previous destination and checkpoint, so saving can be
 tried again. A close that asks to save waits for this confirmation too.
-A save or a measurement that fails publishes nothing and leaves the session
+A save or a measurement that fails publishes nothing and leaves the multitrack
 free to edit at once: its work has nothing on disk to restore.
 
 ## Mixing is the multitrack's

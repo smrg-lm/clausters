@@ -1,5 +1,5 @@
 # pyright: basic
-"""The session file: what every application's file holds, and its source table.
+"""The document file: what every application's file holds, and its source table.
 
 Private: the names are `clausters.document`'s.
 """
@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._format import SESSION_FORMAT, _read, _unknown_fields, _write
+from ._format import DOCUMENT_FORMAT, _read, _unknown_fields, _write
 
 if TYPE_CHECKING:
     from ..seq.sequence import EventSequence
@@ -17,22 +17,22 @@ if TYPE_CHECKING:
 
 @dataclass
 class Source:
-    """One entry in a session's source table: where samples are, how long they
+    """One entry in a file's source table: where samples are, how long they
     live, and what shape they have.
 
     The two fields a naive format leaves out and then cannot add are here:
     `provenance`, a reference to whatever produced the samples, carried opaquely
     so re-generating stays possible *without the document knowing how*; and
     `editing`, a destructive edit that has not been confirmed -- a save never
-    blocks on a confirmation, so a saved session has to be able to say *this is
+    blocks on a confirmation, so a saved file has to be able to say *this is
     a working copy of that, and the person has not decided yet*.
     """
 
     #: ``{"at": "file", "path": ...}``, ``{"at": "volatile"}`` or ``{"at":
     #: "events"}`` (the events are `sequence`). A relative path
-    #: is resolved against the session's own folder, which is what makes a
-    #: session directory movable; an absolute one names the user's own file,
-    #: which a session must never copy or rewrite.
+    #: is resolved against the file's own folder, which is what makes a
+    #: folder movable; an absolute one names the user's own file,
+    #: which a save never copies or rewrites.
     location: dict
     #: ``"external"`` (the user's own file), ``"session"`` (saved beside the
     #: document) or ``"temporary"`` (a working copy that dies with the edit).
@@ -63,7 +63,7 @@ class Source:
     @classmethod
     def volatile(cls, lifetime: str = "session") -> "Source":
         """Samples that have not been written down -- a buffer never exported, a
-        result never saved. A session may hold one, because saving must not be
+        result never saved. A file may hold one, because saving must not be
         blocked by it, but a reader that finds one knows the samples are not
         there and opens that element unresolved rather than pretending."""
         return cls(location={"at": "volatile"}, lifetime=lifetime)
@@ -71,7 +71,7 @@ class Source:
     @classmethod
     def events(cls, sequence, lifetime: str = "session") -> "Source":
         """A sequence of events -- a `clausters.seq.EventSequence` -- held in
-        the session file itself. A region over it is a window onto its beats
+        the document file itself. A region over it is a window onto its beats
         (in seconds, through its tempo map), and it draws the notes."""
         return cls(location={"at": "events"}, lifetime=lifetime, sequence=sequence)
 
@@ -139,9 +139,9 @@ class Source:
 
 
 class FrozenSource:
-    """A source a session names and this process does not hold.
+    """A source a document file names and this process does not hold.
 
-    Reading a session written elsewhere -- or written here before a buffer was
+    Reading a file written elsewhere -- or written here before a buffer was
     allocated -- gives a reference and not an object. Rather than losing it, a
     region's window holds this: the same ``bufnum`` a real buffer answers with,
     plus what the table said about where the samples are and what shape they
@@ -163,7 +163,7 @@ class FrozenSource:
         self.locate(entry)
 
     def locate(self, entry: "Source | None") -> None:
-        """Take where and what this source is from a session's table entry."""
+        """Take where and what this source is from a file's table entry."""
         if entry is None:
             return
         self.path = entry.path
@@ -185,16 +185,16 @@ _ENVELOPE = ("format", "metadata", "document", "sources", "provenance")
 
 
 @dataclass
-class SessionFile:
-    """**A session file**: what every application's file holds, whatever the
-    application keeps in it (the crate's `session::SessionFile`).
+class DocumentFile:
+    """**A document file**: what every application's file holds, whatever the
+    application keeps in it (the crate's `file::DocumentFile`).
 
     The format, the application the file belongs to, the general tree, the
     table that says where each source's samples are and what produced the
     whole are the same for every application; what one application keeps
     beside them is its own and stays in `contents`, as written, for that
     application to read. The multitrack's is
-    `clausters.gui.editing.MultitrackSession`, which adds its tracks, its
+    `clausters.gui.editing.MultitrackFile`, which adds its tracks, its
     windows' views and where a pass ends over this envelope; another
     application with a file adds its own the same way, rather than a second
     format.
@@ -203,11 +203,11 @@ class SessionFile:
     GUI host. This one is a **file**, and its name says so.
     """
 
-    #: The format version this build writes -- `clausters.document.SESSION_FORMAT`,
-    #: which is the crate's `session::FORMAT`. A session **read** in an older
+    #: The format version this build writes -- `clausters.document.DOCUMENT_FORMAT`,
+    #: which is the crate's `file::FORMAT`. A file **read** in an older
     #: format is migrated to this one first (`read`), since its numbers are
     #: read differently: format 2 placed the multitrack in beats.
-    format: int = SESSION_FORMAT
+    format: int = DOCUMENT_FORMAT
     #: What the file says about itself: ``{"application": ...}``, the
     #: application it belongs to. A file written before it was named belongs
     #: to the multitrack.
@@ -216,7 +216,7 @@ class SessionFile:
     document: "dict | None" = None
     #: Where each source is, keyed by source id.
     sources: dict = field(default_factory=dict)
-    #: What produced the session as a whole -- the scripts behind it -- carried
+    #: What produced the file as a whole -- the scripts behind it -- carried
     #: opaquely. The document never knows how to re-run them; it only has to
     #: not lose the reference.
     provenance: "dict | None" = None
@@ -225,14 +225,14 @@ class SessionFile:
     #: application the file belongs to reads its own out of it; the rest is
     #: carried.
     contents: dict = field(default_factory=dict)
-    #: The file this session was opened from or last saved to, or ``None``.
-    #: Not written into the file: where a session is is not what it says.
+    #: Where this file was opened from or last saved to, or ``None``.
+    #: Not written into it: where a file is says nothing about its contents.
     path: "str | None" = field(default=None, compare=False, repr=False)
 
     def __eq__(self, other) -> bool:
-        """Two sessions are equal when they write the same file: a multitrack
+        """Two are equal when they write the same JSON: a multitrack
         is a handle, and a handle is compared by what it holds."""
-        if not isinstance(other, SessionFile):
+        if not isinstance(other, DocumentFile):
             return NotImplemented
         return type(self) is type(other) and self.write() == other.write()
 
@@ -242,36 +242,36 @@ class SessionFile:
 
     @classmethod
     def open(cls, path):
-        """A session read from the file at ``path``, remembering where it came
+        """A document file read from ``path``, remembering where it came
         from: an application reads relative paths against that file's folder
         (`clausters.gui.edit`), and `save` writes back to it. Called on a
         subclass, it reads that application's file."""
         with open(path) as f:
-            session = cls.read(json.load(f))
-        session.path = str(path)
-        return session
+            file = cls.read(json.load(f))
+        file.path = str(path)
+        return file
 
     def save(self, path=None) -> str:
-        """Writes the session to ``path``, or back to the file it was opened
+        """Writes it to ``path``, or back to the file it was opened
         from or last saved to, and answers where it went.
 
         **A sequence is saved as a file**, as a window's save saves it: one
-        of a MIDI format is written into the session's folder, under
+        of a MIDI format is written into the file's folder, under
         ``sequences/``, and the table names the file -- unless it was opened
         from a file (`clausters.seq.EventSequence.open`) and not edited
         since, when the table names that file and nothing is written; a file
-        the user keeps outside the session's folder is never written over.
+        the user keeps outside the file's folder is never written over.
         One of the ``events`` format, which no file says, stays inside.
 
         Raises:
-            ValueError: when there is no ``path`` and the session was never
+            ValueError: when there is no ``path`` and the file was never
                 opened or saved.
         """
         import os
 
         target = str(path) if path is not None else self.path
         if target is None:
-            raise ValueError("this session has nowhere to save to: give it a path")
+            raise ValueError("this file has nowhere to save to: give it a path")
         written = self.write()
         held = {id: s for id, s in self.sources.items() if s.sequence is not None}
         if held:
@@ -287,11 +287,11 @@ class SessionFile:
             taken = [os.path.join(under, name) for name in os.listdir(under)] \
                 if os.path.isdir(under) else []
             answer = _native.document_value({"sequence_files": {
-                "session": written, "folder": folder, "read": read, "taken": taken}})["value"]
+                "file": written, "folder": folder, "read": read, "taken": taken}})["value"]
             for file in answer["write"]:
                 os.makedirs(os.path.dirname(file["path"]), exist_ok=True)
                 self.sources[int(file["source"])].sequence.save(file["path"])
-            written = answer["session"]
+            written = answer["file"]
             for id, source in held.items():
                 location = written["sources"][str(id)]["location"]
                 if location.get("at") == "file":
@@ -350,18 +350,18 @@ class SessionFile:
         Nothing, for the envelope alone."""
 
     def write(self) -> dict:
-        """The session as the crate's JSON, written by the crate."""
+        """The file as the crate's JSON, written by the crate."""
         out: dict = {**self.contents, **self._written_contents(),
                      "format": self.format, "metadata": dict(self.metadata),
                      "sources": {str(id): s.write() for id, s in self.sources.items()},
                      "provenance": self.provenance}
         if self.document is not None:
             out["document"] = self.document
-        return _write("session", out)
+        return _write("file", out)
 
     @classmethod
     def read(cls, written: dict):
-        """A session file from the crate's JSON, migrated first when it was
+        """A document file from the crate's JSON, migrated first when it was
         written in an older format. Called on a subclass, it reads that
         application's file, which refuses one another application's metadata
         names.
@@ -370,8 +370,8 @@ class SessionFile:
         migration included, so an old file opens the same here, in the web
         client and in the GUI host.
         """
-        whole = _read("session", written)
-        session = cls(
+        whole = _read("file", written)
+        file = cls(
             format=whole["format"],
             metadata=dict(whole["metadata"]),
             document=whole.get("document"),
@@ -380,5 +380,5 @@ class SessionFile:
             provenance=whole.get("provenance"),
             contents=_unknown_fields(whole, *_ENVELOPE),
         )
-        session._read_contents()
-        return session
+        file._read_contents()
+        return file

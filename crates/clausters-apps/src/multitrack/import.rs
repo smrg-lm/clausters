@@ -4,18 +4,18 @@
 //!
 //! An import is prepared before anything moves: each file read for its
 //! shape, given a source of its own, and the steps that make the file its
-//! take reads (a copy into the session's folder, a compressed file decoded
+//! take reads (a copy into the multitrack's folder, a compressed file decoded
 //! there) listed. The editing context carries those steps out as one
-//! operation of the window's session, and only once they are done are the
+//! operation of the window's multitrack, and only once they are done are the
 //! takes the window's and the regions placed, in one entry of the history,
 //! so a box never stands over a file that is not there yet. The peaks a
-//! referenced file has not got are measured after, as opening a session
+//! referenced file has not got are measured after, as opening a multitrack
 //! measures them, with the boxes already drawn.
 //!
 //! **A file of the user's is never written.** It is read where it is, or
-//! copied when the import asks for that, into the session's `audio/`; a
+//! copied when the import asks for that, into the multitrack's `audio/`; a
 //! compressed one, which a part cannot read in place, is decoded there. A
-//! session with no folder yet has nowhere to put either, so it refuses
+//! multitrack with no folder yet has nowhere to put either, so it refuses
 //! them, saying so.
 
 use std::collections::HashSet;
@@ -55,7 +55,7 @@ pub struct Request {
     /// track at the end.
     #[serde(default)]
     pub track: Option<u64>,
-    /// Whether the files are copied into the session's folder rather than
+    /// Whether the files are copied into the multitrack's folder rather than
     /// read where they are.
     #[serde(default)]
     pub copy: bool,
@@ -73,22 +73,22 @@ fn yes() -> bool {
     true
 }
 
-/// **Where an import's files go**: the session's folder, or none for a
-/// session with no file yet; and the window's working folder, where the
-/// peaks of what an untitled session reads are kept.
+/// **Where an import's files go**: the multitrack's folder, or none for a
+/// multitrack with no file yet; and the window's working folder, where the
+/// peaks of what an untitled multitrack reads are kept.
 #[derive(Clone, Copy, Debug)]
 pub struct Folders<'a> {
-    /// The session's folder, when the session has a file.
-    pub session: Option<&'a str>,
+    /// The multitrack's folder, when the multitrack has a file.
+    pub doc: Option<&'a str>,
     /// The window's working folder.
     pub work: &'a str,
 }
 
 impl Folders<'_> {
-    /// The folder a session's peaks are found in: its own, or the
+    /// The folder a multitrack's peaks are found in: its own, or the
     /// working one while it has none.
     fn peaks(&self) -> &str {
-        self.session.unwrap_or(self.work)
+        self.doc.unwrap_or(self.work)
     }
 }
 
@@ -99,7 +99,7 @@ pub enum Held {
     Take(TakeFile),
     /// A sequence: what a box of notes reads, and how its file was read
     /// when the source is the file (a MIDI track kept apart has none, and
-    /// is written into the session's folder at its save).
+    /// is written into the multitrack's folder at its save).
     Sequence {
         sequence: Box<EventSequence>,
         read: Option<Box<sequences::Read>>,
@@ -148,7 +148,7 @@ impl Importing {
     }
 }
 
-/// The folder a session keeps the files it copies or decodes in.
+/// The folder a multitrack keeps the files it copies or decodes in.
 pub const AUDIO: &str = "audio";
 
 /// **Sound files, prepared**: each read through `header`, given a source by
@@ -156,7 +156,7 @@ pub const AUDIO: &str = "audio";
 /// container say.
 ///
 /// Refused, with the reason, for no files, for a file that cannot be read,
-/// and for a copy or a decode a session with no folder has nowhere to put.
+/// and for a copy or a decode a multitrack with no folder has nowhere to put.
 pub fn audio(
     request: &Request,
     folders: Folders<'_>,
@@ -175,13 +175,13 @@ pub fn audio(
         let source = fresh();
         let stem = stem(path);
         let (take, makes, measure) = if !in_place || request.copy {
-            let folder = folders.session.ok_or_else(|| {
+            let folder = folders.doc.ok_or_else(|| {
                 if in_place {
-                    "the session has no folder to copy into yet: save it first".to_string()
+                    "the multitrack has no folder to copy into yet: save it first".to_string()
                 } else {
                     format!(
-                        "{path} is decoded into the session's folder, \
-                         and the session has none yet: save it first"
+                        "{path} is decoded into the doc's folder, \
+                         and the doc has none yet: save it first"
                     )
                 }
             })?;
@@ -263,7 +263,7 @@ pub fn audio(
 
 /// **MIDI files, prepared**: each read through `read` as the roll's Open
 /// reads one, given a source by `fresh` -- the file itself, which the
-/// session then names, or, where `request` asks for a track for each MIDI
+/// multitrack then names, or, where `request` asks for a track for each MIDI
 /// track and the file has several that play notes, each of those a
 /// sequence of its own. A box is as long as its sequence sounds, through
 /// the sequence's own tempo. The multitrack takes the first file's tempo
@@ -390,7 +390,7 @@ pub fn stem(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// **Where a file named `name` goes in the `audio/` of a session in
+/// **Where a file named `name` goes in the `audio/` of a multitrack in
 /// `folder`**: that name, or the stem numbered (`take-2.wav`) when a file
 /// is there already or this import chose it for another.
 fn unique(folder: &str, name: &str, chosen: &mut HashSet<String>) -> String {
@@ -465,11 +465,11 @@ pub(crate) mod tests {
     }
 
     const TITLED: Folders<'static> = Folders {
-        session: Some("/nowhere-s"),
+        doc: Some("/nowhere-s"),
         work: "/nowhere-w",
     };
     const UNTITLED: Folders<'static> = Folders {
-        session: None,
+        doc: None,
         work: "/nowhere-w",
     };
 
@@ -501,11 +501,11 @@ pub(crate) mod tests {
         assert_eq!(prepared.at, 1.5);
     }
 
-    /// A copy goes into the session's `audio/`, two files of one name
+    /// A copy goes into the multitrack's `audio/`, two files of one name
     /// numbered apart; the take is the copy, and the user's file is only
     /// read.
     #[test]
-    fn a_copy_goes_into_the_session_s_folder_and_names_never_collide() {
+    fn a_copy_goes_into_the_multitrack_s_folder_and_names_never_collide() {
         let prepared = audio(
             &request(&["/a/take.wav", "/b/take.wav"], true),
             TITLED,
@@ -529,10 +529,10 @@ pub(crate) mod tests {
         assert_ne!(prepared.files[0].source, prepared.files[1].source);
     }
 
-    /// A compressed file is decoded into the session's folder, its peaks
+    /// A compressed file is decoded into the multitrack's folder, its peaks
     /// written by the same render.
     #[test]
-    fn a_compressed_file_is_decoded_into_the_session_s_folder() {
+    fn a_compressed_file_is_decoded_into_the_multitrack_s_folder() {
         let prepared = audio(
             &request(&["/music/song.flac"], false),
             TITLED,
@@ -547,11 +547,11 @@ pub(crate) mod tests {
         assert!(matches!(file.makes.as_slice(), [Step::Render(_)]));
     }
 
-    /// A session with no folder reads a file where it is, keeping its
+    /// A multitrack with no folder reads a file where it is, keeping its
     /// peaks in the window's working folder, and refuses what it would
     /// have to put somewhere.
     #[test]
-    fn an_untitled_session_refuses_a_copy_and_a_decode() {
+    fn an_untitled_multitrack_refuses_a_copy_and_a_decode() {
         let read = audio(
             &request(&["/music/kick.wav"], false),
             UNTITLED,

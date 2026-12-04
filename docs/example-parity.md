@@ -54,7 +54,7 @@ one. Each row says which.
 |---|---|
 | `basics/server_load` | reads `/server_load`, whose whole content is time the server measured on itself -- and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block. So the engine a page boots reports no seconds at all (`busy` is `null`, and so are `/server_status`'s CPU figures), and what it still counts is how many times each role ran. The *surface* is ported (`Server.load`, `formatLoad`, `loadName`, covered in `tests/server.test.ts` against a native server and in `tests/info.test.ts` and `tests/defs.html` for the untimed reading); what a page cannot do is have a load to look at. Decided in `clients/web/PLAN.md`, Future directions: an engine in a page has no clock |
 | `basics/server_profile` | reads `/server_profile`, the detail of `/server_load` and timed the same way, so it has no page twin for the same reason: the engine a page boots reports every `busy` as `null` and only its counts are real. The *surface* is ported (`Server.profile`, `formatProfile`, covered in `tests/info.test.ts`) |
-| `editors/session` | drives the GUI host as a **separate process** over the session's transport, which is what a page has instead of, not as well as: its host is a canvas in the same page |
+| `editors/multitrack_file` | drives the GUI host as a **separate process** over the session's transport, which is what a page has instead of, not as well as: its host is a canvas in the same page |
 | `io/embedded` | the in-process embedded server through the bundled native library — the page's engine is that same server compiled to wasm, so every page is this example |
 | `io/live_udp` | a UDP socket to a server process; a tab has no UDP, and `io/servers.html` shows the same two-server split over its own carriers |
 | `io/osc_destination` | sends OSC to a **foreign** application over UDP; same reason |
@@ -70,7 +70,7 @@ one. Each row says which.
 | `panels/piano/index.html` | the **other** mapping path: a bundle whose keyboard is bound to a `voice` the host instances, with no script between the key and the sound. `panels/piano.html` is the twin of `panels/piano.py`, which programs the voices from the `note` events |
 | `panels/piano/make_bundle.mjs` | the authoring half of the bundle above, the way `panels/standalone.mjs` authors its own |
 | `panels/graph-controls/index.html` | a bundle page, like `components/*`: the script side is the `make_bundle.mjs` beside it |
-| `panels/host.html` | the GUI host on a canvas in this page — what `editors/session.py` is on the other side |
+| `panels/host.html` | the GUI host on a canvas in this page — what `editors/multitrack_file.py` is on the other side |
 | `panels/standalone.html` | a standalone bundle booted with no server; `panels/standalone.py` authors one, and the two are a pair the audit reads through `panels/standalone.mjs` |
 | `panels/two-hosts.html` | two hosts in one page, which is a page's shape of the two-window example |
 | `transport/sequencing.html` | the sequencing overview page of the web book; the script side is spread over `transport/timeline.py` and `basics/tempo_canon.py` |
@@ -479,13 +479,13 @@ in the middle of an example.
 
 | Only in | Call | Why |
 |---|---|---|
-| web | `set` ×3 | an entry of the saved session's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
+| web | `set` ×3 | an entry of the saved file's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
 
 ### `editors/span_selected`
 
 | Only in | Call | Why |
 |---|---|---|
-| web | `set` ×2 | an entry of the saved session's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
+| web | `set` ×2 | an entry of the saved file's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
 | web | `file` | the file in focus, read as in `editors/audio_lifecycle` |
 
 ### `basics/verbs`

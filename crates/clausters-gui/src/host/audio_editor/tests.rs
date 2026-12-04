@@ -334,17 +334,17 @@ fn widget_of(host: &Host, def_id: i32) -> i32 {
     audio.windows[&def_id].takes[0]
 }
 
-/// **The host opens the multitrack over a session in its folder**: the
+/// **The host opens a multitrack from its folder**: the
 /// window is drawn, its take is drawn from its file's peaks (measured
-/// into the session's folder), the multitrack plays on the
+/// into the multitrack's folder), the multitrack plays on the
 /// application's engine, and it closes.
 #[test]
-fn the_host_owns_a_multitrack_opened_from_a_session() {
-    use clausters_apps::multitrack::session::MultitrackSession;
+fn the_host_owns_a_multitrack_opened_from_a_file() {
+    use clausters_apps::multitrack::file::MultitrackFile;
+    use clausters_document::file::Source;
     use clausters_document::multitrack::{
         Content, Multitrack, Region, TakeLane, Track, Window as RegionWindow,
     };
-    use clausters_document::session::Source;
     use clausters_document::{Document, Lifetime, NodeId, Opaque, SourceId, SourceRef};
 
     let folder = std::env::temp_dir().join(format!("host-mt-{}", std::process::id()));
@@ -376,14 +376,14 @@ fn the_host_owns_a_multitrack_opened_from_a_session() {
         )],
         ..TakeLane::new(NodeId(3))
     };
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(Multitrack {
             tracks: vec![track],
             ..Multitrack::default()
         })
         .with_source(SourceId(1), Source::file("take.wav", Lifetime::Session));
     let path = folder.join("song.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
 
     let mut host = host();
     let def_id = host
@@ -394,7 +394,7 @@ fn the_host_owns_a_multitrack_opened_from_a_session() {
     });
     let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
     let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
-    // the take is drawn from its file, its peaks in the session's folder
+    // the take is drawn from its file, its peaks in the multitrack's folder
     until(&mut host, "the peaks never landed", |h| {
         let props = ask(
             h,
@@ -431,7 +431,7 @@ fn the_host_owns_a_multitrack_opened_from_a_session() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A multitrack handed over whole opens as an untitled session**, and
+/// **A multitrack handed over whole opens untitled**, and
 /// a script's handle reads and edits the multitrack the window holds:
 /// an edit is an entry of the window's history, undone there, and the
 /// first save names the file.
@@ -509,7 +509,7 @@ fn a_handed_multitrack_opens_untitled_and_its_handle_edits_it() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A multitrack's window says whether its session is unsaved**, as
+/// **A multitrack's window says whether it is unsaved**, as
 /// every application's does: an edit marks its title, a save takes the
 /// mark away, and an undo past the save puts it back.
 #[test]
@@ -561,7 +561,7 @@ fn a_multitrack_with_unsaved_work_marks_its_title() {
 }
 
 /// **An untitled multitrack's Save asks where**: the window's Save opens
-/// the host's file dialog, whose Save writes the session at the path
+/// the host's file dialog, whose Save writes the multitrack at the path
 /// typed, and a later Save writes there again without asking.
 #[test]
 fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
@@ -586,7 +586,7 @@ fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
     let path = folder.join("named.json");
     choose_in(&mut host, def_id, dialog, &path.display().to_string());
     until(&mut host, "the dialog never went", |h| !up(h));
-    // the file is on the disk before the save lands, and the session is
+    // the file is on the disk before the save lands, and the multitrack is
     // named by where it was written only once it has: a Save sent in
     // between would still ask where
     until(&mut host, "the save never landed", |h| {
@@ -606,13 +606,13 @@ fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A multitrack opened over no session opens one from its File
-/// menu**: Open puts the host's file dialog up, the session chosen in it
+/// **A multitrack's window opened over nothing opens one from its File
+/// menu**: Open puts the host's file dialog up, the multitrack chosen in it
 /// opens in the window, and File > New over unsaved work asks first,
 /// Don't save letting it go.
 #[test]
-fn an_empty_multitrack_opens_a_session_from_its_file_menu() {
-    use clausters_apps::multitrack::session::MultitrackSession;
+fn an_empty_window_opens_a_multitrack_from_its_file_menu() {
+    use clausters_apps::multitrack::file::MultitrackFile;
     use clausters_document::Document;
 
     let folder = std::env::temp_dir().join(format!("host-file-menu-{}", std::process::id()));
@@ -621,7 +621,7 @@ fn an_empty_multitrack_opens_a_session_from_its_file_menu() {
     let path = folder.join("chosen.json");
     std::fs::write(
         &path,
-        serde_json::to_string(&MultitrackSession::new(Document::empty())).unwrap(),
+        serde_json::to_string(&MultitrackFile::new(Document::empty())).unwrap(),
     )
     .unwrap();
     let mut host = host();
@@ -638,7 +638,7 @@ fn an_empty_multitrack_opens_a_session_from_its_file_menu() {
     };
     verb(&mut host, 1, "open_file");
     choose_in(&mut host, def_id, dialog, &path.display().to_string());
-    until(&mut host, "the session was never opened", |h| {
+    until(&mut host, "the multitrack was never opened", |h| {
         !h.file_dialog_up(dialog) && ask(h, def_id, json!({"query": "file"}))["path"] == json!(path)
     });
     // unsaved work: File > New asks, and Don't save lets it go
@@ -661,7 +661,7 @@ fn an_empty_multitrack_opens_a_session_from_its_file_menu() {
     let discard = widget(&host, "close_discard");
     let click = host.event_message(discard, 4, vec![OscType::String("click".into())]);
     assert!(host.deliver(def_id, &click));
-    until(&mut host, "the new session never came", |h| {
+    until(&mut host, "the new multitrack never came", |h| {
         !dialog_up(h, def_id, close) && ask(h, def_id, json!({"query": "file"}))["path"].is_null()
     });
     host.close_audio(def_id);
@@ -676,15 +676,15 @@ fn dialog_up(host: &Host, def_id: i32, id: i32) -> bool {
     }
 }
 
-/// **A session in `folder` holding one box of notes**: region 3 over
+/// **A multitrack in `folder` holding one box of notes**: region 3 over
 /// sequence 5, one note long; the path of its file.
-fn a_session_with_a_box_of_notes(folder: &std::path::Path) -> std::path::PathBuf {
-    use clausters_apps::multitrack::session::MultitrackSession;
+fn a_multitrack_with_a_box_of_notes(folder: &std::path::Path) -> std::path::PathBuf {
+    use clausters_apps::multitrack::file::MultitrackFile;
     use clausters_document::events::{Event, EventSequence};
+    use clausters_document::file::{Location, Source};
     use clausters_document::multitrack::{
         Content, Multitrack, Region, TakeLane, Track, Window as RegionWindow,
     };
-    use clausters_document::session::{Location, Source};
     use clausters_document::{Document, Lifetime, NodeId, Opaque, SourceId, SourceRef};
 
     let _ = std::fs::remove_dir_all(folder);
@@ -721,14 +721,14 @@ fn a_session_with_a_box_of_notes(folder: &std::path::Path) -> std::path::PathBuf
         )],
         ..TakeLane::new(NodeId(2))
     };
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(Multitrack {
             tracks: vec![track],
             ..Multitrack::default()
         })
         .with_source(SourceId(5), source);
     let path = folder.join("notes.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     path
 }
 
@@ -739,7 +739,7 @@ fn a_session_with_a_box_of_notes(folder: &std::path::Path) -> std::path::PathBuf
 #[test]
 fn a_box_of_notes_opens_its_roll_in_the_application() {
     let folder = std::env::temp_dir().join(format!("host-box-roll-{}", std::process::id()));
-    let path = a_session_with_a_box_of_notes(&folder);
+    let path = a_multitrack_with_a_box_of_notes(&folder);
     let mut host = host();
     let def_id = host
         .open_multitrack(Some(path.to_str().unwrap()), "notes")
@@ -831,11 +831,11 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
         find(h).is_some_and(|roll| h.window_def(roll).is_some())
     });
     let roll = find(&host).unwrap();
-    // **A session let go takes its rolls along**: what they draw is no
+    // **A multitrack let go takes its rolls along**: what they draw is no
     // longer the window's, and the multitrack goes on
     let new = host.event_message(def_id, 5, vec![OscType::String("new_file".into())]);
     assert!(host.deliver(def_id, &new));
-    until(&mut host, "a roll outlived its session", |h| {
+    until(&mut host, "a roll outlived its multitrack", |h| {
         !h.owns_audio(roll) && h.window_def(roll).is_none()
     });
     assert!(host.owns_audio(def_id), "the multitrack stays");
@@ -850,7 +850,7 @@ fn a_box_of_notes_opens_its_roll_in_the_application() {
 #[test]
 fn a_client_asks_a_box_for_its_roll() {
     let folder = std::env::temp_dir().join(format!("host-roll-ask-{}", std::process::id()));
-    let path = a_session_with_a_box_of_notes(&folder);
+    let path = a_multitrack_with_a_box_of_notes(&folder);
     let mut host = host();
     let def_id = host
         .open_multitrack(Some(path.to_str().unwrap()), "notes")
@@ -1767,7 +1767,7 @@ fn a_closed_multitrack_is_told_back_to_its_opener() {
         panic!("the close carries no snapshot: {told:?}");
     };
     let snapshot: Value = serde_json::from_str(snapshot).unwrap();
-    assert_eq!(snapshot["session"]["multitrack"], last);
+    assert_eq!(snapshot["file"]["multitrack"], last);
 }
 
 /// **A roll a client holds hands its sequence back, as a multitrack
@@ -1825,8 +1825,8 @@ fn a_client_s_roll_hands_its_sequence_back_on_new() {
     assert!(snapshot.contains("72"), "{snapshot}");
 }
 
-/// **A window that lets go of the session a client handed it hands it
-/// back**: another session in its place tells the opener what the
+/// **A window that lets go of the multitrack a client handed it hands it
+/// back**: another multitrack in its place tells the opener what the
 /// window left the first as, and the window is the host's own from
 /// then on, so its close hands the opener nothing.
 #[test]
@@ -1867,7 +1867,7 @@ fn a_released_multitrack_is_handed_back_and_its_close_carries_nothing() {
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the opener was never handed its session"
+            "the opener was never handed its multitrack"
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
@@ -1877,7 +1877,7 @@ fn a_released_multitrack_is_handed_back_and_its_close_carries_nothing() {
     };
     let snapshot: Value = serde_json::from_str(snapshot).unwrap();
     assert_eq!(
-        snapshot["session"]["multitrack"]["tracks"][0]["name"], "a",
+        snapshot["file"]["multitrack"]["tracks"][0]["name"], "a",
         "{snapshot}"
     );
     assert_eq!(
@@ -1905,7 +1905,7 @@ fn a_released_multitrack_is_handed_back_and_its_close_carries_nothing() {
     assert_eq!(
         closed,
         vec![OscType::Int(window)],
-        "the session was the host's own"
+        "the multitrack was the host's own"
     );
 }
 
@@ -2066,13 +2066,13 @@ fn a_sound_file_already_open_is_focused_in_its_window() {
     let _ = std::fs::remove_file(&b);
 }
 
-/// **A session open in a window is not opened twice**: a client that
+/// **A multitrack open in a window is not opened twice**: a client that
 /// asks for it again is answered that window, which comes forward and
 /// is its from then on when no client held it; another client is told
 /// where it is open, and the host's own open brings it forward alone.
 #[test]
-fn a_session_already_open_brings_its_window_forward() {
-    use clausters_apps::multitrack::session::MultitrackSession;
+fn a_multitrack_already_open_brings_its_window_forward() {
+    use clausters_apps::multitrack::file::MultitrackFile;
     use clausters_document::Document;
     use std::net::{Ipv4Addr, SocketAddr};
 
@@ -2082,16 +2082,18 @@ fn a_session_already_open_brings_its_window_forward() {
     let path = folder.join("song.json");
     std::fs::write(
         &path,
-        serde_json::to_string(&MultitrackSession::new(Document::empty())).unwrap(),
+        serde_json::to_string(&MultitrackFile::new(Document::empty())).unwrap(),
     )
     .unwrap();
     let path = path.to_str().unwrap().to_string();
     let mut host = host();
     let window = host.open_multitrack(Some(&path), "song").unwrap();
-    until(&mut host, "the window never opened its session", |host| {
-        host.window_def(window).is_some()
-    });
-    until(&mut host, "the session was never opened", |host| {
+    until(
+        &mut host,
+        "the window never opened its multitrack",
+        |host| host.window_def(window).is_some(),
+    );
+    until(&mut host, "the multitrack was never opened", |host| {
         ask(host, window, json!({"query": "file"}))["path"] == json!(path)
     });
     // **every effect until the door answers `seq`**
@@ -3013,18 +3015,18 @@ fn a_client_opens_a_score_in_the_hosts_application() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A multitrack window opened over nothing holds a new session**, made
+/// **A multitrack window opened over nothing holds a new multitrack**, made
 /// as File > New makes one: untitled, nothing to save, its verbs there; and
-/// closing that session leaves the window, holding none.
+/// closing that multitrack leaves the window, holding none.
 #[test]
-fn a_multitrack_window_opens_over_a_new_session_and_outlives_its_last() {
+fn a_multitrack_window_opens_over_a_new_one_and_outlives_its_last() {
     let mut host = host();
     let window = host.open_multitrack(None, "empty").unwrap();
     until(&mut host, "the empty window was never drawn", |host| {
         host.window_def(window).is_some()
     });
     let file = ask(&mut host, window, json!({"query":"file"}));
-    assert!(file["object"].is_i64(), "a session is open: {file}");
+    assert!(file["object"].is_i64(), "a multitrack is open: {file}");
     assert_eq!(file["path"], Value::Null);
     assert_eq!(file["dirty"], false);
     assert_eq!(
@@ -3034,7 +3036,7 @@ fn a_multitrack_window_opens_over_a_new_session_and_outlives_its_last() {
     ask(&mut host, window, json!({"do":{"verb":"close_file"}}));
     assert!(
         host.window_def(window).is_some(),
-        "the last session is not the window"
+        "the last multitrack is not the window"
     );
     assert_eq!(
         ask(&mut host, window, json!({"query":"file"})),
@@ -3205,13 +3207,13 @@ fn two_new_files_in_one_window_are_two_files() {
     assert_ne!(first, second, "each new file is a file of its own");
 }
 
-/// A session of one track and one box over a take, in a folder of its own.
-fn song_session(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-    use clausters_apps::multitrack::session::MultitrackSession;
+/// A multitrack of one track and one box over a take, in a folder of its own.
+fn song_file(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    use clausters_apps::multitrack::file::MultitrackFile;
+    use clausters_document::file::Source;
     use clausters_document::multitrack::{
         Automation, Content, Multitrack, Region, TakeLane, Track, Window as RegionWindow,
     };
-    use clausters_document::session::Source;
     use clausters_document::{Document, Lifetime, NodeId, Opaque, SourceId, SourceRef};
 
     let folder = std::env::temp_dir().join(format!("host-{tag}-{}", std::process::id()));
@@ -3252,14 +3254,14 @@ fn song_session(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         })
         .to_vec();
     track.automation.push(gain);
-    let session = MultitrackSession::new(Document::empty())
+    let doc = MultitrackFile::new(Document::empty())
         .with_multitrack(Multitrack {
             tracks: vec![track],
             ..Multitrack::default()
         })
         .with_source(SourceId(1), Source::file("take.wav", Lifetime::Session));
     let path = folder.join("song.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     (folder, path)
 }
 
@@ -3287,7 +3289,7 @@ fn delivered(host: &mut Host, effects: Vec<crate::host::gestures::GestureEffect>
 fn a_hand_on_an_automated_control_reaches_the_playback_and_no_history() {
     use crate::host::gestures::GestureEffect;
 
-    let (folder, path) = song_session("hold");
+    let (folder, path) = song_file("hold");
     let mut host = host();
     let def_id = host
         .open_multitrack(Some(path.to_str().unwrap()), "song")
@@ -3334,7 +3336,7 @@ fn the_space_bar_plays_after_a_press_on_the_transport_row() {
     use crate::host::gestures::{GestureCtx, Gestures};
     use crate::host::widget::element::Key;
 
-    let (folder, path) = song_session("space");
+    let (folder, path) = song_file("space");
     let mut host = host();
     let def_id = host
         .open_multitrack(Some(path.to_str().unwrap()), "song")
@@ -3380,7 +3382,7 @@ fn the_space_bar_plays_after_a_press_on_the_transport_row() {
 /// the window's first. Both reach the host's outbox as the version it names.
 #[test]
 fn a_gesture_after_a_script_s_edit_is_not_refused() {
-    let (folder, path) = song_session("after-script");
+    let (folder, path) = song_file("after-script");
     let mut host = host();
     let def_id = host
         .open_multitrack(Some(path.to_str().unwrap()), "song")

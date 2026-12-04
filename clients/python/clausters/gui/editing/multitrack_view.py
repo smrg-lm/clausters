@@ -1,6 +1,6 @@
 # pyright: basic
 """The multitrack's window state: what a window shows of a multitrack, saved in
-its session file beside it.
+the multitrack's file beside it.
 
 Presentation, parallel to the model and never inside it: nothing here can
 change what plays, and a multitrack round trips the same whether a view of it
@@ -88,7 +88,7 @@ class MultitrackView:
 
     None of that is what the multitrack *is* -- a selection and a zoom are each
     window's and never the multitrack's -- and all of it is state a person
-    loses on a reopen unless something writes it down. A session carries a
+    loses on a reopen unless something writes it down. A file carries a
     **list** of these, because a multitrack drawn in two windows has two views and
     they disagree on purpose.
 

@@ -27,9 +27,9 @@ pub const AUDIO: &[FileType] = &[
 /// **The kinds of file an audio editor writes**: a take is saved as WAV.
 pub const AUDIO_WRITES: &[FileType] = &[WAV];
 
-/// **The kind of file a multitrack opens and saves**: a session, written
+/// **The kind of file a multitrack opens and saves**: its own, written
 /// as JSON.
-pub const SESSIONS: &[FileType] = &[FileType::new("Multitrack session", &["json"])];
+pub const MULTITRACKS: &[FileType] = &[FileType::new("Multitrack", &["json"])];
 
 /// A Standard MIDI File: what MIDI 1.0, MPE and a sequence for the server
 /// are written as, and a score exported for MIDI 1.0.

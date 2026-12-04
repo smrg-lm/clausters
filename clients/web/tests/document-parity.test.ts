@@ -28,7 +28,7 @@ import {
     domainEdit,
     domainEditAll,
     resolveSelection,
-    SESSION_FORMAT,
+    DOCUMENT_FORMAT,
 } from "../src/document.ts";
 import type {
     Against,
@@ -376,20 +376,20 @@ test("a gesture lands whole or not at all the same way in both languages", () =>
     }
 });
 
-test("the session format constant is the crate's", async () => {
-    // `SESSION_FORMAT` is a literal, so this is what keeps it the crate's. It is
-    // a literal because a `Session` is plain data and writing one must not need
+test("the file format constant is the crate's", async () => {
+    // `DOCUMENT_FORMAT` is a literal, so this is what keeps it the crate's. It is
+    // a literal because a `File` is plain data and writing one must not need
     // an `await loadCore()`. The cost of that is exactly this check: without it
     // the number drifts silently, which is what happened when the crate moved to
     // 2 for a source whose samples are spans of other sources and both clients
     // went on stamping 1 onto files that could carry one -- a file telling an
     // older build it was safe to read.
     await loadCore();
-    const { sessionFormat } = await import("../src/core/clausters_core_web.js");
+    const { documentFormat } = await import("../src/core/clausters_core_web.js");
     assert.equal(
-        SESSION_FORMAT,
-        sessionFormat(),
-        "the page stamps a format the crate does not write: a session written "
+        DOCUMENT_FORMAT,
+        documentFormat(),
+        "the page stamps a format the crate does not write: a file written "
             + "here would claim a shape it does not have",
     );
 });

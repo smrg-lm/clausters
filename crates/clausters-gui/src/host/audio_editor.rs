@@ -482,18 +482,18 @@ impl Host {
     }
 
     /// **Opens the multitrack editor** in a window of its own, over the
-    /// session at `path` or over no session, and answers the
-    /// window's id: its session is opened, its takes' peaks read or
+    /// multitrack at `path` or over none, and answers the
+    /// window's id: its multitrack is opened, its takes' peaks read or
     /// measured, and its tracks sounded on the application's engine.
     pub fn open_multitrack(&mut self, path: Option<&str>, title: &str) -> Result<i32, String> {
         self.open_app_for(AppKind::Multitrack, path, title, None)
     }
 
     /// [`Host::open_multitrack`] as a host started over one opens it
-    /// (`--multitrack [file]`, `--save-to`): the session at `path` saves to
+    /// (`--multitrack [file]`, `--save-to`): the one at `path` saves to
     /// `save_to` and nowhere without one, since overwriting the file it
     /// opened is a decision; a window opened over none saves its first
-    /// session to `save_to`, or asks where.
+    /// multitrack to `save_to`, or asks where.
     pub fn open_multitrack_saving_to(
         &mut self,
         path: Option<&str>,
@@ -611,7 +611,7 @@ impl Host {
     }
 
     /// **The multitrack opened over `multitrack`**, the document's JSON, as
-    /// an untitled session: no file behind it, its first save naming one.
+    /// an untitled multitrack: no file behind it, its first save naming one.
     #[cfg(test)]
     pub(super) fn open_multitrack_over(
         &mut self,
@@ -1209,9 +1209,9 @@ impl Host {
                     };
                     self.set_props(def_id, props, &mut fx);
                 }
-                // the session the window was opened over is let go: its
+                // the multitrack the window was opened over is let go: its
                 // opener is handed it and is done with the window
-                // and a roll of the session let go goes with it: what it
+                // and a roll of the multitrack let go goes with it: what it
                 // draws is no longer the window's
                 "released" => {
                     for roll in self.take_dependents(def_id) {
@@ -1681,10 +1681,10 @@ impl Host {
     }
 
     /// **Window `def_id` was not opened, since window `window` holds the
-    /// session it asked for** (`path`): that window comes forward, and is
+    /// multitrack it asked for** (`path`): that window comes forward, and is
     /// the answer. A client that asked for the file alone takes it over
     /// when no client holds it, and is answered it as one it opened;
-    /// otherwise it is told where the session is open.
+    /// otherwise it is told where the multitrack is open.
     fn held_audio(
         &mut self,
         def_id: i32,

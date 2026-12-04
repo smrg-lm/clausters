@@ -2,8 +2,8 @@
 //! location, and a save names no temporary file.
 
 use super::*;
+use crate::file::SeamShape;
 use crate::history::{Entry, Step};
-use crate::session::SeamShape;
 use crate::{Body, Document, Node, NodeId, Opaque};
 
 const TAKE: SourceId = SourceId(1);
@@ -25,8 +25,8 @@ fn part(source: SourceId, start: u64, end: u64) -> Part {
     }
 }
 
-/// A session whose document plays the take, a join over the user's file.
-fn session(parts: Vec<Part>) -> SessionFile {
+/// A file whose document plays the take, a join over the user's file.
+fn doc(parts: Vec<Part>) -> DocumentFile {
     let root = Node::new(
         NodeId(1),
         Body::Vector {
@@ -39,7 +39,7 @@ fn session(parts: Vec<Part>) -> SessionFile {
             config: Opaque::default(),
         },
     );
-    SessionFile::new("multitrack", Document::new(root))
+    DocumentFile::new("multitrack", Document::new(root))
         .with_source(
             ORIGINAL,
             Source::file("/user/take.wav", Lifetime::External).shaped(2, 48_000, 48_000.0),
@@ -54,8 +54,8 @@ fn session(parts: Vec<Part>) -> SessionFile {
 }
 
 /// The take's list, put back as an edit or its undo would.
-fn play(session: &mut SessionFile, parts: Vec<Part>) {
-    session.sources.get_mut(&TAKE).unwrap().location = Location::Segments { parts };
+fn play(doc: &mut DocumentFile, parts: Vec<Part>) {
+    doc.sources.get_mut(&TAKE).unwrap().location = Location::Segments { parts };
 }
 
 fn entry(
@@ -82,7 +82,7 @@ fn entry(
 fn a_render_goes_when_nothing_names_it() {
     let ws = Workspace::temporary("/tmp/editor-1");
     let whole = vec![part(ORIGINAL, 0, 48_000)];
-    let mut s = session(whole.clone());
+    let mut s = doc(whole.clone());
     let mut history = History::new();
     let take = history.register("take");
 
@@ -181,13 +181,13 @@ fn a_render_goes_when_nothing_names_it() {
     );
 }
 
-/// **A copy keeps its sources by location across two sessions**: a part over
-/// a file the first session names relative to its folder is pasted into
+/// **A copy keeps its sources by location across two documents**: a part over
+/// a file the first document names relative to its folder is pasted into
 /// another as that file, by its absolute path, and a second paste finds it.
 #[test]
-fn a_copy_across_two_sessions_keeps_its_sources_by_location() {
-    let here = Workspace::session("/projects/a");
-    let mut a = session(vec![]);
+fn a_copy_across_two_documents_keeps_its_sources_by_location() {
+    let here = Workspace::doc("/projects/a");
+    let mut a = doc(vec![]);
     a.sources.insert(
         SourceId(7),
         Source::file("audio/drums.wav", Lifetime::Session).shaped(1, 96_000, 48_000.0),
@@ -210,8 +210,8 @@ fn a_copy_across_two_sessions_keeps_its_sources_by_location() {
     };
     assert_eq!(*frames, 4_000);
 
-    let there = Workspace::session("/projects/b");
-    let mut b = session(vec![]);
+    let there = Workspace::doc("/projects/b");
+    let mut b = doc(vec![]);
     let pasted = b.paste_segments(parts, &there);
     let id = pasted[0].source.source;
     let source = b.source(id).unwrap();
@@ -224,7 +224,7 @@ fn a_copy_across_two_sessions_keeps_its_sources_by_location() {
     assert_eq!(
         source.lifetime,
         Lifetime::External,
-        "another session's file is not ours"
+        "another document's file is not ours"
     );
     assert_eq!((source.channels, source.frames), (Some(1), Some(96_000)));
     assert_eq!(
@@ -247,7 +247,7 @@ fn a_copy_across_two_sessions_keeps_its_sources_by_location() {
 #[test]
 fn a_copy_of_a_join_names_the_files_under_it() {
     let ws = Workspace::temporary("/tmp/editor-2");
-    let mut s = session(vec![part(ORIGINAL, 0, 100), part(ORIGINAL, 300, 400)]);
+    let mut s = doc(vec![part(ORIGINAL, 0, 100), part(ORIGINAL, 300, 400)]);
     let (r, _) = s.add_render(&ws, 2, 100, 48_000.0, "w64");
     play(
         &mut s,
@@ -277,13 +277,13 @@ fn a_copy_of_a_join_names_the_files_under_it() {
     assert_eq!(copied[2].fade_out, 8, "the copy's own edge keeps its fade");
 }
 
-/// **A saved session names no temporary file**: a render the document names
-/// is kept in the session's folder, relative to it; one it does not is not
+/// **A saved document names no temporary file**: a render the document names
+/// is kept in the document's folder, relative to it; one it does not is not
 /// written down; and a workspace that goes cannot keep one.
 #[test]
-fn a_saved_session_names_no_temporary_file() {
-    let ws = Workspace::session("/projects/c");
-    let mut s = session(vec![]);
+fn a_saved_document_names_no_temporary_file() {
+    let ws = Workspace::doc("/projects/c");
+    let mut s = doc(vec![]);
     let (kept, _) = s.add_render(&ws, 2, 100, 48_000.0, "w64");
     let (dropped, _) = s.add_render(&ws, 2, 100, 48_000.0, "w64");
     play(&mut s, vec![part(ORIGINAL, 0, 100), part(kept, 0, 100)]);
@@ -306,7 +306,7 @@ fn a_saved_session_names_no_temporary_file() {
     );
 
     let editor = Workspace::temporary("/tmp/editor-3");
-    let mut e = session(vec![]);
+    let mut e = doc(vec![]);
     let (r, _) = e.add_render(&editor, 2, 100, 48_000.0, "w64");
     play(&mut e, vec![part(r, 0, 100)]);
     let refused = e.for_saving(&editor, &[]).unwrap_err();

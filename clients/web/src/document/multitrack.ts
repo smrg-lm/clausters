@@ -113,7 +113,7 @@ export class Fade {
  *
  * One class with a `fill` saying which shape it is, because that is how the
  * format writes it. A window is the one fill this build knows; any other is
- * carried whole and written back as it came, so a session a newer writer saved
+ * carried whole and written back as it came, so a file a newer writer saved
  * is not lost by passing through here.
  *
  * A window carries its `playrate` (a property of *this* placement: two regions
@@ -149,7 +149,7 @@ export class Content {
 
     /**
      * A window onto a source: `{ source, start, duration }`, the source being
-     * one of the session's table.
+     * one of the file's table.
      *
      * `duration` is how much of the source the window **reaches** -- the whole
      * take, or the sum of a join's segments -- and not how much the region
@@ -1438,7 +1438,7 @@ export class Multitrack implements CurveHolder {
         this.#mt = new JsMultitrack(written === null ? "" : JSON.stringify(written));
     }
 
-    /** A multitrack from the crate's JSON -- what `write` and a session file hold. */
+    /** A multitrack from the crate's JSON -- what `write` and a multitrack's file hold. */
     static read(written: Extra): Multitrack {
         Multitrack.#reading = { ...(written ?? {}) };
         return new Multitrack();

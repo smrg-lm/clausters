@@ -975,7 +975,7 @@ export class Editor<S = unknown> implements Adopting {
         if (this.domain === null) return false;
         const before = this.domain.current(this.structure, payload);
         const domain = this.domain;
-        if (!this.editing.applying(() => domain.project(this.structure, payload))) return false;
+        if (!this.editing.applying(() => domain.applyPayload(this.structure, payload))) return false;
         log.debug("record [%s] %s", label, (payload as { intent?: unknown }).intent);
         if (before !== null && before !== undefined) {
             this.editing.record(
@@ -1021,7 +1021,7 @@ export class Editor<S = unknown> implements Adopting {
                         "an edit of this gesture could not be undone with the rest, so none of it is made";
                     return false;
                 }
-                if (!this.editing.applying(() => domain.project(this.structure, payload))) continue;
+                if (!this.editing.applying(() => domain.applyPayload(this.structure, payload))) continue;
                 legs.push({
                     structure: this.registered(),
                     forward: { edit: payload as Intent },
@@ -1046,7 +1046,7 @@ export class Editor<S = unknown> implements Adopting {
         const domain = this.domain;
         if (domain === null) return;
         this.editing.applying(() => {
-            for (const leg of [...legs].reverse()) domain.project(this.structure, leg.backward);
+            for (const leg of [...legs].reverse()) domain.applyPayload(this.structure, leg.backward);
             return true;
         });
     }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: openApp(session)</title>
+    <title>clausters: openApp(saved)</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; min-height: 100%; background: #0d0d12;
@@ -19,16 +19,16 @@
   </head>
   <body>
     <main>
-      <div id="note"><code>openApp(session)</code>: a multitrack of audio and notes,
+      <div id="note"><code>openApp(saved)</code>: a multitrack of audio and notes,
 drawn, edited and played.
 
 The fourth structure, and the one that holds the other three: a
 <code>Multitrack</code> -- the document the three applications share -- saved as a
-<b>session</b> and opened with <code>gui.edit</code> like a sound file. <b>One verb,
+<b>file</b> and opened with <code>gui.edit</code> like a sound file. <b>One verb,
 and the editor is the application</b>: the GUI host opens the multitrack in a
-window of its own, reads the session's takes from their files and plays them on
+window of its own, reads the multitrack's takes from their files and plays them on
 an engine of its own; the picture, the gestures, the history and the transport
-are all its, so this page writes a session and hands it over.
+are all its, so this page writes the multitrack's file and hands it over.
 
 <b>Move a box</b>, drag its edge to trim it, drag it onto another track, sweep a
 block and move it as one. <b>Click</b> a box to select it, <b>e</b> to split it
@@ -85,7 +85,7 @@ window walks one history. A box of samples opens nothing on a double click: the
 multitrack edits where things are, never a take.
 
 <b>The keys track is notes.</b> Its box is a window onto an
-<code>EventSequence</code> the session holds in the file itself: it draws the
+<code>EventSequence</code> the multitrack holds in the file itself: it draws the
 notes its window reads and plays them from the transport's own event
 lane, so a locate, a loop and a stop are the transport's. <b>A note sounds into
 its box and through the track's strip</b>, as a take does: pull the keys track's
@@ -107,7 +107,7 @@ and the line inside the first box is a clip envelope; each names the
 writes -- so a point dragged while the multitrack plays is heard where it is drawn.
 
 <b>The comp box is a join</b>: a source whose samples are spans of two takes,
-crossfaded at the seam, which is what a comping pass cut by hand is. The session
+crossfaded at the seam, which is what a comping pass cut by hand is. The multitrack
 states it as its parts, and the application reads it from the two files.
 <b>The page's multitrack is the window's while it is open</b>: a step
 moves the bass track's fader from here, and the window's knob moves with it --
@@ -130,7 +130,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       The web sibling of clients/python/examples/editors/edit_multitrack.py,
       call for call: the same five takes rendered offline and written as the
       same files, the same sequence of notes, the same multitrack written
-      plainly, the same session, and the same one `openApp` over it. The files
+      plainly, the same multitrack, and the same one `openApp` over it. The files
       are in the page's own storage (the origin private file system, `opfs`),
       out/edit_multitrack.json beside its takes, where load-multitrack.html
       opens it again.
@@ -152,7 +152,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       import { Synth, SynthDef } from "../../dist/defs/index.js";
       import { line, out, pinkNoise, saw, sine, whiteNoise } from "../../dist/defs/ugens/index.js";
       import { Content, Multitrack, Source } from "../../dist/document.js";
-      import { MultitrackSession } from "../../dist/gui/editing/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
       import { Event, EventSequence } from "../../dist/seq/index.js";
 
       const $ = (id) => document.getElementById(id);
@@ -162,7 +162,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       const TAKE_DUR = 2.0;
 
       /**
-       * Render `expr` for `secs` seconds offline, write it beside the session,
+       * Render `expr` for `secs` seconds offline, write it beside the multitrack,
        * and hand back the file's name.
        */
       async function gentake(name, expr, secs = TAKE_DUR) {
@@ -211,17 +211,17 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
 
         // ---- a sequence of notes ----
         // The one source that is not samples: events with ids, in beats -- one
-        // beat a second here, since it states no tempo map. The session holds
+        // beat a second here, since it states no tempo map. The multitrack holds
         // it in the file.
         const keys = new EventSequence(
           [[0.0, 60], [0.5, 64], [1.0, 67], [1.5, 72]].map(
             ([beat, note]) => [beat, new Event({ midinote: note, sustain: 0.4, amp: 0.2 })]),
         );
 
-        // ---- the multitrack ----
+        // ---- the file ----
         // A **source id** is what the document names -- never a path -- because a
         // multitrack must open in a program that has no JavaScript in it. Where
-        // each source is, is the session's table below.
+        // each source is, is the file's table below.
         const multitrack = new Multitrack();
         const noise = multitrack.tracks.add("noise");
         const tone = multitrack.tracks.add("tone");
@@ -257,16 +257,16 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         first.automation.add({ port: "gain" },
                              { points: [[0.0, 0.2], [TAKE_DUR, 1.0]], name: "fade", visible: true });
 
-        // ---- the session ----
+        // ---- the file ----
         // The multitrack and where its sources are: every take as a file, named
-        // relative to the session, which keeps the folder movable; the join as
+        // relative to the file, which keeps the folder movable; the join as
         // the parts it is made of; the notes in the file itself.
         const FRAMES = Math.trunc(TAKE_DUR * SR);
         const HALF = Math.floor(FRAMES / 2);
         const FADE = Math.floor(0.010 * SR);
         const ID = Object.fromEntries(Object.entries(SOURCES).map(([id, take]) => [take, Number(id)]));
 
-        const saved = new MultitrackSession();
+        const saved = new MultitrackFile();
         saved.multitrack = multitrack;
         for (const [id, take] of Object.entries(SOURCES)) {
           if (take !== "comp") saved.sources.set(Number(id), Source.file(takes[take]).shaped(1, FRAMES, SR));
@@ -294,7 +294,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         log(`wrote ${await saved.save("out/edit_multitrack.json")}`);
 
         // ---- one verb ----
-        // A saved session opens in the multitrack, the GUI host's application,
+        // A saved multitrack opens in the GUI host's multitrack editor,
         // and `openApp` answers its handler, a `MultitrackEditor`.
         const session = await Session.embed();
         await session.gui();   // the host, which holds the multitrack
@@ -308,7 +308,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         // ---- the box's roll, from the page ----
         // What a double click on the keys box opens, `openRoll` opens from
         // here: the same window, answered as the roll's notes editor, over the
-        // session's sequence. Its verbs are the roll's, in the multitrack's
+        // multitrack's sequence. Its verbs are the roll's, in the multitrack's
         // history, so Ctrl+Z in either window takes back what `roll` did.
         $("roll").disabled = false;
         $("roll").onclick = async () => {

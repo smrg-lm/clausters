@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A **session**: the multitrack, where its samples are, and reading it back.
+"""A multitrack's **file**: the multitrack, where its samples are, and reading it back.
 
-A multitrack says what plays when; a *session* is that plus the table saying where
+A multitrack says what plays when; its *file* is that plus the table saying where
 its samples live, and the format lives in the shared crate precisely so that
 more than one program can write it. This writes one, reads it back, and opens
 it in the multitrack -- the loop a save and an open actually are.
@@ -13,7 +13,7 @@ What it shows, in the order the cells run:
   Six regions over one source would be six identities and one source -- nothing
   is copied -- which is the whole of non-destructive editing.
 - **A take, which is samples rather than description.** The example writes its
-  own stereo WAV, so it needs no material found anywhere, and the session's
+  own stereo WAV, so it needs no material found anywhere, and the multitrack's
   table is what says where those samples are. The multitrack names a source **id**
   and never a path: that is the split that lets one file be opened by a program
   that has no Python in it.
@@ -21,27 +21,27 @@ What it shows, in the order the cells run:
   has to be able to say without blocking or deciding for the person: a file that
   is there, samples nobody wrote down, and a working copy whose destructive edit
   is still open. The cell prints which sources are in which state.
-- **Reading it back.** The session is opened and handed to the multitrack, the
+- **Reading it back.** The file is opened and handed to the multitrack editor, the
   GUI host's application, which resolves its table: each file it names is read
   **once per source**, however many regions draw it, and the regions that name
   it play. A source the table calls volatile comes back unresolved -- drawn,
   placed, silent -- rather than as a lie.
 - **What is the multitrack's and what is the view's.** A muted track reopens muted,
   because mute is the multitrack's. A track's *height* is not: it says nothing
-  about what the multitrack is, so no session carries it.
+  about what the multitrack is, so no file carries it.
 
 **Handing it to a host with no language attached** is the other half, and it
 does not need this script: what it writes is the format, so ::
 
-    clausters-gui --multitrack examples/out/session.json
+    clausters-gui --multitrack examples/out/multitrack.json
 
 opens the same multitrack in a window with no Python behind it -- the tracks, the
 boxes and their curves, edited and saved by the host itself. It is worth doing
 once after a change to the editing path, because it is the configuration where
 anything the client fills in for the host stops being filled in.
 
-The two files it writes go to ``examples/out/`` (``session.json`` and
-``session-take.wav``), the git-ignored directory every generator in this tree
+The two files it writes go to ``examples/out/`` (``multitrack.json`` and
+``multitrack-take.wav``), the git-ignored directory every generator in this tree
 writes to.
 
 **What it needs:** nothing running -- the example writes its own WAV, and the
@@ -53,7 +53,7 @@ root::
 
     pip install -e clients/python
 
-    python clients/python/examples/editors/session.py
+    python clients/python/examples/editors/multitrack_file.py
 """
 
 # %%
@@ -65,7 +65,7 @@ import wave
 
 from clausters import open_app
 from clausters.document import Content, Multitrack, Source, Span, Tempo
-from clausters.gui.editing import MultitrackView, MultitrackSession
+from clausters.gui.editing import MultitrackView, MultitrackFile
 
 SAMPLE_RATE = 48_000
 
@@ -78,11 +78,11 @@ os.makedirs(OUT, exist_ok=True)
 # ## A take, which is samples rather than description
 #
 # The multitrack names a source **id** and never a path. Where the samples are is the
-# session's table, and keeping the two apart is what lets one file be opened by
+# file's table, and keeping the two apart is what lets one file be opened by
 # a program that has no Python in it.
 
 # %%
-take_path = os.path.join(OUT, "session-take.wav")
+take_path = os.path.join(OUT, "multitrack-take.wav")
 
 
 def write_take(path: str, seconds: float = 2.0, freq: float = 440.0) -> int:
@@ -149,7 +149,7 @@ again = tone.active_take_lane.regions.add(8.0, 2.0, Content.onto(window(start=0.
                                           name="again")
 
 #: **Mute is the multitrack's.** A track left muted here reopens muted, because
-#: it says something about the multitrack. A track's *height* does not, so no session
+#: it says something about the multitrack. A track's *height* does not, so no file
 #: carries one.
 echo = multitrack.tracks.add("echo", muted=True)
 echo.active_take_lane.regions.add(4.0, 4.0, Content.onto(window()))
@@ -178,11 +178,11 @@ print(f"  undone: {again.name!r} is on {again.track.name!r} again, at "
       f"{again.position:.0f} s, and the multitrack is {multitrack.end:.0f} s long")
 
 # %% [markdown]
-# ## Written as a session
+# ## Written as a file
 #
 # The table says where each source is. A **relative** path is resolved against
-# the session file's own folder, which is what makes the pair of files movable
-# together; an absolute one names the user's own file, which a session never
+# the file's own folder, which is what makes the pair of files movable
+# together; an absolute one names the user's own file, which a save never
 # copies and never rewrites.
 
 # %%
@@ -196,17 +196,17 @@ window.track_view(tone).height = 96.0
 window.track_view(tone).take_lanes_shown = True
 window.track_view(echo).color = "#4488cc"
 
-session = MultitrackSession(multitrack=multitrack, views=[window])
-session.sources[TAKE] = Source.file(os.path.basename(take_path)).shaped(
+saved = MultitrackFile(multitrack=multitrack, views=[window])
+saved.sources[TAKE] = Source.file(os.path.basename(take_path)).shaped(
     2, take_frames, float(SAMPLE_RATE))
 
 #: A source nobody wrote down, so the cell below has one of each to report. A
-#: session may hold one -- saving must not be blocked by it -- but a reader that
+#: file may hold one -- saving must not be blocked by it -- but a reader that
 #: finds one knows the samples are not there and opens that element unresolved
 #: rather than pretending.
-session.sources[2] = Source.volatile()
+saved.sources[2] = Source.volatile()
 
-path = session.save(os.path.join(OUT, "session.json"))
+path = saved.save(os.path.join(OUT, "multitrack.json"))
 print(f"wrote {path} ({os.path.getsize(path)} B)")
 
 # %% [markdown]
@@ -216,9 +216,9 @@ print(f"wrote {path} ({os.path.getsize(path)} B)")
 # them would either block or decide for the person.
 
 # %%
-print(f"  volatile:   {session.volatile()}  (samples nobody wrote down)")
-print(f"  open edits: {session.open_edits()}  (a working copy still undecided)")
-print(f"  dangling:   {session.dangling()}  (named by the multitrack, absent from "
+print(f"  volatile:   {saved.volatile()}  (samples nobody wrote down)")
+print(f"  open edits: {saved.open_edits()}  (a working copy still undecided)")
+print(f"  dangling:   {saved.dangling()}  (named by the multitrack, absent from "
       "the table)")
 
 # %% [markdown]
@@ -232,8 +232,8 @@ print(f"  dangling:   {session.dangling()}  (named by the multitrack, absent fro
 
 # %%
 def run() -> None:
-    """Reopen the session, report it, open it in the multitrack and play it."""
-    reopened = MultitrackSession.open(path)
+    """Reopen the file, report it, open it in the multitrack editor and play it."""
+    reopened = MultitrackFile.open(path)
     print(f"reopened {os.path.basename(path)}: "
           f"{len(reopened.multitrack.tracks)} tracks, "
           f"{reopened.volatile()} still volatile")
@@ -250,10 +250,10 @@ def run() -> None:
         for region in track.active_take_lane.regions:
             print(f"  {region.position:6.2f}  {track.name}{state}: "
                   f"{region.name or 'unnamed'} ({region.length:.0f} s)")
-    #: The multitrack reads the take from the file beside the session, relative
+    #: The editor reads the take from the file beside the multitrack's, relative
     #: to its folder, and plays it: the regions of the first track name one
     #: source, and one take is read behind them.
-    editor = open_app(reopened, title="session")
+    editor = open_app(reopened, title="multitrack")
     editor.transport.play()
     editor.wait()
 
@@ -262,4 +262,4 @@ def run() -> None:
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     run()
 else:
-    print("up -- run() to reopen the session in the multitrack and hear what it names")
+    print("up -- run() to reopen the multitrack in its editor and hear what it names")

@@ -1,82 +1,83 @@
-//! Typed session work over the shared application runtime.
+//! Typed multitrack work over the shared application runtime.
 //!
-//! Each delta names the session binding and the files it measured. A reply
-//! cannot attach peaks to another session, even when source ids are reused.
+//! Each delta names the multitrack binding and the files it measured. A reply
+//! cannot attach peaks to another multitrack, even when source ids are reused.
 use super::editor::{MultitrackEditor, Outcome};
 use crate::application::{
     histories::Object,
     operations::{Access, Batch, Operation, Result as IoResult, Target},
     services::{Application, Completion, Services},
 };
-use clausters_document::session::Location;
+use clausters_document::file::Location;
 use clausters_document::{SourceId, parts::TakeFile};
 
-use crate::multitrack::session::MultitrackSession;
+use crate::multitrack::file::MultitrackFile;
 use clausters_editing::apply::Step;
 
-/// MultitrackSession work decoded by the application before preparation.
+/// MultitrackFile work decoded by the application before preparation.
 #[derive(Debug)]
 pub struct Request {
-    /// Original session and endpoint.
+    /// Original multitrack and endpoint.
     pub target: Target,
     /// Domain work decoded before entering the runtime.
     pub command: Command,
 }
 
-/// **A session as its holder keeps it**: what a window hands the client
-/// that opened it when it lets the session go (closed, or another session
+/// **A multitrack as its holder keeps it**: what a window hands the client
+/// that opened it when it lets the multitrack go (closed, or another one
 /// in its place), and what a window opens from again. The checkpoint
 /// belongs to the contents, apart from the path.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Snapshot {
     /// Current contents, including source locations and shared sequences.
-    pub session: MultitrackSession,
-    /// Last confirmed destination, or none for an untitled session.
+    #[serde(rename = "file")]
+    pub doc: MultitrackFile,
+    /// Last confirmed destination, or none for an untitled multitrack.
     pub path: Option<String>,
     /// The confirmed checkpoint, kept through changes not saved yet.
-    pub saved: Option<MultitrackSession>,
+    pub saved: Option<MultitrackFile>,
     /// How each sequence read from a file was read
-    /// ([`super::sequences::Read`]), so a save after the session is opened
+    /// ([`super::sequences::Read`]), so a save after the multitrack is opened
     /// again still writes only what was edited.
     #[serde(default)]
     pub read: std::collections::HashMap<SourceId, super::sequences::Read>,
 }
 
-/// A prepared session snapshot, retained through storage confirmation.
+/// A prepared multitrack snapshot, retained through storage confirmation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     /// Contents written, before paths are made relative to the destination.
-    pub session: MultitrackSession,
+    pub doc: MultitrackFile,
     /// Destination confirmed only after storage succeeds.
     pub path: String,
     /// What waits for this save to be confirmed: the window's close, or a
-    /// change of its session.
+    /// change of its multitrack.
     pub then: Option<crate::closing::Leaving>,
     /// A successful Save as replaces an explicit default destination.
     pub save_as: bool,
-    /// **The sequence files the save writes**, beside the session: decided
+    /// **The sequence files the save writes**, beside the multitrack: decided
     /// as it is prepared ([`super::sequences::externalized`]), and how the
     /// sources are read from then on once the save is confirmed.
     pub sequences: Vec<super::sequences::Written>,
 }
 
-/// A session read and resolved by the host, ready for one binding transition.
+/// A multitrack read and resolved by the host, ready for one binding transition.
 #[derive(Debug)]
 pub struct Opened {
-    /// MultitrackSession contents.
-    pub session: MultitrackSession,
+    /// The file's contents.
+    pub doc: MultitrackFile,
     /// Files, joins and sequences resolved before publication.
     pub resolved: super::sources::Resolved,
 }
 
-/// Typed session work; the runtime knows none of these domain variants.
+/// Typed multitrack work; the runtime knows none of these domain variants.
 #[derive(Debug)]
 pub enum Command {
-    /// Start a new empty session with no path.
+    /// Start a new empty multitrack with no path.
     New,
-    /// Unbind the session without closing the window.
+    /// Unbind the multitrack without closing the window.
     Unbind,
-    /// Publish a completely read session and a new source binding.
+    /// Publish a completely read multitrack and a new source binding.
     Open(Box<Opened>),
     /// Prepare this member's participation in the common history walk.
     Restore,
@@ -101,7 +102,7 @@ enum Change {
     Import(Box<super::import::Importing>),
 }
 
-/// A session delta, unpublished until its dependencies settle.
+/// A multitrack delta, unpublished until its dependencies settle.
 #[derive(Debug)]
 pub struct Commit {
     target: Target,
@@ -115,8 +116,8 @@ impl Application for MultitrackEditor {
     type Outcome = Outcome;
 
     fn prepare(&self, request: Request, _services: &Services) -> Result<Operation<Commit>, String> {
-        if request.target.object != self.session_binding() {
-            return Err("the session binding changed before preparation".into());
+        if request.target.object != self.document_binding() {
+            return Err("the multitrack binding changed before preparation".into());
         }
         let mut sources = Vec::new();
         let mut batches = Vec::new();
@@ -168,27 +169,27 @@ impl Application for MultitrackEditor {
                     .parent()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let mut session = saved.session.clone();
+                let mut doc = saved.doc.clone();
                 // a sequence only an undone import minted is not the file's:
-                // no box names it and the session did not hold it
-                let named: std::collections::HashSet<SourceId> = session
+                // no box names it and the multitrack did not hold it
+                let named: std::collections::HashSet<SourceId> = doc
                     .multitrack
                     .regions()
                     .filter_map(|region| region.content.source())
                     .collect();
-                let held = self.file().session.as_ref().map(|s| &s.sources);
-                session.file.sources.retain(|id, source| {
+                let held = self.file().doc.as_ref().map(|s| &s.sources);
+                doc.file.sources.retain(|id, source| {
                     !matches!(source.location, Location::Events { .. })
                         || named.contains(id)
                         || held.is_some_and(|held| held.contains_key(id))
                 });
                 let sequences = super::sequences::externalized(
-                    &mut session.file,
+                    &mut doc.file,
                     &folder,
-                    &self.session_read(),
+                    &self.document_read(),
                     &|path| clausters_core::platform::files::exists(path),
                 );
-                let written = super::sources::written(session, &folder);
+                let written = super::sources::written(doc, &folder);
                 let contents = serde_json::to_vec_pretty(&written).map_err(|e| e.to_string())?;
                 let mut steps = Vec::with_capacity(sequences.len() + 1);
                 for file in &sequences {
@@ -217,7 +218,7 @@ impl Application for MultitrackEditor {
             target: request.target,
             additional_targets: Vec::new(),
             // The source files are immutable. Navigation or a replacement
-            // session may proceed while their summaries are being measured.
+            // multitrack may proceed while their summaries are being measured.
             access,
             batches,
             allocations: Vec::new(),
@@ -242,13 +243,13 @@ impl Application for MultitrackEditor {
             | Change::Save(_)
             | Change::Import(_) => false,
         };
-        if self.session_binding() != delta.target.object
+        if self.document_binding() != delta.target.object
             || self.binding_generation() != delta.binding_generation
             || source_changed
         {
             return self.abort(
                 delta,
-                IoResult::Failed("the session or source changed before confirmation".into()),
+                IoResult::Failed("the multitrack or source changed before confirmation".into()),
                 0,
                 services,
             );
@@ -256,13 +257,13 @@ impl Application for MultitrackEditor {
         let mut outcome = Outcome::default();
         match delta.change {
             Change::New => {
-                outcome.released = self.replace_session_binding().map(Box::new);
-                self.set_checkpoint(Some(self.session_snapshot()));
+                outcome.released = self.replace_document_binding().map(Box::new);
+                self.set_checkpoint(Some(self.document_snapshot()));
             }
-            Change::Unbind => outcome.released = self.unbind_session().map(Box::new),
+            Change::Unbind => outcome.released = self.unbind_document().map(Box::new),
             Change::Open(opened) => {
-                outcome.released = self.replace_session_binding().map(Box::new);
-                self.set_multitrack(opened.session.multitrack);
+                outcome.released = self.replace_document_binding().map(Box::new);
+                self.set_multitrack(opened.doc.multitrack);
                 self.set_takes(opened.resolved.takes);
                 self.set_segments(opened.resolved.segments);
                 self.set_read(opened.resolved.read);
@@ -311,8 +312,8 @@ impl Application for MultitrackEditor {
                 outcome.imported = Some(importing);
             }
         }
-        // a session let go of takes its order with it: one session file per
-        // window, and nothing walks a session nobody holds
+        // a multitrack let go of takes its order with it: one file per
+        // window, and nothing walks a multitrack nobody holds
         if let Some(released) = &outcome.released {
             services.histories.close_order(Object {
                 member: delta.target.member,

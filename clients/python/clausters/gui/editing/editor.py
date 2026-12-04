@@ -705,7 +705,7 @@ class Editor(WindowVerbs):
             return False
         before = self.domain.current(self.structure, payload)
         with self._editing.applying():
-            projected = self.domain.project(self.structure, payload)
+            projected = self.domain.apply_payload(self.structure, payload)
         if not projected:
             return False
         log.debug("record [%s] %s", label, payload.get("intent"))
@@ -747,7 +747,7 @@ class Editor(WindowVerbs):
                                     "with the rest, so none of it is made")
                     return False
                 with self._editing.applying():
-                    projected = self.domain.project(self.structure, payload)
+                    projected = self.domain.apply_payload(self.structure, payload)
                 if projected:
                     legs.append({"structure": self._registered(),
                                  "forward": {"edit": payload},
@@ -768,7 +768,7 @@ class Editor(WindowVerbs):
         """Undo the legs of a gesture that will not land, newest first."""
         with self._editing.applying():
             for leg in reversed(legs):
-                self.domain.project(self.structure, leg["backward"])
+                self.domain.apply_payload(self.structure, leg["backward"])
 
     def _resync(self, widget_id: int):
         """Hand back what the widget should be drawing, without applying

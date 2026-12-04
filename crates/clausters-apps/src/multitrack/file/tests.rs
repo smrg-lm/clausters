@@ -1,13 +1,13 @@
-//! The multitrack's session file: what it keeps in the envelope, written and
+//! The multitrack's file: what it keeps in the envelope, written and
 //! read back as the format has always had it.
 
 use super::*;
+use clausters_document::file::FORMAT;
 use clausters_document::fixtures::a_document;
-use clausters_document::session::FORMAT;
 use clausters_document::{Body, Lifetime, Node, NodeId};
 
-fn saved() -> MultitrackSession {
-    MultitrackSession::new(a_document())
+fn saved() -> MultitrackFile {
+    MultitrackFile::new(a_document())
         .with_source(
             SourceId(100),
             Source::file("/home/someone/takes/vocal.wav", Lifetime::External)
@@ -16,19 +16,19 @@ fn saved() -> MultitrackSession {
         .produced_by(Opaque(serde_json::json!({"script": "song.py"})))
 }
 
-fn reopen(session: &MultitrackSession) -> MultitrackSession {
-    let written = serde_json::to_string(session).unwrap();
+fn reopen(doc: &MultitrackFile) -> MultitrackFile {
+    let written = serde_json::to_string(doc).unwrap();
     serde_json::from_str(&written).unwrap()
 }
 
-// ---- the multitrack the session carries ----
+// ---- the multitrack the file carries ----
 
 #[test]
-fn a_session_carries_an_arrangement_and_writes_none_when_there_is_none() {
+fn a_file_carries_an_arrangement_and_writes_none_when_there_is_none() {
     use clausters_document::multitrack::{Content, Multitrack, Region, Tempo, Track};
     use clausters_document::timebase::{Beat, Second};
 
-    // Nothing said, nothing written: every session saved before this existed
+    // Nothing said, nothing written: every file saved before this existed
     // reads back identical, which is what makes the field an addition rather
     // than a format change.
     let plain = saved();
@@ -55,11 +55,11 @@ fn a_session_carries_an_arrangement_and_writes_none_when_there_is_none() {
         }),
     ));
     multitrack.tracks.push(track);
-    let session = plain.with_multitrack(multitrack);
-    let opened = reopen(&session);
+    let doc = plain.with_multitrack(multitrack);
+    let opened = reopen(&doc);
     assert_eq!(opened.multitrack.end(), Second(4.0));
     assert_eq!(opened.multitrack.tempo_at(Beat(2.0)).unwrap().tempo, 1.6);
-    assert_eq!(opened, session);
+    assert_eq!(opened, doc);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn a_source_only_a_region_names_is_still_reported_missing() {
     use clausters_document::{Lifetime, SourceRef};
 
     // The table is walked against **both** halves. A reader that checked only
-    // the tree would open a session missing exactly what the multitrack plays,
+    // the tree would open a file missing exactly what the multitrack plays,
     // and an alternate take counts: it names its source whether or not it is
     // the take lane that plays.
     let window = |source: u64| Window {
@@ -102,7 +102,7 @@ fn a_source_only_a_region_names_is_still_reported_missing() {
     ));
     multitrack.tracks.push(track);
 
-    let session = MultitrackSession::new(Document::new(Node::new(
+    let doc = MultitrackFile::new(Document::new(Node::new(
         NodeId(1),
         Body::Clang {
             config: clausters_document::Opaque::none(),
@@ -110,20 +110,20 @@ fn a_source_only_a_region_names_is_still_reported_missing() {
         },
     )))
     .with_multitrack(multitrack);
-    assert_eq!(session.dangling(), vec![SourceId(700), SourceId(701)]);
+    assert_eq!(doc.dangling(), vec![SourceId(700), SourceId(701)]);
 }
 
 #[test]
 fn a_top_level_field_a_newer_writer_added_survives_a_save() {
     let json = r#"{"format":1,"document":{"version":1,"root":{"id":1,"kind":"clang"}},
                    "mixer":{"buses":[{"id":1,"name":"reverb"}]}}"#;
-    let session: MultitrackSession = serde_json::from_str(json).unwrap();
-    assert!(session.contents.contains_key("mixer"));
-    let back = serde_json::to_value(&session).unwrap();
+    let doc: MultitrackFile = serde_json::from_str(json).unwrap();
+    assert!(doc.contents.contains_key("mixer"));
+    let back = serde_json::to_value(&doc).unwrap();
     assert_eq!(back["mixer"]["buses"][0]["name"], "reverb");
 }
 
-/// **The milestone's acceptance, in one test.** A session with several tracks,
+/// **The milestone's acceptance, in one test.** A file with several tracks,
 /// alternate take lanes, overlapping layered regions, crossfades and automation
 /// round-trips losslessly.
 ///
@@ -132,7 +132,7 @@ fn a_top_level_field_a_newer_writer_added_survives_a_save() {
 /// these alone and still lose the layer order when two regions share a beat, or
 /// drop the fade on the one that is not on top.
 #[test]
-fn a_whole_session_round_trips_losslessly() {
+fn a_whole_file_round_trips_losslessly() {
     use clausters_document::multitrack::Window;
     use clausters_document::multitrack::{
         Automation, Content, Fade, Marker, Meter, Multitrack, Region, Span, TakeLane, Tempo, Track,
@@ -237,9 +237,9 @@ fn a_whole_session_round_trips_losslessly() {
     multitrack.tracks.push(guitars);
     multitrack.tracks.push(sections);
 
-    let session = saved().with_multitrack(multitrack);
-    let opened = reopen(&session);
-    assert_eq!(opened, session, "the whole session, unchanged");
+    let doc = saved().with_multitrack(multitrack);
+    let opened = reopen(&doc);
+    assert_eq!(opened, doc, "the whole file, unchanged");
 
     // ...and the details a whole-value comparison would not name if it failed.
     let a = &opened.multitrack;
@@ -270,10 +270,10 @@ fn a_whole_session_round_trips_losslessly() {
     assert_eq!(a.meter_at(Beat(40.0)).unwrap().beats, 7);
 }
 
-/// **A format-2 session opens in seconds**, every beat position taken through
+/// **A format-2 file opens in seconds**, every beat position taken through
 /// the tempo map it saved: two beats a second up to beat 4, one after.
 #[test]
-fn a_format_2_session_is_migrated_through_its_own_tempo_map() {
+fn a_format_2_file_is_migrated_through_its_own_tempo_map() {
     use serde_json::json;
     let old = json!({
         "format": 2,
@@ -298,7 +298,7 @@ fn a_format_2_session_is_migrated_through_its_own_tempo_map() {
         "views": [{"visible": {"start": 0.0, "end": 8.0}, "quant": 1.0}],
         "sources": {}
     });
-    let new = clausters_document::session::migrate(old);
+    let new = clausters_document::file::migrate(old);
     assert_eq!(new["format"], FORMAT);
     let m = &new["multitrack"];
     assert_eq!(m["tempo"][0]["tempo"], 2.0, "beats per second now");
@@ -326,38 +326,38 @@ fn a_format_2_session_is_migrated_through_its_own_tempo_map() {
     assert_eq!(new["views"][0]["visible"]["end"], 6.0);
     assert_eq!(new["views"][0]["quant"], 1.0, "a view's grid stays musical");
 
-    let session = MultitrackSession::read(new.clone()).expect("it reads");
-    assert_eq!(session.multitrack.end(), clausters_document::Second(4.0));
+    let doc = MultitrackFile::read(new.clone()).expect("it reads");
+    assert_eq!(doc.multitrack.end(), clausters_document::Second(4.0));
     assert_eq!(
-        clausters_document::session::migrate(new.clone()),
+        clausters_document::file::migrate(new.clone()),
         new,
-        "a current session is left alone"
+        "a current file is left alone"
     );
 }
 
-/// **A session that stated no tempo is migrated at one beat a second**, the
+/// **A file that stated no tempo is migrated at one beat a second**, the
 /// default every reader of format 2 drew and played it at.
 #[test]
-fn a_format_2_session_with_no_tempo_keeps_its_numbers() {
+fn a_format_2_file_with_no_tempo_keeps_its_numbers() {
     let old = serde_json::json!({"format": 2, "multitrack": {"markers": [{"id": 1, "at": 3.0}]}});
-    let new = clausters_document::session::migrate(old);
+    let new = clausters_document::file::migrate(old);
     assert_eq!(new["multitrack"]["markers"][0]["at"], 3.0);
     assert_eq!(new["format"], FORMAT);
 }
 
-/// **A session says which application it belongs to**: the multitrack's
+/// **A file says which application it belongs to**: the multitrack's
 /// writes its name, a file written before the name reads as the
 /// multitrack's, and one another application's metadata names is refused.
 #[test]
-fn a_session_names_its_application_and_another_s_is_refused() {
-    let written = serde_json::to_value(MultitrackSession::new(Document::empty())).unwrap();
+fn a_file_names_its_application_and_another_s_is_refused() {
+    let written = serde_json::to_value(MultitrackFile::new(Document::empty())).unwrap();
     assert_eq!(written["metadata"]["application"], APPLICATION);
 
     let older = serde_json::json!({"format": FORMAT});
-    let session = MultitrackSession::read(older).expect("a file with no metadata reads");
-    assert_eq!(session.metadata.application, APPLICATION);
+    let doc = MultitrackFile::read(older).expect("a file with no metadata reads");
+    assert_eq!(doc.metadata.application, APPLICATION);
 
     let other = serde_json::json!({"format": FORMAT, "metadata": {"application": "roll"}});
-    let refused = MultitrackSession::read(other).unwrap_err().to_string();
+    let refused = MultitrackFile::read(other).unwrap_err().to_string();
     assert!(refused.contains("roll"), "{refused}");
 }

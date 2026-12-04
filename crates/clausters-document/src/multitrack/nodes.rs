@@ -42,7 +42,7 @@ use crate::{NodeId, Second, SourceId};
 ///
 /// A buffer number is not a property of a multitrack -- the same multitrack opened twice
 /// has two of them -- which is exactly why the document holds a source id and a
-/// session table holds this.
+/// multitrack table holds this.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SourceInfo {
     /// The server buffer holding the samples.
@@ -883,7 +883,7 @@ mod tests {
     /// reader.** The frame a second lands on depends on the rate those samples
     /// were written at, which the buffer knows and this does not: a plan that
     /// crossed it here would read a 44.1 kHz take from the wrong frame in a
-    /// 48 kHz session, by 8.8%. What the plan does say is the box's own
+    /// 48 kHz multitrack, by 8.8%. What the plan does say is the box's own
     /// playrate, which is the half of the reading speed that is a decision.
     #[test]
     fn a_window_reaches_the_reader_in_seconds_with_its_playrate() {

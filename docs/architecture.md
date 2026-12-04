@@ -202,7 +202,7 @@ third column is empty is a concept with one implementation.
 | What is under the pointer, for a press and for the shape said before it | `host::gestures::under` | |
 | Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
 | Where an import's boxes go | `clausters_document::multitrack::import::place` | |
-| A sequence's file: read, written, and which of a session's sequences a save writes where | `clausters_apps::multitrack::sequences` (`open`, `externalized`) over `clausters_apps::notes::file`; both clients' `EventSequence.open`/`save` and their `SessionFile.save` through `clausters_apps::values` | |
+| A sequence's file: read, written, and which of a multitrack's sequences a save writes where | `clausters_apps::multitrack::sequences` (`open`, `externalized`) over `clausters_apps::notes::file`; both clients' `EventSequence.open`/`save` and their `DocumentFile.save` through `clausters_apps::values` | |
 | A MIDI file read track by track | `clausters_midi::read_smf_tracks`, beside `read_smf` over one parse | |
 
 **What is checked** (`crates/clausters-checks`): the crates' levels and the
@@ -704,9 +704,9 @@ by **sample** instead: `follow_transport` reads the transport's
 `position_sample` and converts it through its own map, which is the same seam
 `/transport_locateSample` already exists for.
 
-**Reopening a session gives back structures, not a description.** A document
+**Reopening a multitrack gives back structures, not a description.** A document
 names a source by number and deliberately says nothing about where it is; the
-session's **source table** says that, so opening a multitrack into a running system
+multitrack's **source table** says that, so opening one into a running system
 is two steps. `form.document.session_resolver` (`sessionResolver` in the web
 client) is the second: a `resolve` built over the table, which reads each file
 onto the server **once per source id** — two clips over one take are two windows
@@ -720,7 +720,7 @@ The other direction is `sources_of`, which builds the table from the arrangement
 itself: each take's buffer is asked where it is (a `Buffer` read from a file
 knows its `path`; one allocated in this run is written volatile), and a
 `FrozenSource` reports what the document it came from said — which is what keeps
-a session opened with no resolver from being saved back with its own contents
+a multitrack opened with no resolver from being saved back with its own contents
 marked volatile.
 
 **Mixing is the document's; height is the view's.** An element carries
@@ -761,7 +761,7 @@ reason is structural rather than a defect count: a multitrack's own state — wh
 track a thing is on, its order within the track, its placement and its identity —
 is authored, durable and undoable, and projecting it out of a general tree left
 it nowhere to live but the widget tree, which is drawn, and drawing frees. It is
-being rebuilt as a **session** in `clausters-document` — source, region,
+being rebuilt as a **multitrack** in `clausters-document` — source, region,
 take lane, track, automation — with the three classic applications (audio editor,
 multitrack editor, score editor) over that one document. **The model landed on
 2026-09-06** (`clausters_document::multitrack`); what has not is the host
@@ -884,8 +884,8 @@ reasoning:
   and nothing that plans or draws a multitrack takes a tempo. `Beat` belongs to
   the structures organized by tempo and meter that the document holds: the
   tempo and meter maps (which a ruler and a snap read, and which move nothing)
-  and a node's own time. A session written before this, in beats (format 2), is
-  migrated on reading by `session::migrate`.
+  and a node's own time. A multitrack written before this, in beats (format 2), is
+  migrated on reading by `file::migrate`.
 - **A window is onto samples or onto a node, and the second is why
   `Document::content` exists.** The rule above holds for contents the document
   does not carry — samples live outside it, so two windows are two references
@@ -897,7 +897,7 @@ reasoning:
   **`Document::content`**, beside the tree rather than in it: the tree is
   *placement*, content is what placements read, and both are one id space so a
   window and an intent name a node the same way. It is the arrangement's own
-  answer to what a session's source table does for samples, and it is empty (and
+  answer to what a multitrack's source table does for samples, and it is empty (and
   unwritten) in every document that shares nothing. The clients' half of the rule is
   one line: **a timeline more than one element holds is written as content and
   each reader as a window naming it**, and one a single element holds is written
@@ -906,14 +906,14 @@ reasoning:
   behave like the cut that made it.
 - **A multitrack's window is onto a source and nothing else.** The bullet above
   is the general tree's, whose document holds content for a window to read. A
-  multitrack holds none: what a region reads is in the session's source table
+  multitrack holds none: what a region reads is in its file's source table
   — a recording, a buffer, a sequence of notes — so a region's window is a type
   of its own (`multitrack::Window`, over a `SourceRef`) and not the tree's
   `SegmentRef`. A region never places a tree and never reads a node of one: the
-  general tree and the multitrack are two models a session carries side by
+  general tree and the multitrack are two models a file carries side by
   side. A `composite` fill and a window onto a node, which the multitrack once
   held, are read as fills this build does not know — carried whole, drawn as a
-  named box, played by nothing — so a session that wrote either still opens.
+  named box, played by nothing — so a multitrack that wrote either still opens.
 - **An id names one node, and the door checks it.** An intent addresses a node
   by its id, so an id that names two *different* nodes is applied to whichever
   the lookup reaches first while the sender's own index keeps the other — one
@@ -1063,7 +1063,7 @@ one.
 
 What a client still owns on this side is the wire's own framing — a stroke's
 little-endian blob is a `memoryview` in one and an `ArrayBuffer` in the other —
-and `project`, writing an applied payload back onto its own objects. Those are
+and `apply_payload`, writing an applied payload back onto its own objects. Those are
 the two halves that are genuinely per-language; everything between them is the
 crate's.
 
@@ -1343,18 +1343,18 @@ in one order; a client is its handler through the application door, and a
 script's multitrack reads and edits the member's while the window is open
 (`handle`, recorded in the same history).
 
-Each multitrack session has an identity of its own, distinct from the window's
-binding generation and conversation version, and a window holds one session
-file at a time. `SessionState` groups a session's shared multitrack, resolved
-takes, joined sources, sequences and file checkpoint. A new session, an open
+Each multitrack file has an identity of its own, distinct from the window's
+binding generation and conversation version, and a window holds one multitrack
+file at a time. `DocumentState` groups a multitrack's contents, resolved
+takes, joined sources, sequences and file checkpoint. A new multitrack, an open
 or a Close file lets the previous one go (`Released`): its undo order is
 closed with it, a history leg or a late reply naming it reaches nothing
-(`MultitrackEditor::over_session` answers only the session the window holds),
+(`MultitrackEditor::over_document` answers only the multitrack the window holds),
 and the window says `released` with its snapshot. Pending operations also
 capture the binding generation, so reopening a view cannot accept an earlier
-measurement or save reply. A window with no session selects no history.
+measurement or save reply. A window with no multitrack selects no history.
 
-A client that opened the window is handed the session it was let go of
+A client that opened the window is handed the multitrack it was let go of
 (`/gui_app_released`), and on close the one the window holds (`/gui_closed`'s
 third argument): its source locations, destination and confirmed checkpoint.
 After a release the window is the host's own work: it asks before a close
@@ -1370,7 +1370,7 @@ editing context's `file_runs`): a Save stores one prepared revision and
 confirms it, so a pending close or Close file waits for the store and goes
 only over what it wrote; a replacement in the meantime is not confirmed as
 that file. New, Open and Close file change which document the window holds, by
-the rule the multitrack's session changes by (`closing::change_file`): no
+the rule a window's multitrack changes by (`closing::change_file`): no
 entry of a history, the old document's order gone, what would be lost asked
 about first. What is each editor's is said through `file::FileWindow`: how
 its document is written to its file and read from one (the roll's by its
@@ -1529,7 +1529,7 @@ carries `ask_close` only where it asks, so the host holds its close mark for
 the answer; and every holder -- each client's `Editor`, the standalone host --
 frees the window on any editor's `close`. An application with no dialogs of
 its own holds the form as a dialog held closed (`closing::held`), which is
-how the standalone host's multitrack asks about its session. **A window opened from inside another depends on it**
+how the standalone host's multitrack asks about its file. **A window opened from inside another depends on it**
 (`Host::depend`): the outer application governs, so the multitrack's window
 takes the rolls opened from it along whichever way it closes, and only the
 outer window asks.
@@ -1597,7 +1597,7 @@ cursor bound to that transport.
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |
-| 4 | the multitrack, whose boxes are the audio editor's view of a take and the notes editor's roll, and the door a client reads its session's values through | `multitrack`, `values` |
+| 4 | the multitrack, whose boxes are the audio editor's view of a take and the notes editor's roll, and the door a client reads its file's values through | `multitrack`, `values` |
 | 5 | the editing context: the one order every application open in it walks, which opens them all, and the quit asked once over all of them | `editing`, `quitting` |
 
 An application that places another's view refers down to it, which is the rule that a view is used and never written again read as an order: the audio editor's envelope is the points editor's, a box of samples is the audio editor's take. What an editor hands the engine the context holds (`takes`) sits at the bottom, so no editor names the context that opened it.
@@ -1651,7 +1651,7 @@ objects, and hold no copy of a rule.
 | Open files and focus | `AudioFiles`: the ordered files and the focused `FileId` | Switching selects a file; no window, context or service moves |
 | A file's presentation | `AudioFileViewState`: cursor, selection, folds, layers, views | Belongs to a window/file binding; transient and outside undo |
 | Window and conversation | `AudioWindowState` (widget ids, dialogs, `Conversation`); each other editor its own window state | A rebind advances its binding generation; each view keeps its own acknowledgement |
-| Undo orders | `clausters_apps::application::histories::Histories` over `clausters_document::history::History`, selected by `Editing` | One order per editing unit (a file, a session, a symbolic score) unless a caller composes a shared one (`sharedHistory`); a view joins its document's order (`Editing::join_view`) |
+| Undo orders | `clausters_apps::application::histories::Histories` over `clausters_document::history::History`, selected by `Editing` | One order per editing unit (a file, a multitrack, a symbolic score) unless a caller composes a shared one (`sharedHistory`); a view joins its document's order (`Editing::join_view`) |
 | A panel's undo order | `crates/clausters-gui/src/host/panel.rs`, one `History` per window with `history: true` | The window's lifetime; kept across a redefinition, fresh after `/gui_load` |
 | Pending operations | `application::runtime::Runtime<Commit, Outcome>` per application, over the shared `Services` | Operation identity, dependencies, commit and cleanup; a late result addresses its original object |
 | The audio coordinator | `clausters_apps::editing::coordinator`, one per audio member | Owns the member's `AudioEditorPlayback` and the transport facts a script and a hand share |
@@ -1754,7 +1754,7 @@ History walks still use `WalkHost` and `walks::finish`. Collection remains
 with `Editing`, after the application has retained contents and history.
 
 The multitrack supplies another real application to those services.
-`multitrack::operations` prepares typed session-open, measurement, save and
+`multitrack::operations` prepares typed open, measurement, save and
 history deltas. `editing::multitrack_operations` drives their runtime through
 the existing `Caller`, `start` and `land` doors. `multitrack_action` decodes
 client actions before choosing an editing order or starting work;
@@ -1762,19 +1762,19 @@ client actions before choosing an editing order or starting work;
 editor calls and handle intents within the process. Handle edits return their
 typed inverse to history recording; only the client reply is serialized.
 The JSON doors remain adapters for the C ABI and wasm. Each dispatched batch gets a
-distinct run id; duplicate landings cannot consume the next batch. A session
+distinct run id; duplicate landings cannot consume the next batch. A multitrack
 binding changes before its sources are published, and a delta of an earlier
 binding cannot attach peaks or confirm a save on the replacement. Measurements
 publish their peaks together after all sources succeed; partial caches remain
-reusable files and do not become document edits. A session's work hands
+reusable files and do not become document edits. A multitrack's work hands
 back no recovery steps, so a refused turn is repaired at once, as an audio
 operation's is, and leaves no repair to retry.
 
-A session save captures its multitrack, source table and shared sequences.
+A multitrack's save captures its contents, source table and shared sequences.
 `Step::Store` writes that immutable UTF-8 document through `clausters_core::platform::files`
 on the application worker, over disk or OPFS. Confirmation updates the original
 binding's destination and content checkpoint; it does not mark later edits
-clean. Conversation versions do not decide whether a session is dirty.
+clean. Conversation versions do not decide whether a multitrack is dirty.
 `editing::multitrack_walks` supplies `WalkHost` for the multitrack's typed
 runtime; it uses `walks::finish` and the existing atomic history application.
 `crates/clausters-apps/check-features.sh` tests, lints and documents this crate
@@ -2211,7 +2211,7 @@ split, and every rule below falls out of it:
 | `src/host/graphics/` | **The drawings**: what a visual thing looks like, and where a click on that drawing lands — pure over a `Draw` (the batch plus the two role tables, `clausters_gui_draw::draw`), unit-tested without a window. What each thing *is* and what a hand does to a list of them is `host/structures/` beside it, and the two meet at the numbers: `pianoroll` maps a pitch to a row and a cursor to a note, `bpf` maps a value to a height, `multitrack` lays the rows of a stack out. The boundary is stated negatively, which is what makes it worth separating: nothing here names the `Host`, the `Element` trait, a props map, OSC or a GPU device, and the dependency runs one way — an element reads its drawing, never the reverse. A parallel tree rather than a file beside each element because the cardinality does not match: a drawing may serve several elements (`controls` draws eight), an element *and* a container's body (`pianoroll` draws the notes of both the `notes` leaf and the multitrack `clip`'s roll body, so the two never disagree), or no element at all (`track` is a container, and its lane is still drawn here) |
 | `src/host/document.rs` | What a window's message is as the applications read it: an OSC atom as JSON. |
 | `src/host/instance.rs` | **What a host plays through a server**: a score editor's render, on an event lane of a transport of its own (`clausters_editing::notes_playback::NotesPlayback`), and the take monitor's steps (`play.rs`). Each answers **steps** -- messages, and the replies some of them wait for -- and this module is the socket: it pushes them into the crate's `clausters_editing::run::Runner`, sends what it says may go out, each to its server, and hands it every reply `Host::on_server_reply` brings from either front, with the leg it came in on. The ids are the host's spaces (`ids.rs`) |
-| `src/host/ids.rs` | **The ids of the widgets the host opens for itself** — a roll over a session's sequence, a mounted bundle — from a table of its own past the window its clients allocate from (`clausters_core::wire::widgetids::HOST_BASE`), and **the node ids, buses, buffers and transports the host allocates** on the server it plays through, by the one client policy (`clausters_core::wire::ids::IdSpaces`): sized by `ServerShape::DEFAULT` until the `/server_query.reply` reshapes it, and sliced by the share a launcher gives (`--id-share`, the page bridge's `id_share`) when a script allocates on the same server. `Host::on_server_reply` is the door both fronts call for every reply: a `/node_end` gives a node id back, the server's shape reshapes the spaces, and the multitrack's waiting step is offered the rest. `Host::on_link_attached` registers for node ends and asks the shape, on every link, whoever launched the server; the monitor's defs go with its first play, sent by its playback |
+| `src/host/ids.rs` | **The ids of the widgets the host opens for itself** — a roll over a multitrack's sequence, a mounted bundle — from a table of its own past the window its clients allocate from (`clausters_core::wire::widgetids::HOST_BASE`), and **the node ids, buses, buffers and transports the host allocates** on the server it plays through, by the one client policy (`clausters_core::wire::ids::IdSpaces`): sized by `ServerShape::DEFAULT` until the `/server_query.reply` reshapes it, and sliced by the share a launcher gives (`--id-share`, the page bridge's `id_share`) when a script allocates on the same server. `Host::on_server_reply` is the door both fronts call for every reply: a `/node_end` gives a node id back, the server's shape reshapes the spaces, and the multitrack's waiting step is offered the rest. `Host::on_link_attached` registers for node ends and asks the shape, on every link, whoever launched the server; the monitor's defs go with its first play, sent by its playback |
 | `src/host/play.rs` | The **take monitor**, for a window that draws samples with no application behind it: the audio editor's playback (`clausters_editing::audio_playback`), held by the host on a transport of its own, allocated from the host's id spaces when it first plays, so a take pane never moves a multitrack's position. Every take it has played stays made and paused, the one played last is the focus, and the output beside them meters and declicks. The space bar plays from the position cursor to the end of the take or the selection — the transport's end mark, which the engine stops on and locates back from — or, with `L`'s loop on, repeats; a second press stops it back at the position cursor, and placing the cursor while nothing plays cues the transport there, so the play cursor stands on it. A window that says `plays` is its owner's, and the space bar is then the window's `play` verb with the loop beside it. A pass the engine ended is told from a stop this host sent by counting the stops it sent (`play::Follow`) |
 | `src/host/voices.rs` | The voices the host plays on an element's behalf: the `/synth_new`/`gate 0` a held key sends. The node id is the host's like any other (`ids.rs`) and comes back on the `/node_end` of the def freeing itself. An element only **declares** a voice (`Element::voice`); allocating, sending, remembering and releasing it is the host's, which is why the OSC is here and not in the keyboard's drawing — a model may not name the wire |
 | `src/host/graphics/signal/` | The four pictures the signal element can be, the stack that layers them and the one column source under all of them: `layers.rs` (re-exports `clausters_apps::view::layers`, the shared vocabulary and validator used by the audio application and the host; **the layer stack**: what is drawn on one body, back to front, at what weight and on which vertical — with the axis-claim rule that refuses two layers measuring two quantities on one y), `trace.rs` (**the** renderer of a signal against time — the single min/max-per-column answer and the one drawing pass over it, which the navigable waveform, a clip's inline take, the static plot and a meter's history all reach the screen through, differing only in the three coordinate maps they hand it), `plot.rs` (the framed static view: rulers, lanes, auto-fitted range, cursor readout), `spectrum.rs` (the per-frame magnitude curve with its averaging and peak-hold traces), `phasescope.rs` (the mid/side Lissajous figure and its correlation readout), `waterfall.rs` (the rolling transform of a retained live view) |

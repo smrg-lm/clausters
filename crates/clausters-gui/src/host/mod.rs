@@ -606,7 +606,7 @@ pub struct Host {
     /// every client allocates by ([`ids`]).
     ids: clausters_core::wire::ids::IdSpaces,
     /// **The ids of the widgets this host opens for itself** -- a roll over a
-    /// sequence of the session it owns, a bundle it mounts -- in a window of
+    /// sequence of the multitrack it owns, a bundle it mounts -- in a window of
     /// their own past the one its clients allocate from
     /// (`clausters_core::wire::widgetids::HOST_BASE`), so they never answer to a
     /// number a client attached to this host defines.
@@ -1074,7 +1074,7 @@ impl Host {
     /// with nothing sent either way.
     ///
     /// The host must be entitled to write it, which in this design means it is
-    /// the owner of the document those takes belong to (its own session's
+    /// the owner of the document those takes belong to (its own multitrack's
     /// samples, or a server it was explicitly pointed at). A host that is a
     /// guest on somebody else's document keeps sending intents and waiting for
     /// the acknowledgement -- that machinery answers *may I*, and this changes

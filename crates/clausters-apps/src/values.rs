@@ -3,9 +3,9 @@
 //! what an application's file adds to the document's values.
 //!
 //! The document crate cannot name an application's types, so the kinds a
-//! session of the multitrack carries beside the document are answered here,
+//! multitrack of the multitrack carries beside the document are answered here,
 //! and every other request goes on to [`clausters_document::value::answer`].
-//! A multitrack session's **dangling** sources are the ones it names and its
+//! A multitrack file's **dangling** sources are the ones it names and its
 //! table does not hold: its regions' and its general tree's. Its views
 //! (`multitrack_view`, `track_view`, `take_lane_view`) and where a pass over
 //! it ends (`end`) read whole and write as the crate writes them, as the
@@ -14,10 +14,10 @@
 use clausters_document::End;
 use serde_json::{Value, json};
 
-use crate::multitrack::session::MultitrackSession;
+use crate::multitrack::file::MultitrackFile;
 use crate::multitrack::view::{MultitrackView, TakeLaneView, TrackView};
 
-/// **The door**: `{"dangling": <a multitrack session>}` answers the sources
+/// **The door**: `{"dangling": <a multitrack file>}` answers the sources
 /// it names and does not hold, as `{"value": [id, ...]}`; `{"read" |
 /// "write": kind, "value": ...}` of a kind above answers it as the
 /// document's values are answered; any other request is the document's
@@ -29,9 +29,9 @@ pub fn answer(request: &Value) -> Value {
             Err(error) => json!({ "error": error }),
         };
     }
-    if let Some(session) = request.get("dangling") {
-        return match MultitrackSession::read(session.clone()) {
-            Ok(session) => json!({ "value": session.dangling() }),
+    if let Some(doc) = request.get("dangling") {
+        return match MultitrackFile::read(doc.clone()) {
+            Ok(doc) => json!({ "value": doc.dangling() }),
             Err(e) => json!({ "error": e.to_string() }),
         };
     }
@@ -60,14 +60,14 @@ pub fn answer(request: &Value) -> Value {
 
 /// **A sequence's file, for a client** -- the same reading and writing the
 /// applications do ([`crate::notes::file`], [`crate::multitrack::sequences`]),
-/// so a client opens a MIDI file as a sound file is opened, and a session a
+/// so a client opens a MIDI file as a sound file is opened, and a multitrack a
 /// client saves names and writes the files a window's save would:
 ///
 /// - `{"sequence_read": [byte, ...]}`: the sequence a MIDI file holds;
 /// - `{"sequence_write": <sequence>}`: `{"bytes", "extension"}`, the file of
 ///   its format;
-/// - `{"sequence_files": {"session", "folder", "read", "taken"}}`: the
-///   session file as a save into `folder` writes it -- each sequence it held
+/// - `{"sequence_files": {"multitrack", "folder", "read", "taken"}}`: the
+///   multitrack file as a save into `folder` writes it -- each sequence it held
 ///   inside named by its file, relative when the file is in the folder --
 ///   and `write`, each sequence file it writes (`{"source", "path"}`);
 ///   `read` is each sequence's file as it was read (`{id: {"path",
@@ -99,8 +99,8 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
     }
     let saving = request.get("sequence_files")?;
     Some((|| {
-        let mut session: clausters_document::session::SessionFile =
-            serde_json::from_value(saving["session"].clone()).map_err(|e| e.to_string())?;
+        let mut doc: clausters_document::file::DocumentFile =
+            serde_json::from_value(saving["file"].clone()).map_err(|e| e.to_string())?;
         let folder = saving["folder"].as_str().unwrap_or_default();
         let read: std::collections::HashMap<clausters_document::SourceId, sequences::Read> =
             serde_json::from_value(saving.get("read").cloned().unwrap_or(json!({})))
@@ -108,23 +108,23 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
         let taken: std::collections::HashSet<String> =
             serde_json::from_value(saving.get("taken").cloned().unwrap_or(json!([])))
                 .map_err(|e| format!("taken: {e}"))?;
-        let inside: Vec<clausters_document::SourceId> = session
+        let inside: Vec<clausters_document::SourceId> = doc
             .sources
             .iter()
             .filter(|(_, source)| {
                 matches!(
                     source.location,
-                    clausters_document::session::Location::Events { .. }
+                    clausters_document::file::Location::Events { .. }
                 )
             })
             .map(|(id, _)| *id)
             .collect();
         let written =
-            sequences::externalized(&mut session, folder, &read, &|path| taken.contains(path));
-        // the sequences named by a file now, as the session names its files
+            sequences::externalized(&mut doc, folder, &read, &|path| taken.contains(path));
+        // the sequences named by a file now, as the multitrack names its files
         for id in inside {
-            if let Some(source) = session.sources.get_mut(&id)
-                && let clausters_document::session::Location::File { path } = &mut source.location
+            if let Some(source) = doc.sources.get_mut(&id)
+                && let clausters_document::file::Location::File { path } = &mut source.location
             {
                 *path = crate::multitrack::sources::named(folder, path);
             }
@@ -133,7 +133,7 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
             .iter()
             .map(|file| json!({ "source": file.source.0, "path": file.path }))
             .collect();
-        Ok(json!({ "session": session, "write": write }))
+        Ok(json!({ "file": doc, "write": write }))
     })())
 }
 
@@ -142,7 +142,7 @@ mod tests {
     use super::*;
 
     /// A client reads and writes a MIDI file through the applications'
-    /// readers, and a save of its session names the files a window's would.
+    /// readers, and a save of its multitrack names the files a window's would.
     #[test]
     fn a_client_reads_writes_and_saves_sequences_as_the_applications_do() {
         let sequence = clausters_document::EventSequence::from_midi(
@@ -159,7 +159,7 @@ mod tests {
         );
         let written = answer(&json!({ "sequence_write": read }))["value"].clone();
         assert_eq!(written["extension"], "mid");
-        let session = json!({"format": clausters_document::session::FORMAT,
+        let doc = json!({"format": clausters_document::file::FORMAT,
             "sources": {"1": {"location": {"at": "events", "sequence": read},
                               "lifetime": "session", "generation": 0},
                         "2": {"location": {"at": "events", "sequence": read},
@@ -168,7 +168,7 @@ mod tests {
                               "lifetime": "session", "generation": 0}},
             "multitrack": {"tracks": []}});
         let saved = answer(&json!({"sequence_files": {
-            "session": session, "folder": "/s", "taken": ["/s/sequences/sequence-1.mid"],
+            "file": doc, "folder": "/s", "taken": ["/s/sequences/sequence-1.mid"],
             "read": {"2": {"path": "/home/u/two.mid", "sequence": read}}}}))["value"]
             .clone();
         assert_eq!(
@@ -176,33 +176,33 @@ mod tests {
             json!([{"source": 1, "path": "/s/sequences/sequence-1-2.mid"}])
         );
         assert_eq!(
-            saved["session"]["sources"]["1"]["location"],
+            saved["file"]["sources"]["1"]["location"],
             json!({"at": "file", "path": "sequences/sequence-1-2.mid"})
         );
         // one read from the user's file and left as it was is named there,
         // and a file the save did not touch keeps how it was named
         assert_eq!(
-            saved["session"]["sources"]["2"]["location"],
+            saved["file"]["sources"]["2"]["location"],
             json!({"at": "file", "path": "/home/u/two.mid"})
         );
         assert_eq!(
-            saved["session"]["sources"]["3"]["location"]["path"],
+            saved["file"]["sources"]["3"]["location"]["path"],
             "/s/takes/a.wav"
         );
-        assert_eq!(saved["session"]["multitrack"], json!({"tracks": []}));
+        assert_eq!(saved["file"]["multitrack"], json!({"tracks": []}));
     }
 
     /// A source the tree names is dangling as one a region names is.
     #[test]
-    fn a_session_names_what_its_tree_and_its_regions_name() {
-        let session = json!({
-            "format": clausters_document::session::FORMAT,
+    fn a_multitrack_names_what_its_tree_and_its_regions_name() {
+        let doc = json!({
+            "format": clausters_document::file::FORMAT,
             "document": {"version": 1, "root": {"id": 5, "kind": "vector",
                 "source": {"source": 9, "lifetime": "external", "generation": 0,
                            "range": {"start": 0, "end": 48000}},
                 "config": {"instrument": "playbuf"}}},
         });
-        assert_eq!(answer(&json!({ "dangling": session }))["value"], json!([9]));
+        assert_eq!(answer(&json!({ "dangling": doc }))["value"], json!([9]));
         assert_eq!(
             answer(&json!({"read": "span", "value": {"start": 1.0, "end": 2.0}}))["value"]["end"],
             json!(2.0)

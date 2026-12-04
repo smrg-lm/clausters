@@ -23,7 +23,7 @@
 brought into a multitrack.
 
 What File &gt; Import does in the multitrack's window, done from the page: a
-sound file or a MIDI file becomes a <b>source</b> of the session and a
+sound file or a MIDI file becomes a <b>source</b> of the multitrack and a
 <b>box</b> on a track, every box starting at one instant, and the whole import
 is <b>one entry of the history</b> -- one Ctrl+Z takes it back.
 
@@ -34,24 +34,24 @@ With no track named every file goes on a new track at the end. In the window
 the track is the one the hand holds, and the instant is the mark.
 
 <b>A file is read where it is, and never written.</b> <code>copy: true</code>
-copies a sound file into the session's <code>audio/</code> folder first, and the
-session reads the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
+copies a sound file into the multitrack's <code>audio/</code> folder first, and the
+multitrack reads the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
 there, since a box reads its samples in place. A MIDI file whole is a source as
-a sound file is: the session names the file itself, and an edit of its notes is
-saved into the session's <code>sequences/</code> folder, the user's file left
+a sound file is: the multitrack names the file itself, and an edit of its notes is
+saved into the multitrack's <code>sequences/</code> folder, the user's file left
 as it was. With <code>split</code> (the default) each MIDI track that plays
 notes is a box of its own.
 
 What to do in the window: <b>File &gt; Import &gt; Audio file...</b>
 (Ctrl+Shift+I) chooses files in <code>out/</code> -- the takes this page wrote
--- then whether they are read where they are or copied into the session's
+-- then whether they are read where they are or copied into the multitrack's
 folder; click a track header first and the first file lands on that track.
 <b>File &gt; Import &gt; MIDI file...</b> chooses
 <code>import_multitrack-melody.mid</code>, then a track for each MIDI track or
 one box, and whose tempo map the ruler follows. <b>Ctrl+Z</b> takes a whole
 import back. <b>Double click the melody's box</b> to open its roll; an edit
 there and a save (Ctrl+S) write <code>sequences/import_multitrack-melody.mid</code>
-beside the session, and the file this page wrote stays as it was.</div>
+beside the multitrack, and the file this page wrote stays as it was.</div>
 
       <button id="run">open the multitrack</button>
       <div id="stage"></div>
@@ -62,7 +62,7 @@ beside the session, and the file this page wrote stays as it was.</div>
       The web sibling of clients/python/examples/editors/import_multitrack.py,
       call for call: the same two takes rendered offline and written as the
       same files, the same melody written as a MIDI file, the same empty
-      session saved, and the same three imports into it. The files are in the
+      multitrack saved, and the same three imports into it. The files are in the
       page's own storage (the origin private file system, `opfs`), under out/,
       and the window's chooser browses that storage.
 
@@ -82,7 +82,7 @@ beside the session, and the file this page wrote stays as it was.</div>
       import { gui } from "../../dist/index.js";
       import { Synth, SynthDef } from "../../dist/defs/index.js";
       import { line, out, saw, sine } from "../../dist/defs/ugens/index.js";
-      import { MultitrackSession } from "../../dist/gui/editing/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
       import { Event, EventSequence } from "../../dist/seq/index.js";
 
       const $ = (id) => document.getElementById(id);
@@ -126,10 +126,10 @@ beside the session, and the file this page wrote stays as it was.</div>
         MELODY.setMidi("1.0");
         const MELODY_FILE = await MELODY.save("out/import_multitrack-melody.mid");
 
-        // ---- an empty session, opened ----
-        // A session with a file of its own, so an import has a folder to copy
+        // ---- an empty multitrack, opened ----
+        // A multitrack with a file of its own, so an import has a folder to copy
         // into.
-        const saved = new MultitrackSession();
+        const saved = new MultitrackFile();
         await saved.save("out/import_multitrack.json");
 
         const session = await Session.embed();
@@ -142,14 +142,14 @@ beside the session, and the file this page wrote stays as it was.</div>
         await editor.importAudio([GLIDE, BUZZ], { at: 0.0 });
 
         // ---- a MIDI file ----
-        // The melody's file has one track, so it is one box, and the session
+        // The melody's file has one track, so it is one box, and the multitrack
         // names the file itself. The multitrack already holds regions, so its
         // ruler keeps its own tempo.
         await editor.importMidi(MELODY_FILE, { at: 0.0 });
 
         // ---- a copy, on the track named ----
-        // The glide again, copied into the session's `audio/` folder and placed
-        // on the first track after its first box: the session reads the copy.
+        // The glide again, copied into the multitrack's `audio/` folder and placed
+        // on the first track after its first box: the multitrack reads the copy.
         await editor.importAudio(GLIDE, { copy: true, at: TAKE_DUR, track: editor.multitrack.tracks.item(0) });
 
         log("File > Import brings in more; Ctrl+Z takes an import back");

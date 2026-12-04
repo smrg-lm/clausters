@@ -708,7 +708,7 @@ class Generator(FormElement):
             `FormElement` -- the change of state above, kept rather than recomputed.
             It is what a host with no language attached shows, since a
             generator is code and such a host has nothing to run it with; and
-            it is what a saved session carries for the same reason a cache
+            it is what a saved file carries for the same reason a cache
             cannot, which is that a missing cache leaves nothing to draw.
     """
 

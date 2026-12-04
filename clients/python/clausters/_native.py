@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 101
+CORE_ABI_VERSION = 102
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -353,11 +353,11 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         u8p_early, ctypes.c_size_t, u8p_early, ctypes.c_size_t,
     ]
     lib.clausters_apps_samples_measures.restype = ctypes.c_size_t
-    lib.clausters_session_format.restype = ctypes.c_uint32
-    lib.clausters_session_migrate.argtypes = [
+    lib.clausters_document_format.restype = ctypes.c_uint32
+    lib.clausters_document_migrate.argtypes = [
         u8p_early, ctypes.c_size_t, u8p_early, ctypes.c_size_t,
     ]
-    lib.clausters_session_migrate.restype = ctypes.c_size_t
+    lib.clausters_document_migrate.restype = ctypes.c_size_t
     lib.clausters_core_abi_version.restype = ctypes.c_uint32
     got = lib.clausters_core_abi_version()
     if got != CORE_ABI_VERSION:
@@ -2044,27 +2044,27 @@ def domain_edit_all(domain: str, state, payloads: list) -> "dict | None":
     return json.loads(ctypes.string_at(out, n).decode("utf-8"))
 
 
-def session_format() -> int:
-    """**The session format this build writes** -- the crate's
-    ``session::FORMAT``, carried rather than known.
+def document_format() -> int:
+    """**The document file format this build writes** -- the crate's
+    ``file::FORMAT``, carried rather than known.
 
     It is asked of the library rather than written down here because it was
     written down here, in two clients, and had already drifted: the crate moved
     to 2 for a source whose samples are spans of other sources and both clients
     went on stamping 1 onto files that could carry one.
     """
-    return int(lib().clausters_session_format())
+    return int(lib().clausters_document_format())
 
 
-def session_migrate(session: dict) -> dict:
-    """**A session written in an older format, as this build writes it**
-    (`clausters_session_migrate`): the crate's one reading of an old file, so a
+def document_migrate(file: dict) -> dict:
+    """**A document file written in an older format, as this build writes it**
+    (`clausters_document_migrate`): the crate's one reading of an old file, so a
     format-2 multitrack placed in beats opens in seconds here as it does in the
-    web client and in the GUI host. A session already current comes back
+    web client and in the GUI host. A file already current comes back
     unchanged."""
-    body = json.dumps(session).encode("utf-8")
-    raw = size_then_fill(lib().clausters_session_migrate, as_u8(body), len(body))
-    return json.loads(raw) if raw else session
+    body = json.dumps(file).encode("utf-8")
+    raw = size_then_fill(lib().clausters_document_migrate, as_u8(body), len(body))
+    return json.loads(raw) if raw else file
 
 
 def document_value(request: dict) -> dict:

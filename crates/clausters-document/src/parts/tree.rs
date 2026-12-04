@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{Rates, UNRANGED, continues, filled, merged, span};
-use crate::session::Part;
+use crate::file::Part;
 use crate::{Range, SourceId};
 
 /// The next node's identity.

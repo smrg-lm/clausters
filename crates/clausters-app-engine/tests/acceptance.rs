@@ -1,4 +1,4 @@
-//! **The multitrack over the application's modules, measured**: sessions of
+//! **The multitrack over the application's modules, measured**: multitracks of
 //! hour-long takes open in the time their peaks take to read, a comp of a
 //! quarter-second parts plays with nothing starved and no step at a seam,
 //! and memory does not grow with the takes' length.
@@ -22,9 +22,9 @@ use clausters::server::engine::{BLOCK_SIZE, engine_pair};
 use clausters_app_engine::AppEngine;
 use clausters_app_engine::app::App;
 use clausters_apps::editing::Editing;
-use clausters_apps::multitrack::session::MultitrackSession;
+use clausters_apps::multitrack::file::MultitrackFile;
+use clausters_document::file::Source;
 use clausters_document::multitrack::{Content, Fade, Multitrack, Region, TakeLane, Track, Window};
-use clausters_document::session::Source;
 use clausters_document::timebase::Second;
 use clausters_document::{Document, Lifetime, NodeId, Opaque, SourceId, SourceRef};
 use serde_json::json;
@@ -92,7 +92,7 @@ fn resident() -> u64 {
 }
 
 /// An application over a detached engine, its member opened over the
-/// session at `path`, its peaks landed. Answers how long the open took.
+/// multitrack at `path`, its peaks landed. Answers how long the open took.
 fn opened(
     path: &Path,
 ) -> (
@@ -117,7 +117,7 @@ fn opened(
     let ran = app.act(
         &mut editing,
         member,
-        json!({"verb": "open", "session": path.to_str().unwrap()}),
+        json!({"verb": "open", "path": path.to_str().unwrap()}),
         1,
         None,
     );
@@ -149,7 +149,7 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
         .map(|(name, hz)| take(&dir, name, HOUR, hz))
         .collect();
 
-    // **Four tracks of an hour each**: the session, then its peaks measured
+    // **Four tracks of an hour each**: the multitrack, then its peaks measured
     // once, then opened again on them.
     let mut tracks = Vec::new();
     for (i, _) in paths.iter().enumerate() {
@@ -166,19 +166,19 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
         };
         tracks.push(track);
     }
-    let mut session = MultitrackSession::new(Document::empty()).with_multitrack(Multitrack {
+    let mut doc = MultitrackFile::new(Document::empty()).with_multitrack(Multitrack {
         tracks,
         channels: 1,
         ..Multitrack::default()
     });
     for (i, path) in paths.iter().enumerate() {
-        session = session.with_source(
+        doc = doc.with_source(
             SourceId(i as u64 + 1),
             Source::file(path.as_str(), Lifetime::Session),
         );
     }
     let path = dir.join("hour.json");
-    std::fs::write(&path, serde_json::to_string(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     {
         let (_e, _ae, mut app, mut editing, _m, _t) = opened(&path);
         landed(&mut app, &mut editing);
@@ -233,7 +233,7 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
         regions,
         ..TakeLane::new(NodeId(2))
     };
-    let mut comp = MultitrackSession::new(Document::empty()).with_multitrack(Multitrack {
+    let mut comp = MultitrackFile::new(Document::empty()).with_multitrack(Multitrack {
         tracks: vec![track],
         channels: 1,
         ..Multitrack::default()

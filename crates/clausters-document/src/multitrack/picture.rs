@@ -35,10 +35,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::file::{Location, Part, SeamShape, Source};
 use crate::intent::{Against, Rules};
 use crate::multitrack::edit::{self, MintedSource, MultitrackIntent};
 use crate::multitrack::{Automation, Content, Fade, Multitrack, Region, TakeLane, Track, Window};
-use crate::session::{Location, Part, SeamShape, Source};
 use crate::{Lifetime, NodeId, Opaque, Point, Range, Second, SourceId, SourceRef};
 
 /// One row of the view: a track, and the strip that is drawn beside it.

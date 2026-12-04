@@ -29,7 +29,7 @@ impl Editing {
         let request = Request {
             target: Target {
                 member,
-                object: editor.session_binding(),
+                object: editor.document_binding(),
                 server: seat.server,
             },
             command: Command::Measure(sources),
@@ -146,9 +146,9 @@ impl Editing {
             let mut moved = false;
             let then = saved.then.clone();
             if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-                editor.set_checkpoint(Some(saved.session.clone()));
+                editor.set_checkpoint(Some(saved.doc.clone()));
                 let file = editor.file_mut();
-                file.session = Some(saved.session);
+                file.doc = Some(saved.doc);
                 file.path = Some(saved.path.clone());
                 if saved.save_as {
                     file.save_to = None;
@@ -161,7 +161,7 @@ impl Editing {
             // the save does not hold, and the window keeps it
             match then {
                 Some(_) if moved => ran.effects.push(json!({"kind":"say",
-                        "reason":"the session changed while it was saved: it stays open"})),
+                        "reason":"the multitrack changed while it was saved: it stays open"})),
                 Some(crate::closing::Leaving::Window) => {
                     if let Some(mut tracks) = self.tracks.remove(&member) {
                         self.close_tracks(member, &mut tracks, ids);

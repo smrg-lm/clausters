@@ -10,7 +10,7 @@
 //! no counter, so the next id is one past the highest anything holds, markers
 //! and curves included.
 //!
-//! **What comes from outside is not trusted.** A session read from a file (one
+//! **What comes from outside is not trusted.** A multitrack read from a file (one
 //! saved by an older writer, or written by hand) is repaired as it is
 //! read ([`repair`]): the first holder of an id keeps it, in the order tracks,
 //! take lanes, regions, markers, curves, and every later one is given a new
@@ -344,7 +344,7 @@ mod tests {
         apply(multitrack, &intent, &Against::unstated(), &Rules::none()).applied
     }
 
-    /// **A session file that names an id twice opens repaired**: the track
+    /// **A document file that names an id twice opens repaired**: the track
     /// keeps its id, a region and a curve under the same one get new ones,
     /// and each is still where it was.
     #[test]

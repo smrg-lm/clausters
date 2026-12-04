@@ -191,7 +191,7 @@ pub fn recent_pick(args: &[Value]) -> Option<String> {
 fn opens(app: App) -> Option<&'static [FileType]> {
     match app {
         App::Audio => Some(crate::kinds::AUDIO),
-        App::Multitrack => Some(crate::kinds::SESSIONS),
+        App::Multitrack => Some(crate::kinds::MULTITRACKS),
         App::Notes => Some(crate::kinds::ROLLS),
     }
 }

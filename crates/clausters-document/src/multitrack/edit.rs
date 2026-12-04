@@ -45,9 +45,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Content, Defaults, Fade, Marker, Meter, Multitrack, Region, Span, Tempo, Track};
+use crate::file::Source;
 use crate::history::{Applied, Editable};
 use crate::intent::{Against, Outcome, Rules};
-use crate::session::Source;
 use crate::timebase::Second;
 use crate::{NodeId, Opaque, Point, SourceId};
 
@@ -71,11 +71,11 @@ pub enum SpanKind {
 }
 
 /// **A source an edit makes**, and everything a client needs to have it: the
-/// id the document will name it by, and the entry a session's source table
+/// id the document will name it by, and the entry a multitrack's source table
 /// would hold for it.
 ///
 /// One shape for the two arrivals. A join minting a source has to tell a
-/// client that is **already open** -- the source table is the session's, not
+/// client that is **already open** -- the source table is the multitrack's, not
 /// the multitrack's, so nothing about it is in the document the edit writes -- and it
 /// has to say the same thing to a client that opens the saved file later. So
 /// the statement is the format's own [`Source`], carried on the intent, rather
@@ -84,7 +84,7 @@ pub enum SpanKind {
 pub struct MintedSource {
     /// What the document calls it.
     pub id: SourceId,
-    /// What it is, in the terms a session table holds.
+    /// What it is, in the terms a multitrack table holds.
     #[serde(flatten)]
     pub source: Source,
 }
@@ -214,14 +214,14 @@ pub enum MultitrackIntent {
         /// their source does not have have no region that describes them --
         /// what is missing is the source, and this is it: spans of whatever
         /// the fragments read, in the order they are shown
-        /// ([`crate::session::Location::Segments`]).
+        /// ([`crate::file::Location::Segments`]).
         ///
-        /// It rides on the intent because a source table is the **session's**
+        /// It rides on the intent because a source table is the **multitrack's**
         /// and a multitrack is not: the edit happens while the thing is open, so
         /// the sentence has to reach a client the same way a split's minted
         /// name does -- by being told, not by being derived. A client applying
         /// this learns *there is a source N made of these spans*, builds it,
-        /// and writes it into its table; a client that opens the saved session
+        /// and writes it into its table; a client that opens the saved multitrack
         /// reads the same statement out of the file.
         ///
         /// An undo leaves it unreferenced rather than dropping it, because a

@@ -9,7 +9,7 @@
 //!   will ever be, so adding one needs no `docs/bindings.md` row and no
 //!   `CORE_ABI_VERSION` round. The precedent is already in the tree twice: the
 //!   engraver's `edit(action, params)` and the document crate's intents.
-//! - **A standalone host can edit.** A host opened on a saved session has no
+//! - **A standalone host can edit.** A host opened on a saved multitrack has no
 //!   client language in the process at all; it holds the sheet and applies the
 //!   same operations through the same symbol. That is only true while *every*
 //!   verb -- its arithmetic, its validation and its refusals -- is here, and a

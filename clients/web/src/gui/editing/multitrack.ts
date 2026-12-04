@@ -4,11 +4,11 @@
  *
  * The multitrack is one program, and it is not this one. The GUI host opens
  * it ({@link GuiHost.openApp}) in a window of the host's, on an engine of the
- * application's own: over a saved session, whose takes are read where they
+ * application's own: over a saved multitrack, whose takes are read where they
  * are -- their headers when it opens, their samples as the transport reads
- * them, their peaks, kept in the session's `peaks/` folder, as the window
+ * them, their peaks, kept in the multitrack's `peaks/` folder, as the window
  * draws them -- or over a {@link Multitrack} handed to it whole, an
- * **untitled session** with no file behind it until it is saved. What a
+ * **untitled multitrack** with no file behind it until it is saved. What a
  * gesture does, the history, the playback and the save all run in the host's
  * process. Every member below is one call to the application
  * ({@link GuiHost.callApp}), and what it answers is read from there each time
@@ -16,7 +16,7 @@
  * reference client's is a property.
  *
  * **The page's multitrack is the window's while it is open.** A change made
- * through the {@link Multitrack} it was opened over -- the session's, or the
+ * through the {@link Multitrack} it was opened over -- the file's, or the
  * one handed over -- is an edit of the window's, undone by its Ctrl+Z, in the
  * order the page made them, and `multitrack.history` is the window's
  * history. When the window goes, the multitrack holds what the window left
@@ -27,7 +27,7 @@
  * (`/gui_app_changed`). The reference client reads the window's at every
  * read.
  *
- * A box of notes plays the sequence the session holds for it, and a double
+ * A box of notes plays the sequence the multitrack holds for it, and a double
  * click on one opens its roll in the same application, one history with the
  * multitrack.
  *
@@ -35,7 +35,7 @@
  */
 
 import { Multitrack, Region, type Track } from "../../document.ts";
-import { MultitrackSession } from "./multitrack-session.ts";
+import { MultitrackFile } from "./multitrack-file.ts";
 import type { Extra } from "../../document/format.ts";
 import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
 import type { GuiHost } from "../host.ts";
@@ -47,7 +47,7 @@ export { MultitrackTransport };
 
 /** How a {@link MultitrackEditor} opens. */
 export interface MultitrackEditorOptions {
-    /** The window's title; the session file's name when not given, `"Untitled"` for a multitrack. */
+    /** The window's title; the file's name when not given, `"Untitled"` for a multitrack. */
     title?: string;
     /**
      * `false` opens the multitrack alone, with none of the application's
@@ -56,9 +56,9 @@ export interface MultitrackEditorOptions {
     chrome?: boolean;
 }
 
-/** A session as a window hands it back, and as `/gui_app_open` takes it again: its contents, its file, its last save. */
+/** A multitrack as a window hands it back, and as `/gui_app_open` takes it again: its contents, its file, its last save. */
 interface Snapshot {
-    session: Extra;
+    file: Extra;
     path: string | null;
     saved: Extra | null;
 }
@@ -73,9 +73,9 @@ const snapshots = new WeakMap<Multitrack, Snapshot>();
 /**
  * **The multitrack the GUI host holds, and this page its handler.**
  *
- * `edit` over a `MultitrackSession` that has a file, or over a
+ * `edit` over a `MultitrackFile` that has a file, or over a
  * {@link Multitrack}, answers one, open. Each member is a call to the
- * application in the host's process, answered by it. A session with no file
+ * application in the host's process, answered by it. A multitrack with no file
  * is refused with a `RangeError`: save it first.
  *
  * **What is marked** (`selected`, `select`, `unselect`) is the boxes the hand
@@ -92,8 +92,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         this.dirty = true;
     }
 
-    /** The session it was opened over, or `null` for an untitled one. */
-    readonly session: MultitrackSession | null;
+    /** The file it was opened over, or `null` for an untitled one. */
+    readonly file: MultitrackFile | null;
     /** The multitrack it was opened over: the window's while it is open, `null` for one opened over nothing. */
     readonly multitrack: Multitrack | null;
     protected readonly app = "multitrack";
@@ -102,14 +102,14 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     private readonly holders = new Held();
 
     constructor(
-        structure: MultitrackSession | Multitrack | null = null,
+        structure: MultitrackFile | Multitrack | null = null,
         { title, chrome }: MultitrackEditorOptions = {},
     ) {
         if (structure !== null && !(structure instanceof Multitrack)
             && (structure.path === null || structure.path === undefined)) {
             throw new RangeError(
-                "the multitrack opens a session from its file, and this one has " +
-                    "none: save it first (`session.save(path)`)",
+                "the multitrack editor opens a file, and this one has " +
+                    "none: save it first (`file.save(path)`)",
             );
         }
         const filed = structure === null || structure instanceof Multitrack ? null : String(structure.path);
@@ -118,15 +118,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         super(fallback, { title, chrome });
         this.filed = filed;
         if (structure === null) {
-            this.session = null;
+            this.file = null;
             this.multitrack = null;
             return;
         }
         if (structure instanceof Multitrack) {
-            this.session = null;
+            this.file = null;
             this.multitrack = structure;
         } else {
-            this.session = structure;
+            this.file = structure;
             this.multitrack = structure.multitrack;
         }
         // what a window left this multitrack as, if one did: it is opened over that
@@ -143,7 +143,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /** Opened again after its window went, it is opened over what that window left it as (the module's documentation). */
     protected openingOptions(): Record<string, unknown> {
         if (this.snapshot !== null && this.multitrack !== null) {
-            return { snapshot: { ...this.snapshot, session: { ...this.snapshot.session, multitrack: this.multitrack.write() } } };
+            return { snapshot: { ...this.snapshot, file: { ...this.snapshot.file, multitrack: this.multitrack.write() } } };
         }
         if (this.filed !== null) return { path: this.filed };
         if (this.multitrack !== null) return { multitrack: this.multitrack.write() };
@@ -157,7 +157,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * Hand the page's multitrack back, once the window is done with it: what
-     * the window left it as, and the session it was opened over brought to
+     * the window left it as, and the file it was opened over brought to
      * the same. A window that let go hands its snapshot over as `left`; one
      * that closed, the multitrack, with the snapshot beside it.
      */
@@ -176,14 +176,14 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         const multitrack = this.multitrack;
         if (multitrack === null || multitrack.window !== this) return;
         multitrack.window = null;
-        if (snapshot !== null) left = snapshot.session.multitrack ?? left;
+        if (snapshot !== null) left = snapshot.file.multitrack ?? left;
         if (left !== null && typeof left === "object") multitrack.holdWritten(left as Extra);
         if (snapshot === null) return;
         snapshots.set(multitrack, snapshot);
         this.snapshot = snapshot;
         this.filed = snapshot.path;
-        if (this.session !== null) {
-            Object.assign(this.session, MultitrackSession.read(snapshot.session), { multitrack, path: snapshot.path });
+        if (this.file !== null) {
+            Object.assign(this.file, MultitrackFile.read(snapshot.file), { multitrack, path: snapshot.path });
         }
     }
 
@@ -199,7 +199,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return written !== null && typeof written === "object" ? Multitrack.read(written as Extra) : null;
     }
 
-    /** The session file it opened, or `null` for an untitled one. */
+    /** The file it opened, or `null` for an untitled one. */
     get path(): string | null {
         return this.filed;
     }
@@ -333,7 +333,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * the roll goes when the multitrack does.
      *
      * Answers the roll's {@link NotesEditor}, the one this handler answered
-     * before while that window is open. Its `structure` is the session's
+     * before while that window is open. Its `structure` is the multitrack's
      * `EventSequence` for the box, the window's while it is open as a notes
      * editor's is.
      *
@@ -342,7 +342,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     async openRoll(region: Region): Promise<NotesEditor> {
         const named = (region.content.window ?? {}).source as Extra | undefined;
         const id = typeof named?.source === "number" ? named.source : null;
-        const sequence = this.session === null || id === null ? undefined : this.session.sources?.get(id)?.sequence;
+        const sequence = this.file === null || id === null ? undefined : this.file.sources?.get(id)?.sequence;
         if (sequence == null) throw new RangeError("the box holds no notes");
         const answer = (await this.call({ roll: region.ident })) as { window: number };
         const window = Number(answer.window);
@@ -380,10 +380,10 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     // ---- saving ----
 
     /**
-     * **Write the session as the edits have left it**: over the file it was
+     * **Write the multitrack as the edits have left it**: over the file it was
      * opened from, or, given a `path`, there, which a later `save` then writes
      * over. An untitled one needs a `path` the first time. Every file inside
-     * the session's folder is written relative to it. Resolves to the path
+     * the multitrack's folder is written relative to it. Resolves to the path
      * written.
      */
     async save(path: string | null = null): Promise<string> {
@@ -393,11 +393,11 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return written;
     }
 
-    // ---- the window's session ----
+    // ---- the window's multitrack ----
 
     /**
-     * **A new, untitled session in the window**, as its File > New puts one
-     * there. The window lets go of the session it was opened over: this
+     * **A new, untitled multitrack in the window**, as its File > New puts one
+     * there. The window lets go of the multitrack it was opened over: this
      * multitrack holds what the window left it as, as a close leaves it, and
      * the window goes on as the host's own.
      */
@@ -406,18 +406,18 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **The session file at `path` in the window**, as its File > Open opens
-     * one, letting go of the session it was opened over as
-     * {@link MultitrackEditor.newFile} does. A session another window of the
+     * **The file at `path` in the window**, as its File > Open opens
+     * one, letting go of the multitrack it was opened over as
+     * {@link MultitrackEditor.newFile} does. A multitrack another window of the
      * host holds is not opened twice: that window comes forward and this
      * rejects.
      */
     async openFile(path: string): Promise<void> {
-        await this.act("open", { session: String(path) });
+        await this.act("open", { path: String(path) });
     }
 
     /**
-     * **No session in the window**, as its File > Close session leaves it,
+     * **No multitrack in the window**, as its File > Close file leaves it,
      * letting go of the one it was opened over as
      * {@link MultitrackEditor.newFile} does.
      */
@@ -429,7 +429,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **Sound files brought into the multitrack**, as File > Import > Audio
-     * file... brings them: each file a source of the session, and a box of
+     * file... brings them: each file a source of the multitrack, and a box of
      * its whole length starting at `at` (seconds; the window's mark when not
      * given). The first goes on `track`, on top of what it overlaps there;
      * each further one on a new track of its own right below it. With no
@@ -438,9 +438,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * whole import back.
      *
      * A file is read where it is, and never written. With `copy` it is
-     * copied into the session's `audio/` folder first, and the session reads
+     * copied into the multitrack's `audio/` folder first, and the multitrack reads
      * the copy; a compressed file (FLAC, Ogg, MP3...) is always decoded
-     * there, since a box reads its samples in place. Either needs a session
+     * there, since a box reads its samples in place. Either needs a multitrack
      * with a folder: an untitled one refuses them, saying so.
      *
      * Resolves to the sources the files became, in order, once they are
@@ -467,8 +467,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      *
      * With `split` (the default) each MIDI track of a file that plays notes
      * is a sequence of its own on a track of its own, named after it;
-     * without, the file is one box, and the session names the file itself --
-     * an edit of it is saved into the session's folder, never over it.
+     * without, the file is one box, and the multitrack names the file itself --
+     * an edit of it is saved into the multitrack's folder, never over it.
      * `tempo` says whether the multitrack takes the first file's tempo map;
      * left out, it takes it where the multitrack holds no region yet. One
      * entry of the history, the tempo with it.

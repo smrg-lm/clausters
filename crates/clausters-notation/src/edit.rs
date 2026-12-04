@@ -2,7 +2,7 @@
 //!
 //! The same family as the operators -- a function from a sheet to a sheet, crossing
 //! as data -- and the same reason they are here rather than in a client: a
-//! standalone host opened on a saved session has no client language in the
+//! standalone host opened on a saved multitrack has no client language in the
 //! process, and the score it opens has to be editable there. So the arithmetic,
 //! the validation and the refusals are all on this side, and a client
 //! contributes the name it calls them by and nothing else.

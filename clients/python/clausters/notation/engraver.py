@@ -204,7 +204,7 @@ class Score:
                 label=label)
             context.changed()
 
-    def project(self, structure, payload) -> bool:
+    def apply_payload(self, structure, payload) -> bool:
         """Put one payload of a history step back onto this score.
 
         What `clausters.document.Editing.carry` asks of whatever was

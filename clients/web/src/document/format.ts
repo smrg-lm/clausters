@@ -19,7 +19,7 @@ import { documentValue } from "../core/clausters_core_web.js";
 export const FIRST_VERSION = 1;
 
 /**
- * The session format this build writes -- the crate's `session::FORMAT`.
+ * The document format this build writes -- the crate's `file::FORMAT`.
  *
  * It moves when a reader that does not know the new shape would read a file
  * **wrongly** -- never for an added field, which an older reader ignores and a
@@ -27,7 +27,7 @@ export const FIRST_VERSION = 1;
  * sources, which is a tagged variant an older reader must fail on rather than
  * read as something else. **3** measures the multitrack in seconds where 2
  * measured it in beats, and states a tempo in beats per second; an older file is
- * migrated on reading (`SessionFile.read`). **4** added a source that is a sequence
+ * migrated on reading (`DocumentFile.read`). **4** added a source that is a sequence
  * of events held in the file itself, a tagged variant for the reason 2 gives.
  * **5** names a sequence's curves as the multitrack names a track's --
  * `automation` where it said `lanes` and `expression` -- which an older reader
@@ -35,12 +35,12 @@ export const FIRST_VERSION = 1;
  *
  * A literal rather than a call into the core, deliberately: it is read when
  * the module is imported, before any `await loadCore()` could have run, and a
- * session file needs the core only when one is read or written. What keeps
- * the two in step instead is a **test** that asks the crate (`sessionFormat`)
+ * document file needs the core only when one is read or written. What keeps
+ * the two in step instead is a **test** that asks the crate (`documentFormat`)
  * and compares -- which is the check that did not exist when this said 1 and
  * the crate had moved to 2.
  */
-export const SESSION_FORMAT = 5;
+export const DOCUMENT_FORMAT = 5;
 
 /** Whatever a newer writer wrote and this build has no field for. */
 export type Extra = Record<string, unknown>;

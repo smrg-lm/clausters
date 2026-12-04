@@ -128,7 +128,7 @@ a blank page and has to go looking is a reader the example failed.
 ## A generator writes into `out/`
 
 An example that leaves a file behind — a bundle, a rendered WAV, a MIDI file, a
-saved session, a data directory — writes it into **`out/`, at the root of its
+saved multitrack, a data directory — writes it into **`out/`, at the root of its
 own example tree**:
 
 | Tree | Where a run leaves its files |

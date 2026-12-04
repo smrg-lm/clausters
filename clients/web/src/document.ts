@@ -36,7 +36,7 @@
  *
  * The structure the multitrack editor edits, in the field's own vocabulary:
  *
- * - A **source** is samples. It lives outside the multitrack -- the session
+ * - A **source** is samples. It lives outside the multitrack -- the file
  *   file's table says where -- and is never overwritten.
  * - A {@link Region} is **one placed thing**: a span of the timeline (where it
  *   starts, how long, its fades, which of the overlapping ones is on top) plus
@@ -80,16 +80,16 @@
  * them. {@link Multitrack.tempoMap} is that map as a `TempoMap`, so a script
  * that wants a region on bar five asks it where bar five is.
  *
- * ## The session file
+ * ## The document file
  *
- * A {@link SessionFile} is what every application's file holds: the format,
+ * A {@link DocumentFile} is what every application's file holds: the format,
  * the application it belongs to, the general tree, the source table
  * ({@link Source}, or a {@link FrozenSource} for samples this process does not
  * hold) and what produced the whole. What an application keeps beside them is
- * its own and is read by it: the multitrack's file is `MultitrackSession`,
+ * its own and is read by it: the multitrack's file is `MultitrackFile`,
  * with its tracks, its windows' views and where a pass ends, in `gui.editing`
  * beside the multitrack's editor. {@link FIRST_VERSION} and
- * {@link SESSION_FORMAT} are the numbers the format itself carries.
+ * {@link DOCUMENT_FORMAT} are the numbers the format itself carries.
  *
  * ## Spelling
  *
@@ -1203,7 +1203,7 @@ export class Log {
     }
 }
 
-export { FIRST_VERSION, SESSION_FORMAT } from "./document/format.ts";
+export { FIRST_VERSION, DOCUMENT_FORMAT } from "./document/format.ts";
 export { Editing, UndoHistory } from "./document/history.ts";
 export type {
     Adopting,
@@ -1238,5 +1238,5 @@ export type {
     WindowHistory,
     WindowOver,
 } from "./document/multitrack.ts";
-export { FrozenSource, SessionFile, Source } from "./document/session-file.ts";
+export { FrozenSource, DocumentFile, Source } from "./document/document-file.ts";
 export { Meter, Span, Tempo } from "./document/timeline.ts";

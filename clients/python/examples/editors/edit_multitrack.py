@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""``open_app(session)``: a multitrack of audio and notes, drawn, edited and played.
+"""``open_app(saved)``: a multitrack of audio and notes, drawn, edited and played.
 
 The fourth structure, and the one that holds the other three: a
 `clausters.document.Multitrack` -- the document the three applications share --
-saved as a **session** and opened with `clausters.gui.open_app` like a sound file.
+saved as a file and opened with `clausters.gui.open_app` like a sound file.
 **One verb, and the editor is the application**: the GUI host opens the
-multitrack in a window of its own, reads the session's takes from their files
+multitrack in a window of its own, reads the multitrack's takes from their files
 and plays them on an engine of its own; the picture, the gestures, the history
-and the transport are all its, so this file writes a session and hands it over.
+and the transport are all its, so this script writes the multitrack's file and hands it over.
 
 What to do in the window:
 
@@ -69,11 +69,11 @@ What to do in the window:
 
 **The takes are rendered here and the multitrack is written plainly**, which is all
 this file is: five takes written as files, a join of two of them, a sequence of
-notes, four tracks, seven boxes and two curves, saved as one session. Everything
+notes, four tracks, seven boxes and two curves, saved as one file. Everything
 after that is `open_app`.
 
 **The keys track is notes.** Its box is a window onto an `EventSequence` the
-session holds in the file itself: it draws the notes its window reads and plays
+multitrack holds in the file itself: it draws the notes its window reads and plays
 them from the transport's own event lane, so a locate, a loop and a stop are the
 transport's. **A note sounds into its box and through the track's strip**, as a
 take does: pull the keys track's fader down while it plays, or draw a gain
@@ -90,7 +90,7 @@ port of what it sits on -- the same port the header's knob writes -- so a point
 dragged while the multitrack plays is heard where it is drawn.
 
 **The comp box is a join**: a source whose samples are spans of two takes,
-crossfaded at the seam, which is what a comping pass cut by hand is. The session
+crossfaded at the seam, which is what a comping pass cut by hand is. The multitrack
 states it as its parts, and the application reads it from the two files.
 
 **The script's multitrack is the window's while it is open**: a cell
@@ -101,7 +101,7 @@ one edit of the window's, which its Ctrl+Z takes back.
 (``editor.open_roll(keys_box)``), the box's roll as its notes editor, and moves
 its first note an octave up: Ctrl+Z in either window takes it back.
 
-The session is written to ``clients/python/examples/out/``, so
+The multitrack is written to ``clients/python/examples/out/``, so
 ``clausters-gui --multitrack clients/python/examples/out/edit_multitrack.json``
 opens the same multitrack with no Python behind it, and ``load_multitrack.py``
 reopens it from a script.
@@ -118,7 +118,7 @@ from clausters import Session, SoundFile, Synth, open_app
 from clausters.defs import SynthDef, out
 from clausters.defs.ugens import line, pink_noise, saw, sine, white_noise
 from clausters.document import Content, Multitrack, Source
-from clausters.gui.editing import MultitrackSession
+from clausters.gui.editing import MultitrackFile
 from clausters.seq import EventSequence
 from clausters.seq.event import Event
 
@@ -137,7 +137,7 @@ os.makedirs(OUT, exist_ok=True)
 # %%
 def gentake(name: str, expr, secs: float = TAKE_DUR) -> str:
     """Render ``expr`` for ``secs`` seconds offline, write it beside the
-    session, and hand back the file's name."""
+    multitrack, and hand back the file's name."""
     session = Session.nrt()          # beats == seconds
     server = session.server
     SynthDef(name, out(0.0, expr)).send(server)
@@ -162,7 +162,7 @@ TAKES = {"white": gentake("white", white_noise() * 0.5),
 # %% [markdown]
 # ## A sequence of notes
 # The one source that is not samples: events with ids, in beats -- one beat a
-# second here, since it states no tempo map. The session holds it in the file.
+# second here, since it states no tempo map. The multitrack holds it in the file.
 
 # %%
 KEYS = EventSequence([(beat, Event(midinote=note, sustain=0.4, amp=0.2))
@@ -173,7 +173,7 @@ KEYS = EventSequence([(beat, Event(midinote=note, sustain=0.4, amp=0.2))
 # ## The multitrack
 # Four tracks, one take lane each, seven boxes. A **source id** is what the
 # document names -- never a path -- because a multitrack must open in a program
-# that has no Python in it. Where each source is, is the session's table below.
+# that has no Python in it. Where each source is, is the file's table below.
 
 # %%
 #: source id -> the take it names, so the multitrack and the table below are
@@ -222,9 +222,9 @@ first.automation.add({"port": "gain"}, [(0.0, 0.2), (TAKE_DUR, 1.0)],
                      name="fade", visible=True)
 
 # %% [markdown]
-# ## The session
+# ## The file
 # The multitrack and where its sources are: every take as a file, named
-# relative to the session, which keeps the folder movable; the join as the
+# relative to the file, which keeps the folder movable; the join as the
 # parts it is made of; the notes in the file itself.
 
 # %%
@@ -233,7 +233,7 @@ HALF = FRAMES // 2
 FADE = int(0.010 * SR)
 ID = {take: id for id, take in SOURCES.items()}
 
-saved = MultitrackSession(multitrack=multitrack)
+saved = MultitrackFile(multitrack=multitrack)
 for id, take in SOURCES.items():
     if take != "comp":
         saved.sources[id] = Source.file(TAKES[take]).shaped(1, FRAMES, SR)
@@ -263,7 +263,7 @@ print(f"wrote {saved.save(os.path.join(OUT, 'edit_multitrack.json'))}")
 # %% [markdown]
 # ## One verb
 #
-# A saved session opens in the multitrack, the GUI host's application, and
+# A saved multitrack opens in the GUI host's multitrack editor, and
 # `open_app` answers its handler, a `clausters.gui.editing.MultitrackEditor`.
 
 # %%
@@ -282,7 +282,7 @@ bass.level = 0.5
 # %% [markdown]
 # ## The box's roll, from the script
 # What a double click on the keys box opens, `open_roll` opens from here: the
-# same window, answered as the roll's notes editor, over the session's
+# same window, answered as the roll's notes editor, over the multitrack's
 # sequence. Its verbs are the roll's, in the multitrack's history, so Ctrl+Z
 # in either window takes back what `roll` did.
 
@@ -299,4 +299,4 @@ if __name__ == "__main__" and not hasattr(sys, "ps1"):
     editor.wait()
     session.close()
 else:
-    print("open -- edit it in the window; editor.save() writes the session")
+    print("open -- edit it in the window; editor.save() writes the file")

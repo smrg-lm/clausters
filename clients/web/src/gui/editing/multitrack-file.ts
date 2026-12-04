@@ -1,7 +1,7 @@
 /**
- * The multitrack's session file: the envelope every application's file shares,
+ * The multitrack's file: the envelope every application's file shares,
  * with what the multitrack keeps in it (mirrors
- * `clausters/gui/editing/multitrack_session.py`).
+ * `clausters/gui/editing/multitrack_file.py`).
  *
  * What is the multitrack's is three things: the {@link Multitrack} itself, how
  * each window was looking at it ({@link MultitrackView}) and where a pass over
@@ -15,11 +15,11 @@
 
 import { Multitrack } from "../../document/multitrack.ts";
 import { documentAnswer, type Extra } from "../../document/format.ts";
-import { SessionFile } from "../../document/session-file.ts";
+import { DocumentFile } from "../../document/document-file.ts";
 import { MultitrackView } from "./multitrack-view.ts";
 
 /**
- * **A multitrack, saved**: the {@link SessionFile} envelope, the multitrack's
+ * **A multitrack, saved**: the {@link DocumentFile} envelope, the multitrack's
  * tracks, its windows' views and where a pass over it ends.
  *
  * An {@link Multitrack} says *what plays when* and deliberately does not say
@@ -27,11 +27,11 @@ import { MultitrackView } from "./multitrack-view.ts";
  * buffer, a mapped file or a rendered result and the multitrack has no business
  * knowing which. The envelope's source table is that missing half.
  */
-export class MultitrackSession extends SessionFile {
-    /** The application a multitrack's session file belongs to, as its metadata names it. */
+export class MultitrackFile extends DocumentFile {
+    /** The application a multitrack's file belongs to, as its metadata names it. */
     static readonly APPLICATION = "multitrack";
 
-    override metadata: Extra = { application: MultitrackSession.APPLICATION };
+    override metadata: Extra = { application: MultitrackFile.APPLICATION };
     /**
      * The multitrack. Always present, possibly empty -- which mirrors the crate,
      * where an absent multitrack reads as an empty one rather than as nothing.
@@ -47,7 +47,7 @@ export class MultitrackSession extends SessionFile {
      * **Where a pass over the multitrack ends**, as a playback's `end` says it:
      * `null` (it rolls on, the default), `"contents"` (where the last region
      * ends) or a number of seconds, an end marker. The transport's own switch,
-     * kept so a session opened again stops where it stopped before -- not in a
+     * kept so a file opened again stops where it stopped before -- not in a
      * view, since it changes what is heard. It bounds no axis: how far a window
      * shows or zooms out reads nothing here.
      */
@@ -60,7 +60,7 @@ export class MultitrackSession extends SessionFile {
      * **Every** take lane is walked and not only the ones that play: an
      * alternate take names its source whether or not anyone has chosen it yet.
      * And the general tree is walked too, since a node of it names a source
-     * as a region does. The crate's reading (`MultitrackSession::dangling`).
+     * as a region does. The crate's reading (`MultitrackFile::dangling`).
      */
     dangling(): number[] {
         return (documentAnswer({ dangling: this.write() }).value as number[]).map(Number);
@@ -83,13 +83,13 @@ export class MultitrackSession extends SessionFile {
      *   the multitrack.
      */
     protected override readContents(): void {
-        if (!this.belongsTo(MultitrackSession.APPLICATION)) {
+        if (!this.belongsTo(MultitrackFile.APPLICATION)) {
             throw new Error(`the file belongs to the ${String(this.metadata.application)} `
                 + "application, not to the multitrack");
         }
         const { multitrack, arrangement, views, end, ...carried } = this.contents;
         // `arrangement` is what the field was called before 2026-09-08, read so
-        // a session written then still opens.
+        // a multitrack written then still opens.
         this.multitrack = Multitrack.read((multitrack as Extra) ?? (arrangement as Extra) ?? {});
         this.views = ((views as Extra[]) ?? []).map(MultitrackView.read);
         this.end = documentAnswer({ read: "end", value: end ?? null }).value as unknown as

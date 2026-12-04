@@ -1,31 +1,31 @@
-//! **A session's sources, resolved where the application reads them**: each
+//! **A multitrack's sources, resolved where the application reads them**: each
 //! take's file and its header, each join's parts, and the peaks a box is
 //! drawn from -- read through the core's file layer, which is the disk
 //! natively and the page's own storage in a tab.
 //!
-//! A session's table says where each source is ([`Location`]). A file named
-//! by a relative path is in the session's folder, which is what makes the
-//! folder movable; an absolute one is the user's own, which a session never
-//! copies or rewrites. **The peaks of a take are kept in the session's
-//! folder** (`peaks/`), never beside the user's file: opening a session
+//! A multitrack's table says where each source is ([`Location`]). A file named
+//! by a relative path is in the multitrack's folder, which is what makes the
+//! folder movable; an absolute one is the user's own, which a multitrack never
+//! copies or rewrites. **The peaks of a take are kept in the multitrack's
+//! folder** (`peaks/`), never beside the user's file: opening a multitrack
 //! again reads them and reads no sample, and one that is missing is measured
 //! once, by a render, while the window is already open.
 
 use std::collections::HashMap;
 
 use clausters_document::SourceId;
+use clausters_document::file::{Location, Part};
 use clausters_document::parts::TakeFile;
-use clausters_document::session::{Location, Part};
 
-use crate::multitrack::session::MultitrackSession;
+use crate::multitrack::file::MultitrackFile;
 use clausters_editing::apply::Step;
 
 use crate::takes::Header;
 
-/// The folder a session's peaks are kept in, inside its own.
+/// The folder a multitrack's peaks are kept in, inside its own.
 pub const PEAKS: &str = "peaks";
 
-/// **A session's sources as the application reads them.**
+/// **A multitrack's sources as the application reads them.**
 #[derive(Debug, Default)]
 pub struct Resolved {
     /// Each take's file, its header read; its peaks named when they are
@@ -33,7 +33,7 @@ pub struct Resolved {
     pub takes: HashMap<SourceId, TakeFile>,
     /// Each join's parts.
     pub segments: HashMap<SourceId, Vec<Part>>,
-    /// Each sequence of events the session holds, which its boxes of notes
+    /// Each sequence of events the multitrack holds, which its boxes of notes
     /// read.
     pub sequences: HashMap<SourceId, clausters_document::events::EventSequence>,
     /// **How each sequence read from a file was read**: the file and what it
@@ -47,7 +47,7 @@ pub struct Resolved {
     pub unresolved: Vec<(SourceId, String)>,
 }
 
-/// **Where `path` is**, as a session in `folder` names it: in the folder
+/// **Where `path` is**, as a multitrack in `folder` names it: in the folder
 /// when it is relative.
 pub fn located(folder: &str, path: &str) -> String {
     if path.starts_with('/') || folder.is_empty() {
@@ -57,10 +57,10 @@ pub fn located(folder: &str, path: &str) -> String {
     }
 }
 
-/// **How a session in `folder` names `path`**: relative when it is inside
+/// **How a multitrack in `folder` names `path`**: relative when it is inside
 /// the folder, as it is otherwise.
 pub fn named(folder: &str, path: &str) -> String {
-    // a session with no folder names every file as it is
+    // a multitrack with no folder names every file as it is
     if folder.is_empty() {
         return path.to_string();
     }
@@ -71,28 +71,28 @@ pub fn named(folder: &str, path: &str) -> String {
     }
 }
 
-/// **Where the peaks of the take at `path` are kept**, for a session in
+/// **Where the peaks of the take at `path` are kept**, for a multitrack in
 /// `folder`: its `peaks/` folder, named after the file and its path, so two
 /// takes of one name are two files.
 pub fn peaks_for(folder: &str, path: &str) -> String {
     crate::audio::editor::peaks_for_opened(&located(folder, PEAKS), path)
 }
 
-/// **The sources of `session`, in `folder`, resolved**: each sound file's
-/// header read through `header`, its peaks found in the session's `peaks/`
+/// **The sources of `doc`, in `folder`, resolved**: each sound file's
+/// header read through `header`, its peaks found in the multitrack's `peaks/`
 /// or a render to measure them; each sequence's file read, a MIDI file by
 /// its first bytes and a score through `scores` when the application holds
 /// an engraver; each join's parts; a source only a running system held,
 /// unresolved.
 pub fn resolve(
-    session: &MultitrackSession,
+    doc: &MultitrackFile,
     folder: &str,
     header: &mut dyn FnMut(&str) -> Result<Header, String>,
     scores: Option<&crate::notes::file::ScoreReader>,
 ) -> Resolved {
     use super::sequences;
     let mut resolved = Resolved::default();
-    for (id, source) in &session.sources {
+    for (id, source) in &doc.sources {
         match &source.location {
             Location::File { path } => {
                 let path = located(folder, path);
@@ -140,10 +140,10 @@ pub fn resolve(
     resolved
 }
 
-/// **A take's file, as a session in `folder` reads it**: its header read
-/// through `header`, its peaks found in the session's `peaks/`, or the
+/// **A take's file, as a multitrack in `folder` reads it**: its header read
+/// through `header`, its peaks found in the multitrack's `peaks/`, or the
 /// render that measures them there when they are not -- the peaks' path and
-/// the step. What opening a session does for each of its files, and what
+/// the step. What opening a multitrack does for each of its files, and what
 /// an import does for each file it brings in.
 pub fn take(
     path: &str,
@@ -166,7 +166,7 @@ pub fn take(
 }
 
 /// **The render that measures the peaks of the file at `path`**, whose
-/// header is `info`, into the `peaks/` of a session in `folder`: the peaks'
+/// header is `info`, into the `peaks/` of a multitrack in `folder`: the peaks'
 /// path and the step. Read before the file is there too, for a file a step
 /// before it writes.
 pub fn measure(path: &str, info: &Header, folder: &str) -> (String, Step) {
@@ -189,17 +189,17 @@ pub fn measure(path: &str, info: &Header, folder: &str) -> (String, Step) {
     (peaks, step)
 }
 
-/// **`session` as a session in `folder` writes it**: every file inside the
+/// **`doc` as a multitrack in `folder` writes it**: every file inside the
 /// folder named relative to it, so the folder can be moved.
-pub fn written(mut session: MultitrackSession, folder: &str) -> MultitrackSession {
-    relative(&mut session.file, folder);
-    session
+pub fn written(mut doc: MultitrackFile, folder: &str) -> MultitrackFile {
+    relative(&mut doc.file, folder);
+    doc
 }
 
-/// **Every file of `session`'s table inside `folder` named relative to
-/// it**: what any application's session file is written with.
-pub fn relative(session: &mut clausters_document::session::SessionFile, folder: &str) {
-    for source in session.sources.values_mut() {
+/// **Every file of `doc`'s table inside `folder` named relative to
+/// it**: what any application's multitrack file is written with.
+pub fn relative(doc: &mut clausters_document::file::DocumentFile, folder: &str) {
+    for source in doc.sources.values_mut() {
         if let Location::File { path } = &mut source.location {
             *path = named(folder, path);
         }
@@ -209,11 +209,11 @@ pub fn relative(session: &mut clausters_document::session::SessionFile, folder: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clausters_document::session::Source;
+    use clausters_document::file::Source;
     use clausters_document::{Document, Lifetime};
 
     #[test]
-    fn a_path_inside_the_session_s_folder_is_written_relative() {
+    fn a_path_inside_the_multitrack_s_folder_is_written_relative() {
         assert_eq!(located("/s", "takes/a.wav"), "/s/takes/a.wav");
         assert_eq!(located("/s", "/home/u/a.wav"), "/home/u/a.wav");
         assert_eq!(named("/s", "/s/takes/a.wav"), "takes/a.wav");
@@ -224,15 +224,15 @@ mod tests {
     }
 
     /// A file's header is read and its peaks, missing, are measured into
-    /// the session's folder; a join is its parts; a volatile source is not
+    /// the multitrack's folder; a join is its parts; a volatile source is not
     /// there.
     #[test]
-    fn a_session_s_sources_resolve_through_the_file_layer() {
-        let session = MultitrackSession::new(Document::empty())
+    fn a_multitrack_s_sources_resolve_through_the_file_layer() {
+        let doc = MultitrackFile::new(Document::empty())
             .with_source(SourceId(1), Source::file("takes/a.wav", Lifetime::Session))
             .with_source(SourceId(2), Source::volatile(Lifetime::Session));
         let resolved = resolve(
-            &session,
+            &doc,
             "/nowhere-s",
             &mut |path| {
                 assert_eq!(path, "/nowhere-s/takes/a.wav");

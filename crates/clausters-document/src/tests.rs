@@ -70,7 +70,7 @@ fn a_tree_round_trips_unchanged() {
     let json = serde_json::to_string(&doc).unwrap();
     let back: Document = serde_json::from_str(&json).unwrap();
     assert_eq!(doc, back);
-    // And writing is deterministic, which is what a saved session needs to be
+    // And writing is deterministic, which is what a saved document needs to be
     // before anyone diffs one: the same document twice is the same bytes.
     assert_eq!(json, serde_json::to_string(&back).unwrap());
 }

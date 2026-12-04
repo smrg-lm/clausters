@@ -1,5 +1,5 @@
 # pyright: basic
-"""The multitrack's session file: the envelope every application's file shares,
+"""The multitrack's file: the envelope every application's file shares,
 with what the multitrack keeps in it.
 
 What is the multitrack's is three things: the `clausters.document.Multitrack`
@@ -8,21 +8,21 @@ over it ends. They are read out of the envelope's contents and written back
 into it, so the JSON is the one the format has always had -- ``multitrack``,
 ``views`` and ``end`` beside ``sources`` at the top level -- and a file another
 application writes over the same envelope is read by that application, not by
-this one. The web client's twin is ``gui/editing/multitrack-session.ts``.
+this one. The web client's twin is ``gui/editing/multitrack-file.ts``.
 """
 
 from dataclasses import dataclass, field
 
 from ... import _native
-from ...document import Multitrack, SessionFile
+from ...document import Multitrack, DocumentFile
 from .multitrack_view import MultitrackView
 
-__all__ = ["MultitrackSession"]
+__all__ = ["MultitrackFile"]
 
 
 @dataclass(eq=False)
-class MultitrackSession(SessionFile):
-    """**A multitrack, saved**: the `clausters.document.SessionFile` envelope,
+class MultitrackFile(DocumentFile):
+    """**A multitrack, saved**: the `clausters.document.DocumentFile` envelope,
     the multitrack's tracks, its windows' views and where a pass over it ends.
 
     A `clausters.document.Multitrack` says *what plays when* and deliberately
@@ -36,7 +36,7 @@ class MultitrackSession(SessionFile):
     region places a tree.
     """
 
-    #: The application a multitrack's session file belongs to, as its
+    #: The application a multitrack's file belongs to, as its
     #: metadata names it.
     APPLICATION = "multitrack"
 
@@ -51,20 +51,20 @@ class MultitrackSession(SessionFile):
     #: **Where a pass over the multitrack ends**, as a playback's ``end`` says
     #: it: ``None`` (it rolls on, the default), ``"contents"`` (where the last
     #: region ends) or a number of seconds, an end marker. The transport's own
-    #: switch, kept so a session opened again stops where it stopped before --
+    #: switch, kept so a file opened again stops where it stopped before --
     #: not in a view, since it changes what is heard. It bounds no axis: how
     #: far a window shows or zooms out reads nothing here.
     end: "str | float | None" = None
 
     def dangling(self) -> list:
-        """Sources the session names but the table does not hold -- what an
+        """Sources the multitrack names but the table does not hold -- what an
         opening reader reports rather than discovering one element at a time.
 
         **Every** take lane is walked and not only the ones that play: an
         alternate take names its source whether or not anyone has chosen it
         yet. And the general tree is walked too, since a node of it names a
         source as a region does. The crate's reading
-        (`MultitrackSession::dangling`).
+        (`MultitrackFile::dangling`).
         """
         return [int(id) for id in _native.document_value({"dangling": self.write()})["value"]]
 
@@ -93,7 +93,7 @@ class MultitrackSession(SessionFile):
                 "application, not to the multitrack")
         contents = dict(self.contents)
         # `arrangement` is what the field was called before 2026-09-08, read
-        # so a session written then still opens.
+        # so a file written then still opens.
         written = contents.pop("multitrack", None)
         older = contents.pop("arrangement", None)
         self.multitrack = Multitrack.read(written or older or {})

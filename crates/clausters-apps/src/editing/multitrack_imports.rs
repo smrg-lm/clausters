@@ -1,6 +1,6 @@
 //! **Files brought into a multitrack member**: an import prepared
 //! ([`crate::multitrack::import`]), the files it makes made as one
-//! operation of the window's session, and then -- the takes the window's --
+//! operation of the window's multitrack, and then -- the takes the window's --
 //! placed by the document's rule in one entry of the history, sounded, and
 //! the peaks nobody had measured.
 
@@ -34,7 +34,7 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return Err("the member is not a multitrack".into());
         };
-        if !editor.has_session() {
+        if !editor.has_document() {
             return Err("no file is open".into());
         }
         let file = editor.file();
@@ -59,7 +59,7 @@ impl Editing {
             id
         };
         let folders = Folders {
-            session: folder.as_deref(),
+            doc: folder.as_deref(),
             work: &work,
         };
         let importing = match request.kind {
@@ -89,7 +89,7 @@ impl Editing {
         let request = crate::multitrack::operations::Request {
             target: crate::application::operations::Target {
                 member,
-                object: editor.session_binding(),
+                object: editor.document_binding(),
                 server: seat.server,
             },
             command: Command::Import(Box::new(importing)),

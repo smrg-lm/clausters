@@ -48,16 +48,16 @@ impl Editing {
                     let request = Request {
                         target: Target {
                             member: id as u32,
-                            object: object.map_or(editor.session_binding(), |object| object.id),
+                            object: object.map_or(editor.document_binding(), |object| object.id),
                             server: seat.server,
                         },
                         command: Command::Restore,
                     };
                     let prepared = editor
-                        .over_session(request.target.object, |editor| {
+                        .over_document(request.target.object, |editor| {
                             editor.prepare(request, &self.services)
                         })
-                        .unwrap_or_else(|| Err("the session is no longer retained".into()));
+                        .unwrap_or_else(|| Err("the multitrack is no longer retained".into()));
                     match prepared {
                         Ok(plan) => plans.push((id as u32, plan)),
                         Err(reason) => return Some(self.refused_multitrack_walk(reason)),

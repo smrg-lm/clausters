@@ -583,3 +583,34 @@ the six file writers of `guidef` and `Peaks.update` in the web client;
 `WsConnection` is `OscWsInterface`. And a page's host now reads a widget's
 `path` or `cache` from the page's storage before it fetches it, so a file
 the web client wrote there is drawn by name, as it is from a disk.
+
+## A session is a running one, and a file is a document file (2026-12-04)
+
+"Session" named three things: the clients' `Session` (a server, its clocks and
+its random context, in memory), the code editor's interpreter and a
+multitrack's file. The entry about the clients' modules gave the file's class a
+name of its own, `SessionFile`, and left the word everywhere else, so a book
+said "the session's folder" for the folder of a file. A project, a work folder
+with files of several applications, made it untenable: two words for a folder
+of work, one of them also an environment.
+
+**A session is a running one, and no file is one.** The envelope is
+`DocumentFile` (`clausters_document::file`, `clausters.document`), its version
+`DOCUMENT_FORMAT`, and the multitrack's is `MultitrackFile`
+(`clausters_apps::multitrack::file`, `clausters.gui.editing`). Prose says "a
+multitrack's file" and "the multitrack's folder", or the document file where
+it means the envelope. The wire's words moved with it: `open` takes a `path`,
+the `snapshot` query answers what a window holds, under `file`. No alias is
+kept, as none was before. **The JSON is the same**, `"lifetime": "session"`
+included: those are the words of files already written, and a format is not
+renamed for a class.
+
+**A file is written with its application named.** `DocumentFile` with no
+metadata was written as the multitrack's and opened as an empty one, because
+the rule that reads a file older than the field was also what wrote a new one.
+The default stays for reading, and writing without a name is refused.
+
+**`project` names the folder and no method.** The door an undo writes a
+structure through was `project(structure, payload)`; it is `apply_payload`
+(`applyPayload`), which is what it does. The crates' `Projection` is a
+projection and keeps its name.

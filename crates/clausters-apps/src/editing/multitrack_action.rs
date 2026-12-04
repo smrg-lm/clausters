@@ -55,7 +55,7 @@ impl Action {
 #[serde(tag = "verb", rename_all = "snake_case")]
 pub(super) enum Kind {
     Open {
-        session: Option<String>,
+        path: Option<String>,
         #[serde(skip)]
         snapshot: Option<Box<crate::multitrack::operations::Snapshot>>,
     },

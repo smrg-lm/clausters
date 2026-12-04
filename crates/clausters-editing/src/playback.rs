@@ -37,7 +37,7 @@ use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
 use crate::pass::{self, Held, Pass, Passes, samples};
 
-/// **Where a pass ends**: the document's own type, since a session keeps it
+/// **Where a pass ends**: the document's own type, since a file keeps it
 /// ([`clausters_document::End`]). Both playbacks that end on the transport
 /// take one -- the multitrack's and the notes editor's.
 pub use clausters_document::End;

@@ -76,7 +76,7 @@ export class PointsDomain extends Domain<EditableCurve> {
     }
 
     /** The crate applied the edit to the curve it holds. */
-    project(_structure: EditableCurve, _payload: unknown): boolean {
+    applyPayload(_structure: EditableCurve, _payload: unknown): boolean {
         return false;
     }
 

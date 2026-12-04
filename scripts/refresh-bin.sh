@@ -55,7 +55,7 @@ done
 # **Nothing is set here about the GUI host's features**, and that is the point:
 # what this stages has to be what a wheel stages, or a manual test proves a
 # build nobody installs. This script used to force `standalone`, because the
-# wheel's own build left it out and a host without it opens a saved session
+# wheel's own build left it out and a host without it opens a saved multitrack
 # with every take **empty** and a warning -- a quiet failure that reads as a
 # broken example. The wheel builds the standalone host now (`build_native`'s
 # `_gui_features`), so the override would be the thing making the two differ.

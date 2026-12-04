@@ -40,7 +40,7 @@ dispatching on what the structure is -- `AudioEditor` over a
 `clausters.document.Automation`),
 `NotesEditor` over a `clausters.seq.Timeline`. Each is `Editor` with its own
 domain and view in it and nothing else, which is what the split was for. A
-`clausters.document.Multitrack` or a saved `clausters.document.SessionFile` is
+`clausters.document.Multitrack` or a saved `clausters.document.DocumentFile` is
 the GUI host's multitrack application, and `MultitrackEditor` its handler, as
 `AudioEditor` is the audio editor's.
 A running `clausters.defs.Node` is the one structure that is not a document:
@@ -60,7 +60,7 @@ from .domain import Domain
 from .echo import Echo
 from .controls import NodeEditor
 from .edit import AppWindow, app_windows, edit, open_app
-from .multitrack_session import MultitrackSession
+from .multitrack_file import MultitrackFile
 from .multitrack_view import MultitrackView, TakeLaneView, TrackView
 from .editor import Editor, not_an_edit
 from .events import NotesEditor
@@ -74,7 +74,7 @@ from .trace import watch
 from .view import View
 
 __all__ = [
-    "MultitrackSession",
+    "MultitrackFile",
     "MultitrackView",
     "TakeLaneView",
     "TrackView",

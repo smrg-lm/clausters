@@ -236,14 +236,13 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The project: a work folder, `X46`-`X55`**
+- ⬜ **The project: a work folder, `X47`-`X55`**
   *(`crates/clausters-apps/PLAN.md`, "The project: a work folder")*. A folder
   with a `clausters-project.json`: its defs over the user's, the base of
-  relative paths, and the folder the code editor opens. Designed and
-  in order: the names first (`X46`), since the rest is written with them, then
-  what a project is (`X47`), the def store (`X48`) and the applications'
-  engine (`X49`). `X50` (a client's relative paths) depends on nothing, and
-  `X52` (a file for a sequence of events) only on the names. **Related:** "A
+  relative paths, and the folder the code editor opens. In order: what a
+  project is (`X47`), the def store (`X48`) and the applications' engine
+  (`X49`). `X50` (a client's relative paths) and `X52` (a file for a sequence
+  of events) depend on nothing. **Related:** "A
   def a client sent does not sound in an application's engine" (Found by use)
   closes with `X49`.
 

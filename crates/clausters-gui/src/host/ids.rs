@@ -11,7 +11,7 @@
 //!
 //! What this replaced was three fixed windows -- the voices at `0x1000_0000`,
 //! the monitor's readers and its group just past them, the multitrack's nodes past
-//! those -- and a buffer base carried by hand from the session's load. None of
+//! those -- and a buffer base carried by hand from the multitrack's load. None of
 //! them recycled, and none of them knew the server's size.
 //!
 //! Ids come back the way a script's do: a node on its `/node_end` (the host
@@ -39,7 +39,7 @@ impl Host {
     }
 
     /// The spaces this host allocates from, for a caller that allocates on
-    /// its behalf -- a session's load, which reads its takes into buffers
+    /// its behalf -- a multitrack's load, which reads its takes into buffers
     /// before anything plays.
     pub fn ids_mut(&mut self) -> &mut IdSpaces {
         &mut self.ids

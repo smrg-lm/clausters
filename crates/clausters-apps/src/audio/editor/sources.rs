@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use clausters_document::clipboard::SegmentPart;
-use clausters_document::session::Part;
+use clausters_document::file::Part;
 use clausters_document::{SourceId, parts};
 use serde_json::{Value, json};
 

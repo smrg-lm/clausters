@@ -73,7 +73,7 @@ impl std::fmt::Debug for Reply {
 pub(super) enum AppKind {
     /// The audio editor, over a sound file.
     Audio,
-    /// The multitrack editor, over a session.
+    /// The multitrack editor, over a multitrack's file.
     Multitrack,
     /// **The roll over a box of notes** of multitrack window `parent`: a
     /// notes member over the box's sequence (`source`), in the same context.
@@ -105,7 +105,7 @@ struct ScoreOpen<'a> {
     key: String,
     place: clausters_apps::editing::Place,
     title: &'a str,
-    session: Option<String>,
+    document: Option<String>,
     save_to: Option<Option<String>>,
 }
 
@@ -131,7 +131,7 @@ pub(super) const MULTITRACK_ROLES: &[&str] = &[
 /// The size a multitrack window opens at, in logical pixels.
 const MULTITRACK_SIZE: (i64, i64) = (1000, 560);
 
-/// Contents handed over by a client, or a session a handler opens again
+/// Contents handed over by a client, or a multitrack a handler opens again
 /// over what a window handed back; or a symbolic score, as MEI.
 #[derive(Debug)]
 pub(super) enum AppData {
@@ -203,7 +203,7 @@ fn mark_outlines(codes: &[&str]) -> std::collections::BTreeMap<String, String> {
 #[derive(Debug)]
 pub(super) enum ToApp {
     /// Open an application in window `def_id`: the audio editor over the
-    /// file at `path`, the multitrack over the session at `path`, or either
+    /// file at `path`, the multitrack at `path`, or either
     /// over none.
     Open {
         def_id: i32,
@@ -212,7 +212,7 @@ pub(super) enum ToApp {
         title: String,
         path: Option<String>,
         /// The multitrack to open, as the document's JSON, when it has no
-        /// file: an untitled session.
+        /// file: an untitled multitrack.
         data: Option<AppData>,
         /// Where a multitrack's Save writes, when the host that opened it
         /// said: `Some(None)` writes nowhere.
@@ -337,7 +337,7 @@ pub(super) enum FromApp {
         outcome: Result<Vec<String>, String>,
         reply: Option<Reply>,
     },
-    /// **Window `def_id` was not opened**: the session it was asked to open
+    /// **Window `def_id` was not opened**: the multitrack it was asked to open
     /// (`path`) is window `window`'s, which comes forward instead. `adopt`
     /// says whether the open asked for the file alone, which the asker may
     /// take that window over for, or brought contents of its own.
@@ -398,8 +398,8 @@ struct Window {
     /// The structure it opened as, which another view over the same contents
     /// joins.
     key: String,
-    /// The session a multitrack window opens, once it is bound.
-    session: Option<String>,
+    /// The file a multitrack's window opens, once it is bound.
+    document: Option<String>,
     snapshot: Option<Box<clausters_apps::multitrack::operations::Snapshot>>,
     client_owned: bool,
     /// **Whether the client holding it keeps its work** (`keeps`), so a
@@ -728,7 +728,7 @@ impl App {
                 chrome,
                 reply,
             } => {
-                // **a session open in a window is not opened twice**: an open
+                // **a multitrack open in a window is not opened twice**: an open
                 // of it is that window's, which comes forward instead
                 let asked = match (&kind, &data) {
                     (AppKind::Multitrack, Some(AppData::Snapshot(snapshot))) => {
@@ -896,7 +896,7 @@ impl App {
                 self.member_call(member, json!({"verb": "sync", "asks": true}));
                 self.say_actions(def_id);
                 // **what a close would leave**, in the shape `/gui_closed`
-                // carries it: a multitrack and its session, or a roll's or
+                // carries it: a multitrack and its file, or a roll's or
                 // a page's document
                 let mut held = self.editing.read(member);
                 if let Some(fields) = held.as_object_mut() {
@@ -914,15 +914,15 @@ impl App {
         }
     }
 
-    /// **The window that holds the session at `path`**: one open over it,
-    /// or one still opening over it, whose session is opened once it is
+    /// **The window that holds the multitrack at `path`**: one open over it,
+    /// or one still opening over it, whose multitrack is opened once it is
     /// bound.
     fn holding(&self, path: &str) -> Option<i32> {
         self.windows
             .iter()
             .find(|(_, window)| {
                 window
-                    .session
+                    .document
                     .as_deref()
                     .is_some_and(|opening| clausters_apps::file::same_file(opening, path))
             })
@@ -1047,7 +1047,7 @@ impl App {
                 member,
                 kind: AppKind::Audio,
                 key: key.to_string(),
-                session: None,
+                document: None,
                 snapshot: None,
                 client_owned: false,
                 keeps: false,
@@ -1063,8 +1063,8 @@ impl App {
         Ok(dialogs)
     }
 
-    /// **The multitrack opened**, in its working folder, over no session
-    /// yet: the session at `path` is opened once the window is bound.
+    /// **The multitrack opened**, in its working folder, over no file
+    /// yet: the one at `path` is opened once the window is bound.
     #[allow(clippy::too_many_arguments)] // one opening: what, over what, how
     fn open_multitrack(
         &mut self,
@@ -1112,7 +1112,7 @@ impl App {
                 member,
                 kind: AppKind::Multitrack,
                 key: key.to_string(),
-                session: path,
+                document: path,
                 snapshot,
                 client_owned: false,
                 keeps: false,
@@ -1179,7 +1179,7 @@ impl App {
             key,
             place,
             title,
-            session: path,
+            document: path,
             save_to,
         };
         self.score_window(def_id, opened, score, sequence, request)
@@ -1215,7 +1215,7 @@ impl App {
             kind,
             key,
             place,
-            session,
+            document,
             save_to,
             ..
         } = opened;
@@ -1236,7 +1236,7 @@ impl App {
                 member,
                 kind,
                 key,
-                session,
+                document,
                 snapshot: None,
                 client_owned: false,
                 keeps: false,
@@ -1376,7 +1376,7 @@ impl App {
                 member,
                 kind: AppKind::Notes,
                 key,
-                session: path,
+                document: path,
                 snapshot: None,
                 client_owned: false,
                 keeps: false,
@@ -1442,7 +1442,7 @@ impl App {
                 member,
                 kind: AppKind::Roll { source, parent: 0 },
                 key: format!("sequence:{source}"),
-                session: None,
+                document: None,
                 snapshot: None,
                 client_owned: false,
                 keeps: false,
@@ -1471,21 +1471,21 @@ impl App {
     }
 
     /// **A multitrack window bound**: the editor told its window, its
-    /// transport row and its title, the window drawn, and the session opened
+    /// transport row and its title, the window drawn, and the multitrack opened
     /// and sounded.
     fn bind_multitrack(
         &mut self,
         def_id: i32,
         member: MemberId,
         ids: &Value,
-        session: Option<String>,
+        document: Option<String>,
         save_to: Option<Option<String>>,
     ) {
         let controls = json!({"row": ids["row"], "rewind": ids["rewind"], "play": ids["play"],
             "stop": ids["stop"], "clock": ids["clock"]});
         let form = json!({"dialog": ids["close_dialog"], "save": ids["close_save"],
             "discard": ids["close_discard"], "cancel": ids["close_cancel"]});
-        // **A window that saves its session asks before a close loses
+        // **A window that saves its multitrack asks before a close loses
         // work**: one over a file, or told where it writes. An untitled one
         // goes back to the script that handed it over, which keeps it.
         let asks = self.windows.get(&def_id).is_none_or(Window::asks);
@@ -1498,8 +1498,8 @@ impl App {
                 "closeForm": form, "asks": asks, "saves": saves,
                 "dialogs": ids["dialogs"]}),
         );
-        let mut action = match session {
-            Some(path) => json!({"verb": "open", "session": path, "window": true}),
+        let mut action = match document {
+            Some(path) => json!({"verb": "open", "path": path, "window": true}),
             None => json!({"verb": "open", "window": true}),
         };
         if let Some(snapshot) = self
@@ -1531,7 +1531,7 @@ impl App {
 
     /// The window's ids bound: the window synced, drawn, and its file opened.
     fn bind(&mut self, def_id: i32, ids: Value, widgets: Vec<i32>, title: &str) {
-        let Some((member, empty, kind, session, save_to)) =
+        let Some((member, empty, kind, document, save_to)) =
             self.windows.get_mut(&def_id).map(|w| {
                 w.ids = Some(ids.clone());
                 w.widgets = widgets;
@@ -1539,7 +1539,7 @@ impl App {
                     w.member,
                     w.empty,
                     w.kind,
-                    w.session.take(),
+                    w.document.take(),
                     w.save_to.take(),
                 )
             })
@@ -1548,7 +1548,7 @@ impl App {
         };
         match kind {
             AppKind::Multitrack => {
-                return self.bind_multitrack(def_id, member, &ids, session, save_to);
+                return self.bind_multitrack(def_id, member, &ids, document, save_to);
             }
             AppKind::Roll { .. } | AppKind::Notes => {
                 // **a roll no client holds is its sequence's only holder** --
@@ -1558,7 +1558,7 @@ impl App {
                 // to the file it read.
                 let asks =
                     kind == AppKind::Notes && self.windows.get(&def_id).is_none_or(Window::asks);
-                let file = save_to.unwrap_or(session);
+                let file = save_to.unwrap_or(document);
                 self.member_call(
                     member,
                     json!({"verb": "sync", "window": def_id, "asks": asks, "path": file,
@@ -1582,7 +1582,7 @@ impl App {
                 let asks = self.windows.get(&def_id).is_none_or(Window::asks);
                 // where its Save writes: the host's word when it said, or
                 // the file it read
-                let file = save_to.unwrap_or(session);
+                let file = save_to.unwrap_or(document);
                 let sync = json!({"verb": "sync", "window": def_id, "title": title, "path": file,
                     "asks": asks});
                 self.member_call(member, sync);
@@ -1847,7 +1847,7 @@ impl App {
                     // what it let go of is nobody's to bring forward
                     #[cfg(feature = "notation")]
                     if window.kind == AppKind::Score {
-                        window.session = None;
+                        window.document = None;
                     }
                     // the client still holds the window, and hears it, but
                     // keeps none of what it holds now

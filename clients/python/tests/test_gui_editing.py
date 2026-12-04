@@ -47,7 +47,7 @@ class DialDomain(Domain):
         return {"intent": "setpoints",
                 "points": [{"at": 0.0, "value": structure.value}]}
 
-    def project(self, structure, payload) -> bool:
+    def apply_payload(self, structure, payload) -> bool:
         value = float(payload["points"][0]["value"])
         if value == structure.value:
             return False        # a resend is not an edit
@@ -232,10 +232,10 @@ class TwoTurnDomain(DialDomain):
             return None
         return super().current(structure, payload)
 
-    def project(self, structure, payload) -> bool:
+    def apply_payload(self, structure, payload) -> bool:
         if payload["points"][0]["value"] == "boom":
             raise RuntimeError("the dial would not turn")
-        return super().project(structure, payload)
+        return super().apply_payload(structure, payload)
 
 
 def test_a_gesture_lands_whole_or_not_at_all():

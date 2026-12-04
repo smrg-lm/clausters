@@ -85,7 +85,7 @@ pub enum Step {
         to: String,
     },
     /// **Copy a file, and wait for it**: what an import that keeps its files
-    /// in a session's folder does with each, the user's own left as it
+    /// in a multitrack's folder does with each, the user's own left as it
     /// was. The endpoint copies it a piece at a time in its own filesystem
     /// (the disk natively, the page's storage in a tab), named `to` once it
     /// is whole.
@@ -101,7 +101,7 @@ pub enum Step {
         /// Destination path.
         path: String,
         /// The document's bytes, captured at preparation: text for a
-        /// session or a score, binary for a MIDI file.
+        /// multitrack or a score, binary for a MIDI file.
         contents: Vec<u8>,
     },
 }

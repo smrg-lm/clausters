@@ -147,7 +147,7 @@ class Domain:
         """
         raise NotImplementedError
 
-    def project(self, structure, payload: dict) -> bool:
+    def apply_payload(self, structure, payload: dict) -> bool:
         """Write a payload onto the client object, and say whether it changed
         anything.
 

@@ -52,16 +52,16 @@ pub struct BufferLocation {
 
 /// **One span of a file** a clipboard of segments names: where the file is,
 /// which frames of it, the fades at its two ends and its channel map -- a
-/// [`crate::session::Part`] with its source named by **location** rather than
-/// by a session's id, so it means the same thing in any session it is pasted
+/// [`crate::file::Part`] with its source named by **location** rather than
+/// by a document's id, so it means the same thing in any document it is pasted
 /// into.
 ///
-/// It carries the file's shape too, so a paste adds the source to a session's
+/// It carries the file's shape too, so a paste adds the source to a document's
 /// table without reading the file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SegmentPart {
     /// The file, by an absolute path: what a part over it names in another
-    /// session, whose folder is somewhere else.
+    /// document, whose folder is somewhere else.
     pub path: String,
     /// The first frame of the file it reads.
     pub start: u64,
@@ -73,10 +73,10 @@ pub struct SegmentPart {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub fade_out: u64,
     /// The shape of each fade.
-    #[serde(default, skip_serializing_if = "crate::session::SeamShape::is_linear")]
-    pub fade_in_shape: crate::session::SeamShape,
-    #[serde(default, skip_serializing_if = "crate::session::SeamShape::is_linear")]
-    pub fade_out_shape: crate::session::SeamShape,
+    #[serde(default, skip_serializing_if = "crate::file::SeamShape::is_linear")]
+    pub fade_in_shape: crate::file::SeamShape,
+    #[serde(default, skip_serializing_if = "crate::file::SeamShape::is_linear")]
+    pub fade_out_shape: crate::file::SeamShape,
     /// Which channel of the file each channel of the copy reads; the identity
     /// when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,7 +156,7 @@ pub enum Content {
     /// **Spans of files, named rather than carried**: what an editor whose
     /// takes live on disk copies. A copy of an hour is a few parts, and a
     /// paste is an edit of a list -- in the same window, another window or
-    /// another session, since each part names its file by location. No sample
+    /// another document, since each part names its file by location. No sample
     /// travels and no blob goes beside it, so it crosses as text.
     Segments {
         /// How many channels the copy has.
@@ -298,7 +298,7 @@ impl Clipboard {
     }
 
     /// The files a clipboard of segments names, each once: a root that keeps
-    /// a render alive ([`crate::session::SessionFile::release_renders`]).
+    /// a render alive ([`crate::file::DocumentFile::release_renders`]).
     pub fn files(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
         if let Content::Segments { parts, held, .. } = &self.content {

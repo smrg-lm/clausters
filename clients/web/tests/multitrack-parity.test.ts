@@ -18,13 +18,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { loadCore } from "../src/base/core.ts";
-import { SESSION_FORMAT } from "../src/document.ts";
+import { DOCUMENT_FORMAT } from "../src/document.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
 import { Automation, Multitrack, Content, Fade, FrozenSource, Source, Span, Tempo,
          Track } from "../src/document.ts";
-import { MultitrackSession, MultitrackView, TakeLaneView,
+import { MultitrackFile, MultitrackView, TakeLaneView,
          TrackView } from "../src/gui/editing/index.ts";
 import type { TakeLane } from "../src/document.ts";
 
@@ -364,33 +364,33 @@ test("a block is one entry undone in one step", () => {
     assert.deepEqual([r.position, r.length, t.name], [5, 1, "kept"]);
 });
 
-// ---- the session: the multitrack, and where its samples are ----
+// ---- the file: the multitrack, and where its samples are ----
 
-const SESSION = new URL("./multitrack-session-vectors.json", import.meta.url);
+const SESSION = new URL("./multitrack-file-vectors.json", import.meta.url);
 
 async function saved(): Promise<Record<string, unknown>> {
     return JSON.parse(await readFile(SESSION, "utf8"));
 }
 
-test("the client's session parses and survives a round trip", async () => {
+test("the client's file parses and survives a round trip", async () => {
     const written = await saved();
-    assert.deepEqual(MultitrackSession.read(written).write(), written);
+    assert.deepEqual(MultitrackFile.read(written).write(), written);
 });
 
 test("a source table written there reads as sources here", async () => {
-    const session = MultitrackSession.read(await saved());
-    assert.equal(session.sources.size, 6);
-    const take = session.source(100);
+    const file = MultitrackFile.read(await saved());
+    assert.equal(file.sources.size, 6);
+    const take = file.source(100);
     assert.deepEqual(take?.location, { at: "file", path: "takes/100.wav" });
     assert.equal(take?.lifetime, "session");
     assert.equal(take?.channels, 2);
     assert.equal(take?.sampleRate, 48000);
     // Carried and never interpreted: what produced these samples.
-    assert.deepEqual(session.source(200)?.provenance, { def: "sines" });
+    assert.deepEqual(file.source(200)?.provenance, { def: "sines" });
 });
 
 test("a sequence is saved as a file and the user's is never written", async () => {
-    // A sequence of a MIDI format is a file of the session's folder once it is
+    // A sequence of a MIDI format is a file of the file's folder once it is
     // saved; one opened from the user's file and left as it was is named
     // there; an edit of it goes into `sequences/` and the user's file stays
     // byte for byte; one of the `events` format stays inside.
@@ -410,27 +410,27 @@ test("a sequence is saved as a file and the user's is never written", async () =
         const built = new EventSequence([[0.0, new Event({ midinote: 67, sustain: 1.0 })]]);
         built.setMidi("1.0");
         const events = new EventSequence([[0.0, new Event({ freq: 440, sustain: 1.0 })]]);
-        await mkdir(`${root}/session`);
-        const session = new MultitrackSession();
-        session.sources.set(1, Source.events(opened));
-        session.sources.set(2, Source.events(built));
-        session.sources.set(3, Source.events(events));
-        const path = await session.save(`${root}/session/s.json`);
+        await mkdir(`${root}/file`);
+        const file = new MultitrackFile();
+        file.sources.set(1, Source.events(opened));
+        file.sources.set(2, Source.events(built));
+        file.sources.set(3, Source.events(events));
+        const path = await file.save(`${root}/file/s.json`);
         const table = async () =>
             JSON.parse(await read(path, "utf8")).sources as Record<string, { location: Record<string, unknown> }>;
         let written = await table();
         assert.deepEqual(written["1"].location, { at: "file", path: song });
         assert.deepEqual(written["2"].location, { at: "file", path: "sequences/sequence-2.mid" });
         assert.equal(written["3"].location.at, "events");
-        const back = await EventSequence.open(`${root}/session/sequences/sequence-2.mid`);
+        const back = await EventSequence.open(`${root}/file/sequences/sequence-2.mid`);
         assert.deepEqual([...back.events].map((e) => e.get("midinote")), [67]);
-        // the user's sequence edited: written beside the session, not over it
+        // the user's sequence edited: written beside the file, not over it
         opened.events.add(1.0, new Event({ midinote: 64, sustain: 1.0 }));
-        await session.save();
+        await file.save();
         written = await table();
         assert.deepEqual(written["1"].location, { at: "file", path: "sequences/song.mid" });
         assert.deepEqual(await read(song), original);
-        assert.equal([...(await EventSequence.open(`${root}/session/sequences/song.mid`)).events].length, 2);
+        assert.equal([...(await EventSequence.open(`${root}/file/sequences/song.mid`)).events].length, 2);
     } finally {
         await rm(root, { recursive: true, force: true });
     }
@@ -441,48 +441,48 @@ test("a sequence of events is a source held in the file", async () => {
     // handle itself held by the table, so a save writes what an editor did.
     await loadCore();
     const notes = new EventSequence([[1.0, new Event({ midinote: 60, sustain: 0.5 })]]);
-    const session = new MultitrackSession();
-    session.sources.set(900, Source.events(notes));
+    const file = new MultitrackFile();
+    file.sources.set(900, Source.events(notes));
     notes.events.add(2.0, new Event({ midinote: 64, sustain: 0.5 }));
-    const written = session.write();
+    const written = file.write();
     const location = ((written.sources as Record<string, Record<string, unknown>>)["900"]
         .location) as { at: string; sequence: { events: unknown[] } };
     assert.ok(location.at === "events" && location.sequence.events.length === 2);
-    const back = MultitrackSession.read(written);
+    const back = MultitrackFile.read(written);
     assert.deepEqual(back.source(900)?.sequence?.data(), notes.data());
     assert.deepEqual(back.write(), written);
-    assert.deepEqual(session.volatile(), [], "its events are in the file");
-    assert.equal(session.sequences().get(900), notes, "the handle itself");
+    assert.deepEqual(file.volatile(), [], "its events are in the file");
+    assert.equal(file.sequences().get(900), notes, "the handle itself");
 });
 
 test("a save that cannot promise everything says which part", async () => {
     // The three states a table has to be able to hold, each read back as
     // itself: a file that is there, samples nobody wrote down, and a working
     // copy whose destructive edit is still open.
-    const session = MultitrackSession.read(await saved());
-    assert.deepEqual(session.volatile(), [201]);
-    assert.deepEqual(session.openEdits(), [300]);
-    assert.equal(session.source(300)?.lifetime, "temporary");
+    const file = MultitrackFile.read(await saved());
+    assert.deepEqual(file.volatile(), [201]);
+    assert.deepEqual(file.openEdits(), [300]);
+    assert.equal(file.source(300)?.lifetime, "temporary");
 
     // A save mid-edit promotes the copy and leaves the edit open.
-    assert.ok(session.promote(300));
-    assert.equal(session.source(300)?.lifetime, "session");
-    assert.deepEqual(session.openEdits(), [300], "still undecided, and that is the point");
-    assert.ok(session.confirm(300));
-    assert.deepEqual(session.openEdits(), []);
+    assert.ok(file.promote(300));
+    assert.equal(file.source(300)?.lifetime, "session");
+    assert.deepEqual(file.openEdits(), [300], "still undecided, and that is the point");
+    assert.ok(file.confirm(300));
+    assert.deepEqual(file.openEdits(), []);
 });
 
-test("the multitrack inside the session is the same multitrack", async () => {
-    const session = MultitrackSession.read(await saved());
-    assert.deepEqual(session.multitrack.write(), await vector());
-    assert.deepEqual(session.dangling(), []);
+test("the multitrack inside the file is the same multitrack", async () => {
+    const file = MultitrackFile.read(await saved());
+    assert.deepEqual(file.multitrack.write(), await vector());
+    assert.deepEqual(file.dangling(), []);
 });
 
 test("an absent multitrack reads as an empty one rather than as nothing", () => {
-    const session = MultitrackSession.read({ format: SESSION_FORMAT });
-    assert.equal(session.multitrack.tracks.length, 0);
-    assert.deepEqual(session.write(),
-        { format: SESSION_FORMAT, metadata: { application: "multitrack" } });
+    const file = MultitrackFile.read({ format: DOCUMENT_FORMAT });
+    assert.equal(file.multitrack.tracks.length, 0);
+    assert.deepEqual(file.write(),
+        { format: DOCUMENT_FORMAT, metadata: { application: "multitrack" } });
 });
 
 test("a frozen source keeps what the table said", () => {
@@ -494,39 +494,39 @@ test("a frozen source keeps what the table said", () => {
     assert.equal(new FrozenSource(701).path, undefined);
 });
 
-test("a session keeps where a pass ends", () => {
-    // The transport's end is the session's, in the three forms a playback
+test("a file keeps where a pass ends", () => {
+    // The transport's end is the file's, in the three forms a playback
     // takes it: none for a pass that rolls on -- which is not written --
     // "contents", and a number of seconds for an end marker.
-    assert.ok(!("end" in new MultitrackSession().write()));
-    assert.equal(MultitrackSession.read({ format: SESSION_FORMAT }).end, null);
+    assert.ok(!("end" in new MultitrackFile().write()));
+    assert.equal(MultitrackFile.read({ format: DOCUMENT_FORMAT }).end, null);
     for (const end of ["contents", 12.5] as const) {
-        const session = new MultitrackSession();
-        session.end = end;
-        const written = session.write();
+        const file = new MultitrackFile();
+        file.end = end;
+        const written = file.write();
         assert.equal(written.end, end);
-        assert.equal(MultitrackSession.read(written).end, end);
-        assert.ok(!("end" in MultitrackSession.read(written).contents));
+        assert.equal(MultitrackFile.read(written).end, end);
+        assert.ok(!("end" in MultitrackFile.read(written).contents));
     }
 });
 
-test("a session field a newer writer added survives", () => {
-    const written = { format: SESSION_FORMAT, metadata: { application: "multitrack" },
+test("a file field a newer writer added survives", () => {
+    const written = { format: DOCUMENT_FORMAT, metadata: { application: "multitrack" },
                       mixer: { buses: [{ id: 1, name: "reverb" }] } };
-    assert.deepEqual(MultitrackSession.read(written).write(), written);
+    assert.deepEqual(MultitrackFile.read(written).write(), written);
 });
 
-test("a session names its application and another's is refused", () => {
+test("a file names its application and another's is refused", () => {
     // The file says whose it is, since every application's file is JSON: a
     // file with no metadata is the multitrack's, another's is refused.
-    assert.deepEqual(new MultitrackSession().write().metadata, { application: "multitrack" });
-    assert.equal(MultitrackSession.read({ format: SESSION_FORMAT }).metadata.application, "multitrack");
+    assert.deepEqual(new MultitrackFile().write().metadata, { application: "multitrack" });
+    assert.equal(MultitrackFile.read({ format: DOCUMENT_FORMAT }).metadata.application, "multitrack");
     assert.throws(
-        () => MultitrackSession.read({ format: SESSION_FORMAT, metadata: { application: "roll" } }),
+        () => MultitrackFile.read({ format: DOCUMENT_FORMAT, metadata: { application: "roll" } }),
         /roll/);
 });
 
-test("a format 2 session opens in seconds", async () => {
+test("a format 2 file opens in seconds", async () => {
     // An older file is read through the crate's migration: its beats go to
     // seconds through the tempo map it saved, and it is written back current.
     await loadCore();
@@ -538,12 +538,12 @@ test("a format 2 session opens in seconds", async () => {
             content: { fill: "window", window: {
                 source: { source: 1, lifetime: "session" },
                 start: 0.0, duration: 2.0 } } }] }] }] } };
-    const session = MultitrackSession.read(old);
-    assert.equal(session.format, SESSION_FORMAT);
-    assert.equal(session.multitrack.tempo[0]!.tempo, 2.0);
-    const region = session.multitrack.tracks.item(0).takeLanes.item(0).regions.item(0);
+    const file = MultitrackFile.read(old);
+    assert.equal(file.format, DOCUMENT_FORMAT);
+    assert.equal(file.multitrack.tempo[0]!.tempo, 2.0);
+    const region = file.multitrack.tracks.item(0).takeLanes.item(0).regions.item(0);
     assert.deepEqual([region.position, region.length], [1.0, 2.0]);
-    assert.equal(session.multitrack.markers.item(0).at, 4.0);
+    assert.equal(file.multitrack.markers.item(0).at, 4.0);
 });
 
 // ---- the presentation: what a window shows of a multitrack ----
@@ -560,28 +560,28 @@ function aMultitrack(): Multitrack {
         { id: 30, take_lanes: [{ id: 31 }] }] });
 }
 
-test("the session carries two views of one multitrack and they disagree on purpose", async () => {
+test("the file carries two views of one multitrack and they disagree on purpose", async () => {
     // The crossing: screen state written by the Python client, parsed by the
     // crate, read back here. A reader that dropped the field would open the
     // same music and lose the window.
-    const session = MultitrackSession.read(await saved());
-    assert.equal(session.views.length, 2);
+    const file = MultitrackFile.read(await saved());
+    assert.equal(file.views.length, 2);
 
-    const arranger = session.views[0];
+    const arranger = file.views[0];
     assert.equal(arranger.name, "arranger");
     assert.equal(arranger.visible?.length, 48);
     assert.equal(arranger.quant, 4);
     assert.equal(arranger.autofit, true, "the default, and left out of the file");
     assert.deepEqual(arranger.selected, [20, 32]);
     assert.equal(arranger.focused, 20);
-    const vocals = track(session.multitrack, 10);
+    const vocals = track(file.multitrack, 10);
     assert.equal(arranger.track(vocals).height, 96);
     assert.equal(arranger.track(vocals).takeLanesShown, true, "comping open");
-    assert.equal(arranger.track(track(session.multitrack, 30)).color, "#4488cc");
+    assert.equal(arranger.track(track(file.multitrack, 30)).color, "#4488cc");
     assert.equal(arranger.takeLane(vocals.takeLanes.item(1)).height, 32);
     assert.deepEqual(arranger.extra.fold, "tracks", "a newer window's own state");
 
-    const editor = session.views[1];
+    const editor = file.views[1];
     assert.equal(editor.visible?.start, 8);
     assert.equal(editor.quant, 0.25, "the same multitrack, a finer grid");
     assert.equal(editor.autofit, false, "an editor's window is the reader's");
@@ -602,10 +602,10 @@ test("a view says nothing about what plays", () => {
     view.name = "arranger";
     view.visible = new Span(0, 32);
     view.trackView(multitrack.tracks.item(0)).height = 96;
-    const session = new MultitrackSession();
-    session.multitrack = multitrack;
-    session.views = [view];
-    const back = MultitrackSession.read(session.write());
+    const file = new MultitrackFile();
+    file.multitrack = multitrack;
+    file.views = [view];
+    const back = MultitrackFile.read(file.write());
     assert.deepEqual(back.multitrack.write(), written);
     assert.equal(back.views[0]!.track(back.multitrack.tracks.item(0)).height, 96);
 });
@@ -651,11 +651,11 @@ test("a field a newer window wrote survives a load and a save", () => {
     assert.deepEqual(view.write(), written);
 });
 
-test("a session written without views reads back without them", () => {
-    const session = new MultitrackSession();
-    session.multitrack = aMultitrack();
-    assert.equal(session.write().views, undefined);
-    assert.deepEqual(MultitrackSession.read(session.write()).views, []);
+test("a file written without views reads back without them", () => {
+    const file = new MultitrackFile();
+    file.multitrack = aMultitrack();
+    assert.equal(file.write().views, undefined);
+    assert.deepEqual(MultitrackFile.read(file.write()).views, []);
 });
 
 test("a document value is read as the crate reads it", async () => {
@@ -694,10 +694,10 @@ test("a fade writes the shape the crate reads", () => {
 });
 
 test("a source the general tree names is dangling too", () => {
-    // A node of the session's general tree names a source as a region does,
+    // A node of the file's general tree names a source as a region does,
     // so one the table does not hold is reported, as the crate reads it.
-    const session = MultitrackSession.read({
-        format: SESSION_FORMAT,
+    const file = MultitrackFile.read({
+        format: DOCUMENT_FORMAT,
         document: {
             version: 1,
             root: {
@@ -707,5 +707,5 @@ test("a source the general tree names is dangling too", () => {
             },
         },
     });
-    assert.deepEqual(session.dangling(), [9]);
+    assert.deepEqual(file.dangling(), [9]);
 });

@@ -2845,7 +2845,7 @@ my_project/
 The order is the one below, except that `X52` needs only `X46`, and `X50` needs
 nothing.
 
-- ⬜ **X46 - The names: a session is a running one, and a project is a
+- ✅ **X46 - The names: a session is a running one, and a project is a
   folder.** "Session" names three things: the clients' `Session` (a server, its
   clocks and its random context, in memory), a multitrack's file and the code
   editor's interpreter. The file is the one whose name is wrong. No behavior

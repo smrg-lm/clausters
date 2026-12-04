@@ -1,5 +1,5 @@
 // `MultitrackEditor`: the handler of the multitrack the GUI host holds, over
-// a saved session or over a multitrack handed to it whole, with the same
+// a saved file or over a multitrack handed to it whole, with the same
 // cases as the Python client's `tests/test_gui_multitrack_edit.py`.
 //
 // What is checked is this client's half: which call each member makes
@@ -14,7 +14,7 @@ import test from "node:test";
 import { MultitrackEditor, edit, openApp } from "../src/gui/editing/index.ts";
 import type { GuiHost } from "../src/gui/host.ts";
 import { Content, Multitrack, Region, Source } from "../src/document.ts";
-import { MultitrackSession } from "../src/gui/editing/multitrack-session.ts";
+import { MultitrackFile } from "../src/gui/editing/multitrack-file.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 import { loadCore } from "../src/base/core.ts";
@@ -52,7 +52,7 @@ class FakeHost {
     async openApp(app: string, options: Record<string, unknown> = {}): Promise<number> {
         this.calls.push(["open", app, { ...options }]);
         const snapshot = options.snapshot as Call | undefined;
-        this.bind(snapshot !== undefined ? snapshot.session.multitrack ?? {} :
+        this.bind(snapshot !== undefined ? snapshot.file.multitrack ?? {} :
             "path" in options || "multitrack" in options ? options.multitrack ?? {} : null,
             snapshot?.path ?? options.path ?? null);
         this.open.add(9);
@@ -93,25 +93,25 @@ class FakeHost {
             this.closeWindow();
             return false;
         }
-        if (doing.verb === "new_file" || doing.verb === "close_file" || (doing.verb === "open" && doing.session !== undefined)) {
-            // the window lets go of its session, as the host says it
-            const path = (doing.session as string | undefined) ?? null;
+        if (doing.verb === "new_file" || doing.verb === "close_file" || (doing.verb === "open" && doing.file !== undefined)) {
+            // the window lets go of its file, as the host says it
+            const path = (doing.file as string | undefined) ?? null;
             this.release(doing.verb === "close_file" ? null : (new Multitrack().write() as Call), path);
             return null;
         }
         return this.answers[doing.verb];
     }
 
-    /** The session the window shows, as the application holds it. */
+    /** The file the window shows, as the application holds it. */
     bind(written: Call | null, path: unknown = null): void {
         this.path = path === null ? null : String(path);
         this.held = written === null ? null : Multitrack.read(written);
     }
 
-    /** What the window hands back of its session: a `/gui_app_open` snapshot. */
+    /** What the window hands back of its file: a `/gui_app_open` snapshot. */
     snapshotOf(): unknown {
         if (this.held === null) return null;
-        return { session: { format: new MultitrackSession().format, multitrack: this.held.write(), sources: {} }, path: this.path, saved: null };
+        return { file: { format: new MultitrackFile().format, multitrack: this.held.write(), sources: {} }, path: this.path, saved: null };
     }
 
     /** The window goes, as the host says it: what it left the multitrack as rides with the close. */
@@ -122,7 +122,7 @@ class FakeHost {
         this.closedHandler?.();
     }
 
-    /** The hand put another session in the window (`/gui_app_released`): its opener is handed the first, and the window goes on. */
+    /** The hand put another file in the window (`/gui_app_released`): its opener is handed the first, and the window goes on. */
     release(written: Call | null = null, path: string | null = null): void {
         const snapshot = this.snapshotOf();
         this.bind(written, path);
@@ -187,31 +187,31 @@ class FakeHost {
     }
 }
 
-function aSession(path = "/songs/song.json"): MultitrackSession {
-    const session = new MultitrackSession();
-    session.path = path;
-    return session;
+function aFile(path = "/songs/song.json"): MultitrackFile {
+    const file = new MultitrackFile();
+    file.path = path;
+    return file;
 }
 
-test("openApp opens a saved session in the multitrack application", async () => {
+test("openApp opens a saved file in the multitrack application", async () => {
     const host = new FakeHost();
-    const editor = await openApp(aSession(), { host: host as unknown as GuiHost });
+    const editor = await openApp(aFile(), { host: host as unknown as GuiHost });
     assert.ok(editor instanceof MultitrackEditor);
     assert.deepEqual(host.calls[0], ["open", "multitrack", { title: "song.json", path: "/songs/song.json", keeps: true }]);
     assert.ok(editor.window !== null && !editor.closed);
-    assert.equal(await openApp(aSession(), { host: host as unknown as GuiHost }), editor, "a second call finds it");
-    const view = await edit(aSession(), { host: host as unknown as GuiHost });
+    assert.equal(await openApp(aFile(), { host: host as unknown as GuiHost }), editor, "a second call finds it");
+    const view = await edit(aFile(), { host: host as unknown as GuiHost });
     assert.deepEqual(host.calls.filter((c) => c[0] === "open").at(-1), [
         "open", "multitrack", { title: "song.json", path: "/songs/song.json", chrome: false, keeps: true },
     ]);
     assert.equal(view.chrome, false);
 });
 
-test("a session with no file is refused", () => {
-    assert.throws(() => new MultitrackEditor(new MultitrackSession()), /save it first/);
+test("a file with no file is refused", () => {
+    assert.throws(() => new MultitrackEditor(new MultitrackFile()), /save it first/);
 });
 
-test("a multitrack opens as an untitled session", async () => {
+test("a multitrack opens as an untitled file", async () => {
     const host = new FakeHost();
     const multitrack = new Multitrack();
     multitrack.tracks.add("drums");
@@ -222,7 +222,7 @@ test("a multitrack opens as an untitled session", async () => {
     assert.equal(options.title, "Untitled");
     assert.equal(options.multitrack.tracks[0].name, "drums");
     assert.equal(editor.path, null);
-    assert.equal(editor.session, null);
+    assert.equal(editor.file, null);
     assert.equal(await edit(multitrack, { host: host as unknown as GuiHost }), editor, "a second edit finds it");
 });
 
@@ -278,7 +278,7 @@ test("what a hand does in the window reaches the page's multitrack", async () =>
 
 test("the transport and the save are calls to the application", async () => {
     const host = new FakeHost();
-    const editor = new MultitrackEditor(aSession("/songs/other.json"), { title: "mix" });
+    const editor = new MultitrackEditor(aFile("/songs/other.json"), { title: "mix" });
     await editor.open(host as unknown as GuiHost);
     await editor.transport.play(1.0, 2.0, { looping: true });
     assert.deepEqual(host.last(), { do: { verb: "play", looping: true, range: [1.0, 2.0] } });
@@ -300,7 +300,7 @@ test("the transport and the save are calls to the application", async () => {
 
 test("the grid is the window's", async () => {
     const host = new FakeHost({ verb: { grid: 0.5, snap: true } });
-    const editor = await edit(aSession(), { host: host as unknown as GuiHost });
+    const editor = await edit(aFile(), { host: host as unknown as GuiHost });
     assert.equal(await editor.grid(), 0.5);
     assert.equal(await editor.snapToGrid(), true);
     await editor.setGrid(0.25);
@@ -328,7 +328,7 @@ test("what the hand holds is the window's", async () => {
 });
 
 
-test("a window that lets go of the session hands the multitrack back", async () => {
+test("a window that lets go of the file hands the multitrack back", async () => {
     const host = new FakeHost();
     const original = new Multitrack();
     const track = original.tracks.add("original");
@@ -348,7 +348,7 @@ test("a window that lets go of the session hands the multitrack back", async () 
     assert.equal([...host.held!.tracks][0]!.name, "replacement");
 });
 
-test("an editor can open without a session", async () => {
+test("an editor can open without a file", async () => {
     const host = new FakeHost();
     const editor = new MultitrackEditor();
     await editor.open(host as unknown as GuiHost);
@@ -375,7 +375,7 @@ test("reopening keeps the same object and its local changes", async () => {
     assert.equal(track.name, "after close");
 });
 
-test("the window's file verbs hand the session back", async () => {
+test("the window's file verbs hand the file back", async () => {
     const host = new FakeHost();
     const original = new Multitrack();
     original.tracks.add("original");
@@ -385,7 +385,7 @@ test("the window's file verbs hand the session back", async () => {
     assert.ok(!editor.closed);
     assert.equal(editor.multitrack, original);
     await editor.openFile("/songs/next.json");
-    assert.deepEqual(host.last(), { do: { verb: "open", session: "/songs/next.json" } });
+    assert.deepEqual(host.last(), { do: { verb: "open", path: "/songs/next.json" } });
     assert.ok(!editor.closed, "the window is still the handler's");
     await editor.closeFile();
     assert.deepEqual(host.last(), { do: { verb: "close_file" } });
@@ -403,16 +403,16 @@ test("a box of notes opens its roll for the page", async () => {
         [0.5, new Event({ midinote: 64, sustain: 0.4 })],
     ]);
     host.rollState = notes.data();
-    const session = aSession();
-    const keys = session.multitrack.tracks.add("keys");
+    const file = aFile();
+    const keys = file.multitrack.tracks.add("keys");
     const box = keys.activeTakeLane!.regions.add(0, 2, onto(7), { name: "keys" });
     const other = keys.activeTakeLane!.regions.add(4, 2, onto(3), { name: "take" });
-    session.sources.set(7, Source.events(notes));
-    const written = session.multitrack.write() as Call;
-    const editor = (await edit(session, { host: host as unknown as GuiHost })) as MultitrackEditor;
-    // the window holds the session's multitrack, as the application reads it
+    file.sources.set(7, Source.events(notes));
+    const written = file.multitrack.write() as Call;
+    const editor = (await edit(file, { host: host as unknown as GuiHost })) as MultitrackEditor;
+    // the window holds the file's multitrack, as the application reads it
     // from its file, and the page's copy follows it
-    host.bind(written, session.path);
+    host.bind(written, file.path);
     host.handChanged();
     await editor.output();
     await assert.rejects(editor.openRoll(other), RangeError, "a box of no notes opens nothing");

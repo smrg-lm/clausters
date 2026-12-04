@@ -37,7 +37,7 @@ The multitrack
 
 The structure the multitrack editor edits, in the field's own vocabulary:
 
-- A **source** is samples. It lives outside the multitrack -- the session
+- A **source** is samples. It lives outside the multitrack -- the file
   file's table says where -- and is never overwritten.
 - A `Region` is **one placed thing**: a span of the timeline (where it starts,
   how long, its fades, which of the overlapping ones is on top) plus a
@@ -80,16 +80,16 @@ reads them is a ruler drawing beats and bars over the seconds and a snap to
 them. `Multitrack.tempo_map` is that map as a `clausters.base.TempoMap`, so a
 script that wants a region on bar five asks it where bar five is.
 
-The session file
+The document file
 ----------------
 
-A `SessionFile` is what every application's file holds: the format, the
+A `DocumentFile` is what every application's file holds: the format, the
 application it belongs to, the general tree, the source table (`Source`, or a
 `FrozenSource` for samples this process does not hold) and what produced the
 whole. What an application keeps beside them is its own and is read by it: the
-multitrack's file is `clausters.gui.editing.MultitrackSession`, with its
+multitrack's file is `clausters.gui.editing.MultitrackFile`, with its
 tracks, its windows' views and where a pass ends, beside the multitrack's
-editor. `FIRST_VERSION` and `SESSION_FORMAT` are the numbers the format itself
+editor. `FIRST_VERSION` and `DOCUMENT_FORMAT` are the numbers the format itself
 carries.
 
 Usage::
@@ -108,12 +108,12 @@ from .._native import (MULTITRACK, EVENTS, PARTS, POINTS, SAMPLES, TREE, Documen
                        domain_edit_all)
 from .._native import document_apply as apply_intent
 from .._native import document_resolve as resolve_selection
-from ._format import FIRST_VERSION, SESSION_FORMAT
+from ._format import FIRST_VERSION, DOCUMENT_FORMAT
 from ._history import Editing, UndoHistory
 from ._multitrack import (Automation, Content, Curves, Fade, Marker, Markers,
                           Multitrack, Region, Regions, TakeLane, TakeLanes, Track,
                           Tracks)
-from ._session_file import FrozenSource, SessionFile, Source
+from ._document_file import FrozenSource, DocumentFile, Source
 from ._timeline import Meter, Span, Tempo
 
 __all__ = [
@@ -121,7 +121,7 @@ __all__ = [
     "EVENTS",
     "PARTS",
     "FIRST_VERSION",
-    "SESSION_FORMAT",
+    "DOCUMENT_FORMAT",
     "POINTS",
     "SAMPLES",
     "TREE",
@@ -145,7 +145,7 @@ __all__ = [
     "Multitrack",
     "Region",
     "Regions",
-    "SessionFile",
+    "DocumentFile",
     "Source",
     "Span",
     "TakeLane",

@@ -170,7 +170,7 @@ export abstract class Domain<S = unknown> {
      * The one door, so an edit, the projection of an inverse and the adoption of
      * a redone state cannot disagree about which of the three happened.
      */
-    abstract project(structure: S, payload: unknown): boolean;
+    abstract applyPayload(structure: S, payload: unknown): boolean;
 
     /**
      * What an undo menu calls this edit.

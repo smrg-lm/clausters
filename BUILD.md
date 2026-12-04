@@ -337,7 +337,7 @@ artifacts, each with the features its mode needs:
 
 The host is built as the **standalone application** rather than only as a
 client: `clausters-gui --standalone <name>` and `clausters-gui --multitrack <file>`
-open a window with the embedded server behind them, so a saved session sounds
+open a window with the embedded server behind them, so a saved multitrack sounds
 from an installed wheel with no script and no server process. In that mode the
 host *is* `clausters` the server with a window over it, which is why it is
 packaged the same way -- it links libfaust and carries the same `DT_RPATH`

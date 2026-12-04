@@ -124,7 +124,7 @@ mod shape_name {
     pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<i32, D::Error> {
         // Anything that is not a known name -- a client's own object from
         // before the shape was a segment's, a typo -- is the default, rather
-        // than a session that will not open.
+        // than a multitrack that will not open.
         let value = serde_json::Value::deserialize(input)?;
         let name = value.as_str().unwrap_or_default();
         Ok((SHAPE_STEP..=SHAPE_HOLD)
@@ -174,12 +174,12 @@ pub struct Edge {
 /// [`crate::SegmentRef`]. That one may be onto a **node** of its document
 /// ([`crate::SegmentSource::Node`]), because the general tree holds content of
 /// its own for a window to read. A multitrack holds none: what a region reads
-/// is in the session's source table -- a recording, a buffer, a sequence of
+/// is in the multitrack's source table -- a recording, a buffer, a sequence of
 /// notes -- and is named by a [`SourceRef`]. So the type says so, and a window
 /// onto a node is not something a region can be.
 ///
 /// On the wire it is the object a window onto samples always was, so every
-/// session written before this type existed reads unchanged.
+/// multitrack written before this type existed reads unchanged.
 ///
 /// **Both numbers are the source's own seconds**, which were fixed when it
 /// was made and which no tempo change moves. They are not the timeline's: a
@@ -468,7 +468,7 @@ impl Region {
 /// and plays one, which is what comping is: record six passes into six take lanes,
 /// then take from each.
 ///
-/// The regions are kept in **position order**, so a written session is stable
+/// The regions are kept in **position order**, so a written multitrack is stable
 /// under re-saving and a diff of two saves is the edits rather than the
 /// iteration order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -996,7 +996,7 @@ pub struct Multitrack {
 }
 
 /// **What a multitrack is read from**: its fields as they are written, before
-/// the ids are taken in. Every reading of a multitrack (a session file, a
+/// the ids are taken in. Every reading of a multitrack (a document file, a
 /// client's JSON, a state a history restores) goes through
 /// [`ids::repair`], so a file that names one id twice opens with each thing
 /// under an id of its own rather than as two things edited into each other.
@@ -1043,7 +1043,7 @@ impl From<WrittenMultitrack> for Multitrack {
     }
 }
 
-/// **The session's defaults for the properties of a region**: what one is when
+/// **The multitrack's defaults for the properties of a region**: what one is when
 /// it does not say -- written as defaults for a property rather than as a
 /// setting of some feature, so the same table can hold another property's
 /// default later.
@@ -1051,7 +1051,7 @@ impl From<WrittenMultitrack> for Multitrack {
 pub struct Defaults {
     /// The fade every region's edge has unless the region says otherwise:
     /// [`DEFAULT_FADE`] seconds when a file names none, and `null` for none at
-    /// all in this session. An edge never meets the silence beside it as a
+    /// all in this multitrack. An edge never meets the silence beside it as a
     /// step unless somebody asked for one.
     #[serde(default = "default_fade")]
     pub fade: Option<Fade>,
@@ -1378,7 +1378,7 @@ mod tests {
 
     /// **What the multitrack once held and does not is a fill it does not
     /// know.** A composite and a window onto a node of the general document
-    /// were `clausters.form`'s tree inside this one; a session that wrote
+    /// were `clausters.form`'s tree inside this one; a multitrack that wrote
     /// either still reads, the region keeps its place and its length, and it
     /// is written back as it came -- but it is not a window, so nothing draws
     /// samples from it or plays it.
@@ -1407,7 +1407,7 @@ mod tests {
 
     #[test]
     fn a_field_a_newer_writer_added_survives_a_load_and_a_save() {
-        // The acceptance this milestone owes: a session written by a build that
+        // The acceptance this milestone owes: a multitrack written by a build that
         // knows more than this one must come back out with what it came in
         // with. Serde drops unknown fields by default, which for a format with
         // two writers in two languages is how a multitrack gets lost.
@@ -1544,7 +1544,7 @@ mod tests {
         r.fade_out = Some(Fade::of(Second(3.0)));
         assert_eq!(r.fades(&defaults).1, 1.0, "at most the region");
 
-        // A session with no default: the regions that state nothing meet the
+        // A multitrack with no default: the regions that state nothing meet the
         // silence beside them as a step, which is now what was asked for.
         let none = Defaults {
             fade: None,
@@ -1553,7 +1553,7 @@ mod tests {
         assert_eq!(region(2, 0.0, 1.0).fades(&none), (0.0, 0.0));
     }
 
-    /// The default is not written while it is the default, and a session that
+    /// The default is not written while it is the default, and a multitrack that
     /// turned it off writes `null` and reads it back off -- not as the
     /// default it would get from a file that names nothing.
     #[test]

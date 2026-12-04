@@ -184,7 +184,7 @@ impl Editing {
 
     /// **The file member `member`'s document was read from or last saved
     /// to**: a take's sound file (the one in view), a multitrack's
-    /// session, a roll's or a page's file. `None` for a document that has
+    /// multitrack, a roll's or a page's file. `None` for a document that has
     /// none yet (an untitled one, or a client's structure), and for a
     /// window that holds no document.
     pub fn document_path(&self, member: MemberId) -> Option<String> {

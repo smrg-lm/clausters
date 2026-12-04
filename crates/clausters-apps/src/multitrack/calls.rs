@@ -125,7 +125,7 @@ impl Call {
         }
     }
 
-    /// Window configuration and forms remain usable without a session.
+    /// Window configuration and forms remain usable without a multitrack.
     pub fn allows_empty(&self) -> bool {
         match self {
             Self::Sync(sync) => sync.multitrack.is_none(),

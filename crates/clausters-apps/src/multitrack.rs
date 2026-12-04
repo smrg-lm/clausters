@@ -38,10 +38,10 @@ use crate::chrome::{self, App};
 pub mod calls;
 pub mod dialogs;
 pub mod editor;
+pub mod file;
 pub mod import;
 pub mod operations;
 pub mod sequences;
-pub mod session;
 pub mod sources;
 pub mod view;
 
@@ -138,8 +138,8 @@ pub struct Window<'a> {
     pub close_form: Option<crate::closing::Ids>,
     /// Whether the window is the work's one holder ([`crate::closing`]).
     pub asks: bool,
-    /// **Whether the window saves its session itself**: File has Save and
-    /// Save as then. Not a session opened read-only.
+    /// **Whether the window saves its multitrack itself**: File has Save and
+    /// Save as then. Not a multitrack opened read-only.
     pub saves: bool,
     /// The dialogs ([`dialogs`]), when the holder numbered them.
     pub dialogs: Option<&'a [Value]>,
@@ -180,7 +180,7 @@ impl Window<'_> {
 }
 
 /// What the close form asks, in a multitrack's window.
-pub const UNSAVED: &str = "The session has changes that are not saved.";
+pub const UNSAVED: &str = "The multitrack has changes that are not saved.";
 
 /// **The window**, as a GuiDef rooted at a `window` node.
 ///

@@ -1,9 +1,9 @@
 use super::*;
 use crate::editing::held::HeldEngine;
-use crate::multitrack::session::MultitrackSession;
+use crate::multitrack::file::MultitrackFile;
 use crate::takes::{Header, HeldTake};
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
-use clausters_document::{Document, Lifetime, session::Source};
+use clausters_document::{Document, Lifetime, file::Source};
 use clausters_editing::apply::{Applier, Endpoint, Medium, Step};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -86,7 +86,7 @@ impl Fixture {
         editing.hold_engine(Box::new(Engine));
         let opened: Value = serde_json::from_str(&call_json(
             &mut editing,
-            &json!({"verb":"openMultitrack", "key":"session", "multitrack":{}}).to_string(),
+            &json!({"verb":"openMultitrack", "key":"song", "multitrack":{}}).to_string(),
         ))
         .unwrap();
         Self {
@@ -98,18 +98,18 @@ impl Fixture {
         }
     }
     fn open(&mut self, name: &str, sources: u64) -> Render {
-        let mut session = MultitrackSession::new(Document::empty());
+        let mut doc = MultitrackFile::new(Document::empty());
         for id in 1..=sources {
-            session.sources.insert(
+            doc.sources.insert(
                 SourceId(id),
                 Source::file(format!("{name}-{id}.wav"), Lifetime::Session),
             );
         }
         let path = self.folder.join(format!("{name}.json"));
-        std::fs::write(&path, serde_json::to_vec(&session).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
         let ran = self.editing.start(
             self.member,
-            &json!({"verb":"open", "session":path}),
+            &json!({"verb":"open", "path":path}),
             None,
             &mut self.disk,
             &mut self.ids,
@@ -163,10 +163,10 @@ fn save_confirms_only_the_snapshot_written_and_failure_keeps_the_previous_destin
     let [Step::Store { path, contents }] = &storage.steps[..] else {
         panic!("a storage step")
     };
-    let captured: MultitrackSession = serde_json::from_slice(contents).unwrap();
+    let captured: MultitrackFile = serde_json::from_slice(contents).unwrap();
     assert_eq!(
         captured.sources[&SourceId(1)].location,
-        clausters_document::session::Location::File {
+        clausters_document::file::Location::File {
             path: "save-1.wav".into()
         }
     );
@@ -181,10 +181,10 @@ fn save_confirms_only_the_snapshot_written_and_failure_keeps_the_previous_destin
         panic!()
     };
     assert_ne!(
-        editor.session_snapshot(),
+        editor.document_snapshot(),
         *editor.file().saved.as_ref().unwrap()
     );
-    let read_back: MultitrackSession =
+    let read_back: MultitrackFile =
         serde_json::from_slice(&std::fs::read(&destination).unwrap()).unwrap();
     assert_eq!(read_back, captured);
     let checkpoint = editor.file().saved.clone();
@@ -265,7 +265,7 @@ fn measurements_publish_together_and_duplicate_landings_cannot_advance_a_batch()
 }
 
 #[test]
-fn a_reply_of_a_previous_session_cannot_attach_peaks_to_reused_source_ids() {
+fn a_reply_of_a_previous_multitrack_cannot_attach_peaks_to_reused_source_ids() {
     let mut f = Fixture::new();
     let old = f.open("old", 1);
     let new = f.open("new", 1);
@@ -284,8 +284,8 @@ fn a_partial_failure_publishes_nothing_and_releases_its_lock_at_once() {
     let second = f.land(first.run, Ok(())).render.unwrap();
     let failed = f.land(second.run, Err("measurement failed".into()));
     assert!(f.peaks(1).is_none() && f.peaks(2).is_none());
-    // a session's work has nothing to recover: the refusal is repaired
-    // at once, and the session takes edits again
+    // a multitrack's work has nothing to recover: the refusal is repaired
+    // at once, and the multitrack takes edits again
     assert!(
         !f.editing
             .multitrack_runtime
@@ -328,7 +328,7 @@ fn a_failed_multitrack_walk_keeps_contents_and_order_then_undo_and_redo_work() {
     let request = Request {
         target: Target {
             member: f.member,
-            object: editor.session_binding(),
+            object: editor.document_binding(),
             server: seat.server,
         },
         command: Command::Restore,
@@ -590,7 +590,7 @@ fn typed_handle_edits_can_be_grouped_and_walked_as_one_entry() {
 }
 
 #[test]
-fn replacing_a_session_hands_back_the_one_let_go_and_closes_its_order() {
+fn replacing_a_multitrack_hands_back_the_one_let_go_and_closes_its_order() {
     let mut f = Fixture::new();
     let measured = f.open("first", 1);
     f.land(measured.run, Ok(()));
@@ -598,26 +598,25 @@ fn replacing_a_session_hands_back_the_one_let_go_and_closes_its_order() {
     let first_scope = f.editing.services.histories.selected();
     assert!(f.editing.can_undo());
     let path = f.folder.join("second.json");
-    let mut session = MultitrackSession::new(Document::empty());
-    session
-        .sources
+    let mut doc = MultitrackFile::new(Document::empty());
+    doc.sources
         .insert(SourceId(1), Source::file("second-1.wav", Lifetime::Session));
-    std::fs::write(&path, serde_json::to_vec(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
     let opened = f.editing.start(
         f.member,
-        &json!({"verb":"open", "session":path}),
+        &json!({"verb":"open", "path":path}),
         None,
         &mut f.disk,
         &mut f.ids,
     );
     assert!(matches!(opened.end, Some(Ok(_))), "{:?}", opened.end);
-    // the session let go of is handed back as the window left it
+    // the multitrack let go of is handed back as the window left it
     let released = opened
         .effects
         .iter()
         .find(|effect| effect["kind"] == "released")
-        .expect("the first session is released");
-    let markers = &released["snapshot"]["session"]["multitrack"]["markers"];
+        .expect("the first multitrack is released");
+    let markers = &released["snapshot"]["file"]["multitrack"]["markers"];
     assert_eq!(markers.as_array().map(Vec::len), Some(1), "{released}");
     assert!(
         released["snapshot"]["path"]
@@ -625,10 +624,10 @@ fn replacing_a_session_hands_back_the_one_let_go_and_closes_its_order() {
             .unwrap()
             .ends_with("first.json")
     );
-    // and its order went with it: nothing walks a session nobody holds
+    // and its order went with it: nothing walks a multitrack nobody holds
     assert!(
         !f.editing.can_undo(),
-        "the second session's order is its own"
+        "the second multitrack's order is its own"
     );
     f.editing.services.histories.select(first_scope);
     assert!(!f.editing.can_undo());
@@ -675,7 +674,7 @@ fn closing_the_file_keeps_the_window_and_an_empty_window_never_selects_another_o
         f.editing.multitrack_query(f.member, "file"),
         json!({"empty":true})
     );
-    // the session closed took its order with it; what is selected now is
+    // the multitrack closed took its order with it; what is selected now is
     // the context, and nothing refused selects another
     let scope = f.editing.services.histories.selected();
     for action in [
@@ -691,7 +690,10 @@ fn closing_the_file_keeps_the_window_and_an_empty_window_never_selects_another_o
         assert!(ran.render.is_none());
         assert_eq!(f.editing.services.histories.selected(), scope);
     }
-    assert!(!f.editing.can_undo(), "the closed session's order is gone");
+    assert!(
+        !f.editing.can_undo(),
+        "the closed multitrack's order is gone"
+    );
     assert_eq!(original.lock().unwrap().markers.len(), 1);
     let history: Value = serde_json::from_str(&call_json(
         &mut f.editing,
@@ -719,7 +721,7 @@ fn closing_the_file_keeps_the_window_and_an_empty_window_never_selects_another_o
 }
 
 #[test]
-fn opening_without_a_session_is_distinct_from_an_empty_open_session() {
+fn opening_without_a_multitrack_is_distinct_from_an_empty_open_multitrack() {
     let mut f = Fixture::new();
     let empty: Value = serde_json::from_str(&call_json(
         &mut f.editing,
@@ -774,7 +776,7 @@ fn a_failed_open_keeps_the_binding_and_an_event_from_before_replacement_is_refus
     let before = f.editing.multitrack_query(f.member, "file");
     let failed = f.editing.start(
         f.member,
-        &json!({"verb":"open","session":f.folder.join("missing.json")}),
+        &json!({"verb":"open","path":f.folder.join("missing.json")}),
         None,
         &mut f.disk,
         &mut f.ids,
@@ -813,9 +815,9 @@ fn a_snapshot_reopens_unsaved_contents_sources_and_checkpoint() {
         &mut f.ids,
     );
     assert_eq!(applied.end.unwrap().unwrap()["applied"], true);
-    let captured = f.editing.multitrack_query(f.member, "session");
+    let captured = f.editing.multitrack_query(f.member, "snapshot");
     assert!(captured["path"].as_str().unwrap().ends_with("kept.json"));
-    assert!(captured["session"]["sources"]["1"].is_object());
+    assert!(captured["file"]["sources"]["1"].is_object());
     let closed = f.editing.closing(f.member, "closeWindow");
     assert_eq!(closed["snapshot"], captured);
     let opened = f.editing.start(
@@ -832,7 +834,7 @@ fn a_snapshot_reopens_unsaved_contents_sources_and_checkpoint() {
         file["dirty"], true,
         "reopening does not confirm unsaved contents"
     );
-    assert_eq!(f.editing.multitrack_query(f.member, "session"), captured);
+    assert_eq!(f.editing.multitrack_query(f.member, "snapshot"), captured);
 }
 
 impl Fixture {
@@ -869,7 +871,7 @@ impl Fixture {
 }
 
 #[test]
-fn two_sessions_in_one_application_keep_their_histories_apart() {
+fn two_multitracks_in_one_application_keep_their_histories_apart() {
     let mut f = Fixture::new();
     let other = f.second();
     f.marker(f.member, 7);
@@ -928,7 +930,7 @@ fn a_roll_joins_its_own_multitracks_order_whatever_its_key() {
 }
 
 #[test]
-fn a_session_open_in_one_window_brings_it_forward_instead_of_opening_twice() {
+fn a_multitrack_open_in_one_window_brings_it_forward_instead_of_opening_twice() {
     let mut f = Fixture::new();
     let other = f.second();
     for (member, window) in [(f.member, 39), (other, 49)] {
@@ -949,7 +951,7 @@ fn a_session_open_in_one_window_brings_it_forward_instead_of_opening_twice() {
     let before = f.editing.multitrack_query(other, "file");
     let again = f.editing.start(
         other,
-        &json!({"verb":"open", "session":written}),
+        &json!({"verb":"open", "path":written}),
         None,
         &mut f.disk,
         &mut f.ids,
@@ -966,7 +968,7 @@ fn a_session_open_in_one_window_brings_it_forward_instead_of_opening_twice() {
     // the window that holds it opens it again from its file
     let reread = f.editing.start(
         f.member,
-        &json!({"verb":"open", "session":path}),
+        &json!({"verb":"open", "path":path}),
         None,
         &mut f.disk,
         &mut f.ids,
@@ -1038,7 +1040,7 @@ fn shows_close_form(ran: &Ran) -> bool {
 }
 
 #[test]
-fn file_new_with_unsaved_work_asks_and_dont_save_replaces_the_session() {
+fn file_new_with_unsaved_work_asks_and_dont_save_replaces_the_multitrack() {
     let mut f = Fixture::new();
     let measured = f.open("asked", 1);
     f.land(measured.run, Ok(()));
@@ -1047,7 +1049,7 @@ fn file_new_with_unsaved_work_asks_and_dont_save_replaces_the_session() {
     let asked = f.gesture(39, 1, "new_file", json!([]));
     assert!(shows_close_form(&asked), "{asked:?}");
     assert!(f.path().as_str().unwrap().ends_with("asked.json"));
-    // Cancel keeps the session as it is
+    // Cancel keeps the multitrack as it is
     f.gesture(54, 2, "click", json!([]));
     assert!(f.path().as_str().unwrap().ends_with("asked.json"));
     assert_eq!(f.markers(f.member), Some(Ok(json!({"ids":[7]}))));
@@ -1065,7 +1067,7 @@ fn file_new_with_unsaved_work_asks_and_dont_save_replaces_the_session() {
     assert_eq!(f.markers(f.member), Some(Ok(json!({"ids":[]}))));
     assert!(
         !f.editing.can_undo(),
-        "the new session has a history of its own"
+        "the new multitrack has a history of its own"
     );
 }
 
@@ -1111,7 +1113,7 @@ fn file_close_after_save_waits_for_the_write_and_an_edit_meanwhile_keeps_it() {
 }
 
 #[test]
-fn a_window_a_client_holds_changes_its_session_without_asking() {
+fn a_window_a_client_holds_changes_its_multitrack_without_asking() {
     let mut f = Fixture::new();
     let measured = f.open("held", 1);
     f.land(measured.run, Ok(()));
@@ -1133,9 +1135,9 @@ fn a_window_a_client_holds_changes_its_session_without_asking() {
 }
 
 #[test]
-fn file_open_chooses_a_session_in_the_form_and_opens_it_in_the_window() {
+fn file_open_chooses_a_multitrack_in_the_form_and_opens_it_in_the_window() {
     let mut f = Fixture::new();
-    let mut other = MultitrackSession::new(Document::empty());
+    let mut other = MultitrackFile::new(Document::empty());
     other
         .sources
         .insert(SourceId(1), Source::file("chosen-1.wav", Lifetime::Session));
@@ -1150,12 +1152,7 @@ fn file_open_chooses_a_session_in_the_form_and_opens_it_in_the_window() {
                 .contains(&format!(r#""widget":{}"#, ids["open"]))),
         "{shown:?}"
     );
-    let picked = f.gesture(
-        ids["open"],
-        3,
-        "chosen",
-        json!(["Multitrack session", path]),
-    );
+    let picked = f.gesture(ids["open"], 3, "chosen", json!(["Multitrack", path]));
     assert!(
         picked
             .effects
@@ -1167,18 +1164,17 @@ fn file_open_chooses_a_session_in_the_form_and_opens_it_in_the_window() {
 }
 
 #[test]
-fn a_session_opened_read_only_is_so_alone_and_the_one_in_its_place_saves() {
+fn a_multitrack_opened_read_only_is_so_alone_and_the_one_in_its_place_saves() {
     let mut f = Fixture::new();
-    let mut session = MultitrackSession::new(Document::empty());
-    session
-        .sources
+    let mut doc = MultitrackFile::new(Document::empty());
+    doc.sources
         .insert(SourceId(1), Source::file("kept-1.wav", Lifetime::Session));
     let path = f.folder.join("kept.json");
-    std::fs::write(&path, serde_json::to_vec(&session).unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
     f.windowed(false);
     let opened = f.editing.start(
         f.member,
-        &json!({"verb":"open", "session":path, "saveTo":null}),
+        &json!({"verb":"open", "path":path, "saveTo":null}),
         None,
         &mut f.disk,
         &mut f.ids,
@@ -1190,7 +1186,7 @@ fn a_session_opened_read_only_is_so_alone_and_the_one_in_its_place_saves() {
     assert!(saving.render.is_none(), "nothing written over the file");
     f.gesture(39, 2, "new_file", json!([]));
     assert!(save(&mut f)["reason"].is_null(), "{}", save(&mut f));
-    // the new session has no file: its Save asks where, in Save as
+    // the new multitrack has no file: its Save asks where, in Save as
     let asked = f.gesture(39, 3, "save", json!([]));
     assert!(asked.render.is_none(), "{asked:?}");
 }
@@ -1293,7 +1289,7 @@ fn a_keyed_undo_in_the_multitrack_corrects_its_roll() {
 }
 
 #[test]
-fn a_session_let_go_takes_the_order_its_rolls_are_in() {
+fn a_multitrack_let_go_takes_the_order_its_rolls_are_in() {
     let mut f = Fixture::new();
     let first = f.member;
     let roll = a_roll(&mut f, first, "sequence:5");
@@ -1312,11 +1308,14 @@ fn a_session_let_go_takes_the_order_its_rolls_are_in() {
     );
     assert!(matches!(replaced.end, Some(Ok(_))), "{replaced:?}");
     f.editing.select(Some(roll));
-    assert!(!f.editing.can_undo(), "nothing walks a session let go of");
+    assert!(
+        !f.editing.can_undo(),
+        "nothing walks a multitrack let go of"
+    );
     f.editing.select(Some(first));
     assert!(
         !f.editing.can_undo(),
-        "and the new session has its own order"
+        "and the new multitrack has its own order"
     );
 }
 
@@ -2104,14 +2103,14 @@ fn a_score_s_store_landing_after_its_window_or_its_server_went() {
     assert!(!f.editing.files.score.operations.busy(target));
 }
 
-/// **A new session's first Save asks where, after one saved from the close
-/// form**: the session before it was written and let go, by File > New or
+/// **A new multitrack's first Save asks where, after one saved from the close
+/// form**: the multitrack before it was written and let go, by File > New or
 /// by Close file and then New, and the new one, given a track by the hand,
 /// is saved under no path of the one before -- its Save brings up Save as.
 /// The hand's gestures carry the version the window was last told, as a
 /// host's do.
 #[test]
-fn a_new_sessions_first_save_after_a_close_form_save_asks_where() {
+fn a_new_multitracks_first_save_after_a_close_form_save_asks_where() {
     // the version a window was last told: the highest an answer carried
     fn told(ran: &Ran, was: i64) -> i64 {
         ran.effects
@@ -2391,18 +2390,18 @@ fn midi_file(pitch: u8) -> Vec<u8> {
 }
 
 impl Fixture {
-    /// A session in the fixture's folder whose sources are `sources`,
+    /// A multitrack in the fixture's folder whose sources are `sources`,
     /// opened; its measurements landed.
     fn open_with(&mut self, name: &str, sources: Vec<(u64, Source)>) -> std::path::PathBuf {
-        let mut session = MultitrackSession::new(Document::empty());
+        let mut doc = MultitrackFile::new(Document::empty());
         for (id, source) in sources {
-            session.sources.insert(SourceId(id), source);
+            doc.sources.insert(SourceId(id), source);
         }
         let path = self.folder.join(format!("{name}.json"));
-        std::fs::write(&path, serde_json::to_vec(&session).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
         let ran = self.editing.start(
             self.member,
-            &json!({"verb":"open", "session":path}),
+            &json!({"verb":"open", "path":path}),
             None,
             &mut self.disk,
             &mut self.ids,
@@ -2414,11 +2413,11 @@ impl Fixture {
         }
         path
     }
-    /// The session at `path` opened again in the window.
+    /// The multitrack at `path` opened again in the window.
     fn open_with_path(&mut self, path: &std::path::Path) {
         let ran = self.editing.start(
             self.member,
-            &json!({"verb":"open", "session":path}),
+            &json!({"verb":"open", "path":path}),
             None,
             &mut self.disk,
             &mut self.ids,
@@ -2429,7 +2428,7 @@ impl Fixture {
             pending = self.land(next.run, Ok(())).render;
         }
     }
-    /// The session saved where it was opened, its storage carried out as
+    /// The multitrack saved where it was opened, its storage carried out as
     /// the application carries it out: every file it writes, written.
     fn save_here(&mut self) -> Vec<String> {
         let save = self.editing.start(
@@ -2464,18 +2463,18 @@ impl Fixture {
 
 /// **A sequence's file is a source**: the user's `.mid` opens as the
 /// sequence its box reads; a save with nothing edited writes no sequence;
-/// an edit is written into the session's `sequences/`, the user's file left
-/// byte for byte, and the session opened again reads the edit.
+/// an edit is written into the multitrack's `sequences/`, the user's file left
+/// byte for byte, and the multitrack opened again reads the edit.
 #[test]
 fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
     let mut f = Fixture::new();
-    // the user's own folder, beside the session's and not in it
+    // the user's own folder, beside the multitrack's and not in it
     let outside = f.folder.with_extension("user");
     let user = outside.join("song.mid");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(&user, midi_file(60)).unwrap();
     let original = std::fs::read(&user).unwrap();
-    let session = f.open_with(
+    let doc = f.open_with(
         "seq",
         vec![(
             1,
@@ -2483,8 +2482,8 @@ fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
         )],
     );
     assert_eq!(f.first_pitch(1), 60.0);
-    // nothing edited: the session alone
-    assert_eq!(f.save_here(), [session.to_string_lossy().to_string()]);
+    // nothing edited: the multitrack alone
+    assert_eq!(f.save_here(), [doc.to_string_lossy().to_string()]);
     // an edit of the sequence
     {
         let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
@@ -2500,26 +2499,25 @@ fn a_midi_file_is_a_source_and_an_edit_never_rewrites_it() {
         written,
         [
             copy.to_string_lossy().to_string(),
-            session.to_string_lossy().to_string()
+            doc.to_string_lossy().to_string()
         ]
     );
     assert_eq!(std::fs::read(&user).unwrap(), original, "the user's file");
-    let saved: MultitrackSession =
-        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    let saved: MultitrackFile = serde_json::from_slice(&std::fs::read(&doc).unwrap()).unwrap();
     assert_eq!(
         saved.sources[&SourceId(1)].location,
-        clausters_document::session::Location::File {
+        clausters_document::file::Location::File {
             path: "sequences/song.mid".into()
         }
     );
     // opened again, it reads the edit, and a save writes it no more
-    f.open_with_path(&session);
+    f.open_with_path(&doc);
     assert_eq!(f.first_pitch(1), 62.0);
     assert_eq!(f.save_here().len(), 1);
     std::fs::remove_dir_all(&outside).unwrap();
 }
 
-/// A session written with its sequences inside writes a MIDI one out at
+/// A multitrack written with its sequences inside writes a MIDI one out at
 /// its next save, and keeps one of the `events` format inside.
 #[test]
 fn a_sequence_held_inside_is_written_out_at_the_next_save() {
@@ -2534,26 +2532,25 @@ fn a_sequence_held_inside_is_written_out_at_the_next_save() {
     events.midi = None;
     let inside = |sequence: clausters_document::EventSequence| {
         let mut source = Source::file("", Lifetime::Session);
-        source.location = clausters_document::session::Location::Events {
+        source.location = clausters_document::file::Location::Events {
             sequence: Box::new(sequence),
         };
         source
     };
-    let session = f.open_with("inside", vec![(1, inside(midi)), (2, inside(events))]);
+    let doc = f.open_with("inside", vec![(1, inside(midi)), (2, inside(events))]);
     f.editing.moved();
     let written = f.save_here();
     assert_eq!(written.len(), 2, "{written:?}");
-    let saved: MultitrackSession =
-        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    let saved: MultitrackFile = serde_json::from_slice(&std::fs::read(&doc).unwrap()).unwrap();
     assert_eq!(
         saved.sources[&SourceId(1)].location,
-        clausters_document::session::Location::File {
+        clausters_document::file::Location::File {
             path: "sequences/sequence-1.mid".into()
         }
     );
     assert!(matches!(
         saved.sources[&SourceId(2)].location,
-        clausters_document::session::Location::Events { .. }
+        clausters_document::file::Location::Events { .. }
     ));
 }
 
@@ -2572,7 +2569,7 @@ fn an_import_of_a_midi_file_places_its_tracks_and_takes_its_tempo_in_one_entry()
         crate::multitrack::import::tests::smf(&[("Lead", 72), ("Bass", 40)]),
     )
     .unwrap();
-    let session = f.open_with("midi", Vec::new());
+    let doc = f.open_with("midi", Vec::new());
     let tempo = |f: &Fixture| {
         let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
             panic!()
@@ -2589,17 +2586,16 @@ fn an_import_of_a_midi_file_places_its_tracks_and_takes_its_tempo_in_one_entry()
     f.import(json!({"verb":"undo"}));
     assert!(f.tracks().is_empty());
     assert!(tempo(&f).is_empty(), "the tempo taken back with the tracks");
-    // the file whole: the session names it where it is
+    // the file whole: the multitrack names it where it is
     f.import(json!({"verb":"import", "kind":"midi", "paths":[song], "split": false}));
     f.editing.moved();
     let written = f.save_here();
-    assert_eq!(written, [session.to_string_lossy().to_string()]);
-    let saved: MultitrackSession =
-        serde_json::from_slice(&std::fs::read(&session).unwrap()).unwrap();
+    assert_eq!(written, [doc.to_string_lossy().to_string()]);
+    let saved: MultitrackFile = serde_json::from_slice(&std::fs::read(&doc).unwrap()).unwrap();
     let source = f.tracks()[0].1[0].unwrap();
     assert_eq!(
         saved.sources[&source].location,
-        clausters_document::session::Location::File {
+        clausters_document::file::Location::File {
             path: song.to_string_lossy().to_string()
         }
     );

@@ -1,5 +1,5 @@
 //! **A sequence's file is a source**: a Standard MIDI File, a MIDI 2.0 Clip
-//! File or a score, named by a session as a take is, read when the session
+//! File or a score, named by a multitrack as a take is, read when the multitrack
 //! opens, and written at its save only when it was edited -- and never over
 //! the user's own file.
 //!
@@ -11,24 +11,24 @@
 //! **What a save writes** is decided here, once, for the window's save and
 //! for a client's ([`externalized`]): a sequence read from a file and left
 //! as it was is not written and is named where it is; one edited is
-//! written in place when its file is in the session's folder, and into the
+//! written in place when its file is in the multitrack's folder, and into the
 //! folder's `sequences/` under its file's stem when the file is the user's;
-//! a sequence no file holds yet (a session written with the sequence
+//! a sequence no file holds yet (a multitrack written with the sequence
 //! inside, one a client handed over, a MIDI track an import kept apart) is
 //! written into `sequences/` the same way. A sequence of the `events`
-//! format, which no file says, stays inside the session.
+//! format, which no file says, stays inside the multitrack.
 
 use std::collections::{BTreeSet, HashMap};
 
 use clausters_document::events::Format;
-use clausters_document::session::Location;
+use clausters_document::file::Location;
 use clausters_document::{EventSequence, SourceId};
 
-use clausters_document::session::SessionFile;
+use clausters_document::file::DocumentFile;
 
 use super::sources::{located, named};
 
-/// The folder of a session's folder its sequences are written into.
+/// The folder of a multitrack's folder its sequences are written into.
 pub const SEQUENCES: &str = "sequences";
 
 /// **A sequence as its file was read**: the file, absolute, and what it
@@ -91,25 +91,25 @@ pub struct Written {
     pub sequence: EventSequence,
 }
 
-/// **The sequence files a save of `session` into `folder` writes**, the
-/// session's table changed to name them -- each sequence it holds inside
+/// **The sequence files a save of `doc` into `folder` writes**, the
+/// multitrack's table changed to name them -- each sequence it holds inside
 /// (`Location::Events`) named by a file instead, as the module says, the
 /// rest left as they are. `read` is how each sequence's file was read;
 /// `taken` says whether a path is already a file, which a new name is
-/// numbered past. Any application's session file: the table is the
+/// numbered past. Any application's multitrack file: the table is the
 /// envelope's.
 ///
 /// A sequence whose format no file says, or one a writer here cannot write
 /// (a page, in a build with no engraver), stays inside.
 pub fn externalized(
-    session: &mut SessionFile,
+    doc: &mut DocumentFile,
     folder: &str,
     read: &HashMap<SourceId, Read>,
     taken: &dyn Fn(&str) -> bool,
 ) -> Vec<Written> {
     let mut written = Vec::new();
-    // every file the session names already, which a new one never takes
-    let mut chosen: BTreeSet<String> = session
+    // every file the multitrack names already, which a new one never takes
+    let mut chosen: BTreeSet<String> = doc
         .sources
         .values()
         .filter_map(|source| match &source.location {
@@ -117,7 +117,7 @@ pub fn externalized(
             _ => None,
         })
         .collect();
-    for (id, source) in &mut session.sources {
+    for (id, source) in &mut doc.sources {
         let Location::Events { sequence } = &source.location else {
             continue;
         };
@@ -157,8 +157,8 @@ pub fn externalized(
     written
 }
 
-/// `stem.extension` in the `sequences/` of a session in `folder`, numbered
-/// (`stem-2.mid`) past a name the session or the disk has.
+/// `stem.extension` in the `sequences/` of a multitrack in `folder`, numbered
+/// (`stem-2.mid`) past a name the multitrack or the disk has.
 fn unique(
     folder: &str,
     stem: &str,
@@ -185,7 +185,7 @@ fn unique(
 mod tests {
     use super::*;
     use clausters_document::events::MidiSpec;
-    use clausters_document::session::Source;
+    use clausters_document::file::Source;
     use clausters_document::{Document, Lifetime};
 
     fn notes(pitch: f64) -> EventSequence {
@@ -205,16 +205,16 @@ mod tests {
         (SourceId(id), source)
     }
 
-    fn session(sources: Vec<(SourceId, Source)>) -> SessionFile {
-        let mut session = SessionFile::new("multitrack", Document::empty());
+    fn doc(sources: Vec<(SourceId, Source)>) -> DocumentFile {
+        let mut doc = DocumentFile::new("multitrack", Document::empty());
         for (id, source) in sources {
-            session.sources.insert(id, source);
+            doc.sources.insert(id, source);
         }
-        session
+        doc
     }
 
-    fn location(session: &SessionFile, id: u64) -> &Location {
-        &session.sources[&SourceId(id)].location
+    fn location(doc: &DocumentFile, id: u64) -> &Location {
+        &doc.sources[&SourceId(id)].location
     }
 
     /// A file left as it was is named where it is, and written by nobody.
@@ -227,7 +227,7 @@ mod tests {
                 sequence: notes(60.0),
             },
         )]);
-        let mut saved = session(vec![inside(1, notes(60.0))]);
+        let mut saved = doc(vec![inside(1, notes(60.0))]);
         let written = externalized(&mut saved, "/s", &read, &|_| false);
         assert!(written.is_empty());
         assert_eq!(
@@ -239,9 +239,9 @@ mod tests {
     }
 
     /// The user's file edited is written into `sequences/` under its stem,
-    /// numbered past a file there; one in the session's folder in place.
+    /// numbered past a file there; one in the multitrack's folder in place.
     #[test]
-    fn an_edit_of_the_user_s_file_goes_into_the_session_s_folder() {
+    fn an_edit_of_the_user_s_file_goes_into_the_multitrack_s_folder() {
         let read = HashMap::from([
             (
                 SourceId(1),
@@ -258,7 +258,7 @@ mod tests {
                 },
             ),
         ]);
-        let mut saved = session(vec![inside(1, notes(62.0)), inside(2, notes(64.0))]);
+        let mut saved = doc(vec![inside(1, notes(62.0)), inside(2, notes(64.0))]);
         let written = externalized(&mut saved, "/s", &read, &|path| {
             path == "/s/sequences/song.mid"
         });
@@ -278,7 +278,7 @@ mod tests {
     fn a_sequence_held_inside_is_written_out_unless_no_file_says_it() {
         let mut events = notes(60.0);
         events.midi = None;
-        let mut saved = session(vec![inside(3, notes(60.0)), inside(4, events)]);
+        let mut saved = doc(vec![inside(3, notes(60.0)), inside(4, events)]);
         let written = externalized(&mut saved, "/s", &HashMap::new(), &|_| false);
         assert_eq!(written.len(), 1);
         assert_eq!(written[0].path, "/s/sequences/sequence-3.mid");

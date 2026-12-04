@@ -300,70 +300,70 @@ def test_every_lane_names_its_source_and_not_only_the_one_that_plays():
     assert named == [700, 701]
 
 
-# ---- the session: the multitrack, and where its samples are ----
+# ---- the file: the multitrack, and where its samples are ----
 
-from clausters.document import SESSION_FORMAT  # noqa: E402
+from clausters.document import DOCUMENT_FORMAT  # noqa: E402
 from clausters.document import FrozenSource, Source  # noqa: E402
-from clausters.gui.editing import MultitrackSession  # noqa: E402
+from clausters.gui.editing import MultitrackFile  # noqa: E402
 
 
-def test_a_session_keeps_where_a_pass_ends():
-    """The transport's end is the session's, in the three forms a playback
+def test_a_file_keeps_where_a_pass_ends():
+    """The transport's end is the file's, in the three forms a playback
     takes it: none for a pass that rolls on -- which is not written --
     ``"contents"``, and a number of seconds for an end marker."""
-    assert "end" not in MultitrackSession().write()
-    assert MultitrackSession.read({"format": SESSION_FORMAT}).end is None
+    assert "end" not in MultitrackFile().write()
+    assert MultitrackFile.read({"format": DOCUMENT_FORMAT}).end is None
     for end in ("contents", 12.5):
-        written = MultitrackSession(end=end).write()
+        written = MultitrackFile(end=end).write()
         assert written["end"] == end
-        assert MultitrackSession.read(written).end == end
-        assert "end" not in MultitrackSession.read(written).contents
+        assert MultitrackFile.read(written).end == end
+        assert "end" not in MultitrackFile.read(written).contents
 
 
-def test_a_session_round_trips_with_its_table():
+def test_a_file_round_trips_with_its_table():
     multitrack, _, lane = one_lane()
     place(lane, 0.0, 4.0, source=700)
-    session = MultitrackSession(multitrack=multitrack,
+    file = MultitrackFile(multitrack=multitrack,
                       sources={700: Source.file("take.wav").shaped(2, 480, 48_000.0)},
                       provenance={"script": "make.py"})
-    written = session.write()
+    written = file.write()
     assert written["sources"]["700"]["location"] == {"at": "file", "path": "take.wav"}
-    assert MultitrackSession.read(written) == session
+    assert MultitrackFile.read(written) == file
 
 
 def test_an_absent_arrangement_reads_as_an_empty_one_rather_than_as_nothing():
-    # The crate's own rule, mirrored: a session always has a multitrack, possibly
+    # The crate's own rule, mirrored: a file always has a multitrack, possibly
     # empty, so nothing downstream has to ask whether there is one.
-    session = MultitrackSession.read({"format": SESSION_FORMAT})
-    assert len(session.multitrack.tracks) == 0
-    assert session.write() == {"format": SESSION_FORMAT, "metadata": {"application": "multitrack"}}
+    file = MultitrackFile.read({"format": DOCUMENT_FORMAT})
+    assert len(file.multitrack.tracks) == 0
+    assert file.write() == {"format": DOCUMENT_FORMAT, "metadata": {"application": "multitrack"}}
 
 
 def test_a_save_knows_what_it_cannot_promise():
-    session = MultitrackSession(sources={
+    file = MultitrackFile(sources={
         1: Source.file("kept.wav"),
         2: Source.volatile(),
         3: Source.file("scratch.wav", lifetime="temporary"),
     })
-    session.sources[3].editing = {"from": 1, "confirmed": False}
-    assert session.volatile() == [2], "samples nobody wrote down"
-    assert session.open_edits() == [3], "an edit still undecided"
+    file.sources[3].editing = {"from": 1, "confirmed": False}
+    assert file.volatile() == [2], "samples nobody wrote down"
+    assert file.open_edits() == [3], "an edit still undecided"
 
     # A save mid-edit promotes the working copy and leaves the edit open:
     # auto-confirming would turn a save into an edit.
-    assert session.promote(3) and session.sources[3].lifetime == "session"
-    assert session.open_edits() == [3], "still undecided, and that is the point"
-    assert session.confirm(3) and session.open_edits() == []
-    assert not session.promote(1), "nothing temporary about it"
+    assert file.promote(3) and file.sources[3].lifetime == "session"
+    assert file.open_edits() == [3], "still undecided, and that is the point"
+    assert file.confirm(3) and file.open_edits() == []
+    assert not file.promote(1), "nothing temporary about it"
 
 
 def test_a_source_only_a_region_names_is_reported_missing():
     multitrack, track, first = one_lane()
     place(first, 0.0, 4.0, source=700)
     place(track.take_lanes.add(), 0.0, 4.0, source=701)
-    session = MultitrackSession(multitrack=multitrack, sources={700: Source.file("one.wav")})
+    file = MultitrackFile(multitrack=multitrack, sources={700: Source.file("one.wav")})
     # Every lane, not only the one that plays.
-    assert session.dangling() == [701]
+    assert file.dangling() == [701]
 
 
 def test_a_sequence_of_events_is_a_source_held_in_the_file():
@@ -373,20 +373,20 @@ def test_a_sequence_of_events_is_a_source_held_in_the_file():
     from clausters.seq.event import Event
 
     notes = EventSequence([(1.0, Event(midinote=60, sustain=0.5))])
-    session = MultitrackSession(sources={900: Source.events(notes)})
+    file = MultitrackFile(sources={900: Source.events(notes)})
     notes.events.add(2.0, Event(midinote=64, sustain=0.5))
-    written = session.write()
+    written = file.write()
     location = written["sources"]["900"]["location"]
     assert location["at"] == "events" and len(location["sequence"]["events"]) == 2
-    back = MultitrackSession.read(written)
+    back = MultitrackFile.read(written)
     assert back.sources[900].sequence.data() == notes.data()
     assert back.write() == written
-    assert session.volatile() == [], "its events are in the file"
-    assert session.sequences() == {900: notes}, "the handle itself"
+    assert file.volatile() == [], "its events are in the file"
+    assert file.sequences() == {900: notes}, "the handle itself"
 
 
 def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path):
-    # A sequence of a MIDI format is a file of the session's folder once it
+    # A sequence of a MIDI format is a file of the file's folder once it
     # is saved; one opened from the user's file and left as it was is named
     # there; an edit of it goes into `sequences/` and the user's file stays
     # byte for byte; one of the `events` format stays inside.
@@ -405,11 +405,11 @@ def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path)
     built = EventSequence([(0.0, Event(midinote=67, sustain=1.0))])
     built.set_midi("1.0")
     events = EventSequence([(0.0, Event(freq=440, sustain=1.0))])
-    folder = tmp_path / "session"
+    folder = tmp_path / "file"
     folder.mkdir()
-    session = MultitrackSession(sources={1: Source.events(opened), 2: Source.events(built),
+    file = MultitrackFile(sources={1: Source.events(opened), 2: Source.events(built),
                                          3: Source.events(events)})
-    path = session.save(folder / "s.json")
+    path = file.save(folder / "s.json")
     import json as _json
 
     written = _json.loads(open(path).read())["sources"]
@@ -418,9 +418,9 @@ def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path)
     assert written["3"]["location"]["at"] == "events"
     back = EventSequence.open(folder / "sequences" / "sequence-2.mid")
     assert [e["midinote"] for e in back.events] == [67]
-    # the user's sequence edited: written beside the session, not over it
+    # the user's sequence edited: written beside the file, not over it
     opened.events.add(1.0, Event(midinote=64, sustain=1.0))
-    session.save()
+    file.save()
     written = _json.loads(open(path).read())["sources"]
     assert written["1"]["location"] == {"at": "file", "path": "sequences/song.mid"}
     assert song.read_bytes() == original
@@ -439,22 +439,22 @@ def test_a_frozen_source_keeps_what_the_table_said():
     assert FrozenSource(701).path is None
 
 
-def test_a_session_field_a_newer_writer_added_survives():
-    written = {"format": SESSION_FORMAT, "metadata": {"application": "multitrack"},
+def test_a_file_field_a_newer_writer_added_survives():
+    written = {"format": DOCUMENT_FORMAT, "metadata": {"application": "multitrack"},
                "mixer": {"buses": [{"id": 1, "name": "reverb"}]}}
-    assert MultitrackSession.read(written).write() == written
+    assert MultitrackFile.read(written).write() == written
 
 
-def test_a_session_names_its_application_and_another_s_is_refused():
+def test_a_file_names_its_application_and_another_s_is_refused():
     # The file says whose it is, since every application's file is JSON: a
     # file with no metadata is the multitrack's, another's is refused.
-    assert MultitrackSession().write()["metadata"] == {"application": "multitrack"}
-    assert MultitrackSession.read({"format": SESSION_FORMAT}).metadata["application"] == "multitrack"
+    assert MultitrackFile().write()["metadata"] == {"application": "multitrack"}
+    assert MultitrackFile.read({"format": DOCUMENT_FORMAT}).metadata["application"] == "multitrack"
     with pytest.raises(ValueError, match="roll"):
-        MultitrackSession.read({"format": SESSION_FORMAT, "metadata": {"application": "roll"}})
+        MultitrackFile.read({"format": DOCUMENT_FORMAT, "metadata": {"application": "roll"}})
 
 
-def test_a_format_2_session_opens_in_seconds():
+def test_a_format_2_file_opens_in_seconds():
     """An older file is read through the crate's migration: its beats go to
     seconds through the tempo map it saved, and it is written back current."""
     old = {"format": 2, "multitrack": {
@@ -465,12 +465,12 @@ def test_a_format_2_session_opens_in_seconds():
             "content": {"fill": "window", "window": {
                 "source": {"source": 1, "lifetime": "session"},
                 "start": 0.0, "duration": 2.0}}}]}]}]}}
-    session = MultitrackSession.read(old)
-    assert session.format == SESSION_FORMAT
-    assert session.multitrack.tempo[0].tempo == 2.0
-    region = session.multitrack.tracks[0].take_lanes[0].regions[0]
+    file = MultitrackFile.read(old)
+    assert file.format == DOCUMENT_FORMAT
+    assert file.multitrack.tempo[0].tempo == 2.0
+    region = file.multitrack.tracks[0].take_lanes[0].regions[0]
     assert (region.position, region.length) == (1.0, 2.0)
-    assert session.multitrack.markers[0].at == 4.0
+    assert file.multitrack.markers[0].at == 4.0
 
 
 # ---- the presentation: what a window shows of a multitrack ----
@@ -503,8 +503,8 @@ def test_a_view_says_nothing_about_what_plays():
     vocals = multitrack.tracks[0]
     view = MultitrackView(name="arranger", visible=Span(0.0, 32.0))
     view.track_view(vocals).height = 96.0
-    session = MultitrackSession(multitrack=multitrack, views=[view])
-    back = MultitrackSession.read(session.write())
+    file = MultitrackFile(multitrack=multitrack, views=[view])
+    back = MultitrackFile.read(file.write())
     assert back.multitrack.write() == written
     assert back.views[0].track(back.multitrack.tracks[0]).height == 96.0
 
@@ -514,8 +514,8 @@ def test_two_windows_over_one_multitrack_are_two_views_and_disagree_on_purpose()
     editor = MultitrackView(name="editor", visible=Span(8.0, 20.0), quant=0.25,
                   autofit=False)
     editor.detail = 20
-    session = MultitrackSession(multitrack=a_multitrack(), views=[arranger, editor])
-    back = MultitrackSession.read(session.write())
+    file = MultitrackFile(multitrack=a_multitrack(), views=[arranger, editor])
+    back = MultitrackFile.read(file.write())
     assert len(back.views) == 2
     assert back.views[0].quant == 4.0
     assert back.views[1].quant == 0.25
@@ -563,10 +563,10 @@ def test_a_field_a_newer_window_wrote_survives_a_load_and_a_save():
     assert view.write() == written
 
 
-def test_a_session_written_without_views_reads_back_without_them():
-    session = MultitrackSession(multitrack=a_multitrack())
-    assert "views" not in session.write()
-    assert MultitrackSession.read(session.write()).views == []
+def test_a_file_written_without_views_reads_back_without_them():
+    file = MultitrackFile(multitrack=a_multitrack())
+    assert "views" not in file.write()
+    assert MultitrackFile.read(file.write()).views == []
 
 
 # ---- the history: a script's changes, recorded and walked ----
@@ -610,7 +610,7 @@ def test_a_document_value_is_read_as_the_crate_reads_it():
     cannot read), what it defaults is defaulted (a fade shape it has no name
     for is equal power), and what it refuses is refused (a field the format
     requires)."""
-    from clausters.document import SESSION_FORMAT, SessionFile, Source
+    from clausters.document import DOCUMENT_FORMAT, DocumentFile, Source
 
     written = {"length": 0.5, "crossfade": True}
     assert Fade.read(written).write() == written
@@ -628,7 +628,7 @@ def test_a_document_value_is_read_as_the_crate_reads_it():
     for kind, value in refused:
         with pytest.raises(ValueError):
             kind.read(value)
-    assert SessionFile.read({"metadata": {}}).format == SESSION_FORMAT
+    assert DocumentFile.read({"metadata": {}}).format == DOCUMENT_FORMAT
     # A window the crate cannot read is carried whole, as a fill it does not
     # know, rather than refused.
     broken = {"fill": "window", "window": {"source": {"source": 1}}}
@@ -644,14 +644,14 @@ def test_a_fade_writes_the_shape_the_crate_reads():
 
 
 def test_a_source_the_general_tree_names_is_dangling_too():
-    """A node of the session's general tree names a source as a region does,
+    """A node of the file's general tree names a source as a region does,
     so one the table does not hold is reported, as the crate reads it."""
-    session = MultitrackSession.read({
-        "format": SESSION_FORMAT,
+    file = MultitrackFile.read({
+        "format": DOCUMENT_FORMAT,
         "document": {"version": 1, "root": {
             "id": 5, "kind": "vector",
             "source": {"source": 9, "lifetime": "external", "generation": 0,
                        "range": {"start": 0, "end": 48000}},
             "config": {"instrument": "playbuf"}}},
     })
-    assert session.dangling() == [9]
+    assert file.dangling() == [9]

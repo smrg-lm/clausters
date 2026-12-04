@@ -190,9 +190,9 @@ impl Host {
         }
     }
 
-    /// **The multitrack editor opened for a client**, over the session its
+    /// **The multitrack editor opened for a client**, over the file its
     /// options name (`path`), over a multitrack they hand over whole
-    /// (`multitrack`, an untitled session), or over none; or why not.
+    /// (`multitrack`, an untitled one), or over none; or why not.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     fn open_app_multitrack(
         &mut self,
@@ -206,8 +206,7 @@ impl Host {
         let chrome = options["chrome"].as_bool().unwrap_or(true);
         let reply = opener(from, seq, options);
         use super::audio_app::{AppData, AppKind};
-        // a multitrack handed over whole is an untitled session; a path, the
-        // session at it
+        // a multitrack handed over whole is untitled; a path, the one at it
         let data = if let Some(snapshot) = options.get("snapshot") {
             match serde_json::from_value(snapshot.clone()) {
                 Ok(snapshot) => Ok(Some(AppData::Snapshot(Box::new(snapshot)))),

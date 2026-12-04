@@ -1,12 +1,12 @@
-//! The multitrack's session file this crate reads is the one the Python
+//! The multitrack's file this crate reads is the one the Python
 //! client writes.
 //!
-//! The vector beside it is a session saved by `clausters.gui.editing`'s
-//! `MultitrackSession` (`crates/clausters-document/tests/gen-multitrack-vector.py`
+//! The vector beside it is a file saved by `clausters.gui.editing`'s
+//! `MultitrackFile` (`crates/clausters-document/tests/gen-multitrack-vector.py`
 //! writes it, with the multitrack vector the document's own parity test
 //! reads, and both are committed). Nothing in CI runs the Python client's call
 //! sites, so without a crossing like this one the two halves could drift
-//! until a session would not open.
+//! until a file would not open.
 
 const VECTOR: &str = include_str!("../../clausters-document/tests/multitrack_vector.json");
 
@@ -14,43 +14,43 @@ fn vector() -> Multitrack {
     serde_json::from_str(VECTOR).expect("the Python client's multitrack must parse here")
 }
 
-use clausters_apps::multitrack::session::MultitrackSession;
+use clausters_apps::multitrack::file::MultitrackFile;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::timebase::{Beat, Second};
 use clausters_document::{Lifetime, Location, NodeId, SourceId};
 
-// ---- the session: the multitrack, and where its samples are ----
+// ---- the file: the multitrack, and where its samples are ----
 
-const SESSION: &str = include_str!("multitrack_session_vector.json");
+const SESSION: &str = include_str!("multitrack_file_vector.json");
 
-fn saved() -> MultitrackSession {
-    serde_json::from_str(SESSION).expect("the Python client's session must parse here")
+fn saved() -> MultitrackFile {
+    serde_json::from_str(SESSION).expect("the Python client's file must parse here")
 }
 
 #[test]
-fn the_clients_session_parses_and_survives_a_round_trip() {
-    let session = saved();
+fn the_clients_file_parses_and_survives_a_round_trip() {
+    let doc = saved();
     let out: serde_json::Value =
-        serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
+        serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
     let original: serde_json::Value = serde_json::from_str(SESSION).unwrap();
     assert_eq!(out, original);
 }
 
-/// **Where a pass ends is the session's**, in the three forms a playback
+/// **Where a pass ends is the file's**, in the three forms a playback
 /// takes it: absent or `null` for one that rolls on, `"contents"`, a number
 /// of seconds for an end marker -- and a word that names none is refused.
 #[test]
-fn a_session_keeps_where_a_pass_ends() {
+fn a_file_keeps_where_a_pass_ends() {
     use clausters_document::End;
     assert_eq!(saved().end, End::Contents, "as the client wrote it");
     let read = |end: &str| {
-        serde_json::from_str::<MultitrackSession>(&format!(r#"{{"format": 5, "end": {end}}}"#))
-            .map(|session| session.end)
+        serde_json::from_str::<MultitrackFile>(&format!(r#"{{"format": 5, "end": {end}}}"#))
+            .map(|doc| doc.end)
     };
     assert_eq!(read("null").unwrap(), End::Open);
     assert_eq!(read("12.5").unwrap(), End::At(12.5));
     assert!(read(r#""later""#).is_err());
-    let open: MultitrackSession = serde_json::from_str(r#"{"format": 5}"#).unwrap();
+    let open: MultitrackFile = serde_json::from_str(r#"{"format": 5}"#).unwrap();
     assert_eq!(open.end, End::Open);
     assert!(
         serde_json::to_value(&open).unwrap().get("end").is_none(),
@@ -65,19 +65,16 @@ fn a_session_keeps_where_a_pass_ends() {
 
 #[test]
 fn a_source_table_written_there_reads_as_sources_here() {
-    let session = saved();
-    assert_eq!(session.sources.len(), 6);
-    let take = session
-        .source(SourceId(100))
-        .expect("a file the table locates");
+    let doc = saved();
+    assert_eq!(doc.sources.len(), 6);
+    let take = doc.source(SourceId(100)).expect("a file the table locates");
     assert!(matches!(&take.location, Location::File { path } if path == "takes/100.wav"));
     assert_eq!(take.lifetime, Lifetime::Session);
     assert_eq!(take.channels, Some(2));
     assert_eq!(take.sample_rate, Some(48_000.0));
     // Carried and never interpreted: what produced these samples.
     assert_eq!(
-        session
-            .source(SourceId(200))
+        doc.source(SourceId(200))
             .unwrap()
             .provenance
             .as_ref()
@@ -92,40 +89,40 @@ fn a_save_that_cannot_promise_everything_says_which_part() {
     // The three states a table has to be able to hold, each read back as
     // itself: a file that is there, samples nobody wrote down, and a working
     // copy whose destructive edit is still open.
-    let session = saved();
-    assert_eq!(session.volatile(), vec![SourceId(201)]);
-    assert_eq!(session.open_edits(), vec![SourceId(300)]);
+    let doc = saved();
+    assert_eq!(doc.volatile(), vec![SourceId(201)]);
+    assert_eq!(doc.open_edits(), vec![SourceId(300)]);
     assert_eq!(
-        session.source(SourceId(300)).unwrap().lifetime,
+        doc.source(SourceId(300)).unwrap().lifetime,
         Lifetime::Temporary
     );
-    assert!(session.is_readable());
+    assert!(doc.is_readable());
 }
 
 #[test]
-fn the_multitrack_inside_the_session_is_the_same_multitrack() {
-    let session = saved();
-    assert_eq!(session.multitrack, vector());
+fn the_multitrack_inside_the_file_is_the_same_multitrack() {
+    let doc = saved();
+    assert_eq!(doc.multitrack, vector());
     // ...and the table covers what it plays.
-    assert_eq!(session.dangling(), Vec::<SourceId>::new());
+    assert_eq!(doc.dangling(), Vec::<SourceId>::new());
 }
 
 // ---- the presentation, which is parallel to the multitrack and never inside it ----
 
 #[test]
-fn the_session_carries_two_views_of_one_multitrack_and_they_disagree_on_purpose() {
+fn the_file_carries_two_views_of_one_multitrack_and_they_disagree_on_purpose() {
     // Screen state crossing both clients: written by the
     // Python client, parsed here, and read back by the web client. What makes
     // it worth a vector is that a view is *not* the multitrack -- a reader that
     // dropped the field would open the same music and lose the window.
-    let session = saved();
+    let doc = saved();
     assert_eq!(
-        session.views.len(),
+        doc.views.len(),
         2,
         "a multitrack in two windows has two views"
     );
 
-    let arranger = &session.views[0];
+    let arranger = &doc.views[0];
     assert_eq!(arranger.name.as_deref(), Some("arranger"));
     assert_eq!(arranger.visible.unwrap().length(), Second(48.0));
     assert_eq!(arranger.quant, Beat(4.0));
@@ -141,7 +138,7 @@ fn the_session_carries_two_views_of_one_multitrack_and_they_disagree_on_purpose(
         "a newer window's own state"
     );
 
-    let editor = &session.views[1];
+    let editor = &doc.views[1];
     assert_eq!(editor.visible.unwrap().start, Second(8.0));
     assert_eq!(
         editor.quant,
@@ -158,14 +155,11 @@ fn the_session_carries_two_views_of_one_multitrack_and_they_disagree_on_purpose(
 fn a_view_says_nothing_about_what_plays() {
     // The whole argument for parallel rather than a field on the model: drop
     // every view and the multitrack is the same multitrack, byte for byte.
-    let mut session = saved();
-    let multitrack = serde_json::to_value(&session.multitrack).unwrap();
-    session.views.clear();
-    assert_eq!(
-        serde_json::to_value(&session.multitrack).unwrap(),
-        multitrack
-    );
-    assert_eq!(session.multitrack, vector());
+    let mut doc = saved();
+    let multitrack = serde_json::to_value(&doc.multitrack).unwrap();
+    doc.views.clear();
+    assert_eq!(serde_json::to_value(&doc.multitrack).unwrap(), multitrack);
+    assert_eq!(doc.multitrack, vector());
 }
 
 #[test]
@@ -173,9 +167,9 @@ fn a_view_of_a_track_that_is_gone_goes_with_it() {
     // State goes when the thing goes. Pruning against a multitrack that no longer
     // holds the guitars drops their height, their colour and the selection that
     // named their region -- and leaves everything the multitrack still holds.
-    let session = saved();
-    let mut view = session.views[0].clone();
-    let mut multitrack = session.multitrack.clone();
+    let doc = saved();
+    let mut view = doc.views[0].clone();
+    let mut multitrack = doc.multitrack.clone();
     multitrack.tracks.retain(|t| t.id != NodeId(30));
 
     assert!(view.prune(&multitrack));

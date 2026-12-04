@@ -1162,6 +1162,25 @@ export function curveAxis(values: Float64Array, kept_lo?: number | null, kept_hi
 export function degree_to_midinote(degree: number, alter: number, octave: number, root: number, scale: Float32Array): number;
 
 /**
+ * **The document file format this build writes** -- the crate's `file::FORMAT`.
+ *
+ * Both clients keep the number as a **literal**, because a `DocumentFile` is plain
+ * data and writing one must not need an `await loadCore()`. What keeps the two
+ * literals the crate's is a test in each client that asks this and compares --
+ * the check that did not exist when the format moved to 2 and both clients
+ * went on stamping 1 onto files that could carry a source whose samples are
+ * spans of other sources.
+ */
+export function documentFormat(): number;
+
+/**
+ * **A document file written in an older format, as this build writes it** -- the
+ * crate's `file::migrate` over the document file's JSON text, or an empty string
+ * for text that is not JSON. A document file already current comes back unchanged.
+ */
+export function documentMigrate(file: string): string;
+
+/**
  * **A value of the document, read or written as the crate reads and writes
  * it** -- the crate's `value::answer` over the request's JSON text: the value
  * whole, or written with every default left out, or `{"error"}`.
@@ -1723,25 +1742,6 @@ export function secs_to_beats(tempo: number, base_beats: number, base_seconds: n
  * Seconds -> sample count at `sample_rate` (ties to even).
  */
 export function secs_to_samples(secs: number, sample_rate: number): number;
-
-/**
- * **The session format this build writes** -- the crate's `session::FORMAT`.
- *
- * Both clients keep the number as a **literal**, because a `Session` is plain
- * data and writing one must not need an `await loadCore()`. What keeps the two
- * literals the crate's is a test in each client that asks this and compares --
- * the check that did not exist when the format moved to 2 and both clients
- * went on stamping 1 onto files that could carry a source whose samples are
- * spans of other sources.
- */
-export function sessionFormat(): number;
-
-/**
- * **A session written in an older format, as this build writes it** -- the
- * crate's `session::migrate` over the session's JSON text, or an empty string
- * for text that is not JSON. A session already current comes back unchanged.
- */
-export function sessionMigrate(session: string): string;
 
 /**
  * JS face: one envelope segment's level -- shape `shape` (SuperCollider's

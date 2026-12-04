@@ -75,7 +75,7 @@ export const FIRST_VERSION = 1;
 
 /** What can put one payload of a history step back onto a structure. */
 export interface Applier {
-    project(structure: never | object, payload: unknown): boolean;
+    applyPayload(structure: never | object, payload: unknown): boolean;
 }
 
 /**
@@ -424,7 +424,7 @@ export class Editing {
         if (found !== undefined) return found.identity;
         const [key, domain] = structure.scriptKey();
         return this.open("external", key, { domain }, structure, {
-            project: (held, payload) =>
+            applyPayload: (held, payload) =>
                 (held as ScriptStructure).applyIntent(payload as Record<string, unknown>, false).applied,
         }).identity;
     }
@@ -678,7 +678,7 @@ export class Editing {
             }
             for (const payload of effect.payloads ?? []) {
                 if (payload !== null && typeof payload === "object") {
-                    held.handler.project(held.structure as never, payload);
+                    held.handler.applyPayload(held.structure as never, payload);
                 }
             }
         }

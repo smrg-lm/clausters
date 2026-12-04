@@ -125,7 +125,7 @@ pub trait Buffers {
     /// What lets a join over a box that is itself a join read through to the
     /// takes, so the source it mints is one flat list rather than a join of
     /// joins. Defaulted to none: a caller that knows no joins states none.
-    fn parts(&self, _source: SourceId) -> Option<Vec<clausters_document::session::Part>> {
+    fn parts(&self, _source: SourceId) -> Option<Vec<clausters_document::file::Part>> {
         None
     }
 
@@ -274,7 +274,7 @@ impl Look<'_> {
 
     /// **The rate a source's samples were written at**, or this view's own
     /// where nobody says -- which makes one frame one sample, the answer for
-    /// every source recorded at the rate the session runs at.
+    /// every source recorded at the rate the multitrack runs at.
     pub fn source_rate(&self, source: Option<SourceId>) -> f64 {
         let rate = source
             .and_then(|id| self.sources.rate(id))
@@ -332,7 +332,7 @@ pub fn box_rate(box_: &picture::Box, look: &Look<'_>) -> f64 {
 /// same two reasons: the septuple is a fixed width every reader chunks by, and
 /// this is not a fact a hand can edit -- it follows from the source's rate and
 /// the box's playrate. A box not named here reads one frame per sample, which
-/// is every box of a session recorded at its own rate.
+/// is every box of a multitrack recorded at its own rate.
 pub fn rates(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
     let mut out = Vec::new();
     for box_ in picture::boxes(multitrack) {
@@ -1127,10 +1127,10 @@ pub fn table(sources: &Value) -> HashMap<SourceId, i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clausters_document::file::Location;
     use clausters_document::multitrack::Window;
     use clausters_document::multitrack::{Automation, Content, DEFAULT_FADE, Fade, Region, Track};
     use clausters_document::points::Point;
-    use clausters_document::session::Location;
     use clausters_document::{Lifetime, NodeId, Opaque, Second, SourceRef};
 
     /// One track at half gain with one box on it, a track automation over the
@@ -1312,10 +1312,10 @@ mod tests {
     }
 
     /// **A box over a source written at another rate says so, and its window
-    /// is in that source's frames.** The multitrack's axis is the session's
+    /// is in that source's frames.** The multitrack's axis is the engine's
     /// samples and the samples behind a box are its source's frames, and the
     /// two are the same number only while the rates are: a 44.1 kHz take on a
-    /// 48 kHz session is `0.91875` frames of source per sample of box. The
+    /// 48 kHz multitrack is `0.91875` frames of source per sample of box. The
     /// picture, the edge a hand pulls and the reader that sounds all cross by
     /// that one number.
     #[test]
@@ -1358,7 +1358,7 @@ mod tests {
         );
 
         // And its window's start is a frame of **that** take: half a second in
-        // is 22050 frames, not the 24000 the session's rate would have said.
+        // is 22050 frames, not the 24000 the multitrack's rate would have said.
         let clips = clips(&multitrack, &look);
         assert_eq!(clips[4], json!(22_050.0));
 
@@ -1368,11 +1368,11 @@ mod tests {
         assert!((read[0].start - 0.5).abs() < 1e-12, "{:?}", read[0].start);
     }
 
-    /// A box over a source at the session's own rate states nothing: one frame
-    /// per sample is what `rates` leaving it out means, and every session
+    /// A box over a source at the multitrack's own rate states nothing: one frame
+    /// per sample is what `rates` leaving it out means, and every multitrack
     /// recorded at its own rate is that case.
     #[test]
-    fn a_source_at_the_sessions_own_rate_is_not_named() {
+    fn a_source_at_the_multitracks_own_rate_is_not_named() {
         let source = SourceId(7);
         let mut multitrack = multitrack();
         let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
@@ -2023,7 +2023,7 @@ mod tests {
     /// the takes it is made of, so every part the new join states names a take.
     #[test]
     fn a_join_over_a_joined_box_names_only_takes() {
-        use clausters_document::session::Part;
+        use clausters_document::file::Part;
 
         // Source 8 is the swapped halves joined: the take's second second, then
         // its first, with a seam between.
@@ -2111,7 +2111,7 @@ mod tests {
             parts.iter().all(|p| p.source.source == SourceId(7)),
             "every part names the take, none the join: {parts:?}"
         );
-        let equal_power = clausters_document::session::SeamShape::new(
+        let equal_power = clausters_document::file::SeamShape::new(
             clausters_core::math::envshape::SHAPE_WELCH,
             0.0,
         );

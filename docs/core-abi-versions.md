@@ -637,3 +637,11 @@ pass a timeline plays by, and `clausters_core_playhead_anchor`, `_tail` and
 they walked: no client read it, since both walk the editing context's
 pile and put a state back through `clausters_score_load`, and every edit
 still kept a copy of the page on it. Breaking: four symbols gone.
+
+**v102 a file is a document file.** `clausters_session_format` and
+`clausters_session_migrate` are `clausters_document_format` and
+`clausters_document_migrate`, and the kind of value `clausters_document_value`
+reads and writes is `file`, where it was `session`: a session is a running
+one, and this is a file. `sequence_files` takes and answers `file` too, and
+writing a file that names no application is refused. The JSON of a file does
+not change. Breaking: two symbols renamed.

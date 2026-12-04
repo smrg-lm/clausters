@@ -100,13 +100,13 @@ usage:
                             persist there; /gui_load reads from it). Defaults to
                             the same place the server uses ($CLAUSTERS_DATA_DIR,
                             $XDG_DATA_HOME/clausters, ~/.local/share/clausters).
-      --multitrack [file]   open the multitrack editor, over a session file or
+      --multitrack [file]   open the multitrack editor, over a multitrack's file or
                             a new one, with **this host as its owner**: its
                             takes are read from disk (their peaks kept in the
-                            session's peaks/ folder), edited, undone and played
+                            multitrack's peaks/ folder), edited, undone and played
                             here, on an engine this host opens on the machine's
                             output. The file is saved to --save-to, and is
-                            read-only without it; a session made or opened in
+                            read-only without it; a multitrack made or opened in
                             the window saves where its own file is
       --score [file]        open a score (MEI, MusicXML, ABC -- what the engraver
                             reads), or none, whose File menu makes or opens one,
@@ -131,10 +131,10 @@ usage:
                             performance in MIDI mode and saved as the MIDI file
                             of its spec; Ctrl+S writes it to --save-to, asking
                             where without it
-      --save-to <file>      where Ctrl+S writes the session, the score or the
+      --save-to <file>      where Ctrl+S writes the multitrack, the score or the
                             roll's sequence, and the close form's Save. The
                             file you opened is never written over unasked: a
-                            session without it is read-only, and a score or a
+                            multitrack without it is read-only, and a score or a
                             roll asks where
       --standalone [name]   boot the saved GuiDef <name> against an embedded
                             audio server (no separate server or language client):
@@ -466,7 +466,7 @@ fn run(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    // A session: the multitrack editor, with this host as its owner -- its
+    // A multitrack's file: the multitrack editor, with this host as its owner -- its
     // application, its engine and its takes' reading are in this process.
     if let Some(path) = line.multitrack {
         return run_multitrack(path.as_deref(), line.save_to.as_deref(), udp_bind, look);
@@ -714,8 +714,8 @@ fn serve(host: Host, udp_bind: SocketAddr) -> Result<(), String> {
     gui::run(host, Arc::new(socket), None, None, None)
 }
 
-/// **Opens the multitrack editor over a session**, with this host as its
-/// owner: its application reads the session's takes from disk and plays its
+/// **Opens the multitrack editor over a file**, with this host as its
+/// owner: its application reads the multitrack's takes from disk and plays its
 /// tracks on an engine this host opens on the machine's output; Save writes
 /// where `--save-to` says, and nowhere without it.
 fn run_multitrack(

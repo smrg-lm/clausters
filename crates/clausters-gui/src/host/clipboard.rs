@@ -345,7 +345,7 @@ mod tests {
     #[test]
     fn a_clipboard_of_segments_crosses_as_its_document() {
         use clausters_document::clipboard::SegmentPart;
-        use clausters_document::session::SeamShape;
+        use clausters_document::file::SeamShape;
         let part = SegmentPart {
             path: "/takes/a.w64".into(),
             start: 48_000,

@@ -84,7 +84,7 @@ pub use time::*;
 
 /// The C ABI version of this surface. Bump on any incompatible change; what
 /// each version changed is recorded in `docs/core-abi-versions.md`.
-pub const CORE_ABI_VERSION: u32 = 101;
+pub const CORE_ABI_VERSION: u32 = 102;
 
 /// Returns [`CORE_ABI_VERSION`]; call before anything else.
 #[unsafe(no_mangle)]
@@ -92,44 +92,44 @@ pub extern "C" fn clausters_core_abi_version() -> u32 {
     CORE_ABI_VERSION
 }
 
-/// The session format this build writes -- [`clausters_document::session::FORMAT`].
+/// The document file format this build writes -- [`clausters_document::file::FORMAT`].
 ///
 /// A client **carries** this number rather than knowing it. It was restated in
 /// both clients until 2026-09-12, and by then it had already drifted: the crate
 /// moved to 2 for a source whose samples are spans of other sources, and both
-/// clients went on stamping 1 onto files that could contain one. The session
+/// clients went on stamping 1 onto files that could contain one. The document file
 /// module's own rule is that the shape lives once beside the tree it carries,
 /// and the number is part of the shape.
 #[unsafe(no_mangle)]
-pub extern "C" fn clausters_session_format() -> u32 {
-    clausters_document::session::FORMAT
+pub extern "C" fn clausters_document_format() -> u32 {
+    clausters_document::file::FORMAT
 }
 
-/// **A session written in an older format, as this build writes it** --
-/// [`clausters_document::session::migrate`] over the session's JSON. A session
+/// **A document file written in an older format, as this build writes it** --
+/// [`clausters_document::file::migrate`] over the document file's JSON. A document file
 /// already at the current format comes back unchanged, and text that is not
 /// JSON answers `0`.
 ///
 /// Sizes with a null `out` and fills with a second call.
 ///
 /// # Safety
-/// `session` must be null or readable for `session_len` bytes, and `out` null
+/// `file` must be null or readable for `file_len` bytes, and `out` null
 /// or writable for `out_cap` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn clausters_session_migrate(
-    session: *const u8,
-    session_len: usize,
+pub unsafe extern "C" fn clausters_document_migrate(
+    file: *const u8,
+    file_len: usize,
     out: *mut u8,
     out_cap: usize,
 ) -> usize {
     // SAFETY: forwarded from this function's own contract.
-    let Some(text) = (unsafe { crate::out::text(session, session_len) }) else {
+    let Some(text) = (unsafe { crate::out::text(file, file_len) }) else {
         return 0;
     };
     let Ok(written) = serde_json::from_str::<serde_json::Value>(&text) else {
         return 0;
     };
-    let answer = clausters_document::session::migrate(written).to_string();
+    let answer = clausters_document::file::migrate(written).to_string();
     // SAFETY: forwarded from this function's own contract. A pure read.
     unsafe { crate::out::fill(answer.as_bytes(), out, out_cap) }
 }
@@ -140,7 +140,7 @@ pub unsafe extern "C" fn clausters_session_migrate(
 /// `{"write": kind, "value": ...}` answers it with every default left out,
 /// each as `{"value": ...}`, or `{"error": ...}` naming what the crate
 /// refused. The kinds are a fade, a content, a curve, a tempo, a meter, a
-/// span, a source and a session.
+/// span, a source and a document file.
 ///
 /// Sizes with a null `out` and fills with a second call.
 ///

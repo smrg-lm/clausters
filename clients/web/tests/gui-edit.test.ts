@@ -457,7 +457,7 @@ class DialDomain extends Domain<Dial> {
         return { intent: "setpoints", points: [{ at: 0.0, value: structure.value }] };
     }
 
-    project(structure: Dial, payload: unknown): boolean {
+    applyPayload(structure: Dial, payload: unknown): boolean {
         const value = Number((payload as { points: { value: number }[] }).points[0]!.value);
         if (value === structure.value) return false;
         structure.value = value;

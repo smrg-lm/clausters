@@ -3,24 +3,24 @@ application the GUI host holds, and this script its handler.
 
 The multitrack is one program, and it is not this one. The GUI host opens it
 (`clausters.gui.host.GuiHost.open_app`) in a window of the host's, on an
-engine of the application's own: over a saved session, whose takes are read
+engine of the application's own: over a saved multitrack, whose takes are read
 where they are -- their headers when it opens, their samples as the transport
-reads them, their peaks, kept in the session's ``peaks/`` folder, as the
+reads them, their peaks, kept in the multitrack's ``peaks/`` folder, as the
 window draws them -- or over a `clausters.document.Multitrack` handed to it
-whole, an **untitled session** with no file behind it until it is saved.
+whole, an **untitled multitrack** with no file behind it until it is saved.
 What a gesture does, the history, the playback and the save all run in the
 host's process. Every member below is one call to the application
 (`clausters.gui.host.GuiHost.call_app`), and what it answers is read from
 there each time rather than kept here.
 
 **The script's multitrack is the window's while it is open.** The
-`clausters.document.Multitrack` it was opened over -- the session's, or the
+`clausters.document.Multitrack` it was opened over -- the file's, or the
 one handed over -- reads and writes the multitrack the application holds: a
 read answers what the window shows now, a change is an edit of the window's,
 undone by its Ctrl+Z, and ``multitrack.history`` is the window's history.
 When the window goes, the multitrack holds what the window left it as.
 
-A box of notes plays the sequence the session holds for it, and a double
+A box of notes plays the sequence the multitrack holds for it, and a double
 click on one opens its roll in the same application, one history with the
 multitrack.
 """
@@ -35,7 +35,7 @@ from .marking import Marking
 if TYPE_CHECKING:
     from .events import NotesEditor
 
-# **What a window left each multitrack as**, by the multitrack: its session,
+# **What a window left each multitrack as**, by the multitrack: its contents,
 # its file and its last save (a `/gui_app_open` snapshot), so that opening it
 # again, from this handler or from a later `edit`, reads none of it from the
 # file over changes the window left behind
@@ -45,7 +45,7 @@ _snapshots = weakref.WeakKeyDictionary()
 class MultitrackEditor(Marking, HostedEditor):
     """**The multitrack the GUI host holds, and this script its handler.**
 
-    `clausters.gui.edit` over a `clausters.gui.editing.MultitrackSession` that has a
+    `clausters.gui.edit` over a `clausters.gui.editing.MultitrackFile` that has a
     file, or over a `clausters.document.Multitrack`, answers one, open.
     Each member is a call to the application in the host's process,
     answered by it.
@@ -58,19 +58,19 @@ class MultitrackEditor(Marking, HostedEditor):
     sweep leaves is the transport's.)
 
     Args:
-        structure: ``None`` opens over a new, untitled session, as File >
-            New makes one. Otherwise, what to open: a `clausters.gui.editing.MultitrackSession`, by the
+        structure: ``None`` opens over a new, untitled multitrack, as File >
+            New makes one. Otherwise, what to open: a `clausters.gui.editing.MultitrackFile`, by the
             file it was opened from or saved to; or a
-            `clausters.document.Multitrack`, as an untitled session whose
+            `clausters.document.Multitrack`, as an untitled multitrack whose
             first `save` names its file.
-        title: the window's title; the session file's name when not given,
+        title: the window's title; the file's name when not given,
             ``"Untitled"`` for a multitrack.
         chrome: ``False`` opens the multitrack alone, with none of the
             application's chrome around it (its transport row kept under it),
             the keys kept.
 
     Raises:
-        ValueError: a session with no file: save it first.
+        ValueError: a multitrack with no file: save it first.
     """
 
     def __init__(self, structure=None, *, title: "str | None" = None,
@@ -78,12 +78,12 @@ class MultitrackEditor(Marking, HostedEditor):
         from ...document import Multitrack
 
         if structure is None:
-            self._session = None
+            self._file = None
             self._multitrack = None
             self._path = None
             default = "Multitrack"
         elif isinstance(structure, Multitrack):
-            self._session = None
+            self._file = None
             self._multitrack = structure
             self._path = None
             default = "Untitled"
@@ -91,9 +91,9 @@ class MultitrackEditor(Marking, HostedEditor):
             path = getattr(structure, "path", None)
             if path is None:
                 raise ValueError(
-                    "the multitrack opens a session from its file, and this one has "
-                    "none: save it first (`session.save(path)`)")
-            self._session = structure
+                    "the multitrack editor opens a file, and this one has "
+                    "none: save it first (`file.save(path)`)")
+            self._file = structure
             self._multitrack = structure.multitrack
             self._path = str(path)
             default = os.path.basename(self._path)
@@ -117,7 +117,7 @@ class MultitrackEditor(Marking, HostedEditor):
         window left it as (the module's docstring)."""
         if self._snapshot is not None:
             snapshot = dict(self._snapshot)
-            snapshot["session"] = dict(snapshot["session"], multitrack=self._multitrack.write())
+            snapshot["file"] = dict(snapshot["file"], multitrack=self._multitrack.write())
             return {"snapshot": snapshot}
         if self._path is not None:
             return {"path": self._path}
@@ -133,7 +133,7 @@ class MultitrackEditor(Marking, HostedEditor):
 
     def _settle(self, left: "dict | None", last: bool) -> None:
         """Hand the script's multitrack back, once the window is done with
-        it: what the window left it as, and the session it was opened over
+        it: what the window left it as, and the file it was opened over
         brought to the same. A window that let go hands its snapshot over as
         ``left``; one that closed, the multitrack, with the snapshot beside
         it."""
@@ -145,10 +145,10 @@ class MultitrackEditor(Marking, HostedEditor):
         if self._local is None:
             return
         from ... import _native
-        from .multitrack_session import MultitrackSession
+        from .multitrack_file import MultitrackFile
 
         if snapshot is not None:
-            left = snapshot["session"].get("multitrack", left)
+            left = snapshot["file"].get("multitrack", left)
         local, self._local = self._local, None
         self._multitrack._mt = _native.MultitrackHandle(left) if left is not None else local
         if snapshot is None:
@@ -156,11 +156,11 @@ class MultitrackEditor(Marking, HostedEditor):
         _snapshots[self._multitrack] = snapshot
         self._snapshot = snapshot
         self._path = snapshot.get("path")
-        if self._session is not None and self._multitrack is not None:
-            restored = MultitrackSession.read(snapshot["session"])
+        if self._file is not None and self._multitrack is not None:
+            restored = MultitrackFile.read(snapshot["file"])
             restored.multitrack = self._multitrack
             restored.path = self._path
-            self._session.__dict__.update(restored.__dict__)
+            self._file.__dict__.update(restored.__dict__)
 
     @property
     def multitrack(self):
@@ -175,14 +175,14 @@ class MultitrackEditor(Marking, HostedEditor):
         return Multitrack.read(written) if written is not None else None
 
     @property
-    def session(self):
-        """The `clausters.gui.editing.MultitrackSession` it was opened over, or ``None``
+    def file(self):
+        """The `clausters.gui.editing.MultitrackFile` it was opened over, or ``None``
         for an untitled one."""
-        return self._session
+        return self._file
 
     @property
     def path(self) -> "str | None":
-        """The session file it opened or last saved, or ``None`` for an
+        """The file it opened or last saved, or ``None`` for an
         untitled one."""
         return self._path
 
@@ -195,7 +195,7 @@ class MultitrackEditor(Marking, HostedEditor):
 
         Answers the roll's `clausters.gui.editing.NotesEditor`, the one this
         handler answered before while that window is open. Its ``structure``
-        is the session's `clausters.seq.EventSequence` for the box, the
+        is the `clausters.seq.EventSequence` the multitrack holds for the box, the
         window's while it is open as a notes editor's is.
 
         Raises `ValueError` for a box that holds no notes.
@@ -204,7 +204,7 @@ class MultitrackEditor(Marking, HostedEditor):
 
         named = (region.content.window or {}).get("source")
         named = named.get("source") if isinstance(named, dict) else None
-        held = None if self._session is None or named is None else self._session.source(named)
+        held = None if self._file is None or named is None else self._file.source(named)
         if held is None or held.sequence is None:
             raise ValueError("the box holds no notes")
         window = int((self._app_call({"roll": int(region._id)}) or {})["window"])
@@ -368,10 +368,10 @@ class MultitrackEditor(Marking, HostedEditor):
     # ---- saving ----
 
     def save(self, path: "str | None" = None) -> str:
-        """**Write the session as the edits have left it**: over the file it
+        """**Write the multitrack as the edits have left it**: over the file it
         was opened from, or, given a ``path``, there, which a later `save`
         then writes over. An untitled one needs a ``path`` the first time.
-        Every file inside the session's folder is written relative to it.
+        Every file inside the multitrack's folder is written relative to it.
         Answers the path written."""
         args = {} if path is None else {"path": str(path)}
         answer = self._do("save", **args) or {}
@@ -380,24 +380,24 @@ class MultitrackEditor(Marking, HostedEditor):
             self._path = str(written)
         return written
 
-    # ---- the window's session ----
+    # ---- the window's multitrack ----
 
     def new_file(self) -> None:
-        """**A new, untitled session in the window**, as its File > New puts
-        one there. The window lets go of the session it was opened over:
+        """**A new, untitled multitrack in the window**, as its File > New puts
+        one there. The window lets go of the multitrack it was opened over:
         this multitrack holds what the window left it as, as a close leaves
         it, and the window goes on as the host's own."""
         self._do("new_file")
 
     def open_file(self, path) -> None:
-        """**The session file at ``path`` in the window**, as its File > Open
-        opens one, letting go of the session it was opened over as
-        `new_file` does. A session another window of the host holds is not
+        """**The file at ``path`` in the window**, as its File > Open
+        opens one, letting go of the multitrack it was opened over as
+        `new_file` does. A multitrack another window of the host holds is not
         opened twice: that window comes forward and this raises."""
-        self._do("open", session=str(path))
+        self._do("open", path=str(path))
 
     def close_file(self) -> None:
-        """**No session in the window**, as its File > Close session leaves
+        """**No multitrack in the window**, as its File > Close file leaves
         it, letting go of the one it was opened over as `new_file` does."""
         self._do("close_file")
 
@@ -406,7 +406,7 @@ class MultitrackEditor(Marking, HostedEditor):
     def import_audio(self, paths, *, copy: bool = False, at: "float | None" = None,
                      track=None) -> list:
         """**Sound files brought into the multitrack**, as File > Import >
-        Audio file... brings them: each file a source of the session, and a
+        Audio file... brings them: each file a source of the multitrack, and a
         box of its whole length starting at ``at`` (seconds; the window's
         mark when not given). The first goes on ``track`` (a
         `clausters.document.Track`), on top of what it overlaps there; each
@@ -416,10 +416,10 @@ class MultitrackEditor(Marking, HostedEditor):
         whole import back.
 
         A file is read where it is, and never written. With ``copy`` it is
-        copied into the session's ``audio/`` folder first, and the session
+        copied into the multitrack's ``audio/`` folder first, and the multitrack
         reads the copy; a compressed file (FLAC, Ogg, MP3...) is always
         decoded there, since a box reads its samples in place. Either needs
-        a session with a folder: an untitled one refuses them, saying so.
+        a multitrack with a folder: an untitled one refuses them, saying so.
 
         Answers the sources the files became, in order, once they are
         placed.
@@ -444,8 +444,8 @@ class MultitrackEditor(Marking, HostedEditor):
 
         With ``split`` each MIDI track of a file that plays notes is a
         sequence of its own on a track of its own, named after it; without,
-        the file is one box, and the session names the file itself -- an
-        edit of it is saved into the session's folder, never over it.
+        the file is one box, and the multitrack names the file itself -- an
+        edit of it is saved into the multitrack's folder, never over it.
         ``tempo`` says whether the multitrack takes the first file's tempo
         map; ``None`` takes it where the multitrack holds no region yet. One
         entry of the history, the tempo with it.

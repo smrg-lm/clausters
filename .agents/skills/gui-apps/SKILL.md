@@ -50,7 +50,7 @@ What makes a component modular, and what to check when writing or extending one:
 
 | Layer | Owns | Never holds |
 |---|---|---|
-| `clausters-document` | The model: sources, regions, take lanes, tracks, automation, sessions; intents and their inverses; the history log; the clipboard document | The wire, a widget, a picture |
+| `clausters-document` | The model: sources, regions, take lanes, tracks, automation, multitracks; intents and their inverses; the history log; the clipboard document | The wire, a widget, a picture |
 | `clausters-editing` | What a structure owes its endpoints (props, payloads, the instance, the applier); the verb table; the conversation; playback ops | An application's composition |
 | `clausters-apps` | The applications: compositions, controls, the answer to each gesture, the editing context, services, closing, forms, chrome, panels | A drawing; a host type; a running system's facts |
 | `clausters-app-engine` | The engine an editing application holds: takes, feeds, a playback's medium | OSC |

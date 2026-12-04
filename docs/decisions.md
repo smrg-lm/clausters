@@ -368,3 +368,4 @@ quoted title lands here, on the link to the entry.
 - [The symbolic score is `clausters.notation`'s, and the GUI keeps its views (2026-11-15)](decisions/project.md#the-symbolic-score-is-clausters-notations-and-the-gui-keeps-its-views-2026-11-15)
 - [A session file is an envelope, and an application's contents are its own (2026-11-15)](decisions/project.md#a-session-file-is-an-envelope-and-an-applications-contents-are-its-own-2026-11-15)
 - [A module exports the same names in both clients, and what only a platform has is a module of its own (2026-11-15)](decisions/project.md#a-module-exports-the-same-names-in-both-clients-and-what-only-a-platform-has-is-a-module-of-its-own-2026-11-15)
+- [A session is a running one, and a file is a document file (2026-12-04)](decisions/project.md#a-session-is-a-running-one-and-a-file-is-a-document-file-2026-12-04)

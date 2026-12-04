@@ -12,9 +12,9 @@
       isolated: `multitrack-editor.html?isolated`). The page is cross-origin
       isolated, so its host is the applications' build and holds the
       multitrack as the native host does: the application on a thread of its
-      own, reading the session's takes from the page's storage into the rings
+      own, reading the file's takes from the page's storage into the rings
       its engine plays, in an AudioWorklet over the same memory. The calls are
-      the example's (examples/editors/load-multitrack.html): a session written
+      the example's (examples/editors/load-multitrack.html): a file written
       with its takes, `edit` over it, a pass looped across the seams of three
       files, a change the page makes heard in the window, and the close.
       Verdict beaconed as a fetch, read from the access log.
@@ -23,7 +23,7 @@
       import { Session, SoundFile, gui } from "../dist/index.js";
       import { opfs } from "../dist/page.js";
       import { Content, Multitrack, Source } from "../dist/document.js";
-      import { MultitrackSession } from "../dist/gui/editing/index.js";
+      import { MultitrackFile } from "../dist/gui/editing/index.js";
 
       const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
       const verdict = (text) => {
@@ -49,13 +49,13 @@
         const rate = (await session.server.queryInfo()).nominalSampleRate;
 
         // Three takes of half a second, a tone each, written as files of the
-        // page's storage beside the session.
+        // page's storage beside the file.
         const SECS = 0.5;
         const frames = Math.trunc(SECS * rate);
         await opfs.makeDirectory("out");
         const multitrack = new Multitrack();
         const track = multitrack.tracks.add("comp");
-        const saved = new MultitrackSession();
+        const saved = new MultitrackFile();
         saved.multitrack = multitrack;
         const regions = [];
         for (const [i, freq] of [[1, 440.0], [2, 550.0], [3, 660.0]]) {
@@ -72,8 +72,8 @@
         await saved.save("out/multitrack_page.json");
 
         await session.gui();
-        const editor = await gui.edit(saved, { title: "session", stage: document.getElementById("stage") });
-        log("opened: the session, its takes read where they are");
+        const editor = await gui.edit(saved, { title: "multitrack", stage: document.getElementById("stage") });
+        log("opened: the multitrack, its takes read where they are");
 
         // **A loop across the seams of three files sounds, and no frame is
         // missing**: the span from a quarter second to a second and a quarter
@@ -121,7 +121,7 @@
         if (regions[0].name !== "mine again") throw new Error("the multitrack is not the page's again");
         log("closed: the multitrack is the page's again, as the window left it");
 
-        verdict("PASS: the multitrack opened a session from the page's storage, looped " +
+        verdict("PASS: the multitrack opened a multitrack from the page's storage, looped " +
           "across the seams of three files with no frame missing on an engine of its own, " +
           "took a change the page made into its history, and handed the multitrack back " +
           "as it left it");

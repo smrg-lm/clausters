@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 101
+#define CORE_ABI_VERSION 102
 
 #define SHM_INVALID -1
 
@@ -120,12 +120,12 @@ typedef struct Shape {
 
 uint32_t clausters_core_abi_version(void);
 
-uint32_t clausters_session_format(void);
+uint32_t clausters_document_format(void);
 
-size_t clausters_session_migrate(const uint8_t *session,
-                                 size_t session_len,
-                                 uint8_t *out,
-                                 size_t out_cap);
+size_t clausters_document_migrate(const uint8_t *file,
+                                  size_t file_len,
+                                  uint8_t *out,
+                                  size_t out_cap);
 
 size_t clausters_document_value(const uint8_t *request,
                                 size_t request_len,

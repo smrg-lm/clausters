@@ -35,5 +35,5 @@ serde_json = { workspace = true }
 clausters-midi = { path = "../clausters-midi", default-features = false }
 
 [dev-dependencies]
-# The document's fixtures, which the session file's tests build from.
+# The document's fixtures, which the document file's tests build from.
 clausters-document = { path = "../clausters-document", features = ["test-support"] }

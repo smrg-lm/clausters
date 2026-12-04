@@ -36,9 +36,9 @@ use std::collections::BTreeMap;
 
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
 use clausters_core::wire::osc::{OscMessage, OscType};
+use clausters_document::file::Part;
 use clausters_document::parts::tree::Placed;
 use clausters_document::parts::{FileList, TakeFile, Tree};
-use clausters_document::session::Part;
 use clausters_document::{Lifetime, Range, SourceId, SourceRef};
 use serde::Deserialize;
 
@@ -335,7 +335,7 @@ impl List {
             file.channels as usize,
             self.channels,
         );
-        let shape = |s: &clausters_document::session::SeamShape| FadeShape {
+        let shape = |s: &clausters_document::file::SeamShape| FadeShape {
             shape: s.shape,
             curve: s.curve as f32,
         };

@@ -1,13 +1,13 @@
 //! The format round-trips whole, a generator's blob survives
-//! unread in both directions, and a session saved mid-edit reopens with the
+//! unread in both directions, and a file saved mid-edit reopens with the
 //! edit still open.
 
 use super::*;
 use crate::fixtures::a_document;
 use crate::{Body, Node, NodeId};
 
-fn saved() -> SessionFile {
-    SessionFile::new("multitrack", a_document())
+fn saved() -> DocumentFile {
+    DocumentFile::new("multitrack", a_document())
         .with_source(
             SourceId(100),
             Source::file("/home/someone/takes/vocal.wav", Lifetime::External)
@@ -16,8 +16,8 @@ fn saved() -> SessionFile {
         .produced_by(Opaque(serde_json::json!({"script": "song.py"})))
 }
 
-fn reopen(session: &SessionFile) -> SessionFile {
-    let written = serde_json::to_string(session).unwrap();
+fn reopen(doc: &DocumentFile) -> DocumentFile {
+    let written = serde_json::to_string(doc).unwrap();
     serde_json::from_str(&written).unwrap()
 }
 
@@ -25,13 +25,13 @@ fn reopen(session: &SessionFile) -> SessionFile {
 fn a_sequence_of_events_is_a_source_held_in_the_file() {
     use crate::events::{Event, EventSequence};
 
-    let mut session = saved();
+    let mut doc = saved();
     let sequence = EventSequence::new(vec![Event::new(
         1.0,
         serde_json::json!({"midinote": 60, "sustain": 0.5}),
     )]);
     let id = SourceId(900);
-    session.sources.insert(
+    doc.sources.insert(
         id,
         Source {
             location: Location::Events {
@@ -40,8 +40,8 @@ fn a_sequence_of_events_is_a_source_held_in_the_file() {
             ..Source::volatile(Lifetime::Session)
         },
     );
-    let back = reopen(&session);
-    assert_eq!(back, session);
+    let back = reopen(&doc);
+    assert_eq!(back, doc);
     assert!(
         !back.volatile().contains(&id),
         "its events are in the file, so nothing is missing"
@@ -53,10 +53,10 @@ fn a_sequence_of_events_is_a_source_held_in_the_file() {
 }
 
 #[test]
-fn a_session_round_trips_whole() {
-    let session = saved();
-    assert_eq!(reopen(&session), session);
-    assert!(session.is_readable());
+fn a_file_round_trips_whole() {
+    let doc = saved();
+    assert_eq!(reopen(&doc), doc);
+    assert!(doc.is_readable());
 }
 
 #[test]
@@ -64,8 +64,8 @@ fn a_generators_blob_survives_both_directions_unread() {
     // The rule the whole crate runs on: a generator is
     // code in the language of whoever wrote it, so the format's job is to not
     // lose it rather than to understand it.
-    let session = saved();
-    let opened = reopen(&session);
+    let doc = saved();
+    let opened = reopen(&doc);
     let node = opened.document.find(NodeId(3)).unwrap();
     let Body::Generator { config, .. } = &node.body else {
         panic!("a generator");
@@ -119,28 +119,28 @@ fn a_rendered_result_is_reachable_to_a_reader_and_not_to_an_edit() {
 
 // ---- an edit that is still open ----
 
-fn mid_edit() -> SessionFile {
-    let mut session = saved();
-    session.sources.insert(
+fn mid_edit() -> DocumentFile {
+    let mut doc = saved();
+    doc.sources.insert(
         SourceId(101),
         Source::file("scratch/vocal-edit.wav", Lifetime::Temporary)
             .shaped(1, 48_000, 48_000.0)
             .editing(SourceId(100)),
     );
-    session
+    doc
 }
 
 #[test]
-fn a_session_saved_mid_edit_reopens_with_the_edit_still_open() {
+fn a_file_saved_mid_edit_reopens_with_the_edit_still_open() {
     // A save never blocks on a confirmation, so the format has
     // to be able to say *this is a working copy of that, and nobody has decided
     // yet*.
-    let mut session = mid_edit();
-    assert_eq!(session.open_edits(), vec![SourceId(101)]);
+    let mut doc = mid_edit();
+    assert_eq!(doc.open_edits(), vec![SourceId(101)]);
 
     // Saving promotes the scratch and leaves the edit open.
-    assert!(session.promote(SourceId(101)));
-    let opened = reopen(&session);
+    assert!(doc.promote(SourceId(101)));
+    let opened = reopen(&doc);
 
     let scratch = opened.source(SourceId(101)).unwrap();
     assert_eq!(scratch.lifetime, Lifetime::Session, "promoted by the save");
@@ -153,27 +153,27 @@ fn a_session_saved_mid_edit_reopens_with_the_edit_still_open() {
 fn saving_is_not_an_edit_and_confirming_is() {
     // The two rejected alternatives, stated as behavior: promoting does not
     // confirm, and confirming is a separate act.
-    let mut session = mid_edit();
-    session.promote(SourceId(101));
-    assert!(session.source(SourceId(101)).unwrap().is_being_edited());
+    let mut doc = mid_edit();
+    doc.promote(SourceId(101));
+    assert!(doc.source(SourceId(101)).unwrap().is_being_edited());
 
-    assert!(session.confirm(SourceId(101)));
-    assert!(!session.source(SourceId(101)).unwrap().is_being_edited());
-    assert!(session.open_edits().is_empty());
+    assert!(doc.confirm(SourceId(101)));
+    assert!(!doc.source(SourceId(101)).unwrap().is_being_edited());
+    assert!(doc.open_edits().is_empty());
 }
 
 #[test]
 fn only_a_working_copy_is_promoted() {
     // A save must not relabel the user's own file, which is read-only and never
     // touched, nor re-promote what is already saved.
-    let mut session = mid_edit();
-    assert!(!session.promote(SourceId(100)), "the user's file");
+    let mut doc = mid_edit();
+    assert!(!doc.promote(SourceId(100)), "the user's file");
     assert_eq!(
-        session.source(SourceId(100)).unwrap().lifetime,
+        doc.source(SourceId(100)).unwrap().lifetime,
         Lifetime::External
     );
-    session.promote(SourceId(101));
-    assert!(!session.promote(SourceId(101)), "already promoted");
+    doc.promote(SourceId(101));
+    assert!(!doc.promote(SourceId(101)), "already promoted");
 }
 
 // ---- what a save and an open have to report ----
@@ -183,14 +183,13 @@ fn a_source_never_written_down_is_named_rather_than_pretended_about() {
     // A server buffer never exported. Saving is not blocked by it -- that would
     // block the safest habit in the program -- but the file cannot claim to be
     // complete either.
-    let mut session = saved();
-    session
-        .sources
+    let mut doc = saved();
+    doc.sources
         .insert(SourceId(102), Source::volatile(Lifetime::Session));
-    assert_eq!(session.volatile(), vec![SourceId(102)]);
-    assert!(session.source(SourceId(100)).unwrap().is_resolvable());
+    assert_eq!(doc.volatile(), vec![SourceId(102)]);
+    assert!(doc.source(SourceId(100)).unwrap().is_resolvable());
 
-    let opened = reopen(&session);
+    let opened = reopen(&doc);
     assert_eq!(opened.volatile(), vec![SourceId(102)]);
 }
 
@@ -198,9 +197,9 @@ fn a_source_never_written_down_is_named_rather_than_pretended_about() {
 fn a_source_the_tree_names_and_the_table_lacks_is_reported_once() {
     // What an opening reader says up front, rather than discovering it one
     // element at a time halfway through drawing.
-    let mut session = saved();
-    session.sources.remove(&SourceId(100));
-    assert_eq!(session.dangling(), vec![SourceId(100)]);
+    let mut doc = saved();
+    doc.sources.remove(&SourceId(100));
+    assert_eq!(doc.dangling(), vec![SourceId(100)]);
 
     let whole = saved();
     assert!(whole.dangling().is_empty());
@@ -210,17 +209,17 @@ fn a_source_the_tree_names_and_the_table_lacks_is_reported_once() {
 fn provenance_is_carried_and_never_read() {
     // What makes re-generating possible without the document knowing how: the
     // recipe stays in the language that wrote it.
-    let session = saved().with_source(
+    let doc = saved().with_source(
         SourceId(103),
         Source::file("renders/bounce.wav", Lifetime::Session).produced_by(Opaque(
             serde_json::json!({"rendered_from": 3, "at": "2026-08-14T10:00:00Z"}),
         )),
     );
-    let opened = reopen(&session);
+    let opened = reopen(&doc);
     assert_eq!(
         opened.provenance.as_ref().unwrap().0["script"],
         "song.py",
-        "the session's own"
+        "the file's own"
     );
     assert_eq!(
         opened
@@ -239,16 +238,16 @@ fn a_newer_format_is_refused_rather_than_half_read() {
     // An added *field* is not a version change -- an older reader ignores it,
     // the way an unknown body is carried rather than dropped. A format number
     // moves only when reading it wrongly is the alternative.
-    let mut session = saved();
-    assert!(session.is_readable());
-    session.format = FORMAT + 1;
-    assert!(!session.is_readable());
+    let mut doc = saved();
+    assert!(doc.is_readable());
+    doc.format = FORMAT + 1;
+    assert!(!doc.is_readable());
 }
 
 #[test]
 fn an_unknown_body_survives_a_save_and_an_open() {
     // The forward-compatibility door, exercised through the file rather than
-    // only through the tree: a session written by a newer client opens here
+    // only through the tree: a file written by a newer client opens here
     // with what this build does not understand still intact.
     let future = serde_json::json!({
         "id": 9,
@@ -256,8 +255,8 @@ fn an_unknown_body_survives_a_save_and_an_open() {
         "spread": 0.5
     });
     let node: Node = serde_json::from_value(future.clone()).unwrap();
-    let session = SessionFile::new("multitrack", Document::new(node));
-    let opened = reopen(&session);
+    let doc = DocumentFile::new("multitrack", Document::new(node));
+    let opened = reopen(&doc);
     let Body::Unknown(carried) = &opened.document.root.body else {
         panic!("preserved whole");
     };
@@ -266,12 +265,12 @@ fn an_unknown_body_survives_a_save_and_an_open() {
 }
 
 /// An empty source table is not written, as the two clients' writers never
-/// wrote one: the same session is the same file from every writer.
+/// wrote one: the same file is the same file from every writer.
 #[test]
 fn an_empty_source_table_is_not_written() {
-    let session = SessionFile::new("multitrack", Document::empty());
-    let written = serde_json::to_value(&session).unwrap();
+    let doc = DocumentFile::new("multitrack", Document::empty());
+    let written = serde_json::to_value(&doc).unwrap();
     assert!(written.get("sources").is_none(), "{written}");
-    let back: SessionFile = serde_json::from_value(written).unwrap();
+    let back: DocumentFile = serde_json::from_value(written).unwrap();
     assert!(back.sources.is_empty());
 }

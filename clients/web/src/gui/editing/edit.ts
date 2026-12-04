@@ -17,8 +17,8 @@
  * is the question a caller has already answered by holding one.
  *
  * **A multitrack is the multitrack application's**, as a sound file is the
- * audio editor's: the GUI host opens it, over a saved session's file or over
- * a `Multitrack` handed to it whole (an untitled session), and this page is
+ * audio editor's: the GUI host opens it, over a saved multitrack's file or over
+ * a `Multitrack` handed to it whole (an untitled multitrack), and this page is
  * its handler ({@link MultitrackEditor}). The page's multitrack is the
  * window's while it is open.
  *
@@ -49,7 +49,7 @@ import type { EditableCurve, PointsEditorOptions } from "./points.ts";
 import type { GenericEditorOptions } from "./editor.ts";
 import { AudioEditor } from "./audio.ts";
 import { Multitrack } from "../../document.ts";
-import { MultitrackSession } from "./multitrack-session.ts";
+import { MultitrackFile } from "./multitrack-file.ts";
 import { SoundFile } from "../../soundfile.ts";
 import { ScoreEditor, isScore } from "./score.ts";
 import type { Interpretation, Transcription } from "../../notation/sheet.ts";
@@ -216,7 +216,7 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
     throw new TypeError(
         `nothing edits a ${(structure as object)?.constructor?.name ?? typeof structure}: ` +
             "`edit` opens a SoundFile (its samples), an Automation (its curve), an " +
-            "EventSequence or a Timeline (its notes), a Multitrack or a saved Session (the " +
+            "EventSequence or a Timeline (its notes), a Multitrack or a MultitrackFile (the " +
             "multitrack) or a " +
             "Score (its page).",
     );
@@ -227,9 +227,9 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
  * audio editor, the GUI host's application, answered by its handler, an
  * {@link AudioEditor}; a WAV, RF64 or W64 file on disk), an
  * `Automation` (its curve), a `Timeline` (its notes), a saved multitrack
- * `Session` (in the multitrack, the GUI host's application, over the
- * session's file: {@link MultitrackEditor}), a `Multitrack` (in the
- * multitrack, as an untitled session over it, whose first save names its
+ * `Multitrack` (in the multitrack, the GUI host's application, over the
+ * multitrack's file: {@link MultitrackEditor}), a `Multitrack` (in the
+ * multitrack, untitled, over it, whose first save names its
  * file) or a `Score` (a symbolic score, on its page, in place), or a
  * running `Node`, whose def's controls open in a generic editor
  * ({@link NodeEditor}; it takes `title`, `host` and `stage` only) -- and
@@ -252,7 +252,7 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
  */
 export async function edit(structure: Node, options?: EditOptions): Promise<NodeEditor>;
 export async function edit(structure: SoundFile, options?: EditOptions): Promise<AudioEditor>;
-export async function edit(structure: MultitrackSession | Multitrack, options?: EditOptions): Promise<MultitrackEditor>;
+export async function edit(structure: MultitrackFile | Multitrack, options?: EditOptions): Promise<MultitrackEditor>;
 export async function edit(structure: EventSequence | Timeline, options: EditOptions & { view?: "roll" }): Promise<NotesEditor>;
 export async function edit(structure: EditableCurve, options?: EditOptions): Promise<PointsEditor>;
 export async function edit(structure: unknown, options?: EditOptions): Promise<any>;
@@ -266,7 +266,7 @@ export async function edit(
     // **the view alone**, unless the caller (`openApp`) asks for the chrome
     options = { ...options, chrome: options.chrome ?? false };
     if (structure instanceof SoundFile) return audioEditor(structure, options);
-    if (structure instanceof MultitrackSession || isMultitrack(structure)) {
+    if (structure instanceof MultitrackFile || isMultitrack(structure)) {
         return multitrackEditor(structure, options);
     }
     // **A timeline is rendered, and the roll edits what it produced**: the
@@ -322,18 +322,18 @@ async function audioEditor(file: SoundFile, options: EditOptions): Promise<Audio
     return editor;
 }
 
-/** The multitracks this page opened, which a second `edit` of the same session file, or of the same multitrack, finds. */
+/** The multitracks this page opened, which a second `edit` of the same file, or of the same multitrack, finds. */
 const openMultitracks: MultitrackEditor[] = [];
 
 /**
- * **The multitrack over `structure`**, a session's file or a multitrack
- * handed over whole (an untitled session): the one already open over it, on
+ * **The multitrack over `structure`**, a file or a multitrack
+ * handed over whole (an untitled one): the one already open over it, on
  * the same host when one is named, or a new one. The multitrack is the
  * application's, opened by the host in a window of its own, and this is its
  * handler.
  */
 async function multitrackEditor(
-    structure: MultitrackSession | Multitrack,
+    structure: MultitrackFile | Multitrack,
     options: EditOptions,
 ): Promise<MultitrackEditor> {
     for (let i = openMultitracks.length - 1; i >= 0; i--) {
@@ -342,7 +342,7 @@ async function multitrackEditor(
     if (options.open !== false) {
         const current = openMultitracks.find((editor) =>
             (editor.multitrack === structure ||
-                (structure instanceof MultitrackSession && structure.path !== null &&
+                (structure instanceof MultitrackFile && structure.path !== null &&
                     editor.path === String(structure.path))) &&
             editor.chrome === (options.chrome ?? true) &&
             (options.host === undefined || editor.host === options.host));
@@ -434,7 +434,7 @@ function alreadyOpen(structure: unknown, options: EditOptions): Editor<never> | 
 /**
  * **The applications {@link openApp} opens over nothing**, by name: what each
  * opens over -- an empty sequence for the roll, no document for the score
- * editor, no file for the audio editor, a new, untitled session for the
+ * editor, no file for the audio editor, a new, untitled multitrack for the
  * multitrack.
  */
 export const APPS = ["multitrack", "score", "notes", "audio"] as const;
@@ -470,7 +470,7 @@ export interface AppWindow {
     readonly held: boolean;
     /**
      * The file its document is in: a take's sound file, a multitrack's
-     * session, a roll's or a page's file; `null` for a document in no file
+     * multitrack, a roll's or a page's file; `null` for a document in no file
      * yet, or none.
      */
     readonly path: string | null;
@@ -506,7 +506,7 @@ async function taken(window: number, host: GuiHost | undefined, title: string | 
 
 /**
  * **The editor of application `app` over nothing of the page's** -- a new
- * session, no file, no document, an empty sequence for the roll -- and what
+ * multitrack, no file, no document, an empty sequence for the roll -- and what
  * keeps it where a second `edit` finds it once it is open.
  */
 function appEditor(app: string, options: { title?: string; chrome?: boolean; width?: number; height?: number }): {
@@ -540,7 +540,7 @@ function appEditor(app: string, options: { title?: string; chrome?: boolean; wid
  */
 export async function openApp(structure: Node, options?: OpenAppOptions): Promise<never>;
 export async function openApp(structure: SoundFile, options?: OpenAppOptions): Promise<AudioEditor>;
-export async function openApp(structure: MultitrackSession | Multitrack, options?: OpenAppOptions): Promise<MultitrackEditor>;
+export async function openApp(structure: MultitrackFile | Multitrack, options?: OpenAppOptions): Promise<MultitrackEditor>;
 export async function openApp(structure: unknown, options?: OpenAppOptions): Promise<any>;
 export async function openApp(
     structure: unknown = null,

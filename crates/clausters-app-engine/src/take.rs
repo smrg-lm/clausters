@@ -36,9 +36,9 @@ use clausters_core::formats::pcm::{Layout, Reader};
 use clausters_core::takes::regions::RegionSpan;
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
 use clausters_document::clipboard::SegmentPart;
+use clausters_document::file::Part;
 use clausters_document::parts::tree::Node;
 use clausters_document::parts::{FileList, TakeFile, Tree, contributed};
-use clausters_document::session::Part;
 use clausters_document::{Lifetime, Range, SourceId, SourceRef};
 
 /// The frames rendered in one turn for a channel.

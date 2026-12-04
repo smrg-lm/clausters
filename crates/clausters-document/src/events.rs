@@ -39,8 +39,8 @@
 //!   a region's, a note's curve may run past its end: a note's end is its
 //!   release, not its silence.
 //!
-//! A sequence is also a source a session can hold
-//! ([`Location::Events`](crate::session::Location::Events)), so a multitrack's
+//! A sequence is also a source a document can hold
+//! ([`Location::Events`](crate::file::Location::Events)), so a multitrack's
 //! region can be a window onto one.
 
 use serde::{Deserialize, Serialize};

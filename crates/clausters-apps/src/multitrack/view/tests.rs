@@ -45,12 +45,11 @@ fn the_multitrack_round_trips_the_same_whether_or_not_a_view_of_it_exists() {
     view.track_mut(NodeId(10)).height = Some(96.0);
     view.selected = vec![NodeId(100)];
 
-    let session =
-        crate::multitrack::session::MultitrackSession::new(clausters_document::Document::empty())
-            .with_multitrack(multitrack.clone())
-            .with_view(view);
-    let back: crate::multitrack::session::MultitrackSession =
-        serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
+    let doc = crate::multitrack::file::MultitrackFile::new(clausters_document::Document::empty())
+        .with_multitrack(multitrack.clone())
+        .with_view(view);
+    let back: crate::multitrack::file::MultitrackFile =
+        serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
     assert_eq!(back.multitrack, multitrack);
     assert_eq!(serde_json::to_value(&back.multitrack).unwrap(), written);
     assert_eq!(back.views.len(), 1);
@@ -73,13 +72,12 @@ fn two_windows_over_one_multitrack_are_two_views_and_disagree_on_purpose() {
         v.detail = Some(NodeId(100));
         v
     };
-    let session =
-        crate::multitrack::session::MultitrackSession::new(clausters_document::Document::empty())
-            .with_multitrack(multitrack())
-            .with_view(arranger)
-            .with_view(editor);
-    let back: crate::multitrack::session::MultitrackSession =
-        serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
+    let doc = crate::multitrack::file::MultitrackFile::new(clausters_document::Document::empty())
+        .with_multitrack(multitrack())
+        .with_view(arranger)
+        .with_view(editor);
+    let back: crate::multitrack::file::MultitrackFile =
+        serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
     assert_eq!(back.views.len(), 2);
     assert_eq!(back.views[0].quant, Beat(4.0));
     assert_eq!(back.views[1].quant, Beat(0.25));
@@ -135,7 +133,7 @@ fn state_goes_when_the_thing_goes() {
 fn a_field_a_newer_writer_added_survives_the_round_trip() {
     // The same door every struct in this format has: what cannot be interpreted
     // is carried. A newer window's own state must not be lost by an older one
-    // opening the session and saving it again.
+    // opening the multitrack and saving it again.
     let json = r#"{"name":"arranger","fold":"tracks",
                    "tracks":{"10":{"height":96.0,"waveform":"rectified"}}}"#;
     let view: MultitrackView = serde_json::from_str(json).unwrap();
@@ -147,16 +145,14 @@ fn a_field_a_newer_writer_added_survives_the_round_trip() {
 }
 
 #[test]
-fn a_session_written_without_views_reads_back_without_them() {
-    let session =
-        crate::multitrack::session::MultitrackSession::new(clausters_document::Document::empty())
-            .with_multitrack(multitrack());
-    let written = serde_json::to_value(&session).unwrap();
+fn a_multitrack_written_without_views_reads_back_without_them() {
+    let doc = crate::multitrack::file::MultitrackFile::new(clausters_document::Document::empty())
+        .with_multitrack(multitrack());
+    let written = serde_json::to_value(&doc).unwrap();
     assert!(
         written.get("views").is_none(),
         "nothing said is nothing written"
     );
-    let back: crate::multitrack::session::MultitrackSession =
-        serde_json::from_value(written).unwrap();
+    let back: crate::multitrack::file::MultitrackFile = serde_json::from_value(written).unwrap();
     assert!(back.views.is_empty());
 }

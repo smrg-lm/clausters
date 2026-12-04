@@ -30,8 +30,8 @@ else. It dispatches on **what the structure is** rather than on a keyword,
 because that is the question a caller has already answered by holding one.
 
 **A multitrack is the multitrack application's**, as a sound file is the
-audio editor's: the GUI host opens it, over a saved session's file or over a
-`clausters.document.Multitrack` handed to it whole (an untitled session),
+audio editor's: the GUI host opens it, over a saved multitrack's file or over a
+`clausters.document.Multitrack` handed to it whole (an untitled multitrack),
 and this script is its handler (`clausters.gui.editing.MultitrackEditor`).
 The script's multitrack is the window's while it is open.
 
@@ -59,7 +59,7 @@ from .points import PointsEditor, is_curve
 from .audio import AudioEditor
 from ...soundfile import SoundFile
 from ...document import Multitrack
-from .multitrack_session import MultitrackSession
+from .multitrack_file import MultitrackFile
 from .score import ScoreEditor, is_score
 
 
@@ -74,7 +74,7 @@ def edit(structure: SoundFile, *, sample_rate: float = 0.0, host=None,
 
 
 @overload
-def edit(structure: "MultitrackSession | Multitrack", *, sample_rate: float = 0.0,
+def edit(structure: "MultitrackFile | Multitrack", *, sample_rate: float = 0.0,
          host=None, open: bool = True, **options) -> MultitrackEditor: ...
 
 
@@ -93,11 +93,11 @@ def edit(structure, *, sample_rate: float = 0.0,
         structure: what to edit: a `clausters.SoundFile` (in the audio
             editor, the GUI host's application, which writes the file only on
             `save`; a WAV, RF64 or W64 file on disk), a saved
-            `clausters.gui.editing.MultitrackSession` (in the multitrack, the GUI host's
-            application, over the session's file:
+            `clausters.gui.editing.MultitrackFile` (in the multitrack, the GUI host's
+            application, over the multitrack's file:
             `clausters.gui.editing.MultitrackEditor`), a
             `clausters.document.Multitrack` (in the multitrack, as an
-            untitled session over it, whose first save names its file), a curve (a `clausters.defs.Bpf`, an `clausters.defs.Env` or a
+            untitled multitrack over it, whose first save names its file), a curve (a `clausters.defs.Bpf`, an `clausters.defs.Env` or a
             `clausters.document.Automation`), a `clausters.seq.EventSequence`
             (its notes, in place), a `clausters.seq.Timeline` (rendered into a
             sequence first -- ``until=`` bounds one that does not end -- which
@@ -181,7 +181,7 @@ def edit(structure, *, sample_rate: float = 0.0,
         return editor
     if _is_saved_session(structure) or is_multitrack(structure):
         # **A multitrack is the multitrack application's**, opened by the
-        # host over a session's file or as an untitled session; this is its
+        # host over a multitrack's file or untitled; this is its
         # handler
         editor = MultitrackEditor(structure, **options)
         if open:
@@ -219,7 +219,7 @@ def edit(structure, *, sample_rate: float = 0.0,
             f"nothing edits a {type(structure).__name__}: `edit` opens a SoundFile "
             f"(its samples), a curve (anything with to_points/set_points), "
             f"an EventSequence or a Timeline (its notes), "
-            f"a Multitrack or a saved Session (the multitrack) or a Score (its page)."
+            f"a Multitrack or a MultitrackFile (the multitrack) or a Score (its page)."
         )
     if open:
         editor.open(host)
@@ -244,15 +244,15 @@ def _hosted(editor, host, open: bool):
     return editor
 
 #: The multitracks this script opened, which a second `edit` of the same
-#: session file, or of the same multitrack, finds.
+#: file, or of the same multitrack, finds.
 _open_multitracks: list = []
 
 
 def _is_saved_session(structure) -> bool:
-    """Whether ``structure`` is a `clausters.gui.editing.MultitrackSession`."""
-    from .multitrack_session import MultitrackSession
+    """Whether ``structure`` is a `clausters.gui.editing.MultitrackFile`."""
+    from .multitrack_file import MultitrackFile
 
-    return isinstance(structure, MultitrackSession)
+    return isinstance(structure, MultitrackFile)
 
 
 def _is_buffer(structure) -> bool:
@@ -345,7 +345,7 @@ def _already_open(structure, host, options):
 
 #: **The applications `open_app` opens over nothing**, by name: what each
 #: opens over -- an empty sequence for the roll, no document for the score
-#: editor, no file for the audio editor, a new, untitled session for the
+#: editor, no file for the audio editor, a new, untitled multitrack for the
 #: multitrack.
 APPS = ("multitrack", "score", "notes", "audio")
 
@@ -356,7 +356,7 @@ def open_app(structure: SoundFile, *, app: None = None, sample_rate: float = 0.0
 
 
 @overload
-def open_app(structure: "MultitrackSession | Multitrack", *, app: None = None,
+def open_app(structure: "MultitrackFile | Multitrack", *, app: None = None,
              sample_rate: float = 0.0, host=None, open: bool = True,
              **options) -> MultitrackEditor: ...
 
@@ -377,7 +377,7 @@ def open_app(structure=None, *, app: "str | None" = None,
 
     Args:
         structure: what to edit, as `edit` takes it: a sound file, a
-            multitrack or a saved session, a sequence or a timeline (``view``
+            multitrack or a saved multitrack, a sequence or a timeline (``view``
             choosing the roll or the page) or a symbolic score. ``None`` opens
             the application ``app`` names over nothing. A curve has no
             application: `edit` opens its view.
@@ -444,7 +444,7 @@ class AppWindow:
     #: Whether a client holds it: one that does is not taken.
     held: bool
     #: The file its document is in: a take's sound file, a multitrack's
-    #: session, a roll's or a page's file; ``None`` for a document in no
+    #: multitrack, a roll's or a page's file; ``None`` for a document in no
     #: file yet, or none.
     path: "str | None" = None
 
@@ -484,7 +484,7 @@ def _taken(window: int, host, **options):
 
 def _app_editor(app: str, **options):
     """**The editor of application ``app`` over nothing of the script's**
-    -- a new session, no file, no document, an empty sequence for the roll --
+    -- a new multitrack, no file, no document, an empty sequence for the roll --
     and the list a second `edit` finds it in once it is open."""
     if app == "multitrack":
         return MultitrackEditor(None, **options), _open_multitracks

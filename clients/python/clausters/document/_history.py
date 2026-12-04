@@ -323,7 +323,7 @@ class Editing:
         second window would leave its undo walking legs that name somebody
         else -- which looks exactly like a dead button.
 
-        ``applier`` is anything answering ``project(structure, payload)``. A
+        ``applier`` is anything answering ``apply_payload(structure, payload)``. A
         structure an editor opened in the crate already has its identity, and
         this answers it.
         """
@@ -441,7 +441,7 @@ class Editing:
                 continue
             for payload in effect.get("payloads") or ():
                 if isinstance(payload, dict):
-                    handler.project(structure, payload)
+                    handler.apply_payload(structure, payload)
 
     def release(self, freed) -> None:
         """**Free what nothing reaches any more** -- what a turn or a step
@@ -570,7 +570,7 @@ class _ScriptSteps:
     """What puts a step back onto a structure a script joined -- a sequence,
     a multitrack: the payload, through the structure's own door."""
 
-    def project(self, structure, payload: dict) -> bool:
+    def apply_payload(self, structure, payload: dict) -> bool:
         return bool(structure._apply(payload, inverse=False).get("applied"))
 
 

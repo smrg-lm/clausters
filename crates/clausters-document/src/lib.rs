@@ -29,9 +29,9 @@
 //!   places a tree and never reads a node. The general tree's own window
 //!   ([`SegmentRef`]) may be onto a node of its document, because that
 //!   document holds content for one to read -- a multitrack holds none. A
-//!   session carries the two side by side.
+//!   document carries the two side by side.
 //! - **Sources are never overwritten.** A [`SourceRef`] names samples and
-//!   carries the [`Lifetime`] that says whether it outlives the session, which
+//!   carries the [`Lifetime`] that says whether it outlives the document, which
 //!   is what lets a save be honest about what it is about to promote.
 //!
 //! # The shape
@@ -61,6 +61,7 @@
 pub mod clipboard;
 pub mod domain;
 pub mod events;
+pub mod file;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 pub mod history;
@@ -72,7 +73,6 @@ pub mod points;
 pub mod resolve;
 pub mod samples;
 pub mod selection;
-pub mod session;
 pub mod timebase;
 pub mod value;
 pub mod workspace;
@@ -80,6 +80,7 @@ pub mod workspace;
 pub use clipboard::{Clipboard, Content};
 pub use domain::DOMAINS;
 pub use events::{Event, EventSequence, EventsIntent};
+pub use file::{DocumentFile, End, Location, OpenEdit, Source};
 pub use history::{Applied, Editable, History, StructureId};
 pub use intent::{Against, Intent, Outcome, Rules, apply, apply_all};
 pub use log::{
@@ -94,7 +95,6 @@ pub use points::{Point, Points, PointsIntent};
 pub use resolve::{Mapping, Resolved, Unit, resolve, resolve_node};
 pub use samples::{Samples, SamplesIntent};
 pub use selection::{BinRange, Mask, Selection, ValueRange};
-pub use session::{End, Location, OpenEdit, SessionFile, Source};
 pub use timebase::{Beat, ContentBeat, ContentFrame, Second, TimelineFrame};
 
 use std::collections::HashMap;
@@ -233,7 +233,7 @@ impl Range {
 pub struct SourceRef {
     /// The samples this points at.
     pub source: SourceId,
-    /// Whether it outlives the session.
+    /// Whether it outlives the document.
     pub lifetime: Lifetime,
     /// The content generation last seen. Bumped by a destructive edit.
     ///
@@ -256,7 +256,7 @@ pub struct SourceRef {
 ///
 /// Two things a window can be over, and the difference is where the contents
 /// live. **Samples** live outside the document -- a [`SourceRef`] names them and
-/// a session's table says where they are -- which is what makes a window onto
+/// a document's table says where they are -- which is what makes a window onto
 /// them cheap: two windows are two references and nothing is copied. A
 /// **node** is content the document itself holds, in [`Document::content`], and
 /// naming one gives exactly the same thing for contents the crate cannot put in
@@ -822,7 +822,7 @@ pub struct Document {
     ///
     /// The tree is placement -- where things sit and how they nest -- and every
     /// node in it is somewhere at some time. This is the other half, and it
-    /// exists for the same reason a session has a source table: **two windows
+    /// exists for the same reason a document has a source table: **two windows
     /// onto one thing need the thing to live somewhere neither of them owns**.
     /// Samples solve it by living outside the document entirely; a timeline of
     /// notes cannot, because its notes are nodes an intent has to be able to
@@ -879,7 +879,7 @@ impl Document {
 
     /// A document with nothing in it: one anonymous, empty aggregate.
     ///
-    /// What a session that is **only a multitrack** carries where its general
+    /// What a document that is **only a multitrack** carries where its general
     /// tree used to be. It is a document rather than an absence so that every
     /// reader of the field goes on working while the leg comes off.
     pub fn empty() -> Self {
@@ -896,7 +896,7 @@ impl Document {
     /// Whether this is [`Document::empty`] and nothing else -- an unedited,
     /// anonymous, empty aggregate with no content beside it.
     ///
-    /// What a session consults before writing the field at all, so a session
+    /// What a file consults before writing the field at all, so a document
     /// that is only a multitrack writes no general tree and reads back
     /// without one.
     pub fn is_empty(&self) -> bool {

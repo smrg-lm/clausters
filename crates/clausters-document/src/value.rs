@@ -1,6 +1,6 @@
 //! **A value of the document, read and written for a client**: a fade, a
 //! region's content, a curve, a tempo, a meter, a span, a source, a whole
-//! session file.
+//! document file.
 //!
 //! The clients hold these as their own objects (a dataclass, a class), and
 //! what their fields default to when a file leaves one out, which fields a
@@ -17,7 +17,7 @@
 //! [`whole`] writes. A field whose absence means *none* (an `Option`, an
 //! opaque value) is left out either way: absent is how a client says none.
 //! The predicates are public so the types an application's file adds (a
-//! multitrack session's views) skip by them too.
+//! multitrack file's views) skip by them too.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -26,8 +26,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::file::{DocumentFile, Source};
 use crate::multitrack::{Automation, Content, Fade, Meter, Span, Tempo};
-use crate::session::{SessionFile, Source};
 
 thread_local! {
     static WHOLE: Cell<bool> = const { Cell::new(false) };
@@ -108,8 +108,10 @@ pub fn through<T: Serialize + DeserializeOwned>(read: bool, value: Value) -> Res
 /// does not know) answers `"unknown": true` beside its value.
 ///
 /// The kinds are `fade`, `content`, `automation`, `tempo`, `meter`, `span`,
-/// `source` and `session`; a session is migrated first when it was written
-/// in an older format, either way.
+/// `source` and `file`; a file is migrated first when it was written in an
+/// older format, either way, and **written only with its application named**
+/// (`metadata.application`): a file that names none reads as the multitrack's,
+/// which is right for one older than the field and wrong for a new one.
 pub fn answer(request: &Value) -> Value {
     let (read, kind) = match (request.get("read"), request.get("write")) {
         (Some(Value::String(kind)), None) => (true, kind.as_str()),
@@ -135,13 +137,18 @@ pub fn answer(request: &Value) -> Value {
         "meter" => through::<Meter>(read, value),
         "span" => through::<Span>(read, value),
         "source" => through::<Source>(read, value),
-        "session" => SessionFile::read(value)
+        "file" if !read && !names_an_application(&value) => {
+            Err("a document file is written with its application named: \
+                 give it a metadata of {\"application\": ...}"
+                .into())
+        }
+        "file" => DocumentFile::read(value)
             .map_err(|e| e.to_string())
-            .and_then(|session| {
+            .and_then(|doc| {
                 if read {
-                    whole(&session)
+                    whole(&doc)
                 } else {
-                    serde_json::to_value(&session)
+                    serde_json::to_value(&doc)
                 }
                 .map_err(|e| e.to_string())
             }),
@@ -151,6 +158,13 @@ pub fn answer(request: &Value) -> Value {
         Ok(value) => json!({ "value": value }),
         Err(error) => json!({ "error": error }),
     }
+}
+
+/// Whether a file's `metadata` says which application it belongs to.
+fn names_an_application(file: &Value) -> bool {
+    file["metadata"]["application"]
+        .as_str()
+        .is_some_and(|name| !name.is_empty())
 }
 
 #[cfg(test)]
@@ -213,20 +227,26 @@ mod tests {
         assert!(answer(&json!({"read": "nothing"}))["error"].is_string());
     }
 
-    /// A session reads whole, migrated, and writes as the crate writes it.
+    /// A file reads whole, migrated, and writes as the crate writes it.
     #[test]
-    fn a_session_is_migrated_and_read_whole() {
-        let session = read("session", json!({"metadata": {}}));
-        assert_eq!(session["value"]["format"], json!(crate::session::FORMAT));
-        assert_eq!(
-            session["value"]["metadata"]["application"],
-            json!("multitrack")
-        );
-        assert_eq!(session["value"]["sources"], json!({}));
-        let written = write("session", session["value"].clone());
+    fn a_file_is_migrated_and_read_whole() {
+        let doc = read("file", json!({"metadata": {}}));
+        assert_eq!(doc["value"]["format"], json!(crate::file::FORMAT));
+        assert_eq!(doc["value"]["metadata"]["application"], json!("multitrack"));
+        assert_eq!(doc["value"]["sources"], json!({}));
+        let written = write("file", doc["value"].clone());
         assert_eq!(
             written["value"],
-            json!({"format": crate::session::FORMAT, "metadata": {"application": "multitrack"}})
+            json!({"format": crate::file::FORMAT, "metadata": {"application": "multitrack"}})
         );
+    }
+
+    /// A file is written with its application named, never by default.
+    #[test]
+    fn a_file_that_names_no_application_is_not_written() {
+        for file in [json!({}), json!({"metadata": {"application": ""}})] {
+            let refused = write("file", file);
+            assert!(refused["error"].as_str().unwrap().contains("application"));
+        }
     }
 }

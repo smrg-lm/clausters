@@ -55,7 +55,7 @@ class Content:
 
     One class with a `fill` saying which shape it is, because that is how the
     format writes it. A window is the one fill this build knows; any other is
-    carried whole and written back as it came, so a session a newer writer
+    carried whole and written back as it came, so a file a newer writer
     saved is not lost by passing through here.
 
     A window carries its `playrate` (a property of *this* placement: two regions
@@ -82,7 +82,7 @@ class Content:
     def onto(cls, window: dict, *, playrate: float = 1.0,
              args: "dict | None" = None, looping: bool = False) -> "Content":
         """A window onto a source: `{"source": ..., "start": ..., "duration":
-        ...}`, the source being one of the session's table.
+        ...}`, the source being one of the file's table.
 
         `duration` is how much of the source the window **reaches** -- the whole
         take, or the sum of a join's segments -- and not how much the region
@@ -1293,7 +1293,7 @@ class Multitrack:
 
     @classmethod
     def read(cls, written: dict) -> "Multitrack":
-        """A multitrack from the crate's JSON -- what `write` and a session
+        """A multitrack from the crate's JSON -- what `write` and a multitrack
         file hold."""
         multitrack = cls.__new__(cls)
         multitrack._mt = _native.MultitrackHandle(dict(written or {}))

@@ -4,16 +4,16 @@
 //! A [`crate::Document`] describes *what plays when*; it deliberately does not
 //! say where a source lives, because inside a running system a source is a
 //! server buffer, a mapped file or a rendered result and the tree has no
-//! business knowing which. A **session** is the document plus exactly that
+//! business knowing which. A **file** is the document plus exactly that
 //! missing half: a source table, so the thing can be closed and opened again.
 //!
 //! # One envelope, and each application's contents in it
 //!
-//! A [`SessionFile`] is what every application's file holds: the format, the
+//! A [`DocumentFile`] is what every application's file holds: the format, the
 //! application it belongs to, the general tree, the source table and the
 //! provenance. What one application keeps beside them (the multitrack's
 //! tracks, its windows' views and where a pass ends) is that application's,
-//! read and written by it (`clausters_apps::multitrack::session`), and the
+//! read and written by it (`clausters_apps::multitrack::file`), and the
 //! envelope carries it as written. So a second application with a file of
 //! its own adds its contents to the same envelope, and the source table, the
 //! migrations and what a save mid-edit means are written once.
@@ -28,17 +28,17 @@
 //! # A source is named, located and dated
 //!
 //! [`Source`] carries where the samples are ([`Location`]), whether it outlives
-//! the session ([`crate::Lifetime`]), which generation of its content this is,
+//! the file ([`crate::Lifetime`]), which generation of its content this is,
 //! and its shape. Two fields are the ones a naive format leaves out and then
 //! cannot add:
 //!
 //! - **Provenance** -- a reference to whatever produced it, carried opaquely.
 //!   It is what makes re-generating possible *without the document knowing
-//!   how*: the recipe is in the language that wrote it, and the session only
+//!   how*: the recipe is in the language that wrote it, and the file only
 //!   has to not lose it.
 //! - **An open edit** ([`OpenEdit`]) -- a destructive edit session over this
 //!   samples that has not been confirmed. A save never blocks on a
-//!   confirmation, so a saved session can and must be able to say *this is a
+//!   confirmation, so a saved file can and must be able to say *this is a
 //!   working copy of that, and the person has not decided yet*. Without the
 //!   field, saving mid-edit either silently confirms the edit or refuses to
 //!   save, and both make saving mean something it should not.
@@ -100,11 +100,11 @@ pub const FORMAT: u32 = 5;
 /// itself said nothing.
 pub const FORMAT_2_TEMPO: f64 = 1.0;
 
-/// **A session written in an older format, as this one writes it.**
+/// **A file written in an older format, as this one writes it.**
 ///
 /// Applied to the JSON before it is read, so every reader -- the crate's own,
-/// the GUI host's, each client's -- opens an old file the same way. A session
-/// already at [`FORMAT`] (or newer, which [`SessionFile::is_readable`] refuses) is
+/// the GUI host's, each client's -- opens an old file the same way. A file
+/// already at [`FORMAT`] (or newer, which [`DocumentFile::is_readable`] refuses) is
 /// handed back untouched, so calling this on every read is safe.
 ///
 /// From 2 to 3, every beat position of the multitrack is taken to seconds
@@ -117,7 +117,7 @@ pub const FORMAT_2_TEMPO: f64 = 1.0;
 /// they were.
 pub fn migrate(mut written: Value) -> Value {
     let format = written.get("format").and_then(Value::as_u64).unwrap_or(1);
-    // What is not an object is not a session, and reading it says so.
+    // What is not an object is not a file, and reading it says so.
     if format >= u64::from(FORMAT) || !written.is_object() {
         return written;
     }
@@ -303,9 +303,9 @@ fn span_to_seconds(span: &mut Value, secs: &dyn Fn(f64) -> f64) {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "at", rename_all = "lowercase")]
 pub enum Location {
-    /// A file. Relative paths are resolved against the session's own folder,
-    /// which is what makes a session directory movable; an absolute one names
-    /// the user's own file, which a session must never copy or rewrite.
+    /// A file. Relative paths are resolved against the file's own folder,
+    /// which is what makes a file directory movable; an absolute one names
+    /// the user's own file, which a file must never copy or rewrite.
     File {
         /// The path as written.
         path: String,
@@ -340,9 +340,9 @@ pub enum Location {
     /// Samples that exist only in the running system -- a server buffer never
     /// exported, a result never written down.
     ///
-    /// A session may hold one, because saving must not be blocked by it, but a
+    /// A file may hold one, because saving must not be blocked by it, but a
     /// reader that finds one knows the samples are not there: it opens with
-    /// that element unresolved rather than pretending. [`SessionFile::volatile`]
+    /// that element unresolved rather than pretending. [`DocumentFile::volatile`]
     /// is what a save consults before promising the file is complete.
     Volatile,
     /// **A sequence of events, held here**: notes and messages in beats, with
@@ -351,7 +351,7 @@ pub enum Location {
     /// onto their frames.
     ///
     /// In the file rather than beside it, unlike samples: a sequence is data
-    /// the size of a score, and a session that pointed at a `.mid` for it would
+    /// the size of a score, and a file that pointed at a `.mid` for it would
     /// lose the ids, its automation and every key a `.mid` cannot say.
     Events {
         /// The sequence.
@@ -441,7 +441,7 @@ impl SeamShape {
 }
 
 /// A seam's shape number written as its name, and read back from it -- an
-/// unknown name is linear rather than a session that will not open.
+/// unknown name is linear rather than a file that will not open.
 mod seam_shape_name {
     use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP, shape_name};
     use serde::{Deserialize, Deserializer, Serializer};
@@ -469,18 +469,18 @@ pub struct OpenEdit {
     /// The samples this working copy was made from. Untouched -- the original
     /// is never written -- so discarding is dropping the copy.
     pub from: SourceId,
-    /// Whether the person has confirmed the edit. `false` in a saved session
+    /// Whether the person has confirmed the edit. `false` in a saved file
     /// means the edit is still open and reopens that way.
     #[serde(default)]
     pub confirmed: bool,
 }
 
-/// One entry in the session's source table.
+/// One entry in the file's source table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     /// Where it is.
     pub location: Location,
-    /// Whether it outlives the session.
+    /// Whether it outlives the file.
     pub lifetime: Lifetime,
     /// Which generation of its content this is -- the source half of the two
     /// counters, so a reader holding an older copy knows to re-read.
@@ -572,7 +572,7 @@ impl Source {
 }
 
 /// **Where a pass ends** when it is neither looped nor stopped: what a
-/// playback is told, and what a session keeps so a multitrack opened again
+/// playback is told, and what a file keeps so a multitrack opened again
 /// stops where it stopped before.
 ///
 /// - `Open`: it does not, and the transport rolls on past the contents until
@@ -645,7 +645,7 @@ impl End {
         }
     }
 
-    /// Whether it is the default, which a session does not write.
+    /// Whether it is the default, which a file does not write.
     pub fn is_open(&self) -> bool {
         *self == End::Open
     }
@@ -669,13 +669,13 @@ impl<'de> Deserialize<'de> for End {
 }
 
 /// The application a file written before [`Metadata::application`] existed
-/// belongs to: the multitrack, the one application that had a session file
+/// belongs to: the multitrack, the one application that had a document file
 /// then.
 fn unnamed_application() -> String {
     "multitrack".to_string()
 }
 
-/// **What a session file says about itself**, beside what it holds.
+/// **What a document file says about itself**, beside what it holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Metadata {
     /// The application the file belongs to. A file is opened by the
@@ -699,19 +699,19 @@ impl Metadata {
     }
 }
 
-/// **A session file**: what every application's file holds, whatever the
+/// **A document file**: what every application's file holds, whatever the
 /// application keeps in it.
 ///
 /// The format, the application the file belongs to, the general tree, the
 /// table that says where each source's samples are and what produced the
 /// whole are the same for every application; what one application keeps
-/// beside them is its own and stays in [`SessionFile::contents`], as the JSON
+/// beside them is its own and stays in [`DocumentFile::contents`], as the JSON
 /// it was written as, for that application to read. The multitrack's
-/// (`clausters_apps::multitrack::session::MultitrackSession`) is its tracks,
+/// (`clausters_apps::multitrack::file::MultitrackFile`) is its tracks,
 /// its windows' views and where a pass ends; another application with a file
 /// adds its own contents over the same envelope rather than a second format.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionFile {
+pub struct DocumentFile {
     /// The format this was written in. See [`FORMAT`].
     pub format: u32,
     /// What the file says about itself: the application it belongs to
@@ -720,20 +720,20 @@ pub struct SessionFile {
     pub metadata: Metadata,
     /// The general tree, for what no application's contents hold.
     ///
-    /// **Absent means empty, not invalid**: a session that is only a
+    /// **Absent means empty, not invalid**: a file that is only a
     /// multitrack writes no general tree and reads back without one.
     #[serde(
         default = "Document::empty",
         skip_serializing_if = "Document::is_empty"
     )]
     pub document: Document,
-    /// Where each source is. A `BTreeMap`, so a written session is stable
+    /// Where each source is. A `BTreeMap`, so a written file is stable
     /// under re-saving and a diff of two saves is the edits and not the
     /// iteration order. An empty table is not written: nothing said is
     /// nothing written, as for every other field a reader defaults.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty_table")]
     pub sources: BTreeMap<SourceId, Source>,
-    /// What produced the session as a whole -- the scripts behind it -- carried
+    /// What produced the file as a whole -- the scripts behind it -- carried
     /// opaquely. The document never knows how to re-run them; it only has to
     /// not lose the reference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -750,8 +750,8 @@ fn default_metadata() -> Metadata {
     Metadata::of(&unnamed_application())
 }
 
-impl SessionFile {
-    /// A session file of `application`'s over this document, with no sources
+impl DocumentFile {
+    /// A document file of `application`'s over this document, with no sources
     /// yet and nothing of the application's in it.
     pub fn new(application: &str, document: Document) -> Self {
         Self {
@@ -775,7 +775,7 @@ impl SessionFile {
         self
     }
 
-    /// Records what produced the session.
+    /// Records what produced the file.
     pub fn produced_by(mut self, provenance: Opaque) -> Self {
         self.provenance = Some(provenance);
         self
@@ -865,21 +865,21 @@ impl SessionFile {
         true
     }
 
-    /// A session file read from its JSON, **migrated first** when it was
+    /// A document file read from its JSON, **migrated first** when it was
     /// written in an older format ([`migrate`]). The door every reader of a
-    /// file goes through, so an old session opens the same everywhere; which
+    /// file goes through, so an old file opens the same everywhere; which
     /// application may open it is that application's to check
-    /// ([`SessionFile::belongs_to`]).
+    /// ([`DocumentFile::belongs_to`]).
     pub fn read(written: Value) -> Result<Self, serde_json::Error> {
         serde_json::from_value(migrate(written))
     }
 
-    /// [`SessionFile::read`] over the file's text.
+    /// [`DocumentFile::read`] over the file's text.
     pub fn read_str(text: &str) -> Result<Self, serde_json::Error> {
         Self::read(serde_json::from_str(text)?)
     }
 
-    /// [`SessionFile::read`] over the file's bytes.
+    /// [`DocumentFile::read`] over the file's bytes.
     pub fn read_slice(bytes: &[u8]) -> Result<Self, serde_json::Error> {
         Self::read(serde_json::from_slice(bytes)?)
     }

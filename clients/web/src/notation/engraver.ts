@@ -361,7 +361,7 @@ export class Score {
      * structure -- a `Domain` for an editor, and this for a page, which is a
      * **state** rather than a payload in a vocabulary.
      */
-    project(_structure: object, payload: unknown): boolean {
+    applyPayload(_structure: object, payload: unknown): boolean {
         const mei = (payload as { mei?: unknown } | null)?.mei;
         return typeof mei === "string" ? this.load(mei) : false;
     }

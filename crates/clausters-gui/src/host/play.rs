@@ -11,7 +11,7 @@
 //! take (the `plays` prop, which the audio editor's window says) never reaches
 //! this: the space bar is then the owner's verb, and the owner holds the same
 //! playback. What is left here is every other window that draws samples --
-//! a script's waveform, a standalone session's takes.
+//! a script's waveform, a standalone multitrack's takes.
 //!
 //! **The readers follow the transport; they do not carry a position.** Their
 //! phase is the transport's position, so playing from the cursor is a locate,

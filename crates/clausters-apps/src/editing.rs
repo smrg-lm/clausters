@@ -104,7 +104,7 @@ impl Member {
     /// order to read.
     fn is_without_document(&self) -> bool {
         match self {
-            Member::Multitrack(editor) => !editor.has_session(),
+            Member::Multitrack(editor) => !editor.has_document(),
             #[cfg(feature = "notation")]
             Member::Score(editor) => !editor.has_document(),
             _ => false,
@@ -447,11 +447,11 @@ where
 }
 
 /// The object a member's order is bound to: the audio file in focus, the
-/// multitrack's session, the one structure of any other editor.
+/// multitrack's contents, the one structure of any other editor.
 fn object_id(member: &Member) -> i64 {
     match member {
         Member::Audio(editor) => editor.focused_file(),
-        Member::Multitrack(editor) => editor.session_binding(),
+        Member::Multitrack(editor) => editor.document_binding(),
         #[cfg(feature = "notation")]
         Member::Score(editor) => editor.binding(),
         _ => 0,
@@ -927,7 +927,7 @@ impl Editing {
         let object = match &seat.member {
             // an editor with no file open has no order to focus
             Member::Audio(editor) if !editor.has_file() => return,
-            Member::Multitrack(editor) if !editor.has_session() => return,
+            Member::Multitrack(editor) if !editor.has_document() => return,
             #[cfg(feature = "notation")]
             Member::Score(editor) if !editor.has_document() => return,
             member => object_id(member),
@@ -1044,7 +1044,7 @@ impl Editing {
             Member::Multitrack(editor) => (
                 editor.title(),
                 editor.asks_to_close(),
-                editor.has_session() && editor.unsaved_at(self.version),
+                editor.has_document() && editor.unsaved_at(self.version),
             ),
             #[cfg(feature = "notation")]
             Member::Score(editor) => (
@@ -1076,7 +1076,7 @@ impl Editing {
     }
 
     /// **The window that holds the document at `path`**, if one does: a
-    /// multitrack over that session file, a score over that file, or an
+    /// multitrack over that file, a score over that file, or an
     /// audio editor with that sound file in its list. A document is open once
     /// in a host, so an open of it brings that window forward instead.
     pub fn window_holding_file(&self, path: &str) -> Option<i32> {
@@ -1100,7 +1100,7 @@ impl Editing {
                 crate::turn::Converse::window_id(editor.as_ref())
             }
             Member::Multitrack(editor)
-                if editor.has_session()
+                if editor.has_document()
                     && editor
                         .file()
                         .path
@@ -1286,7 +1286,7 @@ impl Editing {
             Member::Multitrack(editor) => {
                 let target = crate::application::operations::Target {
                     member,
-                    object: editor.session_binding(),
+                    object: editor.document_binding(),
                     server: seat.server,
                 };
                 let outcome = match self.multitrack_runtime.operations.check_write(target) {
@@ -1485,9 +1485,9 @@ impl Editing {
                 match &mut seat.member {
                     Member::Multitrack(editor) => {
                         seated = true;
-                        let target = object.map_or(editor.session_binding(), |object| object.id);
+                        let target = object.map_or(editor.document_binding(), |object| object.id);
                         let loads: Vec<Value> = payloads.iter().map(|p| p.0.clone()).collect();
-                        let Some((before, result)) = editor.over_session(target, |editor| {
+                        let Some((before, result)) = editor.over_document(target, |editor| {
                             (editor.before_step(), editor.apply_step(&loads))
                         }) else {
                             continue;
@@ -1659,7 +1659,7 @@ impl Kept {
     fn put_back(self, member: &mut Member) {
         match (self, member) {
             (Kept::Multitrack(object, state), Member::Multitrack(editor)) => {
-                editor.over_session(object, |editor| editor.put_back(state));
+                editor.over_document(object, |editor| editor.put_back(state));
             }
             (Kept::Audio(file, state), Member::Audio(editor)) => {
                 editor.over_file(file, |editor| editor.put_back(state));

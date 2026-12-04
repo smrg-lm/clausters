@@ -254,7 +254,7 @@ impl Histories {
         }
     }
 
-    /// **Close the order `object` is in, with every view in it**: a session
+    /// **Close the order `object` is in, with every view in it**: a multitrack
     /// let go of takes the rolls opened from it along. In the shared context
     /// only `object` leaves, since the others there are their own.
     pub fn close_order(&mut self, object: Object) {

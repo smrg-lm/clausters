@@ -64,28 +64,28 @@ fn report_panics() {
     console_error_panic_hook::set_once();
 }
 
-/// **The session format this build writes** -- the crate's `session::FORMAT`.
+/// **The document file format this build writes** -- the crate's `file::FORMAT`.
 ///
-/// Both clients keep the number as a **literal**, because a `Session` is plain
+/// Both clients keep the number as a **literal**, because a `DocumentFile` is plain
 /// data and writing one must not need an `await loadCore()`. What keeps the two
 /// literals the crate's is a test in each client that asks this and compares --
 /// the check that did not exist when the format moved to 2 and both clients
 /// went on stamping 1 onto files that could carry a source whose samples are
 /// spans of other sources.
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(js_name = sessionFormat)]
-pub fn session_format() -> u32 {
-    clausters_document::session::FORMAT
+#[wasm_bindgen(js_name = documentFormat)]
+pub fn document_format() -> u32 {
+    clausters_document::file::FORMAT
 }
 
-/// **A session written in an older format, as this build writes it** -- the
-/// crate's `session::migrate` over the session's JSON text, or an empty string
-/// for text that is not JSON. A session already current comes back unchanged.
+/// **A document file written in an older format, as this build writes it** -- the
+/// crate's `file::migrate` over the document file's JSON text, or an empty string
+/// for text that is not JSON. A document file already current comes back unchanged.
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(js_name = sessionMigrate)]
-pub fn session_migrate(session: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(session)
-        .map(|written| clausters_document::session::migrate(written).to_string())
+#[wasm_bindgen(js_name = documentMigrate)]
+pub fn document_migrate(file: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(file)
+        .map(|written| clausters_document::file::migrate(written).to_string())
         .unwrap_or_default()
 }
 

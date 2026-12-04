@@ -1,12 +1,12 @@
 /**
- * The session file: what every application's file holds, and its source table.
+ * The document file: what every application's file holds, and its source table.
  *
  * Private: the names are `clausters/document`'s.
  *
  * @module
  */
 
-import { SESSION_FORMAT } from "./format.ts";
+import { DOCUMENT_FORMAT } from "./format.ts";
 import { listDirectoryAt, makeDirectoryAt, readFileAt, writeFileAt } from "../base/files.ts";
 import { EventSequence } from "../seq/sequence.ts";
 
@@ -23,7 +23,7 @@ async function writeText(path: string, text: string): Promise<void> {
     await writeFileAt(path, new TextEncoder().encode(text));
 }
 
-// ---- the session: the multitrack, and where its samples are ----
+// ---- the document file, and where its samples are ----
 //
 // Lifted out of `form/document.ts` rather than written again. What was worth
 // keeping there was never the element-to-node conversion -- that is form's
@@ -32,22 +32,22 @@ async function writeText(path: string, text: string): Promise<void> {
 // that knows what it is missing. None of it was ever about form's primitives.
 
 /**
- * One entry in a session's source table: where samples are, how long they live,
+ * One entry in a file's source table: where samples are, how long they live,
  * and what shape they have.
  *
  * The two fields a naive format leaves out and then cannot add are here:
  * `provenance`, a reference to whatever produced the samples, carried opaquely
  * so re-generating stays possible *without the document knowing how*; and
  * `editing`, a destructive edit that has not been confirmed -- a save never
- * blocks on a confirmation, so a saved session has to be able to say *this is a
+ * blocks on a confirmation, so a saved file has to be able to say *this is a
  * working copy of that, and the person has not decided yet*.
  */
 export class Source {
     /**
      * `{at: "file", path}`, `{at: "volatile"}` or `{at: "events"}` (the events
      * are {@link Source.sequence}). A relative path is resolved
-     * against the session's own folder, which is what makes a session directory
-     * movable; an absolute one names the user's own file, which a session must
+     * against the file's own folder, which is what makes a folder
+     * movable; an absolute one names the user's own file, which a save must
      * never copy or rewrite.
      */
     location: Extra;
@@ -103,7 +103,7 @@ export class Source {
     }
 
     /**
-     * Samples that have not been written down. A session may hold one, because
+     * Samples that have not been written down. A file may hold one, because
      * saving must not be blocked by it, but a reader that finds one knows the
      * samples are not there and opens that element unresolved rather than
      * pretending.
@@ -113,7 +113,7 @@ export class Source {
     }
 
     /**
-     * A sequence of events -- an `EventSequence` -- held in the session file
+     * A sequence of events -- an `EventSequence` -- held in the document file
      * itself. A region over it is a window onto its beats (in seconds, through
      * its tempo map), and it draws the notes.
      */
@@ -202,7 +202,7 @@ export class FrozenSource {
         this.locate(entry);
     }
 
-    /** Take where and what this source is from a session's table entry. */
+    /** Take where and what this source is from a file's table entry. */
     locate(entry?: Source): void {
         if (!entry) return;
         this.path = entry.path;
@@ -218,14 +218,14 @@ export class FrozenSource {
 const ENVELOPE = ["format", "metadata", "document", "sources", "provenance"];
 
 /**
- * **A session file**: what every application's file holds, whatever the
- * application keeps in it (mirrors `clausters_document::session::SessionFile`).
+ * **A document file**: what every application's file holds, whatever the
+ * application keeps in it (mirrors `clausters_document::file::DocumentFile`).
  *
  * The format, the application the file belongs to, the general tree, the table
  * that says where each source's samples are and what produced the whole are
  * the same for every application; what one application keeps beside them is
- * its own and stays in {@link SessionFile.contents}, as written, for that
- * application to read. The multitrack's is `MultitrackSession`
+ * its own and stays in {@link DocumentFile.contents}, as written, for that
+ * application to read. The multitrack's is `MultitrackFile`
  * (`gui.editing`), which adds its tracks, its windows' views and where a pass
  * ends over this envelope; another application with a file adds its own the
  * same way, rather than a second format.
@@ -233,14 +233,14 @@ const ENVELOPE = ["format", "metadata", "document", "sources", "provenance"];
  * It is not the client's `Session`, which holds a running server, a clock and
  * a GUI host. This one is a **file**, and its name says so.
  */
-export class SessionFile {
+export class DocumentFile {
     /**
-     * The format version this build writes -- {@link SESSION_FORMAT}, the
-     * crate's `session::FORMAT`. A session **read** in an older format is
-     * migrated to this one first ({@link SessionFile.read}), since its numbers
+     * The format version this build writes -- {@link DOCUMENT_FORMAT}, the
+     * crate's `file::FORMAT`. A file **read** in an older format is
+     * migrated to this one first ({@link DocumentFile.read}), since its numbers
      * are read differently: format 2 placed the multitrack in beats.
      */
-    format = SESSION_FORMAT;
+    format = DOCUMENT_FORMAT;
     /**
      * What the file says about itself: `{ application: ... }`, the application
      * it belongs to. A file written before it was named belongs to the
@@ -252,7 +252,7 @@ export class SessionFile {
     /** Where each source is, keyed by source id. */
     sources = new Map<number, Source>();
     /**
-     * What produced the session as a whole -- the scripts behind it -- carried
+     * What produced the file as a whole -- the scripts behind it -- carried
      * opaquely.
      */
     provenance?: unknown;
@@ -264,8 +264,8 @@ export class SessionFile {
      */
     contents: Extra = {};
     /**
-     * The file this session was opened from or last saved to, or `null`. Not
-     * written into the file: where a session is is not what it says.
+     * Where this file was opened from or last saved to, or `null`. Not
+     * written into it: where a file is says nothing about its contents.
      */
     path: string | null = null;
 
@@ -275,38 +275,38 @@ export class SessionFile {
     }
 
     /**
-     * A session read from the file at `path`, remembering where it came from:
+     * A document file read from `path`, remembering where it came from:
      * an application reads relative paths against that file's folder (`edit`),
-     * and {@link SessionFile.save} writes back to it. Called on a subclass, it
+     * and {@link DocumentFile.save} writes back to it. Called on a subclass, it
      * reads that application's file.
      *
      * The path is on the filesystem `Buffer.read` names -- the disk under node,
      * and the page's own storage (`opfs`) in a tab.
      */
-    static async open<T extends SessionFile>(this: new () => T, path: string): Promise<T> {
+    static async open<T extends DocumentFile>(this: new () => T, path: string): Promise<T> {
         const read = (this as unknown as { read(written: Extra): T }).read;
-        const session = read.call(this, JSON.parse(await readText(path)) as Extra);
-        session.path = path;
-        return session;
+        const file = read.call(this, JSON.parse(await readText(path)) as Extra);
+        file.path = path;
+        return file;
     }
 
     /**
-     * Writes the session to `path`, or back to the file it was opened from or
+     * Writes it to `path`, or back to the file it was opened from or
      * last saved to, and answers where it went. Rejects when there is no `path`
-     * and the session was never opened or saved.
+     * and the file was never opened or saved.
      *
      * **A sequence is saved as a file**, as a window's save saves it: one of a
-     * MIDI format is written into the session's folder, under `sequences/`,
+     * MIDI format is written into the file's folder, under `sequences/`,
      * and the table names the file -- unless it was opened from a file
      * ({@link EventSequence.open}) and not edited since, when the table names
      * that file and nothing is written; a file the user keeps outside the
-     * session's folder is never written over. One of the `events` format,
+     * file's folder is never written over. One of the `events` format,
      * which no file says, stays inside.
      */
     async save(path?: string): Promise<string> {
         const target = path ?? this.path;
         if (target === null) {
-            throw new Error("clausters: this session has nowhere to save to: give it a path");
+            throw new Error("clausters: this file has nowhere to save to: give it a path");
         }
         let written = this.write();
         const held = [...this.sources].filter(([, source]) => source.sequence !== undefined);
@@ -320,8 +320,8 @@ export class SessionFile {
             }
             const under = folder === "" ? "sequences" : `${folder}/sequences`;
             const taken = (await listDirectoryAt(under)).map((name) => `${under}/${name}`);
-            const answer = documentAnswer({ sequence_files: { session: written, folder, read, taken } })
-                .value as { session: Extra; write: { source: number; path: string }[] };
+            const answer = documentAnswer({ sequence_files: { file: written, folder, read, taken } })
+                .value as { file: Extra; write: { source: number; path: string }[] };
             const sequences = new Map(held.map(([id, source]) => [id, source.sequence as EventSequence]));
             for (const file of answer.write) {
                 const sequence = sequences.get(file.source);
@@ -330,7 +330,7 @@ export class SessionFile {
                 if (at > 0) await makeDirectoryAt(file.path.slice(0, at));
                 await sequence.save(file.path);
             }
-            written = answer.session;
+            written = answer.file;
             const table = written.sources as Record<string, { location: Extra }>;
             for (const [id, source] of held) {
                 const location = table[String(id)].location;
@@ -411,12 +411,12 @@ export class SessionFile {
     }
 
     /**
-     * Takes the application's own fields out of {@link SessionFile.contents}
+     * Takes the application's own fields out of {@link DocumentFile.contents}
      * after a read. Nothing, for the envelope alone.
      */
     protected readContents(): void {}
 
-    /** The session as the crate's JSON, written by the crate. */
+    /** The file as the crate's JSON, written by the crate. */
     write(): Extra {
         const sources: Extra = {};
         for (const [id, source] of this.sources) sources[String(id)] = source.write();
@@ -429,11 +429,11 @@ export class SessionFile {
             provenance: this.provenance,
         };
         if (this.document !== undefined) out.document = this.document;
-        return writeValue("session", out);
+        return writeValue("file", out);
     }
 
     /**
-     * A session file from the crate's JSON, migrated first when it was written
+     * A document file from the crate's JSON, migrated first when it was written
      * in an older format. Called on a subclass, it reads that application's
      * file, which refuses one another application's metadata names.
      *
@@ -441,18 +441,18 @@ export class SessionFile {
      * an old file opens the same here, in the Python client and in the GUI
      * host.
      */
-    static read<T extends SessionFile>(this: new () => T, written: Extra): T {
-        const whole = readWhole("session", written);
-        const session = new this();
-        session.format = num(whole.format);
-        session.metadata = { ...(whole.metadata as Extra) };
-        if (whole.document !== undefined) session.document = whole.document as Extra;
+    static read<T extends DocumentFile>(this: new () => T, written: Extra): T {
+        const whole = readWhole("file", written);
+        const file = new this();
+        file.format = num(whole.format);
+        file.metadata = { ...(whole.metadata as Extra) };
+        if (whole.document !== undefined) file.document = whole.document as Extra;
         for (const [id, entry] of Object.entries(whole.sources as Extra)) {
-            session.sources.set(Number(id), Source.ofWhole(entry as Extra));
+            file.sources.set(Number(id), Source.ofWhole(entry as Extra));
         }
-        if (whole.provenance !== undefined) session.provenance = whole.provenance;
-        session.contents = unknownFields(whole, ...ENVELOPE);
-        session.readContents();
-        return session;
+        if (whole.provenance !== undefined) file.provenance = whole.provenance;
+        file.contents = unknownFields(whole, ...ENVELOPE);
+        file.readContents();
+        return file;
     }
 }
