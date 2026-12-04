@@ -62,7 +62,7 @@ impl Restored {
 const fn has_family(kind: DefKind) -> bool {
     match kind {
         DefKind::Synth => cfg!(feature = "synth"),
-        DefKind::Faust => cfg!(all(feature = "faust", not(target_arch = "wasm32"))),
+        DefKind::Faust => cfg!(feature = "faust"),
         DefKind::Graph => true,
         DefKind::Plugin => cfg!(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
@@ -78,8 +78,8 @@ impl OscServer {
     /// possible, so the socket starts serving immediately and the library
     /// loads incrementally.
     ///
-    /// Attached again, over other folders, the defs restored from the store
-    /// before are given up first.
+    /// Attached again, over other folders, the defs of the store before are
+    /// given up first.
     pub fn attach_store(&mut self, store: DefStore) {
         self.give_up_restored();
         let mut dead: Vec<PathBuf> = Vec::new();
@@ -186,9 +186,9 @@ impl OscServer {
         }
     }
 
-    #[cfg(all(feature = "faust", not(target_arch = "wasm32")))]
+    #[cfg(feature = "faust")]
     fn restore_faust(&mut self, path: &Path, bytes: Vec<u8>) -> Result<(), String> {
-        let (dir, record) = crate::faust::cache::read_records(vec![(path.to_path_buf(), bytes)])
+        let (dir, record) = crate::faust::record::read_records(vec![(path.to_path_buf(), bytes)])
             .pop()
             .ok_or("its record cannot be read")?;
         let name = record.name.clone();
@@ -212,7 +212,7 @@ impl OscServer {
         Ok(())
     }
 
-    #[cfg(not(all(feature = "faust", not(target_arch = "wasm32"))))]
+    #[cfg(not(feature = "faust"))]
     fn restore_faust(&mut self, _path: &Path, _bytes: Vec<u8>) -> Result<(), String> {
         Err("no Faust def is restored by this build".into())
     }
@@ -277,20 +277,21 @@ impl OscServer {
         Err("no plugin def is restored by this build".into())
     }
 
-    /// The defs restored from the store it had, given up: what sounds keeps
-    /// its own.
+    /// The defs of the store it had, given up, the ones read from it and the
+    /// ones a client sent that it keeps: what sounds keeps its own.
     fn give_up_restored(&mut self) {
         let was = std::mem::take(&mut self.restored);
-        if was.stamps.is_empty() {
+        let Some(store) = &self.store else {
             return;
-        }
+        };
         let names: Vec<String> = self
             .translator
             .def_names()
             .into_iter()
             .filter(|name| {
                 let stem = sanitize_name(name);
-                was.stamps.contains_key(&stem) && !self.own_defs.contains(&stem)
+                !self.own_defs.contains(&stem)
+                    && (was.stamps.contains_key(&stem) || store.find(name).is_some())
             })
             .collect();
         self.translator.free_defs(&names);
@@ -432,7 +433,7 @@ impl OscServer {
             return;
         }
         for path in dead.iter().filter(|path| store.writes(path)) {
-            match std::fs::remove_file(path) {
+            match clausters_core::platform::files::remove_file(path) {
                 Ok(()) => warn!("pruned the persisted def '{}'", def_name(path)),
                 Err(e) => warn!("cannot prune {}: {e}", path.display()),
             }

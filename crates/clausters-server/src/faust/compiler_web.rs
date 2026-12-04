@@ -23,8 +23,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::faust::record::FaustRecord;
 use crate::faust::synth::FaustDef;
-use crate::osc::ClientId;
 use crate::osc::wake::Waker;
 
 pub use crate::faust::{CacheJob, CompilePayload, CompileRequest, CompileResult};
@@ -37,9 +37,11 @@ pub struct CompileJob {
     /// the payload is in, so the host calls the right libfaust entry point.
     pub kind: &'static str,
     pub def: String,
-    /// **Cache it by content**: an ephemeral def, which the host looks for in
-    /// its cache before compiling and writes there after. Named afresh each
-    /// time it is sent, so its content is the only key that is ever met twice.
+    /// **Cache it by content**: one the host looks for in its cache before
+    /// compiling and writes there after. An ephemeral def is named afresh each
+    /// time it is sent, so its content is the only key that is ever met twice,
+    /// and one kept in the def store is compiled again every time a page
+    /// opens.
     pub cached: bool,
 }
 
@@ -48,7 +50,7 @@ struct Inner {
     /// Handed out but not yet answered. A request stays here until the host
     /// calls `finish`, so a host that drops a job strands one def rather than
     /// losing the client that asked for it.
-    outstanding: Vec<(u64, String, Option<ClientId>)>,
+    outstanding: Vec<(u64, CompileRequest)>,
     results: Vec<CompileResult>,
     next_ticket: u64,
 }
@@ -116,9 +118,9 @@ impl CompilerThread {
                 name: req.name.clone(),
                 kind: req.payload.kind(),
                 def: req.payload.text().to_string(),
-                cached: req.cache.as_ref().is_some_and(|c| c.by_content),
+                cached: req.cache.is_some(),
             });
-            inner.outstanding.push((ticket, req.name, req.client));
+            inner.outstanding.push((ticket, req));
         }
         jobs
     }
@@ -131,10 +133,18 @@ impl CompilerThread {
         let Some(pos) = inner.outstanding.iter().position(|(t, ..)| *t == ticket) else {
             return;
         };
-        let (_, name, client) = inner.outstanding.remove(pos);
+        let (_, request) = inner.outstanding.remove(pos);
+        // one a client sent is kept as it was sent, once it compiled
+        if outcome.is_ok()
+            && let Some(cache) = &request.cache
+            && !cache.by_content
+            && cache.restore.is_none()
+        {
+            FaustRecord::new(&request.name, &request.payload, String::new()).keep(&cache.dir);
+        }
         inner.results.push(CompileResult {
-            name,
-            client,
+            name: request.name,
+            client: request.client,
             outcome,
         });
     }

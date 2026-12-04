@@ -64,7 +64,6 @@ impl Platform for Native {
             docs_folder: true,
             fonts: true,
             quit: true,
-            projects: true,
         }
     }
 

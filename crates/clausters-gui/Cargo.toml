@@ -233,6 +233,9 @@ clausters-app-engine = { path = "../clausters-app-engine", optional = true }
 # back to WebGL2 on browsers whose WebGPU is disabled (notably Linux), so the
 # web host keeps working where WebGPU is not available.
 wgpu = { version = "29.0.3", features = ["webgl"] }
+# A folder of the page's storage leaves it as one file, a zip, which is all a
+# browser downloads; its files are stored as they are, so no codec is built.
+zip = { version = "9.9", default-features = false }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1"

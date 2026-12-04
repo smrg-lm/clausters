@@ -101,6 +101,14 @@ export interface BootOptions {
      * host reads it from there rather than assuming either.
      */
     maxStreamBuses?: number;
+    /**
+     * **The data folders this engine keeps its defs in**, folders of the page's
+     * storage: the first one is written and the rest are read under it. Absent
+     * it is the storage's root, as a server's is the user's data folder; an
+     * empty list keeps none. Kept through the NRT worker, so an engine without
+     * one keeps none either.
+     */
+    dataFolders?: readonly string[];
 }
 
 type WorkletReply =
@@ -108,6 +116,7 @@ type WorkletReply =
     | { type: "clock"; clock: number; frame: number; epoch: number }
     | { type: "buffer_load"; index: number; ok: boolean; message?: string }
     | { type: "quit" }
+    | { type: "warning"; message: string }
     | { type: "error"; message: string };
 
 export async function bootClausters({
@@ -117,6 +126,7 @@ export async function bootClausters({
     workletUrl = new URL("./worklet.js", import.meta.url),
     nrtWorkerUrl = new URL("./nrt-worker.js", import.meta.url),
     maxStreamBuses,
+    dataFolders = ["/"],
 }: BootOptions = {}): Promise<ClaustersEngine> {
     const ctx = context ?? new AudioContext();
     const [module] = await Promise.all([
@@ -145,6 +155,10 @@ export async function bootClausters({
     // next quantum. It is optional: without it every job runs in the worklet,
     // exactly as before, and only a page that reads a soundfile ever needs it.
     const worker = await startNrtWorker(nrtWorkerUrl, node);
+    // Before any client has the handle, so the first to ask finds its defs.
+    if (worker !== null && dataFolders.length > 0) {
+        node.port.postMessage({ type: "keep", folders: [...dataFolders] });
+    }
 
     const handle: ClaustersEngine = {
         context: ctx,
@@ -216,6 +230,7 @@ export async function bootClausters({
             if (msg.ok) waiter?.resolve(msg.index);
             else waiter?.reject(new Error(msg.message));
         } else if (msg.type === "quit") handle.onQuit?.();
+        else if (msg.type === "warning") console.warn(`clausters engine: ${msg.message}`);
         else if (msg.type === "error") handle.onError?.(msg.message);
     };
 

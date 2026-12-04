@@ -262,7 +262,10 @@ impl Look {
         {
             host.keep_recent(Box::new(DiskKeep::under(&dir)));
         }
-        host.keep_defs(self.data);
+        host.keep_defs(
+            self.data,
+            Box::new(clausters_gui::host::native::store::open),
+        );
     }
 }
 

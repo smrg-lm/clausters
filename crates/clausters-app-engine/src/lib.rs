@@ -288,8 +288,8 @@ impl AppEngine {
     /// folder written and the rest read under it
     /// (`clausters_core::formats::project::Data::layers`): every application
     /// plays them, and one a client of the engine sends is kept, as a server
-    /// keeps it. Told again, for another project, what was read from the ones
-    /// before is given up; with no folder, nothing is kept.
+    /// keeps it. Told again, for another project, what the ones before keep is
+    /// given up; with no folder, nothing is kept.
     ///
     /// The applications' own defs are never written, and none of that name is
     /// read over them. Neither are the MIDI bindings and the graphs that start

@@ -302,6 +302,7 @@ run_pages() {
     run_page "apps-engine.html?isolated" # a session on a host's applications' engine
     run_page "audio-editor.html?isolated" # the audio editor in a page: open, render, save, play
     run_page "multitrack-editor.html?isolated" # the multitrack in a page: a session, a loop over seams, a change
+    run_page "project.html?isolated" # a project in the page's storage: its defs, a roll, two multitracks, moved whole
     run_page "app-window.html?isolated" # an application's own canvas: its size, and a press on it
     run_page node-editor.html # a node's generic editor: generated, bound, read back
     run_page dock.html # every window a pane of one canvas, and a press reaching its pane

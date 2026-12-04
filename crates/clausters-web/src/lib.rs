@@ -235,6 +235,69 @@ impl WebServer {
         self.inner.set_max_stream_buses(n as usize);
     }
 
+    /// **Where the def store of a data folder keeps its files**, as JSON
+    /// `{"folders": [...], "files": [...]}`, each from the data folder: the
+    /// folders whose `.json` records it reads, and the tables beside them. What
+    /// the page reads of its storage before `keepDefs`.
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = storeFiles))]
+    pub fn store_files() -> String {
+        use clausters::server::defstore::{KINDS, TABLES};
+        format!(
+            r#"{{"folders":{},"files":{}}}"#,
+            json_paths(KINDS),
+            json_paths(TABLES)
+        )
+    }
+
+    /// One file of the data folders, as the page's storage has it, held for
+    /// [`keep_defs`](Self::keep_defs) to read: this engine runs where nothing
+    /// waits for the storage (`clausters_core::platform::mirror`).
+    ///
+    /// wasm32 only: natively the files are the disk's.
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(js_name = holdFile)]
+    pub fn hold_file(&mut self, path: &str, text: &str) {
+        use clausters::clausters_core::platform::mirror;
+        mirror::attach();
+        mirror::with(|held| held.hold(path, text.as_bytes().to_vec()));
+    }
+
+    /// **Keeps defs in `folders`**, the first one written and the rest read
+    /// under it: what they hold is loaded now, from the files
+    /// [`hold_file`](Self::hold_file) was given, and what a client sends from now
+    /// on is written there, which [`take_kept`](Self::take_kept) hands out.
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(js_name = keepDefs)]
+    pub fn keep_defs(&mut self, folders: Vec<String>) -> Result<(), JsErrorish> {
+        clausters::clausters_core::platform::mirror::attach();
+        let folders: Vec<std::path::PathBuf> = folders.into_iter().map(Into::into).collect();
+        self.inner.keep_defs(&folders).map_err(err)
+    }
+
+    /// **What the storage is to have now** that it has not been told: a JSON
+    /// array of `{"path": ..., "text": ...}`, a file with no `text` being one
+    /// to remove, or nothing.
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(js_name = takeKept)]
+    pub fn take_kept(&mut self) -> Option<String> {
+        let changes = clausters::clausters_core::platform::mirror::with(|held| held.take())?;
+        if changes.is_empty() {
+            return None;
+        }
+        let changes: Vec<String> = changes
+            .iter()
+            .map(|(path, bytes)| match bytes {
+                Some(bytes) => format!(
+                    r#"{{"path":{},"text":{}}}"#,
+                    json_string(path),
+                    json_string(&String::from_utf8_lossy(bytes))
+                ),
+                None => format!(r#"{{"path":{}}}"#, json_string(path)),
+            })
+            .collect();
+        Some(format!("[{}]", changes.join(",")))
+    }
+
     /// Pushes one complete OSC packet into the command ring, authored by
     /// `peer`. `false` = momentarily full (backpressure): retry next quantum.
     ///
@@ -644,8 +707,8 @@ pub fn score_outputs(score: &[u8]) -> Result<String, JsErrorish> {
     Ok(json_paths(&score.outputs()))
 }
 
-fn json_paths(paths: &[String]) -> String {
-    let paths: Vec<String> = paths.iter().map(|p| json_string(p)).collect();
+fn json_paths(paths: &[impl AsRef<str>]) -> String {
+    let paths: Vec<String> = paths.iter().map(|p| json_string(p.as_ref())).collect();
     format!("[{}]", paths.join(","))
 }
 
@@ -730,9 +793,9 @@ extern "C" {
 /// answered synchronously, since the Worker holds the files open.
 #[cfg(target_arch = "wasm32")]
 fn worker_file(
-    request: &clausters::clausters_core::platform::files::Request,
+    request: &mut clausters::clausters_core::platform::files::Request,
 ) -> std::io::Result<()> {
-    render_file_call(request as *const _ as u32).map_err(|e| {
+    render_file_call(request as *mut _ as u32).map_err(|e| {
         std::io::Error::other(
             e.as_string()
                 .unwrap_or_else(|| "the render's Worker did not answer a file call".into()),

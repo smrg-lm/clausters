@@ -139,6 +139,10 @@ impl Host {
         };
         let (id, json) = match store.load(name) {
             Ok(loaded) => loaded,
+            // a page's store is read with promises: the load waits for it
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                return self.loads.push((from, args.to_vec()));
+            }
             Err(e) => return diag::warn!("{from}: {GUI_LOAD} {name}: {e}"),
         };
         diag::info!("{from}: {GUI_LOAD} {name}: instantiating GuiDef {id}");
@@ -154,6 +158,19 @@ impl Host {
             from,
             effects,
         );
+    }
+
+    /// **The store has been read**: the loads that waited for it, each with the
+    /// client it answers.
+    pub fn store_read(&mut self) -> Vec<(ClientId, Vec<HostEffect>)> {
+        std::mem::take(&mut self.loads)
+            .into_iter()
+            .map(|(from, args)| {
+                let mut effects = Vec::new();
+                self.on_load(&args, from, &mut effects);
+                (from, effects)
+            })
+            .collect()
     }
 
     /// `/gui_font <blob> [family]` -- draw text with this typeface from now

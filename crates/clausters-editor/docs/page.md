@@ -7,7 +7,7 @@ Python one. Its session plays on the
 [clausters](https://clausters-web.readthedocs.io/) engine the page runs, and
 draws on the same host.
 
-What the page has not, the menus do not offer: projects, environments (its session is
+What the page has not, the menus do not offer: environments (its session is
 the page's worker), a documentation folder of your own, the system's fonts,
 and Quit (the browser closes the tab, and asks first when a file has changes
 that are not saved). The keys, the documentation and the window are the
@@ -30,7 +30,8 @@ greeting("world")
 - `import` works at the top level, as in a module, and so does `await`.
   What is imported is the clausters package (`clausters`, and its subpaths
   `clausters/defs`, `clausters/seq`, `clausters/gui`...) and the page's own
-  files (`./helper.mjs`, beside a saved document).
+  files (`./helper.mjs`, beside a saved document, and in a project beside
+  `clausters-project.json` for one that is not saved).
 - `console.log` and what a timer or a promise writes after its evaluation has
   ended go to the post window; so does an error nothing catches.
 - **Restart** starts a new worker and clears every name.
@@ -129,7 +130,9 @@ file dialog every application has.
 application (the multitrack, the audio editor, the roll and the score):
 
 - **Upload** copies files from the disk into the folder shown.
-- **Download** hands the file selected back to the disk.
+- **Upload a folder** copies a whole folder from the disk into the one shown.
+- **Download** hands the file selected back to the disk, and a folder as a
+  `.zip` of it.
 - **New folder** adds a folder to the list, its name typed there.
 - **Rename** (or `F2`) types a new name over the file or folder selected.
 - **Delete** deletes the file or folder selected, a folder once it is empty,
@@ -139,6 +142,22 @@ application (the multitrack, the audio editor, the roll and the score):
 much of the storage the browser gives the page is used, so deleting there is how
 its room is freed. The Open dialog has the same tools, and a save has New folder
 alone, as it has on the desktop.
+
+## Projects
+
+A [project](editor.md#projects) of the page is a folder of its storage, opened
+and made from the same menu, with the same tree. Its tree has the tools of File
+→ OPFS besides.
+
+The session runs in the project's folder: a relative path is read from there,
+`Project.find()` answers the project, and the defs the session sends are kept
+in the project's `defs/`, which the applications play too. Changing project
+starts the session again. The page opens the last one again by itself.
+
+**A project moves between the page and the disk as a folder.** File → OPFS shows
+the whole storage: there, Download on the project's folder gives a `.zip` of it,
+which unpacked is the same project for the desktop's programs, and Upload a
+folder brings one in.
 
 ## Completions and help
 

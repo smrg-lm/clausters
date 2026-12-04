@@ -5,6 +5,8 @@
 //!   (OPFS) in a page.
 //! - [`folders`] -- the platform's folders: home, configuration, data and
 //!   cache.
+//! - [`mirror`] -- a few folders of a page's storage held in memory, for a
+//!   thread that cannot wait for it: the audio engine's.
 //! - [`records`] -- a named record kept as a file: its name, its atomic write,
 //!   its directory read back.
 //! - [`threads`] -- an application's own thread: `std::thread` natively, a
@@ -12,5 +14,6 @@
 
 pub mod files;
 pub mod folders;
+pub mod mirror;
 pub mod records;
 pub mod threads;

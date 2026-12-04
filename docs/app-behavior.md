@@ -836,8 +836,9 @@ code that keeps it lives.
   over a file that exists, and a delete. It is never a line under the files,
   nor a second press of the same button. **The dialog manages the
   storage it shows, with the tools its mode enables**: New folder in every
-  one, and outside a save Rename (F2) and, in a page, Upload..., Download and
-  Delete, of the entry selected and never of the folder shown. So **a save is
+  one, and outside a save Rename (F2) and, in a page, Upload..., Upload a
+  folder..., Download and Delete, of the entry selected and never of the folder
+  shown. A folder goes in whole, and is downloaded as one zip of it. So **a save is
   the same dialog in a page and in a window**, and nothing on the disk is
   deleted from a dialog. **A name is typed where the entry
   is**, as in a file explorer: a rename over the entry selected, a new folder

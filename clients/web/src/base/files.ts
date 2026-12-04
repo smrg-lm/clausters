@@ -7,6 +7,7 @@
 // same storage.
 
 import type { Connection } from "./connection.ts";
+import { defaultLinks } from "./links.ts";
 import * as opfs from "../engine/opfs.ts";
 
 /** Whether this is node rather than a browser (a real `process.versions.node`). */
@@ -15,9 +16,21 @@ export function underNode(): boolean {
     return typeof proc?.versions?.node === "string";
 }
 
+/** The folder of the page's storage this program runs in: the one a worker's
+ * starter left it (`links.ts`), or `null`, which is the storage's root. */
+export function pageFolder(): string | null {
+    return defaultLinks()?.folder ?? null;
+}
+
+/** `path` as the page's storage is asked for it. */
+function stored(path: string): string {
+    return pageFolder() === null ? path : absolutePath(path);
+}
+
 /**
  * `path` made absolute, its separators `/`: against the working directory
- * under node, and against the storage's root in a page.
+ * under node, and in a page against the folder it runs in
+ * ({@link pageFolder}).
  */
 export function absolutePath(path: string): string {
     let root = "";
@@ -29,6 +42,8 @@ export function absolutePath(path: string): string {
         if (drive === null || !path.startsWith(`${drive}/`)) path = `${slashes(process.cwd())}/${path}`;
         root = windows ? (/^[A-Za-z]:/.exec(path)?.[0] ?? "") : "";
         path = path.slice(root.length);
+    } else if (!path.startsWith("/")) {
+        path = `${pageFolder() ?? ""}/${path}`;
     }
     const parts: string[] = [];
     for (const part of path.split("/")) {
@@ -57,7 +72,8 @@ export function loopback(host: string): boolean {
  * absolute, whatever folder it was started in. One on another machine gets it
  * as typed, a path of its own disk, and so does an offline score, which is
  * rendered where it is run. In a page a relative path is read from the
- * storage's root, and is sent as typed too.
+ * storage's root, and is sent as typed too, but where the program runs in a
+ * folder of it.
  */
 export function sentPath(path: string, connection: Connection): string {
     return connection.sharesFiles?.() ? absolutePath(path) : String(path);
@@ -69,7 +85,7 @@ export async function readFileAt(path: string): Promise<Uint8Array> {
         const { readFile } = await import("node:fs/promises");
         return new Uint8Array(await readFile(path));
     }
-    return opfs.readFile(path);
+    return opfs.readFile(stored(path));
 }
 
 /**
@@ -83,7 +99,7 @@ export async function writeFileAt(path: string, bytes: Uint8Array<ArrayBuffer>):
         await writeFile(path, bytes);
         return;
     }
-    await opfs.writeFile(path, bytes);
+    await opfs.writeFile(stored(path), bytes);
 }
 
 /**
@@ -96,7 +112,7 @@ export async function makeDirectoryAt(path: string): Promise<void> {
         await mkdir(path, { recursive: true });
         return;
     }
-    await opfs.makeDirectory(path);
+    await opfs.makeDirectory(stored(path));
 }
 
 /**
@@ -111,7 +127,7 @@ export async function statAt(path: string): Promise<{ modified: number; size: nu
             const st = await stat(path);
             return { modified: st.mtimeMs, size: st.size };
         }
-        return await opfs.stat(path);
+        return await opfs.stat(stored(path));
     } catch {
         return null;
     }
@@ -130,7 +146,7 @@ export async function listDirectoryAt(path: string): Promise<string[]> {
             return [];
         }
     }
-    return opfs.listDirectory(path);
+    return opfs.listDirectory(stored(path));
 }
 
 /**
@@ -148,5 +164,5 @@ export async function removeDirectoryAt(path: string, { recursive = false } = {}
         }
         return;
     }
-    await opfs.removeDirectory(path, recursive);
+    await opfs.removeDirectory(stored(path), recursive);
 }

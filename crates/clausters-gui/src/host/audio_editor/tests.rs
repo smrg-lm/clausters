@@ -946,8 +946,16 @@ fn an_editor_opened_before_the_wake_is_set_still_wakes_the_loop() {
     host.set_app_wake(Arc::new(move || {
         let _ = tx.lock().unwrap().send(());
     }));
-    rx.recv_timeout(std::time::Duration::from_secs(20))
-        .expect("the application woke the loop");
+    let woken = |what: &str| {
+        rx.recv_timeout(std::time::Duration::from_secs(20))
+            .expect(what)
+    };
+    woken("what it said before the wake was set is read");
+    // what was said before may wake it once more: the thread has the wake when
+    // a window opened now is told of too
+    while rx.recv_timeout(std::time::Duration::from_secs(1)).is_ok() {}
+    host.open_audio(None, "Another").expect("opened");
+    woken("the application woke the loop");
 }
 
 /// **A host opened over an editor is that application** before its window
@@ -3762,10 +3770,11 @@ fn the_engine_has_the_defs_of_the_host_s_project() {
     let (engine, _processed) = AppEngine::detached(48_000.0, 2);
     let engine = Arc::new(Mutex::new(engine));
     let mut host = Host::new();
-    host.keep_defs(Data {
+    let data = Data {
         only: None,
         user: Some(user.to_string_lossy().into_owned()),
-    });
+    };
+    host.keep_defs(data, Box::new(crate::host::native::store::open));
     host.hold_audio_engine(Arc::clone(&engine));
     let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_996)));
     let has = |name: &str| engine.lock().unwrap().translator().has_def(name);

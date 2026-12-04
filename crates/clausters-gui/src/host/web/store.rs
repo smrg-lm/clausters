@@ -4,61 +4,92 @@
 //! application by name, as a native host does from its data directory.
 //!
 //! A page has a filesystem: the origin's private storage (OPFS), whose root
-//! is the page's data directory. The records are the native store's
-//! (`host::guistore`), under the same `defs/guidefs`. What stands between
-//! the two is time: the trait answers at once and the page's storage answers
-//! with promises. So the store is held **in memory and written through** --
-//! a save is in memory at once and written to the storage on the page's own
-//! turn -- and read from the storage when the page's host starts.
+//! is the page's data directory, under the folder of the project its host is
+//! in. The records are the native store's (`host::guistore`), under the same
+//! `defs/guidefs`. What stands between the two is time: the trait answers at
+//! once and the page's storage answers with promises. So the store is held
+//! **in memory and written through** -- a save is in memory at once and
+//! written to the storage on the page's own turn -- and read from the storage
+//! when it opens. A load that comes before it was read waits for it.
 
 use std::collections::HashMap;
 use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::host::guistore::{self, GUIDEFS};
 
 use super::files::{list_opfs, read_opfs, write_opfs};
+use super::{HostEvent, HostId, WebEvent, web_proxy};
 
-/// The GuiDefs held, by name: their id and tree JSON.
-type Held = Arc<Mutex<HashMap<String, (i32, Vec<u8>)>>>;
+/// The GuiDefs held, and whether the storage has been read.
+#[derive(Default)]
+struct Held {
+    /// By name: their id and tree JSON.
+    defs: HashMap<String, (i32, Vec<u8>)>,
+    read: bool,
+}
 
 /// **The page's GuiDef store**: what it holds, filled from the storage as
-/// the page starts and written through on every save.
-#[derive(Clone, Default)]
+/// it opens and written through on every save.
 pub struct PageStore {
-    held: Held,
+    held: Arc<Mutex<Held>>,
+    /// The folder written, `/`-terminated.
+    written: String,
+}
+
+/// The folder GuiDefs are kept in, under a data folder.
+fn guidefs(folder: &std::path::Path) -> String {
+    let folder = folder.to_string_lossy();
+    format!("{}/{GUIDEFS}/", folder.trim_end_matches('/'))
 }
 
 impl PageStore {
-    /// A store, and the read of what the page's storage already keeps
-    /// started: a save made before it lands is not overwritten by it.
-    pub fn open() -> Self {
-        let store = Self::default();
+    /// A store over `folders`, the first one written and the rest read under
+    /// it, and the read of what the page's storage already keeps started: a
+    /// save made before it lands is not overwritten by it. Host `id` is told
+    /// when it has.
+    pub fn open(folders: &[PathBuf], id: HostId) -> Self {
+        let store = Self {
+            held: Arc::default(),
+            written: folders.first().map(|f| guidefs(f)).unwrap_or_default(),
+        };
         let held = store.held.clone();
+        let folders: Vec<String> = folders.iter().map(|f| guidefs(f)).collect();
         wasm_bindgen_futures::spawn_local(async move {
-            let dir = format!("/{GUIDEFS}");
-            let Ok(listing) = list_opfs(&dir).await else {
-                return;
-            };
-            for entry in listing.entries.iter().filter(|e| !e.dir) {
-                let Some(stem) = entry.name.strip_suffix(".json") else {
-                    continue;
-                };
-                let Ok(bytes) = read_opfs(&format!("{dir}/{}", entry.name)).await else {
-                    continue;
-                };
-                let Ok(record) = guistore::read_record(&bytes) else {
-                    continue;
-                };
-                // the name is what the file's stem says, its escapes undone
-                let name = unescape(stem);
-                held.lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .entry(name)
-                    .or_insert(record);
+            for dir in folders {
+                read_folder(&dir, &held).await;
+            }
+            held.lock().unwrap_or_else(|e| e.into_inner()).read = true;
+            if let Some(proxy) = web_proxy() {
+                let _ = proxy.send_event(HostEvent::To(id, WebEvent::StoreRead));
             }
         });
         store
+    }
+}
+
+/// The GuiDefs of one folder, under the ones already held.
+async fn read_folder(dir: &str, held: &Mutex<Held>) {
+    let Ok(listing) = list_opfs(dir).await else {
+        return;
+    };
+    for entry in listing.entries.iter().filter(|e| !e.dir) {
+        let Some(stem) = entry.name.strip_suffix(".json") else {
+            continue;
+        };
+        let Ok(bytes) = read_opfs(&format!("{dir}{}", entry.name)).await else {
+            continue;
+        };
+        let Ok(record) = guistore::read_record(&bytes) else {
+            continue;
+        };
+        // the name is what the file's stem says, its escapes undone
+        held.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .defs
+            .entry(unescape(stem))
+            .or_insert(record);
     }
 }
 
@@ -68,8 +99,9 @@ impl crate::host::DefStore for PageStore {
         self.held
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .defs
             .insert(name.to_string(), (id, tree_json.to_vec()));
-        let path = format!("/{GUIDEFS}/{}", guistore::file_name(name));
+        let path = format!("{}{}", self.written, guistore::file_name(name));
         wasm_bindgen_futures::spawn_local(async move {
             if let Err(e) = write_opfs(&path, &bytes).await {
                 crate::host::diag::warn!("{path}: not kept in the page's storage: {e}");
@@ -79,14 +111,15 @@ impl crate::host::DefStore for PageStore {
     }
 
     fn load(&self, name: &str) -> io::Result<(i32, Vec<u8>)> {
-        self.held
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(name)
-            .cloned()
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, format!("no GuiDef named {name:?}"))
-            })
+        let held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        match held.defs.get(name) {
+            Some(def) => Ok(def.clone()),
+            None if !held.read => Err(io::ErrorKind::WouldBlock.into()),
+            None => Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no GuiDef named {name:?}"),
+            )),
+        }
     }
 }
 

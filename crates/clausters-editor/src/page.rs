@@ -58,6 +58,12 @@ extern "C" {
     fn read_text(this: &PagePlatform, path: &str) -> js_sys::Promise;
     #[wasm_bindgen(method)]
     fn write(this: &PagePlatform, path: &str, text: &str) -> js_sys::Promise;
+    /// Whether the folder is a project, made one first with `make`.
+    #[wasm_bindgen(method, js_name = findProject)]
+    fn find_project(this: &PagePlatform, folder: &str, make: bool) -> js_sys::Promise;
+    /// The project the session runs in from its next start, or none.
+    #[wasm_bindgen(method, js_name = runIn)]
+    fn run_in(this: &PagePlatform, folder: Option<String>);
     /// Every book's folder, read, as the JSON of
     /// `[{prefix, name, summary, documents: [[path, text]], at}]`.
     #[wasm_bindgen(method, js_name = readDocs)]
@@ -69,6 +75,19 @@ struct Inner {
     app: RefCell<Option<App>>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
+}
+
+/// **The application's start**, in the project at `root` or in none.
+fn begin(inner: &Inner, root: Option<PathBuf>) {
+    if let Ok(mut app) = inner.app.try_borrow_mut()
+        && let Some(app) = app.as_mut()
+    {
+        if let Some(root) = root {
+            app.go_in(root);
+        }
+        app.start(Vec::new());
+    }
+    pump(inner);
 }
 
 /// **Empties the queue into the application**, unless it is being emptied.
@@ -88,6 +107,7 @@ fn pump(inner: &Inner) {
 #[wasm_bindgen]
 pub struct PageEditor {
     inner: Rc<Inner>,
+    js: Rc<PagePlatform>,
 }
 
 #[wasm_bindgen]
@@ -112,23 +132,27 @@ impl PageEditor {
             Box::new(|| {}),
         );
         let page = Page {
-            js,
+            js: js.clone(),
             inner: Rc::downgrade(&inner),
         };
         let app = App::new(link, Box::new(page), Settings::load());
         *inner.app.borrow_mut() = Some(app);
-        PageEditor { inner }
+        PageEditor { inner, js }
     }
 
-    /// The editor starts: its panels, the files the last visit left open,
-    /// the session.
+    /// The editor starts: the project of the last visit, if the storage still
+    /// has it, its panels, the files the last visit left open, the session.
     pub fn start(&self) {
-        if let Ok(mut app) = self.inner.app.try_borrow_mut()
-            && let Some(app) = app.as_mut()
-        {
-            app.start(Vec::new());
-        }
-        pump(&self.inner);
+        let inner = self.inner.clone();
+        let Some(last) = Settings::load().project else {
+            return begin(&inner, None);
+        };
+        let found = self.js.find_project(&last, false);
+        spawn_local(async move {
+            let there = JsFuture::from(found).await;
+            let there = there.is_ok_and(|found| found.is_truthy());
+            begin(&inner, there.then(|| PathBuf::from(last)));
+        });
     }
 
     /// One packet the host sent the editor.
@@ -254,7 +278,6 @@ impl Platform for Page {
             docs_folder: false,
             fonts: false,
             quit: false,
-            projects: false,
         }
     }
 
@@ -324,6 +347,18 @@ impl Platform for Page {
 
     fn home(&self) -> PathBuf {
         PathBuf::new()
+    }
+
+    fn find_project(&self, folder: PathBuf, make: bool) {
+        let promise = self.js.find_project(&named(&folder), make);
+        self.answer(promise, move |found| Msg::Project {
+            found: found.map(|there| there.is_truthy()),
+            folder,
+        });
+    }
+
+    fn run_in(&self, root: Option<&Path>) {
+        self.js.run_in(root.map(named));
     }
 
     /// The browser's `prefers-color-scheme`, now and at every change.

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>clausters: a project in a page</title>
+    <style>
+      body { margin: 0; background: #0d0d12; color: #ddd; font-family: system-ui, sans-serif; }
+      #stage { width: 640px; height: 480px; }
+      pre { font-size: 12px; white-space: pre-wrap; padding: 8px 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <pre id="log"></pre>
+
+    <!--
+      A project in a page (clients/web/test.sh): a folder of the page's storage.
+      What a session in it sends is in its `defs/` once `/done` came, and not at
+      the storage's root, where a session in none keeps its own; each finds its
+      own after a restart, the Faust one compiled again from its record. A roll
+      over a sequence that names a def of the project sounds with it, on the
+      applications' engine, which is another. Two multitracks over one take
+      write one `peaks/`, and the project moved to another folder measures
+      nothing again.
+    -->
+    <script type="module">
+      import {
+        Event, EventSequence, FaustDef, GuiHost, Project, Session, SoundFile, SynthDef, gui,
+      } from "../dist/index.js";
+      import { Content, Multitrack, Source } from "../dist/document.js";
+      import { MultitrackFile } from "../dist/gui/editing/index.js";
+      import { newGuiHost, opfs } from "../dist/page.js";
+      import { control, out, sine } from "../dist/defs/index.js";
+
+      const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+      const verdict = (text) => {
+        log(text);
+        document.title = text.split("\n")[0];
+        fetch(`/smoke-verdict-${encodeURIComponent(text.split("\n")[0])}`).catch(() => {});
+      };
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const until = async (test, what, ms = 20_000) => {
+        const end = performance.now() + ms;
+        while (!(await test())) {
+          if (performance.now() > end) throw new Error(`timeout: ${what}`);
+          await sleep(20);
+        }
+      };
+      const list = async (path) => (await opfs.listDirectory(path)).sort().join(" ");
+      const same = (got, want, what) => {
+        if (got !== want) throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      };
+      // a def whose one control says which of two it is
+      const tone = (name, says) => new SynthDef(name,
+        out(0, sine(control("freq", 660)).mul(control("amp", 0)).mul(control(says, 1))));
+      const controls = async (session, name) => {
+        const [def] = await session.server.queryDefs([name]);
+        return def?.exists ? JSON.stringify(def) : null;
+      };
+      const copyFolder = async (from, to) => {
+        await opfs.makeDirectory(to);
+        for (const name of (await opfs.listDirectory(from)).sort()) {
+          if (await opfs.exists(`${from}/${name}`)) {
+            await opfs.writeFile(`${to}/${name}`, await opfs.readFile(`${from}/${name}`));
+          } else {
+            await copyFolder(`${from}/${name}`, `${to}/${name}`);
+          }
+        }
+      };
+
+      try {
+        if (!crossOriginIsolated) throw new Error("the page is not cross-origin isolated");
+        for (const folder of ["songs", "defs"]) await opfs.removeDirectory(folder, true);
+        const project = await Project.create("/songs/first");
+        same(await list("/songs/first"), "clausters-project.json", "a new project holds");
+
+        // what a session in it sends is the project's, and said once it is kept
+        let session = await Session.embed({ project });
+        same(await list("/songs/first"), "clausters-project.json", "a project nothing was sent to holds");
+        await tone("page_def", "inside").send(session.server);
+        same(await list("/songs/first/defs/synthdefs"), "page_def.json", "the project's defs");
+        await FaustDef.fromSource("page_faust", "process = hslider(\"amp\", 0, 0, 1, 0.01) * 0.1;")
+          .send(session.server);
+        same(await list("/songs/first/defs/faustdefs"), "page_faust.json", "the project's Faust defs");
+        same(await list("/defs"), "", "the defs at the storage's root");
+        await session.close();
+
+        // and one in none keeps its own at the storage's root
+        session = await Session.embed();
+        if (await controls(session, "page_def") !== null) throw new Error("a project's def is known outside it");
+        await tone("page_def", "outside").send(session.server);
+        await tone("page_other", "outside").send(session.server);
+        same(await list("/defs/synthdefs"), "page_def.json page_other.json", "the defs outside");
+        await session.close();
+        log("sent: each def is where its session keeps it once it is done");
+
+        // after a restart of each, a name means the one it meant
+        session = await Session.embed();
+        const outside = await controls(session, "page_def");
+        if (!outside?.includes("outside")) throw new Error(`outside, page_def is ${outside}`);
+        await session.close();
+        session = (await Session.embed({ project: "/songs/first" })).activate();
+        const inside = await controls(session, "page_def");
+        if (!inside?.includes("inside")) throw new Error(`in the project, page_def is ${inside}`);
+        if (await controls(session, "page_other") === null) throw new Error("the user's def is not under the project's");
+        await until(async () => await controls(session, "page_faust") !== null, "the Faust def compiled again");
+        await session.close();
+
+        // what a server of the disk kept, its Faust bitcode beside the record
+        const native = await Project.create("/songs/native");
+        await opfs.makeDirectory("/songs/native/defs/faustdefs");
+        const text = (path, says) => opfs.writeFile(native.path("defs/faustdefs", path), new TextEncoder().encode(says));
+        await text("native_faust.fff31aed087a6e72.bc", "no bitcode a page reads");
+        await text("native_faust.json", JSON.stringify({
+          name: "native_faust",
+          kind: "source",
+          payload: "process = hslider(\"amp\", 0, 0, 1, 0.01) * 0.1;",
+          faust_version: "2.86.0 (LLVM 21.1.8)",
+          payload_sha256: "fff31aed087a6e72b0e14ff2d2c2303de289ee9f3fc633bac30f6a409c36b90e",
+        }));
+        session = await Session.embed({ project: native });
+        await until(async () => await controls(session, "native_faust") !== null, "a native project's Faust def");
+        await session.close();
+        session = (await Session.embed({ project })).activate();
+        log("restarted: each name is the def of its session, the Faust one compiled again");
+
+        // a def freed in the project is gone from it
+        session.server.freeDef("page_faust");
+        await session.server.sync();
+        same(await list("/songs/first/defs/faustdefs"), "", "the Faust defs after one is freed");
+
+        // a roll over a sequence that names the def sounds with it
+        const page = await newGuiHost();
+        const host = await new GuiHost({ gui: page }).boot({ project });
+        same((await host.currentProject())?.root, "/songs/first", "the host's project");
+        const apps = await Session.live(undefined, { engine: host });
+        const known = await controls(apps, "page_def");
+        if (!known?.includes("inside")) throw new Error(`to the applications, page_def is ${known}`);
+        const notes = new EventSequence([
+          [0, new Event({ instrument: "page_def", midinote: 72, dur: 8, amp: 0 })],
+        ]);
+        const roll = await gui.edit(notes, { title: "roll", host });
+        const before = (await apps.server.status()).synths;
+        await roll.play(0);
+        await until(async () => (await apps.server.status()).synths > before, "the roll's note to sound");
+        await roll.stop?.();
+        await roll.close();
+        log("played: a roll's note is the project's def, on the applications' engine");
+
+        // two multitracks over one take share its peaks
+        const rate = 48_000;
+        const samples = Float32Array.from({ length: rate }, (_, n) => 0.5 * Math.sin(2 * Math.PI * 440 * n / rate));
+        await opfs.makeDirectory("/songs/first/audio");
+        await opfs.makeDirectory("/songs/first/multitrack");
+        await SoundFile.write("/songs/first/audio/take.wav", samples, 1, rate, { sampleFormat: "float" });
+        for (const name of ["a", "b"]) {
+          const multitrack = new Multitrack();
+          const track = multitrack.tracks.add(name);
+          const saved = new MultitrackFile();
+          saved.multitrack = multitrack;
+          saved.sources.set(1, Source.file("../audio/take.wav").shaped(1, rate, rate));
+          track.activeTakeLane.regions.add(0, 1, Content.onto({
+            source: { source: 1, lifetime: "session", generation: 0 }, start: 0, duration: 1,
+          }), { name: "take" });
+          await saved.save(`/songs/first/multitrack/${name}.json`);
+        }
+        const sounds = async (path) => {
+          const editor = await gui.edit(await MultitrackFile.open(path), { title: path, host });
+          await editor.transport.play(0);
+          let heard = 0;
+          await until(async () => {
+            const levels = Object.values((await editor.output()).tracks ?? {})[0] ?? [];
+            heard = Math.max(heard, ...levels);
+            return heard > 0.05;
+          }, `${path} to sound`);
+          await editor.transport.stop();
+          await editor.close();
+        };
+        await sounds("/songs/first/multitrack/a.json");
+        await until(async () => (await list("/songs/first/peaks")).includes(".spectra"), "the take's peaks");
+        const peaks = await list("/songs/first/peaks");
+        // its summary and its spectra, one of each
+        if (!/^(take-\w+)\.peaks \1\.spectra$/.test(peaks)) throw new Error(`one take has ${peaks}`);
+        await sounds("/songs/first/multitrack/b.json");
+        same(await list("/songs/first/peaks"), peaks, "the peaks after the second multitrack");
+        same(await list("/songs/first/multitrack"), "a.json b.json", "the multitracks' folder");
+
+        // and moved to another folder it opens, and measures nothing
+        await host.closeProject();
+        await copyFolder("/songs/first", "/songs/moved");
+        const stamps = async () => (await Promise.all(peaks.split(" ").map(async (name) =>
+          (await opfs.stat(`/songs/moved/peaks/${name}`)).modified))).join(" ");
+        const written = await stamps();
+        await opfs.removeDirectory("/songs/first", true);
+        await host.openProject("/songs/moved");
+        await sounds("/songs/moved/multitrack/a.json");
+        await sleep(300);
+        same(await list("/songs/moved/peaks"), peaks, "the peaks after the move");
+        same(await stamps(), written, "when the peaks were written");
+        log("moved: the project opens in another folder, and its take is measured no more");
+
+        await apps.close();
+        await session.close();
+        verdict("PASS: a project in the page's storage kept the defs sent in it, over the ones at the " +
+          "storage's root, through a restart, its Faust def compiled again; a roll and two multitracks " +
+          "played in it, and it moved whole");
+      } catch (error) {
+        verdict(`FAIL: ${error?.message ?? error}`);
+        console.error(error);
+      }
+    </script>
+  </body>
+</html>

@@ -122,6 +122,15 @@ const code = new Worker(new URL("./code-worker.ts", import.meta.url), { type: "m
 code.postMessage({ op: "packages", packages: PACKAGES });
 code.addEventListener("message", (event) => listener.message(JSON.stringify(event.data)));
 
+/** The project's folder the session runs in, if it is in one. */
+let folder: string | undefined;
+
+/** **The session runs in `root`, a folder of the page's storage**, from its
+ *  next start, or with none at the storage's root. */
+export function runIn(root: string | undefined): void {
+  folder = root;
+}
+
 function stop(): void {
   worker?.terminate();
   worker = null;
@@ -167,7 +176,7 @@ async function begin(): Promise<void> {
   });
   listener.started(mine);
   worker.postMessage(
-    { op: "start", engine: engineLink.port, gui: guiLink.port, packages: PACKAGES },
+    { op: "start", engine: engineLink.port, gui: guiLink.port, folder, packages: PACKAGES },
     [engineLink.port, guiLink.port],
   );
 }

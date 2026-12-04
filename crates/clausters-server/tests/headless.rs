@@ -613,3 +613,55 @@ fn a_soundfile_read_still_runs_here_when_no_host_takes_it() {
     assert_eq!(buffer_head(&mut server, 0, 4), vec![0.0, 0.01, 0.02, 0.03]);
     std::fs::remove_file(&path).ok();
 }
+
+/// **A headless server keeps its defs as the program does**: what a client
+/// sends is in the first folder, what the folders hold is loaded, and the first
+/// one's def is the one its name means.
+#[test]
+fn a_headless_server_keeps_its_defs_in_the_folders_it_is_told() {
+    let root = std::env::temp_dir().join(format!("clausters-headless-defs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (project, user) = (root.join("project"), root.join("user"));
+    let boot = |folders: &[std::path::PathBuf]| {
+        let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+        server.keep_defs(folders).unwrap();
+        server
+    };
+    let send = |server: &mut ClaustersHeadless, name: &str, level: f32| {
+        let spec = format!(
+            r#"{{"name": "{name}", "ugens": [{{"kind": "Out", "inputs": [{{"const": 0.0}}, {{"const": {level}}}]}}]}}"#
+        );
+        assert!(server.send(&msg(
+            "/def_send",
+            vec![OscType::String("synth".into()), OscType::Blob(spec.into())],
+        )));
+        pull(server, 2);
+        assert!(replies(server).iter().any(|m| m.addr == "/done"), "{name}");
+    };
+    let mut outside = boot(std::slice::from_ref(&user));
+    send(&mut outside, "both", 0.25);
+    send(&mut outside, "alone", 0.25);
+    let mut inside = boot(&[project.clone(), user.clone()]);
+    send(&mut inside, "both", 0.5);
+    assert!(project.join("defs/synthdefs/both.json").exists());
+    assert!(!project.join("defs/synthdefs/alone.json").exists());
+
+    let mut again = boot(&[project, user]);
+    let mut level = |name: &str, id: i32| {
+        let args = vec![
+            OscType::String(name.into()),
+            OscType::Int(id),
+            OscType::Int(0),
+            OscType::Int(0),
+        ];
+        assert!(again.send(&msg("/synth_new", args)));
+        pull(&mut again, 2);
+        let out = pull(&mut again, 1);
+        assert!(again.send(&msg("/node_free", vec![OscType::Int(id)])));
+        pull(&mut again, 2);
+        out[0]
+    };
+    assert_eq!(level("both", 1001), 0.5);
+    assert_eq!(level("alone", 1002), 0.25);
+    let _ = std::fs::remove_dir_all(&root);
+}

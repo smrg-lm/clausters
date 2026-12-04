@@ -499,7 +499,8 @@ impl Files {
         }
         let change = match tool {
             Tool::Upload => Some(Change::Upload(self.folder_at())),
-            Tool::Download => self.selected_file().map(Change::Download),
+            Tool::UploadFolder => Some(Change::UploadFolder(self.folder_at())),
+            Tool::Download => self.selected_entry().map(Change::Download),
             Tool::Delete => self.selected_entry().map(Change::Remove),
             Tool::NewFolder | Tool::Rename => None,
         };
@@ -1096,9 +1097,8 @@ impl Element for Files {
         menu.extend(self.tools.iter().map(|&tool| {
             let entry = Entry::action(tool.label(), tool.name());
             let acts = match tool {
-                Tool::Upload | Tool::NewFolder => true,
-                Tool::Download => file.is_some(),
-                Tool::Rename | Tool::Delete => self.selected_entry().is_some(),
+                Tool::Upload | Tool::UploadFolder | Tool::NewFolder => true,
+                Tool::Download | Tool::Rename | Tool::Delete => self.selected_entry().is_some(),
             };
             if acts { entry } else { entry.disabled() }
         }));
@@ -1855,7 +1855,8 @@ mod tests {
             Some(Change::Remove("/takes/kick.wav".into()))
         );
         select(&mut f, 1);
-        assert!(!f.set("tool", &Value::from("download")), "a folder");
+        assert!(f.set("tool", &Value::from("download")), "a folder, whole");
+        assert_eq!(asked(&mut f), Some(Change::Download("/takes/old".into())));
         assert!(f.set("tool", &Value::from("delete")));
         assert_eq!(asked(&mut f), Some(Change::Remove("/takes/old".into())));
         select(&mut f, 0);

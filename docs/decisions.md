@@ -374,3 +374,4 @@ quoted title lands here, on the link to the entry.
 - [What a multitrack keeps is in the project of its file, whatever project the program is in (2026-12-04)](decisions/project.md#what-a-multitrack-keeps-is-in-the-project-of-its-file-whatever-project-the-program-is-in-2026-12-04)
 - [A sequence for the server has a file of its own, and no save converts (2026-12-04)](decisions/project.md#a-sequence-for-the-server-has-a-file-of-its-own-and-no-save-converts-2026-12-04)
 - [The project's folder is listed again, not watched, and the disk keeps what is in it (2026-12-04)](decisions/project.md#the-projects-folder-is-listed-again-not-watched-and-the-disk-keeps-what-is-in-it-2026-12-04)
+- [A page keeps its defs at its storage's root, and its engine keeps them through a copy in memory (2026-12-04)](decisions/project.md#a-page-keeps-its-defs-at-its-storages-root-and-its-engine-keeps-them-through-a-copy-in-memory-2026-12-04)

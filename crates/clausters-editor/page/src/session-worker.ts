@@ -12,7 +12,7 @@
 // (code-worker.ts), so they are answered while code runs here.
 //
 // Messages, both ways, are the desktop driver's protocol as objects:
-//   page -> worker  {op: "start", engine, gui, packages}
+//   page -> worker  {op: "start", engine, gui, folder, packages}
 //                   {op: "eval", id, code, file, line}
 //                   {op: "interrupt"}
 //   worker -> page  {type: "ready" | "out" | "err" | "result" | "done", id, text}
@@ -322,11 +322,12 @@ function exported(pkg: Package, subpath: string): string | null {
   return typeof target === "string" ? new URL(target, pkg.base).href : null;
 }
 
-/** The URL `specifier` leads to from `from` (a file of the page's storage, or none). */
+/** The URL `specifier` leads to from `from`, a file of the page's storage, or
+ *  with none from the folder the session runs in. */
 async function resolve(specifier: string, from: string | null): Promise<string> {
   if (/^[a-z][a-z0-9+.-]*:/i.test(specifier)) return specifier;
   if (/^\.{0,2}\//.test(specifier)) {
-    const base = from ?? "/";
+    const base = from ?? (folder === "/" ? "/" : `${folder}/`);
     const path = new URL(specifier, `opfs:${base}`).pathname;
     return localModule(path);
   }
@@ -356,6 +357,9 @@ async function readText(path: string): Promise<string> {
     throw new Error(`Could not read ${path}: no such file in the page's storage`);
   }
 }
+
+/** The folder of the page's storage the session runs in. */
+let folder = "/";
 
 /** The page's own modules, by their text: the same text is the same module. */
 const locals = new Map<string, string>();
@@ -502,11 +506,13 @@ self.addEventListener("message", async (event: MessageEvent) => {
         post("err", null, `The package '${name}' could not be read from ${base}: ${error}\n`);
       }
     }
-    // The session's default address: the page's engine and GUI host, as the
-    // clausters client reads it in a worker.
+    // The session's default address: the page's engine and GUI host, and the
+    // folder it runs in, as the clausters client reads them in a worker.
+    folder = msg.folder ?? "/";
     (globalThis as Record<symbol, unknown>)[Symbol.for("clausters.links")] = Object.freeze({
       engine: msg.engine as MessagePort,
       gui: msg.gui as MessagePort,
+      ...(msg.folder === undefined ? {} : { folder }),
     });
     post("ready", null, "worker");
   } else if (msg.op === "eval") {

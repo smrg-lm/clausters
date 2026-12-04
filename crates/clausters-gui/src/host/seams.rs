@@ -27,7 +27,8 @@ pub trait DefStore: Send {
     /// Persists GuiDef `id` (its verbatim tree JSON) under `name`.
     fn save(&self, name: &str, id: i32, tree_json: &[u8]) -> std::io::Result<()>;
     /// Loads the GuiDef saved under `name`: its id and tree JSON, ready to replay
-    /// as a `/gui_def`.
+    /// as a `/gui_def`. `WouldBlock` while the store is still being read, which
+    /// whoever reads it tells the host the end of ([`Host::store_read`](super::Host::store_read)).
     fn load(&self, name: &str) -> std::io::Result<(i32, Vec<u8>)>;
 }
 

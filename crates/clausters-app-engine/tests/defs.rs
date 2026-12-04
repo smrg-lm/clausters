@@ -13,6 +13,7 @@ use clausters_app_engine::app::App;
 use clausters_app_engine::{AppEngine, EngineMedium};
 use clausters_apps::editing::Editing;
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
 use clausters_document::events::{Event, EventSequence};
 use clausters_editing::apply::Medium;
 use clausters_editing::instance::Op;
@@ -42,13 +43,16 @@ impl Drop for Folder {
 /// A def that holds its output at `level`, kept in `folder` as a server keeps
 /// one a script sent. Every level is as long as the others.
 fn keep(folder: &Path, name: &str, level: &str) {
-    let spec = format!(
-        r#"{{"name": "{name}", "ugens": [{{"kind": "Out", "inputs": [{{"const": 0.0}}, {{"const": {level}}}]}}]}}"#
-    );
     DefStore::open(folder)
         .unwrap()
-        .save_synthdef(name, spec.as_bytes())
+        .save_synthdef(name, spec(name, level).as_bytes())
         .unwrap();
+}
+
+fn spec(name: &str, level: &str) -> String {
+    format!(
+        r#"{{"name": "{name}", "ugens": [{{"kind": "Out", "inputs": [{{"const": 0.0}}, {{"const": {level}}}]}}]}}"#
+    )
 }
 
 fn record(folder: &Path, name: &str) -> PathBuf {
@@ -100,6 +104,20 @@ impl Played {
             ids,
             playback,
         }
+    }
+
+    /// The def [`keep`] keeps, sent by a client of the engine.
+    fn send(&self, name: &str, level: &str) {
+        let packet = encode(&OscPacket::Message(OscMessage {
+            addr: "/def_send".into(),
+            args: vec![
+                OscType::String("synth".into()),
+                OscType::Blob(spec(name, level).into_bytes()),
+            ],
+        }));
+        let mut app = self.app.lock().unwrap();
+        app.serve_local(&packet.unwrap(), 1);
+        app.serve();
     }
 
     /// The level `sequence` sounds at when it is played from its start.
@@ -216,11 +234,16 @@ fn the_engine_changes_its_folders() {
     let mut played = Played::over(&[of("one"), of("user")]);
     assert_eq!(played.play(&notes("both")), 0.5);
     assert_eq!(played.play(&notes("alone")), 0.5);
+    // one a client sends is kept in the project, so it goes with it too
+    played.send("sent", "0.50");
+    assert!(record(&of("one"), "sent").exists());
+    assert_eq!(played.play(&notes("sent")), 0.5);
     let told = |played: &Played, folders: &[PathBuf]| played.app.lock().unwrap().keep_defs(folders);
     told(&played, &[of("two"), of("user")]);
     assert_eq!(played.play(&notes("both")), 0.25);
     assert_eq!(played.play(&notes("alone")), 0.0);
     assert_eq!(played.unfound(), ["alone"]);
+    assert_eq!(played.play(&notes("sent")), 0.0);
     told(&played, &[]);
     assert_eq!(played.play(&notes("both")), 0.0);
 }
@@ -281,6 +304,7 @@ fn a_play_waits_for_its_faust_def() {
     let record = FaustRecord::new(
         "steady",
         &CompilePayload::Source("process = 0.375;".to_string()),
+        String::new(),
     );
     let dir = folder.0.join("defs/faustdefs");
     std::fs::create_dir_all(&dir).unwrap();

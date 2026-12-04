@@ -120,8 +120,8 @@ impl OscServer {
                     store.remove_synthdef(name);
                     store.remove_graphdef(name);
                     store.remove_plugindef(name);
-                    #[cfg(all(feature = "faust", not(target_arch = "wasm32")))]
-                    crate::faust::cache::remove(store.faustdefs_dir(), name);
+                    #[cfg(feature = "faust")]
+                    crate::faust::forget(store.faustdefs_dir(), name);
                 }
             }
         }

@@ -447,8 +447,14 @@ impl Host {
     /// **What wakes this host's loop when an application it holds has said
     /// something**: the front's, set before the first application opens.
     pub fn set_app_wake(&mut self, wake: Wake) {
-        // set once, and seen by an application opened before it
-        let _ = self.app_wake.set(wake);
+        // set once, and seen by an application opened before it; what that one
+        // said to nobody is read on a turn as soon as there is one
+        if self.app_wake.set(wake).is_ok()
+            && self.audio.is_some()
+            && let Some(wake) = self.app_wake.get()
+        {
+            wake();
+        }
     }
 
     /// **Holds `engine` as the audio editor's**, for a caller that brings its

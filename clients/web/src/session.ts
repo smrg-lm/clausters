@@ -41,6 +41,8 @@ import { main } from "./base/main.ts";
 import type { IdShare } from "./base/ids.ts";
 import { loadCore } from "./base/core.ts";
 import { defaultLinks } from "./base/links.ts";
+import { _dataFolders } from "./project.ts";
+import type { Project } from "./project.ts";
 import type { RenderOptions, RenderStats } from "./render.ts";
 import { Server } from "./defs/server/index.ts";
 import type { ServerOptions } from "./defs/server/index.ts";
@@ -127,6 +129,8 @@ export class Session extends Environment {
      */
     private ownedGui: ClaustersGui | null = null;
     private ownedEngine: ClaustersServer | null = null;
+    /** What `embed` was told of the project, for the host `gui` opens. */
+    private project_: Project | string | false | undefined;
     private readonly destinations: OscDestination[] = [];
 
     /**
@@ -340,6 +344,7 @@ export class Session extends Environment {
         latency,
         timeout,
         share,
+        project,
     }: SessionOptions & {
         /**
          * An engine to drive rather than open -- the reference client's
@@ -354,6 +359,15 @@ export class Session extends Environment {
          * only place to say it is here.
          */
         channels?: number;
+        /**
+         * The project the engine is in: a `Project` or its folder in the
+         * page's storage. What is sent to it is kept in the project's `defs/`,
+         * and the defs the project has are loaded. A page is in none until it
+         * says one, and its defs are then kept at the storage's root. It
+         * reaches nothing that was already running, so it goes with no
+         * `engine`.
+         */
+        project?: Project | string | false;
     } = {}): Promise<Session> {
         await loadCore();
         // Handed an engine, this session drives that one and does not own it --
@@ -367,14 +381,17 @@ export class Session extends Environment {
                 "boot",
             );
         }
-        const options = channels === undefined ? {} : { channels };
-        const audio = await engineInstance(options);
+        const audio = await engineInstance({
+            ...(channels === undefined ? {} : { channels }),
+            dataFolders: await _dataFolders(project),
+        });
         const session = await Session.over(
             { connection: await pageConnection(audio), timeout, share },
             { clock, timebase, latency },
             "boot",
         );
         session.ownedEngine = audio;
+        session.project_ = project;
         return session;
     }
 
@@ -512,7 +529,7 @@ export class Session extends Environment {
         return this.gui_;
     }
 
-    async gui({ port }: {
+    async gui({ port, project }: {
         /**
          * In a worker, where the host is: the port of a link the page made to
          * its GUI host (`ClaustersGui.link()`) and transferred -- the host's
@@ -522,6 +539,12 @@ export class Session extends Environment {
          * whose starter left it links uses the GUI host's.
          */
         port?: MessagePort;
+        /**
+         * The project a host of this session's own is in, as {@link
+         * Session.embed}'s, which is taken with none given here. A host that
+         * was already running is in its own.
+         */
+        project?: Project | string | false;
     } = {}): Promise<GuiHost> {
         if (this.gui_) return this.gui_;
         port ??= this.ownedEngine ? undefined : defaultLinks()?.gui;
@@ -554,7 +577,9 @@ export class Session extends Environment {
                 engine: this.ownedEngine,
                 idShare: this.server.splitShare(),
             });
-            this.gui_ = await new GuiHost({ gui: this.ownedGui, share }).boot();
+            this.gui_ = await new GuiHost({ gui: this.ownedGui, share }).boot({
+                project: project ?? this.project_,
+            });
             this.ownsGui_ = true;
         } else {
             this.gui_ = await new GuiHost({ share }).attach();

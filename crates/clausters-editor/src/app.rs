@@ -2266,14 +2266,6 @@ impl App {
         if !self.offers.fonts {
             hidden.push("Font");
         }
-        if !self.offers.projects {
-            hidden.extend([
-                "open_project",
-                "new_project",
-                "close_project",
-                "show_project",
-            ]);
-        }
         hide(&mut menu, &hidden);
         menu
     }
@@ -2856,7 +2848,6 @@ mod tests {
                 docs_folder: false,
                 fonts: false,
                 quit: true,
-                projects: false,
             }
         }
         fn start_session(&self) -> Result<(), String> {
@@ -2875,6 +2866,8 @@ mod tests {
             Ok(())
         }
         fn stop(&self) {}
+        fn find_project(&self, _: PathBuf, _: bool) {}
+        fn run_in(&self, _: Option<&Path>) {}
         fn read(&self, _: PathBuf, _: Read) {}
         fn write(&self, path: PathBuf, _: String, _: i32) {
             self.0.borrow_mut().push(path);

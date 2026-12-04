@@ -262,6 +262,17 @@ impl ClaustersHeadless {
         })
     }
 
+    /// **Keeps defs in `folders`**, the first one written and the rest read
+    /// under it ([`DefStore::over`](crate::server::defstore::DefStore::over)), as
+    /// the server's program does: the defs, the MIDI bindings and the boot
+    /// preset they hold are loaded now, and what a client sends is written.
+    /// Called before it serves.
+    pub fn keep_defs(&mut self, folders: &[std::path::PathBuf]) -> Result<(), String> {
+        let store = crate::server::defstore::DefStore::over(folders).map_err(|e| e.to_string())?;
+        self.server.attach_store(store);
+        Ok(())
+    }
+
     /// Sets the ceiling on the bus indices one `/bus_stream` subscription may
     /// list, the pulled server's half of the native `--max-stream-buses`
     /// (default [`crate::osc::DEFAULT_MAX_STREAM_BUSES`]).

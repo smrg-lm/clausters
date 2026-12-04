@@ -10,7 +10,9 @@
 //! and waits on, while a file worker of the page does the work with its sync
 //! handles and wakes it (`set_bridge`, registered by the host's
 //! applications' build). Waiting is a thread's: a page's main thread cannot
-//! wait, and a call from it is refused rather than made.
+//! wait, and a call from it is refused rather than made. The audio engine's
+//! thread cannot either, and its few files are held in memory
+//! ([`super::mirror`]).
 //!
 //! The surface is the part of `std::fs` the applications use, with its
 //! names: [`File`] (`open`, `create`, `Read`, `Write`, `Seek`), [`read`],
@@ -164,6 +166,40 @@ mod imp {
     /// A request answered.
     pub const DONE: i32 = 1;
 
+    impl Request {
+        /// The request answered with `result`.
+        pub fn answered(&mut self, result: f64) {
+            self.result = result;
+            self.state.store(DONE, Ordering::Release);
+        }
+
+        /// The text of `len` bytes at `ptr`, which a field of this names.
+        ///
+        /// # Safety
+        /// The request is one being answered, and what it points at is held by
+        /// the call that made it.
+        pub unsafe fn text(&self, ptr: u32, len: u32) -> String {
+            if len == 0 {
+                return String::new();
+            }
+            // SAFETY: the caller's
+            let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+
+        /// The bytes a read fills or a write takes.
+        ///
+        /// # Safety
+        /// As [`Self::text`]; a write's are only read.
+        pub unsafe fn bytes<'a>(&self) -> &'a mut [u8] {
+            if self.len == 0 {
+                return &mut [];
+            }
+            // SAFETY: the caller's
+            unsafe { std::slice::from_raw_parts_mut(self.buf as *mut u8, self.len as usize) }
+        }
+    }
+
     /// What a [`Request`] asks of the page's storage.
     #[repr(u32)]
     #[derive(Clone, Copy, Debug)]
@@ -191,10 +227,37 @@ mod imp {
         Sweep = 17,
     }
 
+    impl Op {
+        /// The one a request's number names.
+        pub fn of(number: u32) -> Option<Op> {
+            const ALL: [Op; 17] = [
+                Op::Open,
+                Op::Create,
+                Op::Read,
+                Op::Write,
+                Op::Len,
+                Op::Close,
+                Op::Rename,
+                Op::RemoveFile,
+                Op::RemoveDir,
+                Op::RemoveDirAll,
+                Op::CreateDir,
+                Op::CreateDirAll,
+                Op::Metadata,
+                Op::ReadDir,
+                Op::HoldNew,
+                Op::Release,
+                Op::Sweep,
+            ];
+            ALL.into_iter().find(|op| *op as u32 == number)
+        }
+    }
+
     /// **What carries a request to the page's storage and waits for its
-    /// answer**: the host's ([`set_bridge`]). Called on a worker; it answers
-    /// an error itself on a thread that cannot wait.
-    pub type Bridge = fn(&Request) -> io::Result<()>;
+    /// answer**: the host's ([`set_bridge`]), or the files held in memory
+    /// (`platform::mirror`). Called on a worker; it answers an error itself on
+    /// a thread that cannot wait.
+    pub type Bridge = fn(&mut Request) -> io::Result<()>;
 
     static BRIDGE: OnceLock<Bridge> = OnceLock::new();
 
@@ -244,7 +307,7 @@ mod imp {
             error_len: 0,
         };
         fill(&mut request);
-        bridge(&request)?;
+        bridge(&mut request)?;
         if request.state.load(Ordering::Acquire) != DONE {
             return Err(io::Error::other("the page's storage did not answer"));
         }

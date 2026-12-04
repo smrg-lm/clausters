@@ -1,7 +1,8 @@
 //! The page's half of **listing a directory**, and of **changing what is in
 //! one**: the origin private file system (OPFS), the storage a path names in
 //! a tab. A change ([`Change`]) is carried out here as a listing is, and an
-//! upload and a download are the browser's own file picker and download.
+//! upload and a download are the browser's own file picker and download, a
+//! folder going out as a zip of it.
 //!
 //! OPFS answers with promises, so a listing is asked here, awaited off the
 //! event loop and handed back through the proxy as [`WebEvent::Listed`] -- the
@@ -233,18 +234,119 @@ async fn rename_opfs(from: &str, to: &str) -> Result<(), String> {
     remove_opfs(from, true).await
 }
 
-/// **Hands the file at `path` to the browser as a download**, under its
-/// name.
-async fn download_opfs(path: &str) -> Result<(), String> {
-    let bytes = read_opfs(path).await?;
-    let global = js_sys::global();
-    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice()).into());
-    let blob_class = field(&global, "Blob");
-    let blob = Reflect::construct(
-        blob_class.unchecked_ref::<Function>(),
-        &js_sys::Array::of1(&parts),
+/// How much of a zip is held before it is the browser's: a blob of its own,
+/// which the browser may keep on the disk.
+const PART: usize = 1 << 22;
+
+/// **Where a zip is written**: blobs of the browser's, so a folder of takes is
+/// never whole in this memory.
+#[derive(Default)]
+struct Parts {
+    blobs: js_sys::Array,
+    held: Vec<u8>,
+}
+
+impl Parts {
+    fn hand_over(&mut self) -> Result<(), String> {
+        if !self.held.is_empty() {
+            let bytes = js_sys::Uint8Array::from(self.held.as_slice());
+            self.blobs.push(&blob(&js_sys::Array::of1(&bytes.into()))?);
+            self.held.clear();
+        }
+        Ok(())
+    }
+}
+
+impl std::io::Write for Parts {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.held.extend_from_slice(bytes);
+        if self.held.len() >= PART {
+            self.hand_over().map_err(std::io::Error::other)?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A blob of `parts`.
+fn blob(parts: &js_sys::Array) -> Result<JsValue, String> {
+    let class = field(&js_sys::global(), "Blob");
+    Reflect::construct(
+        class.unchecked_ref::<Function>(),
+        &js_sys::Array::of1(parts),
     )
-    .map_err(|e| js_err("Blob", e))?;
+    .map_err(|e| js_err("Blob", e))
+}
+
+/// When a file was last changed, in local time, as a zip keeps it.
+fn dated(file: &JsValue) -> zip::DateTime {
+    let at = js_sys::Date::new(&field(file, "lastModified"));
+    zip::DateTime::from_date_and_time(
+        at.get_full_year() as u16,
+        at.get_month() as u8 + 1,
+        at.get_date() as u8,
+        at.get_hours() as u8,
+        at.get_minutes() as u8,
+        at.get_seconds() as u8,
+    )
+    .unwrap_or_default()
+}
+
+/// **The folder at `path` as one zip**, the folder itself at its top: every
+/// file of it as it is, since a take is not made smaller by packing it.
+async fn zip_opfs(path: &str) -> Result<JsValue, String> {
+    use std::io::Write;
+    let packed = |e: zip::result::ZipError| format!("{path}: {e}");
+    let top = crate::host::files::name(path).to_string();
+    let mut zip = zip::ZipWriter::new_stream(Parts::default());
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut folders = vec![(path.to_string(), top)];
+    while let Some((folder, inside)) = folders.pop() {
+        zip.add_directory(inside.as_str(), stored).map_err(packed)?;
+        for entry in list_opfs(&folder).await?.entries {
+            let at = crate::host::files::join(&folder, &entry.name);
+            let inside = format!("{inside}/{}", entry.name);
+            if entry.dir {
+                folders.push((at, inside));
+                continue;
+            }
+            let file = call(&file_handle(&at).await?, "getFile", &[]).await?;
+            let options = stored
+                .last_modified_time(dated(&file))
+                .large_file(entry.size >= u64::from(u32::MAX));
+            zip.start_file(inside, options).map_err(packed)?;
+            let mut from = 0.0;
+            while from < entry.size as f64 {
+                let to = from + PART as f64;
+                let piece = call(&file, "slice", &[from.into(), to.into()]).await?;
+                let buffer = call(&piece, "arrayBuffer", &[]).await?;
+                let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                zip.write_all(&bytes).map_err(|e| format!("{at}: {e}"))?;
+                from = to;
+            }
+        }
+    }
+    let mut parts = zip.finish().map_err(packed)?.into_inner();
+    parts.hand_over()?;
+    blob(&parts.blobs)
+}
+
+/// **Hands what is at `path` to the browser as a download**: a file under its
+/// name, a folder as a zip of it.
+async fn download_opfs(path: &str) -> Result<(), String> {
+    let name = match crate::host::files::name(path) {
+        "" => "file",
+        name => name,
+    };
+    let (blob, name) = match file_handle(path).await {
+        Ok(handle) => (call(&handle, "getFile", &[]).await?, name.to_string()),
+        Err(_) => (zip_opfs(path).await?, format!("{name}.zip")),
+    };
+    let global = js_sys::global();
     let url_class = field(&global, "URL");
     let url = call(&url_class, "createObjectURL", &[blob]).await?;
     let document = web_sys::window()
@@ -253,11 +355,7 @@ async fn download_opfs(path: &str) -> Result<(), String> {
     let a = document.create_element("a").map_err(|e| js_err("a", e))?;
     a.set_attribute("href", &url.as_string().unwrap_or_default())
         .map_err(|e| js_err("href", e))?;
-    let name = match crate::host::files::name(path) {
-        "" => "file",
-        name => name,
-    };
-    a.set_attribute("download", name)
+    a.set_attribute("download", &name)
         .map_err(|e| js_err("download", e))?;
     a.unchecked_ref::<web_sys::HtmlElement>().click();
     // the browser has taken the file once the click is handled
@@ -274,9 +372,9 @@ async fn download_opfs(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// **Asks the browser for files from the disk** and copies them into folder
-/// `dir`: none when the reader cancels.
-async fn upload_opfs(dir: &str) -> Result<(), String> {
+/// **Asks the browser for files from the disk**, or for a folder, and copies
+/// them into folder `dir`: none when the reader cancels.
+async fn upload_opfs(dir: &str, folder: bool) -> Result<(), String> {
     let document = web_sys::window()
         .and_then(|w| w.document())
         .ok_or("this page has no document to upload into")?;
@@ -286,9 +384,12 @@ async fn upload_opfs(dir: &str) -> Result<(), String> {
     input
         .set_attribute("type", "file")
         .map_err(|e| js_err("type", e))?;
-    input
-        .set_attribute("multiple", "")
-        .map_err(|e| js_err("multiple", e))?;
+    let many = if folder {
+        "webkitdirectory"
+    } else {
+        "multiple"
+    };
+    input.set_attribute(many, "").map_err(|e| js_err(many, e))?;
     // the picker's answer: a change when files were chosen, a cancel when
     // none were
     let chosen = Promise::new(&mut |resolve, _reject| {
@@ -316,10 +417,10 @@ async fn upload_opfs(dir: &str) -> Result<(), String> {
     let count = field(&files, "length").as_f64().unwrap_or(0.0) as u32;
     for i in 0..count {
         let file = call(&files, "item", &[JsValue::from(i)]).await?;
-        let name = field(&file, "name").as_string().unwrap_or_default();
-        let buffer = call(&file, "arrayBuffer", &[]).await?;
-        let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
-        write_opfs(&crate::host::files::join(dir, &name), &bytes).await?;
+        // where it is in the folder chosen, the folder first
+        let within = field(&file, if folder { "webkitRelativePath" } else { "name" });
+        let within = within.as_string().unwrap_or_default();
+        write_blob(&crate::host::files::join(dir, &within), file).await?;
     }
     Ok(())
 }
@@ -330,7 +431,8 @@ pub(super) async fn change_opfs(change: &Change) -> Result<(), String> {
         Change::MakeFolder(path) => dir_at(&parts(path)?, true).await.map(|_| ()),
         Change::Rename(from, to) => rename_opfs(from, to).await,
         Change::Remove(path) => remove_opfs(path, false).await,
-        Change::Upload(dir) => upload_opfs(dir).await,
+        Change::Upload(dir) => upload_opfs(dir, false).await,
+        Change::UploadFolder(dir) => upload_opfs(dir, true).await,
         Change::Download(path) => download_opfs(path).await,
     }
 }
@@ -402,6 +504,12 @@ pub(super) async fn read_opfs(path: &str) -> Result<Vec<u8>, String> {
 /// `writeFile` does, on the main thread the host runs on, where the writable
 /// stream is the way in (a synchronous handle exists only in a worker).
 pub(super) async fn write_opfs(path: &str, bytes: &[u8]) -> Result<(), String> {
+    write_blob(path, js_sys::Uint8Array::from(bytes).into()).await
+}
+
+/// [`write_opfs`], of what the browser writes as it is: a file it holds is
+/// copied without coming into this memory.
+async fn write_blob(path: &str, data: JsValue) -> Result<(), String> {
     let mut segments = parts(path)?;
     let Some(name) = segments.pop() else {
         return Err("an empty path names no file".into());
@@ -417,8 +525,7 @@ pub(super) async fn write_opfs(path: &str, bytes: &[u8]) -> Result<(), String> {
     )
     .await?;
     let stream = call(&file, "createWritable", &[]).await?;
-    let data = js_sys::Uint8Array::from(bytes);
-    call(&stream, "write", &[data.into()]).await?;
+    call(&stream, "write", &[data]).await?;
     call(&stream, "close", &[]).await?;
     Ok(())
 }

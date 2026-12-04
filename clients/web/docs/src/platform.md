@@ -104,6 +104,13 @@ leaves the audio thread the way a long load arrives on it: a run at a time
 (a tenth of a second of stereo per serving turn), and the file appears whole or
 not at all.
 
+**The defs a page sends are kept there too.** The data folder of a page is that
+storage: what `def.send` sends is in `/defs` once it is done, and the next visit
+has it loaded, as a server does with the user's data folder. `Session.embed({
+project })` keeps them in a project's folder instead, over those. A name starting
+with `tmp_` is never kept, and a page that keeps nothing says
+`dataFolders: []` to the engine it boots.
+
 **A tab streams to and from that filesystem.** `diskOut` records into it while
 the take plays and `diskIn` streams back out of it, neither holding the whole
 thing — the two reductions above are the price, and they are in the table rather

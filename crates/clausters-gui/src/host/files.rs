@@ -101,14 +101,17 @@ pub enum Change {
     /// Files from the disk copied into this folder of a page's storage, as
     /// the browser asks for them.
     Upload(String),
-    /// A file of a page's storage handed to the browser to keep on the disk.
+    /// A folder from the disk copied whole into this one of a page's storage.
+    UploadFolder(String),
+    /// A file of a page's storage handed to the browser to keep on the disk,
+    /// or a folder, as one zip of it.
     Download(String),
 }
 
 impl Change {
     /// **The change a `change` prop asks for**: `{"op", "path"}`, with `to`
     /// for a rename; `op` one of `make_folder`, `rename`, `remove`, `upload`
-    /// (`path` the folder the files go into) and `download`. It rides as the
+    /// and `upload_folder` (`path` the folder they go into) and `download`. It rides as the
     /// object or as its string carrier, as `theme` does, OSC having no
     /// structural argument.
     pub fn read(v: &Value) -> Result<Change, String> {
@@ -130,6 +133,7 @@ impl Change {
             "rename" => Change::Rename(text("path")?, text("to")?),
             "remove" => Change::Remove(text("path")?),
             "upload" => Change::Upload(text("path")?),
+            "upload_folder" => Change::UploadFolder(text("path")?),
             "download" => Change::Download(text("path")?),
             other => return Err(format!("{other:?} is no change of the storage")),
         })
@@ -176,15 +180,17 @@ pub fn change_disk(change: &Change) -> Result<(), String> {
         Change::Remove(path) => {
             return Err(format!("{path}: nothing on the disk is deleted from here"));
         }
-        Change::Upload(_) | Change::Download(_) => {
+        Change::Upload(_) | Change::UploadFolder(_) | Change::Download(_) => {
             return Err("the disk is this program's storage: nothing is copied to it".into());
         }
     };
     done.map_err(|e| match change {
         Change::Rename(from, _) => format!("{from}: {e}"),
-        Change::MakeFolder(p) | Change::Remove(p) | Change::Upload(p) | Change::Download(p) => {
-            format!("{p}: {e}")
-        }
+        Change::MakeFolder(p)
+        | Change::Remove(p)
+        | Change::Upload(p)
+        | Change::UploadFolder(p)
+        | Change::Download(p) => format!("{p}: {e}"),
     })
 }
 

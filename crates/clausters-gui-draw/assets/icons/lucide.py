@@ -30,14 +30,15 @@ from pathlib import Path
 # mouse-pointer-2, pencil, eraser, scissors, unfold-horizontal; the snap
 # switch, magnet; the audio editor's clipboard, scissors, copy,
 # clipboard-paste, trash; the file dialog's tools, folder-plus, pencil,
-# trash, upload and download; its hidden files' switch, eye and
+# trash, upload, folder-up and download; its hidden files' switch, eye and
 # eye-off).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform",
     "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
     "circle", "clipboard-paste", "copy", "download", "ellipsis-vertical",
-    "eraser", "eye", "eye-off", "file-text", "folder", "folder-open", "folder-plus", "grip-vertical", "house",
+    "eraser", "eye", "eye-off", "file-text", "folder", "folder-open", "folder-plus", "folder-up",
+    "grip-vertical", "house",
     "keyboard-music", "layers", "list-video", "magnet", "menu", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",

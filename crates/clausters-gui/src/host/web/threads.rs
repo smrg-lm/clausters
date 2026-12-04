@@ -66,7 +66,7 @@ pub(super) fn wake(host: u32) -> std::sync::Arc<dyn Fn() + Send + Sync> {
 
 /// One call into the page's storage, made from a worker.
 #[cfg(feature = "apps")]
-fn file(request: &clausters_core::platform::files::Request) -> io::Result<()> {
+fn file(request: &mut clausters_core::platform::files::Request) -> io::Result<()> {
     if !WORKER.with(|w| w.get()) {
         return Err(io::Error::new(
             io::ErrorKind::WouldBlock,

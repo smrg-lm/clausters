@@ -8,11 +8,11 @@
 //! - `defs/synthdefs/<name>.json` -- the `SynthDefSpec` JSON of a `/def_send synth`
 //!   UGen graph, stored verbatim. Reloading just re-parses and recompiles it
 //!   (cheap); there is no compiled artifact to cache.
-//! - `defs/faustdefs/<name>.json` -- a `crate::faust::cache::FaustRecord`
+//! - `defs/faustdefs/<name>.json` -- a `crate::faust::record::FaustRecord`
 //!   holding the original Faust source/JSON and metadata, plus a sibling
 //!   `defs/faustdefs/<name>.<sha>.bc` bitcode cache (the "A" layer, see
 //!   `faust::cache`). The JSON record is always the source of truth; the
-//!   bitcode is a non-authoritative speed cache.
+//!   bitcode is a non-authoritative speed cache, which a page has none of.
 //! - `defs/graphdefs/<name>.json` -- the `/def_send graph` GraphDef spec, verbatim.
 //!
 //! The original definition (the JSON) is the transparent source of truth in
@@ -88,14 +88,18 @@ const SYNTHDEFS: &str = "defs/synthdefs";
 const FAUSTDEFS: &str = "defs/faustdefs";
 const GRAPHDEFS: &str = "defs/graphdefs";
 const PLUGINDEFS: &str = "defs/plugindefs";
-const KINDS: [&str; 4] = [SYNTHDEFS, FAUSTDEFS, GRAPHDEFS, PLUGINDEFS];
+/// All four.
+pub const KINDS: &[&str] = &[SYNTHDEFS, FAUSTDEFS, GRAPHDEFS, PLUGINDEFS];
 
 /// The MIDI bindings, under a data folder.
 const BINDINGS: &str = "midi.json";
 /// The boot preset of standalone graphs, under a data folder.
 const BOOT: &str = "boot.json";
+/// Both, beside the folders of [`KINDS`].
+pub const TABLES: &[&str] = &[BINDINGS, BOOT];
 
-/// **The defs kept on disk**, over one data folder or several ([`Layers`]): a
+/// **The defs kept on disk**, or in a page's own storage
+/// (`clausters_core::platform::files`), over one data folder or several ([`Layers`]): a
 /// project's goes over the user's, its names hide the user's of any kind, and
 /// it is the only one written. A folder is made at the first write into it.
 pub struct DefStore {
@@ -125,7 +129,7 @@ impl DefStore {
         let layers = Layers::new(folders)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no data folder"))?;
         let data_dir = layers.written();
-        if std::fs::metadata(data_dir).is_ok_and(|m| !m.is_dir()) {
+        if files::metadata(data_dir).is_ok_and(|m| !m.is_dir) {
             return Err(io::Error::new(io::ErrorKind::NotADirectory, "not a folder"));
         }
         Ok(Self {
@@ -151,7 +155,7 @@ impl DefStore {
     /// **The record of the def named `name`**, its kind, its file and what is
     /// known of it, from the first folder that has one. Nothing is read.
     pub fn find(&self, name: &str) -> Option<(DefKind, PathBuf, files::Metadata)> {
-        let (kind, path, known) = self.layers.find(name, &KINDS)?;
+        let (kind, path, known) = self.layers.find(name, KINDS)?;
         let kind = match kind {
             SYNTHDEFS => DefKind::Synth,
             FAUSTDEFS => DefKind::Faust,
@@ -189,19 +193,19 @@ impl DefStore {
 
     /// Whether the folder written holds the Faust def `name`.
     pub fn writes_faustdef(&self, name: &str) -> bool {
-        self.faustdefs_dir.join(file_name(name)).exists()
+        files::metadata(self.faustdefs_dir.join(file_name(name))).is_ok()
     }
 
     /// Every persisted plugin def's record, as `(path, raw JSON bytes)`:
     /// native references, retained when binaries are unavailable.
     pub fn load_plugindef_records(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        self.layers.read(PLUGINDEFS, &KINDS)
+        self.layers.read(PLUGINDEFS, KINDS)
     }
 
     /// Every persisted Faust def's record, as `(path, raw JSON bytes)`: what
-    /// `faust::cache` reads, its bitcode beside the record.
+    /// `faust::record` reads, its bitcode beside the record.
     pub fn load_faustdef_records(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        self.layers.read(FAUSTDEFS, &KINDS)
+        self.layers.read(FAUSTDEFS, KINDS)
     }
 
     /// Store a plugin def's `reference` and, when it was probed, the
@@ -225,7 +229,7 @@ impl DefStore {
         atomic_write(&self.plugindefs_dir.join(file_name(name)), &record)
     }
     pub fn remove_plugindef(&self, name: &str) {
-        let _ = std::fs::remove_file(self.plugindefs_dir.join(file_name(name)));
+        let _ = files::remove_file(self.plugindefs_dir.join(file_name(name)));
     }
 
     /// The Faust def directory this store writes, where `faust::cache` keeps
@@ -246,7 +250,7 @@ impl DefStore {
 
     /// Removes a persisted SynthDef (no error if absent).
     pub fn remove_synthdef(&self, name: &str) {
-        let _ = std::fs::remove_file(self.synthdef_path(name));
+        let _ = files::remove_file(self.synthdef_path(name));
     }
 
     /// Reads every persisted SynthDef spec as `(path, raw JSON bytes)`, to be
@@ -255,7 +259,7 @@ impl DefStore {
     /// a spec that no longer compiles has to be nameable -- both in the warning
     /// and to whoever drops it.
     pub fn load_synthdef_specs(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        self.layers.read(SYNTHDEFS, &KINDS)
+        self.layers.read(SYNTHDEFS, KINDS)
     }
 
     fn graphdef_path(&self, name: &str) -> PathBuf {
@@ -271,7 +275,7 @@ impl DefStore {
 
     /// Removes a persisted GraphDef (no error if absent).
     pub fn remove_graphdef(&self, name: &str) {
-        let _ = std::fs::remove_file(self.graphdef_path(name));
+        let _ = files::remove_file(self.graphdef_path(name));
     }
 
     /// Frees `name` in every def kind **except** `keep`, in the folder written.
@@ -292,16 +296,16 @@ impl DefStore {
         if keep != DefKind::Graph {
             self.remove_graphdef(name);
         }
-        #[cfg(all(feature = "faust", not(target_arch = "wasm32")))]
+        #[cfg(feature = "faust")]
         if keep != DefKind::Faust {
-            crate::faust::cache::remove(&self.faustdefs_dir, name);
+            crate::faust::forget(&self.faustdefs_dir, name);
         }
     }
 
     /// Reads every persisted GraphDef spec as `(path, raw JSON bytes)` for the
     /// startup reload, fed back through the normal `/def_send graph` path.
     pub fn load_graphdef_specs(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        self.layers.read(GRAPHDEFS, &KINDS)
+        self.layers.read(GRAPHDEFS, KINDS)
     }
 
     /// Writes the MIDI bindings to `midi.json`. Best-effort: the caller

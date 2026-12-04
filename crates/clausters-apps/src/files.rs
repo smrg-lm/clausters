@@ -9,7 +9,11 @@
 pub enum Tool {
     /// The browser's file picker, its files copied into the folder shown.
     Upload,
-    /// The file selected, handed to the browser to keep.
+    /// The browser's folder picker, the folder copied whole into the one
+    /// shown.
+    UploadFolder,
+    /// The file selected, handed to the browser to keep, or the folder, as one
+    /// zip of it.
     Download,
     /// A folder in the one shown, its name typed in a row of its own.
     NewFolder,
@@ -21,8 +25,9 @@ pub enum Tool {
 
 impl Tool {
     /// Every tool, in the order they are shown.
-    pub const ALL: [Tool; 5] = [
+    pub const ALL: [Tool; 6] = [
         Tool::Upload,
+        Tool::UploadFolder,
         Tool::Download,
         Tool::NewFolder,
         Tool::Rename,
@@ -34,6 +39,7 @@ impl Tool {
     pub fn name(self) -> &'static str {
         match self {
             Tool::Upload => "upload",
+            Tool::UploadFolder => "upload_folder",
             Tool::Download => "download",
             Tool::NewFolder => "new_folder",
             Tool::Rename => "rename",
@@ -52,6 +58,7 @@ impl Tool {
     pub fn label(self) -> &'static str {
         match self {
             Tool::Upload => "Upload...",
+            Tool::UploadFolder => "Upload a folder...",
             Tool::Download => "Download",
             Tool::NewFolder => "New folder",
             Tool::Rename => "Rename (F2)",
@@ -64,6 +71,7 @@ impl Tool {
     pub fn icon(self) -> &'static str {
         match self {
             Tool::Upload => "upload",
+            Tool::UploadFolder => "folder-up",
             Tool::Download => "download",
             Tool::NewFolder => "folder-plus",
             Tool::Rename => "pencil",

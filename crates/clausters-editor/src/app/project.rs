@@ -61,6 +61,14 @@ impl App {
         self
     }
 
+    /// **The same, beside a host that is already running**, which is asked to
+    /// go there: a page's, whose storage is read after the host is up.
+    pub fn go_in(&mut self, root: PathBuf) {
+        self.platform.run_in(Some(&root));
+        self.turn_to(Some(&root));
+        self.project = Some(root);
+    }
+
     /// Whether the panel is in the dock.
     pub(super) fn project_panel(&self) -> bool {
         self.project.is_some() && self.project_shown
@@ -97,9 +105,7 @@ impl App {
     // -- which project
 
     fn choose_project(&mut self, make: bool) {
-        if self.offers.projects {
-            self.ask_path(Purpose::Project { make }, None);
-        }
+        self.ask_path(Purpose::Project { make }, None);
     }
 
     /// **The folder looked at**, or why it could not be: a project is gone

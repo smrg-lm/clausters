@@ -140,7 +140,10 @@ fn run(cli: Cli) -> Result<(), String> {
     host.set_project(start.project);
     // the defs kept in the project and in the user's folder, which the session
     // and every application play
-    host.keep_defs(clausters_core::formats::project::Data::default());
+    host.keep_defs(
+        clausters_core::formats::project::Data::default(),
+        Box::new(clausters_gui::host::native::store::open),
+    );
     host.dock = true;
     let size = settings.window.unwrap_or((1280, 800));
     host.dock_opens = Some(("clausters-editor".into(), size));

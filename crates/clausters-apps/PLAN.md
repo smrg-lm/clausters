@@ -3067,7 +3067,7 @@ nothing.
   behaves as `docs/app-behavior.md` says today. Checked by script over the
   headless host.
 
-- ⬜ **X54 - A project in a page.** A folder of the page's storage, opened by
+- ✅ **X54 - A project in a page.** A folder of the page's storage, opened by
   its path, with the same content. The host is the same Rust, so `X51`, `X52`
   and the dialogs come with it; what is the page's own is here.
   - **The page's engine keeps defs**, which it does not: only the GuiDefs are
@@ -3934,4 +3934,15 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-Nothing is open.
+- ⬜ **A page's applications play no Faust def** *(named 2026-12-04, with the
+  projects of a page)*. The applications' build of the host has no `faust`
+  feature, so the engine they hold, which is the editor page's engine too,
+  skips the Faust records of a project and says so, and refuses a `/def_send
+  faust`. A page's own engine plays them: its compiler is libfaust built for the
+  browser and its DSP a module of its own, both reached through the worklet's
+  script (`crates/clausters-server/src/faust/compiler_web.rs`,
+  `clients/web/src/engine/faust-link.ts`). The applications' engine is processed in a
+  worklet over shared memory, and what serves it is a thread of the host's, so
+  the compile and the instances have two other places to be. The shape is the
+  same `CompileRequest` answered by that thread's worker, with the module it
+  makes instantiated in the worklet over the host's memory.

@@ -326,17 +326,17 @@ const SAYS: i32 = 4;
 const CANCEL: i32 = 5;
 const ACCEPT: i32 = 6;
 const TOOLS: i32 = 7;
-const BACK: i32 = 12;
-const FORWARD: i32 = 13;
-const UP: i32 = 14;
+const BACK: i32 = 13;
+const FORWARD: i32 = 14;
+const UP: i32 = 15;
 /// The path bar, the field the path is typed in instead, and the stack that
 /// shows one of the two.
-const BAR: i32 = 15;
-const PATH: i32 = 16;
-const PLACE: i32 = 17;
+const BAR: i32 = 16;
+const PATH: i32 = 17;
+const PLACE: i32 = 18;
 /// The places beside the chooser, and the switch of the hidden files.
-const PLACES: i32 = 18;
-const HIDDEN: i32 = 19;
+const PLACES: i32 = 19;
+const HIDDEN: i32 = 20;
 /// The chord that shows or hides the hidden files.
 const HIDDEN_CHORD: &str = "Ctrl+H";
 /// How wide the places are, in logical pixels.
@@ -345,9 +345,9 @@ const PLACES_W: f64 = 140.0;
 /// bar does.
 const TYPE_PATH_CHORD: &str = "Ctrl+L";
 /// The dialog a question is asked in, over this one, and its buttons.
-const QUESTION: i32 = 20;
-const YES: i32 = 21;
-const NO: i32 = 22;
+const QUESTION: i32 = 21;
+const YES: i32 = 22;
+const NO: i32 = 23;
 /// Where its nodes with no role are numbered from.
 const SPARE: i32 = 24;
 
@@ -895,9 +895,8 @@ impl Drawn {
     /// Whether `tool` has what it acts on.
     fn usable(&self, tool: Tool) -> bool {
         match tool {
-            Tool::Upload | Tool::NewFolder => true,
-            Tool::Download => !self.selected.is_empty(),
-            Tool::Rename | Tool::Delete => self.entry.is_some(),
+            Tool::Upload | Tool::UploadFolder | Tool::NewFolder => true,
+            Tool::Download | Tool::Rename | Tool::Delete => self.entry.is_some(),
         }
     }
 

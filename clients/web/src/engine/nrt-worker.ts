@@ -27,9 +27,11 @@
 /// <reference lib="webworker" />
 import {
     extensionOf,
+    listDirectory,
     makeDirectory,
     readFile,
     readRange,
+    removeFile,
     sizeOf,
     trimDirectory,
     writeAt,
@@ -78,7 +80,9 @@ interface FaustRequest {
     def: string;
     /**
      * Cache it by content: an ephemeral def (`tmp_...`), whose name is new
-     * every time it is sent. The server decides, the worker keeps the cache.
+     * every time it is sent, and one the def store keeps, which is compiled
+     * again each time a page opens. The server decides, the worker keeps the
+     * cache.
      */
     cached?: boolean;
 }
@@ -147,7 +151,34 @@ interface RenderRequest extends FileRenderRequest {
     ticket: number;
 }
 
+/**
+ * What the engine's def store reads as it starts: the records of `folders`,
+ * which are data folders of the page's storage, and the tables beside them.
+ */
+interface StoreRequest {
+    type: "store";
+    ticket: number;
+    folders: string[];
+    /** Where they are, from a data folder (`WebServer.storeFiles`). */
+    kept: { folders: string[]; files: string[] };
+}
+
+/** Records of the def store to write in the page's storage, or to remove. */
+interface KeepRequest {
+    type: "keep";
+    ticket: number;
+    files: KeptFile[];
+}
+
+/** A file of a data folder: with no `text`, one that is not there any more. */
+interface KeptFile {
+    path: string;
+    text?: string;
+}
+
 type Request =
+    | StoreRequest
+    | KeepRequest
     | RenderRequest
     | ReadRequest
     | ShapeRequest
@@ -180,6 +211,8 @@ type Response =
     | { type: "span"; ticket: number; samples: Float32Array; frames: number }
     | { type: "span"; ticket: number; error: string }
     | { type: "record"; ticket: number; error?: string }
+    | { type: "store"; ticket: number; files: KeptFile[]; error?: string }
+    | { type: "keep"; ticket: number; error?: string }
     | { type: "render-progress"; ticket: number; done: number; total: number }
     | { type: "render"; ticket: number; result?: unknown; error?: string }
     | { type: "write"; ticket: number; error?: string }
@@ -428,6 +461,42 @@ function serial<T>(path: string, work: () => Promise<T>): Promise<T> {
 }
 
 
+/** The records and the tables of every folder, as they are in the storage. */
+async function storeFiles(request: StoreRequest): Promise<KeptFile[]> {
+    const paths: string[] = [];
+    for (const folder of request.folders) {
+        const at = folder.replace(/\/+$/, "");
+        for (const kind of request.kept.folders) {
+            const names = await listDirectory(`${at}/${kind}`);
+            paths.push(...names.filter((n) => n.endsWith(".json")).map((n) => `${at}/${kind}/${n}`));
+        }
+        paths.push(...request.kept.files.map((file) => `${at}/${file}`));
+    }
+    const read = async (path: string): Promise<KeptFile | null> => {
+        try {
+            return { path, text: new TextDecoder().decode(await readFile(path)) };
+        } catch {
+            // a table that is not there, or a record gone since it was listed
+            return null;
+        }
+    };
+    return (await Promise.all(paths.map(read))).filter((file) => file !== null);
+}
+
+/** Puts the records in the storage as the engine has them, making the folders
+ *  they are in. */
+async function keep(files: KeptFile[]): Promise<void> {
+    for (const { path, text } of files) {
+        if (text === undefined) {
+            await removeFile(path);
+            continue;
+        }
+        const folder = path.slice(0, path.lastIndexOf("/"));
+        if (folder !== "") await makeDirectory(folder);
+        await writeFile(path, new TextEncoder().encode(text));
+    }
+}
+
 async function shapeOf(path: string): Promise<Shape> {
     const known = shapes.get(path);
     if (known !== undefined) return known;
@@ -444,6 +513,24 @@ async function shapeOf(path: string): Promise<Shape> {
 async function handle(request: Request, post: (r: Response, t?: Transferable[]) => void) {
     if (request.type === "ping") {
         post({ type: "ready" });
+        return;
+    }
+    if (request.type === "store") {
+        try {
+            post({ type: "store", ticket: request.ticket, files: await storeFiles(request) });
+        } catch (e) {
+            post({ type: "store", ticket: request.ticket, files: [], error: message(e) });
+        }
+        return;
+    }
+    if (request.type === "keep") {
+        try {
+            // in the order they were made: one record may be written twice
+            await serial("defs", () => keep(request.files));
+            post({ type: "keep", ticket: request.ticket });
+        } catch (e) {
+            post({ type: "keep", ticket: request.ticket, error: message(e) });
+        }
         return;
     }
     if (request.type === "render") {
@@ -697,7 +784,7 @@ async function compile(request: FaustRequest): Promise<Response> {
     return result;
 }
 
-// ---- the cache of compiled ephemeral defs ----
+// ---- the cache of compiled defs ----
 //
 // A native server keeps an ephemeral def's bitcode in its temp directory,
 // under the def's content, so the same expression evaluated again skips the

@@ -88,6 +88,12 @@ impl GuiStore {
     }
 }
 
+/// The disk's store over `folders`, as a host opens it in each project
+/// ([`Host::keep_defs`](super::super::Host::keep_defs)).
+pub fn open(folders: &[PathBuf]) -> io::Result<Box<dyn super::super::DefStore>> {
+    Ok(Box::new(GuiStore::over(folders)?))
+}
+
 /// Where the GuiDef `name` is kept, under a data folder.
 fn record_at(name: &str) -> String {
     format!("{}/{}", guistore::GUIDEFS, guistore::file_name(name))

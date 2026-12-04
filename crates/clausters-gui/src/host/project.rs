@@ -9,9 +9,10 @@
 //! ([`quit`](super::quit)), over what the applications hold. What a client
 //! holds -- its own windows, and its documents -- is the client's, and stays.
 
+use std::io;
 use std::path::PathBuf;
 
-use clausters_core::formats::project::Project;
+use clausters_core::formats::project::{Data, Project};
 use serde_json::json;
 
 use super::apps::app_reply;
@@ -25,6 +26,18 @@ pub(super) struct Turning {
     to: Option<Project>,
     from: ClientId,
     seq: i32,
+}
+
+/// **What opens the store of the named GuiDefs** over some data folders, the
+/// first one written: the disk's (`native::store`), or the page's
+/// (`web::store`).
+pub type OpenStore = Box<dyn Fn(&[PathBuf]) -> io::Result<Box<dyn DefStore>> + Send>;
+
+/// Where a host keeps its defs: what its program was told of its data folders,
+/// and what opens the GuiDefs' store over them ([`Host::keep_defs`]).
+pub(super) struct Kept {
+    data: Data,
+    open: OpenStore,
 }
 
 impl Host {
@@ -49,28 +62,23 @@ impl Host {
         }
     }
 
-    /// **Keeps the named GuiDefs on disk, and plays the defs kept there**: the
+    /// **Keeps the named GuiDefs, and plays the defs kept beside them**: the
     /// ones in the project's `defs/` over the user's, in the folders `data`
     /// says, from now on and in whatever project the host goes to. The defs are
-    /// the applications' engine's.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn keep_defs(&mut self, data: clausters_core::formats::project::Data) {
-        self.data = Some(data);
+    /// the applications' engine's, and the GuiDefs the host's, through the store
+    /// `open` opens.
+    pub fn keep_defs(&mut self, data: Data, open: OpenStore) {
+        self.kept = Some(Kept { data, open });
         self.open_stores();
     }
 
     /// The data folders of the project the host is in, the one written first;
     /// none where it keeps no defs.
-    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn data_folders(&self) -> Vec<PathBuf> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return self
-            .data
+        self.kept
             .as_ref()
-            .map(|data| data.layers(self.project.as_ref()))
-            .unwrap_or_default();
-        #[cfg(target_arch = "wasm32")]
-        Vec::new()
+            .map(|kept| kept.data.layers(self.project.as_ref()))
+            .unwrap_or_default()
     }
 
     /// What the applications have of the project the host is in.
@@ -92,19 +100,20 @@ impl Host {
                 audio.set_project(project);
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.data.is_some() {
-            self.store = match native::store::GuiStore::over(&self.data_folders()) {
-                Ok(store) => {
-                    diag::info!("GuiDefs kept in {}", store.folders()[0].display());
-                    Some(Box::new(store))
-                }
-                Err(e) => {
-                    diag::warn!("no GuiDef is kept: {e}");
-                    None
-                }
-            };
-        }
+        let folders = self.data_folders();
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        self.store = match (kept.open)(&folders) {
+            Ok(store) => {
+                diag::info!("GuiDefs kept in {}", folders[0].display());
+                Some(store)
+            }
+            Err(e) => {
+                diag::warn!("no GuiDef is kept: {e}");
+                None
+            }
+        };
     }
 
     /// `/gui_project <seq> [folder]` ([`GUI_PROJECT`]).

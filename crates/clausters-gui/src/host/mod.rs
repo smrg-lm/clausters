@@ -745,10 +745,11 @@ pub struct Host {
     quitter: Option<ClientId>,
     /// **The project this host is in** ([`project`]).
     project: Option<clausters_core::formats::project::Project>,
-    /// **What its program was told of its data folders**, which the defs of a
-    /// project go over ([`Host::keep_defs`]); none keeps no defs.
-    #[cfg(not(target_arch = "wasm32"))]
-    data: Option<clausters_core::formats::project::Data>,
+    /// **Where its defs are kept** ([`Host::keep_defs`]); none keeps no defs.
+    kept: Option<project::Kept>,
+    /// The `/gui_load`s that came while the store was being read
+    /// ([`Host::store_read`]).
+    loads: Vec<(ClientId, Vec<OscType>)>,
     /// A change of project whose question is up ([`project`]).
     turning: Option<project::Turning>,
     /// A quit under way ([`Host::dock_close`]).
@@ -949,8 +950,8 @@ impl Host {
             dock: false,
             quitter: None,
             project: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            data: None,
+            kept: None,
+            loads: Vec::new(),
             turning: None,
             quit: None,
             at_risk: Vec::new(),
@@ -1124,13 +1125,8 @@ impl Host {
     /// Attaches the GuiDef store (named GuiDefs auto-persist; `/gui_load` reads
     /// from it).
     pub fn with_store<S: DefStore + 'static>(mut self, store: S) -> Self {
-        self.store_defs(store);
-        self
-    }
-
-    /// [`with_store`](Self::with_store), on a host already made.
-    pub fn store_defs<S: DefStore + 'static>(&mut self, store: S) {
         self.store = Some(Box::new(store));
+        self
     }
 
     /// **Keeps what was used recently in `keep`** -- the data directory's

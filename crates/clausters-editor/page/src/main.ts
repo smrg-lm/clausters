@@ -15,6 +15,7 @@ import * as session from "./session";
 const stage = document.getElementById("dock")!;
 const [runtime] = await Promise.all([session.bringUp(stage), init()]);
 const { opfs, portConnection } = runtime.page;
+const { Project } = runtime.clausters;
 
 // The application's link to the host, as a session's worker has one.
 const connection = await portConnection(runtime.gui.link().port);
@@ -46,6 +47,11 @@ const editor = new PageEditor({
     await opfs.makeDirectory(parentOf(path)).catch(() => {});
     await opfs.writeFile(path, new TextEncoder().encode(text));
   },
+  findProject: async (folder: string, make: boolean) => {
+    if (make) await Project.create(folder);
+    return (await Project.find(folder))?.root === folder;
+  },
+  runIn: (folder: string | undefined) => session.runIn(folder),
   readDocs,
 });
 connection.addReply((packet: Uint8Array) => editor.host(packet));

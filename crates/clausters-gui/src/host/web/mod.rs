@@ -233,6 +233,8 @@ enum WebEvent {
         widget_id: i32,
         data: Loaded,
     },
+    /// The named GuiDefs the storage keeps have been read (`store`).
+    StoreRead,
     /// The page's answerer answered a list's question (`disk`), in the
     /// server's reply format: read as a server's reply is.
     DiskReply(Vec<u8>),
@@ -449,8 +451,12 @@ impl WebApp {
         // A list of segments over files is read from the page's storage.
         host.set_disk_link(Box::new(disk::WebDisk::new(id)));
         // Its named GuiDefs are kept in the page's storage, as a native
-        // host keeps them in its data directory.
-        host.store_defs(store::PageStore::open());
+        // host keeps them in its data directory, and so are the defs its
+        // applications play: a project's over the ones at the storage's root.
+        host.keep_defs(
+            clausters_core::formats::project::Data::default(),
+            Box::new(move |folders| Ok(Box::new(store::PageStore::open(folders, id)))),
+        );
         // What a hand used is kept there too, as a native host keeps it in
         // its data directory.
         host.keep_recent(Box::new(recent::PageKeep::open()));
@@ -1165,6 +1171,11 @@ impl WebApp {
             WebEvent::SyncStreams => self.sync_streams(),
             WebEvent::Blink => self.blink_at = None,
             WebEvent::Tick => self.on_tick(),
+            WebEvent::StoreRead => {
+                for (from, effects) in self.host.store_read() {
+                    self.apply(event_loop, from, effects);
+                }
+            }
             // The subscriptions and the tick follow the page as they follow
             // the viewport, and a tab brought back draws what it shows again.
             WebEvent::PageShown => {

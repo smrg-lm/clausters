@@ -716,3 +716,32 @@ program reaches, it does.
 **Changing project leaves the open tabs alone.** They are files and belong to no
 project, so there is nothing of theirs to ask about; what is in a project is the
 session, which starts again, and the applications' windows, which close.
+
+## A page keeps its defs at its storage's root, and its engine keeps them through a copy in memory (2026-12-04)
+
+A page's engine kept no def and its GUI host kept GuiDefs at the root of the
+storage, where the files a page names are. A project needs the engine to keep
+them, and a page in no project then needs a folder for the user's layer: it is
+that same root, beside the GuiDefs, so the host and the engine go by one rule
+and nothing a page had written moves.
+
+A page is in no project until it says one. Natively the project is found from
+where the program is, and a page is nowhere: searching its storage for one would
+pick among works the page was not opened for.
+
+**The engine runs in an AudioWorklet, which has no storage and may wait for
+nothing.** The store could have been written again over messages. It is the same
+store, over the one door its files already go through, answered there from a copy
+of the data folders in memory: they hold a few hundred small records, read before
+the first packet is served, and each change goes to the worker that has the
+storage. The cost is that two engines of a page do not see what the other keeps
+until one of them starts again. The applications' engine is on a thread that may
+wait, so it reads the storage itself and has no such copy.
+
+**A reply waits for the write before it.** `/done` natively says the def is on
+the disk, and a script that sends a def and then reads its record, or reloads the
+page, would otherwise depend on a race.
+
+**A folder leaves the page as a zip with its files stored as they are**: a
+browser's download is one file, and what a project weighs is its sounds, which
+deflate hardly makes smaller.

@@ -22,7 +22,7 @@
 // stamps a bundle with the wall clock, a score with seconds from the render's
 // start. The Python client's `OscNrtInterface`, at this client's seam.
 
-import { loopback, underNode } from "./files.ts";
+import { loopback, pageFolder, underNode } from "./files.ts";
 import { encodeScore, encodeScoreBundle, encodeScoreBundleOf, oscArg } from "./osc.ts";
 import type { BundleMessage, MsgArg, OscArg } from "./osc.ts";
 import { server } from "../engine/server.ts";
@@ -87,8 +87,8 @@ export interface Connection {
     /**
      * Whether the process at the other end opens the files this program does:
      * what decides that a relative path is sent absolute. A carrier that
-     * leaves it out sends it as typed, which is a page's, since a page has no
-     * working folder, and a score's, which is rendered where it is run.
+     * leaves it out sends it as typed, which is a page's, since a page reads it
+     * from its storage's root as the other end does, and a score's, which is rendered where it is run.
      */
     sharesFiles?(): boolean;
     /**
@@ -425,6 +425,8 @@ function linkedConnection(
             engine.postMessage({ type: "close" });
         },
         gone: isGone,
+        // a program that runs in a folder says where its files are
+        sharesFiles: () => pageFolder() !== null,
         // The worklet installs the samples as it does the page's: one copy,
         // and the array is the engine's after the call (see `bulkLoad`).
         bulkLoad: (bufnum, channels, sampleRate, samples) =>

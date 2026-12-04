@@ -23,7 +23,9 @@ pub fn enabled(mode: Mode) -> impl Iterator<Item = Tool> {
     Tool::ALL.into_iter().filter(move |tool| match tool {
         Tool::NewFolder => true,
         Tool::Rename => mode != Mode::Save,
-        Tool::Upload | Tool::Download | Tool::Delete => mode != Mode::Save && !STORAGE_IS_THE_DISK,
+        Tool::Upload | Tool::UploadFolder | Tool::Download | Tool::Delete => {
+            mode != Mode::Save && !STORAGE_IS_THE_DISK
+        }
     })
 }
 
@@ -41,7 +43,12 @@ mod tests {
         for mode in [Mode::Open, Mode::Folder, Mode::Manage] {
             let tools = tools(mode);
             assert!(tools.contains(&Tool::Rename));
-            for page in [Tool::Upload, Tool::Download, Tool::Delete] {
+            for page in [
+                Tool::Upload,
+                Tool::UploadFolder,
+                Tool::Download,
+                Tool::Delete,
+            ] {
                 assert_eq!(tools.contains(&page), !STORAGE_IS_THE_DISK);
             }
         }

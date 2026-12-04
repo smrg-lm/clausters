@@ -129,11 +129,26 @@ export class WebServer {
      */
     follow_wall(unix_now: number): boolean;
     /**
+     * One file of the data folders, as the page's storage has it, held for
+     * [`keep_defs`](Self::keep_defs) to read: this engine runs where nothing
+     * waits for the storage (`clausters_core::platform::mirror`).
+     *
+     * wasm32 only: natively the files are the disk's.
+     */
+    holdFile(path: string, text: string): void;
+    /**
      * How many frames one [`buffer_load_chunk`](Self::buffer_load_chunk)
      * should carry -- the serving budget's number, read from the engine rather
      * than repeated in JavaScript.
      */
     installFrames(): number;
+    /**
+     * **Keeps defs in `folders`**, the first one written and the rest read
+     * under it: what they hold is loaded now, from the files
+     * [`hold_file`](Self::hold_file) was given, and what a client sends from now
+     * on is written there, which [`take_kept`](Self::take_kept) hands out.
+     */
+    keepDefs(folders: string[]): void;
     /**
      * `unix_epoch`: Unix seconds at sample 0 (JS: `Date.now() / 1000`), the
      * anchor that lets wall-clocked clients' bundle timetags land on this
@@ -185,6 +200,13 @@ export class WebServer {
      */
     set_max_stream_buses(n: number): void;
     /**
+     * **Where the def store of a data folder keeps its files**, as JSON
+     * `{"folders": [...], "files": [...]}`, each from the data folder: the
+     * folders whose `.json` records it reads, and the tables beside them. What
+     * the page reads of its storage before `keepDefs`.
+     */
+    static storeFiles(): string;
+    /**
      * The next job for the host, as JSON, or `undefined` if none is waiting:
      * `{ticket, index, kind: "allocRead", path, fileStart, numFrames,
      * channels}` for a read, and
@@ -213,6 +235,12 @@ export class WebServer {
      * only where the compiler is the host (see `clausters::faust`).
      */
     takeFaustJobs(): string;
+    /**
+     * **What the storage is to have now** that it has not been told: a JSON
+     * array of `{"path": ..., "text": ...}`, a file with no `text` being one
+     * to remove, or nothing.
+     */
+    takeKept(): string | undefined;
     /**
      * Unix seconds at sample 0.
      */

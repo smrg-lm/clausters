@@ -37,11 +37,15 @@ import type { EngineExports } from "./faust-link.ts";
 //                        same osc/clock/buffer_load messages there, always as
 //                        `peer`, and its replies go back over that port
 //                    {type:"client-close", peer}  that client is gone: forget it
+//                    {type:"keep", folders}  keep defs in these data folders of
+//                        the page's storage, the first one written; nothing a
+//                        client sent is served until what they hold is loaded
 //   worklet -> main: {type:"osc", data, peer}  one reply packet (bytes) and
 //                        which client it is for, so the page routes it
 //                    {type:"clock", clock, frame, epoch}
 //                    {type:"buffer_load", index, ok, message?}  the install's ack
 //                    {type:"quit"}        a /server_quit arrived; processor stops
+//                    {type:"warning", message}  something is not as asked
 //                    {type:"error", message}  fatal; processor stops
 type InMessage =
     | { type: "osc"; data: ArrayBuffer; peer: number }
@@ -49,6 +53,7 @@ type InMessage =
     | { type: "nrt-port"; port: MessagePort }
     | { type: "client"; port: MessagePort; peer: number }
     | { type: "client-close"; peer: number }
+    | { type: "keep"; folders: string[] }
     | {
           type: "buffer_load";
           index: number;
@@ -89,6 +94,18 @@ type RecordResult = { type: "record"; ticket: number; error?: string };
 
 /** The acknowledgement of one run of a `/buffer_write`, or its failure. */
 type WriteResult = { type: "write"; ticket: number; error?: string };
+
+/** What the data folders hold, read for the engine's def store. */
+type StoreResult = { type: "store"; ticket: number; files: KeptFile[]; error?: string };
+
+/** The acknowledgement of a run of records written in the page's storage. */
+type KeepResult = { type: "keep"; ticket: number; error?: string };
+
+/** A file of a data folder: with no `text`, one that is not there any more. */
+interface KeptFile {
+    path: string;
+    text?: string;
+}
 
 /** What the NRT worker sends back. */
 type NrtResult =
@@ -155,6 +172,16 @@ class ClaustersProcessor extends AudioWorkletProcessor {
     >;
     /** `DiskOut` streams: where each one is being written. */
     recording: Map<number, { path: string; format: string; waiting: boolean }>;
+    /** The data folders being read for the def store, while they are. */
+    loading: string[] | null;
+    /** Runs of records on their way to the page's storage. */
+    keeping: number;
+    /**
+     * The replies made while a record was on its way: a `/done` says the def
+     * is kept, as a native server's does, so it waits for the storage, and
+     * what came after it waits behind it.
+     */
+    held: { peer: number; data: Uint8Array<ArrayBuffer> }[];
     /** The engine instance's own wasm exports: its memory and its table. */
     engine: EngineExports;
     /** Faust compilations out with the Worker. The value is the def's name,
@@ -192,6 +219,9 @@ class ClaustersProcessor extends AudioWorkletProcessor {
         this.recording = new Map();
         this.compiling = new Map();
         this.linked = [];
+        this.loading = null;
+        this.keeping = 0;
+        this.held = [];
         this.port.onmessage = (e) => this.onMessage(e.data as InMessage);
     }
 
@@ -213,6 +243,8 @@ class ClaustersProcessor extends AudioWorkletProcessor {
                 else if (result.type === "record") this.onRecorded(result as RecordResult);
                 else if (result.type === "write") this.onWritten(result as WriteResult);
                 else if (result.type === "faust") this.onFaustResult(result as FaustResult);
+                else if (result.type === "store") this.onStore(result as StoreResult);
+                else if (result.type === "keep") this.onKept(result as KeepResult);
                 else this.onNrtResult(result as ReadResult);
             };
             // A message that cannot be deserialized here arrives as
@@ -227,6 +259,16 @@ class ClaustersProcessor extends AudioWorkletProcessor {
             this.server.delegateJobs();
         } else if (msg.type === "buffer_load") {
             this.bufferLoad(msg, this.port);
+        } else if (msg.type === "keep") {
+            // the storage is the Worker's to read, and there is none without it
+            if (this.nrt === null) return;
+            this.loading = msg.folders;
+            this.nrt.postMessage({
+                type: "store",
+                ticket: 0,
+                folders: msg.folders,
+                kept: JSON.parse(WebServer.storeFiles()),
+            });
         } else if (msg.type === "client") {
             this.openClient(msg.peer, msg.port);
         } else if (msg.type === "client-close") {
@@ -646,6 +688,44 @@ class ClaustersProcessor extends AudioWorkletProcessor {
         );
     }
 
+    /** What the data folders hold, read: the def store opens over it, and the
+     *  packets that waited for it are served. */
+    onStore(result: StoreResult): void {
+        const folders = this.loading;
+        this.loading = null;
+        if (folders === null) return;
+        try {
+            if (result.error !== undefined) throw new Error(result.error);
+            for (const file of result.files) this.server.holdFile(file.path, file.text ?? "");
+            this.server.keepDefs(folders);
+        } catch (e) {
+            // the engine plays all the same, and keeps nothing
+            this.port.postMessage({ type: "warning", message: `defs are not kept: ${String(e)}` });
+        }
+    }
+
+    /** Hands the Worker the records that changed, if any did. */
+    pumpKept(): void {
+        const files = this.nrt === null ? undefined : this.server.takeKept();
+        if (files === undefined) return;
+        this.keeping++;
+        this.nrt!.postMessage({ type: "keep", ticket: 0, files: JSON.parse(files) });
+    }
+
+    onKept(result: KeepResult): void {
+        if (result.error !== undefined) {
+            this.port.postMessage({ type: "warning", message: `a def is not kept: ${result.error}` });
+        }
+        this.keeping--;
+        if (this.keeping > 0) return;
+        for (const { peer, data } of this.held.splice(0)) this.reply(peer, data);
+    }
+
+    /** One reply, to the client it is for. */
+    reply(peer: number, data: Uint8Array<ArrayBuffer>): void {
+        (this.clients.get(peer) ?? this.port).postMessage({ type: "osc", data, peer }, [data.buffer]);
+    }
+
     onShape(result: { ticket: number; channels?: number; error?: string }): void {
         const state = this.spans.get(result.ticket);
         if (state !== undefined) state.waiting = false;
@@ -684,6 +764,7 @@ class ClaustersProcessor extends AudioWorkletProcessor {
             // Feed the ring in arrival order; stop at the first refusal so
             // ordering survives backpressure (retry next quantum).
             while (
+                this.loading === null &&
                 this.pending.length &&
                 this.server.send(this.pending[0]!.peer, this.pending[0]!.bytes)
             ) {
@@ -709,6 +790,7 @@ class ClaustersProcessor extends AudioWorkletProcessor {
             this.pumpWrite();
             this.pumpDisk();
             this.pumpFaust();
+            this.pumpKept();
             for (let ch = 0; ch < out.length; ch++) {
                 const dst = out[ch]!;
                 if (ch >= this.channels) {
@@ -730,11 +812,9 @@ class ClaustersProcessor extends AudioWorkletProcessor {
                     reply.byteOffset,
                     4,
                 ).getUint32(0, true);
-                const data = reply.slice(4);
-                (this.clients.get(peer) ?? this.port).postMessage(
-                    { type: "osc", data, peer },
-                    [data.buffer],
-                );
+                const data = reply.slice(4) as Uint8Array<ArrayBuffer>;
+                if (this.keeping > 0) this.held.push({ peer, data });
+                else this.reply(peer, data);
             }
 
             if (this.server.quit_requested()) {

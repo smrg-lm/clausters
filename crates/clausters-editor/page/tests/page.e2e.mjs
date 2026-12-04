@@ -13,9 +13,9 @@
 // or CLAUSTERS_WEB) and the browser (CHROME or FIREFOX, else on the PATH).
 
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
@@ -274,6 +274,7 @@ const DOCS = IDS + 4;
 const BAR = IDS + 5;
 const FILE = IDS + 1000;
 const CODE = FILE + 2;
+const TREE = IDS + 81;
 try {
   const page = BROWSER === "firefox" ? await firefox() : await chrome();
   const evaluate = page.evaluate;
@@ -320,11 +321,13 @@ try {
   /** Replaces the document with `code`, whole, as a paste puts it (typed a
    *  key at a time, the code's own indentation and closing brackets would
    *  be added to it), and evaluates all of it. */
-  const run = async (code) => {
-    await host(`host.set(${CODE}, { focus: 1, text: ${JSON.stringify(code)} })`);
-    await key("a", "ctrl");
+  const run = async (code, win = FILE) => {
+    const pressed = (name, mods) => host(`host.pressKey(${win}, "${name}", "${mods}")`);
+    await host(`host.set(${win + 2}, { focus: 1, text: ${JSON.stringify(code)} })`);
+    await pressed("a", "ctrl");
     const from = (await post()).length;
-    await key("Enter", "shift");
+    await host(`host.set(${win + 2}, { focus: 1 })`);
+    await pressed("Enter", "shift");
     return from;
   };
   const interrupt = () => key(".", "ctrl");
@@ -523,7 +526,7 @@ try {
   // the tools, the last first, past those with nothing to act on: a download
   // and a delete are reached with a file selected, the others with none.
   {
-    const TOOLS = { upload: 3, folder: 2, download: 5, delete: 2 };
+    const TOOLS = { upload: 4, folder: 2, download: 5, delete: 2 };
     const press = (name, mods = "") => host(`host.pressKey(${BAR}, ${JSON.stringify(name)}, ${JSON.stringify(mods)})`);
     const sketches = () =>
       evaluate(`(async () => {
@@ -607,6 +610,134 @@ try {
     rmSync(disk, { recursive: true, force: true });
   }
 
+  // **A project of the page's storage**: the folder made one from the menu,
+  // its tree in the dock, the session started again in it, importing its
+  // modules and keeping its defs there; and the folder copied out of the page,
+  // as a zip, and back in.
+  {
+    const press = (name, mods = "") => host(`host.pressKey(${BAR}, ${JSON.stringify(name)}, ${JSON.stringify(mods)})`);
+    /** Every file of folder `path` of the storage, with its text. */
+    const held = (path) =>
+      evaluate(`(async () => {
+        const out = [];
+        const walk = async (dir, at) => {
+          for await (const [name, handle] of dir.entries()) {
+            if (handle.kind === "directory") await walk(handle, at + name + "/");
+            else out.push(at + name + ": " + (await (await handle.getFile()).text()));
+          }
+        };
+        try {
+          let dir = await navigator.storage.getDirectory();
+          for (const part of ${JSON.stringify(path)}.split("/")) dir = await dir.getDirectoryHandle(part);
+          await walk(dir, "");
+        } catch {}
+        return JSON.stringify(out.sort());
+      })()`);
+    const until = async (test, ms = 10000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await test()) return true;
+      return false;
+    };
+    /** The folder `path` shown in the dialog that is up. */
+    const goTo = async (path) => {
+      await press("l", "ctrl");
+      await press("a", "ctrl");
+      await host(`host.typeText(${BAR}, ${JSON.stringify(path)})`);
+      await press("Return");
+      await sleep(800);
+    };
+    await evaluate(`(async () => {
+      const piece = await (await navigator.storage.getDirectory()).getDirectoryHandle("piece", { create: true });
+      const parts = await piece.getDirectoryHandle("parts", { create: true });
+      const out = await (await parts.getFileHandle("level.mjs", { create: true })).createWritable();
+      await out.write("export const level = 41;\\n");
+      await out.close();
+      return true;
+    })()`);
+    let from = (await post()).length;
+    await host(`host.verb(${BAR}, "new_project")`);
+    await sleep(1000);
+    await goTo("/piece");
+    await press("Tab");
+    await press("Return");
+    check(await until(async () => (await held("piece")).includes("clausters-project.json")), "New Project makes a folder of the storage one");
+    const tree = () => host(`return String((await host.query(${TREE}))?.props?.path ?? "")`).catch(() => "");
+    check(await until(async () => (await tree()) === "/piece"), "its tree is in the dock");
+    check(await waitFor("JavaScript worker ready", from, 20000), "and the session starts again in it");
+    await host(`host.verb(${BAR}, "new_file")`);
+    await sleep(800);
+    const files = (await host(`return (await host.dockCall({ verb: "layout" })).panes`)).map((p) => p.id).filter((id) => id >= FILE);
+    from = await run(`import { level } from "./parts/level.mjs"; level + 1`, Math.max(...files));
+    check(await waitFor("-> 42", from), "which imports a module of the project, read from the storage");
+    from = await run(
+      `import { Project, Session, SynthDef } from "clausters"; import { control, out, sine } from "clausters/defs"; ` +
+        `const s = await Session.live(); await new SynthDef("piece_tone", out(0, sine(660).mul(control("amp", 0)))).send(s.server); ` +
+        `(await Project.find()).root`,
+    );
+    check(await waitFor('-> "/piece"', from), "is in the project");
+    const inside = await held("piece");
+    check(inside.includes("defs/synthdefs/piece_tone.json"), "and keeps its defs in it");
+
+    // out of the page: the folder as a zip, unpacked on the disk
+    const disk = mkdtempSync(join(tmpdir(), "editor-page-project-"));
+    const dirs = JSON.parse(await evaluate(`(async () => {
+      const out = [];
+      for await (const [name, handle] of (await navigator.storage.getDirectory()).entries()) {
+        if (handle.kind === "directory" && !name.startsWith(".")) out.push(name);
+      }
+      return JSON.stringify(out.sort());
+    })()`));
+    await evaluate(`(() => {
+      const made = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => { globalThis.__downloaded = blob; return made(blob); };
+      return true;
+    })()`);
+    await host(`host.verb(${BAR}, "opfs")`);
+    await sleep(1000);
+    await goTo("/");
+    for (let i = 0; i <= dirs.indexOf("piece"); i++) await press("Down");
+    await sleep(200);
+    for (let i = 0; i < 5; i++) await press("Tab", "shift");
+    await press("space");
+    await until(() => evaluate("Boolean(globalThis.__downloaded)"));
+    const zip = await evaluate(`(async () => {
+      const bytes = new Uint8Array(await globalThis.__downloaded.arrayBuffer());
+      let text = "";
+      for (const byte of bytes) text += String.fromCharCode(byte);
+      return btoa(text);
+    })()`);
+    writeFileSync(join(disk, "piece.zip"), Buffer.from(zip, "base64"));
+    execFileSync("python3", ["-m", "zipfile", "-e", join(disk, "piece.zip"), disk]);
+    const onDisk = readdirSync(join(disk, "piece"), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .map((file) => `${relative(join(disk, "piece"), file)}: ${readFileSync(file, "utf8")}`)
+      .sort();
+    check(JSON.stringify(onDisk) === inside, "Download of a folder is a zip of it, with every file as it is");
+    if (process.env.KEEP_PROJECT) cpSync(join(disk, "piece"), process.env.KEEP_PROJECT, { recursive: true });
+
+    // and back in, under another name
+    if (page.chooseNext) {
+      renameSync(join(disk, "piece"), join(disk, "returned"));
+      await page.chooseNext(join(disk, "returned"));
+      await press("Escape");
+      await sleep(300);
+      await host(`host.verb(${BAR}, "opfs")`);
+      await sleep(1000);
+      await goTo("/");
+      for (let i = 0; i < 3; i++) await press("Tab", "shift");
+      await page.press(" ", "Space");
+      check(await until(async () => (await held("returned")) === inside), "Upload a folder copies one from the disk whole");
+    }
+    await press("Escape");
+    rmSync(disk, { recursive: true, force: true });
+
+    from = (await post()).length;
+    await host(`host.verb(${BAR}, "close_project")`);
+    check(await waitFor("JavaScript worker ready", from, 20000), "Close Project starts the session again, in none");
+    from = await run(`import { Session as Live } from "clausters"; ((await (await Live.live()).server.queryDefs(["piece_tone"]))[0]).exists`);
+    check(await waitFor("-> false", from), "where the project's defs are not known");
+  }
+
   // The documentation: the editor's book and the package's.
   const documents = await host(`return (await host.query(${DOCS})).props.documents`);
   check(documents > 3, "the documentation holds the editor's book and the package's");
@@ -640,7 +771,7 @@ try {
       const bar = typeof menu === "string" ? JSON.parse(menu) : menu;
       return bar.find((m) => m.label === "File").menu.map((e) => e.label ?? e).join(" ");
     };
-    check((await fileMenu(BAR)).includes("Save As... - OPFS - Preferences..."), "the editor's File menu has OPFS over the preferences");
+    check((await fileMenu(BAR)).includes("Save As... - OPFS - Open Project..."), "the editor's File menu has OPFS over the project");
     check((await fileMenu(notes)).includes(" - OPFS - "), "and so has an application's");
     const root = () =>
       evaluate(`(async () => {

@@ -57,7 +57,13 @@ pub fn temp_sibling(path: &Path) -> PathBuf {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    path.with_file_name(format!(".{stem}.{}.{n}.tmp", std::process::id()))
+    // a page has no process to name, and its tabs hardly share a write
+    let process = if cfg!(target_arch = "wasm32") {
+        0
+    } else {
+        std::process::id()
+    };
+    path.with_file_name(format!(".{stem}.{process}.{n}.tmp"))
 }
 
 /// Writes `bytes` to `path` atomically: a temporary sibling then a rename, so a

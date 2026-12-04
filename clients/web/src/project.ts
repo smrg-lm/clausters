@@ -6,7 +6,7 @@
 // files, since a page's own thread cannot wait for its storage inside it.
 
 import { loadCore } from "./base/core.ts";
-import { absolutePath, makeDirectoryAt, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
+import { absolutePath, makeDirectoryAt, pageFolder, readFileAt, statAt, underNode, writeFileAt } from "./base/files.ts";
 import { project_candidates, project_problem, project_text } from "./core/clausters_core_web.js";
 
 /**
@@ -42,10 +42,12 @@ export class Project {
      * Under node the folder `$CLAUSTERS_PROJECT` names goes first, when it is
      * set, and with no `start` it is looked for from the folder of the script
      * that is running and then from the working directory. A page has neither,
-     * so there `start` is always given: a folder of the page's storage.
+     * so there `start` is given, a folder of the page's storage; but for code
+     * that clausters-editor's page runs in a project, which is looked for from
+     * the project's folder.
      *
      * Rejects with a `RangeError` when `$CLAUSTERS_PROJECT` names a folder
-     * that is no project, and in a page when no `start` is given.
+     * that is no project, and in such a page when no `start` is given.
      */
     static async find(start?: string): Promise<Project | null> {
         await loadCore();
@@ -112,6 +114,18 @@ export async function _projectAt(folder: string, says = ""): Promise<Project> {
 }
 
 /**
+ * **The data folders of a page in `project`**, the first one written: the
+ * project's over the storage's root, which is the user's, or the root alone.
+ *
+ * @internal
+ */
+export async function _dataFolders(project?: Project | string | false): Promise<string[]> {
+    if (!project) return ["/"];
+    const { root } = typeof project === "string" ? await _projectAt(project) : project;
+    return root === "/" ? ["/"] : [root, "/"];
+}
+
+/**
  * The folder of the project the file at `path` is in, or `null`: where what a
  * document keeps beside it goes, whichever project the program is in.
  *
@@ -153,6 +167,8 @@ function isAbsolute(path: string): boolean {
  * working directory. A page is in neither. */
 async function starts(): Promise<string[]> {
     if (!underNode()) {
+        const folder = pageFolder();
+        if (folder !== null) return [folder];
         throw new RangeError("a page has no working directory: name the folder to look from");
     }
     const { dirname } = await import("node:path");

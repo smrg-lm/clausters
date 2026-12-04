@@ -68,8 +68,6 @@ pub struct Offers {
     pub fonts: bool,
     /// A quit of the program's own (a page's tab is closed by the browser).
     pub quit: bool,
-    /// Projects to open and to make.
-    pub projects: bool,
 }
 
 /// What a file dialog was opened for, handed back with what was chosen.
@@ -169,16 +167,16 @@ pub trait Platform {
     /// there is none.
     fn home(&self) -> PathBuf;
 
-    // -- the project, where it [`Offers::projects`]
+    // -- the project
 
     /// Whether `folder` is a project, made one first with `make`:
     /// `Msg::Project`.
-    fn find_project(&self, _folder: PathBuf, _make: bool) {}
+    fn find_project(&self, folder: PathBuf, make: bool);
     /// **The session runs in the project at `root`** from its next start: its
     /// folder is the working directory, modules are imported from it, and what
     /// the session launches is in it. With none it runs where the program
     /// does.
-    fn run_in(&self, _root: Option<&Path>) {}
+    fn run_in(&self, root: Option<&Path>);
 
     // -- the look and the documentation
 

@@ -2583,15 +2583,16 @@ export interface FileAction {
  *
  * **It changes the storage it lists**, with the `tools` its owner enables,
  * none by default: `"new_folder"` and `"rename"`, and in a page `"delete"`,
- * `"upload"` and `"download"`. Setting `tool` to one uses it on what is
- * selected, and F2 renames. The name of a new folder is typed in a row of its
+ * `"upload"`, `"upload_folder"` and `"download"`. Setting `tool` to one uses
+ * it on what is selected, and F2 renames. The name of a new folder is typed in a row of its
  * own and a rename over the entry, while the chooser has the focus
  * (`focus: 1`): Enter gives the name, Escape gives it up, and one that cannot
  * be given reports `"refused" tool why`, and `"unrefused" tool` once it is
  * typed again. An owner that has the paths sets `change` to
  * `{ op: "make_folder", path }` or `{ op: "rename", path, to }` -- and in a
- * page `{ op: "upload", path: folder }` or `{ op: "download", path }`, the
- * copies to and from the disk, or `{ op: "remove", path }`, a file or an empty
+ * page `{ op: "upload", path: folder }`, `{ op: "upload_folder", path: folder }`
+ * or `{ op: "download", path }`, the copies to and from the disk (a folder is
+ * downloaded as a zip of it), or `{ op: "remove", path }`, a file or an empty
  * folder of the page's storage, which is refused on the disk -- has the
  * host carry it out once; the chooser then reports `"changed" why`, `why`
  * empty when it went well, and lists its folder again, the entry made or
@@ -2618,7 +2619,7 @@ export function files(
         parent?: boolean;
         sort?: readonly [number, "up" | "down"];
         showHidden?: boolean;
-        tools?: readonly ("new_folder" | "rename" | "delete" | "upload" | "download")[];
+        tools?: readonly ("new_folder" | "rename" | "delete" | "upload" | "upload_folder" | "download")[];
         tree?: boolean;
         actions?: readonly FileAction[];
     } = {},

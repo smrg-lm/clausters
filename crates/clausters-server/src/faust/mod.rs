@@ -44,6 +44,8 @@ pub mod signals;
 pub mod soundfile;
 pub mod wasm_module;
 
+pub mod record;
+
 // The LLVM JIT's own: a factory to own, and a bitcode cache to persist it in.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cache;
@@ -109,19 +111,20 @@ impl ParamSpec {
     }
 }
 
-/// What a startup reload restores a def from: its record in the bitcode
-/// cache.
-#[cfg(not(target_arch = "wasm32"))]
-pub type Restored = cache::FaustRecord;
-/// What a startup reload restores a def from: nothing, since a page keeps no
-/// def store yet.
-#[cfg(target_arch = "wasm32")]
-pub type Restored = ();
+/// **Forgets the def kept as `name` in `dir`**: its record, and the bitcode a
+/// native server keeps beside it.
+pub fn forget(dir: &std::path::Path, name: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    cache::remove(dir, name);
+    #[cfg(target_arch = "wasm32")]
+    record::remove(dir, name);
+}
 
 /// Cache work attached to a compile request (see
-/// `crate::server::defstore`). Natively it is present only when
-/// persistence is on; in a page only an ephemeral def carries one, cached by
-/// content in the page's own storage by the host that compiles it.
+/// `crate::server::defstore`): present when persistence is on, and for an
+/// ephemeral def. In a page the host that compiles keeps every compile with one
+/// by its content, in the page's own storage, and what is kept in `dir` is the
+/// record.
 pub struct CacheJob {
     /// `<data>/defs/faustdefs`, where the record and bitcode live.
     pub dir: std::path::PathBuf,
@@ -129,7 +132,7 @@ pub struct CacheJob {
     /// bitcode first and recompiles only on a miss. `None` for a live
     /// `/def_send faust`, which always compiles fresh and then (re)writes
     /// the cache.
-    pub restore: Option<Restored>,
+    pub restore: Option<record::FaustRecord>,
     /// **Cached by content** rather than by name: an ephemeral def, whose
     /// name is new every time it is sent. The compiler looks for a compile
     /// of the same content first and writes one after a miss

@@ -68,6 +68,8 @@ import { loadCore } from "../../base/core.ts";
 import { OscReceiver } from "../../base/receiver.ts";
 import type { OscHandler } from "../../base/receiver.ts";
 import { OscFunc } from "../../responders.ts";
+import { _dataFolders } from "../../project.ts";
+import type { Project } from "../../project.ts";
 import type { RenderOptions, RenderStats } from "../../render.ts";
 import { main } from "../../base/main.ts";
 import { Moment } from "../../base/moment.ts";
@@ -592,11 +594,11 @@ export class Server {
      *
      * `own` is the difference between the two verbs and is the whole of it: a
      * boot gets an engine of its own (its own `AudioContext`, its own node, bus
-     * and buffer space), an attach the one already running in this page. A
+     * and buffer space), which keeps its defs in the folders `own` names, an attach the one already running in this page. A
      * socket is neither -- it points at a server this page did not start and
      * cannot, so `boot` refuses it before we get here.
      */
-    private async openCarrier(own: boolean): Promise<Connection> {
+    private async openCarrier(own: string[] | null): Promise<Connection> {
         // A carrier kept from before may have outlived its server -- `quit`
         // stopped it, another client did, the process died. Nothing a *send*
         // does will reveal that (`Connection.gone`), so it is asked here,
@@ -626,7 +628,7 @@ export class Server {
             // A worker's page engine, over the link its starter left.
             this.conn = await portConnection(linked);
         } else {
-            const found = this.audio ?? (own ? ownEngine() : pageEngineIfUp());
+            const found = this.audio ?? (own ? ownEngine({ dataFolders: own }) : pageEngineIfUp());
             if (!found) {
                 throw new ServerError(
                     "no engine is running in this page -- attach() is for a " +
@@ -707,7 +709,16 @@ export class Server {
         notify = true,
         timeout = this.timeout,
         adoptDefault = true,
-    }: ServerBootOptions = {}): Promise<this> {
+        project,
+    }: ServerBootOptions & {
+        /**
+         * The project the server is in: a `Project` or its folder in the
+         * page's storage. What is sent to it is kept in the project's `defs/`,
+         * and the defs the project has are loaded. A page is in none until it
+         * says one, and its defs are then kept at the storage's root.
+         */
+        project?: Project | string | false;
+    } = {}): Promise<this> {
         if (this.carrierKind === "page" && !this.conn && !this.audio && workerEngineLink() !== null) {
             // The reference client's refusal to boot where a server already
             // answers: this worker's server is its page's engine, up already.
@@ -724,7 +735,7 @@ export class Server {
                     "engine in this tab.",
             );
         }
-        const connection = await this.openCarrier(true);
+        const connection = await this.openCarrier(await _dataFolders(project));
         if (!connection.boot) {
             throw new ServerError(
                 `this carrier goes to ${connection.url ?? "somewhere"} and a ` +
@@ -761,7 +772,7 @@ export class Server {
         timeout = this.timeout,
         adoptDefault = true,
     }: ServerBootOptions = {}): Promise<this> {
-        await this.openCarrier(false);
+        await this.openCarrier(null);
         try {
             await this.queryInfo(timeout);
         } catch (error) {

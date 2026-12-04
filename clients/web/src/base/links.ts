@@ -9,12 +9,17 @@
 // runs code of someone else's in a worker -- clausters-editor's page -- leaves
 // those links at `globalThis[Symbol.for("clausters.links")]` before the code
 // runs, `{ engine, gui }`, and the code then writes `Session.live()` and
-// `session.gui()` as a script does.
+// `session.gui()` as a script does. With `folder` too, a folder of the page's
+// storage, the code runs in it: its relative paths are read from there, and
+// the project it is in is the one found from there, as a script's are from its
+// working directory.
 
-/** The links a worker's starter left for it, as `{ engine, gui }`. */
+/** What a worker's starter left for it: its links, and the folder of the
+ * page's storage it runs in. */
 export interface Links {
     engine?: MessagePort;
     gui?: MessagePort;
+    folder?: string;
 }
 
 const KEY = Symbol.for("clausters.links");

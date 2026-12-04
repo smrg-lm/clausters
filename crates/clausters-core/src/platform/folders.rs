@@ -9,8 +9,8 @@
 //! host's data directory, the configuration file, the working folders, the
 //! code editor's folders, the file dialog's home), over the `dirs` crate, so
 //! the platform's rules are written once and by the people who keep them. In
-//! a page there are none: what a page keeps is its origin's storage, which
-//! its own modules name.
+//! a page there are none but its origin's storage, whose root is its data
+//! folder.
 //!
 //! A program's own name and its environment overrides
 //! (`$CLAUSTERS_DATA_DIR`, `$CLAUSTERS_CONFIG`, `$CLAUSTERS_CACHE_DIR`) are
@@ -55,9 +55,9 @@ pub const DATA_DIR_ENV: &str = "CLAUSTERS_DATA_DIR";
 
 /// **The data directory** the server's def store and the GUI host's store
 /// share: an explicit path (`--data-dir`) wins, then `$CLAUSTERS_DATA_DIR`,
-/// then `clausters` in the platform's data folder ([`data`]). `None` when
-/// nothing is given and the platform names no data folder -- persistence is
-/// then disabled.
+/// then `clausters` in the platform's data folder ([`data`]), and in a page the
+/// root of its storage. `None` when nothing is given and the platform names no
+/// data folder -- persistence is then disabled.
 pub fn data_dir(explicit: Option<&str>) -> Option<PathBuf> {
     if let Some(path) = explicit {
         return Some(PathBuf::from(path));
@@ -66,6 +66,9 @@ pub fn data_dir(explicit: Option<&str>) -> Option<PathBuf> {
         && !path.is_empty()
     {
         return Some(PathBuf::from(path));
+    }
+    if cfg!(target_arch = "wasm32") {
+        return Some(PathBuf::from("/"));
     }
     data().map(|dir| dir.join("clausters"))
 }
