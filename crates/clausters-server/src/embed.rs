@@ -27,7 +27,6 @@
 
 #![cfg(feature = "embed")]
 
-#[cfg(feature = "realtime")]
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 #[cfg(feature = "realtime")]
@@ -689,8 +688,8 @@ impl Clausters {
     }
 
     /// Like [`Clausters::open`] but also attaches the on-disk def store over
-    /// `folders`, the first one written (`DefStore::over`), loading whatever it holds before the server starts serving:
-    /// persisted SynthDefs, Faust defs (with the `faust` feature), GraphDefs,
+    /// `folders`, the first one written (`DefStore::over`), loading whatever it
+    /// holds before the server starts serving: persisted SynthDefs, Faust defs (with the `faust` feature), GraphDefs,
     /// MIDI bindings and the `boot.json` preset -- the same startup the
     /// standalone server binary performs. This is how the GUI's standalone mode
     /// brings a whole bundle up from a data directory. None keeps the server
