@@ -3662,6 +3662,85 @@ fn a_save_all_waits_for_each_place_and_stops_at_one_not_given() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **A running host goes to another project when it is told**: at once with
+/// nothing to lose, its applications' windows closed and their opener told;
+/// with work unsaved it asks as a quit does, stays where it is when that is
+/// cancelled, and answers the folder it is in either way. A folder that is no
+/// project is refused and changes nothing.
+#[test]
+fn a_running_host_is_told_its_project() {
+    use clausters_core::formats::project::Project;
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let dir = std::env::temp_dir().join(format!("host-project-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let one = Project::create(&dir.join("one")).unwrap();
+    let two = Project::create(&dir.join("two")).unwrap();
+    let said = |p: &Project| json!({"ok": {"root": p.root().to_string_lossy()}});
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_997)));
+    let mut host = host();
+    let mut seq = 0;
+    let mut tell = |host: &mut Host, folder: Option<&str>| {
+        seq += 1;
+        let mut args = vec![OscType::Int(seq)];
+        args.extend(folder.map(|f| OscType::String(f.into())));
+        (seq, door(host, GUI_PROJECT, args, client))
+    };
+    let root = |p: &Project| p.root().to_string_lossy().into_owned();
+
+    let (n, fx) = tell(&mut host, None);
+    assert_eq!(reply_of(&fx, n).unwrap(), json!({"ok": {"root": null}}));
+    let (n, fx) = tell(&mut host, Some(&root(&one)));
+    assert_eq!(reply_of(&fx, n).unwrap(), said(&one), "nothing to lose");
+    let (n, fx) = tell(&mut host, Some(&dir.to_string_lossy()));
+    let refused = reply_of(&fx, n).unwrap();
+    assert_eq!(refused["error"]["type"], "value", "{refused}");
+    assert_eq!(host.project(), Some(&one));
+
+    // work unsaved in a window: the question, and cancelled it stays
+    let path = take("project-turn", 24_000);
+    let window = opened(&mut host, &path);
+    let delete = host.event_message(
+        widget_of(&host, window),
+        1,
+        vec![
+            OscType::String("delete".into()),
+            OscType::Float(0.0),
+            OscType::Float(12_000.0),
+        ],
+    );
+    assert!(host.deliver(window, &delete));
+    until(&mut host, "never said what would be lost", |h| {
+        h.at_risk.len() == 1
+    });
+    let (n, fx) = tell(&mut host, Some(&root(&two)));
+    assert!(reply_of(&fx, n).is_none(), "it waits for the hand");
+    let (m, fx) = tell(&mut host, None);
+    assert!(reply_of(&fx, m).is_some(), "and still says where it is");
+    let (question, ids) = asked(&host);
+    let cancel = host.event_message(ids.cancel, 2, vec![OscType::String("click".into())]);
+    assert!(host.deliver(question, &cancel));
+    let fx = host.take_effects();
+    assert_eq!(reply_of(&fx, n).unwrap(), said(&one), "it stayed");
+    assert!(host.owns_audio(window));
+
+    // let go of, it changes and the window goes
+    let (n, _) = tell(&mut host, Some(&root(&two)));
+    let (question, ids) = asked(&host);
+    let discard = host.event_message(ids.discard, 3, vec![OscType::String("click".into())]);
+    assert!(host.deliver(question, &discard));
+    let fx = host.take_effects();
+    assert_eq!(reply_of(&fx, n).unwrap(), said(&two));
+    until(&mut host, "the window never closed", |h| {
+        !h.owns_audio(window)
+    });
+    assert_eq!(host.project(), Some(&two));
+    let (n, fx) = tell(&mut host, Some(""));
+    assert_eq!(reply_of(&fx, n).unwrap(), json!({"ok": {"root": null}}));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **A client asks the host for its applications' engine**: the answer
 /// waits until the engine is open, and an engine with no segment (one a
 /// test drives by hand) says a client has nothing to reach it through.

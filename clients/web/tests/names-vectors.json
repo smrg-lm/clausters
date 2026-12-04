@@ -15,6 +15,7 @@
     "Plugin",
     "PluginCatalog",
     "PluginDef",
+    "Project",
     "Rng",
     "Routine",
     "Server",
@@ -1489,6 +1490,9 @@
     "PlotWindow",
     "ViewWindow",
     "plot"
+  ],
+  "./project": [
+    "Project"
   ],
   "./render": [
     "MAX_BOUNCED_EVENTS",

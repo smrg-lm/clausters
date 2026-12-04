@@ -25,11 +25,13 @@ import threading
 import time
 import weakref
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from ..base import _osclib
 from ..base._oscinterface import OscTcpInterface, OscUdpInterface, OscWsInterface
 from ..log import log as _package_log
+from ..project import Project
 from .guidef import to_json, view as _view
 from .handle import WindowHandle
 from .ids import GuiIdAllocator
@@ -108,6 +110,11 @@ DEFAULT_PORT = 57210
 #: separated by spaces -- ``udp://host:port`` (whose port takes TCP as well)
 #: and ``ws://host:port`` -- and each client takes the one it speaks.
 HOST_VARIABLE = "CLAUSTERS_GUI_HOST"
+
+
+def _project_in(answer: dict) -> "Project | None":
+    """The project a ``/gui_project`` answered."""
+    return Project(answer["root"]) if answer["root"] is not None else None
 
 
 def named_host():
@@ -257,7 +264,7 @@ class GuiHost:
         self._process = None
 
     def boot(self, server: "str | None" = None, *, shm: "str | None" = None,
-             verbose: int = 0, data_dir=None, id_share=None, extra_args=(),
+             verbose: int = 0, data_dir=None, project=None, id_share=None, extra_args=(),
              ready_timeout: float = 10.0, adopt_ambient: bool = True,
              dock: bool = False) -> "GuiHost":
         """Start the ``clausters-gui`` process **this handle is for**, connect
@@ -280,6 +287,9 @@ class GuiHost:
                 only), or ``None`` to skip it.
             verbose: host log verbosity, like `clausters.defs.Server.boot`.
             data_dir: the host's ``--data-dir`` for its GuiDef store.
+            project: the project the host is in: a `clausters.project.Project` or its
+                folder, ``False`` for none, ``None`` for the one this program is
+                in (`clausters.project.Project.find`).
             id_share: the `clausters.base.ids.IdShare` of the audio server's
                 node ids, buses and buffers the host allocates from, when a
                 script allocates on the same server
@@ -307,7 +317,7 @@ class GuiHost:
             extra_args = (*extra_args, "--dock")
         self._process = GuiProcess(
             server=server, shm=shm, port=self.target[1], verbose=verbose,
-            data_dir=data_dir, id_share=id_share, extra_args=extra_args,
+            data_dir=data_dir, project=project, id_share=id_share, extra_args=extra_args,
             ready_timeout=ready_timeout).start()
         self.start()
         if adopt_ambient:
@@ -1093,6 +1103,34 @@ class GuiHost:
         ``timeout``.
         """
         return self._app_request("/gui_engine", timeout=timeout)
+
+    def current_project(self, timeout: float = 5.0) -> "Project | None":
+        """``/gui_project``: **the project this host is in**, or ``None``."""
+        return _project_in(self._app_request("/gui_project", timeout=timeout))
+
+    def open_project(self, project, timeout: "float | None" = None) -> "Project | None":
+        """``/gui_project``: **put the running host in another project**, a
+        `clausters.project.Project` or its folder, and answer the one it is in
+        then. What an editor does, and a program that opens a project after its
+        host started; a host is booted in one with `boot`'s ``project``.
+
+        The applications' windows close, since they play on the one engine and
+        its defs are the project's. With unsaved work in them the host asks, as
+        a quit does, and this answers once a hand has: the project the host was
+        in, when it was cancelled. ``timeout`` bounds that wait, which has no
+        limit by default.
+
+        Raises `ValueError` for a folder that is no project, and
+        `clausters.errors.CommandError` while the host is asking already.
+        """
+        folder = project.root if isinstance(project, Project) else Path(project).absolute()
+        return _project_in(self._app_request("/gui_project", str(folder), timeout=timeout))
+
+    def close_project(self, timeout: "float | None" = None) -> "Project | None":
+        """``/gui_project``: **take the running host out of its project**, into
+        none, by `open_project`'s rule. Answers the project it is in then:
+        ``None``, or the same one when a hand cancelled."""
+        return _project_in(self._app_request("/gui_project", "", timeout=timeout))
 
     def call_app(self, id, call: dict, timeout: "float | None" = None):
         """``/gui_app_call``: **one call to the application open in window

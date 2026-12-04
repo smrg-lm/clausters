@@ -46,6 +46,10 @@ pub struct Unsaved {
 /// **What the question asks**: its title.
 pub const TITLE: &str = "Save changes before quitting?";
 
+/// The title of the same question over a change of project, which closes the
+/// applications' windows.
+pub const PROJECT_TITLE: &str = "Save changes before leaving the project?";
+
 /// What the question says over a list of several documents.
 const SAYS: &str = "Ticked documents are saved. Changes in the others are lost.";
 
@@ -104,10 +108,10 @@ pub fn save_button(ticked: usize, documents: usize) -> Value {
 
 /// **The question, as an alert dialog** over `documents`, each its title and
 /// whether it is ticked: the close form's ([`closing::asking`]) titled
-/// [`TITLE`], with a list of boxes between what it says and its buttons, or
+/// `title`, with a list of boxes between what it says and its buttons, or
 /// naming the document where there is one.
 #[must_use]
-pub fn dialog(ids: &Ids, documents: &[(&str, bool)]) -> Value {
+pub fn dialog(ids: &Ids, title: &str, documents: &[(&str, bool)]) -> Value {
     let says = match documents {
         [(title, _)] => format!("\"{title}\" has changes that are not saved."),
         _ => SAYS.to_string(),
@@ -115,7 +119,7 @@ pub fn dialog(ids: &Ids, documents: &[(&str, bool)]) -> Value {
     let ticked = documents.iter().filter(|(_, ticked)| *ticked).count();
     let save = save_button(ticked, documents.len());
     let id = |name: &str| ids.form.button(name);
-    let mut form = closing::asking(Some(ids.form.dialog), TITLE, &says, save, id);
+    let mut form = closing::asking(Some(ids.form.dialog), title, &says, save, id);
     let boxes: Vec<Value> = ids
         .ticks
         .iter()
@@ -162,7 +166,7 @@ mod tests {
     /// dialog, titled for a quit.
     #[test]
     fn one_document_is_asked_about_as_a_close_asks() {
-        let form = dialog(&ids(&[]), &[("a.py", true)]);
+        let form = dialog(&ids(&[]), TITLE, &[("a.py", true)]);
         assert_eq!(form["title"], TITLE);
         assert_eq!(form["alert"], true);
         assert_eq!(
@@ -178,7 +182,7 @@ mod tests {
     #[test]
     fn several_documents_are_ticked_one_by_one() {
         let ids = ids(&[10, 11]);
-        let form = dialog(&ids, &[("a.py", true), ("Session", false)]);
+        let form = dialog(&ids, TITLE, &[("a.py", true), ("Session", false)]);
         let boxes = &form["children"][0]["children"];
         assert_eq!(boxes[0]["label"], "a.py");
         assert_eq!(boxes[0]["value"], 1);
@@ -199,7 +203,7 @@ mod tests {
     fn a_long_list_scrolls() {
         let ticks: Vec<i32> = (10..30).collect();
         let documents: Vec<(&str, bool)> = ticks.iter().map(|_| ("a", true)).collect();
-        let form = dialog(&ids(&ticks), &documents);
+        let form = dialog(&ids(&ticks), TITLE, &documents);
         assert_eq!(form["children"][0]["type"], "plane");
     }
 }

@@ -174,6 +174,7 @@ mod answer;
 mod apps;
 mod concerns;
 mod picture;
+mod project;
 mod quit;
 pub use quit::DockClose;
 #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
@@ -742,6 +743,10 @@ pub struct Host {
     /// **The client that quits the application**, told [`GUI_DOCK_QUIT`]
     /// when the dock's window is closed ([`quit`]).
     quitter: Option<ClientId>,
+    /// **The project this host is in** ([`project`]).
+    project: Option<clausters_core::formats::project::Project>,
+    /// A change of project whose question is up ([`project`]).
+    turning: Option<project::Turning>,
     /// A quit under way ([`Host::dock_close`]).
     quit: Option<quit::Quitting>,
     /// **What the applications would lose**, as they last said it.
@@ -939,6 +944,8 @@ impl Host {
             headless_scale: 1.0,
             dock: false,
             quitter: None,
+            project: None,
+            turning: None,
             quit: None,
             at_risk: Vec::new(),
             dock_tour: (None, Vec::new()),

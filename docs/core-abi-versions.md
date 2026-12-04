@@ -645,3 +645,7 @@ reads and writes is `file`, where it was `session`: a session is a running
 one, and this is a file. `sequence_files` takes and answers `file` too, and
 writing a file that names no application is refused. The JSON of a file does
 not change. Breaking: two symbols renamed.
+
+**v103 the project.** `clausters_core_project`, which folder is the project of
+a program, by the rule the server and the GUI host follow, and the nearest
+`clausters.toml` (`clausters_core::formats::project`). Additive.

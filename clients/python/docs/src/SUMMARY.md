@@ -40,6 +40,7 @@
   - [panic](api/clausters.panic.md)
   - [play](api/clausters.play.md)
   - [plot](api/clausters.plot.md)
+  - [project](api/clausters.project.md)
   - [render](api/clausters.render.md)
   - [responders](api/clausters.responders.md)
   - [scope](api/clausters.scope.md)

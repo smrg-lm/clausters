@@ -18,9 +18,28 @@ Two layers combine, the **project** layer overriding the **user** layer:
    - `clausters/config.toml` in the platform's configuration folder:
      `$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows,
      `~/Library/Application Support` on macOS.
-2. **Project** — the nearest `clausters.toml` found by walking up from the
-   current working directory, the way Cargo finds `Cargo.toml`. The first match
-   wins; the search stops at the filesystem root.
+2. **Project** — the nearest `clausters.toml` found by walking up from where
+   the program is: the folder of the file it is launched over, else the current
+   working directory. The first match wins; the search stops at the filesystem
+   root. A relative path written in a file (`data_dir`, `font`) is read from
+   that file's folder, so it names the same thing from any subfolder.
+
+## The project a program is in
+
+A **project** is a folder that holds a `clausters-project.json`. A client's
+`Project.create` writes it, and it makes the folder a project whatever else is
+in it; a `clausters.toml` is configuration and makes none. Every program finds
+the one it is in by the same rule, the first that answers:
+
+1. the folder it is told: `--project <dir>`, or a client's `project` argument;
+2. the folder `$CLAUSTERS_PROJECT` names;
+3. the nearest one walking up from where the program is, the same start the
+   `clausters.toml` is searched from. A script is in the folder of its own file,
+   and then in the working directory.
+
+A folder that is named and is no project is refused, naming it. `--no-project`
+is none, whatever folder the program is run in, and with no project nothing
+changes. With a named one, `clausters.toml` is searched from its folder.
 
 ## Runtime paths (what the programs write)
 

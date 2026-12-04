@@ -40,6 +40,7 @@ mod notation;
 pub mod osc;
 mod patch;
 mod plugin;
+mod project;
 mod registry;
 mod replies;
 mod rng;

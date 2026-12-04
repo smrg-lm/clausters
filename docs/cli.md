@@ -22,9 +22,9 @@ documented in [the Python client book](https://clausters-python.readthedocs.io/)
 ## `clausters` — the real-time server
 
 ```
-clausters [--port <n>] [--workers <n>] [--shm <path>] [--data-dir <dir>]
-          [--no-persist] [--prune-defs] [--udp [addr:]port]
-          [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]]
+clausters [--port <n>] [--workers <n>] [--shm <path>]
+          [--project <dir> | --no-project] [--data-dir <dir>] [--no-persist] [--prune-defs]
+          [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]]
           [--midi [name]] [--sample-rate <hz>]
 ```
 
@@ -94,6 +94,8 @@ allocators from these, so a server launched with other numbers is worth
 | --- | --- | --- | --- |
 | `--shm` | path | off | The shared-memory segment local clients map — put it on `/dev/shm`. A segment that already exists is **attached to**, not truncated: the first server on it owns the command plane and the samples, and any later one plays what the owner published. See [Local transports & embedding](ipc.md). |
 | `--id-share` | `i/of` | `0/1` (the whole space) | The share of the audio server's node ids, buses and buffers the host allocates from — its voices, its take monitor, the multitrack it plays. A script that launches a host on its own server keeps `0/2` and passes `1/2`, which is what `Session.gui` does; a host with no script beside it takes the whole space. |
+| `--project` | dir | the nearest one | The [project](configuration.md#the-project-a-program-is-in) this program is in: a folder that holds a `clausters-project.json`. Without the flag it is `$CLAUSTERS_PROJECT`, then the nearest one walking up from the working directory. |
+| `--no-project` | — | — | Be in no project, whatever folder the program is run in. |
 | `--data-dir` | dir | the XDG data dir | Where defs are persisted and reloaded. Several servers may share one. |
 | `--no-persist` | — | — | Disables def persistence for this run. |
 | `--prune-defs` | — | — | Drops the persisted defs that no longer load, instead of warning about them. Only the families this build has are pruned, so a build without a def family never eats its library. |
@@ -142,7 +144,8 @@ frame.
 clausters-gui [--port <n>] [--server <host:port>] [--shm <path>] [--headless]
               [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp]
               [--ws [[addr:]port]] [--max-frame <bytes>]
-              [--data-dir <dir>] [--standalone [name]] [--config <path>]
+              [--project <dir> | --no-project] [--data-dir <dir>]
+              [--standalone [name]] [--config <path>]
               [--theme <path>] [--font <path>] [--msaa <n>] [--dock]
               [--no-motion]
               [--clock <device|transport>] [--follow-block <seconds>]
@@ -169,6 +172,8 @@ is assumed, and `--data-dir` names the *host's* GuiDef store.
 | `--max-frame` | bytes | `16777216` | Largest OSC frame on the stream legs. |
 | `--server` | host:port | off | Also attach the client leg to a running audio server. Needed for widgets that reference a server buffer number, and for bound widgets (`/gui_bind`) to forward their value. |
 | `--shm` | path | off | Map the audio server's shared-memory segment (its own `--shm` path) for meters and scopes with no per-frame messages. Unix only. |
+| `--project` | dir | the nearest one | The [project](configuration.md#the-project-a-program-is-in) this program is in: a folder that holds a `clausters-project.json`. Without the flag it is `$CLAUSTERS_PROJECT`, then the nearest one walking up from the file the host opens, or from the working directory when it opens none. |
+| `--no-project` | — | — | Be in no project, whatever folder the program is run in. |
 | `--data-dir` | dir | the XDG data dir | The GuiDef store: named GuiDefs persist there and `/gui_load` reads from it. |
 | `--clock` | `device` \| `transport` | `device` | Which counter a playhead is drawn from where no window or view names one (`/gui_headClock` names it per window or per view). `device` is the engine's sample clock, which never stops — what a host watching a live server wants. `transport` is the transport's **position**: it holds while stopped, jumps on `/transport_locate` and wraps at a `/transport_loop`'s end, all in the engine, so an editor draws that time and computes none of it. |
 | `--standalone` | name (optional) | — | Boot the saved GuiDef against an **embedded** audio server — no separate server, no language client. With no name, `[standalone].gui` from the configuration is used. |

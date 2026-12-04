@@ -9,8 +9,12 @@
 //!    platform's configuration folder (`folders::config`: `$XDG_CONFIG_HOME` or
 //!    `~/.config` on Linux, `%APPDATA%` on Windows, `~/Library/Application
 //!    Support` on macOS).
-//! 2. **project** -- the nearest `clausters.toml` walking up from the working
-//!    directory (like Cargo finding `Cargo.toml`).
+//! 2. **project** -- the nearest `clausters.toml` walking up from where the
+//!    program starts ([`super::project::Place`]: its project, else the folder
+//!    of the file it is launched over, else the working directory).
+//!
+//! A relative path in a file (`data_dir`, `font`) is read from that file's own
+//! folder, so a program started in a folder under it finds what it names.
 //!
 //! A program then applies its own CLI flags on top, so the full precedence is
 //! **CLI flag > project file > user file > compiled default**. Every field is an
@@ -541,6 +545,9 @@ impl StandaloneConfig {
     }
 }
 
+/// The file of the project layer, searched for walking up.
+pub const FILE: &str = "clausters.toml";
+
 // ---- Native file resolution and loading (a browser host never reads files) ----
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -551,8 +558,6 @@ mod load {
     /// Env var pointing at the user config file directly (highest priority for
     /// the user layer).
     const CONFIG_ENV: &str = "CLAUSTERS_CONFIG";
-    /// The file name searched for the project layer, walking up from the CWD.
-    const PROJECT_FILE: &str = "clausters.toml";
 
     /// The user config path: `$CLAUSTERS_CONFIG`, then `clausters/config.toml`
     /// in the platform's configuration folder (`crate::platform::folders::config`).
@@ -568,15 +573,27 @@ mod load {
 
     /// The nearest `clausters.toml` at or above `start`, or `None` if none.
     pub fn find_project_config(start: &Path) -> Option<PathBuf> {
-        let mut dir = Some(start);
-        while let Some(d) = dir {
-            let candidate = d.join(PROJECT_FILE);
-            if candidate.is_file() {
-                return Some(candidate);
+        crate::formats::project::nearest(start, super::FILE)
+    }
+
+    /// `config` with the relative paths it names read from the folder of the
+    /// file at `path` it was read from.
+    fn placed(mut config: Config, path: &Path) -> Config {
+        let folder = path.parent().unwrap_or(Path::new(""));
+        for named in [
+            &mut config.server.data_dir,
+            &mut config.gui.data_dir,
+            &mut config.gui.font,
+            &mut config.standalone.data_dir,
+        ] {
+            if let Some(path) = named.as_mut().filter(|path| !path.is_empty()) {
+                // an absolute path joined is itself
+                *path = crate::formats::project::absolute(&folder.join(&*path))
+                    .to_string_lossy()
+                    .into_owned();
             }
-            dir = d.parent();
         }
-        None
+        config
     }
 
     /// Parses one TOML config file. An absent file yields `None`; a malformed
@@ -585,7 +602,7 @@ mod load {
     pub fn read_config_file(path: &Path) -> Option<Config> {
         let text = std::fs::read_to_string(path).ok()?;
         match toml::from_str::<Config>(&text) {
-            Ok(cfg) => Some(cfg),
+            Ok(cfg) => Some(placed(cfg, path)),
             Err(e) => {
                 eprintln!(
                     "clausters: ignoring malformed config {}: {e}",
@@ -598,21 +615,14 @@ mod load {
 
     impl Config {
         /// Loads and merges the user and project config layers (project over
-        /// user), resolving the project file by walking up from the current
-        /// working directory. Missing or malformed files fall back to defaults.
-        pub fn load() -> Config {
-            let cwd = std::env::current_dir().ok();
-            Config::load_from(cwd.as_deref())
-        }
-
-        /// Like [`Config::load`] but searches for the project file from `cwd`
-        /// (testable without changing the process directory). `None` skips the
-        /// project layer.
-        pub fn load_from(cwd: Option<&Path>) -> Config {
+        /// user), the project file found by walking up from `start`, where the
+        /// program is ([`crate::formats::project::Place`]). `None` skips the
+        /// project layer. Missing or malformed files fall back to defaults.
+        pub fn load_from(start: Option<&Path>) -> Config {
             let user = user_config_path()
                 .and_then(|p| read_config_file(&p))
                 .unwrap_or_default();
-            let project = cwd
+            let project = start
                 .and_then(find_project_config)
                 .and_then(|p| read_config_file(&p))
                 .unwrap_or_default();
@@ -624,7 +634,9 @@ mod load {
         pub fn from_path(path: &Path) -> Result<Config, String> {
             let text = std::fs::read_to_string(path)
                 .map_err(|e| format!("cannot read config {}: {e}", path.display()))?;
-            toml::from_str(&text).map_err(|e| format!("invalid config {}: {e}", path.display()))
+            toml::from_str(&text)
+                .map(|config| placed(config, path))
+                .map_err(|e| format!("invalid config {}: {e}", path.display()))
         }
     }
 
@@ -904,5 +916,28 @@ mod tests {
         assert!(cfg.server.sample_rate.is_none());
         assert!(cfg.client.host.is_none());
         assert!(cfg.standalone.gui.is_none());
+    }
+
+    /// A relative path a file names is read from the file's folder, wherever
+    /// under it the program starts; an absolute one is itself.
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn a_relative_path_is_read_from_the_folder_of_its_file() {
+        let dir = std::env::temp_dir().join(format!("clausters-placed-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("under")).unwrap();
+        std::fs::write(
+            dir.join("clausters.toml"),
+            "[server]\ndata_dir = \"store\"\n[gui]\nfont = \"../face.ttf\"\ndata_dir = \"/own\"\n",
+        )
+        .unwrap();
+        let config = Config::load_from(Some(&dir.join("under")));
+        let at = |path: &str| Some(dir.join(path).to_string_lossy().into_owned());
+        assert_eq!(config.server.data_dir, at("store"));
+        let face = dir.parent().unwrap().join("face.ttf");
+        assert_eq!(config.gui.font.as_deref(), face.to_str());
+        assert!(config.gui.data_dir.unwrap().ends_with("own"));
+        let alone = Config::from_path(&dir.join("clausters.toml")).unwrap();
+        assert_eq!(alone.server.data_dir, at("store"));
+        std::fs::remove_dir_all(dir).ok();
     }
 }

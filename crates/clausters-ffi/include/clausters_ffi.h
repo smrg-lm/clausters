@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 102
+#define CORE_ABI_VERSION 103
 
 #define SHM_INVALID -1
 
@@ -828,6 +828,8 @@ size_t clausters_core_plugin_reference(const uint8_t *request,
                                        size_t out_cap);
 
 size_t clausters_core_node_editor(const uint8_t *request, size_t len, uint8_t *out, size_t out_cap);
+
+size_t clausters_core_project(const uint8_t *request, size_t len, uint8_t *out, size_t out_cap);
 
 struct FfiRegistry *clausters_registry_new(int64_t base, uint64_t capacity);
 

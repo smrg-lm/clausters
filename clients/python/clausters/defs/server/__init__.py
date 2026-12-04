@@ -274,8 +274,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         self._process = None
 
     def boot(self, *, shm="auto", verbose: int = 0, workers: "int | None" = None,
-             data_dir=None, server_args=(), ready_timeout: float = 10.0,
-             adopt_default: bool = True) -> "Server":
+             data_dir=None, project=None, server_args=(),
+             ready_timeout: float = 10.0, adopt_default: bool = True) -> "Server":
         """Start the server **this handle is for**, and return ``self``.
 
         A `Server` is a handle: constructing one runs nothing and reaches
@@ -312,6 +312,9 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
                 parallel groups); it wins over a value set there. ``None``
                 emits no flag.
             data_dir: the server's ``--data-dir`` for its def store.
+            project: the project the server is in: a `clausters.project.Project` or its
+                folder, ``False`` for none, ``None`` for the one this program is
+                in (`clausters.project.Project.find`).
             server_args: extra CLI tokens, appended last.
             ready_timeout: seconds to wait for the server to answer.
             adopt_default: make this the default session's server when there is
@@ -345,7 +348,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         self._drop_connection()
         self._process = ServerProcess(
             self.options, shm=shm, verbose=verbose, port=self.target.port,
-            data_dir=data_dir, extra_args=extra, ready_timeout=ready_timeout).start()
+            data_dir=data_dir, project=project, extra_args=extra,
+            ready_timeout=ready_timeout).start()
         if adopt_default and main.server is None:
             main.server = self
         return self

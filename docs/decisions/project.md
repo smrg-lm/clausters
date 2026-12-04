@@ -614,3 +614,35 @@ The default stays for reading, and writing without a name is refused.
 structure through was `project(structure, payload)`; it is `apply_payload`
 (`applyPayload`), which is what it does. The crates' `Projection` is a
 projection and keeps its name.
+
+## A project is a folder with a file of its own, and one that is named must hold it (2026-12-04)
+
+A project could have been any folder with a `clausters.toml`, or one with a
+`[project]` table in it, and needed no file more. It has one,
+`clausters-project.json`, because the configuration is the user's and no
+program writes it, while a project is made by a program, which would have had
+to edit a file with somebody's comments. It also keeps every folder that has a
+configuration today out of it: its defs go on being kept where they were. And a
+typing error in the configuration cannot change which store a def is sent to.
+A project's own file that cannot be read is said, and its folder is a project
+all the same, for that reason.
+
+**A folder that is named is refused when it holds none**, by `--project`, by
+`$CLAUSTERS_PROJECT` and by a client's argument. Taking it as no project would
+send its defs to the user's store without a word, and making it one would turn
+a misspelled path into a folder.
+
+**A script is in the project of its own file**, and then of the working
+directory. A server has only the second, and a program launched over a file
+only the file's folder, so for a script the two were both candidates: the
+file's goes first because a script is run from anywhere and its takes are
+beside it. What the script launches is told the folder found, so the two never
+differ by where they were started. Its `clausters.toml` is searched from the
+working directory as before, unless a project was found, which is then where it
+is searched from.
+
+**Changing the project of a running host closes the applications' windows.**
+They share one engine, and the engine's defs are the project's. The documents
+of a client that the host holds nothing of, a code editor's files among them,
+are the client's to ask about, so the host's question is over its applications
+alone.

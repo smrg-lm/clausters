@@ -141,6 +141,8 @@ class Session(Environment):
         #: Whether this session made its host (`gui`), and so stops it on
         #: `close`: a host it was given is the giver's, and stays.
         self._own_gui = False
+        # what `live` was told of the project, for the host `gui` launches
+        self._project = None
         #: external OSC destinations opened by `destination`, closed with the
         #: session.
         self._destinations = []
@@ -265,7 +267,7 @@ class Session(Environment):
              latency: "float | None" = None,
              boot: bool = True, options=None, shm="auto", transport: "str | None" = None,
              verbose: int = 0, workers: "int | None" = None,
-             data_dir=None, server_args=(), ready_timeout: float = 10.0,
+             data_dir=None, project=None, server_args=(), ready_timeout: float = 10.0,
              engine=None) -> "Session":
         """Build a real-time session, **starting a server if none is up**.
 
@@ -340,6 +342,11 @@ class Session(Environment):
                 there. Like every launch option, it only affects a server this
                 call boots -- an attach never reconfigures a running server.
             data_dir: a launched server's ``--data-dir``; ``None`` uses default.
+            project: the project a launched server is in, and the host `gui`
+                launches: a `clausters.project.Project` or its folder, ``False``
+                for none, ``None`` for the one this program is in
+                (`clausters.project.Project.find`). It reaches nothing that was
+                already running.
             server_args: raw CLI tokens appended **last** (they win over
                 everything above) -- an escape hatch for flags newer than this
                 client; prefer `clausters.defs.ServerOptions` fields.
@@ -379,9 +386,11 @@ class Session(Environment):
             # The handle is already the right one; booting re-points it at the
             # address the launcher picks. An explicit session is not the default.
             server.boot(shm=shm, verbose=verbose, workers=workers,
-                        data_dir=data_dir, server_args=server_args,
+                        data_dir=data_dir, project=project, server_args=server_args,
                         ready_timeout=ready_timeout, adopt_default=False)
-        return cls(server, clock=clock, timebase=_live_timebase(server, clock, timebase))
+        session = cls(server, clock=clock, timebase=_live_timebase(server, clock, timebase))
+        session._project = project
+        return session
 
     @classmethod
     def _on_engine(cls, engine, *, clock, timebase, latency, options) -> "Session":
@@ -452,7 +461,7 @@ class Session(Environment):
         return cls(server, clock=clock, timebase=_live_timebase(server, clock, timebase))
 
     def gui(self, *, port: "int | None" = None, transport: str = "tcp",
-            verbose: int = 0, data_dir=None,
+            verbose: int = 0, data_dir=None, project=None,
             extra_args=(), ready_timeout: float = 10.0):
         """Launch (once) a ``clausters-gui`` visual server wired to this session's
         server, and return a `clausters.gui.GuiHost` connected to it.
@@ -469,9 +478,10 @@ class Session(Environment):
         editor sets for the sessions it runs) this attaches to it instead of
         launching one, and points it at this session's server: the session's
         windows open in the editor's window. ``port``, ``verbose``,
-        ``data_dir`` and ``extra_args`` then have nothing to start.
+        ``data_dir``, ``project`` and ``extra_args`` then have nothing to
+        start.
 
-                Idempotent: repeated calls return the same `GuiHost` (the ``port`` and
+        Idempotent: repeated calls return the same `GuiHost` (the ``port`` and
         other options of the first call stand). A session **given** a host (the
         constructor's ``gui``) is already settled: this returns that host and
         launches nothing, so the arguments below are ignored -- the same way
@@ -492,6 +502,8 @@ class Session(Environment):
                 datagram) or ``"udp"``.
             verbose: host log verbosity (``1``/``2``/``3`` -> ``-v``/``-vv``/``-vvv``).
             data_dir: the host's ``--data-dir`` for its GuiDef store.
+            project: the project the host is in, as `live`'s; ``None`` takes the
+                one the session was made with.
             extra_args: extra host CLI tokens.
             ready_timeout: seconds to wait for the host to answer.
 
@@ -537,7 +549,8 @@ class Session(Environment):
             share=widgets,
         ).boot(
             server=server_addr, shm=self.server.shm, verbose=verbose,
-            data_dir=data_dir, id_share=self.server.split_share(),
+            data_dir=data_dir, project=self._project if project is None else project,
+            id_share=self.server.split_share(),
             extra_args=extra_args, ready_timeout=ready_timeout,
         )
         return self._gui

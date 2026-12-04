@@ -51,6 +51,7 @@ import { WidgetHandle, WindowHandle } from "./handle.ts";
 import type { EventArgs } from "./handle.ts";
 import { canvasIn, newCanvas, newGuiHost, pageGuiConnection, pageGuiIfUp } from "./page.ts";
 import { loadCore } from "../base/core.ts";
+import { _projectAt, Project } from "../project.ts";
 import type { ClaustersServer } from "../engine/server.ts";
 import { ambientHost, setAmbientHost } from "./ambient.ts";
 import type { ClaustersGui, PageGuiConnection, Stage } from "./page.ts";
@@ -304,6 +305,12 @@ export interface UnsavedDocument {
     window: number;
     /** What it is called. */
     title: string;
+}
+
+/** The project a `/gui_project` answered. */
+function projectIn(answer: unknown): Project | null {
+    const { root } = answer as { root: string | null };
+    return root === null ? null : new Project(root);
 }
 
 /** **One of this client's own documents**, as {@link GuiHost.onQuit}'s `save` hook is asked to save it. */
@@ -624,11 +631,16 @@ export class GuiHost {
      * `boot(dock=True)`. A native host opens a window of its own for
      * it; a page's draws into the canvas of the element named here, which
      * it follows as {@link ClaustersGui.fit} makes a window's canvas follow.
+     *
+     * **`project`** is the project the host is in, a {@link Project} or its
+     * folder in the page's storage. A page is in none until it says one, so
+     * with none given the host is in none.
      */
     async boot({
         adoptAmbient = true,
         dock,
-    }: { adoptAmbient?: boolean; dock?: Element } = {}): Promise<this> {
+        project,
+    }: { adoptAmbient?: boolean; dock?: Element; project?: Project | string | false } = {}): Promise<this> {
         if (this.carrierKind === "page" && !this.conn && !this.instance && workerGuiLink() !== null) {
             throw new Error(
                 "this worker's GUI host is the one of the page that started it, which is " +
@@ -653,6 +665,7 @@ export class GuiHost {
         }
         this.page = page;
         if (dock !== undefined) page.dock(dock);
+        if (project) await this.openProject(project);
         if (adoptAmbient) this.adoptAmbient();
         return this;
     }
@@ -1280,6 +1293,46 @@ export class GuiHost {
      */
     async engine(timeout = 10.0): Promise<{ shm: string; share: [number, number] }> {
         return (await this.app("/gui_engine", [], timeout)) as { shm: string; share: [number, number] };
+    }
+
+    /** `/gui_project`: **the project this host is in**, or `null`. */
+    async currentProject(timeout = 5.0): Promise<Project | null> {
+        return projectIn(await this.app("/gui_project", [], timeout));
+    }
+
+    /**
+     * `/gui_project`: **put the running host in another project**, a
+     * {@link Project} or its folder, and answer the one it is in then. What an
+     * editor does, and a program that opens a project after its host started.
+     *
+     * The applications' windows close, since they play on the one engine and
+     * its defs are the project's. With unsaved work in them the host asks, as
+     * a quit does, and this answers once a hand has: the project the host was
+     * in, when it was cancelled. `timeout` bounds that wait, which has no
+     * limit by default.
+     *
+     * Rejects with a `RangeError` for a folder that is no project, and with
+     * `CommandError` while the host is asking already.
+     */
+    async openProject(
+        project: Project | string,
+        timeout: number | null = null,
+    ): Promise<Project | null> {
+        // the page's own host reads no storage on this thread, so the folder is
+        // read here; a host over a socket reads it on its own machine
+        const there = typeof project !== "string" ? project
+            : this.page !== null ? await _projectAt(project)
+            : new Project(project);
+        return projectIn(await this.app("/gui_project", [there.root], timeout));
+    }
+
+    /**
+     * `/gui_project`: **take the running host out of its project**, into none,
+     * by {@link GuiHost.openProject}'s rule. Answers the project it is in
+     * then: `null`, or the same one when a hand cancelled.
+     */
+    async closeProject(timeout: number | null = null): Promise<Project | null> {
+        return projectIn(await this.app("/gui_project", [""], timeout));
     }
 
     /**

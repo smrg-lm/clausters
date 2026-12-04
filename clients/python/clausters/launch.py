@@ -38,6 +38,7 @@ import weakref
 from . import _cli
 from .base._oscinterface import OscUdpInterface
 from .errors import ServerError
+from .project import _flags as _project_flags
 
 __all__ = ["ServerProcess", "GuiProcess", "default_shm_path", "server_is_up", "gui_is_up",
            "DEFAULT_PORT"]
@@ -297,6 +298,9 @@ class ServerProcess(_Process):
         data_dir: ``--data-dir`` for the server's def store; ``None`` uses its
             default location. Sharing one directory between servers is fine --
             they read and write it concurrently.
+        project: the project the server is in: a `clausters.project.Project` or its
+            folder, ``False`` for none, ``None`` for the one this program is in
+            (`clausters.project.Project.find`).
         extra_args: extra CLI tokens appended verbatim (e.g. ``["--tcp"]``).
         binary: an explicit server-binary path; ``None`` locates it.
     """
@@ -305,8 +309,8 @@ class ServerProcess(_Process):
     host = "127.0.0.1"
 
     def __init__(self, options=None, *, shm="auto", verbose: int = 0,
-                 port: int = DEFAULT_PORT, data_dir=None, extra_args=(),
-                 binary=None, ready_timeout: float = 10.0):
+                 port: int = DEFAULT_PORT, data_dir=None, project=None,
+                 extra_args=(), binary=None, ready_timeout: float = 10.0):
         super().__init__()
         self.options = options
         #: the base OSC port this process is told to bind (`_probe_port_free`
@@ -315,6 +319,7 @@ class ServerProcess(_Process):
         self.shm = default_shm_path() if shm == "auto" else shm
         self._verbose = verbose
         self._data_dir = data_dir
+        self._project = project
         self._extra = list(extra_args)
         self._binary = binary
         self.ready_timeout = ready_timeout
@@ -327,6 +332,7 @@ class ServerProcess(_Process):
             argv += ["--shm", self.shm]
         if self._data_dir is not None:
             argv += ["--data-dir", str(self._data_dir)]
+        argv += _project_flags(self._project)
         argv += _verbosity_flags(self._verbose)
         argv += self._extra
         return argv
@@ -379,6 +385,9 @@ class GuiProcess(_Process):
         id_share: the `clausters.base.ids.IdShare` of the audio server's ids
             the host allocates from (``--id-share``), when a script allocates
             on the same server; ``None`` gives the host the whole space.
+        project: the project the host is in: a `clausters.project.Project` or its
+            folder, ``False`` for none, ``None`` for the one this program is in
+            (`clausters.project.Project.find`).
         extra_args: extra CLI tokens appended verbatim.
         binary: an explicit host-binary path; ``None`` locates it.
     """
@@ -388,7 +397,7 @@ class GuiProcess(_Process):
 
     def __init__(self, server: "str | None" = None, *, shm: "str | None" = None,
                  port: int = GUI_DEFAULT_PORT, verbose: int = 0, data_dir=None,
-                 font=None, id_share=None, extra_args=(), binary=None,
+                 font=None, id_share=None, project=None, extra_args=(), binary=None,
                  ready_timeout: float = 10.0):
         super().__init__()
         self.id_share = id_share
@@ -397,6 +406,7 @@ class GuiProcess(_Process):
         self.port = port
         self._verbose = verbose
         self._data_dir = data_dir
+        self._project = project
         self._font = font
         self._extra = list(extra_args)
         self._binary = binary
@@ -410,6 +420,7 @@ class GuiProcess(_Process):
             argv += ["--shm", self.shm]
         if self._data_dir is not None:
             argv += ["--data-dir", str(self._data_dir)]
+        argv += _project_flags(self._project)
         if self._font is not None:
             argv += ["--font", str(self._font)]
         if self.id_share is not None:

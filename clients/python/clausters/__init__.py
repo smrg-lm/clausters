@@ -136,6 +136,7 @@ from .gui import GuiHost, app_windows, edit, open_app
 from .panic import panic
 from .play import play
 from .plot import plot
+from .project import Project
 from .render import render
 from .scope import scope
 from .session import Session
@@ -167,6 +168,8 @@ __all__ = [
     "GuiHost",
     "default_session",
     "main",
+    # the work folder a program is in
+    "Project",
     # the server's resources: nodes, definitions, buses, buffers
     "Synth",
     "Voices",

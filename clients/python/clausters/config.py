@@ -11,7 +11,8 @@ over both:
    platform's configuration folder: ``$XDG_CONFIG_HOME`` or ``~/.config`` on
    Linux, ``%APPDATA%`` on Windows, ``~/Library/Application Support`` on macOS.
 2. **project** -- the nearest ``clausters.toml`` found walking up from the
-   current working directory (like Cargo finding ``Cargo.toml``).
+   current working directory, or from the script's own folder when the script is
+   in a project (`clausters.project.Project.find`).
 
 The client reads the ``[client]`` section (connection defaults) and the
 ``[server]`` section (the `ServerOptions` defaults). The user file is found by
@@ -25,9 +26,7 @@ import tomllib
 from pathlib import Path
 
 from . import _native
-
-#: The file name searched for the project layer, walking up from the CWD.
-_PROJECT_FILE = "clausters.toml"
+from .project import _found
 
 _cache: "dict | None" = None
 
@@ -42,15 +41,21 @@ def user_config_path() -> "Path | None":
 
 
 def find_project_config(start: "Path | None" = None) -> "Path | None":
-    """The nearest ``clausters.toml`` at or above ``start`` (the current working
-    directory by default), or ``None`` if none is found up to the filesystem
-    root."""
-    base = (start or Path.cwd()).resolve()
-    for cur in (base, *base.parents):
-        candidate = cur / _PROJECT_FILE
-        if candidate.is_file():
-            return candidate
-    return None
+    """The nearest ``clausters.toml`` at or above ``start`` (where this program
+    is by default), or ``None`` if there is none up to the filesystem root."""
+    path = _native.project({"config": str(start or _where())})["path"]
+    return Path(path) if path is not None else None
+
+
+def _where() -> Path:
+    """Where the project layer is searched from: the folder this program's
+    project was found from, else the working directory. A named project that is
+    none is refused where something is launched in it, not here."""
+    try:
+        _, start = _found(None)
+    except ValueError:
+        start = None
+    return start or Path.cwd()
 
 
 def _read(path: "Path | None") -> dict:
@@ -94,15 +99,15 @@ def load_config(*, refresh: bool = False) -> dict:
     """
     global _cache
     if _cache is None or refresh:
-        _cache = load_config_from(Path.cwd())
+        _cache = load_config_from(_where())
     return _cache
 
 
-def load_config_from(cwd: "Path | None") -> dict:
-    """Like `load_config` but searches for the project file from ``cwd`` and does
+def load_config_from(start: "Path | None") -> dict:
+    """Like `load_config` but searches for the project file from ``start`` and does
     not cache -- the testable core. ``None`` skips the project layer."""
     user = _read(user_config_path())
-    project = _read(find_project_config(cwd)) if cwd is not None else {}
+    project = _read(find_project_config(start)) if start is not None else {}
     return _merge(user, project)
 
 

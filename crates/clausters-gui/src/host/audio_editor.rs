@@ -794,6 +794,17 @@ impl Host {
         }
     }
 
+    /// The windows the applications hold, in the order they opened.
+    pub(super) fn audio_windows(&self) -> Vec<i32> {
+        let mut windows: Vec<i32> = self
+            .audio
+            .iter()
+            .flat_map(|audio| audio.windows.keys().copied())
+            .collect();
+        windows.sort_unstable();
+        windows
+    }
+
     /// Whether window `def_id` is an audio editor this host owns.
     pub(crate) fn owns_audio(&self, def_id: i32) -> bool {
         self.audio

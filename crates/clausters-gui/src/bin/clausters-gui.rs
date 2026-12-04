@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clausters_core::formats::config::{Config, cli};
+use clausters_core::formats::project::{Place, Project};
 use clausters_core::wire::ids::IdShare;
 use clausters_gui::host::keymap::Keymap;
 use clausters_gui::host::native::store::{self, GuiStore};
@@ -48,7 +49,8 @@ usage:
   clausters-gui [--port <n>] [--server <host:port>] [--shm <path>] [--headless]
                 [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp]
                 [--ws [[addr:]port]] [--max-frame <bytes>]
-                [--data-dir <dir>] [--standalone [name]] [--config <path>]
+                [--project <dir> | --no-project] [--data-dir <dir>]
+                [--standalone [name]] [--config <path>]
                 [--multitrack [file] [--save-to <file>]]
                 [--score [file] [--save-to <file>]] [--audio [file]]
                 [--roll [file] [--save-to <file>]]
@@ -96,6 +98,12 @@ usage:
                             a loop -- what an editor wants. An application's
                             window draws its own transport's. The wire
                             spelling is /gui_headClock.
+      --project <dir>       the project this host is in: a folder that holds a
+                            clausters-project.json. Defaults to
+                            $CLAUSTERS_PROJECT, then to the nearest one walking
+                            up from the file the host opens, or from the
+                            working directory when it opens none
+      --no-project          start in no project, whatever folder it is run in
       --data-dir <dir>      data directory for the GuiDef store (named GuiDefs
                             persist there; /gui_load reads from it). Defaults to
                             the same place the server uses ($CLAUSTERS_DATA_DIR,
@@ -223,6 +231,8 @@ struct Look {
     /// The data directory the files used recently are kept under. Not a
     /// look either, and here for `follow_block`'s reason.
     data_dir: Option<PathBuf>,
+    /// The project this host starts in.
+    project: Option<Project>,
 }
 
 impl Look {
@@ -234,6 +244,7 @@ impl Look {
         host.dock = self.dock;
         host.follow_block = self.follow_block;
         host.set_motion(self.motion);
+        host.set_project(self.project);
         load_face(host, self.font, self.headless);
         // a window shown on a screen opens at the size it was left at; a
         // headless host's windows open at what they declare, every run
@@ -339,10 +350,22 @@ fn run(args: &[String]) -> Result<(), String> {
     };
     let fronts = &line.fronts;
     let standalone_flag = line.standalone.is_some();
+    // Where this host is: the folder of the file it is launched over, else
+    // the working directory, with the project and the config found from there.
+    let over = [&line.multitrack, &line.score, &line.audio, &line.roll]
+        .into_iter()
+        .find_map(|file| file.as_ref()?.as_deref());
+    let place = Place::over(&fronts.project(), over.map(Path::new))?;
     let cfg = match &line.config {
         Some(p) => Config::from_path(Path::new(p))?,
-        None => Config::load(),
+        None => Config::load_from(place.start.as_deref()),
     };
+    if let Some(project) = &place.project {
+        match project.problem() {
+            Some(problem) => tracing::warn!("{problem}"),
+            None => tracing::info!("project: {}", project.root().display()),
+        }
+    }
     let port = fronts.port().or(cfg.gui.host_port).unwrap_or(DEFAULT_PORT);
     // Each leg answers where it listens, interface included, and an unnamed
     // interface is loopback in all three -- the audio server's rule, and the
@@ -429,6 +452,7 @@ fn run(args: &[String]) -> Result<(), String> {
         font: line.font.or_else(|| cfg.gui.font.clone()),
         headless,
         data_dir: None,
+        project: place.project,
     };
     // The data directory: an explicit flag wins; otherwise the standalone
     // section (when booting one) then the gui section provide it; finally the

@@ -13,6 +13,10 @@ use super::*;
 /// The structure the host's own question is numbered under.
 const QUESTION: i64 = -7;
 
+/// The question's window where there is no dock, in logical pixels: the form
+/// and the list at its longest.
+const ALONE: (i32, i32) = (480, 320);
+
 /// **The question, up**: its window and its widgets, and the documents it
 /// lists with whether each is ticked.
 #[derive(Clone, Debug)]
@@ -56,11 +60,20 @@ impl Host {
             .map(|(doc, ticked)| (doc.title.as_str(), *ticked))
             .collect();
         // the dialog stands over the dock, and takes no room in the window
+        let title = match self.turning {
+            Some(_) => quitting::PROJECT_TITLE,
+            None => quitting::TITLE,
+        };
         let mut def = json!({
-            "type": "window", "id": window, "title": quitting::TITLE,
+            "type": "window", "id": window, "title": title,
             "dock_edge": "top", "h": 1,
-            "children": [quitting::dialog(&ids, &listed)],
+            "children": [quitting::dialog(&ids, title, &listed)],
         });
+        if !self.dock {
+            // with no dock to stand over it is a window of its own
+            def["w"] = json!(ALONE.0);
+            def["h"] = json!(ALONE.1);
+        }
         self.question = Some(Question {
             window,
             ids,
@@ -123,7 +136,7 @@ impl Host {
                 self.drop_question(&mut effects);
                 match choice {
                     Choice::Discard => self.end_quit_now(&mut effects),
-                    Choice::Cancel => self.quit = None,
+                    Choice::Cancel => self.call_off(&mut effects),
                     Choice::Save => {
                         let (left, let_go): (Vec<_>, Vec<_>) =
                             documents.into_iter().partition(|(_, ticked)| *ticked);
@@ -177,7 +190,11 @@ impl Host {
                 }
                 _ => false,
             };
-            self.quit = asked.then_some(Quitting::Saving(Saving { at, left, let_go }));
+            if asked {
+                self.quit = Some(Quitting::Saving(Saving { at, left, let_go }));
+            } else {
+                self.call_off(effects);
+            }
             return;
         }
         self.quit = None;
@@ -198,6 +215,8 @@ impl Host {
                     // what it just saved
                     self.declared.retain(|doc| *doc != saving.at);
                     self.save_next(saving.left, saving.let_go, effects);
+                } else {
+                    self.call_off(effects);
                 }
             }
             other => self.quit = other,

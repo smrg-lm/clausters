@@ -15,6 +15,10 @@ The file locations and the precedence rules are also stated in the server
 documentation's **Configuration** chapter, which covers the same file from the
 server's side.
 
+The project's `clausters.toml` is the nearest one walking up from the working
+directory, or from the folder of the script that is running when that is in a
+project (`clausters.Project.find`).
+
 The client only **reads** the file — it never writes it. A value passed
 explicitly in code always wins over the file, which in turn wins over the
 built-in default.

@@ -2879,7 +2879,7 @@ nothing.
   file a session; the suites pass with their names changed and nothing else;
   the files of the fixtures open and are written back equal.
 
-- ⬜ **X47 - What a project is, once, in the core.** A module of
+- ✅ **X47 - What a project is, once, in the core.** A module of
   `clausters-core` beside the configuration
   (`formats::project`), which both clients bind.
   - **It answers** which folder is the project of a start (the rule above),
@@ -3075,6 +3075,9 @@ nothing.
     `clausters_core::platform::files`, which is the disk natively and the
     page's storage in a worker, so there is one store. With no project it keeps
     them at the storage's root, beside the GuiDefs.
+  - **`Server.boot` and `Session.embed` take `project`** in the web client, as
+    the page's host does since `X47`: until the page's engine keeps defs it
+    would say where nothing is written.
   - **Faust defs keep their record and no bitcode**, which a page has none of.
   - **The editor as a page** opens a project of its storage with the same tree,
     and its JavaScript session imports the project's modules, read from the

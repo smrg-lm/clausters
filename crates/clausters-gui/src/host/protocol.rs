@@ -323,6 +323,14 @@ pub const GUI_DOCK_UNSAVED: &str = "/gui_dock_unsaved";
 /// and the host is then the engine's client in its process, its segment
 /// mapped for the buses.
 pub const GUI_SERVER: &str = "/gui_server";
+/// `/gui_project <seq> [folder]`: **the project a running host is in**
+/// ([`project`](super::project)). With a folder it goes to that project, and
+/// with an empty one to none, what `--project` and `--no-project` say at
+/// start; the applications' windows close, and unsaved work in them is asked
+/// about as a quit asks. Answered by [`GUI_APP_REPLY`] with
+/// `{"ok": {"root": folder or null}}`, the folder the host is in once that
+/// is settled, which is the one it was in when the question was cancelled.
+pub const GUI_PROJECT: &str = "/gui_project";
 
 /// What a scripted pointer event is ([`GUI_POINTER`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -109,6 +109,11 @@ impl Host {
     /// **The dock's window was asked to close** -- by the desktop, or a
     /// script's `{"verb": "close"}`: what to do, by what would be lost.
     pub fn dock_close(&mut self, effects: &mut Vec<HostEffect>) -> DockClose {
+        if self.turning.is_some() {
+            // the question over a change of project gives way to the quit's
+            self.drop_question(effects);
+            self.call_off(effects);
+        }
         if matches!(self.quit, Some(Quitting::Asked | Quitting::Ending)) {
             // asked once and not answered: it goes anyway
             self.quit = None;
@@ -120,6 +125,19 @@ impl Host {
         }
         self.drop_question(effects);
         self.ask_or_end(&[], effects)
+    }
+
+    /// **The same question over a change of project** ([`project`](super::project)),
+    /// which the applications' windows alone go by; or the change, with
+    /// nothing to lose.
+    pub(super) fn ask_before_turning(&mut self, effects: &mut Vec<HostEffect>) {
+        self.ask_or_end(&[], effects);
+    }
+
+    /// What was asked about is not done, and whoever waits for it is told.
+    fn call_off(&mut self, effects: &mut Vec<HostEffect>) {
+        self.quit = None;
+        self.stay_in_project(effects);
     }
 
     /// **The question over everything a quit would lose**, ticked but for
@@ -138,7 +156,10 @@ impl Host {
     /// applications', in the order of the dock's tabs from the one on screen;
     /// what no tab shows goes last.
     fn would_lose(&self) -> Vec<Unsaved> {
-        let own = self.quitter.map(|_| self.declared.iter());
+        // a change of project closes the applications' windows and no
+        // document of a client's
+        let quitter = self.quitter.filter(|_| self.turning.is_none());
+        let own = quitter.map(|_| self.declared.iter());
         let mut work: Vec<Unsaved> = own
             .into_iter()
             .flatten()
@@ -165,6 +186,11 @@ impl Host {
     /// **The quit ends**: the client that quits the application is told to,
     /// and ends it as its own end needs; with none, every window closes.
     fn end_quit(&mut self, effects: &mut Vec<HostEffect>) -> DockClose {
+        if let Some(turning) = self.turning.take() {
+            self.quit = None;
+            self.turn_project(turning, effects);
+            return DockClose::Asked;
+        }
         match self.quitter {
             Some(to) => {
                 self.quit = Some(Quitting::Ending);

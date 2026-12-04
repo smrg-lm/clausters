@@ -72,6 +72,7 @@ impl Host {
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             GUI_APP_RENEW => self.renew_holds(from, web_time::Instant::now()),
             GUI_DOCK => self.on_dock(&msg.args, from, effects),
+            GUI_PROJECT => self.on_project(&msg.args, from, effects),
             GUI_SERVER => self.on_server(&msg.args, from, effects),
             GUI_ACTIVITY => match int_arg(&msg.args, 0) {
                 Some(window) => effects.push(HostEffect::Reply(self.activity_reply(window))),

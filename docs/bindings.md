@@ -604,6 +604,21 @@ Python client asks it rather than knowing the platforms itself.
 |---|---|---|
 | `clausters_core_config_user_path` | — | `n/a` — a page reads no configuration file; C sizes and fills the path's bytes, `0` when the platform names no configuration folder |
 
+## The project
+
+Which folder is the project of a program, what its file says and where the
+nearest `clausters.toml` is are `clausters_core::formats::project`, which the
+server, the GUI host and the code editor call. A native client asks it whole. A
+page's own thread cannot wait for its storage, so its client is told which files
+to read and what they mean, and reads them.
+
+| C ABI | wasm | Note |
+|---|---|---|
+| `clausters_core_project` | — | `idiom` — C finds, makes and reads a project by one JSON request, on the disk |
+| — | `project_candidates` | `idiom` — the paths a project is looked for at, the nearest first; C's `find` walks them itself |
+| — | `project_text` | `idiom` — the text of a new project's file; C's `create` writes it itself |
+| — | `project_problem` | `idiom` — what is wrong with a project's file that was read; C's `find` says it |
+
 ## Notation
 
 The engraver used to be the one part of the core a browser could not have, and

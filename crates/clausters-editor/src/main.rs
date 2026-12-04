@@ -14,6 +14,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser;
+use clausters_core::formats::config::cli::ProjectFlags;
+use clausters_core::formats::project::Place;
 use clausters_gui::host::Host;
 use clausters_gui::host::gui::LocalReplies;
 
@@ -37,6 +39,8 @@ struct Cli {
     /// yet opens empty and is made when it is saved.
     #[arg(value_name = "FILE", value_parser = file_arg)]
     files: Vec<PathBuf>,
+    #[command(flatten)]
+    project: ProjectFlags,
     /// Draw nothing on the screen: the dock is drawn offscreen, and a script
     /// drives and captures it over UDP on `--port`. For checking the editor
     /// with nobody at the screen.
@@ -85,7 +89,17 @@ fn run(cli: Cli) -> Result<(), String> {
     // the webview application's folders, under the program's name now
     clausters_editor::native::paths::migrate();
     let settings = Settings::load();
+    // the editor is in the project of the file it opens, else of the
+    // directory it is run in, as the server and the host are
+    let place = Place::over(
+        &cli.project.choice(),
+        cli.files.first().map(PathBuf::as_path),
+    )?;
+    if let Some(problem) = place.project.as_ref().and_then(|p| p.problem()) {
+        tracing::warn!("{problem}");
+    }
     let mut host = Host::new();
+    host.set_project(place.project);
     host.dock = true;
     let size = settings.window.unwrap_or((1280, 800));
     host.dock_opens = Some(("clausters-editor".into(), size));

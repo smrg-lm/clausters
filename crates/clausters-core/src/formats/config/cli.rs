@@ -3,22 +3,24 @@
 //!
 //! Both programs listen on fronts around one base port -- UDP binds it, TCP
 //! follows it, a WebSocket sits [`WS_PORT_OFFSET`] above -- keep their data in
-//! a directory and map the server's shared segment. [`Fronts`] is those
-//! flags; each binary flattens it into its own `clap` parser beside the flags
-//! that are its alone, and reads the line with [`parse`]. The values feed the
-//! settings of this module's parent: a flag wins over the config file, which
-//! wins over the program's compiled default.
+//! a directory, are in a project or in none, and map the server's shared
+//! segment. [`Fronts`] is those flags; each binary flattens it into its own
+//! `clap` parser beside the flags that are its alone, and reads the line with
+//! [`parse`]. The values feed the settings of this module's parent: a flag
+//! wins over the config file, which wins over the program's compiled default.
 //!
 //! What a flag *means* to each program (which port is the base, what the data
 //! directory holds) is the program's, and so is its usage text, which [`parse`]
 //! prints as it was written.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, CommandFactory, FromArgMatches};
 
 use super::{PortChoice, PortSetting, WS_PORT_OFFSET};
+use crate::formats::project::Choice;
 
 /// **Where a program listens**, as its command line asked: the base port, a
 /// bind per carrier, the largest stream frame, the shared segment and the data
@@ -56,6 +58,34 @@ pub struct Fronts {
     /// The data directory.
     #[arg(long, value_name = "dir")]
     data_dir: Option<String>,
+    /// The project this program is in.
+    #[command(flatten)]
+    project: ProjectFlags,
+}
+
+/// **The project a program's line names** (`--project <dir>`) or refuses
+/// (`--no-project`), of which the later holds; neither leaves the nearest one
+/// ([`crate::formats::project::Place`]). Apart from [`Fronts`] for the
+/// program that listens on none, the code editor.
+#[derive(Args, Debug, Clone, Default)]
+pub struct ProjectFlags {
+    /// The project's folder.
+    #[arg(long = "project", value_name = "dir", overrides_with = "no_project")]
+    project: Option<PathBuf>,
+    /// No project.
+    #[arg(long, overrides_with = "project")]
+    no_project: bool,
+}
+
+impl ProjectFlags {
+    /// What the line said.
+    pub fn choice(&self) -> Choice {
+        match &self.project {
+            _ if self.no_project => Choice::None,
+            Some(folder) => Choice::Folder(folder.clone()),
+            None => Choice::Nearest,
+        }
+    }
 }
 
 /// **The addresses a program's fronts bind**, settled once the whole line and
@@ -87,6 +117,11 @@ impl Fronts {
     /// The data directory the line named.
     pub fn data_dir(&self) -> Option<&str> {
         self.data_dir.as_deref()
+    }
+
+    /// What the line said of the project.
+    pub fn project(&self) -> Choice {
+        self.project.choice()
     }
 
     /// **Where each front binds**, around `base`, the port the line, the config
@@ -266,6 +301,20 @@ mod tests {
         assert_eq!(binds(&["--tcp", "57150", "--no-tcp"]).tcp, None);
         assert_eq!(binds(&["--no-tcp", "--tcp"]).tcp, Some(local(57110)));
         assert_eq!(binds(&["--port", "1", "--port", "57160"]).udp, local(57160));
+    }
+
+    /// Of `--project` and `--no-project` the later holds, and a line that says
+    /// neither leaves the nearest one.
+    #[test]
+    fn the_line_names_the_project_or_says_there_is_none() {
+        let choice = |tokens: &[&str]| line(tokens).unwrap().unwrap().fronts.project();
+        assert_eq!(choice(&[]), Choice::Nearest);
+        assert_eq!(choice(&["--project", "/p"]), Choice::Folder("/p".into()));
+        assert_eq!(choice(&["--project", "/p", "--no-project"]), Choice::None);
+        assert_eq!(
+            choice(&["--no-project", "--project", "/p"]),
+            Choice::Folder("/p".into())
+        );
     }
 
     /// The config answers where the line says nothing, and its refusal names

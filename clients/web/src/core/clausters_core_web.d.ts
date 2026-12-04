@@ -1694,6 +1694,23 @@ export function plugin_search(request: string): string;
 export function pointsProps(points: Float64Array, kept_lo?: number | null, kept_hi?: number | null, held?: number | null): string;
 
 /**
+ * JS face: the `clausters-project.json` of `start` and of every folder above
+ * it, the nearest first: the paths a project is looked for at.
+ */
+export function project_candidates(start: string): string[];
+
+/**
+ * JS face: what is wrong with a `clausters-project.json`'s bytes, or
+ * `undefined`. The folder is a project either way.
+ */
+export function project_problem(bytes: Uint8Array): string | undefined;
+
+/**
+ * JS face: the text of a new `clausters-project.json`.
+ */
+export function project_text(): string;
+
+/**
  * Beats to wait so a routine starts on the next `quant` boundary of the grid
  * (`quant <= 0` -> now). The snapping rule every client shares.
  */

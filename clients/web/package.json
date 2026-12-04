@@ -86,6 +86,10 @@
       "types": "./dist/plot.d.ts",
       "default": "./dist/plot.js"
     },
+    "./project": {
+      "types": "./dist/project.d.ts",
+      "default": "./dist/project.js"
+    },
     "./render": {
       "types": "./dist/render.d.ts",
       "default": "./dist/render.js"

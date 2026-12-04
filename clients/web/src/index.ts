@@ -64,6 +64,8 @@ export { GuiHost } from "./gui/host.ts";
 export type { GuiHostOptions, GuiTransportName } from "./gui/host.ts";
 export { defaultSession, main } from "./base/main.ts";
 export type { Main, SessionLike } from "./base/main.ts";
+// the work folder a program is in
+export { Project } from "./project.ts";
 // the server's resources: nodes, definitions, buses, buffers
 export { AddAction, Group, Synth, Voices } from "./defs/node.ts";
 export type { Controls, GroupOptions, NodeLike, Placement } from "./defs/node.ts";

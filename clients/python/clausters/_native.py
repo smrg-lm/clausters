@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 102
+CORE_ABI_VERSION = 103
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -497,7 +497,8 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     # Rendering an event (ABI v72): JSON in, size-then-fill out.
     for name in ("event_synth", "event_node_note", "event_midi", "event_of_midi",
                  "plugin_catalog", "plugin_search", "plugin_reference", "node_editor",
-                 "reply_read", "bundle_write"):
+                 "reply_read", "bundle_write",
+                 "project"):
         fn = getattr(lib, f"clausters_core_{name}")
         fn.restype = ctypes.c_size_t
         fn.argtypes = [ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
@@ -3323,6 +3324,16 @@ def config_user_path() -> "str | None":
         return None
     out = (ctypes.c_ubyte * need)()
     return os.fsdecode(ctypes.string_at(out, fn(out, need)))
+
+
+def project(request: dict) -> dict:
+    """The project, asked of the core (`clausters_core::formats::project`), by
+    the one rule the server and the GUI host follow: ``{"find": {"project":
+    None | False | folder, "starts": [...]}}`` answers ``{"root", "start",
+    "problem"}``, ``{"create": folder}`` answers ``{"root"}`` and ``{"config":
+    folder}`` the nearest ``clausters.toml`` as ``{"path"}``. Raises
+    `ValueError` with the reason one is refused."""
+    return _json_call(lib().clausters_core_project, request, "project")
 
 
 def _spelled(arg):

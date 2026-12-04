@@ -3,7 +3,7 @@ use clausters_core::formats::config::cli;
 
 const USAGE: &str = "\
 usage:
-  clausters [--port <n>] [--workers <n>] [--seed <n>] [--shm <path>] [--data-dir <dir>] [--no-persist] [--prune-defs] [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]] [--midi [name]] [--sample-rate <hz>]
+  clausters [--port <n>] [--workers <n>] [--seed <n>] [--shm <path>] [--project <dir> | --no-project] [--data-dir <dir>] [--no-persist] [--prune-defs] [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]] [--midi [name]] [--sample-rate <hz>]
                                                real-time server (OSC on UDP + TCP 57110)
       --port <n>           the base OSC port, default 57110: UDP binds it and
                            TCP follows it, so one flag moves the whole server
@@ -100,6 +100,11 @@ usage:
                            first server on a segment owns its command plane and
                            its buffers, a later one plays what the owner
                            published
+      --project <dir>      the project this server is in: a folder that holds
+                           a clausters-project.json (RT only; default
+                           $CLAUSTERS_PROJECT, then the nearest one walking up
+                           from the working directory)
+      --no-project         be in no project, whatever folder it is run in
       --data-dir <dir>     where defs are persisted/reloaded (RT only;
                            default $CLAUSTERS_DATA_DIR or the XDG data dir)
       --no-persist         disable def persistence for this run (RT only)
@@ -353,9 +358,17 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // The config file (`[server]` of the user and project layers) supplies the
     // defaults; the flags on the line override them, and a still-unset field
     // falls back to the compiled default. Precedence: flag > project > user >
-    // default.
-    let cfg = clausters_core::formats::config::Config::load().server;
+    // default. The project layer is searched from where this server is: its
+    // project, else its working directory.
     let fronts = &line.fronts;
+    let place = clausters_core::formats::project::Place::over(&fronts.project(), None)?;
+    if let Some(project) = &place.project {
+        match project.problem() {
+            Some(problem) => tracing::warn!("{problem}"),
+            None => tracing::info!("project: {}", project.root().display()),
+        }
+    }
+    let cfg = clausters_core::formats::config::Config::load_from(place.start.as_deref()).server;
     let workers = line.workers.or(cfg.workers).unwrap_or(0);
     let seed: Option<u64> = line.seed.or(cfg.seed);
     let shm_path: Option<String> = fronts.shm().map(str::to_string).or(cfg.shm.clone());
