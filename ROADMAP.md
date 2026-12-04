@@ -236,11 +236,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The project: a work folder, `X55`**
-  *(`crates/clausters-apps/PLAN.md`, "The project: a work folder")*. A folder
-  with a `clausters-project.json`: its defs over the user's, the base of
-  relative paths, and the folder the code editor opens. Left
-  are the chapter and the example pair (`X55`).
+- ⬜ **A page's applications play no Faust def**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The engine they hold is
+  built without the family, so a project's Faust defs sound natively and in a
+  page's own engine, and not in its applications.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

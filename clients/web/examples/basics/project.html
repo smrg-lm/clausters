@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: a project</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">The web port of the Python client's
+<code>project.py</code>: <b>a project</b>, a folder with what one work uses in
+it, its defs included.
+
+<code>Project.create</code> makes the folder a project by writing one file in
+it, a <code>clausters-project.json</code>. What an engine booted in the project
+is sent is kept in the project's <code>defs/</code> and nowhere else, so the
+folder holds everything the work needs to sound: a sequence saved beside them
+names its instrument, and the next program that opens the project plays it
+without sending anything.
+
+The example is two programs in one page. The first makes the project, sends it a
+def and saves a sequence that names it. The second boots another engine in the
+same project, opens the sequence by its path in it, and plays. Reload the page
+between the two: the second finds the project as the first left it.</div>
+
+      <div class="row">
+        <button id="first">the first program</button>
+        <button id="second">the second program</button>
+      </div>
+
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/basics/project.py, call for
+      call. The project is written to /out/project in the page's own storage
+      (the origin private file system), where the script writes it to
+      clients/python/examples/out/project. A page is in no project until it
+      says one, so both programs name it, as the script does because it is a
+      file outside the project.
+
+      Serve clients/web (the package root) and open
+      /examples/basics/project.html. Build it first: ./build.sh
+    -->
+    <script type="module">
+      import { Project, Session, play } from "../../dist/index.js";
+      import { DoneAction, Env, SynthDef, control, envGen, out, sine } from "../../dist/defs/index.js";
+      import { Event, EventSequence } from "../../dist/seq/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const OUT = "/out";
+
+      // ---- the folder ----
+      // An empty folder with one file. Making it again answers the project that
+      // is there, with whatever it holds.
+      const project = await Project.create(`${OUT}/project`);
+      log(`the project is ${project.root}`);
+
+      let session = null;
+
+      // ---- the first program: an instrument and a melody ----
+      // The engine is booted in the project, so the def is kept in its
+      // defs/synthdefs/ once it is sent.
+      async function first() {
+        session = (await Session.embed({ project })).activate();
+
+        const gate = control("gate", 1.0);
+        const env = envGen(Env.asr(0.01, 1.0, 0.3), { gate, doneAction: DoneAction.FREE_SELF });
+        const sig = sine(control("freq", 660.0)).mul(env).mul(control("amp", 0.1));
+        await new SynthDef("project_chime", out(0.0, sig), out(1.0, sig)).send();
+
+        // The sequence says its instrument by name, and its file says no more:
+        // the def is in the project.
+        const melody = new EventSequence(
+          [[0.0, 76], [0.5, 79], [1.0, 83], [1.5, 81], [2.0, 79]].map(([beat, note]) => [
+            beat,
+            new Event({ instrument: "project_chime", midinote: note, dur: 0.5, amp: 0.1, hasGate: true }),
+          ]),
+        );
+        await melody.save(project.path("melody.json"));
+        await session.close();
+        session = null;
+        log("sent project_chime and saved melody.json, both in the project");
+      }
+
+      // ---- the second program ----
+      // Another engine, which is sent nothing: it loads the defs of the project
+      // it is in. `project.path` is a path in the project.
+      async function second() {
+        session = (await Session.embed({ project })).activate();
+        const [chime] = await session.server.queryDefs(["project_chime"]);
+        log(`${chime.name} ${chime.exists ? "is there" : "is not there"}`);
+        const opened = await EventSequence.open(project.path("melody.json"));
+        await play(opened);
+      }
+
+      // One program at a time: a button closes what the other left running.
+      for (const [id, program] of [["first", first], ["second", second]]) {
+        $(id).onclick = async () => {
+          $("first").disabled = $("second").disabled = true;
+          try {
+            await session?.close();
+            session = null;
+            await program();
+          } catch (e) {
+            log(String(e));
+          }
+          $("first").disabled = $("second").disabled = false;
+        };
+      }
+    </script>
+  </body>
+</html>

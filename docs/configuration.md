@@ -11,7 +11,8 @@ file.
 
 ## Where the files live
 
-Two layers combine, the **project** layer overriding the **user** layer:
+Two layers combine, the **project** layer overriding the **user** layer, as the
+data folders do ([below](#runtime-paths-what-the-programs-write)):
 
 1. **User** — the first of:
    - `$CLAUSTERS_CONFIG` (a direct path to the file),

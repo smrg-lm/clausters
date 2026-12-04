@@ -984,6 +984,21 @@ code that keeps it lives.
 
 
 - **A failed repair remains reachable.** After resolving an I/O failure, an audio editor's `retry_pending()` / `retryPending()` retries its pending repairs without repeating the edits or measurements. Until repair succeeds, the affected objects remain locked and their sources retained. Concurrent retries cannot dispatch the same repair twice; a successful retry does not repeat the original gesture receipt or change history. A multitrack's session work has nothing to restore, so its refusals are repaired at once and leave nothing to retry.
+- **Where a file is written, and how it is named, in a project and out of
+  one.** Three kinds, each with one rule:
+  - *A document* (a take, a roll, a score, a multitrack) is written where the
+    hand says. Its dialog starts where the hand last went, else in the project,
+    else in the folder used last, and no document has a folder of its own there.
+  - *What an application makes for a document* (a copy, a decoded sound, a
+    box's sequence, peaks) goes in the project of the document's file, and
+    beside that file with no project (the next entry).
+  - *A def and a GuiDef* go in the project the host is in, and in the user's
+    data folder with none (`docs/configuration.md`, "Runtime paths").
+
+  A document names another file by a path from its own file when both are in one
+  project, or with no project when the other is under its folder, and by the
+  whole path otherwise. What is the user's (the recent files, the windows'
+  sizes, the working folders) is written in no project.
 - **A multitrack keeps its files in its project, when its file is in one.**
   The `audio/`, `sequences/` and `peaks/` are the project's, so two multitracks
   of a project share a take and its peaks, and beside the file otherwise

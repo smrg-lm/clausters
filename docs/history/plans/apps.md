@@ -1144,6 +1144,345 @@ code in `X15`. The reported bugs motivate tests, not presumed diagnoses.
   and the audio editor and the multitrack are `HostedEditor`s in both
   clients. No required work is left outside the plans.
 
+## The project: a work folder
+
+*Opened 2026-12-04 by the user, from "A def a client sent does not sound in an
+application's engine" (Found by use): a def is kept in one store for the whole
+machine, so a file that names one depends on a folder it does not travel with,
+and two works overwrite each other's defs. Copies of the defs inside each
+document were proposed and set aside for a folder that holds the work.*
+
+**A project is a folder with a `clausters-project.json`.** It is a work folder
+as a code editor's is: navigable, with subfolders, and the base relative paths
+are read from. It belongs to no application. A project of one script is
+complete, and a sound file, a roll, a score, a multitrack and a script are
+files in it at the same level: the project registers none of them. It is no
+document either: it has no undo, no save and no window state, and it is what is
+on the disk.
+
+```
+my_project/
+  clausters-project.json   required: what makes the folder a project
+  clausters.toml           optional: the configuration, as in any folder
+
+  defs/              fixed names: programs make them at the first write
+    synthdefs/ faustdefs/ graphdefs/ plugindefs/ guidefs/
+  audio/             copies imported and compressed files decoded
+  sequences/         the sequences a multitrack writes
+  peaks/             measured again when missing
+  midi.json          the server's MIDI bindings
+  boot.json          the graphs that start with the server
+
+  piece.py           everything else is named and placed by the user:
+  src/ multitrack/ score/ roll/ render/
+```
+
+**What was decided with the user** *(2026-12-04)*:
+
+- **No way of working that exists changes.** With no project, a new document
+  asks for no folder, a script uses the user's store and a multitrack writes
+  beside its file, as now. A `clausters.toml` goes on being configuration
+  alone: its folder is no project, and its defs go where they went.
+- **The project repeats part of the user's data folder and goes first**, as the
+  project's `clausters.toml` goes over the user's `config.toml`. What is the
+  user's and not the work's stays the user's: the recent files, the window
+  sizes, the working folders in the cache.
+- **Only the folders programs write have fixed names.** Everything else is the
+  user's to arrange, and nothing looks for `src/` or `score/`.
+- **What has to be renamed for the concept is renamed**: "session" names the
+  clients' `Session` and no file, and `project` names the folder and no method.
+
+**What follows from it, decided here**:
+
+- **One project per process.** The applications of a host share an engine, so
+  they share the project's defs, and no def is renamed per document. Two
+  projects are two hosts.
+- **Which project a process is in** has one rule, in the core: the folder named
+  (`--project`, a client's argument), else `$CLAUSTERS_PROJECT`, else the
+  nearest folder with a `clausters-project.json` walking up from where the
+  process starts: the folder of the file a program is launched over, else the
+  working directory. `--no-project` is none. The configuration's project layer
+  is searched from the same start, so the two never disagree about where they
+  are.
+- **The project has a file of its own, and it is JSON** *(the user proposed the
+  file, replacing a `[project]` table in `clausters.toml`)*. `clausters.toml`
+  is the user's, and no program writes it (`docs/configuration.md`); a project
+  is made by a program, which would have had to edit a file with somebody's
+  comments. The folder is a project because the file is there, so a typing
+  error in the configuration never sends a def to another store. JSON, as
+  everything programs write here is (`recent.json`, `midi.json`), and TOML what
+  a person does. It holds `{"format": 1}` and what a later milestone needs; a
+  key it does not know is kept, and one that cannot be read is said and is a
+  project all the same. No window state goes in it: that is the user's.
+- **`--data-dir` names the one data folder there is**, with no layer, as now
+  (bundles and tests depend on it). `[server].data_dir` and
+  `$CLAUSTERS_DATA_DIR` name the **user's** layer, under the project's, as
+  `$CLAUSTERS_CONFIG` names the user's configuration.
+
+The order is the one below, except that `X52` needs only `X46`, and `X50` needs
+nothing.
+
+- ✅ **X46 - The names: a session is a running one, and a project is a
+  folder.** "Session" names three things: the clients' `Session` (a server, its
+  clocks and its random context, in memory), a multitrack's file and the code
+  editor's interpreter. The file is the one whose name is wrong. No behavior
+  changes but the last point.
+  - **`SessionFile` becomes `DocumentFile`**: the envelope any application's
+    file is written in, in the crate and in both clients, with its module
+    (`clausters_document::session`, `_session_file`, `session-file.ts`), its
+    version (`DOCUMENT_FORMAT`) and the C ABI's and wasm's symbols.
+  - **`MultitrackSession` becomes `MultitrackFile`**, and the prose says "a
+    multitrack's file" and "the multitrack's folder" where it said the
+    session's: the books, `docs/app-behavior.md`, `docs/verbs.md`, the menus
+    and the dialogs (the kind of file is "Multitrack"). `Session` and the code
+    editor's interactive session keep theirs.
+  - **The JSON does not change**: its keys, `"lifetime": "session"` included,
+    are the format's words, and every file written opens as it did. The wire's
+    (`query: "session"`, the snapshot's key) are renamed with their two ends.
+  - **The history's `project(structure, payload)` becomes
+    `apply_payload` / `applyPayload`**, in `Domain`, in `Score` and in what
+    `UndoHistory` asks of an applier. It writes a payload onto a structure and
+    projects nothing; `apply` alone is taken by `Score.apply(op)`. The crates'
+    `Projection`, what a view is given of a structure, is a projection and
+    stays.
+  - **A `DocumentFile` is written with its application named.** One built with
+    no metadata is written today as the multitrack's, and opens as an empty
+    multitrack: the default is for reading files older than the field. Writing
+    one that names none is refused, saying so.
+  - The entry of `docs/decisions/project.md` that named `SessionFile` gets a
+    successor, and the aliases are not kept.
+
+  **Acceptance:** no public name of either client and no page of a book calls a
+  file a session; the suites pass with their names changed and nothing else;
+  the files of the fixtures open and are written back equal.
+
+- ✅ **X47 - What a project is, once, in the core.** A module of
+  `clausters-core` beside the configuration
+  (`formats::project`), which both clients bind.
+  - **It answers** which folder is the project of a start (the rule above),
+    what a `clausters-project.json` says, and the text that makes a folder one.
+  - **The search for `clausters.toml` is written once.** The Python client has
+    its own copy of it (`config.find_project_config`), which goes: it asks the
+    core, as it does for the user's file.
+  - **A relative path in a `clausters.toml` is read from that file's folder.**
+    `data_dir` and `font` are read today against the working directory, so a
+    program started in a subfolder finds the file and not what it names.
+  - **The flags**: `--project <dir>` and `--no-project` in the shared command
+    line (`config::cli`), so the server, the host and the code editor take the
+    same ones.
+  - **The clients**: a module `project` with `Project`: `Project.find(start)`,
+    the project or none; `Project.create(folder)`, which makes one, in an empty
+    folder or over what it holds, and answers the one there if it is already;
+    `root`; and `path(*parts)`, a path in it from wherever the script runs.
+    `Session.live`, `Server.boot` and `GuiHost.boot` take `project` for what
+    they launch, and it reaches nothing that was already running. In the web
+    client the same names, over the disk under node and over the page's storage
+    in a page, where there is no working directory and the start is always
+    given.
+  - **A running host is told its project** by `/gui_project`, answered with the
+    folder it is in: what a page and the code editor use, which open a project
+    after they started. With work unsaved in the windows it asks as a quit
+    does.
+
+  **Acceptance:** the same start gives the same project from the server, the
+  host, both clients and the code editor; a folder with only a `clausters.toml`
+  gives none; a nested project is the nearest one; making one changes no file
+  that was there; `data_dir = "store"` is the same folder from any subfolder.
+
+- ✅ **X48 - The def store reads two layers and writes one.** `server::defstore`
+  and the host's `GuiStore`, over one rule in `clausters_core::platform`.
+  - **Read**: the project's layer over the user's, by name. A name of the
+    project hides that name of the user's whatever its kind, and the hidden one
+    is not compiled at all, so two Faust defs of one name never race.
+  - **Write**: the project's when there is one, else the user's. A def sent
+    again, one whose kind changes and `--prune-defs` touch the layer written
+    and never the one under it.
+  - **`midi.json` and `boot.json` are read whole from the first layer that has
+    one**: a binding is learned against the others, so merging two tables gives
+    one nobody made.
+  - **A folder is made at the first write into it.** Opening a store makes the
+    four folders of defs today, which would fill every project that is opened.
+  - `--no-persist` reads and writes neither layer, and a `tmp_` def is kept in
+    none, as now.
+
+  **Acceptance:** a def sent from a script in the project is in its `defs/` and
+  not in the user's; the same name sent outside sounds outside, and the
+  project's inside, after a restart of each; a project that sends nothing holds
+  its `clausters-project.json` and nothing else; with no project, the store's tests
+  pass unedited.
+
+- ✅ **X49 - The applications' engine has the store's defs.** Closes "A def a
+  client sent does not sound in an application's engine" (Found by use). The
+  engine starts with no store, so a note whose `instrument` is a def of the
+  user's is silent in a roll and in a box of notes, except in the code editor,
+  whose session plays on that same engine.
+  - **The engine opens the store of the host's project**, as a server does: the
+    defs are there for every application, the audio editor included, which
+    keeps no file that could name them.
+  - **A def sent after the engine started is found when it is played.** What a
+    play is about to use is looked up by name: one the engine lacks, or whose
+    record changed, is read before the play starts, outside the audio thread. A
+    script with a server of its own sends its def, the server writes it, and
+    the roll plays it. No copy is passed between the client and the host, and
+    `Session.live(engine=host)` stays the way to share one engine.
+  - **The applications' own defs are never written** to the store, nor replaced
+    by a record with their name.
+  - **A def that is nowhere is said**, by name, on the window's status line
+    when the play starts, in place of the silence.
+  - A server that persists nothing, or a remote one, leaves nothing to find:
+    that is said in the books, with `def.send()` to the host's engine as the
+    way.
+
+  **Acceptance:** a script boots its own server, sends `my_def`, opens a roll
+  over a sequence that names it and it sounds, in a roll and in a box of the
+  multitrack; sent again with another sound, the next play has it; a name with
+  no def is on the status line; the engine's start stays within what it takes
+  today with an empty store, and a play with nothing new reads no record.
+
+- ✅ **X50 - A relative path a client sends is the client's.** `Buffer.read`,
+  `read_channels`, `read_into` and `write`, and every path an editor's handle
+  sends (`open_file`, `save`, `import_audio`, `export`), travel as they were
+  typed and are read against the folder the *other* process started in. It
+  works while the script launched that process and fails with one already
+  running.
+  - **Both clients send an absolute path** when the server or the host is on
+    this machine, from one function each, used by every command that names a
+    file. `buffer.path` and what `save` answers are that path.
+  - **A remote server gets the path as typed**, which is a path of its disk,
+    and so does an offline score, which is rendered where it is run and would
+    otherwise carry one machine's folders.
+  - In a page a relative path goes on being read from the storage's root.
+
+  **Acceptance:** with a server and a host started in another folder, a script
+  reads, writes, opens and imports by relative paths and each lands in the
+  script's; the parity vectors of the scores do not move.
+
+- ✅ **X51 - A multitrack in a project.** Its file describes tracks, regions
+  and the mix, and it also owns a folder: the `audio/`, `peaks/` and
+  `sequences/` beside it, and the base of its paths. The second is the
+  project's when there is one.
+  - **Where it writes** is one answer (`multitrack::sources`): the project's
+    root when the file is inside the project, else the file's own folder, as
+    now. Two multitracks of a project share a take and its peaks. An untitled
+    one opened in a project has a place from the start, so an import copies and
+    decodes before its first save, which is refused today.
+  - **How it names a file**: relative to its own file for everything inside the
+    project, with `..` where it takes one, and absolute for what is outside. So
+    a project moves whole, and the file opens with no project too. Reading
+    already accepts such a path; only writing names everything outside the
+    file's folder absolutely. With no project the rule is today's.
+  - **A sequence is written over only in `sequences/`.** The rule today is the
+    file's own folder, which in a project would reach the user's rolls.
+  - **A take's peaks are named by its path in the project**, so a moved project
+    measures nothing again. They are named by a hash of the absolute one.
+  - The window's save and a client's `MultitrackFile.save` give the same file,
+    through the same function, as now.
+
+  **Acceptance:** `multitrack/a.json` and `multitrack/b.json` over
+  `audio/take.wav` write one `peaks/`; the project moved to another folder
+  opens with every box drawn and sounding and measures nothing; the same file
+  opened from outside the project sounds; an edit in a box over `roll/lead.mid`
+  leaves that file as it was; a multitrack with no project is saved byte for
+  byte as today.
+
+- ✅ **X52 - A sequence of events has a file.** A sequence for the server is the
+  one structure an application edits that no standard file says: saved as MIDI
+  it loses its `instrument` and every key a note has beyond pitch, time and
+  velocity, and only a multitrack's file or a script keeps it. It is also what
+  names the defs.
+  - **The file is a `DocumentFile` with `"application": "notes"`** and the
+    sequence in its contents: the envelope exists for this
+    (`docs/decisions/project.md`, "A session file is an envelope"), so there is
+    no second format. Its extension is `.json`, told by what it says it is.
+  - **The roll opens it and saves a sequence of the `events` format as it**,
+    where it writes a Standard MIDI File today. MIDI and notation are written
+    as they are, and a conversion to MIDI is still the verb that makes one.
+  - **`EventSequence.open` and `save` read and write it** in both clients, by
+    the same door (`notes::file`), and `clausters-gui --roll` opens it.
+  - **A multitrack's box can be over one**, as over a MIDI file, through the
+    same import. A sequence no file holds yet stays inside the multitrack's
+    file, as now.
+  - The score editor and the audio editor keep their files: MEI and WAV say all
+    they edit. The audio editor still has none of its own (`X33`, withdrawn).
+
+  **Acceptance:** a sequence with `instrument`, `pan` and an automation is
+  saved from the roll, opened again equal and sounds the same; the file opened
+  as a multitrack is refused by name; one written by each client is the same
+  bytes.
+
+- ✅ **X53 - The code editor opens a project.** `crates/clausters-editor`, the
+  one place where a hand works with the folder. It opens loose files, refuses a
+  folder as an argument and runs its session in whatever folder it was started
+  from; a script cannot import the module beside it.
+  - **Opening**: *Open project...* and *New project...* in File, and a folder on
+    the command line. A folder that is no project is asked about once (make it
+    one, or cancel). The projects opened are in the host's recent list, and the
+    last one is opened again as its files are. *Close project* goes back to
+    loose files, which need none.
+  - **The folder as a tree**, in a panel of the dock: the host's `files`
+    element, extended to show folders open in place, with its tools (new
+    folder, rename, delete) and its watching of what changed. It is not a
+    second list of files.
+  - **A file opens in what edits it**: text in a tab, sound in the audio
+    editor, MIDI in the roll, MEI, MusicXML and ABC in the score editor with
+    the roll offered, and a `.json` by the application it names. All through
+    the same `open_app` a client calls.
+  - **The session runs in the project**: its working directory is the root, the
+    root is in its import path, and `$CLAUSTERS_PROJECT` is set for what it
+    launches. Changing project restarts it, asked as a restart is.
+  - **With no project**, running a file puts that file's folder in the import
+    path, as Python does with a script. This is a fix and owes nothing to the
+    rest.
+  - **The host's file dialogs list the project** first among their places and
+    start in it when the hand has gone nowhere else in this run: every
+    application's Open and Save, in the editor or not.
+
+  **Acceptance:** an empty folder made a project from the window, a script and
+  a module written in it, run with a relative path to `audio/`, and its def in
+  `defs/`; a double click on each kind of file opens its application; the
+  editor closed and opened again is in the project; the editor with no project
+  behaves as `docs/app-behavior.md` says today. Checked by script over the
+  headless host.
+
+- ✅ **X54 - A project in a page.** A folder of the page's storage, opened by
+  its path, with the same content. The host is the same Rust, so `X51`, `X52`
+  and the dialogs come with it; what is the page's own is here.
+  - **The page's engine keeps defs**, which it does not: only the GuiDefs are
+    stored there. The def store reads and writes through
+    `clausters_core::platform::files`, which is the disk natively and the
+    page's storage in a worker, so there is one store. With no project it keeps
+    them at the storage's root, beside the GuiDefs.
+  - **`Server.boot` and `Session.embed` take `project`** in the web client, as
+    the page's host does since `X47`: until the page's engine keeps defs it
+    would say where nothing is written.
+  - **Faust defs keep their record and no bitcode**, which a page has none of.
+  - **The editor as a page** opens a project of its storage with the same tree,
+    and its JavaScript session imports the project's modules, read from the
+    storage.
+  - **A project goes in and out of the page** by the copies the file manager
+    already makes between the disk and the storage, a folder at a time.
+
+  **Acceptance:** the native acceptance of `X48`, `X49` and `X51` in a page, in
+  headless Firefox and Chrome; a project copied out of the page opens natively,
+  and back.
+
+- ✅ **X55 - The books and the example pair.** Each milestone above documents
+  what it changes; this is the chapter that says it whole.
+  - A chapter "Projects" in the shared client book: what one is, with one
+    script first and the applications after, what is fixed and what is free,
+    which def sounds and why, what is the user's. `docs/configuration.md` says
+    the two layers of data beside the two of configuration, and `docs/cli.md`
+    the flags.
+  - `docs/app-behavior.md`: where a file is written and how it is named, in a
+    project and out of one. `docs/architecture.md`: the rows for the project
+    and for the layers of the store.
+  - The example pair `basics/project`: it makes a project in the examples'
+    output folder, sends it a def, writes a sequence that names it, and opens
+    it by a relative path. The same calls in both clients.
+
+  **Acceptance:** the pair runs, and a reader with only the chapter makes a
+  project of one script from a terminal.
+
 ## Future directions: the entries that were done
 
 - ✅ **The roll and the score editor as applications of their own** *(the
