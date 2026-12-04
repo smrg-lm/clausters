@@ -218,8 +218,7 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
         `nothing edits a ${(structure as object)?.constructor?.name ?? typeof structure}: ` +
             "`edit` opens a SoundFile (its samples), an Automation (its curve), an " +
             "EventSequence or a Timeline (its notes), a Multitrack or a MultitrackFile (the " +
-            "multitrack) or a " +
-            "Score (its page).",
+            "multitrack editor) or a Score (its page).",
     );
 }
 
@@ -227,11 +226,10 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
  * Opens `structure` in an editor of its own kind: a `SoundFile` (in the
  * audio editor, the GUI host's application, answered by its handler, an
  * {@link AudioEditor}; a WAV, RF64 or W64 file on disk), an
- * `Automation` (its curve), a `Timeline` (its notes), a saved multitrack
- * `Multitrack` (in the multitrack, the GUI host's application, over the
- * multitrack's file: {@link MultitrackEditor}), a `Multitrack` (in the
- * multitrack, untitled, over it, whose first save names its
- * file) or a `Score` (a symbolic score, on its page, in place), or a
+ * `Automation` (its curve), a `Timeline` (its notes), a saved
+ * `MultitrackFile` (in the multitrack editor, the GUI host's application, over
+ * the file: {@link MultitrackEditor}), a `Multitrack` (in the same editor,
+ * untitled: its first save names its file) or a `Score` (a symbolic score, on its page, in place), or a
  * running `Node`, whose def's controls open in a generic editor
  * ({@link NodeEditor}; it takes `title`, `host` and `stage` only) -- and
  * answers the open editor: the one already open over `structure`, when there
@@ -327,11 +325,10 @@ async function audioEditor(file: SoundFile, options: EditOptions): Promise<Audio
 const openMultitracks: MultitrackEditor[] = [];
 
 /**
- * **The multitrack over `structure`**, a file or a multitrack
- * handed over whole (an untitled one): the one already open over it, on
- * the same host when one is named, or a new one. The multitrack is the
- * application's, opened by the host in a window of its own, and this is its
- * handler.
+ * **The multitrack editor over `structure`**, a file or a multitrack handed
+ * over whole (an untitled one): the one already open over it, on the same host
+ * when one is named, or a new one. The editor is the host's application, in a
+ * window of its own, and this is its handler.
  */
 async function multitrackEditor(
     structure: MultitrackFile | Multitrack,

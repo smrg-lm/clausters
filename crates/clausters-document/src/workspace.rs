@@ -57,7 +57,7 @@ impl Workspace {
 
     /// The document's own folder, which a save keeps: a multitrack's. A
     /// relative path in the document resolves against it.
-    pub fn doc(folder: impl Into<PathBuf>) -> Self {
+    pub fn document(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
             temporary: false,
@@ -408,7 +408,7 @@ impl DocumentFile {
             if workspace.temporary || !workspace.holds(path) {
                 return Err(format!(
                     "source {} is a temporary file ({path}) the document names: a saved \
-                     doc names none, so render it into the doc's folder first",
+                     document names none, so render it into the document's folder first",
                     id.0
                 ));
             }

@@ -5,9 +5,9 @@ The fourth structure, and the one that holds the other three: a
 `clausters.document.Multitrack` -- the document the three applications share --
 saved as a file and opened with `clausters.gui.open_app` like a sound file.
 **One verb, and the editor is the application**: the GUI host opens the
-multitrack in a window of its own, reads the multitrack's takes from their files
-and plays them on an engine of its own; the picture, the gestures, the history
-and the transport are all its, so this script writes the multitrack's file and hands it over.
+multitrack in a window of its own, reads its takes from their files and plays
+them on an engine of its own; the picture, the gestures, the history and the
+transport are all its, so this script writes the file and hands it over.
 
 What to do in the window:
 

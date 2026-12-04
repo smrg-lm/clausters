@@ -1202,7 +1202,7 @@ impl Editing {
         }
         self.select_member(member);
         let Some(mut tracks) = self.tracks.remove(&member) else {
-            return json!({"error": "the multitrack has no multitrack"});
+            return json!({"error": "the window holds no multitrack"});
         };
         let answer = match query {
             "transport" => json!({

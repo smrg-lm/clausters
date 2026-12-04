@@ -28,9 +28,10 @@
 //! so what is typed replaces it.
 //!
 //! **Beside the chooser are the places** ([`places`]): the project the host
-//! is in, the root, the user's folder natively, and the folders used recently, the host's list
-//! (`host::recent`), which what a dialog chooses adds to. The chooser's columns are the name, the size and the date, and a
-//! press on a header orders by one; the hidden files show on asking (its
+//! is in, the root, the user's folder natively, and the folders used recently,
+//! the host's list (`host::recent`), which what a dialog chooses adds to. The
+//! chooser's columns are the name, the size and the date, and a press on a
+//! header orders by one; the hidden files show on asking (its
 //! eye, or `Ctrl+H`); a name typed over the list selects the first that
 //! starts with it. What the hand chose of these -- the order, the hidden
 //! files shown -- is kept from one opening to the next, as the folder is.

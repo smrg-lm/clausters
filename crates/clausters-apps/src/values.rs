@@ -3,7 +3,7 @@
 //! what an application's file adds to the document's values.
 //!
 //! The document crate cannot name an application's types, so the kinds a
-//! multitrack of the multitrack carries beside the document are answered here,
+//! multitrack's file carries beside the document are answered here,
 //! and every other request goes on to [`clausters_document::value::answer`].
 //! A multitrack file's **dangling** sources are the ones it names and its
 //! table does not hold: its regions' and its general tree's. Its views
@@ -70,8 +70,8 @@ pub fn answer(request: &Value) -> Value {
 ///   "taken"}}`: the multitrack file as a save into `folder` writes it, in the
 ///   project at `project` when the file is in one -- each sequence it held
 ///   inside named by its file, relative when it moves with the folder or the
-///   project, and a relative path read in the folder `from` named from this one
-///   --   and `write`, each sequence file it writes (`{"source", "path"}`);
+///   project, and a relative path read in the folder `from` named from this
+///   one -- and `write`, each sequence file it writes (`{"source", "path"}`);
 ///   `read` is each sequence's file as it was read (`{id: {"path",
 ///   "sequence"}}`) and `taken` the paths already there.
 ///

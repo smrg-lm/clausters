@@ -186,7 +186,7 @@ fn a_render_goes_when_nothing_names_it() {
 /// another as that file, by its absolute path, and a second paste finds it.
 #[test]
 fn a_copy_across_two_documents_keeps_its_sources_by_location() {
-    let here = Workspace::doc("/projects/a");
+    let here = Workspace::document("/projects/a");
     let mut a = doc(vec![]);
     a.sources.insert(
         SourceId(7),
@@ -210,7 +210,7 @@ fn a_copy_across_two_documents_keeps_its_sources_by_location() {
     };
     assert_eq!(*frames, 4_000);
 
-    let there = Workspace::doc("/projects/b");
+    let there = Workspace::document("/projects/b");
     let mut b = doc(vec![]);
     let pasted = b.paste_segments(parts, &there);
     let id = pasted[0].source.source;
@@ -282,7 +282,7 @@ fn a_copy_of_a_join_names_the_files_under_it() {
 /// written down; and a workspace that goes cannot keep one.
 #[test]
 fn a_saved_document_names_no_temporary_file() {
-    let ws = Workspace::doc("/projects/c");
+    let ws = Workspace::document("/projects/c");
     let mut s = doc(vec![]);
     let (kept, _) = s.add_render(&ws, 2, 100, 48_000.0, "w64");
     let (dropped, _) = s.add_render(&ws, 2, 100, 48_000.0, "w64");

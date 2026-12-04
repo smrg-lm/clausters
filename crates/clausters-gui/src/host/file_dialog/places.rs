@@ -1,6 +1,6 @@
 //! **The places a file dialog lists beside its chooser**: the folder of the
-//! project the host is in, the root of the storage, the user's folder where there is one, and the folders used
-//! recently, each a press away.
+//! project the host is in, the root of the storage, the user's folder where
+//! there is one, and the folders used recently, each a press away.
 //!
 //! The folders used recently are the host's list of what was used
 //! (`host::recent`), shared by every dialog and every application's Open

@@ -334,9 +334,8 @@ fn widget_of(host: &Host, def_id: i32) -> i32 {
     audio.windows[&def_id].takes[0]
 }
 
-/// **The host opens a multitrack from its folder**: the
-/// window is drawn, its take is drawn from its file's peaks (measured
-/// into the multitrack's folder), the multitrack plays on the
+/// **The host opens a multitrack from its folder**: the window is drawn, its
+/// take from its file's peaks (measured into that folder), it plays on the
 /// application's engine, and it closes.
 #[test]
 fn the_host_owns_a_multitrack_opened_from_a_file() {

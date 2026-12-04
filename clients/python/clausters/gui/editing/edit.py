@@ -94,11 +94,11 @@ def edit(structure, *, sample_rate: float = 0.0,
         structure: what to edit: a `clausters.SoundFile` (in the audio
             editor, the GUI host's application, which writes the file only on
             `save`; a WAV, RF64 or W64 file on disk), a saved
-            `clausters.gui.editing.MultitrackFile` (in the multitrack, the GUI host's
-            application, over the multitrack's file:
+            `clausters.gui.editing.MultitrackFile` (in the multitrack editor,
+            the GUI host's application, over the file:
             `clausters.gui.editing.MultitrackEditor`), a
-            `clausters.document.Multitrack` (in the multitrack, as an
-            untitled multitrack over it, whose first save names its file), a curve (a `clausters.defs.Bpf`, an `clausters.defs.Env` or a
+            `clausters.document.Multitrack` (in the same editor, untitled: its
+            first save names its file), a curve (a `clausters.defs.Bpf`, an `clausters.defs.Env` or a
             `clausters.document.Automation`), a `clausters.seq.EventSequence`
             (its notes, in place), a `clausters.seq.Timeline` (rendered into a
             sequence first -- ``until=`` bounds one that does not end -- which
@@ -220,7 +220,7 @@ def edit(structure, *, sample_rate: float = 0.0,
             f"nothing edits a {type(structure).__name__}: `edit` opens a SoundFile "
             f"(its samples), a curve (anything with to_points/set_points), "
             f"an EventSequence or a Timeline (its notes), "
-            f"a Multitrack or a MultitrackFile (the multitrack) or a Score (its page)."
+            f"a Multitrack or a MultitrackFile (the multitrack editor) or a Score (its page)."
         )
     if open:
         editor.open(host)
