@@ -1326,7 +1326,7 @@ export class GuiHost {
         // read here; a host over a socket reads it on its own machine
         const there = typeof project !== "string" ? project
             : this.page !== null ? await _projectAt(project)
-            : new Project(project);
+            : new Project(sentPath(project, this.connection));
         return projectIn(await this.app("/gui_project", [there.root], timeout));
     }
 

@@ -25,7 +25,6 @@ import threading
 import time
 import weakref
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from ..base import _osclib
@@ -1129,7 +1128,7 @@ class GuiHost:
         Raises `ValueError` for a folder that is no project, and
         `clausters.errors.CommandError` while the host is asking already.
         """
-        folder = project.root if isinstance(project, Project) else Path(project).absolute()
+        folder = project.root if isinstance(project, Project) else self._sent(project)
         return _project_in(self._app_request("/gui_project", str(folder), timeout=timeout))
 
     def close_project(self, timeout: "float | None" = None) -> "Project | None":
