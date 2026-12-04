@@ -25,8 +25,9 @@ use super::{HostEvent, HostId, WebEvent, web_proxy};
 /// The GuiDefs held, and whether the storage has been read.
 #[derive(Default)]
 struct Held {
-    /// By name: their id and tree JSON.
-    defs: HashMap<String, (i32, Vec<u8>)>,
+    /// By name: their id and tree JSON, or why the record cannot be read. One
+    /// that cannot hides the ones under it all the same, as on the disk.
+    defs: HashMap<String, Result<(i32, Vec<u8>), String>>,
     read: bool,
 }
 
@@ -81,9 +82,7 @@ async fn read_folder(dir: &str, held: &Mutex<Held>) {
         let Ok(bytes) = read_opfs(&format!("{dir}{}", entry.name)).await else {
             continue;
         };
-        let Ok(record) = guistore::read_record(&bytes) else {
-            continue;
-        };
+        let record = guistore::read_record(&bytes).map_err(|e| e.to_string());
         // the name is what the file's stem says, its escapes undone
         held.lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -100,7 +99,7 @@ impl crate::host::DefStore for PageStore {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .defs
-            .insert(name.to_string(), (id, tree_json.to_vec()));
+            .insert(name.to_string(), Ok((id, tree_json.to_vec())));
         let path = format!("{}{}", self.written, guistore::file_name(name));
         wasm_bindgen_futures::spawn_local(async move {
             if let Err(e) = write_opfs(&path, &bytes).await {
@@ -113,7 +112,8 @@ impl crate::host::DefStore for PageStore {
     fn load(&self, name: &str) -> io::Result<(i32, Vec<u8>)> {
         let held = self.held.lock().unwrap_or_else(|e| e.into_inner());
         match held.defs.get(name) {
-            Some(def) => Ok(def.clone()),
+            Some(Ok(def)) => Ok(def.clone()),
+            Some(Err(why)) => Err(io::Error::new(io::ErrorKind::InvalidData, why.as_str())),
             None if !held.read => Err(io::ErrorKind::WouldBlock.into()),
             None => Err(io::Error::new(
                 io::ErrorKind::NotFound,
