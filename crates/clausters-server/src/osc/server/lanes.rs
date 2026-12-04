@@ -960,23 +960,24 @@ impl EventLanes {
                 // The note that made the node releases it, at the line's end;
                 // one that continued a node leaves it to its maker.
                 if continued.is_none() {
-                    let message = match how {
-                        Release::Gate => OscMessage {
-                            addr: "/node_set".into(),
-                            args: vec![
-                                OscType::Int(node),
-                                OscType::String("gate".into()),
-                                OscType::Float(0.0),
-                            ],
-                        },
-                        Release::Free => OscMessage {
-                            addr: "/node_free".into(),
-                            args: vec![OscType::Int(node)],
-                        },
-                    };
-                    if let Err(why) = t.translate(&message, &mut release) {
-                        forget_unrun(t, &start);
-                        return Err(why);
+                    match how {
+                        Release::Gate => {
+                            let message = OscMessage {
+                                addr: "/node_set".into(),
+                                args: vec![
+                                    OscType::Int(node),
+                                    OscType::String("gate".into()),
+                                    OscType::Float(0.0),
+                                ],
+                            };
+                            if let Err(why) = t.translate(&message, &mut release) {
+                                forget_unrun(t, &start);
+                                return Err(why);
+                            }
+                        }
+                        // The command alone: the tree this side keeps loses the
+                        // node when it ends, not when its end is built.
+                        Release::Free => release.push(Cmd::FreeNode { id: node }),
                     }
                 }
                 // A note alone is its own line.

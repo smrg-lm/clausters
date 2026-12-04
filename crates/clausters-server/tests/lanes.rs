@@ -121,6 +121,20 @@ fn a_lanes_note_sounds_on_its_exact_samples() {
     assert_eq!(sounding(&out), vec![(4808, 9608)]);
 }
 
+/// **A note is in the tree while it sounds**, one released by a free as one
+/// released through its gate, and is out of it once it ended: what the server
+/// keeps of the tree is what is playing, not what was built.
+#[test]
+fn a_lanes_note_is_in_the_tree_while_it_sounds() {
+    let mut server = server();
+    set_lane(&mut server, &[(1000, 9600)]);
+    play(&mut server);
+    pull(&mut server, 60);
+    assert_eq!(subtree(&mut server, GROUP), 1, "it sounds");
+    pull(&mut server, 140);
+    assert_eq!(subtree(&mut server, GROUP), 0, "it ended");
+}
+
 /// **A loop plays the lane again on every pass** with no client in the loop:
 /// the feed follows the wrap, and each pass fires on its own sample.
 #[test]
