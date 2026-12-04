@@ -75,13 +75,13 @@ with Session() as s:
 '''
 
 host = GuiHost().boot()
-window = view(
+win = view(
     code(TEXT, language="python", name="code", weight=2.0),
     post(name="post", weight=1.0),
     split=True, title="code", w=720, h=520,
 ).open(host=host)
-editor = window.widget("code")
-out = window.widget("post")
+editor = win["code"]
+out = win["post"]
 
 # %% [markdown]
 # ## What a session printed
@@ -130,9 +130,9 @@ editor.set(saved=1)
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     try:
-        window.wait()
+        win.wait()
     finally:
         print(editor.query().props["text"])
         host.stop()
 else:
-    print("the editor is up - window.wait(10) to hold it, host.stop() to end")
+    print("the editor is up - win.wait(10) to hold it, host.stop() to end")

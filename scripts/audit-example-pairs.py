@@ -66,7 +66,7 @@ PLATFORM_RECEIVERS = {
     "os", "sys", "time", "math", "random", "json", "tempfile", "pathlib",
     "shutil", "struct", "itertools", "functools", "threading", "argparse",
     "asyncio", "subprocess", "textwrap", "collections", "array", "wave",
-    "Path", "np", "numpy", "traceback", "signal", "atexit", "datetime",
+    "Path", "np", "numpy", "traceback", "signal", "atexit", "datetime", "re",
 }
 
 # Names that are the language's own when called bare, with no receiver to say
@@ -301,8 +301,16 @@ def _py_callee(func: ast.expr) -> tuple[str | None, str | None]:
     if isinstance(func, ast.Name):
         return func.id, None
     if isinstance(func, ast.Attribute):
-        receiver = func.value.id if isinstance(func.value, ast.Name) else ""
-        return func.attr, receiver
+        if isinstance(func.value, ast.Name):
+            return func.attr, func.value.id
+        # what a standard library call answered is its own too:
+        # `re.search(...).group()` is no call of a client's
+        root = func.value
+        while isinstance(root, (ast.Call, ast.Attribute)):
+            root = root.func if isinstance(root, ast.Call) else root.value
+        if isinstance(root, ast.Name) and root.id in PLATFORM_RECEIVERS:
+            return func.attr, root.id
+        return func.attr, ""
     return None, None
 
 
@@ -1151,6 +1159,8 @@ def discover_pairs(declared: dict[str, tuple[str, str]], unpaired: dict[str, str
     for path in sorted(PY_EXAMPLES.rglob("*.py")):
         rel = path.relative_to(PY_EXAMPLES).with_suffix("")
         key = str(rel)
+        if rel.parts[0] == "out":
+            continue        # what a run left there, as on the page's side
         if key in unpaired:
             continue        # declared as having none, whatever the paths say
         if key in declared:

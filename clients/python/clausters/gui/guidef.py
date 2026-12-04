@@ -1213,11 +1213,11 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     afresh. For a panel of a synth's controls, which has no document to keep
     a history in; an application keeps its own. Off by default.
 
-    ``dock_page`` names **the page of the dock the window opens on**, on a
-    host booted with a dock: made if the dock has no page of that name, and
-    shown as the window opens -- an arrangement of its own for a kind of work.
-    With none the window opens on the page shown; a host with no dock reads
-    nothing in it.
+    ``dock_page`` says the window is **an application**, on a host booted
+    with a dock: it opens on a new page of its own, named by it (and numbered
+    when the name is taken), which holds it alone and goes as it closes. With
+    none the window is a panel, on the page shown, or on the first that is no
+    application's; a host with no dock reads nothing in it.
 
     ``dock_edge`` (``"top"`` or ``"bottom"``) puts the window **along that
     edge of the dock**, across its width, on every page and outside the

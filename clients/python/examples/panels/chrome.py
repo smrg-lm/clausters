@@ -326,13 +326,13 @@ def open_file():
                      layout(file_dialog(".", title="Open a file", open=True, name="chooser"),
                             h=0.0))
 
-    def on_chooser(tag, *payload):
+    def on_open(tag, *payload):
         if tag == "chosen":
             kind, *paths = payload
             print(f"open: {paths} ({kind})")
         box["chooser"].free()
 
-    box["chooser"].on_event(on_chooser)
+    box["chooser"].on_event(on_open)
 
 
 def save_file():
@@ -343,13 +343,13 @@ def save_file():
                                         open=True, name="chooser"),
                             h=0.0))
 
-    def on_chooser(tag, *payload):
+    def on_save(tag, *payload):
         if tag == "chosen":
             kind, *paths = payload
             print(f"save: {paths} ({kind})")
         box["chooser"].free()
 
-    box["chooser"].on_event(on_chooser)
+    box["chooser"].on_event(on_save)
 
 
 def on_bar(tag, *payload):

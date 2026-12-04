@@ -40,8 +40,8 @@ from clausters.gui import GuiHost, post, view
 
 # %%
 host = GuiHost().boot()
-window = view(post(name="post"), title="post", w=640, h=360).open(host=host)
-out = window.widget("post")
+win = view(post(name="post"), title="post", w=640, h=360).open(host=host)
+out = win["post"]
 
 # %% [markdown]
 # ## The four kinds
@@ -76,8 +76,8 @@ out.set(info="done\n")
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     try:
-        window.wait()
+        win.wait()
     finally:
         host.stop()
 else:
-    print("the post window is up - window.wait(10) to hold it, host.stop() to end")
+    print("the post window is up - win.wait(10) to hold it, host.stop() to end")

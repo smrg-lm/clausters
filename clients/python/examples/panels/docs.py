@@ -82,11 +82,11 @@ print(b.frames)
 }
 
 host = GuiHost().boot()
-window = view(
+win = view(
     docs(books=BOOKS, documents=DOCUMENTS, name="docs"),
     title="docs", w=640, h=560,
 ).open(host=host)
-panel = window.widget("docs")
+panel = win["docs"]
 
 # %% [markdown]
 # ## A link out, and help on a name
@@ -104,9 +104,9 @@ panel.set(help={"name": "Reading"})
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     try:
-        window.wait()
+        win.wait()
     finally:
         print(panel.query().props)
         host.stop()
 else:
-    print("the panel is up - window.wait(10) to hold it, host.stop() to end")
+    print("the panel is up - win.wait(10) to hold it, host.stop() to end")

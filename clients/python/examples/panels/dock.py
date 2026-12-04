@@ -16,8 +16,8 @@ menu splits, moves and closes its window. The same moves are verbs a script
 calls, and the arrangement they leave is data it can read and put back.
 
 Along the dock's bottom is a strip of **pages**, each an arrangement of its own: a
-window can name the page it opens on, the strip switches them, and a tab
-dropped on a page's tab moves its pane there. Switching a page frees nothing.
+window opens on the page shown, the strip switches them, and a tab dropped on a
+page's tab moves its pane there. Switching a page frees nothing.
 
 This file is organized as ``# %%`` cells (the VS Code / Jupyter convention) and
 **runs out of the box**. Install once, from the repo root::
@@ -57,8 +57,8 @@ note = view(label("a third pane makes room for itself", name="note"),
 # Drag the slider or the knob: the event names the widget it came from.
 
 # %%
-tone.widget("freq").on_event(lambda *payload: print("freq", *payload))
-level.widget("level").on_event(lambda *payload: print("level", *payload))
+tone["freq"].on_event(lambda *payload: print("freq", *payload))
+level["level"].on_event(lambda *payload: print("level", *payload))
 
 # %% [markdown]
 # ## Tabs and splits
@@ -82,13 +82,13 @@ host.dock_restore(layout)
 
 # %% [markdown]
 # ## Pages
-# A window naming its page opens on it, made and shown: ``mix`` on a page of
-# its own. ``tone`` is put on it too, beside ``mix``, and the first page is
-# shown again as it was left -- ``mix`` waits on its page, open.
+# A page is made as it is first shown, and a window opens on the page shown:
+# ``mix`` on one of its own. ``tone`` is put on it too, beside ``mix``, and the
+# first page is shown again as it was left -- ``mix`` waits on its page, open.
 
 # %%
-mix = view(knob(name="pan", value=0.5), title="mix", w=360, h=240,
-           dock_page="Mix").open(host=host)
+host.dock_call({"verb": "page", "name": "Mix"})
+mix = view(knob(name="pan", value=0.5), title="mix", w=360, h=240).open(host=host)
 host.dock_call({"verb": "place", "pane": tone})
 host.dock_call({"verb": "page", "name": "Main"})
 

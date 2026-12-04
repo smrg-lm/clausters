@@ -88,13 +88,13 @@ with Session() as s:
 `;
 
       const host = await new GuiHost().boot();
-      const window = await gui.view(
+      const win = await gui.view(
         { split: true, title: "code", w: 720, h: 520 },
         gui.code(TEXT, { language: "python", name: "code", weight: 2.0 }),
         gui.post({ name: "post", weight: 1.0 }),
       ).open(null, { host });
-      const editor = window.widget("code");
-      const out = window.widget("post");
+      const editor = win.widget("code");
+      const out = win.widget("post");
 
       // ---- what a session printed ----
       out.set({ info: "session started\n" });

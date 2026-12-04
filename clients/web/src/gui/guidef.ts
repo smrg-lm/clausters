@@ -1625,11 +1625,11 @@ export function view(
      */
     history?: boolean;
     /**
-     * **The page of the dock the window opens on**, on a host given a dock:
-     * made if the dock has no page of that name, and shown as the window
-     * opens -- an arrangement of its own for a kind of work. With none the
-     * window opens on the page shown; a host with no dock reads nothing in
-     * it.
+     * **The window is an application**, on a host given a dock: it opens on
+     * a new page of its own, named by this (and numbered when the name is
+     * taken), which holds it alone and goes as it closes. With none the
+     * window is a panel, on the page shown, or on the first that is no
+     * application's; a host with no dock reads nothing in it.
      */
     dockPage?: string;
     /**

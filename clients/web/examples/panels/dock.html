@@ -32,9 +32,8 @@ beside it -- and drag the line between two panels to give one more room. The
 panel's menu splits, moves and closes its window. The same moves are verbs the
 code calls, and the arrangement they leave is data it can read and put back.
 <br><br>Along the dock's bottom is a strip of <b>pages</b>, each an arrangement of
-its own: a window can name the page it opens on, the strip switches them, and a
-tab dropped on a page's tab moves its pane there. Switching a page frees
-nothing.</div>
+its own: a window opens on the page shown, the strip switches them, and a tab
+dropped on a page's tab moves its pane there. Switching a page frees nothing.</div>
       <div id="dock"></div>
       <button id="close">close the third pane</button>
       <pre id="log"></pre>
@@ -93,7 +92,8 @@ nothing.</div>
       await host.dockRestore(layout);
 
       // ---- pages ----
-      await gui.view({ title: "mix", w: 360, h: 240, dockPage: "Mix" },
+      await host.dockCall({ verb: "page", name: "Mix" });
+      await gui.view({ title: "mix", w: 360, h: 240 },
         gui.knob({ name: "pan", value: 0.5 })).open(null, { host });
       await host.dockCall({ verb: "place", pane: tone.id });
       await host.dockCall({ verb: "page", name: "Main" });

@@ -103,11 +103,11 @@ print(b.frames)
       };
 
       const host = await new GuiHost().boot();
-      const window = await gui.view(
+      const win = await gui.view(
         { title: "docs", w: 640, h: 560 },
         gui.docs({ books: BOOKS, documents: DOCUMENTS, name: "docs" }),
       ).open(null, { host });
-      const panel = window.widget("docs");
+      const panel = win.widget("docs");
 
       // ---- a link out, and help on a name ----
       panel.onEvent((...payload) => log(`docs ${payload.join(" ")}`));

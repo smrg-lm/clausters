@@ -62,6 +62,7 @@ one. Each row says which.
 | `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
 | `basics/demand.html` | demand-rate UGens, written page-first while the def DSL was being ported; the script twin is named in `clients/python/PLAN.md` |
 | `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of `io/embedded.py`, with no script counterpart for the same reason |
+| `basics/worker.html` | a session in a Worker on the page's engine, and ending one that hangs. A script is a process of its own already: the same separation is any script attached with `Session.live` to a server something else booted |
 | `basics/synth.html` | the smallest page there is: one def, one node, one slider. It is the web book's opening example and has no script twin by design |
 | `components/authored.html` | the `<clausters-bundle>` custom element over an authored bundle — a browser element, so there is nothing to port |
 | `components/demo.html` | as above |
@@ -183,6 +184,32 @@ in the middle of an example.
 | python | `stop` | the script's ending: it launched a headless `clausters-gui` process and stops it before exiting. The page's host is the tab |
 
 ### `panels/chrome`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `stop` | the script's ending, as in `panels/skeleton` |
+
+### `panels/code`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `query` | the script's ending: it prints the text the editor held when its window was closed. A page's window goes with the tab, and nobody is there to read it |
+| python | `stop` | the script's ending, as in `panels/skeleton` |
+
+### `panels/post`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `stop` | the script's ending, as in `panels/skeleton` |
+
+### `panels/docs`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `query` | the script's ending: where the panel was when its window was closed, as in `panels/code` |
+| python | `stop` | the script's ending, as in `panels/skeleton` |
+
+### `panels/dock`
 
 | Only in | Call | Why |
 |---|---|---|

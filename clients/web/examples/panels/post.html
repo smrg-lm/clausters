@@ -48,9 +48,9 @@ thousand lines written at once cost the write.</div>
 
       // ---- a post window ----
       const host = await new GuiHost().boot();
-      const window = await gui.view({ title: "post", w: 640, h: 360 },
+      const win = await gui.view({ title: "post", w: 640, h: 360 },
         gui.post({ name: "post" })).open(null, { host });
-      const out = window.widget("post");
+      const out = win.widget("post");
 
       // ---- the four kinds ----
       out.set({ info: "session started\n" });
