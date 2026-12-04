@@ -11,6 +11,9 @@
  * @module
  */
 
+import type { EngineExports } from "../engine/faust-link.ts";
+import { faustLinker } from "./apps-faust.ts";
+
 /** What the page hands a thread. */
 interface ThreadStart {
     glue: string;
@@ -38,7 +41,7 @@ scope.onmessage = async (event) => {
     // **A call into the page's storage waits here**: the request's address
     // goes to the file worker, and this thread sleeps on its state until the
     // worker answers, which a worker may do and the main thread may not.
-    (globalThis as { __claustersApps?: unknown }).__claustersApps = {
+    const doors = {
         file(request: number): void {
             files.postMessage(request);
             Atomics.wait(new Int32Array(memory.buffer), request >> 2, 0);
@@ -62,14 +65,24 @@ scope.onmessage = async (event) => {
             post({ engine, rate, channels });
             return true;
         },
+        /** A Faust def for the page's compiler, which answers the host (`apps.ts`). */
+        compileFaust(ticket: number, name: string, kind: string, def: string, cached: boolean): void {
+            post({ faust: { ticket, name, kind, def, cached } });
+        },
     };
     const host = await import(glue) as {
-        initSync(options: { module: WebAssembly.Module; memory: WebAssembly.Memory; thread_stack_size: number }): {
-            __wbindgen_thread_destroy?: () => void;
-        };
+        initSync(options: {
+            module: WebAssembly.Module;
+            memory: WebAssembly.Memory;
+            thread_stack_size: number;
+        }): EngineExports & { __wbindgen_thread_destroy?: () => void };
         apps_thread_run(body: number): void;
     };
     const exports = host.initSync({ module, memory, thread_stack_size: stack });
+    (globalThis as { __claustersApps?: unknown }).__claustersApps = {
+        ...doors,
+        linkFaust: faustLinker(exports, memory),
+    };
     try {
         host.apps_thread_run(body);
     } finally {

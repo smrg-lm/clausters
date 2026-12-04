@@ -1,4 +1,5 @@
-// The page's Faust compiler, as the **offline renderer** reaches it.
+// The page's Faust compiler, as the **offline renderer** and the **editing
+// applications' engine** reach it.
 //
 // The live engine reaches the same compiler through the worklet: `/def_send
 // faust` parks a request, the worklet hands it to the NRT worker and the answer
@@ -17,9 +18,13 @@
 // plays and renders Faust, which is 26 MiB and only in that page; what it would
 // cost is the render path depending on whether an engine happens to exist.
 //
-// Nothing here is loaded until a score actually sends a Faust def.
+// The applications' engine (`gui/apps.ts`) has no worker of its own to hand a
+// def to -- its thread sleeps in the shared memory and hears no message -- so the
+// page asks this one for it. It answers whenever, as the live engine's does.
+//
+// Nothing here is loaded until a score, or an application, has a Faust def.
 
-/** One def to compile: the three fields `faustJobs` reads out of a score. */
+/** One def to compile: the fields `faustJobs` reads out of a score. */
 export interface FaustJob {
     name: string;
     /** `"source"`, `"boxes"` or `"signals"`. */
@@ -54,7 +59,7 @@ function compiler(workerUrl?: URL | string): Worker {
     if (worker !== null) return worker;
     if (typeof Worker === "undefined") {
         throw new Error(
-            "this page has no Worker, so it cannot compile a Faust def for an offline render",
+            "this page has no Worker, so it cannot compile a Faust def",
         );
     }
     const url = workerUrl ?? new URL("./nrt-worker.js", import.meta.url);
@@ -67,6 +72,20 @@ function compiler(workerUrl?: URL | string): Worker {
         done(reply);
     };
     return worker;
+}
+
+/** Compiles one def, or rejects with the compiler's own message. */
+export function compileFaustDef(job: FaustJob, workerUrl?: URL | string): Promise<CompiledDef> {
+    return new Promise((resolve, reject) => {
+        const w = compiler(workerUrl);
+        const t = ++ticket;
+        waiting.set(t, (reply) => {
+            if ("error" in reply) reject(new Error(reply.error));
+            else resolve({ name: job.name, bytes: reply.bytes, json: reply.json });
+        });
+        const { name, kind, def, cached } = job;
+        w.postMessage({ type: "faust", ticket: t, name, kind, def, cached });
+    });
 }
 
 /**
@@ -82,18 +101,11 @@ export function compileFaustDefs(
     jobs: FaustJob[],
     workerUrl?: URL | string,
 ): Promise<CompiledDef[]> {
-    const w = compiler(workerUrl);
     return Promise.all(
-        jobs.map(
-            (job) =>
-                new Promise<CompiledDef>((resolve, reject) => {
-                    const t = ++ticket;
-                    waiting.set(t, (reply) => {
-                        if ("error" in reply) reject(new Error(`${job.name}: ${reply.error}`));
-                        else resolve({ name: job.name, bytes: reply.bytes, json: reply.json });
-                    });
-                    w.postMessage({ type: "faust", ticket: t, ...job });
-                }),
+        jobs.map((job) =>
+            compileFaustDef(job, workerUrl).catch((error: Error) => {
+                throw new Error(`${job.name}: ${error.message}`);
+            }),
         ),
     );
 }

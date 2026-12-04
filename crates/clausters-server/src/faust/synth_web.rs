@@ -30,6 +30,7 @@ use crate::dsp::{NUM_AUDIO_BUSES, ProcessCtx};
 use crate::faust::ffi;
 use crate::faust::json_ui::{DefLayout, SoundfileSlot};
 use crate::faust::node::FaustBody;
+use crate::faust::shared::catch_up;
 use crate::faust::soundfile::SoundfileData;
 use crate::node::SynthNode;
 
@@ -62,8 +63,10 @@ pub struct FaustDef {
 }
 
 // SAFETY: a def is immutable after `link`, and the two function pointers are
-// table indices into the one instance every thread of this build shares (a
-// page's engine has exactly one). Nothing here is mutated after construction.
+// table indices. An engine that is one instance has one table; one that runs on
+// several threads has a table each, and `shared::catch_up`, before every call
+// through them, puts the def at the same indices in the caller's. Nothing here
+// is mutated after construction.
 unsafe impl Send for FaustDef {}
 unsafe impl Sync for FaustDef {}
 
@@ -203,6 +206,7 @@ impl FaustSynth {
             }
             soundfiles.push(data);
         }
+        catch_up();
         (def.init)(base, sample_rate as i32);
         // SAFETY: every offset was checked against `struct_bytes` in `link`,
         // and the allocation covers that many bytes.
@@ -230,6 +234,7 @@ impl SynthNode for FaustSynth {
     }
 
     fn process(&mut self, ctx: &mut ProcessCtx) {
+        catch_up();
         let (compute, dsp) = (self.def.compute, self.dsp.as_mut_ptr() as *mut u8);
         self.body.process(ctx, |frames, inputs, outputs| {
             compute(dsp, frames, inputs, outputs)
@@ -247,6 +252,7 @@ impl SynthNode for FaustSynth {
         for (i, held) in self.held.iter_mut().enumerate() {
             *held = self.body.control_state(i).map_or(0.0, |(v, _)| v);
         }
+        catch_up();
         (self.def.init)(self.dsp.as_mut_ptr() as *mut u8, self.sample_rate);
         for (i, held) in self.held.iter().enumerate() {
             self.body.write_zone(i, *held);

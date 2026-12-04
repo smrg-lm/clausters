@@ -17,7 +17,9 @@
 //!   running in the engine's Worker and the def arrives as a **second wasm
 //!   module linked into the engine's own linear memory**, its `compute` reached
 //!   through the engine's `__indirect_function_table`. `compiler_web` is the
-//!   queue the host drains and answers; `synth_web` is the node. See
+//!   queue the host drains and answers; `synth_web` is the node, `math` the
+//!   functions a module imports, and `shared` the same link in an engine whose
+//!   memory several threads share, as the applications' is. See
 //!   `docs/decisions.md`, "The page's Faust is a second wasm module linked into
 //!   the engine's own memory".
 //!
@@ -59,6 +61,13 @@ pub mod compiler;
 #[cfg(target_arch = "wasm32")]
 #[path = "compiler_web.rs"]
 pub mod compiler;
+
+// The page's own: the libm a module imports, and a module linked into an
+// engine that runs on several threads.
+#[cfg(target_arch = "wasm32")]
+pub mod math;
+#[cfg(target_arch = "wasm32")]
+pub mod shared;
 
 pub mod node;
 #[cfg(not(target_arch = "wasm32"))]

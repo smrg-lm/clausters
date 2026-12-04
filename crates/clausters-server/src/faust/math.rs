@@ -13,7 +13,8 @@
 //! integer `_abs`. Exporting more than a given module imports costs nothing --
 //! a missing one is what a page would hear as silence.
 //!
-//! These exist only in the wasm build: natively the engine links libfaust and
+//! Every wasm module with an engine in it exports them, being exported from
+//! here. They exist only in the wasm build: natively the engine links libfaust and
 //! Faust's own code calls the platform's libm directly.
 
 macro_rules! unary {

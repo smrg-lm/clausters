@@ -9,12 +9,15 @@
  * render quantum is the engine's blocks, processed in place
  * (`apps_engine_process`) and copied out of the memory into the channels.
  * Commands reach the engine through its lock-free FIFOs in the same memory,
- * so nothing crosses the worklet's port.
+ * and so do the Faust modules it links, so nothing crosses the worklet's port
+ * but a clock read.
  *
  * @module
  */
 
 import "../engine/worklet-shim.ts";
+import type { EngineExports } from "../engine/faust-link.ts";
+import { faustLinker } from "./apps-faust.ts";
 import {
     apps_engine_block,
     apps_engine_clock,
@@ -43,7 +46,11 @@ class AppsEngineProcessor extends AudioWorkletProcessor {
     constructor(options: { processorOptions: EngineStart }) {
         super();
         const { module, memory, engine, channels, stack } = options.processorOptions;
-        initSync({ module, memory, thread_stack_size: stack } as never);
+        const exports = initSync({ module, memory, thread_stack_size: stack } as never);
+        // a def the application sends is linked here too, when it first plays
+        (globalThis as { __claustersApps?: unknown }).__claustersApps = {
+            linkFaust: faustLinker(exports as unknown as EngineExports, memory),
+        };
         this.memory = memory;
         this.engine = engine;
         this.channels = channels;

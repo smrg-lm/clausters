@@ -54,7 +54,8 @@ struct PageEngine {
 /// half handed to the page's worklet, the handle answered.
 pub(crate) fn open() -> Result<AppEngine, String> {
     let rate = f32::from_bits(RATE.load(Ordering::Acquire));
-    let (app, engine) = AppEngine::detached(rate, CHANNELS);
+    let (mut app, engine) = AppEngine::detached(rate, CHANNELS);
+    app.compile_with(super::apps_faust::compiler());
     let page = Box::into_raw(Box::new(PageEngine {
         engine,
         out: vec![0.0; BLOCK_SIZE * CHANNELS],

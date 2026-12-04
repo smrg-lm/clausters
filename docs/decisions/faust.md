@@ -386,8 +386,9 @@ does show up, and without it the engine just never answers.
 *wasm-bindgen drops the exports the linker synthesized*, `__indirect_function_table`
 among them, so `--export-table` on the Rust side is not enough — the whole design
 rests on that table and it was gone from the staged bundle. `--keep-lld-exports`
-on the engine's bundle alone keeps it; the other three bundles link no second
-module and keep the smaller surface.
+keeps it on the two bundles that hold an engine (the page's own, and the
+applications' build of the host); the others link no second module and keep the
+smaller surface.
 
 **The interpreters are the server's, and they run in the page.** A def sent as a
 box or a signal tree is read by `faust::boxes` and `faust::signals` — the same
@@ -522,3 +523,50 @@ which the compiler folds to `2.0f`, and `int(x) % float(4)` is byte-identical to
 other has no use for — Python has the float literal — which is the divergence the
 non-divergence rule exists to prevent, paid for a distinction nothing can hear.
 Recorded in the web client's book, under the platform's own limits.
+
+## An engine on several threads links a Faust def in each of them
+
+*2026-12-04.*
+
+A page holds two engines. Its own is one instance of one module, in an
+AudioWorklet, and the entry above is written for it. The one the editing
+applications play on is in the host's module, over a memory its threads share:
+the application's thread serves it and makes its nodes, and the AudioWorklet
+processes it. It was built without the Faust family, so one page's two engines
+answered `/def_send faust` in two ways, and a project's Faust def sounded in a
+script and not in a roll.
+
+What differs between them is one thing. **Threads of a shared memory do not share
+the function table**: each is an instance of the module with a table of its own,
+so a def linked by one is in no slot of the others, and calling it there is a trap
+or another def's `compute`. `init` is called where a node is made and `compute`
+where it plays, which are two threads.
+
+**So the module is kept in the shared memory, and each thread links what it has
+not just before it calls a def** (`faust::shared::catch_up`, one atomic read when
+there is nothing new). The order they were linked in first is a list, every
+instance starts with the same table and nothing else grows it, so linking in that
+order gives the same slots and the number a def holds is right in all. A thread
+that got another number would play the wrong def, so it stops there instead.
+
+- **Not a message to the worklet, with the `/done` waiting for its answer.** A
+  worklet whose context is suspended, which is every page before its first
+  gesture, may take no message: the def would not be loaded until something
+  played. Linking at the call needs no answer.
+- **Not before the block, for every block.** A def linked between that look and
+  the commands the block takes would be called and not be there. At the call, the
+  node exists, so the def it is made of is in the list.
+
+**The module has to say its memory is shared.** The backend emits an import of a
+plain memory, and an engine refuses one that is shared for it. The code is the
+same for both, so the import's limits are rewritten (`wasm_module::share_memory`)
+rather than the compiler asked for another kind, which it has not.
+
+**Everything else is the page's engine's**: the same queue in the server, the same
+compiler in the same worker with its cache by content, the same link, the same
+libm. The acceptance is the same page run on either engine
+(`clients/web/tests/faust.html`, with `?isolated&apps`). It found that the second
+engine was also opened with a server's default transports and no taps, where the
+native one has the applications' transports and a segment: both are opened with
+one set of limits now, and a client's streams are served at the period it asked
+for rather than at the application's rest.

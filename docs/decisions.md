@@ -118,6 +118,7 @@ quoted title lands here, on the link to the entry.
 - [The LLVM in the wheel is the one the JIT reaches](decisions/faust.md#the-llvm-in-the-wheel-is-the-one-the-jit-reaches)
 - [The page's Faust is a second wasm module linked into the engine's own memory](decisions/faust.md#the-pages-faust-is-a-second-wasm-module-linked-into-the-engines-own-memory)
 - [A page has one number type, and Faust's promotion makes that cost nothing](decisions/faust.md#a-page-has-one-number-type-and-fausts-promotion-makes-that-cost-nothing)
+- [An engine on several threads links a Faust def in each of them](decisions/faust.md#an-engine-on-several-threads-links-a-faust-def-in-each-of-them)
 
 ## [Third-party plugins](decisions/plugins.md)
 

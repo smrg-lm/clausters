@@ -48,13 +48,19 @@
       compiler answers later. What the last measurement proves is that the
       render compiled and linked them before starting, and that the samples it
       produced carry the same pitch the live engine just played.
+
+      `?isolated&apps` is the same page on the other engine a page can hold,
+      the one the editing applications play on: the same defs, the same
+      measures. That engine is one module on two threads, so what it adds is a
+      def linked in the thread that makes a node and in the one that plays it.
     -->
     <script type="module">
-      import { Session, FaustDef, Synth, Bus, Buffer, Routine, data } from "../dist/index.js";
-      import { loadCore } from "../dist/page.js";
+      import { Session, FaustDef, GuiHost, Synth, Bus, Buffer, Routine, data } from "../dist/index.js";
+      import { guiHost, loadCore } from "../dist/page.js";
       import { boxes, signals } from "../dist/defs/index.js";
 
       const smoke = new URLSearchParams(location.search).has("smoke");
+      const apps = new URLSearchParams(location.search).has("apps");
       const log = (line) => {
         document.getElementById("log").textContent += line + "\n";
       };
@@ -77,7 +83,10 @@
       };
 
       async function run() {
-        const session = await Session.embed();
+        const session = apps
+          ? await Session.live(undefined,
+            { engine: await new GuiHost({ gui: await guiHost() }).boot() })
+          : await Session.embed();
         const server = session.server;
         const bus = Bus.audio(1, { server });
         // The engine runs at the context's rate; the client does not publish
@@ -287,7 +296,7 @@
           .map(([l, p, hz]) => `${l} ${p.toFixed(2)}/${Math.round(hz)}Hz`)
           .join(", ");
         verdict(ok
-          ? `PASS: source, boxes and signals all compiled in the page and ` +
+          ? `PASS: ${apps ? "on the applications' engine, " : ""}source, boxes and signals all compiled in the page and ` +
             `sounded (${shape}), /node_set moved freq to ~${Math.round(high)} Hz, ` +
             `an offline render of the three peaked ${nrtPeak.toFixed(2)} at ` +
             `~${Math.round(nrtHz)} Hz, a soundfile read a ${sfLength}-frame ` +

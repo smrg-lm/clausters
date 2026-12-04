@@ -23,6 +23,10 @@
 //! nodes, buses, buffers and transport commands.
 
 pub mod app;
+/// A Faust def to compile in a page, and how a thread of one links what was
+/// compiled ([`PageCompiler`]).
+#[cfg(all(feature = "faust", target_arch = "wasm32"))]
+pub use clausters::faust::{compiler::CompileJob, shared::set_linker as set_faust_linker};
 /// Where the replies to a client of the engine in its own process go
 /// ([`AppEngine::set_local_sink`]).
 pub use clausters::osc::server::LocalSink;
@@ -68,8 +72,15 @@ pub const CLIENT_SHARE: IdShare = IdShare { index: 0, of: 2 };
 /// window takes one of its own, and the applications have half of them
 /// ([`APPS_SHARE`]), so a server's default would leave room for a few
 /// windows only.
-#[cfg(feature = "realtime")]
 const TRANSPORTS: usize = 64;
+
+/// The engine's limits: a server's, with the applications' transports.
+fn limits() -> clausters::dsp::Limits {
+    clausters::dsp::Limits {
+        transports: TRANSPORTS,
+        ..clausters::dsp::Limits::default()
+    }
+}
 
 /// A transport's loop and end mark, as last told.
 type Standing = (Option<(u64, u64)>, Option<u64>);
@@ -146,6 +157,9 @@ pub struct AppEngine {
     /// last placed it, published as the bits of an `f64` for a reader on
     /// another thread ([`Self::unix_epoch_cell`]).
     epoch: Arc<AtomicU64>,
+    /// **Who compiles a Faust def for it**, in a page ([`PageCompiler`]).
+    #[cfg(all(feature = "faust", target_arch = "wasm32"))]
+    compiler: Option<Box<dyn PageCompiler>>,
     /// The audio device the engine runs on; `None` for an engine driven by
     /// hand, block by block.
     #[cfg(feature = "realtime")]
@@ -200,6 +214,8 @@ impl AppEngine {
             standings: HashMap::new(),
             readers: Vec::new(),
             epoch: Arc::new(AtomicU64::new(now.to_bits())),
+            #[cfg(all(feature = "faust", target_arch = "wasm32"))]
+            compiler: None,
             #[cfg(feature = "realtime")]
             _backend: None,
             #[cfg(feature = "realtime")]
@@ -209,12 +225,23 @@ impl AppEngine {
 
     /// **An engine with no device**, at `sample_rate` and `channels` wide,
     /// and the engine's half that processes it, for whoever drives it block
-    /// by block (a test).
+    /// by block: a page's AudioWorklet, a test. It is the engine
+    /// `Self::open_at` opens in all but where its samples go, its taps and its
+    /// meters in a segment of its own memory.
     pub fn detached(
         sample_rate: f32,
         channels: usize,
     ) -> (AppEngine, clausters::server::engine::Engine) {
-        let (engine, handle) = clausters::server::engine::engine_pair(sample_rate, channels);
+        use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
+        let (engine, handle) = clausters::server::engine::engine_pair_full(
+            sample_rate,
+            channels,
+            0,
+            Some(clausters::server::ipc::Segment::in_memory()),
+            DEFAULT_AUDIO_BUSES,
+            DEFAULT_CONTROL_BUSES,
+            limits(),
+        );
         (AppEngine::over(handle), engine)
     }
 
@@ -234,18 +261,10 @@ impl AppEngine {
     #[cfg(feature = "realtime")]
     pub fn open_at(shm: Option<&std::path::Path>) -> Result<AppEngine, String> {
         use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
-        use clausters::server::ipc::{
-            DEFAULT_TAP_FRAMES, DEFAULT_TAPS, IpcPeer, Regions, Role, Segment,
-        };
+        use clausters::server::ipc::{IpcPeer, Regions, Role, Segment};
         let segment = match shm {
             Some(path) => {
-                let regions = Regions {
-                    control_buses: DEFAULT_CONTROL_BUSES,
-                    audio_buses: DEFAULT_AUDIO_BUSES,
-                    taps: DEFAULT_TAPS,
-                    tap_frames: DEFAULT_TAP_FRAMES,
-                };
-                let (segment, _) = Segment::open_or_create(path, regions)
+                let (segment, _) = Segment::open_or_create(path, Regions::default())
                     .map_err(|e| format!("the segment at {}: {e}", path.display()))?;
                 if !segment.claim_control() {
                     return Err(format!(
@@ -263,10 +282,7 @@ impl AppEngine {
             None,
             DEFAULT_AUDIO_BUSES,
             DEFAULT_CONTROL_BUSES,
-            clausters::dsp::Limits {
-                transports: TRANSPORTS,
-                ..clausters::dsp::Limits::default()
-            },
+            limits(),
             None,
             0,
             &clausters::server::backend::Devices::default(),
@@ -455,6 +471,12 @@ impl AppEngine {
         let before = self.server.ring_packets();
         let _quit = self.server.step();
         self.server.ring_packets() != before
+    }
+
+    /// **How long its server may go without a turn** while nothing is asked of
+    /// it ([`OscServer::tick`]): what whoever serves its clients rests for.
+    pub fn tick(&self) -> std::time::Duration {
+        self.server.tick()
     }
 
     /// The engine's rate.
@@ -875,6 +897,8 @@ impl AppEngine {
     /// topped up. Called on the application's turn.
     pub fn pump(&mut self) {
         self.follow_wall();
+        #[cfg(all(feature = "faust", target_arch = "wasm32"))]
+        self.take_compiled();
         self.server.step();
         for handed in self.server.take_handed() {
             match handed {
@@ -907,6 +931,60 @@ impl AppEngine {
         for (lane, _) in self.lanes.all() {
             self.feed_lane(lane);
         }
+        // last, so what this turn queued is asked for on it
+        #[cfg(all(feature = "faust", target_arch = "wasm32"))]
+        self.ask_to_compile();
+    }
+}
+
+/// **The page's Faust compiler, as the engine reaches it.** Natively the server
+/// compiles on a thread of its own. A page's compiler is a worker that answers
+/// later, so the engine hands it what its server queued and takes back what it
+/// answered on the application's turn ([`AppEngine::pump`]).
+#[cfg(all(feature = "faust", target_arch = "wasm32"))]
+pub trait PageCompiler: Send {
+    /// Asks for `job`, answered by its ticket.
+    fn ask(&mut self, job: CompileJob);
+    /// What was answered since it was last asked.
+    fn answered(&mut self) -> Vec<Compiled>;
+}
+
+/// **One compile answered**: the module and the compiler's description of it, or
+/// the compiler's own words for why not.
+#[cfg(all(feature = "faust", target_arch = "wasm32"))]
+pub struct Compiled {
+    pub ticket: u64,
+    pub outcome: Result<(Vec<u8>, String), String>,
+}
+
+#[cfg(all(feature = "faust", target_arch = "wasm32"))]
+impl AppEngine {
+    /// **Who compiles a Faust def for this engine**, from now on.
+    pub fn compile_with(&mut self, compiler: Box<dyn PageCompiler>) {
+        self.compiler = Some(compiler);
+    }
+
+    /// What was compiled, each def linked into this thread's instance: the
+    /// server's next turn answers whoever sent it.
+    fn take_compiled(&mut self) {
+        let Some(compiler) = self.compiler.as_mut() else {
+            return;
+        };
+        for Compiled { ticket, outcome } in compiler.answered() {
+            let def =
+                outcome.and_then(|(module, json)| clausters::faust::shared::link(&module, &json));
+            self.server.finish_faust(ticket, def);
+        }
+    }
+
+    /// What the server queued, handed to the compiler.
+    fn ask_to_compile(&mut self) {
+        let Some(compiler) = self.compiler.as_mut() else {
+            return;
+        };
+        for job in self.server.take_faust_jobs() {
+            compiler.ask(job);
+        }
     }
 }
 
@@ -923,7 +1001,8 @@ const RING_REST: std::time::Duration = std::time::Duration::from_millis(32);
 /// client of the engine is served while the application does nothing. The
 /// segment has no signal a writer can wake a reader with, so it looks: at
 /// once again after a turn that served a packet, and at a rest that doubles
-/// up to `RING_REST` while nothing arrives. It ends when the engine goes.
+/// up to `RING_REST`, or to what a client subscribed to needs, while nothing
+/// arrives. It ends when the engine goes.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn serve_ring(
     engine: &Arc<Mutex<AppEngine>>,
@@ -935,15 +1014,15 @@ pub fn serve_ring(
             let Some(engine) = weak.upgrade() else {
                 return;
             };
-            let served = engine
+            let (served, tick) = engine
                 .lock()
-                .map(|mut engine| engine.serve())
-                .unwrap_or(false);
+                .map(|mut engine| (engine.serve(), engine.tick()))
+                .unwrap_or((false, RING_REST));
             drop(engine);
             rest = if served {
                 RING_BUSY
             } else {
-                (rest * 2).min(RING_REST)
+                (rest * 2).min(RING_REST).min(tick)
             };
             std::thread::sleep(rest);
         }
@@ -1480,9 +1559,10 @@ mod tests {
         }
         assert!(!app.rolling(1), "the end the server took was handed on");
         let shape = app.shape();
-        assert_eq!(
-            shape.transports,
-            clausters::dsp::Limits::default().transports
+        assert_eq!(shape.transports, TRANSPORTS, "as the one on a device has");
+        assert!(
+            app.handle().segment().is_some(),
+            "and taps a client streams a bus from"
         );
         assert_ne!(APPS_SHARE, CLIENT_SHARE);
     }

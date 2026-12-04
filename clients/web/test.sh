@@ -330,6 +330,7 @@ run_pages() {
     run_page faust-artifact.html # what the vendored Faust compiler emits, asserted
     run_page faust.html    # a FaustDef compiled in the page, sounding, and set by name
     fetched 'vendor/faust/libfaust-wasm' "Faust compiler"   # the positive half of not_fetched
+    run_page "faust.html?isolated&apps" # the same page on the applications' engine, on two threads
 
     # The components and lifecycle acceptances mount the example bundles, which are
     # build products: git-ignored, written into examples/out/ by the examples' own

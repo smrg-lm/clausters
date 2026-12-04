@@ -236,11 +236,6 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **A page's applications play no Faust def**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The engine they hold is
-  built without the family, so a project's Faust defs sound natively and in a
-  page's own engine, and not in its applications.
-
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 

@@ -225,8 +225,10 @@ arboard = { version = "3.6", default-features = false, features = ["wayland-data
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # **The engine an editing application holds**, in the applications' build
 # (`apps`): the same crate as natively, without the audio device, its
-# processing half run by the page's AudioWorklet over the shared memory.
-clausters-app-engine = { path = "../clausters-app-engine", optional = true }
+# processing half run by the page's AudioWorklet over the shared memory. Both
+# def families, as the page's own engine: `faust` links no libfaust here, the
+# compiler being the one the page carries (`clausters::faust`).
+clausters-app-engine = { path = "../clausters-app-engine", optional = true, features = ["faust"] }
 # Same wgpu as native, but with the WebGL2 backend compiled in alongside the
 # default WebGPU one (cargo unifies features, so the wasm build gets webgpu +
 # webgl while native stays webgpu/native-only). This is what lets `gpu.rs` fall

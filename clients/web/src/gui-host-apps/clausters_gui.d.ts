@@ -236,6 +236,12 @@ export function apps_engine_process(engine: number): number;
 export function apps_engine_rate(rate: number): void;
 
 /**
+ * **One def compiled, or not**, said by the page on its main thread: the
+ * module's bytes and the compiler's JSON, or its error in `failed`.
+ */
+export function apps_faust_compiled(ticket: number, module: Uint8Array, json: string, failed?: string | null): void;
+
+/**
  * **The suite's check of a page's files** (`clients/web/tests/apps.html`):
  * a thread makes a folder, writes a file, reads part of it back from where
  * it sought, lists, moves and removes, through `clausters_core::platform::files` --

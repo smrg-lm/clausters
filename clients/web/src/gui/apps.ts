@@ -11,6 +11,7 @@
  * @module
  */
 
+import { type FaustJob, compileFaustDef } from "../engine/faust-compiler.ts";
 import { engraverUrlOf } from "../notation/_verovio.ts";
 
 type HostGlue = typeof import("../gui-host/clausters_gui.js");
@@ -24,6 +25,8 @@ interface ThreadSays {
     channels?: number;
     /** The host whose loop is woken. */
     said?: number;
+    /** A Faust def its engine was sent, to compile. */
+    faust?: FaustJob & { ticket: number };
 }
 
 /** **Where the applications' engine plays**, once the page made its worklet. */
@@ -76,13 +79,15 @@ export async function appsHost(
             });
             worker.onerror = (event) => console.error(`clausters: thread ${name}: ${event.message}`);
             // what the thread asks of the page: a thread of its own, its
-            // engine on the page's output, its host's loop woken
+            // engine on the page's output, its host's loop woken, a def compiled
             worker.onmessage = (event: MessageEvent<ThreadSays>) => {
-                const { spawn: thread, engine, channels, said } = event.data;
+                const { spawn: thread, engine, channels, said, faust } = event.data;
                 if (thread !== undefined) {
                     spawn(thread.name, thread.body);
                 } else if (said !== undefined) {
                     (glue as unknown as { apps_said(host: number): void }).apps_said(said);
+                } else if (faust !== undefined) {
+                    void compileFaust(glue, faust);
                 } else if (engine !== undefined && memory !== null) {
                     void startEngine(context, module, memory, engine, channels ?? 2);
                 }
@@ -120,6 +125,22 @@ export async function appsHost(
         return exports;
     };
     return { glue, init };
+}
+
+/**
+ * **A Faust def for the applications' engine**, compiled by the page's compiler
+ * and answered to the host, whose threads link it (`apps-faust.ts`).
+ */
+async function compileFaust(glue: HostGlue, job: FaustJob & { ticket: number }): Promise<void> {
+    const { apps_faust_compiled: answer } = glue as unknown as {
+        apps_faust_compiled(ticket: number, module: Uint8Array, json: string, failed?: string): void;
+    };
+    try {
+        const { bytes, json } = await compileFaustDef(job);
+        answer(job.ticket, new Uint8Array(bytes), json);
+    } catch (error) {
+        answer(job.ticket, new Uint8Array(0), "", error instanceof Error ? error.message : String(error));
+    }
 }
 
 /** The page's file worker, over the shared memory (`apps-files.ts`). */

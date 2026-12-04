@@ -669,13 +669,15 @@ try {
     from = await run(`import { level } from "./parts/level.mjs"; level + 1`, Math.max(...files));
     check(await waitFor("-> 42", from), "which imports a module of the project, read from the storage");
     from = await run(
-      `import { Project, Session, SynthDef } from "clausters"; import { control, out, sine } from "clausters/defs"; ` +
+      `import { FaustDef, Project, Session, SynthDef } from "clausters"; import { control, out, sine } from "clausters/defs"; ` +
         `const s = await Session.live(); await new SynthDef("piece_tone", out(0, sine(660).mul(control("amp", 0)))).send(s.server); ` +
+        `await FaustDef.fromSource("piece_faust", "process = 0;").send(s.server); ` +
         `(await Project.find()).root`,
     );
-    check(await waitFor('-> "/piece"', from), "is in the project");
+    check(await waitFor('-> "/piece"', from, 30000), "is in the project");
     const inside = await held("piece");
-    check(inside.includes("defs/synthdefs/piece_tone.json"), "and keeps its defs in it");
+    check(inside.includes("defs/synthdefs/piece_tone.json") && inside.includes("defs/faustdefs/piece_faust.json"),
+      "and keeps its defs of both families in it");
 
     // out of the page: the folder as a zip, unpacked on the disk
     const disk = mkdtempSync(join(tmpdir(), "editor-page-project-"));

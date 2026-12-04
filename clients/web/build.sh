@@ -75,7 +75,8 @@ fi
 # crates/clausters-gui/wasm-apps-toolchain, into a target directory of its own; every
 # other build stays on stable. The link arguments make the memory shared and
 # imported, and export what wasm-bindgen sets each thread's stack and storage
-# up with.
+# up with; the last two are the engine's, as `crates/clausters-web/build.rs` asks
+# for them: the function table a Faust def's `compute` is appended to.
 apps_toolchain=$(tr -d '[:space:]' < ../../crates/clausters-gui/wasm-apps-toolchain)
 if ! rustup run "$apps_toolchain" rustc --version >/dev/null 2>&1 \
     || ! rustup component list --toolchain "$apps_toolchain" --installed 2>/dev/null \
@@ -87,7 +88,7 @@ fi
 apps_flags="-C target-feature=+atomics,+bulk-memory,+mutable-globals"
 for arg in --shared-memory --max-memory=4294967296 --import-memory \
     --export=__wasm_init_tls --export=__tls_size --export=__tls_align \
-    --export=__tls_base --export=__heap_base; do
+    --export=__tls_base --export=__heap_base --export-table --growable-table; do
     apps_flags="$apps_flags -C link-arg=$arg"
 done
 # shellcheck disable=SC2086
@@ -95,7 +96,7 @@ done
     --target wasm32-unknown-unknown -Z build-std=std,panic_abort \
     --target-dir ../../target/wasm-apps --features font-atlas,apps)
 
-# `--keep-lld-exports` on the engine alone: wasm-bindgen drops the exports the
+# `--keep-lld-exports` on the two builds with an engine: wasm-bindgen drops the exports the
 # linker synthesized, and one of them is `__indirect_function_table` -- the
 # table a Faust module's `compute` is appended to, without which a def compiles
 # in the page and then has nowhere to be called from. The other bundles have no
@@ -104,7 +105,7 @@ wasm-bindgen --target web --keep-lld-exports --out-dir dist/engine \
     "../../target/wasm32-unknown-unknown/$profile/clausters_web.wasm"
 wasm-bindgen --target web --out-dir dist/gui-host \
     "../../target/wasm32-unknown-unknown/$profile/clausters_gui.wasm"
-wasm-bindgen --target web --out-dir dist/gui-host-apps \
+wasm-bindgen --target web --keep-lld-exports --out-dir dist/gui-host-apps \
     "../../target/wasm-apps/wasm32-unknown-unknown/$profile/clausters_gui.wasm"
 wasm-bindgen --target web --out-dir dist/core \
     "../../target/wasm32-unknown-unknown/$profile/clausters_core_web.wasm"

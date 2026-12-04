@@ -147,7 +147,7 @@ A name is looked for in the project first and then among yours:
 - **What a program in the project sends, changes or frees is the project's.** Yours are read and never written. A def freed in the project whose name you also have is yours again the next time a server starts.
 - **A name beginning with `tmp_` is never kept**, in a project or out of it.
 
-Every program in the project goes by this: {{alt the server, || the engine,}} the GUI host and the engine its applications play on. A roll over a sequence whose notes name `tone` plays the project's `tone`, sent by a script or kept there since last year.<!-- web --> A Faust def is the exception: the applications of a page play none, and say so.<!-- /web -->
+Every program in the project goes by this: {{alt the server, || the engine,}} the GUI host and the engine its applications play on. A roll over a sequence whose notes name `tone` plays the project's `tone`, sent by a script or kept there since last year.
 
 A project that has to sound somewhere else, then, holds the defs it names: send there the ones that were only yours, from a script of the project.
 

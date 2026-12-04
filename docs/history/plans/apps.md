@@ -4745,3 +4745,22 @@ nothing.
   of the user's as a server does, and a play looks the names of its lanes up
   again as it starts. What was wrong is that it was the one engine of the
   machine that opened no store.
+
+- ✅ **A page's applications play no Faust def** *(named 2026-12-04, with the
+  projects of a page)*. The applications' build of the host has no `faust`
+  feature, so the engine they hold, which is the editor page's engine too,
+  skips the Faust records of a project and says so, and refuses a `/def_send
+  faust`. A page's own engine plays them: its compiler is libfaust built for the
+  browser and its DSP a module of its own, both reached through the worklet's
+  script (`crates/clausters-server/src/faust/compiler_web.rs`,
+  `clients/web/src/engine/faust-link.ts`). The applications' engine is processed in a
+  worklet over shared memory, and what serves it is a thread of the host's, so
+  the compile and the instances have two other places to be. The shape is the
+  same `CompileRequest` answered by that thread's worker, with the module it
+  makes instantiated in the worklet over the host's memory.
+  **Fixed 2026-12-04**: the build has both families, its engine compiles with the
+  page's compiler, and each of its two threads links a def before it calls it
+  (`docs/decisions.md`, "An engine on several threads links a Faust def in each
+  of them"). Running the page's Faust acceptance on that engine found two more
+  differences with the native one, a server's default transports and no taps,
+  fixed in the same place, where the engine is opened.

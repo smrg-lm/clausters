@@ -55,6 +55,8 @@ use super::{BusSource, ClientId, Host, ServerLink};
 
 #[cfg(feature = "apps")]
 pub(crate) mod apps_engine;
+#[cfg(feature = "apps")]
+mod apps_faust;
 mod bridge;
 mod bulk;
 mod canvas;

@@ -67,6 +67,89 @@ pub fn strip_data_section(module: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// The most pages a wasm32 memory has, which is what an engine over shared
+/// memory declares as its maximum (`clients/web/build.sh`) and so the least a
+/// module linked into it may.
+const MAX_PAGES: usize = 65_536;
+
+/// **The module, importing a shared memory**: what one linked into an engine
+/// whose threads share its memory has to declare, since an import that does not
+/// say shared is refused one that is. The backend emits the plain kind, and the
+/// code is the same for both: nothing in a def waits on another thread.
+///
+/// Refuses a module that imports no memory, or one that is shared already: either
+/// means this is not the module the backend was asked for.
+pub fn share_memory(module: &[u8]) -> Result<Vec<u8>, String> {
+    const IMPORT: u8 = 2;
+    if module.len() < 8 || &module[..4] != b"\0asm" {
+        return Err("not a wasm module".into());
+    }
+    let mut at = 8;
+    while at < module.len() {
+        let (len, header) = leb128(&module[at + 1..])?;
+        let body = at + 1 + header;
+        let end = body
+            .checked_add(len)
+            .filter(|e| *e <= module.len())
+            .ok_or_else(|| format!("section {} runs past the end of the module", module[at]))?;
+        if module[at] == IMPORT {
+            let section = share_imported_memory(&module[body..end])?;
+            let mut out = Vec::with_capacity(module.len() + 8);
+            out.extend_from_slice(&module[..=at]);
+            push_leb128(&mut out, section.len());
+            out.extend_from_slice(&section);
+            out.extend_from_slice(&module[end..]);
+            return Ok(out);
+        }
+        at = end;
+    }
+    Err("the module imports nothing, so it has a memory of its own".into())
+}
+
+/// The import section's body with its memory declared shared.
+fn share_imported_memory(body: &[u8]) -> Result<Vec<u8>, String> {
+    let short = || "the import section ends inside an import".to_string();
+    let (count, mut at) = leb128(body)?;
+    for _ in 0..count {
+        // the module's name and the field's
+        for _ in 0..2 {
+            let (len, n) = leb128(body.get(at..).ok_or_else(short)?)?;
+            at = at.saturating_add(n).saturating_add(len);
+        }
+        let kind = *body.get(at).ok_or_else(short)?;
+        at += 1;
+        let rest = body.get(at..).ok_or_else(short)?;
+        match kind {
+            // a function: its type
+            0 => at += leb128(rest)?.1,
+            // a global: its value type, and whether it moves
+            3 => at += 2,
+            // the memory: its limits, a flags byte first
+            2 => {
+                let flags = *rest.first().ok_or_else(short)?;
+                if flags > 1 {
+                    return Err(format!("the module's memory has the limits {flags:#x}"));
+                }
+                let (_, min) = leb128(&rest[1..])?;
+                let max = if flags == 1 {
+                    leb128(rest.get(1 + min..).ok_or_else(short)?)?.1
+                } else {
+                    0
+                };
+                let mut out = Vec::with_capacity(body.len() + 4);
+                out.extend_from_slice(&body[..at]);
+                out.push(0x03); // shared, with a maximum
+                out.extend_from_slice(&rest[1..1 + min]);
+                push_leb128(&mut out, MAX_PAGES);
+                out.extend_from_slice(&rest[1 + min + max..]);
+                return Ok(out);
+            }
+            other => return Err(format!("the module has an import of kind {other}")),
+        }
+    }
+    Err("the module imports no memory".into())
+}
+
 /// The assumption this rests on: one segment, active, at a constant offset of
 /// zero, carrying the JSON. Anything else and the caller is told.
 fn check_one_segment_at_zero(body: &[u8]) -> Result<(), String> {
@@ -104,9 +187,59 @@ fn leb128(bytes: &[u8]) -> Result<(usize, usize), String> {
     Err("a LEB128 length ran off the end".into())
 }
 
+/// `value` as an unsigned LEB128.
+fn push_leb128(out: &mut Vec<u8>, mut value: usize) {
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A module importing `env._sinf`, a memory with `limits`, and a global.
+    fn importing(limits: &[u8]) -> Vec<u8> {
+        let mut body = vec![3];
+        body.extend_from_slice(b"\x03env\x05_sinf\x00\x00");
+        body.extend_from_slice(b"\x03env\x06memory\x02");
+        body.extend_from_slice(limits);
+        body.extend_from_slice(b"\x03env\x01g\x03\x7f\x00");
+        let mut out = b"\0asm\x01\0\0\0".to_vec();
+        out.extend_from_slice(&[1, 4, 1, 0x60, 0x00, 0x00]);
+        out.push(2);
+        out.push(body.len() as u8);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&[3, 2, 1, 0]); // one function: what follows stays
+        out
+    }
+
+    #[test]
+    fn an_imported_memory_is_declared_shared_and_nothing_else_moves() {
+        // a minimum of 200 pages takes two bytes; the maximum is the most
+        let shared = importing(&[0x03, 0xc8, 0x01, 0x80, 0x80, 0x04]);
+        assert_eq!(
+            share_memory(&importing(&[0x00, 0xc8, 0x01])),
+            Ok(shared.clone())
+        );
+        // one that had a maximum has the same one now
+        assert_eq!(
+            share_memory(&importing(&[0x01, 0xc8, 0x01, 0xff, 0x07])),
+            Ok(shared)
+        );
+    }
+
+    #[test]
+    fn a_module_with_no_plain_memory_to_share_is_refused() {
+        assert!(share_memory(&importing(&[0x03, 0x01, 0x02])).is_err());
+        assert!(share_memory(&module_with_data(b"{}")).is_err());
+        let mut cut = importing(&[0x00, 0x01]);
+        cut.truncate(30);
+        assert!(share_memory(&cut).is_err());
+        assert!(share_memory(b"not wasm at all").is_err());
+    }
 
     /// A module with the shape the Faust backend emits: a type section, then a
     /// data section holding one segment at offset 0.

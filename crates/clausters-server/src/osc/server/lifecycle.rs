@@ -761,6 +761,21 @@ impl OscServer {
         if self.ipc.is_some() {
             return;
         }
+        let Some(socket) = &self.socket else {
+            // Headless: the host's own step cadence is the tick.
+            return;
+        };
+        if let Err(e) = socket.set_read_timeout(Some(self.tick())) {
+            warn!("failed to retune the socket timeout: {e}");
+        }
+    }
+
+    /// **How long the loop may go without a turn** while nothing arrives: the
+    /// fastest stream a client subscribed to, or the interval at which what the
+    /// audio thread filled for one is taken, and the collection's at most. What
+    /// the run loop's own timeout is, and what whoever drives a server with no
+    /// socket ([`Self::embedded`]) rests for.
+    pub fn tick(&self) -> Duration {
         // A `/server_notify` client is a subscriber too, and the thing it
         // subscribed to is filled by the audio thread -- which cannot wake this
         // loop. So it shortens the tick exactly as a stream does; see
@@ -769,8 +784,7 @@ impl OscServer {
         // A lane is fed from this loop, so while one exists the loop turns at
         // the same cadence (`lanes::LOOKAHEAD_SECS` is well above it).
         let lanes = (!self.lanes.is_empty()).then_some(NOTIFY_INTERVAL);
-        let timeout = self
-            .streams
+        self.streams
             .iter()
             .map(|s| s.pace.period)
             .chain(self.tap_streams.iter().map(|s| s.pace.period))
@@ -778,14 +792,7 @@ impl OscServer {
             .chain(notify)
             .chain(lanes)
             .min()
-            .map_or(GC_INTERVAL, |p| p.min(GC_INTERVAL));
-        let Some(socket) = &self.socket else {
-            // Headless: the host's own step cadence is the tick.
-            return;
-        };
-        if let Err(e) = socket.set_read_timeout(Some(timeout)) {
-            warn!("failed to retune the socket timeout: {e}");
-        }
+            .map_or(GC_INTERVAL, |p| p.min(GC_INTERVAL))
     }
 
     /// Forgets per-client state (bus streams, `/server_notify` registrations) for

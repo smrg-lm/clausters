@@ -34,9 +34,23 @@ use super::ClientId;
 /// threads do not have.
 const IDLE: Duration = Duration::from_millis(5);
 
-/// How long it sleeps when nothing under way can land (`App::busy`): only
-/// the engine's garbage is taken in meanwhile, and an ask still wakes it.
+/// How long it sleeps at most when nothing under way can land (`App::busy`):
+/// only the engine's garbage is taken in meanwhile, and an ask still wakes it.
 const REST: Duration = Duration::from_millis(100);
+
+/// **How long the application rests** with nothing asked of it. An engine whose
+/// clients are served on this thread (a page's: no ring, so no thread of its
+/// own) is turned as often as what they subscribed to needs.
+fn rest(app: &Application, served_here: bool) -> Duration {
+    if app.busy() {
+        return IDLE;
+    }
+    if !served_here {
+        return REST;
+    }
+    let engine = app.engine().lock().unwrap_or_else(|e| e.into_inner());
+    engine.tick().min(REST)
+}
 
 /// What makes the application's engine, on its thread: the machine's output
 /// device, or one a caller brings (a test driving it block by block).
@@ -588,6 +602,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
     {
         super::diag::warn!("the engine's ring has no thread, and no client reaches it: {e}");
     }
+    let served_here = shm.is_none();
     out.send(
         Vec::new(),
         FromApp::Engine {
@@ -652,7 +667,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         state.save_for_quit();
         state.transports();
         if !asked {
-            std::thread::park_timeout(if state.app.busy() { IDLE } else { REST });
+            std::thread::park_timeout(rest(&state.app, served_here));
         }
     }
 }

@@ -9,11 +9,11 @@
 // `init` are appended to the engine's indirect function table, and the two slot
 // numbers are what the engine calls through.
 //
-// It lives here rather than in the worklet because there are **two** engine
-// instances in a page that does both things -- the worklet's, instantiated
-// synchronously on the audio thread, and the offline renderer's -- and the def
-// has to be linked into whichever one is going to run it. Two copies of this
-// would be two answers to "what does the engine export", which is exactly the
+// It lives here rather than in the worklet because a page that does everything
+// has several engine instances -- the worklet's, instantiated synchronously on
+// the audio thread, the offline renderer's, and one for each thread of the
+// editing applications' -- and the def has to be linked into whichever one is
+// going to run it. Two copies of this would be two answers to "what does the engine export", which is exactly the
 // kind of divergence nothing finds.
 
 /**
@@ -66,16 +66,17 @@ export function linkFaustModule(engine: EngineExports, bytes: BufferSource): Lin
         env[wanted.name] = ours;
     }
     const instance = new WebAssembly.Instance(module, { env });
-    return {
-        instance,
-        compute: slot(engine, instance.exports.compute),
-        init: slot(engine, instance.exports.init),
-    };
+    const { compute, init } = instance.exports;
+    // both are looked at before the table grows: an engine on several threads
+    // links each module in each, and a slot one of them skipped would leave the
+    // next def at another number there (`clausters::faust::shared`)
+    if (typeof compute !== "function") throw new Error("the module exports no compute");
+    if (typeof init !== "function") throw new Error("the module exports no init");
+    return { instance, compute: slot(engine, compute), init: slot(engine, init) };
 }
 
 /** Appends one function to the engine's table and returns its slot. */
-function slot(engine: EngineExports, fn: WebAssembly.ExportValue | undefined): number {
-    if (typeof fn !== "function") throw new Error("the module exports no such function");
+function slot(engine: EngineExports, fn: WebAssembly.ExportValue): number {
     const table = engine.__indirect_function_table;
     const at = table.grow(1);
     table.set(at, fn);

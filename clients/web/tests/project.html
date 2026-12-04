@@ -19,7 +19,8 @@
       the storage's root, where a session in none keeps its own; each finds its
       own after a restart, the Faust one compiled again from its record. A roll
       over a sequence that names a def of the project sounds with it, on the
-      applications' engine, which is another. Two multitracks over one take
+      applications' engine, which is another, and so does one that names a Faust
+      def another project kept. Two multitracks over one take
       write one `peaks/`, and the project moved to another folder measures
       nothing again.
     -->
@@ -146,6 +147,26 @@
         await roll.stop?.();
         await roll.close();
         log("played: a roll's note is the project's def, on the applications' engine");
+
+        // and so does one that names a Faust def the project kept: compiled
+        // again for that engine, and the play waits for it
+        await host.openProject("/songs/native");
+        const faust = new EventSequence([
+          [0, new Event({ instrument: "native_faust", midinote: 72, dur: 8, amp: 0 })],
+        ]);
+        const second = await gui.edit(faust, { title: "a Faust roll", host });
+        const silent = (await apps.server.status()).synths;
+        await second.play(0);
+        await until(async () => (await apps.server.status()).synths > silent, "the Faust note to sound");
+        await second.stop?.();
+        await second.close();
+        // a Faust def sent to that engine is kept in the project it is in
+        await FaustDef.fromSource("apps_faust", "process = 0;").send(apps.server);
+        same(await list("/songs/native/defs/faustdefs"),
+          "apps_faust.json native_faust.fff31aed087a6e72.bc native_faust.json",
+          "the Faust defs sent to the applications' engine");
+        await host.openProject("/songs/first");
+        log("played: a roll's note is a Faust def the project kept, on the same engine");
 
         // two multitracks over one take share its peaks
         const rate = 48_000;

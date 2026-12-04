@@ -21,11 +21,6 @@ use clausters::server::render::{OscScore, RenderConfig, render_to_vec};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-/// The libm a linked Faust module imports from us. Declared for its exports
-/// alone -- nothing in this crate calls it.
-#[cfg(target_arch = "wasm32")]
-mod faust_math;
-
 /// The embed / IPC ABI version this build speaks (`clausters_abi_version`).
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn abi_version() -> u32 {
