@@ -1,5 +1,6 @@
 //! **A name typed in the chooser's list**, where the entry is: over the name
-//! of the one renamed, and in a row of its own for a folder to be made. The
+//! of the one renamed, and in a row of its own for a file or a folder to be
+//! made. The
 //! field is the `text` element's, placed in the row.
 
 use super::super::text::Text;
@@ -12,8 +13,10 @@ const NEW_FOLDER: &str = "New folder";
 /// **A name being typed**, and what it is for.
 #[derive(Debug, Clone)]
 pub(super) struct Naming {
-    /// The entry renamed; none, for a folder to be made.
+    /// The entry renamed; none, for one to be made.
     pub entry: Option<Item>,
+    /// Whether what is made is a folder, and not a file.
+    dir: bool,
     /// The folder it is in, or is made in.
     pub folder: String,
     pub field: Text,
@@ -34,6 +37,7 @@ impl Naming {
             field: Text::line(&entry.name, selected, size),
             initial: entry.name.clone(),
             folder: entry.folder.clone(),
+            dir: entry.dir,
             entry: Some(entry),
         }
     }
@@ -51,16 +55,29 @@ impl Naming {
             field: Text::line(&name, name.chars().count(), size),
             initial: name,
             folder,
+            dir: true,
+            entry: None,
+        }
+    }
+
+    /// A file's to be made in `folder`: its name is the hand's to type, from
+    /// an empty field.
+    pub fn file(folder: String, size: f32) -> Naming {
+        Naming {
+            field: Text::line("", 0, size),
+            initial: String::new(),
+            folder,
+            dir: false,
             entry: None,
         }
     }
 
     /// The tool it is typed for.
     pub fn tool(&self) -> Tool {
-        if self.entry.is_some() {
-            Tool::Rename
-        } else {
-            Tool::NewFolder
+        match (&self.entry, self.dir) {
+            (Some(_), _) => Tool::Rename,
+            (None, true) => Tool::NewFolder,
+            (None, false) => Tool::NewFile,
         }
     }
 
@@ -84,7 +101,8 @@ impl Naming {
         let to = join(&self.folder, self.typed());
         match &self.entry {
             Some(e) => Change::Rename(e.path(), to),
-            None => Change::MakeFolder(to),
+            None if self.dir => Change::MakeFolder(to),
+            None => Change::MakeFile(to),
         }
     }
 }

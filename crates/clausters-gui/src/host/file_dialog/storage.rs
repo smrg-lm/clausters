@@ -26,6 +26,9 @@ pub fn enabled(mode: Mode) -> impl Iterator<Item = Tool> {
         Tool::Upload | Tool::UploadFolder | Tool::Download | Tool::Delete => {
             mode != Mode::Save && !STORAGE_IS_THE_DISK
         }
+        // a dialog opens or saves a file, and makes no other, nor moves or
+        // copies what is there
+        Tool::NewFile | Tool::Cut | Tool::Copy | Tool::Paste => false,
     })
 }
 

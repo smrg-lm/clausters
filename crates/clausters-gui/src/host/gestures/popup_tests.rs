@@ -138,6 +138,90 @@ fn the_menu_over_a_file_tells_the_selection_it_moved() {
     assert!(removed.is_empty(), "nothing is done by selecting");
 }
 
+/// **A tree's tools are its keys and its drags** while it holds the focus:
+/// Delete asks its owner, the window's copy and paste copy the entry into
+/// the folder selected, and an entry dragged onto a folder moves there.
+#[test]
+fn a_tree_is_worked_by_keys_and_drags() {
+    use crate::host::files::{Change, DirEntry, Listing};
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":7,"type":"files","path":"/a","tree":1,
+             "tools":["cut","copy","paste","delete"]}]}"#,
+    );
+    let entry = |name: &str, dir: bool| DirEntry {
+        name: name.into(),
+        dir,
+        size: 0,
+        modified: None,
+    };
+    for (def, widget, ask) in host.pending_listings() {
+        let listing = Listing::ordered(
+            "/a".into(),
+            vec![entry("dir", true), entry("one.py", false)],
+        );
+        assert!(host.deliver_listing(def, widget, ask.ticket, Ok(listing)));
+    }
+    let (mut g, mut ctx) = (Gestures::default(), ctx());
+    let r = rect_of(&host, &ctx, 7);
+    let row = |k: usize| {
+        (
+            f64::from(r.x) + 40.0,
+            f64::from(r.y) + 14.0 + 26.0 * k as f64,
+        )
+    };
+    // the file selected, and Delete asks for it
+    let picked = click(&mut g, &mut host, &ctx, row(1));
+    let entry_of = |out: &[GestureEffect]| {
+        emitted(out, 7)
+            .into_iter()
+            .find(|args| args[0] == OscType::String("entry".into()))
+    };
+    assert_eq!(
+        entry_of(&picked).map(|a| a[1].clone()),
+        Some(OscType::String("/a/one.py".into())),
+        "the second row is the file"
+    );
+    assert_eq!(host.focused(), Some((1, 7)));
+    let asked = emitted(
+        &g.press_key(&mut host, &ctx, Key::Delete, None)
+            .unwrap_or_default(),
+        7,
+    );
+    assert!(asked.contains(&vec![
+        OscType::String("delete".into()),
+        OscType::String("/a/one.py".into())
+    ]));
+    assert!(host.pending_changes().is_empty(), "nothing is removed");
+    // copied, and pasted beside itself under a name of its own
+    ctx.ctrl = true;
+    g.press_key(&mut host, &ctx, Key::Char('c'), None);
+    g.press_key(&mut host, &ctx, Key::Char('v'), None);
+    ctx.ctrl = false;
+    let changes = host.pending_changes();
+    assert_eq!(
+        changes
+            .into_iter()
+            .map(|(_, _, a)| a.change)
+            .collect::<Vec<_>>(),
+        [Change::Copy("/a/one.py".into(), "/a/one copy.py".into())]
+    );
+    // dragged onto the folder
+    let mut out = g.press(&mut host, &ctx, row(1).0, row(1).1);
+    let (x, y) = row(0);
+    out.extend(g.drag_to(&mut host, &ctx, x, y + 4.0));
+    out.extend(g.drag_to(&mut host, &ctx, x, y));
+    out.extend(g.release(&mut host, &ctx, x, y));
+    let changes = host.pending_changes();
+    assert_eq!(
+        changes
+            .into_iter()
+            .map(|(_, _, a)| a.change)
+            .collect::<Vec<_>>(),
+        [Change::Rename("/a/one.py".into(), "/a/dir/one.py".into())]
+    );
+}
+
 #[test]
 fn a_press_opens_the_choosers_list_and_changes_nothing_yet() {
     let mut host = host_from(CHOOSER);

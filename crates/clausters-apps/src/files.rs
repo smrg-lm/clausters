@@ -17,8 +17,20 @@ pub enum Tool {
     /// The file selected, handed to the browser to keep, or the folder, as one
     /// zip of it.
     Download,
+    /// An empty file in the folder shown, its name typed in a row of its
+    /// own; it never takes the place of an entry already there.
+    NewFile,
     /// A folder in the one shown, its name typed in a row of its own.
     NewFolder,
+    /// The entry selected, held to be moved where the next paste is; a hand
+    /// that may cut an entry may also drag it into another folder.
+    Cut,
+    /// The entry selected, held to be copied where the next paste is.
+    Copy,
+    /// What was cut or copied, into the folder selected (or the one the file
+    /// selected is in): moved, or copied under a name no entry there has.
+    /// Nothing is ever written over.
+    Paste,
     /// The entry selected, its name typed over where it is listed.
     Rename,
     /// The entry selected, a file or a folder (in a page an empty one), once
@@ -29,11 +41,15 @@ pub enum Tool {
 
 impl Tool {
     /// Every tool, in the order they are shown.
-    pub const ALL: [Tool; 6] = [
+    pub const ALL: [Tool; 10] = [
         Tool::Upload,
         Tool::UploadFolder,
         Tool::Download,
+        Tool::NewFile,
         Tool::NewFolder,
+        Tool::Cut,
+        Tool::Copy,
+        Tool::Paste,
         Tool::Rename,
         Tool::Delete,
     ];
@@ -45,7 +61,11 @@ impl Tool {
             Tool::Upload => "upload",
             Tool::UploadFolder => "upload_folder",
             Tool::Download => "download",
+            Tool::NewFile => "new_file",
             Tool::NewFolder => "new_folder",
+            Tool::Cut => "cut",
+            Tool::Copy => "copy",
+            Tool::Paste => "paste",
             Tool::Rename => "rename",
             Tool::Delete => "delete",
         }
@@ -64,7 +84,11 @@ impl Tool {
             Tool::Upload => "Upload...",
             Tool::UploadFolder => "Upload a folder...",
             Tool::Download => "Download",
+            Tool::NewFile => "New file",
             Tool::NewFolder => "New folder",
+            Tool::Cut => "Cut",
+            Tool::Copy => "Copy",
+            Tool::Paste => "Paste",
             Tool::Rename => "Rename (F2)",
             Tool::Delete => "Delete",
         }
@@ -77,7 +101,11 @@ impl Tool {
             Tool::Upload => "upload",
             Tool::UploadFolder => "folder-up",
             Tool::Download => "download",
+            Tool::NewFile => "file-plus",
             Tool::NewFolder => "folder-plus",
+            Tool::Cut => "scissors",
+            Tool::Copy => "copy",
+            Tool::Paste => "clipboard-paste",
             Tool::Rename => "pencil",
             Tool::Delete => "trash",
         }
@@ -86,7 +114,17 @@ impl Tool {
     /// Whether what it does begins with a name typed in the chooser.
     #[must_use]
     pub fn names(self) -> bool {
-        matches!(self, Tool::NewFolder | Tool::Rename)
+        matches!(self, Tool::NewFile | Tool::NewFolder | Tool::Rename)
+    }
+
+    /// Whether it acts on the entry selected, and so has nothing to do with
+    /// none.
+    #[must_use]
+    pub fn on_entry(self) -> bool {
+        matches!(
+            self,
+            Tool::Download | Tool::Cut | Tool::Copy | Tool::Rename | Tool::Delete
+        )
     }
 }
 
@@ -121,6 +159,38 @@ pub fn delete_question(path: &str, folder: bool) -> (String, String) {
     )
 }
 
+/// **Whether `path` is `folder` or inside it**: where `folder` cannot be
+/// moved or copied to, since it would go into itself.
+#[must_use]
+pub fn within(path: &str, folder: &str) -> bool {
+    moved(path, folder, folder).is_some()
+}
+
+/// **The name a copy of `name` is given beside the entries `taken`**: the
+/// name itself where none has it, and else its stem with ` copy`, then ` copy
+/// 2` and on, before the extension.
+#[must_use]
+pub fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let mut n = 1;
+    loop {
+        let candidate = match n {
+            1 => format!("{stem} copy{ext}"),
+            n => format!("{stem} copy {n}{ext}"),
+        };
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 /// **`path` once `from` is called `to`**: `None` for one that is neither it
 /// nor in it.
 #[must_use]
@@ -128,4 +198,27 @@ pub fn moved(path: &str, from: &str, to: &str) -> Option<String> {
     let inside = path.strip_prefix(from)?;
     let within = inside.is_empty() || from.ends_with('/') || inside.starts_with(['/', '\\']);
     within.then(|| format!("{to}{inside}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_takes_a_name_no_entry_has() {
+        let taken = ["a.py", "a copy.py", "notes"];
+        let free = |name: &str| copy_name(name, |n| taken.contains(&n));
+        assert_eq!(free("b.py"), "b.py");
+        assert_eq!(free("a.py"), "a copy 2.py");
+        assert_eq!(free("notes"), "notes copy");
+        assert_eq!(free(".hidden"), ".hidden");
+    }
+
+    #[test]
+    fn a_folder_is_within_itself_and_not_beside_a_longer_name() {
+        assert!(within("/p/a", "/p/a"));
+        assert!(within("/p/a/b", "/p/a"));
+        assert!(!within("/p/ab", "/p/a"));
+        assert!(!within("/p", "/p/a"));
+    }
 }

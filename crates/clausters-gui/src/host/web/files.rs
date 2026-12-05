@@ -441,9 +441,20 @@ async fn upload_opfs(dir: &str, folder: bool) -> Result<(), String> {
 
 /// **Carries `change` out** on the page's storage.
 pub(super) async fn change_opfs(change: &Change) -> Result<(), String> {
+    if let Some(why) = change.refused() {
+        return Err(why);
+    }
     match change {
         Change::MakeFolder(path) => dir_at(&parts(path)?, true).await.map(|_| ()),
+        Change::MakeFile(path) => match exists_opfs(path).await {
+            true => Err(format!("{path}: there is one already")),
+            false => write_opfs(path, &[]).await,
+        },
         Change::Rename(from, to) => rename_opfs(from, to).await,
+        Change::Copy(from, to) => match exists_opfs(to).await {
+            true => Err(format!("{to}: there is one already")),
+            false => copy_opfs(from, to).await,
+        },
         Change::Remove(path) => remove_opfs(path, false).await,
         Change::Upload(dir) => upload_opfs(dir, false).await,
         Change::UploadFolder(dir) => upload_opfs(dir, true).await,

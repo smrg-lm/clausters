@@ -9,8 +9,12 @@
 //! open whichever it is in.
 //!
 //! The panel is the host's `files` element as a tree, so listing the folder,
-//! opening one in place and its tools are the host's. What the editor decides
-//! is what a file opens in ([`clausters_apps::kinds::opens`]).
+//! opening one in place and its tools are the host's: a new file or folder in
+//! the one selected, a rename, a cut, a copy and a paste, an entry dragged
+//! into a folder, and a delete, which the editor asks about first and the
+//! host carries out as a move to the desktop's trash. What the editor decides
+//! is what a file opens in ([`clausters_apps::kinds::opens`]), a file made
+//! from the panel included.
 
 use clausters_apps::files::{Tool, delete_question, moved};
 use clausters_apps::kinds::{self, Opens};
@@ -50,12 +54,18 @@ const TOOL_VERB: &str = "project:";
 const IN_THE_ROLL: &str = "notes";
 const AS_TEXT: &str = "text";
 
-/// The tools the tree enables: an upload, a download and a delete are a
-/// page's, whose storage has no desktop to do them.
+/// The tools the tree enables: every one but the copies to and from the
+/// disk, which are a page's, whose storage is not the disk.
 fn tools() -> impl Iterator<Item = Tool> {
-    Tool::ALL
-        .into_iter()
-        .filter(|t| !STORAGE_IS_THE_DISK || matches!(t, Tool::NewFolder | Tool::Rename))
+    Tool::ALL.into_iter().filter(|t| {
+        !STORAGE_IS_THE_DISK || !matches!(t, Tool::Upload | Tool::UploadFolder | Tool::Download)
+    })
+}
+
+/// The tools the panel shows as buttons over the tree: the clipboard's are
+/// in its menu and under their keys.
+fn buttons() -> impl Iterator<Item = Tool> {
+    tools().filter(|t| !matches!(t, Tool::Cut | Tool::Copy | Tool::Paste))
 }
 
 impl App {
@@ -233,7 +243,7 @@ impl App {
         tree["dock_tip"] = json!(root.to_string_lossy());
         tree["main"] = json!(TREE);
         let buttons: Vec<Value> = (TREE_TOOLS..)
-            .zip(tools())
+            .zip(buttons())
             .map(|(id, tool)| {
                 json!({"id": id, "type": "button", "icon": tool.icon(), "flat": 1,
                     "w": TOOL, "h": TOOL, "tip": tool.label(),
@@ -329,6 +339,7 @@ impl App {
                 self.tree_entry = Some(wire::text(args, 0)).filter(|path| !path.is_empty());
             }
             (TREE, "delete") => self.ask_to_delete(wire::text(args, 0)),
+            (TREE, "made") => self.pick(&wire::text(args, 0)),
             (TREE, "renamed") => self.renamed(&wire::text(args, 0), &wire::text(args, 1)),
             (TREE, "changed") => {
                 let why = wire::text(args, 0);

@@ -333,18 +333,19 @@ const TYPE: i32 = 3;
 const SAYS: i32 = 4;
 const CANCEL: i32 = 5;
 const ACCEPT: i32 = 6;
+/// One slot per tool the chooser has, by its place in [`Tool::ALL`].
 const TOOLS: i32 = 7;
-const BACK: i32 = 13;
-const FORWARD: i32 = 14;
-const UP: i32 = 15;
+const BACK: i32 = TOOLS + Tool::ALL.len() as i32;
+const FORWARD: i32 = BACK + 1;
+const UP: i32 = BACK + 2;
 /// The path bar, the field the path is typed in instead, and the stack that
 /// shows one of the two.
-const BAR: i32 = 16;
-const PATH: i32 = 17;
-const PLACE: i32 = 18;
+const BAR: i32 = BACK + 3;
+const PATH: i32 = BACK + 4;
+const PLACE: i32 = BACK + 5;
 /// The places beside the chooser, and the switch of the hidden files.
-const PLACES: i32 = 19;
-const HIDDEN: i32 = 20;
+const PLACES: i32 = BACK + 6;
+const HIDDEN: i32 = BACK + 7;
 /// The chord that shows or hides the hidden files.
 const HIDDEN_CHORD: &str = "Ctrl+H";
 /// How wide the places are, in logical pixels.
@@ -353,11 +354,11 @@ const PLACES_W: f64 = 140.0;
 /// bar does.
 const TYPE_PATH_CHORD: &str = "Ctrl+L";
 /// The dialog a question is asked in, over this one, and its buttons.
-const QUESTION: i32 = 21;
-const YES: i32 = 22;
-const NO: i32 = 23;
+const QUESTION: i32 = BACK + 8;
+const YES: i32 = BACK + 9;
+const NO: i32 = BACK + 10;
 /// Where its nodes with no role are numbered from.
-const SPARE: i32 = 24;
+const SPARE: i32 = BACK + 11;
 
 /// The least the chooser is drawn, in logical pixels: the dialog is
 /// `large`, as large as the window lets it, and the chooser takes what its
@@ -950,8 +951,9 @@ impl Drawn {
     /// Whether `tool` has what it acts on.
     fn usable(&self, tool: Tool) -> bool {
         match tool {
-            Tool::Upload | Tool::UploadFolder | Tool::NewFolder => true,
-            Tool::Download | Tool::Rename | Tool::Delete => self.entry.is_some(),
+            Tool::Paste => false,
+            tool if tool.on_entry() => self.entry.is_some(),
+            _ => true,
         }
     }
 

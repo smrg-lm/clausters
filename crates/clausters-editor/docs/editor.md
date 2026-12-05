@@ -50,9 +50,26 @@ The folder is a tree in a panel of its own (View → Project). A file double
 clicked opens in what edits it: a sound in the audio editor, MIDI in the roll, a
 score in the score editor, a multitrack or a sequence saved as `.json` in its
 application, and anything else as text. The secondary button offers the rest:
-opening a score in the roll or as text, a new folder, a rename, which the open
-tabs follow. The tree is read again when the editor comes to the front, after a
-save and after an evaluation.
+opening a score in the roll or as text, and managing the folder.
+
+- **New file** and **New folder** (also the buttons over the tree) make one in
+  the folder selected, or in the one the file selected is in, its name typed in
+  a row of the tree; `Enter` gives the name and `Escape` gives it up. A new
+  file opens as a new tab.
+- **Rename** (or `F2`) types a new name over the file or folder selected.
+- **Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V` while the tree
+  has the focus) move or copy the file or folder selected into the folder
+  selected. A copy beside its original is called `name copy`.
+- **Dragging** a file or a folder onto a folder moves it there; let go over
+  the empty part of the tree, it goes to the project's folder.
+- **Delete** (or the `Delete` key) asks first, naming the file or folder, and
+  then moves it to the desktop's trash, from where it can be restored. What
+  cannot go to the trash stays where it is, and the editor says why.
+
+Nothing is written over: a move or a rename to a name the folder already has is
+refused, and a folder never goes into itself. The open tabs follow what is
+renamed or moved. The tree is read again when the editor comes to the front,
+after a save and after an evaluation.
 
 ## The documentation
 

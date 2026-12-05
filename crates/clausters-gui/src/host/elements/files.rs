@@ -43,20 +43,28 @@
 //! opens over an entry, and reported as `"action" <name> <path>`.
 //!
 //! **It changes the storage it lists.** What a hand can do from it is its
-//! `tools` ([`Tool`]: a new folder, a rename, a delete, the copies of a
-//! page), and it does the ones its owner enabled, none by default; the owner
-//! asks for one by its `tool` prop, and F2 renames. They act on what is
+//! `tools` ([`Tool`]: a new file or folder, a cut, a copy and a paste, a
+//! rename, a delete, the copies of a page), and it does the ones its owner
+//! enabled, none by default; the owner asks for one by its `tool` prop, F2
+//! renames, and the window's cut, copy, paste and delete verbs (their keys,
+//! the Edit menu) are its tools while it holds the focus. They act on what is
 //! selected and shown, so an owner names no path: a rename is typed over the
-//! entry where it is listed, and a new folder in a row of its own
-//! ([`naming`]), Enter giving the name and Escape giving it up. **A delete is
-//! never done from here**: picked in the menu it is reported (`"delete"
-//! <path>`), and its owner asks the reader and then for the change. An owner
-//! that has the paths asks for the change itself (its `change` prop, a
-//! [`Change`]). Either way the front carries it out, the chooser reports
-//! `"changed" <why>` (empty when it went well) and lists its directory
-//! again, the entry made or renamed selected. In a page it also says, under
-//! its rows, how much of the storage is used of what the browser gives the
-//! page.
+//! entry where it is listed, and a new file or folder in a row of its own
+//! ([`naming`]), Enter giving the name and Escape giving it up. A cut or a
+//! copy holds the entry selected and a paste puts it in the folder selected,
+//! moved or copied; **where the hand may cut it can also drag an entry, a file
+//! or a folder, onto a folder** (or onto the rows of none, the folder shown)
+//! to move it there. Nothing is written over: a move to a name taken is
+//! refused, a copy beside its original is given a name of its own, and a
+//! folder never goes into itself. **A delete is never done from here**: asked
+//! for, it is reported (`"delete" <path>`), and its owner asks the reader
+//! and then for the change. An owner that has the paths asks for the change
+//! itself (its `change` prop, a [`Change`]). Either way the front carries it
+//! out, the chooser reports `"changed" <why>` (empty when it went well) and
+//! lists its directory again, the entry made, moved or renamed selected and
+//! the folder it went into open; a file made is reported `"made" <path>`,
+//! for its owner to open. In a page it also says, under its rows, how much of
+//! the storage is used of what the browser gives the page.
 
 mod naming;
 
@@ -87,6 +95,28 @@ use naming::Naming;
 /// The room around a sized column's text, in logical pixels: the pad on
 /// either side of a cell and the hairline between columns.
 const CELL_PAD: f32 = 16.0;
+
+/// How far the pointer goes, in logical pixels, before a press on an entry
+/// is a drag of it.
+const DRAG_SLOP: f64 = 4.0;
+
+/// **An entry cut or copied**, until it is pasted.
+#[derive(Debug, Clone)]
+struct Held {
+    item: Item,
+    /// Moved by the paste, and not copied.
+    cut: bool,
+}
+
+/// **An entry pressed, and dragged once the pointer leaves where it was
+/// pressed**: the folder under the pointer that it can go into, if any.
+#[derive(Debug, Clone)]
+struct Dragged {
+    item: Item,
+    from: (f64, f64),
+    moving: bool,
+    into: Option<String>,
+}
 
 /// **One entry of the list**, as the hand picked it.
 #[derive(Debug, Clone)]
@@ -145,6 +175,10 @@ pub struct Files {
     reselect: Vec<String>,
     /// The `actions` prop.
     actions: Vec<FileAction>,
+    /// What a paste puts in a folder.
+    held: Option<Held>,
+    /// The entry the hand is dragging.
+    dragged: Option<Dragged>,
 }
 
 pub(super) fn build(
@@ -194,6 +228,8 @@ fn from_props(props: &Map<String, Value>) -> Files {
         naming: None,
         reselect: Vec::new(),
         actions: props.get("actions").map(actions_of).unwrap_or_default(),
+        held: None,
+        dragged: None,
     };
     if props
         .get("tree")
@@ -505,13 +541,60 @@ impl Files {
             Tool::Upload => Some(Change::Upload(self.folder_at())),
             Tool::UploadFolder => Some(Change::UploadFolder(self.folder_at())),
             Tool::Download => self.selected_entry().map(Change::Download),
-            Tool::Delete | Tool::NewFolder | Tool::Rename => None,
+            Tool::Cut | Tool::Copy => {
+                let Some(item) = self.rows.selected.last().and_then(|&i| self.entry(i)) else {
+                    return false;
+                };
+                self.held = Some(Held {
+                    item,
+                    cut: tool == Tool::Cut,
+                });
+                return true;
+            }
+            Tool::Paste => self.pasting(),
+            Tool::Delete | Tool::NewFile | Tool::NewFolder | Tool::Rename => None,
         };
         let Some(change) = change else {
             return false;
         };
         self.chooser.ask_change(change);
         true
+    }
+
+    /// **What a paste asks for**, into the folder something is made in: what
+    /// was cut moved there, once (it is no longer held), and what was copied
+    /// copied there under a name no entry of it has. A cut pasted where it is
+    /// asks for nothing.
+    fn pasting(&mut self) -> Option<Change> {
+        let held = self.held.clone()?;
+        let folder = self.folder_at();
+        let from = held.item.path();
+        if held.cut {
+            self.held = None;
+            return (folder != held.item.folder)
+                .then(|| Change::Rename(from, files::join(&folder, &held.item.name)));
+        }
+        let name = files::copy_name(&held.item.name, |name| {
+            self.chooser.refuses(&folder, name).is_some()
+        });
+        Some(Change::Copy(from, files::join(&folder, &name)))
+    }
+
+    /// **The folder the entry dragged would go into with the pointer at
+    /// `at`**: the folder under it, the one the file under it is in, or the
+    /// one shown below the rows; `None` where it cannot go -- where it is
+    /// already, into itself, or over no row of an entry.
+    fn drop_into(&self, item: &Item, at: (f64, f64), input: &Input) -> Option<String> {
+        let folder = match self.rows.hit(at, input) {
+            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
+                let e = self.entry(i)?;
+                if e.dir { e.path() } else { e.folder }
+            }
+            Some(Hit::Header(_)) => return None,
+            None if input.rect.contains(at.0, at.1) => self.chooser.path().to_string(),
+            None => return None,
+        };
+        (folder != item.folder && !files::within(&folder, &item.path())).then_some(folder)
     }
 
     /// **The delete of the entry selected, asked of its owner**: `"delete"
@@ -541,8 +624,12 @@ impl Files {
         } else {
             let folder = self.folder_at();
             self.set_open(&folder, true);
-            let taken = |name: &str| self.chooser.refuses(&folder, name).is_some();
-            Naming::folder(folder.clone(), taken, size)
+            if tool == Tool::NewFile {
+                Naming::file(folder, size)
+            } else {
+                let taken = |name: &str| self.chooser.refuses(&folder, name).is_some();
+                Naming::folder(folder.clone(), taken, size)
+            }
         };
         self.keeping(|f| f.naming = Some(naming));
         if let Some(i) = self.naming_row() {
@@ -722,6 +809,59 @@ impl Files {
     }
 }
 
+impl Files {
+    /// **Where the entry dragged would go**, marked: the folder's row, or the
+    /// whole list for the folder shown.
+    fn draw_drop(&self, d: &mut Draw, rect: Rect, ctx: &Ctx) {
+        let Some(into) = self.dragged.as_ref().and_then(|g| g.into.as_ref()) else {
+            return;
+        };
+        let (mesh, m, theme) = d.parts();
+        let shown = self.chooser.shown();
+        let row = shown
+            .iter()
+            .position(|s| s.entry.dir && s.path() == *into)
+            .map(|k| self.row_of(k))
+            .and_then(|i| self.rows.cell(i, 0, rect, ctx.scale, m));
+        let (at, list) = match row {
+            Some((cell, list)) => (Rect::new(list.x, cell.y, list.w, cell.h), list),
+            None => (rect, rect),
+        };
+        let outer = mesh.clip();
+        mesh.set_clip(Some(outer.map_or(list, |c| c.intersect(list))));
+        let tint = clausters_gui_draw::theme::with_alpha(theme.selection, 0.2);
+        mesh.rect(at, tint);
+        mesh.border(at, ctx.scale, theme.selection);
+        mesh.set_clip(outer);
+    }
+
+    /// **A window verb, as the chooser's tool**: the cut, copy, paste and
+    /// delete of what it holds the focus over. `None` for another verb, and
+    /// for a tool its owner left out.
+    fn tool_of(verb: &str) -> Option<Tool> {
+        match verb {
+            "cut" => Some(Tool::Cut),
+            "copy" => Some(Tool::Copy),
+            "paste" => Some(Tool::Paste),
+            "delete" => Some(Tool::Delete),
+            _ => None,
+        }
+    }
+
+    /// Why `tool` has nothing to act on now, or `None` when it has.
+    fn idle(&self, tool: Tool) -> Option<&'static str> {
+        if tool == Tool::Paste {
+            self.held.is_none().then_some("nothing is cut or copied")
+        } else if tool.on_entry() {
+            self.selected_entry()
+                .is_none()
+                .then_some("nothing is selected")
+        } else {
+            None
+        }
+    }
+}
+
 impl Element for Files {
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
@@ -801,6 +941,7 @@ impl Element for Files {
         let rect = self.rows_rect(ctx.rect, ctx.scale, ctx.metrics);
         self.rows
             .draw(d, &Ctx { rect, ..*ctx }, self.chooser.placeholder());
+        self.draw_drop(d, rect, ctx);
         if let (Some(naming), Some((at, list))) =
             (&self.naming, self.naming_rect(rect, ctx.scale, ctx.metrics))
         {
@@ -874,6 +1015,12 @@ impl Element for Files {
         if let (Some(naming), Some(on)) = (&self.naming, self.on_naming(at, false, input)) {
             return naming.field.pointer(at, &on);
         }
+        if let Some(dragged) = self.dragged.as_ref().filter(|g| g.moving) {
+            return Some(match dragged.into {
+                Some(_) => Pointer::Grabbing,
+                None => Pointer::Default,
+            });
+        }
         Some(Pointer::Default)
     }
 
@@ -898,6 +1045,15 @@ impl Element for Files {
                 if changed.activate.is_some() {
                     return Claim::events(self.open(i));
                 }
+                self.dragged = self
+                    .entry(i)
+                    .filter(|_| self.tools.contains(&Tool::Cut) && input.clicks == 1)
+                    .map(|item| Dragged {
+                        item,
+                        from: at,
+                        moving: false,
+                        into: None,
+                    });
                 Claim::events(if changed.selection {
                     self.selection()
                 } else {
@@ -912,6 +1068,16 @@ impl Element for Files {
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         let input = &self.placed(input);
+        if let Some(mut dragged) = self.dragged.take() {
+            let (dx, dy) = (at.0 - dragged.from.0, at.1 - dragged.from.1);
+            let slop = DRAG_SLOP * f64::from(input.scale);
+            dragged.moving |= dx.hypot(dy) > slop;
+            if dragged.moving {
+                dragged.into = self.drop_into(&dragged.item, at, input);
+            }
+            self.dragged = Some(dragged);
+            return Events::none();
+        }
         if !self.rows.drag_bar(at, input)
             && let Some(on) = self.on_naming(at, true, input)
             && let Some(naming) = self.naming.as_mut()
@@ -921,8 +1087,20 @@ impl Element for Files {
         Events::none()
     }
 
+    /// **An entry dragged onto a folder it can go into is moved there**; let
+    /// go anywhere else, it stays where it is.
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.rows.release_bar();
+        if let Some(Dragged {
+            item,
+            moving: true,
+            into: Some(into),
+            ..
+        }) = self.dragged.take()
+        {
+            let to = files::join(&into, &item.name);
+            self.chooser.ask_change(Change::Rename(item.path(), to));
+        }
         Events::none()
     }
 
@@ -962,15 +1140,33 @@ impl Element for Files {
         target: ActionTarget,
         clipboard: &crate::host::clipboard::Clip,
     ) -> Option<ActionState> {
-        self.naming
-            .as_ref()?
-            .field
-            .action_state(verb, target, clipboard)
+        if let Some(naming) = &self.naming {
+            return naming.field.action_state(verb, target, clipboard);
+        }
+        let tool = Self::tool_of(verb.name).filter(|t| self.tools.contains(t))?;
+        let mut state = ActionState::new(verb, target);
+        if let Some(why) = self.idle(tool) {
+            state.refuse(why);
+        }
+        Some(state)
     }
 
+    /// **The window's cut, copy, paste and delete are its tools** while it
+    /// holds the focus; a name being typed takes them as text.
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
-        let did = self.naming.as_mut()?.field.verb(verb, input);
-        self.named(did)
+        if let Some(naming) = self.naming.as_mut() {
+            let did = naming.field.verb(verb, input);
+            return self.named(did);
+        }
+        let tool = Self::tool_of(verb.name()).filter(|t| self.tools.contains(t))?;
+        if let Some(why) = self.idle(tool) {
+            return Some(Events::refused(verb.name(), why));
+        }
+        if tool == Tool::Delete {
+            return self.deleting();
+        }
+        self.use_tool(tool);
+        Some(Events::none())
     }
 
     /// A pick of its menu ([`Element::context_menu`]), or the field's the
@@ -1112,11 +1308,11 @@ impl Element for Files {
         }
         menu.extend(self.tools.iter().map(|&tool| {
             let entry = Entry::action(tool.label(), tool.name());
-            let acts = match tool {
-                Tool::Upload | Tool::UploadFolder | Tool::NewFolder => true,
-                Tool::Download | Tool::Rename | Tool::Delete => self.selected_entry().is_some(),
-            };
-            if acts { entry } else { entry.disabled() }
+            if self.idle(tool).is_none() {
+                entry
+            } else {
+                entry.disabled()
+            }
         }));
         let events = if self.rows.selected == before {
             Events::none()
@@ -1153,12 +1349,23 @@ impl Element for Files {
         if let (Change::Rename(from, to), Ok(())) = (&ask.change, done) {
             self.chooser.renamed(from, to);
         }
+        let copied_file = match &ask.change {
+            Change::Copy(from, _) => self.held.as_ref().filter(|h| h.item.path() == *from),
+            _ => None,
+        }
+        .map(|h| !h.item.dir);
         let (path, file) = match (&ask.change, done) {
             (Change::MakeFolder(path), Ok(())) => (path.as_str(), false),
+            (Change::MakeFile(path), Ok(())) => (path.as_str(), true),
             (Change::Rename(_, to), Ok(())) => (to.as_str(), renamed_file.unwrap_or(false)),
+            (Change::Copy(_, to), Ok(())) => (to.as_str(), copied_file.unwrap_or(false)),
             (Change::Remove(_), Ok(())) => ("", false),
             _ => return Some(Vec::new()),
         };
+        // what went into a folder of the tree is shown there
+        if let Some(folder) = files::parent(path) {
+            self.chooser.set_open(&folder, true);
+        }
         self.reselect = vec![path.to_string()];
         let said = |tag: &str| vec![OscType::String(tag.into())];
         let mut select = said("select");
@@ -1172,6 +1379,12 @@ impl Element for Files {
         if let Change::Rename(from, to) = &ask.change {
             let paths = [from, to].map(|p| OscType::String(p.clone()));
             reports.push(said("renamed").into_iter().chain(paths).collect());
+        }
+        if let Change::MakeFile(path) = &ask.change {
+            reports.push(vec![
+                OscType::String("made".into()),
+                OscType::String(path.clone()),
+            ]);
         }
         Some(reports)
     }
@@ -2036,5 +2249,187 @@ mod tests {
             Some(Change::MakeFolder("/takes/New folder b".into()))
         );
         assert_eq!(f.selected_file(), None, "the press only ended the name");
+    }
+
+    fn verb_in(f: &mut Files, verb: Verb) -> Option<Events> {
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        f.verb(verb, &mut input)
+    }
+
+    /// **A file is made in the folder selected**, or the one the file
+    /// selected is in, its name typed from nothing; made, it is selected,
+    /// its folder open, and said to be made.
+    #[test]
+    fn a_tree_makes_a_file_and_says_it_was_made() {
+        let mut f = chooser(r#"{"path":"/work","tree":true,"tools":["new_file"]}"#);
+        serve(&mut f, WORK);
+        f.set_open("/work/synths", true);
+        serve(&mut f, WORK);
+        f.select_paths(&["/work/synths/bass.py".into()]);
+        assert!(f.use_tool(Tool::NewFile));
+        assert_eq!(f.naming.as_ref().unwrap().typed(), "");
+        // nothing typed, nothing made
+        f.blur();
+        assert!(f.naming.is_none() && asked(&mut f).is_none());
+        f.select_paths(&["/work/synths/bass.py".into()]);
+        f.use_tool(Tool::NewFile);
+        assert_eq!(
+            said(key_in(&mut f, &Key::Enter)),
+            ["refused new_file Type a name."]
+        );
+        type_in(&mut f, "lead.py");
+        key_in(&mut f, &Key::Enter);
+        let ask = f.wants_change().expect("asked");
+        assert_eq!(ask.change, Change::MakeFile("/work/synths/lead.py".into()));
+        let reports = f.changed(&ask, Ok(())).expect("taken");
+        let path = OscType::String("/work/synths/lead.py".into());
+        assert_eq!(reports[0][1], path, "selected, as a file");
+        assert!(reports.contains(&vec![OscType::String("made".into()), path]));
+    }
+
+    /// **An entry dragged onto a folder is moved there**, a file or a
+    /// folder; never into itself or where it is, and not by a press that
+    /// barely moved or where the owner left the cut out.
+    #[test]
+    fn an_entry_dragged_onto_a_folder_moves_there() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"/work","tree":true,"tools":["cut"]}"#);
+        serve(&mut f, WORK);
+        f.set_open("/work/synths", true);
+        serve(&mut f, WORK);
+        assert_eq!(
+            tree(&f),
+            ["audio", "synths", "  pads", "  bass.py", "main.py"]
+        );
+        // the rows stay where they are: nothing is listed again
+        let row: Vec<(f64, f64)> = (0..5).map(|k| on_row(&f, &m, k)).collect();
+        let drag = |f: &mut Files, from: usize, to: (f64, f64)| {
+            f.press(on_row(f, &m, from), &input(&m));
+            f.drag(to, &input(&m));
+            let over = f.dragged.as_ref().and_then(|g| g.into.clone());
+            f.release(to, true, &input(&m));
+            (over, f.wants_change().map(|a| a.change))
+        };
+        // a file onto a folder, and onto a file of another folder
+        let (over, change) = drag(&mut f, 4, row[0]);
+        assert_eq!(over.as_deref(), Some("/work/audio"));
+        assert_eq!(
+            change,
+            Some(Change::Rename(
+                "/work/main.py".into(),
+                "/work/audio/main.py".into()
+            ))
+        );
+        let (_, change) = drag(&mut f, 4, row[3]);
+        assert_eq!(
+            change,
+            Some(Change::Rename(
+                "/work/main.py".into(),
+                "/work/synths/main.py".into()
+            ))
+        );
+        // a folder into another, and onto the rows of none: the folder shown
+        let (_, change) = drag(&mut f, 2, row[0]);
+        assert_eq!(
+            change,
+            Some(Change::Rename(
+                "/work/synths/pads".into(),
+                "/work/audio/pads".into()
+            ))
+        );
+        let (_, change) = drag(&mut f, 2, (20.0, 290.0));
+        assert_eq!(
+            change,
+            Some(Change::Rename(
+                "/work/synths/pads".into(),
+                "/work/pads".into()
+            ))
+        );
+        // into itself, where it is, and a press that barely moved
+        for (from, to) in [(1, row[2]), (1, row[1]), (3, row[1])] {
+            let (over, change) = drag(&mut f, from, to);
+            assert_eq!((over, change), (None, None), "{from}");
+        }
+        let (x, y) = row[4];
+        assert_eq!(drag(&mut f, 4, (x + 2.0, y - 2.0)).1, None);
+        // the owner's to enable
+        f.set("tools", &Value::from("[]"));
+        assert_eq!(drag(&mut f, 4, row[0]).1, None);
+        assert!(f.dragged.is_none());
+    }
+
+    /// **A cut and a paste move, a copy and a paste copy**, into the folder
+    /// selected; a copy beside its original takes a name of its own, and a
+    /// cut is pasted once. The window's verbs are the tools.
+    #[test]
+    fn a_cut_moves_and_a_copy_copies_where_it_is_pasted() {
+        let mut f =
+            chooser(r#"{"path":"/work","tree":true,"tools":["cut","copy","paste","delete"]}"#);
+        serve(&mut f, WORK);
+        let clip = crate::host::clipboard::Clip::default();
+        let state = |f: &Files, name: &str| {
+            let verb = clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, name)
+                .expect("a window verb");
+            f.action_state(&verb, ActionTarget::Text { widget: 1 }, &clip)
+                .expect("the chooser's")
+                .enabled
+        };
+        assert!(!state(&f, "copy") && !state(&f, "paste"));
+        assert_eq!(
+            verb_in(&mut f, Verb::Paste),
+            Some(Events::refused("paste", "nothing is cut or copied"))
+        );
+        f.select_paths(&["/work/main.py".into()]);
+        assert_eq!(verb_in(&mut f, Verb::Copy), Some(Events::none()));
+        assert!(state(&f, "paste"));
+        verb_in(&mut f, Verb::Paste);
+        assert_eq!(
+            asked(&mut f),
+            Some(Change::Copy(
+                "/work/main.py".into(),
+                "/work/main copy.py".into()
+            ))
+        );
+        f.select_paths(&["/work/audio".into()]);
+        verb_in(&mut f, Verb::Paste);
+        assert_eq!(
+            asked(&mut f),
+            Some(Change::Copy(
+                "/work/main.py".into(),
+                "/work/audio/main.py".into()
+            ))
+        );
+        // a cut, pasted once
+        f.select_paths(&["/work/synths".into()]);
+        verb_in(&mut f, Verb::Cut);
+        f.select_paths(&["/work/audio".into()]);
+        verb_in(&mut f, Verb::Paste);
+        assert_eq!(
+            asked(&mut f),
+            Some(Change::Rename(
+                "/work/synths".into(),
+                "/work/audio/synths".into()
+            ))
+        );
+        assert!(!state(&f, "paste"));
+        // and the delete is asked of the owner
+        assert_eq!(said(verb_in(&mut f, Verb::Delete)), ["delete /work/audio"]);
+        assert_eq!(asked(&mut f), None);
+    }
+
+    /// **No storage takes a folder into itself.**
+    #[test]
+    fn a_folder_is_not_moved_or_copied_into_itself() {
+        let into = |c: Change| c.refused().is_some();
+        assert!(into(Change::Rename("/w/a".into(), "/w/a/b/a".into())));
+        assert!(into(Change::Copy("/w/a".into(), "/w/a/a".into())));
+        assert!(!into(Change::Copy("/w/a".into(), "/w/ab".into())));
+        assert!(!into(Change::Rename("/w/a".into(), "/w/a".into())));
     }
 }

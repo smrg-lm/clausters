@@ -52,7 +52,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use clausters_apps::files::{Tool, moved};
+pub use clausters_apps::files::{Tool, copy_name, moved, within};
 use serde_json::Value;
 
 /// One entry of a directory.
@@ -94,8 +94,15 @@ pub struct Usage {
 pub enum Change {
     /// A folder made, with the ones on its way.
     MakeFolder(String),
-    /// A file or a folder given another path.
+    /// An empty file made, where nothing has its path.
+    MakeFile(String),
+    /// A file or a folder given another path: renamed, or moved into another
+    /// folder. Nothing that has the path already is replaced, and a folder
+    /// never goes into itself.
     Rename(String, String),
+    /// A file or a folder copied whole to a path nothing has, never into
+    /// itself.
+    Copy(String, String),
     /// A file or a folder of the disk moved to the desktop's trash; in a
     /// page, which has none, a file or an empty folder of its storage removed.
     Remove(String),
@@ -111,7 +118,8 @@ pub enum Change {
 
 impl Change {
     /// **The change a `change` prop asks for**: `{"op", "path"}`, with `to`
-    /// for a rename; `op` one of `make_folder`, `rename`, `remove`, `upload`
+    /// for a rename and a copy; `op` one of `make_folder`, `make_file`,
+    /// `rename`, `copy`, `remove`, `upload`
     /// and `upload_folder` (`path` the folder they go into) and `download`. It rides as the
     /// object or as its string carrier, as `theme` does, OSC having no
     /// structural argument.
@@ -131,7 +139,9 @@ impl Change {
         let op = v.get("op").and_then(Value::as_str).unwrap_or_default();
         Ok(match op {
             "make_folder" => Change::MakeFolder(text("path")?),
+            "make_file" => Change::MakeFile(text("path")?),
             "rename" => Change::Rename(text("path")?, text("to")?),
+            "copy" => Change::Copy(text("path")?, text("to")?),
             "remove" => Change::Remove(text("path")?),
             "upload" => Change::Upload(text("path")?),
             "upload_folder" => Change::UploadFolder(text("path")?),
@@ -144,6 +154,17 @@ impl Change {
     /// download, which changes nothing in it.
     pub fn relists(&self) -> bool {
         !matches!(self, Change::Download(_))
+    }
+
+    /// **Why it cannot be carried out on any storage**, before one is
+    /// touched: a folder moved or copied into itself.
+    pub fn refused(&self) -> Option<String> {
+        match self {
+            Change::Rename(from, to) | Change::Copy(from, to) if to != from && within(to, from) => {
+                Some(format!("{from} does not go into itself"))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -167,18 +188,33 @@ pub struct ChangeAsk {
 
 /// **Carries `change` out on the disk**, as `std::fs` does it, a delete as
 /// the desktop does ([`to_trash`](super::trash::to_trash)). An upload and a
-/// download are a page's, whose storage is not the disk.
+/// download are a page's, whose storage is not the disk. Nothing that is
+/// there is written over: a path taken refuses the change.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn change_disk(change: &Change) -> Result<(), String> {
     use std::fs;
+    if let Some(why) = change.refused() {
+        return Err(why);
+    }
+    // a link that leads nowhere is there too, which `exists` denies
+    let free = |to: &str| match fs::symlink_metadata(to) {
+        Ok(_) => Err(format!("{to}: there is one already")),
+        Err(_) => Ok(()),
+    };
     let done = match change {
         Change::MakeFolder(path) => fs::create_dir_all(path),
+        Change::MakeFile(path) => fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map(drop),
         Change::Rename(from, to) => {
-            // a link that leads nowhere is there too, which `exists` denies
-            if fs::symlink_metadata(to).is_ok() {
-                return Err(format!("{to}: there is one already"));
-            }
+            free(to)?;
             fs::rename(from, to)
+        }
+        Change::Copy(from, to) => {
+            free(to)?;
+            copy_disk(std::path::Path::new(from), std::path::Path::new(to))
         }
         Change::Remove(path) => return super::trash::to_trash(std::path::Path::new(path)),
         Change::Upload(_) | Change::UploadFolder(_) | Change::Download(_) => {
@@ -186,13 +222,60 @@ pub fn change_disk(change: &Change) -> Result<(), String> {
         }
     };
     done.map_err(|e| match change {
-        Change::Rename(from, _) => format!("{from}: {e}"),
+        Change::Rename(from, _) | Change::Copy(from, _) => format!("{from}: {e}"),
         Change::MakeFolder(p)
+        | Change::MakeFile(p)
         | Change::Remove(p)
         | Change::Upload(p)
         | Change::UploadFolder(p)
         | Change::Download(p) => format!("{p}: {e}"),
     })
+}
+
+/// **Copies `from` to `to`, which nothing has**: a file's bytes, a link as
+/// a link, a folder and everything in it. A copy that fails midway leaves
+/// what it wrote, which is only ever new entries.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy_disk(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    use std::fs;
+    let kind = fs::symlink_metadata(from)?.file_type();
+    if kind.is_dir() {
+        fs::create_dir(to)?;
+        for entry in fs::read_dir(from)? {
+            let name = entry?.file_name();
+            copy_disk(&from.join(&name), &to.join(&name))?;
+        }
+        Ok(())
+    } else if kind.is_symlink() {
+        link(&fs::read_link(from)?, to)
+    } else {
+        // `copy` would replace a file that came to be there meanwhile
+        let mut source = fs::File::open(from)?;
+        let mut target = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(to)?;
+        std::io::copy(&mut source, &mut target)?;
+        target.set_permissions(source.metadata()?.permissions())
+    }
+}
+
+/// A link at `at` to what `target` names.
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+fn link(target: &std::path::Path, at: &std::path::Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, at)
+}
+
+/// A link at `at` to what `target` names, a folder's or a file's as the target
+/// is.
+#[cfg(windows)]
+fn link(target: &std::path::Path, at: &std::path::Path) -> std::io::Result<()> {
+    let resolved = at.parent().map_or(target.to_path_buf(), |p| p.join(target));
+    if resolved.is_dir() {
+        std::os::windows::fs::symlink_dir(target, at)
+    } else {
+        std::os::windows::fs::symlink_file(target, at)
+    }
 }
 
 impl Listing {
@@ -1019,6 +1102,39 @@ mod tests {
         }
         assert_eq!(std::fs::read(dir.join("b.wav")).unwrap(), b"b");
         assert!(std::fs::read_link(dir.join("link")).is_ok() && dir.join("a.wav").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// **A file made or a copy writes over nothing**, and a folder is copied
+    /// whole, its links as links, never into itself.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_made_or_copied_on_the_disk_replaces_nothing() {
+        let dir = std::env::temp_dir().join(format!("clausters-copy-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a/in")).unwrap();
+        std::fs::write(dir.join("a/in/x.py"), b"x").unwrap();
+        std::os::unix::fs::symlink("in/x.py", dir.join("a/link")).unwrap();
+        std::fs::write(dir.join("b.py"), b"b").unwrap();
+        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        assert!(change_disk(&Change::MakeFile(at("b.py"))).is_err());
+        assert_eq!(std::fs::read(dir.join("b.py")).unwrap(), b"b");
+        change_disk(&Change::MakeFile(at("new.py"))).unwrap();
+        assert_eq!(std::fs::read(dir.join("new.py")).unwrap(), b"");
+        assert!(change_disk(&Change::Copy(at("new.py"), at("b.py"))).is_err());
+        assert_eq!(std::fs::read(dir.join("b.py")).unwrap(), b"b");
+        change_disk(&Change::Copy(at("a"), at("c"))).unwrap();
+        assert_eq!(std::fs::read(dir.join("c/in/x.py")).unwrap(), b"x");
+        assert_eq!(
+            std::fs::read_link(dir.join("c/link")).unwrap(),
+            std::path::Path::new("in/x.py")
+        );
+        let refused = change_disk(&Change::Copy(at("a"), at("a/in/a")));
+        assert!(refused.unwrap_err().contains("itself"));
+        assert!(!dir.join("a/in/a").exists());
+        let refused = change_disk(&Change::Rename(at("a"), at("a/in/a")));
+        assert!(refused.unwrap_err().contains("itself"));
+        change_disk(&Change::Rename(at("b.py"), at("a/in/b.py"))).unwrap();
+        assert_eq!(std::fs::read(dir.join("a/in/b.py")).unwrap(), b"b");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

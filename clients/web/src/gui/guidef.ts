@@ -2582,17 +2582,27 @@ export interface FileAction {
  * typed over the rows selects the entry it starts.
  *
  * **It changes the storage it lists**, with the `tools` its owner enables,
- * none by default: `"new_folder"`, `"rename"` and `"delete"`, and in a page
- * `"upload"`, `"upload_folder"` and `"download"`. A delete is asked of the
- * owner: picked in the chooser's menu it reports `"delete" path` and does
- * nothing, for the owner to ask the reader and then set `change`. Setting
- * `tool` to one of the others uses it on what is selected, and F2 renames. The
- * name of a new folder is typed in a row of its own and a rename over the
+ * none by default: `"new_file"`, `"new_folder"`, `"cut"`, `"copy"`,
+ * `"paste"`, `"rename"` and `"delete"`, and in a page `"upload"`,
+ * `"upload_folder"` and `"download"`. A delete is asked of the owner: picked
+ * in the chooser's menu, or by the window's delete key while it has the
+ * focus, it reports `"delete" path` and does nothing, for the owner to ask
+ * the reader and then set `change`. Setting `tool` to one of the others uses
+ * it on what is selected, F2 renames, and the window's cut, copy and paste
+ * are the tools while it has the focus. A cut or a copy holds the entry
+ * selected and a paste puts it in the folder selected (or the one the file
+ * selected is in), moved or copied; where `"cut"` is enabled an entry, a file
+ * or a folder, can also be dragged onto a folder to move it there. Nothing is
+ * written over: a move to a name taken is refused, a copy beside its original
+ * takes a name of its own, and a folder never goes into itself. The name of a
+ * new file or folder is typed in a row of its own and a rename over the
  * entry, while the chooser has the focus
  * (`focus: 1`): Enter gives the name, Escape gives it up, and one that cannot
  * be given reports `"refused" tool why`, and `"unrefused" tool` once it is
  * typed again. An owner that has the paths sets `change` to
- * `{ op: "make_folder", path }`, `{ op: "rename", path, to }` or
+ * `{ op: "make_folder", path }`, `{ op: "make_file", path }` (an empty
+ * file), `{ op: "rename", path, to }` (a rename, or a move into another
+ * folder), `{ op: "copy", path, to }` (a file or a folder whole) or
  * `{ op: "remove", path }`, which moves a file or a folder of the disk to the
  * desktop's trash, or leaves it where it is when it cannot go there (a page
  * has no trash: a file or an empty folder of its storage goes for good) -- and
@@ -2600,13 +2610,15 @@ export interface FileAction {
  * or `{ op: "download", path }`, the copies to and from the disk (a folder is
  * downloaded as a zip of it, and an upload takes the place of no file that is
  * there) -- has the host carry it out once; the chooser then reports `"changed" why`, `why`
- * empty when it went well, and lists its folder again, the entry made or
- * renamed selected, and reports a rename as `"renamed" path to` too. In a page
+ * empty when it went well, and lists its folder again, the entry made, moved
+ * or copied selected and the folder it went into open, reports a rename or a
+ * move as `"renamed" path to` too, and a file made as `"made" path`, for its
+ * owner to open. In a page
  * it also says how much of the page's storage is used.
  *
  * With `tree` its folders **open in place** under the one it is on, the names
  * its one column: a folder is opened and closed by its mark, a double click or
- * the arrows, and a new one is made in the folder selected. Setting `refresh`
+ * the arrows, and a new file or folder is made in the folder selected. Setting `refresh`
  * lists again what is shown, what is open and selected kept, and so does its
  * window coming to the front.
  *
@@ -2624,7 +2636,18 @@ export function files(
         parent?: boolean;
         sort?: readonly [number, "up" | "down"];
         showHidden?: boolean;
-        tools?: readonly ("new_folder" | "rename" | "delete" | "upload" | "upload_folder" | "download")[];
+        tools?: readonly (
+            | "new_file"
+            | "new_folder"
+            | "cut"
+            | "copy"
+            | "paste"
+            | "rename"
+            | "delete"
+            | "upload"
+            | "upload_folder"
+            | "download"
+        )[];
         tree?: boolean;
         actions?: readonly FileAction[];
     } = {},
