@@ -13,9 +13,13 @@ use crate::forms::FileType;
 pub const WAV: FileType = FileType::new("WAV", &["wav", "wave"]);
 
 /// **The kinds of file an audio editor opens**: what a `SoundFile` reads
-/// -- WAV, FLAC, Ogg Vorbis, MP3, MP4/AAC (and ALAC in it), AIFF and CAF.
+/// -- WAV and its two containers for files past 4 GB, W64 (Sony Wave64)
+/// and RF64, which a take is read from in place as a WAV is; FLAC, Ogg
+/// Vorbis, MP3, MP4/AAC (and ALAC in it), AIFF and CAF, which are decoded.
 pub const AUDIO: &[FileType] = &[
     WAV,
+    FileType::new("Wave64", &["w64"]),
+    FileType::new("RF64", &["rf64"]),
     FileType::new("FLAC", &["flac"]),
     FileType::new("Ogg Vorbis", &["ogg", "oga"]),
     FileType::new("MP3", &["mp3"]),
@@ -156,6 +160,8 @@ mod tests {
         let app = |name: &str| Opens::App(name.into());
         for (path, what) in [
             ("/w/audio/kick.WAV", app("audio")),
+            ("/w/audio/song.w64", app("audio")),
+            ("/w/audio/long.rf64", app("audio")),
             ("/w/line.mid", app("notes")),
             ("/w/line.midi2", app("notes")),
             ("/w/page.mei", app("score")),
