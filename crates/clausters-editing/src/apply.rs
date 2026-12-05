@@ -62,14 +62,20 @@ pub enum Step {
     /// offline instance of its own (a `--nrt` process natively, a Worker in a
     /// page) and the queue is released when the file is written.
     Render(Render),
-    /// **Measure a file's peaks, and wait for it**: the summary of a file
-    /// opened without one, read in blocks by the endpoint and written beside
-    /// it with the core's measure (`clausters_core::analysis::peaks::measure`).
+    /// **Measure a file, and wait for it**: its peaks, the summary of a
+    /// file opened without one, and its statistics, what an inspector's
+    /// Analyze asks for -- the file read once, in blocks, by the endpoint,
+    /// and what it measures written with the core's folds
+    /// (`clausters_core::analysis::peaks::measure`,
+    /// `clausters_core::analysis::statistics`).
     Measure {
         /// The PCM file measured.
         path: String,
         /// Where its peaks are written, the spectral summary beside them.
+        /// Empty: not written.
         peaks: String,
+        /// Where its statistics are written, as JSON. Empty: not measured.
+        statistics: String,
         /// What it is for, as its progress is shown.
         label: String,
     },
@@ -144,11 +150,20 @@ impl Step {
     /// replace. None for a step that writes no file.
     pub fn writes(&self) -> Vec<&str> {
         match self {
-            Step::Render(render) => [render.path.as_str(), render.peaks.as_str()]
+            Step::Render(render) => [
+                render.path.as_str(),
+                render.peaks.as_str(),
+                render.statistics.as_str(),
+            ]
+            .into_iter()
+            .filter(|path| !path.is_empty())
+            .collect(),
+            Step::Measure {
+                peaks, statistics, ..
+            } => [peaks.as_str(), statistics.as_str()]
                 .into_iter()
                 .filter(|path| !path.is_empty())
                 .collect(),
-            Step::Measure { peaks, .. } => vec![peaks],
             Step::Replace { to, held, .. } => vec![to, held],
             Step::Copy { to, .. } => vec![to],
             Step::Store { path, .. } => vec![path],
@@ -171,6 +186,11 @@ pub struct Render {
     /// (`clausters_core::analysis::peaks::measure`), the spectral summary beside them.
     /// Empty: not measured.
     pub peaks: String,
+    /// **Where the statistics of what it writes are written**, as JSON,
+    /// folded as the peaks are (`clausters_core::analysis::statistics`).
+    /// Empty: not measured. A render with no `path` and these is a
+    /// measure of a list: what it reads, written nowhere.
+    pub statistics: String,
     /// **The lists the score reads**, fed to it by the endpoint's own reader
     /// of takes: the engine reads no file and no list.
     pub reads: Vec<Read>,
@@ -944,13 +964,18 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     Ok(text) => json!({"store": {"path": path, "contents": text}}),
                     Err(_) => json!({"store": {"path": path, "hex": hex(contents)}}),
                 },
-                Step::Measure { path, peaks, label } => {
-                    json!({"measure": {"path": path, "peaks": peaks, "label": label}})
-                }
+                Step::Measure {
+                    path,
+                    peaks,
+                    statistics,
+                    label,
+                } => json!({"measure": {"path": path, "peaks": peaks,
+                    "statistics": statistics, "label": label}}),
                 Step::Render(render) => json!({"render": {
                     "score": hex(&render.score),
                     "path": render.path,
                     "peaks": render.peaks,
+                    "statistics": render.statistics,
                     "reads": render.reads,
                     "rate": render.rate,
                     "channels": render.channels,
@@ -1041,7 +1066,8 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                 };
                 return Some(Step::Measure {
                     path: measured.get("path")?.as_str()?.to_string(),
-                    peaks: measured.get("peaks")?.as_str()?.to_string(),
+                    peaks: text("peaks"),
+                    statistics: text("statistics"),
                     label: text("label"),
                 });
             }
@@ -1051,6 +1077,11 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                     path: render.get("path")?.as_str()?.to_string(),
                     peaks: render
                         .get("peaks")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    statistics: render
+                        .get("statistics")
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string(),

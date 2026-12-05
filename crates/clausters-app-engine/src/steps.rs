@@ -76,11 +76,15 @@ fn carry_one(
             })?;
             *before += frames;
         }
-        Step::Measure { path, peaks, label } => {
-            clausters_core::analysis::peaks::measure::file(path, peaks, live, |done, _| {
+        Step::Measure {
+            path,
+            peaks,
+            statistics,
+            label,
+        } => {
+            measure(path, peaks, statistics, live, |done| {
                 progress(label, (*before + done).min(total), total.max(1))
-            })
-            .map_err(|e| failed(path, e))?;
+            })?;
             *before += frames;
         }
         Step::Replace { from, to, held } => {
@@ -102,6 +106,47 @@ fn carry_one(
             );
         }
         Step::AwaitDone { .. } | Step::Sync(_) => {}
+    }
+    Ok(())
+}
+
+/// **A file measured**: read once, in blocks, while `live` holds, and
+/// folded into its peaks and its statistics, each written where it is
+/// named (an empty name is not written).
+fn measure(
+    path: &str,
+    peaks: &str,
+    statistics: &str,
+    live: &AtomicBool,
+    mut progress: impl FnMut(u64),
+) -> Result<(), String> {
+    use clausters_core::analysis::{peaks::measure::Measure, statistics::Statistics};
+    let layout = clausters_core::formats::pcm::Layout::open(path).map_err(|e| failed(path, e))?;
+    let mut summary = (!peaks.is_empty()).then(|| Measure::new(layout.channels));
+    let mut stats =
+        (!statistics.is_empty()).then(|| Statistics::new(layout.channels, layout.sample_rate));
+    clausters_core::formats::pcm::fold_blocks(
+        path,
+        live,
+        |done, _| progress(done),
+        |block| {
+            if let Some(summary) = summary.as_mut() {
+                summary.push(block);
+            }
+            if let Some(stats) = stats.as_mut() {
+                stats.push(block);
+            }
+        },
+    )
+    .map_err(|e| failed(path, e))?;
+    if let Some(summary) = summary {
+        summary.write(peaks).map_err(|e| failed(peaks, e))?;
+    }
+    if let Some(stats) = stats {
+        stats
+            .finish()
+            .write(statistics)
+            .map_err(|e| failed(statistics, e))?;
     }
     Ok(())
 }
@@ -154,6 +199,8 @@ pub fn render_while(
     }
     let mut measure = (!job.peaks.is_empty())
         .then(|| clausters_core::analysis::peaks::measure::Measure::new(cfg.channels));
+    let mut statistics = (!job.statistics.is_empty())
+        .then(|| clausters_core::analysis::statistics::Statistics::new(cfg.channels, job.rate));
     // **The lists it reads, read by this application**: each fed into its
     // buffers by a take's reader, the one that feeds the engine it plays
     // on, for as long as the render runs
@@ -170,6 +217,9 @@ pub fn render_while(
             if let Some(measure) = measure.as_mut() {
                 measure.push(chunk);
             }
+            if let Some(statistics) = statistics.as_mut() {
+                statistics.push(chunk);
+            }
             Ok(())
         },
         progress,
@@ -182,6 +232,12 @@ pub fn render_while(
         measure
             .write(&job.peaks)
             .map_err(|e| failed(&job.peaks, e))?;
+    }
+    if let Some(statistics) = statistics {
+        statistics
+            .finish()
+            .write(&job.statistics)
+            .map_err(|e| failed(&job.statistics, e))?;
     }
     Ok(stats)
 }
@@ -344,6 +400,7 @@ mod tests {
         let job = Render {
             score,
             peaks: String::new(),
+            statistics: String::new(),
             reads: Vec::new(),
             path: path.clone(),
             rate: 48_000.0,
@@ -395,6 +452,7 @@ mod tests {
         let job = Render {
             score,
             peaks: peaks.clone(),
+            statistics: String::new(),
             reads: Vec::new(),
             path: path.clone(),
             rate: 48_000.0,

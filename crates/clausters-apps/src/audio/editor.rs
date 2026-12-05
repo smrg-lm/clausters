@@ -1042,6 +1042,7 @@ impl AudioEditor {
         );
         Ok(renders::Output {
             peaks: sources::peaks_beside(&path),
+            statistics: String::new(),
             path,
             format: "float".into(),
             label: renders::operation(verb),
@@ -1363,6 +1364,7 @@ impl AudioEditor {
             let out = renders::Output {
                 path: fresh.clone(),
                 peaks: sources::peaks_beside(&fresh),
+                statistics: String::new(),
                 format: format.into(),
                 label: renders::operation("save"),
             };
@@ -1407,6 +1409,7 @@ impl AudioEditor {
         let out = renders::Output {
             path: path.to_string(),
             peaks: String::new(),
+            statistics: String::new(),
             format: format.into(),
             label: renders::operation(label),
         };
@@ -1456,6 +1459,7 @@ impl AudioEditor {
             let out = renders::Output {
                 path: file.path.clone(),
                 peaks: file.peaks.clone(),
+                statistics: String::new(),
                 format: "float".into(),
                 label: renders::operation("open_file"),
             };
@@ -1472,6 +1476,7 @@ impl AudioEditor {
             let out = renders::Output {
                 path: file.path.clone(),
                 peaks: file.peaks.clone(),
+                statistics: String::new(),
                 format: "float".into(),
                 label: renders::operation("new_file"),
             };

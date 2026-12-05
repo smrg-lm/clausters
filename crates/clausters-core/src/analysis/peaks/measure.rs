@@ -10,16 +10,13 @@
 //! in the render's own thread. The engine measures nothing; this is the one
 //! fold, the same natively and in a page.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use crate::analysis::peaks::MultiPyramid;
 use crate::analysis::spectra::{Accumulator, Spectra};
 
 /// The frames one bucket of the base level summarizes.
 pub const SUMMARY_BUCKET: usize = 256;
-
-/// Frames read at a time when a file is measured.
-const BLOCK: usize = 1 << 14;
 
 /// The empty bucket a fold starts from.
 const EMPTY: (f32, f32, f64) = (f32::INFINITY, f32::NEG_INFINITY, 0.0);
@@ -151,29 +148,14 @@ pub fn file(
     path: &str,
     peaks: &str,
     live: &AtomicBool,
-    mut progress: impl FnMut(u64, u64),
+    progress: impl FnMut(u64, u64),
 ) -> Result<u64, String> {
-    let layout = crate::formats::pcm::Layout::open(path)?;
-    let mut reader = crate::formats::pcm::Reader::open(&layout)?;
-    let mut measure = Measure::new(layout.channels);
-    let mut block = Vec::new();
-    let mut at = 0;
-    while at < layout.frames {
-        if !live.load(Ordering::Acquire) {
-            return Err("called off".into());
-        }
-        let read = reader
-            .read(at, BLOCK, &mut block)
-            .map_err(|e| format!("{path}: {e}"))?;
-        if read == 0 {
-            break;
-        }
-        measure.push(&block);
-        at += read as u64;
-        progress(at, layout.frames);
-    }
+    let channels = crate::formats::pcm::Layout::open(path)?.channels;
+    let mut measure = Measure::new(channels);
+    let (_, frames) =
+        crate::formats::pcm::fold_blocks(path, live, progress, |block| measure.push(block))?;
     measure.write(peaks)?;
-    Ok(at)
+    Ok(frames)
 }
 
 #[cfg(test)]

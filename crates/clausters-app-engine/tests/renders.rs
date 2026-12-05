@@ -64,6 +64,7 @@ fn a_render_reads_its_list_through_the_application_forwards_and_backwards() {
             .join(format!("{name}.peaks"))
             .to_string_lossy()
             .into_owned(),
+        statistics: String::new(),
         format: "float".into(),
         label: String::new(),
     };
@@ -157,6 +158,7 @@ fn output(dir: &std::path::Path, name: &str) -> Output {
             .join(format!("{name}.peaks"))
             .to_string_lossy()
             .into_owned(),
+        statistics: String::new(),
         format: "float".into(),
         label: String::new(),
     }
@@ -444,4 +446,51 @@ fn an_editor_applies_a_curve_by_rendering_the_list_and_undo_names_the_take_again
         "a redo names the render again"
     );
     assert_eq!(parts(&mut editor)[0]["path"], rendered.as_str());
+}
+
+/// **A list measured is read and written nowhere**: a consolidation with no
+/// file and a place for its statistics folds what it reads into them, and a
+/// file's measure with no peaks writes its statistics alone.
+#[test]
+fn a_list_and_a_file_are_measured_for_their_statistics() {
+    let dir = scratch("statistics");
+    let path = file(&dir, "half.wav", 4800, 2, |f, c| {
+        let level = if c == 0 { 0.5 } else { -0.25 };
+        let sign = if f % 2 == 0 { 1.0 } else { -1.0 };
+        level * sign
+    });
+    let list = List {
+        parts: vec![whole(&path, 4800, 2)],
+        channels: 2,
+        rate: RATE,
+    };
+    let to = dir.join("list.json").to_string_lossy().into_owned();
+    let out = Output {
+        path: String::new(),
+        peaks: String::new(),
+        statistics: to.clone(),
+        format: "float".into(),
+        label: String::new(),
+    };
+    clausters_app_engine::steps::carry(&[renders::consolidate(&list, &out)], |_, _, _| {}).unwrap();
+    let read = clausters_core::analysis::statistics::Report::read(&to).unwrap();
+    assert_eq!(read.frames, 4800);
+    assert!((read.channels[0].peak - 0.5).abs() < 1e-6);
+    assert!((read.channels[1].rms - 0.25).abs() < 1e-6);
+
+    let alone = dir.join("file.json").to_string_lossy().into_owned();
+    let step = Step::Measure {
+        path: path.clone(),
+        peaks: String::new(),
+        statistics: alone.clone(),
+        label: String::new(),
+    };
+    clausters_app_engine::steps::carry(&[step], |_, _, _| {}).unwrap();
+    let read = clausters_core::analysis::statistics::Report::read(&alone).unwrap();
+    assert!((read.channels[1].peak - 0.25).abs() < 1e-6);
+    assert!(
+        !dir.join("half.peaks").exists(),
+        "no peaks where none were asked for"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

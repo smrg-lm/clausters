@@ -214,6 +214,7 @@ pub fn audio(
                 let out = crate::audio::renders::Output {
                     path: to.clone(),
                     peaks: peaks.clone(),
+                    statistics: String::new(),
                     format: crate::audio::dialogs::FLOAT.to_string(),
                     label: "Import".to_string(),
                 };

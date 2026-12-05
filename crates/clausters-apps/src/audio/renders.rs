@@ -64,6 +64,8 @@ impl List {
 pub struct Output {
     pub path: String,
     pub peaks: String,
+    /// Where the statistics of what it writes go, as JSON; empty for none.
+    pub statistics: String,
     pub format: String,
     /// What the render is for, as its progress is shown ([`operation`]).
     pub label: String,
@@ -253,6 +255,7 @@ fn render(
         format: out.format.clone(),
         label: out.label.clone(),
         peaks: out.peaks.clone(),
+        statistics: out.statistics.clone(),
         reads,
     })
 }
@@ -264,6 +267,7 @@ pub fn measure(file: &SegmentPart, peaks: &str, label: &str) -> Step {
     Step::Measure {
         path: file.path.clone(),
         peaks: peaks.into(),
+        statistics: String::new(),
         label: label.into(),
     }
 }

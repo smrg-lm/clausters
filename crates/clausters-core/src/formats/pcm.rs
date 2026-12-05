@@ -765,6 +765,41 @@ impl Reader {
     }
 }
 
+/// Frames read at a time by [`fold_blocks`].
+const FOLD_BLOCK: usize = 1 << 14;
+
+/// **The PCM file at `path`, read from its first frame to its last a block
+/// at a time**, each block handed to `fold` interleaved, while `live`
+/// holds, and `progress` told the frames done and the frames it comes to:
+/// the one pass every measure of a whole file makes (its peaks, its
+/// statistics). Answers the file's layout and the frames read.
+pub fn fold_blocks(
+    path: &str,
+    live: &std::sync::atomic::AtomicBool,
+    mut progress: impl FnMut(u64, u64),
+    mut fold: impl FnMut(&[f32]),
+) -> Result<(Layout, u64), String> {
+    let layout = Layout::open(path)?;
+    let mut reader = Reader::open(&layout)?;
+    let mut block = Vec::new();
+    let mut at = 0;
+    while at < layout.frames {
+        if !live.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("called off".into());
+        }
+        let read = reader
+            .read(at, FOLD_BLOCK, &mut block)
+            .map_err(|e| format!("{path}: {e}"))?;
+        if read == 0 {
+            break;
+        }
+        fold(&block);
+        at += read as u64;
+        progress(at, layout.frames);
+    }
+    Ok((layout, at))
+}
+
 /// [`Reader::read`] over any source: up to `frames` frames from `frame` on,
 /// decoded into `out` through the scratch `bytes`.
 pub fn read_frames<R: Read + Seek>(
