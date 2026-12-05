@@ -13,7 +13,8 @@ set -euo pipefail
 
 PORT=57110
 # examples/out/ is where every generator in this tree writes; git ignores it.
-DATA_DIR="${CLAUSTERS_DATA_DIR:-$(cd "$(dirname "$0")" && pwd)/out/midi-standalone}"
+# It is emptied below, so it is this one and never the one the environment names.
+DATA_DIR="$(cd "$(dirname "$0")" && pwd)/out/midi-standalone"
 SERVER=./target/release/clausters
 
 if [ ! -x "$SERVER" ]; then
