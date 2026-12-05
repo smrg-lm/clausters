@@ -19,6 +19,7 @@
 
 use std::sync::Arc;
 
+use crate::files::name;
 use clausters_core::platform::files::{self, Metadata};
 
 /// **The window's word that it came back, or was put away**: `"activated"
@@ -231,10 +232,6 @@ pub fn changed(path: &str) -> String {
 #[must_use]
 pub fn refused(why: &str) -> String {
     format!("{why} Name a path to save it there, this one included")
-}
-
-fn name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// **What a window that came back says of its `files`**: the ones that changed

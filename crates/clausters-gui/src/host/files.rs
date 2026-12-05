@@ -52,7 +52,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use clausters_apps::files::{Tool, copy_name, moved, within};
+pub use clausters_apps::files::{Tool, copy_name, moved, name, within};
 use serde_json::Value;
 
 /// One entry of a directory.
@@ -838,11 +838,6 @@ pub fn parent(path: &str) -> Option<String> {
     } else {
         trimmed[..cut].to_string()
     })
-}
-
-/// The last part of `path`: the name of what it leads to.
-pub fn name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// Whether file `path` is of one of `kinds` (extensions without the dot),

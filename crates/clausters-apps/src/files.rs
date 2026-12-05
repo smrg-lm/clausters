@@ -159,6 +159,12 @@ pub fn delete_question(path: &str, folder: bool) -> (String, String) {
     )
 }
 
+/// The last part of `path`: the name of what it leads to.
+#[must_use]
+pub fn name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 /// **Whether `path` is `folder` or inside it**: where `folder` cannot be
 /// moved or copied to, since it would go into itself.
 #[must_use]
