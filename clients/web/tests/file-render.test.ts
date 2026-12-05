@@ -14,7 +14,7 @@
 //    as a native render streams a compressed one.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -103,6 +103,37 @@ test("a render to a file is the render in memory, sample for sample", async () =
     }
 });
 
+test("a render that fails leaves the file it was to replace", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "clausters-file-render-"));
+    try {
+        const path = join(dir, "take.wav");
+        await writeFile(path, constant(0.25, 4_800));
+        const was = await readFile(path);
+        const score = (input: string) => {
+            const def = new SynthDef("over", out(0, diskIn(1, { path: input }).mul(2)));
+            const nrt = new OscNrtInterface();
+            nrt.addBundle(0, [
+                { addr: "/def_send", args: [s("synth"), s(def.dumpDef())] },
+                { addr: "/synth_new", args: [s("over"), i(1000), i(0), i(0)] },
+            ]);
+            nrt.addBundle(0.1, [{ addr: "/node_free", args: [i(1000)] }]);
+            return nrt.score.bytes();
+        };
+        await assert.rejects(
+            _renderScore(score(join(dir, "missing.wav")), { sampleRate: RATE, channels: 1, path }),
+        );
+        assert.deepEqual(await readFile(path), was);
+        assert.deepEqual(await readdir(dir), ["take.wav"], "and nothing beside it");
+        // and a render may read the file it replaces
+        await _renderScore(score(path), { sampleRate: RATE, channels: 1, path });
+        const back = await decodeSoundfile(await readFile(path), path, 0, -1);
+        assert.ok(back.frames >= 4_800 && [...back.samples].slice(0, 4_800).every((v) => v === 0.5));
+        assert.deepEqual(await readdir(dir), ["take.wav"]);
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
 test("a file a render streams is read from its first frame", async () => {
     const dir = await mkdtemp(join(tmpdir(), "clausters-file-render-"));
     try {
@@ -152,8 +183,8 @@ test("a file a render streams is decoded when it is not a WAV", async () => {
 });
 
 test("a step that works on files is refused and does nothing", async () => {
-    // **Nothing hands a client a file step**: a render, a store and a move
-    // are the application's, which holds every editor that saves or renders.
+    // **Nothing hands a client a file step**: a render, a store, a
+    // replacement and a copy are the application's, which holds every editor that saves or renders.
     // One that arrives is refused, naming it, before what is sent with it
     // goes out, and the storage is left as it was.
     const dir = await mkdtemp(join(tmpdir(), "clausters-file-steps-"));
@@ -166,7 +197,8 @@ test("a step that works on files is refused and does nothing", async () => {
         const fileSteps: Record<string, unknown> = {
             store: { path: join(dir, "session.json"), contents: "{}" },
             render: { score, path: join(dir, "tone.w64"), rate: RATE, channels: 1, format: "float" },
-            move: { from: kept, to: join(dir, "moved.wav") },
+            replace: { from: kept, to: join(dir, "replaced.wav"), held: join(dir, "held.wav") },
+            copy: { from: kept, to: join(dir, "copied.wav") },
         };
         for (const [kind, step] of Object.entries(fileSteps)) {
             const sent: string[] = [];

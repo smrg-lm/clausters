@@ -27,8 +27,8 @@ def _score() -> bytes:
 
 
 def test_a_step_that_works_on_files_is_refused_and_does_nothing(tmp_path):
-    """**Nothing hands a client a file step**: a render, a store and a move
-    are the application's, which holds every editor that saves or renders.
+    """**Nothing hands a client a file step**: a render, a store, a
+    replacement and a copy are the application's, which holds every editor that saves or renders.
     One that arrives is refused, naming it, before what is sent with it goes
     out, and the disk is left as it was."""
     import pytest
@@ -41,7 +41,9 @@ def test_a_step_that_works_on_files_is_refused_and_does_nothing(tmp_path):
         "store": {"path": str(tmp_path / "session.json"), "contents": "{}"},
         "render": {"score": _score().hex(), "path": str(tmp_path / "tone.w64"),
                    "rate": 48_000.0, "channels": 1, "format": "float"},
-        "move": {"from": str(kept), "to": str(tmp_path / "moved.wav")},
+        "replace": {"from": str(kept), "to": str(tmp_path / "replaced.wav"),
+                    "held": str(tmp_path / "held.wav")},
+        "copy": {"from": str(kept), "to": str(tmp_path / "copied.wav")},
     }
     for kind, step in file_steps.items():
         server = _Server()

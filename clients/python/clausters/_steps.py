@@ -18,7 +18,7 @@ from .base import _osclib
 from .errors import CommandError
 
 #: The steps only the application that holds an editor carries out.
-_THE_APPLICATIONS = ("render", "store", "move", "measure")
+_THE_APPLICATIONS = ("render", "store", "replace", "copy", "measure")
 
 
 def run_steps(server, runner, steps: list, *, to: str = "sound",

@@ -96,7 +96,7 @@ export function runSteps(
 }
 
 /** The steps only the application that holds an editor carries out. */
-const THE_APPLICATIONS = ["render", "store", "move", "measure"] as const;
+const THE_APPLICATIONS = ["render", "store", "replace", "copy", "measure"] as const;
 
 async function walkSteps(
     server: Server,

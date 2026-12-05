@@ -113,6 +113,14 @@ def test_a_score_is_written_to_a_file_and_read_back_as_itself(score, gui_host, t
     assert score.path == path
     again = notation.Score.read(path)
     assert again.path == path
+    # a file of another format is not written over unless it is named
+    tune = tmp_path / "tune.abc"
+    tune.write_text("X:1\nL:1/4\nK:C\nCDEF|\n")
+    read = notation.Score.read(tune)
+    with pytest.raises(ValueError, match="not an MEI file"):
+        read.write()
+    assert tune.read_text().startswith("X:1")
+    assert read.write(tmp_path / "tune.mei") == read.write()
     assert again.sheet() == score.sheet(), "notes, marks and the page's text"
 
 

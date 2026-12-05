@@ -51,6 +51,7 @@
 // The format itself is documented in docs/clients.md.
 
 import { requireCore } from "./base/core.ts";
+import { writeFileAt } from "./base/files.ts";
 import { bundle_validate, bundle_write } from "./core/clausters_core_web.js";
 import type { BundleManifest, ParamSpec } from "./bundle.ts";
 import type { GuiNode } from "./gui/guidef.ts";
@@ -398,12 +399,12 @@ export class Bundle {
      */
     async write(directory: string, options: WriteOptions = {}): Promise<string> {
         const written = this.files(options);
-        const { mkdir, writeFile } = await import("node:fs/promises");
+        const { mkdir } = await import("node:fs/promises");
         const { dirname, join } = await import("node:path");
         for (const [path, text] of Object.entries(written)) {
             const full = join(directory, ...path.split("/"));
             await mkdir(dirname(full), { recursive: true });
-            await writeFile(full, text);
+            await writeFileAt(full, new TextEncoder().encode(text));
         }
         return directory;
     }

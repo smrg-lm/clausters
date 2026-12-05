@@ -87,6 +87,7 @@ import os
 from typing import Any
 
 from . import _native
+from .base._files import write_file
 
 __all__ = ["Bundle", "DEFAULT_RUNTIME"]
 
@@ -323,8 +324,7 @@ class Bundle:
         for path, text in self.files(runtime=runtime, tag=tag).items():
             full = os.path.join(directory, *path.split("/"))
             os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "w") as f:
-                f.write(text)
+            write_file(full, text.encode("utf-8"))
         return directory
 
     def __repr__(self) -> str:

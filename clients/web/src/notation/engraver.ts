@@ -20,6 +20,7 @@ import {
 } from "../core/clausters_core_web.js";
 import { Toolkit } from "./_verovio.ts";
 import { readFileAt, writeFileAt } from "../base/files.ts";
+import { documentAnswer } from "../document/format.ts";
 import { Editing } from "../document/history.ts";
 import { fromNotes, sheetFromEvents, toSequence } from "./mei.ts";
 import type { Placed, PlaybackOptions, ReadOptions } from "./mei.ts";
@@ -158,11 +159,17 @@ export class Score {
      * The score is saved **as itself**: notes, marks, spanners, the meter and
      * the barlines, the page setup and the page's text, not a render of it;
      * read back, it is the same page. Throws when no file is named and the
-     * score has none.
+     * score has none, or was read from a file of another format: MusicXML or
+     * ABC is not written over with MEI unless it is named.
      */
     async write(path: string | null = null): Promise<string> {
         const target = path ?? this.path;
         if (!target) throw new Error("this score has no file: write(path) names one");
+        if (path === null && documentAnswer({ saved_over: target }).value !== true) {
+            throw new Error(
+                `${target} is not an MEI file, which is what a score is written as: write(path) names one`,
+            );
+        }
         await writeFileAt(target, new TextEncoder().encode(this.mei()));
         this.path = target;
         return target;

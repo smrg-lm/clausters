@@ -8,6 +8,7 @@
 
 import type { Connection } from "./connection.ts";
 import { defaultLinks } from "./links.ts";
+import { placeFor } from "./whole.ts";
 import * as opfs from "../engine/opfs.ts";
 
 /** Whether this is node rather than a browser (a real `process.versions.node`). */
@@ -99,14 +100,23 @@ export async function readFileAt(path: string): Promise<Uint8Array> {
 }
 
 /**
- * Writes a file's bytes where {@link readFileAt} reads them. A directory that
+ * Writes a file's bytes where {@link readFileAt} reads them, replacing what
+ * was there once they are whole: a write that fails leaves it as it was. A
+ * directory that
  * is not there refuses the write, on the disk and in the page's storage alike:
  * {@link makeDirectoryAt} makes one.
  */
 export async function writeFileAt(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
     if (underNode()) {
         const { writeFile } = await import("node:fs/promises");
-        await writeFile(path, bytes);
+        const place = await placeFor(path);
+        try {
+            await writeFile(place.at, bytes);
+        } catch (error) {
+            await place.drop();
+            throw error;
+        }
+        await place.finish();
         return;
     }
     await opfs.writeFile(stored(path), bytes);
@@ -157,22 +167,4 @@ export async function listDirectoryAt(path: string): Promise<string[]> {
         }
     }
     return opfs.listDirectory(stored(path));
-}
-
-/**
- * **Removes directory `path`**: with `recursive`, and what it holds; without,
- * only when it is empty -- one that still holds something is left as it is.
- */
-export async function removeDirectoryAt(path: string, { recursive = false } = {}): Promise<void> {
-    if (underNode()) {
-        const { rm, rmdir } = await import("node:fs/promises");
-        try {
-            if (recursive) await rm(path, { recursive: true, force: true });
-            else await rmdir(path);
-        } catch {
-            // not empty, or not there
-        }
-        return;
-    }
-    await opfs.removeDirectory(stored(path), recursive);
 }

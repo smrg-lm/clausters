@@ -19,6 +19,7 @@ in `MidiReceiver` at the bottom, the MIDI counterpart of
 import threading
 
 from .. import _native
+from ._files import write_file
 from .moment import Moment
 
 
@@ -245,8 +246,7 @@ class MidiServer:
             raise RuntimeError("write() needs a MidiServer with a MidiNrtInterface")
         ppq = ppq if ppq is not None else self.ppq
         data = score.to_clip(ppq) if fmt == "clip" else score.to_smf(ppq)
-        with open(path, "wb") as f:
-            f.write(data)
+        write_file(path, data)
         return path
 
     def close(self):

@@ -17,6 +17,8 @@
 // the files it reaches ([`RenderFiles`]); the render is the same.
 
 import { FAILED, FileRequest, NOT_FOUND, Refused, field, fileOp } from "../base/file-requests.ts";
+import { placeFor, type Place } from "../base/whole.ts";
+import { moveOver } from "./opfs.ts";
 import { prepareFaust, rendererMemory, type EngineModule } from "./render.ts";
 
 /** What a render to a file is: the score and how it is rendered. */
@@ -52,12 +54,24 @@ export interface RenderFiles {
     openRead(path: string): Promise<void>;
     /** Creates `path`, empty, to be written for the length of the render. */
     create(path: string): Promise<void>;
+    /**
+     * Creates the render's own output, named {@link OUTPUT} here: it is
+     * written beside `path` and takes its name as the render's files close
+     * whole, so a render that fails leaves what was there as it was.
+     */
+    createOutput(path: string): Promise<void>;
     size(path: string): number;
     read(path: string, at: number, length: number): Uint8Array;
-    write(path: string, at: number, bytes: Uint8Array): void;
-    /** Flushes and closes every file the render opened. */
-    close(): Promise<void>;
+    /** How many of the bytes were written. */
+    write(path: string, at: number, bytes: Uint8Array): number;
+    /** Flushes and closes every file the render opened; the output is `whole`
+     *  when the render ended. */
+    close(whole: boolean): Promise<void>;
 }
+
+/** The name a render's own output is read and written by, no file's: the
+ *  render may read the file it replaces. */
+export const OUTPUT = "\0output";
 
 /**
  * **Renders `request` into its file**, reading and writing through `files`.
@@ -75,13 +89,15 @@ export async function renderToFile(
     // the score reads, the ones its synths write, and its own output.
     const reads = new Set(JSON.parse(engine.scoreFiles(request.score)) as string[]);
     const writes = new Set(JSON.parse(engine.scoreOutputs(request.score)) as string[]);
-    if (request.path !== "") writes.add(request.path);
+    writes.delete(request.path);
     const scope = globalThis as unknown as Record<string, unknown>;
+    let whole = false;
     try {
         for (const path of reads) await files.openRead(path);
         for (const path of writes) await files.create(path);
+        if (request.path !== "") await files.createOutput(request.path);
         const memory = rendererMemory();
-        const calls = renderCalls(files, reads, writes);
+        const calls = renderCalls(files, reads, writes, request.path);
         scope.claustersRenderFileCall = (at: number) => {
             const call = new FileRequest(memory, at);
             try {
@@ -99,6 +115,7 @@ export async function renderToFile(
             request.sampleFormat,
             (done, total) => onProgress?.(done, total),
         )) as { frames: number; events: number; seed: string; peak: number[]; rms: number[]; log: string };
+        whole = true;
         return {
             frames: stats.frames,
             events: stats.events,
@@ -109,7 +126,7 @@ export async function renderToFile(
         };
     } finally {
         delete scope.claustersRenderFileCall;
-        await files.close();
+        await files.close(whole);
     }
 }
 
@@ -123,6 +140,7 @@ function renderCalls(
     files: RenderFiles,
     reads: Set<string>,
     writes: Set<string>,
+    output: string,
 ): (call: FileRequest) => number {
     // The Rust names a path from the storage's root, with no leading `/`
     // (`clausters_core::platform::files`); under node it is the disk's, absolute, so
@@ -150,6 +168,7 @@ function renderCalls(
                 }
                 return handle(path);
             case fileOp.create:
+                if (output !== "" && key(call.path) === key(output)) return handle(OUTPUT);
                 if (!writes.has(path)) {
                     throw new Refused(FAILED, `${path}: a render writes only the files its score names`);
                 }
@@ -162,8 +181,7 @@ function renderCalls(
             }
             case fileOp.write: {
                 const from = call.buffer;
-                files.write(named(call.u32(field.handle)), call.f64(field.at), from);
-                return from.length;
+                return files.write(named(call.u32(field.handle)), call.f64(field.at), from);
             }
             case fileOp.len:
                 return files.size(named(call.u32(field.handle)));
@@ -197,7 +215,8 @@ export function opfsFiles(): RenderFiles {
         close(): void;
     };
     const open = new Map<string, Handle>();
-    const handleOf = async (path: string, create: boolean): Promise<FileSystemFileHandle> => {
+    let finish: ((whole: boolean) => Promise<void>) | null = null;
+    const folderOf = async (path: string): Promise<[FileSystemDirectoryHandle, string]> => {
         const parts = path.split("/").filter((p) => p.length > 0 && p !== ".");
         if (parts.some((p) => p === "..")) throw new Error(`${path}: a path may not climb out of the origin's root`);
         const name = parts.pop();
@@ -210,6 +229,10 @@ export function opfsFiles(): RenderFiles {
                 throw new Error(`${path}: no such directory`);
             }
         }
+        return [dir, name];
+    };
+    const handleOf = async (path: string, create: boolean): Promise<FileSystemFileHandle> => {
+        const [dir, name] = await folderOf(path);
         try {
             return await dir.getFileHandle(name, { create });
         } catch {
@@ -242,6 +265,20 @@ export function opfsFiles(): RenderFiles {
             handle.truncate(0);
             open.set(path, handle);
         },
+        async createOutput(path) {
+            const [dir, name] = await folderOf(path);
+            const beside = `.${name.slice(0, 60)}.${crypto.randomUUID()}.tmp`;
+            const file = await dir.getFileHandle(beside, { create: true });
+            finish = async (whole) => {
+                try {
+                    if (whole) await moveOver(file, dir, name);
+                } finally {
+                    // gone already when it took the name
+                    await dir.removeEntry(beside).catch(() => {});
+                }
+            };
+            open.set(OUTPUT, await access(file));
+        },
         size: (path) => get(path).getSize(),
         read(path, at, length) {
             const handle = get(path);
@@ -249,10 +286,8 @@ export function opfsFiles(): RenderFiles {
             if (out.length > 0) handle.read(out, { at });
             return out;
         },
-        write: (path, at, bytes) => {
-            get(path).write(bytes, { at });
-        },
-        async close() {
+        write: (path, at, bytes) => get(path).write(bytes, { at }),
+        async close(whole) {
             for (const handle of open.values()) {
                 try {
                     handle.flush();
@@ -262,6 +297,7 @@ export function opfsFiles(): RenderFiles {
                 handle.close();
             }
             open.clear();
+            await finish?.(whole);
         },
     };
 }
@@ -270,6 +306,7 @@ export function opfsFiles(): RenderFiles {
 export async function nodeFiles(): Promise<RenderFiles> {
     const fs = await import("node:fs");
     const open = new Map<string, number>();
+    let output: Place | null = null;
     const get = (path: string): number => {
         const fd = open.get(path);
         if (fd === undefined) throw new Error(`${path}: the file was not opened for this render`);
@@ -282,6 +319,10 @@ export async function nodeFiles(): Promise<RenderFiles> {
         async create(path) {
             if (!open.has(path)) open.set(path, fs.openSync(path, "w+"));
         },
+        async createOutput(path) {
+            output = await placeFor(path);
+            open.set(OUTPUT, fs.openSync(output.at, "w+"));
+        },
         size: (path) => fs.fstatSync(get(path)).size,
         read(path, at, length) {
             const fd = get(path);
@@ -289,12 +330,11 @@ export async function nodeFiles(): Promise<RenderFiles> {
             if (out.length > 0) fs.readSync(fd, out, 0, out.length, at);
             return out;
         },
-        write: (path, at, bytes) => {
-            fs.writeSync(get(path), bytes, 0, bytes.length, at);
-        },
-        async close() {
+        write: (path, at, bytes) => fs.writeSync(get(path), bytes, 0, bytes.length, at),
+        async close(whole) {
             for (const fd of open.values()) fs.closeSync(fd);
             open.clear();
+            await (whole ? output?.finish() : output?.drop());
         },
     };
 }

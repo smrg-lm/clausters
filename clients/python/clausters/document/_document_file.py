@@ -8,6 +8,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from ..base._files import write_file
 from ._format import DOCUMENT_FORMAT, _read, _unknown_fields, _write
 
 if TYPE_CHECKING:
@@ -304,8 +305,7 @@ class DocumentFile:
                 location = written["sources"][str(id)]["location"]
                 if location.get("at") == "file":
                     source.location = dict(location)
-        with open(target, "w") as f:
-            f.write(json.dumps(written, indent=1))
+        write_file(target, json.dumps(written, indent=1).encode("utf-8"))
         self.path = target
         return target
 

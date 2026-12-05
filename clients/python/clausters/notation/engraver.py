@@ -19,6 +19,7 @@ import json
 import os
 
 from .. import _libpath, _native
+from ..base._files import write_file
 from ..errors import CommandError
 from ._abi import _MISSING, _engraver, _text
 from . import sheet as _sheet
@@ -109,12 +110,15 @@ class Score:
         The score is saved **as itself**: notes, marks, spanners, the meter and
         the barlines, the page setup and the page's text, not a render of it;
         read back, it is the same page. ``ValueError`` when no file is named
-        and the score has none."""
+        and the score has none, or was read from a file of another format:
+        MusicXML or ABC is not written over with MEI unless it is named."""
         target = os.fspath(path) if path is not None else self.path
         if not target:
             raise ValueError("this score has no file: write(path) names one")
-        with open(target, "w", encoding="utf-8") as file:
-            file.write(self.mei())
+        if path is None and not _native.document_value({"saved_over": target})["value"]:
+            raise ValueError(f"{target} is not an MEI file, which is what a score is "
+                             "written as: write(path) names one")
+        write_file(target, self.mei().encode("utf-8"))
         self.path = target
         return target
 

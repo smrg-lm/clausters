@@ -18,6 +18,7 @@ import weakref
 from typing import overload
 
 from .. import _native
+from ..base._files import write_file
 from .event import Event
 
 
@@ -635,8 +636,7 @@ class EventSequence:
         import os
 
         answer = _native.document_value({"sequence_write": self.data()})
-        with open(path, "wb") as f:
-            f.write(bytes(answer["value"]["bytes"]))
+        write_file(path, bytes(answer["value"]["bytes"]))
         self.__dict__["_opened"] = (os.path.abspath(str(path)), self.data())
         return str(path)
 

@@ -17,6 +17,7 @@
  */
 
 import { EXISTS, FAILED, FileRequest, Refused, field, fileOp as enumOp } from "../base/file-requests.ts";
+import { moveOver } from "../engine/opfs.ts";
 
 /**
  * The prefix of a working folder's Web Lock, before the folder's name: what a
@@ -124,34 +125,13 @@ async function carry(request: FileRequest): Promise<number> {
         }
         case enumOp.rename: {
             const target = request.path2;
-            // a file open is moved closed, and opened again where it went
-            const open = letGo(path);
-            letGo(target);
             const [from, name] = await parent(path);
             const [to, toName] = await parent(target);
             const file = await from.getFileHandle(name);
-            try {
-                await to.removeEntry(toName);
-            } catch {
-                // nothing there to replace
-            }
-            const movable = file as FileSystemFileHandle & {
-                move?: (dir: FileSystemDirectoryHandle, name: string) => Promise<void>;
-            };
-            if (typeof movable.move === "function") {
-                await movable.move(to, toName);
-            } else {
-                const copy = await (await to.getFileHandle(toName, { create: true })).createSyncAccessHandle();
-                const source = await file.createSyncAccessHandle();
-                const all = new Uint8Array(source.getSize());
-                source.read(all, { at: 0 });
-                source.close();
-                copy.truncate(0);
-                copy.write(all, { at: 0 });
-                copy.flush();
-                copy.close();
-                await from.removeEntry(name);
-            }
+            // a file open is moved closed, and opened again where it went
+            const open = letGo(path);
+            if (parts(path).join("/") !== parts(target).join("/")) letGo(target);
+            await moveOver(file, to, toName);
             if (open !== undefined && open.refs > 0) {
                 const moved = await (await to.getFileHandle(toName)).createSyncAccessHandle();
                 open.sync = moved;

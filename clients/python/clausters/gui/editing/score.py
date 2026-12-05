@@ -15,6 +15,7 @@ the window's. When the window goes, the score holds what it left it as.
 
 from __future__ import annotations
 
+from ...base._files import write_file
 from ...seq.sequence import EventSequence
 from .events import SequenceHandler, _held_of
 from .hosted import HostedTransport, _Held
@@ -699,8 +700,7 @@ class ScoreEditor(SequenceHandler):
             raise ValueError(f"an export is 'smf' or 'clip', not {format!r}")
         rendered = EventSequence.from_data(self._render())
         data = rendered.to_clip() if format == "clip" else rendered.to_smf()
-        with open(target, "wb") as file:
-            file.write(data)
+        write_file(target, data)
         return target
 
     def operate(self, op: dict) -> bool:

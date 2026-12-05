@@ -47,30 +47,36 @@ export async function readFile(path: string): Promise<Uint8Array> {
     return new Uint8Array(await file.arrayBuffer());
 }
 
+/** A file handle with the move a page's storage gives it. */
+type Movable = FileSystemFileHandle & {
+    move(dir: FileSystemDirectoryHandle, name: string): Promise<void>;
+};
+
 /**
- * **Moves the file at `from` to `to`**, over whatever is there: the handle's
- * own `move` where the browser has one, else a copy and a removal, which a
- * page's files of an editor's working folder can afford.
+ * **Gives `file` the name `name` in `dir`**, over whatever file is there,
+ * which is moved out of the way first and back if the move does not land:
+ * nothing is removed before there is something in its place.
  */
-export async function moveFile(from: string, to: string): Promise<void> {
-    const [source, name] = await parentOf(from, false);
-    const handle = await source.getFileHandle(name);
-    const [target, toName] = await parentOf(to, true);
-    const movable = handle as FileSystemFileHandle & {
-        move?: (dir: FileSystemDirectoryHandle, name: string) => Promise<void>;
-    };
-    if (typeof movable.move === "function") {
-        try {
-            await target.removeEntry(toName);
-        } catch {
-            // nothing there to replace
-        }
-        await movable.move(target, toName);
+export async function moveOver(
+    file: FileSystemFileHandle,
+    dir: FileSystemDirectoryHandle,
+    name: string,
+): Promise<void> {
+    const there = await dir.getFileHandle(name).catch(() => null);
+    if (there === null) {
+        await (file as Movable).move(dir, name);
         return;
     }
-    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    await writeFile(to, bytes);
-    await source.removeEntry(name);
+    if (await there.isSameEntry(file)) return;
+    const aside = `.${name.slice(0, 60)}.${crypto.randomUUID()}.tmp`;
+    await (there as Movable).move(dir, aside);
+    try {
+        await (file as Movable).move(dir, name);
+    } catch (error) {
+        await (there as Movable).move(dir, name);
+        throw error;
+    }
+    await dir.removeEntry(aside);
 }
 
 /**
@@ -126,12 +132,11 @@ export async function makeDirectory(path: string): Promise<void> {
  * `render({ path })`), so a page makes its directories with
  * {@link makeDirectory} where a script makes them with its standard library.
  *
- * Two ways in, because the platform has two. In a dedicated Worker the
- * synchronous access handle is the one that is everywhere; on the main thread
- * it does not exist at all (by standard, so nobody freezes a page with it) and
- * the writable stream stands in -- which is the pair that is *not* everywhere,
- * WebKit having been late to it. Whichever is present is used, and if neither
- * is, that is said rather than guessed at.
+ * **What was there stays until the bytes are whole**: the writable stream
+ * writes beside the file and replaces it as it closes. A worker with no such
+ * stream (WebKit was late to it) writes in place, through the synchronous
+ * access handle every worker has. Where there is neither, that is said rather
+ * than guessed at.
  */
 export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
     let dir: FileSystemDirectoryHandle;
@@ -142,28 +147,41 @@ export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): P
         if ((error as { name?: string }).name !== "NotFoundError") throw error;
         throw new Error(`${path}: no such directory`);
     }
-    const handle = await dir.getFileHandle(name, { create: true });
-    if (typeof handle.createSyncAccessHandle === "function") {
-        const access = await handle.createSyncAccessHandle();
-        try {
-            access.truncate(0);
-            access.write(bytes, { at: 0 });
-            access.flush();
-        } finally {
-            access.close();
+    const there = await dir.getFileHandle(name).catch(() => null);
+    const handle = there ?? (await dir.getFileHandle(name, { create: true }));
+    try {
+        if (typeof handle.createWritable === "function") {
+            const stream = await handle.createWritable();
+            try {
+                await stream.write(bytes);
+                await stream.close();
+            } catch (error) {
+                await stream.abort().catch(() => {});
+                throw error;
+            }
+            return;
         }
-        return;
+        if (typeof handle.createSyncAccessHandle === "function") {
+            const access = await handle.createSyncAccessHandle();
+            try {
+                access.truncate(0);
+                const written = access.write(bytes, { at: 0 });
+                if (written < bytes.length) throw new Error(`${path}: the storage is full`);
+                access.flush();
+            } finally {
+                access.close();
+            }
+            return;
+        }
+        throw new Error(
+            `${path}: this context can neither open a writable stream nor a sync ` +
+                `access handle (a dedicated Worker can)`,
+        );
+    } catch (error) {
+        // a file that was not there is not left empty
+        if (there === null) await dir.removeEntry(name).catch(() => {});
+        throw error;
     }
-    if (typeof handle.createWritable === "function") {
-        const stream = await handle.createWritable();
-        await stream.write(bytes);
-        await stream.close();
-        return;
-    }
-    throw new Error(
-        `${path}: this context can neither open a sync access handle (a ` +
-            `dedicated Worker can) nor a writable stream`,
-    );
 }
 
 /**
@@ -192,7 +210,10 @@ export async function writeAt(
         const access = await handle.createSyncAccessHandle();
         try {
             if (fresh) access.truncate(0);
-            for (const { at, bytes } of runs) access.write(bytes as Uint8Array<ArrayBuffer>, { at });
+            for (const { at, bytes } of runs) {
+                const written = access.write(bytes as Uint8Array<ArrayBuffer>, { at });
+                if (written < bytes.length) throw new Error(`${path}: the storage is full`);
+            }
             access.flush();
         } finally {
             access.close();

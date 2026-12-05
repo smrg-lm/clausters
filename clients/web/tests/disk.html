@@ -230,11 +230,14 @@
         const renderedStats = await _renderScore(nrt.score.bytes(),
           { sampleRate: 48000, channels: 1, path: "takes/rendered.wav" });
         const livePeak = Math.min(before, await sounding());
+        // rendered again over the file just written, with nothing left beside it
+        await _renderScore(nrt.score.bytes(), { sampleRate: 48000, channels: 1, path: "takes/rendered.wav" });
+        const beside = (await opfs.listDirectory("takes")).filter((name) => name.endsWith(".tmp"));
         alongside.free();
         const renderedBuf = await Buffer.read("takes/rendered.wav", { server });
         const rendered = await renderedBuf.getSamples({ start: 0, count: renderedBuf.frames });
         const renderedOk = renderedStats.frames === 24000 && rendered.length === 24000 &&
-          rendered.every((v) => v === 0.25) && livePeak > 0.1;
+          rendered.every((v) => v === 0.25) && livePeak > 0.1 && beside.length === 0;
         log(`rendered a stream of a file: ${rendered.length} frames, first ${rendered[0]}, ` +
             `the same file streamed live at ${livePeak}`);
 
