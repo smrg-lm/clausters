@@ -42,13 +42,16 @@
 #
 # --reset starts from a clean user: it deletes the user config of the server
 # and the client (config.toml), the server's data -- its data directory (sent
-# defs, MIDI bindings, boot.json, the GUI's saved state), any other one a
-# data_dir in that config.toml names, the ephemeral defs' cache in the temp
-# directory and the shared-memory segments of servers no longer running -- and
-# the editor's configuration, its environments and its cache. Each is taken
-# where it resolves now, CLAUSTERS_CONFIG, CLAUSTERS_DATA_DIR and the XDG
-# variables included. The .venv, the build outputs, the libraries built into
-# ~/.local (libfaust, libverovio) and a project's clausters.toml stay.
+# defs, MIDI bindings, boot.json, the GUI's saved state), the ephemeral defs'
+# cache in the temp directory and the shared-memory segments of servers no
+# longer running -- and the editor's configuration, its environments and its
+# cache. Each is taken where it resolves now, CLAUSTERS_CONFIG,
+# CLAUSTERS_DATA_DIR and the XDG variables included. In a folder the user named
+# -- CLAUSTERS_DATA_DIR, or a data_dir of that config.toml's [server] or [gui]
+# -- only the files clausters writes are deleted, never the folder: it may hold
+# anything else. A standalone bundle ([standalone].data_dir) is the user's own
+# work and stays, as do the .venv, the build outputs, the libraries built into
+# ~/.local (libfaust, libverovio) and a project's clausters.toml.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -73,7 +76,7 @@ while [[ $# -gt 0 ]]; do
     --no-editor) editor=0; shift ;;
     --no-dev) dev=0; shift ;;
     --python) [[ $# -ge 2 ]] || die "--python needs an interpreter"; python=$2; shift 2 ;;
-    -h | --help) sed -n '2,52s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h | --help) sed -n '2,54s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -88,9 +91,8 @@ reset_state() {
   local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
   local cache_home=${XDG_CACHE_HOME:-$HOME/.cache}
   local config=${CLAUSTERS_CONFIG:-$config_home/clausters/config.toml}
+  # Folders named by this script or by the program, deleted whole.
   local targets=(
-    "${CLAUSTERS_CONFIG:-$config_home/clausters}"
-    "${CLAUSTERS_DATA_DIR:-$data_home/clausters}"
     "${TMPDIR:-/tmp}/clausters-tmpdefs"
     "$config_home/clausters-editor"
     "$data_home/clausters-editor"
@@ -99,20 +101,37 @@ reset_state() {
     "$data_home/io.github.smrg-lm.clausters.editor"
     "$cache_home/io.github.smrg-lm.clausters.editor"
   )
-  # A data directory the user config moves the data to, in any of its sections:
-  # read before the config itself goes.
+  if [[ -z ${CLAUSTERS_CONFIG:-} ]]; then
+    targets+=("$config_home/clausters")
+  elif [[ -f $CLAUSTERS_CONFIG ]]; then
+    targets+=("$CLAUSTERS_CONFIG")
+  fi
+  # Folders the user named, by the environment or by the user config (read
+  # before the config itself goes): only what clausters writes in one.
+  local named=() dir entry
+  if [[ -n ${CLAUSTERS_DATA_DIR:-} ]]; then
+    named+=("$CLAUSTERS_DATA_DIR")
+  else
+    targets+=("$data_home/clausters")
+  fi
   if [[ -f $config ]]; then
-    local dir
     while IFS= read -r dir; do
-      [[ $dir == /* ]] && targets+=("$dir")
+      [[ $dir == /* ]] && named+=("$dir")
     done < <(python3 -c '
 import sys, tomllib
-def walk(t):
-    for k, v in t.items():
-        if isinstance(v, dict): yield from walk(v)
-        elif k == "data_dir" and isinstance(v, str): yield v
-print("\n".join(walk(tomllib.load(open(sys.argv[1], "rb")))))' "$config")
+config = tomllib.load(open(sys.argv[1], "rb"))
+for section in ("server", "gui"):
+    dir = config.get(section, {}).get("data_dir")
+    if isinstance(dir, str): print(dir)' "$config")
   fi
+  # The names are defstore.rs's, guistore.rs's, recent.rs's and the plugin
+  # host's (runtime.rs).
+  for dir in "${named[@]}"; do
+    for entry in defs/synthdefs defs/faustdefs defs/graphdefs defs/plugindefs \
+      defs/guidefs midi.json boot.json plugins.json recent.json; do
+      targets+=("$dir/$entry")
+    done
+  done
   # A shared-memory segment (clients/python/clausters/launch.py names them
   # clausters_<client pid>_<n>) that no process maps any more is stale; one a
   # running server still maps stays.

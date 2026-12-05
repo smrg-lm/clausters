@@ -105,9 +105,11 @@ fi
 # `--embed-file` takes a *directory as it stands*, so the SMuFL data is staged
 # into the build directory first. This is what upstream's own buildToolkit does
 # (its `syncSvgResources`), minus the font exclusions it offers and we decline.
-data="$build/data"
+# The folder's name is this script's alone: it is deleted first, and
+# VEROVIO_WASM_BUILD may name a folder that has a data/ of its own.
+data="$build/clausters-embedded-data"
 echo ">> staging the SMuFL resources"
-rm -rf "$data"
+rm -rf -- "$data"
 mkdir -p "$data"
 cp -r "$src/data/." "$data/"
 find "$data" -name '.DS_Store' -type f -delete

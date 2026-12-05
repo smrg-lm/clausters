@@ -202,7 +202,6 @@ if ldd "$libfaust_so" | grep -qi llvm; then
   echo "       the static link did not take -- see the comment above." >&2
   exit 1
 fi
-rm -f "$prefix"/lib/libLLVM.so.* 2>/dev/null || true
 
 echo ">> done. Sanity check:"
 "$prefix/bin/faust" --version

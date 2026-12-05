@@ -60,7 +60,10 @@ PREFIX=$(realpath -m -- "$PREFIX")
 [[ $PREFIX != / ]] || die "--prefix cannot be /"
 
 BIN="$PREFIX/bin/$APP"
-# The binary finds its book at ../share/clausters-editor/docs.
+# The binary finds its book at ../share/clausters-editor/docs. With the default
+# prefix this folder is also the app's data folder, where its virtual
+# environments are: only what this script puts there is ever removed
+# (remove_shared), never the folder.
 SHARE="$PREFIX/share/$APP"
 DESKTOP="$PREFIX/share/applications/$APP.desktop"
 ICON="$PREFIX/share/icons/hicolor/128x128/apps/$APP.png"
@@ -77,6 +80,13 @@ DATA_DIRS=(
   "${XDG_CACHE_HOME:-$HOME/.cache}/io.github.smrg-lm.clausters.editor"
 )
 
+# What an installation put in the shared folder, and the folder itself if
+# nothing else is in it.
+remove_shared() {
+  rm -rf -- "${SHARE:?}/docs" "${SHARE:?}/licenses"
+  rmdir --ignore-fail-on-non-empty -- "$SHARE" 2>/dev/null || true
+}
+
 build() {
   command -v cargo >/dev/null || die "cargo (Rust) not found"
   info "Building (cargo build -p $APP --release)..."
@@ -90,10 +100,10 @@ install_app() {
   info "Installing into $PREFIX"
   install -Dm755 "$BUILT" "$BIN"
   # the webview application's book, which the new binary does not read
-  rm -rf "$PREFIX/lib/$APP"
+  rm -rf -- "${PREFIX:?}/lib/$APP"
 
-  # The whole folder is replaced so that documents deleted from the project do not linger.
-  rm -rf "$SHARE"
+  # Both are replaced whole so that documents deleted from the project do not linger.
+  remove_shared
   mkdir -p "$SHARE"
   cp -r "$PROJECT_DIR/docs" "$SHARE/docs"
   cp -r "$PROJECT_DIR/licenses" "$SHARE/licenses"
@@ -124,7 +134,8 @@ uninstall_app() {
   info "Removing the installation from $PREFIX"
   rm -f "$BIN" "$DESKTOP" "$ICON"
   # and where the webview application kept its book, if it was installed
-  rm -rf "$SHARE" "$PREFIX/lib/$APP"
+  rm -rf -- "${PREFIX:?}/lib/$APP"
+  remove_shared
   command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
 
   if [[ $PURGE == 1 ]]; then
