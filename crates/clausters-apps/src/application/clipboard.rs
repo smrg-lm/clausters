@@ -41,6 +41,14 @@ impl Exchange {
             .unwrap_or_default()
     }
 
+    /// The copy the published document names by reference, if it does.
+    pub fn held(&self) -> Option<u64> {
+        match &self.published.as_ref()?.content {
+            Content::Segments { held, .. } => held.as_ref().map(|held| held.id),
+            _ => None,
+        }
+    }
+
     /// Publish immutable buffer contents after their producing work completes.
     pub fn publish(
         &mut self,

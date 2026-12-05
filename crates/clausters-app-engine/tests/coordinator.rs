@@ -212,6 +212,12 @@ impl Client {
         )
     }
 
+    /// The window closed and its member let go of, as the host does.
+    fn close(&mut self) {
+        self.run(json!({"verb": "closed"}), None).unwrap();
+        self.app.forget(&mut self.editing, self.member);
+    }
+
     fn pending_cleanup(&mut self) -> usize {
         self.editing.resources().pending_releases().len()
     }
@@ -521,6 +527,135 @@ fn two_renders_over_two_files_land_in_either_order() {
         assert_eq!(client.binding()["dirty"], true);
     }
     assert_eq!(client.pending_cleanup(), 0);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// A second editor, over a file of its own whose samples are the take's
+/// negated, in a working folder of its own; answers both members.
+fn beside(client: &mut Client, directory: &std::path::Path) -> (MemberId, MemberId) {
+    let first = client.member;
+    let other = directory.join("other.wav").to_string_lossy().into_owned();
+    write(&other, &(0..FRAMES).map(|i| -ramp(i)).collect::<Vec<_>>());
+    client.take = other;
+    client.work = directory.join("other-work");
+    std::fs::create_dir(&client.work).unwrap();
+    client.open();
+    (first, client.member)
+}
+
+/// **A take goes on reading what was pasted into it** when the file it was
+/// copied from is saved over: the paste names the samples that were copied,
+/// not whatever is at that path next.
+#[test]
+fn a_paste_keeps_its_samples_when_the_file_it_came_from_is_saved_over() {
+    let directory = scratch("paste-save");
+    let mut client = Client::new(&directory);
+    client.open();
+    let take = client.take.clone();
+    let (first, second) = beside(&mut client, &directory);
+    client.member = first;
+    client
+        .gesture(1, "copy", &[json!(50.0), json!(20.0)])
+        .unwrap();
+    client.member = second;
+    client.paste(2, "paste", 0.0).unwrap();
+    let pasted: Vec<f32> = (50..70)
+        .map(ramp)
+        .chain((0..FRAMES).map(|i| -ramp(i)))
+        .collect();
+    assert_close(&client.heard(), &pasted, "the paste");
+    // the first file loses its start and is saved where it was
+    client.member = first;
+    client
+        .gesture(3, "delete", &[json!(0.0), json!(60.0)])
+        .unwrap();
+    client.save(&take).unwrap();
+    assert_close(&read(&take), &without(0, 60), "the file saved over");
+    client.member = second;
+    assert_close(&client.heard(), &pasted, "the paste after the save");
+    // a copy made after the save reads what the take holds now
+    client.member = first;
+    client
+        .gesture(4, "copy", &[json!(0.0), json!(10.0)])
+        .unwrap();
+    client.member = second;
+    client.paste(5, "paste", 0.0).unwrap();
+    let pasted: Vec<f32> = (60..70).map(ramp).chain(pasted).collect();
+    assert_close(&client.heard(), &pasted, "a paste after the save");
+    // the other take's own file is not one to save over
+    client.member = first;
+    let held = directory.join("./other.wav");
+    let refused = client.save(held.to_str().unwrap()).unwrap_err();
+    assert!(refused.contains("open in another window"), "{refused}");
+    client.member = second;
+    let out = directory.join("out.wav").to_string_lossy().into_owned();
+    client.save(&out).unwrap();
+    assert_close(&read(&out), &pasted, "the take saved");
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// **A render another take reads stays when the file that made it closes**,
+/// and goes when the last take that reads it does.
+#[test]
+fn a_render_pasted_into_another_take_outlives_the_file_that_made_it() {
+    let directory = scratch("paste-close");
+    let mut client = Client::new(&directory);
+    client.open();
+    let made = client.work.clone();
+    let (first, second) = beside(&mut client, &directory);
+    client.member = first;
+    stroke(&mut client, 1, 0.5);
+    client
+        .gesture(2, "copy", &[json!(10.0), json!(1.0)])
+        .unwrap();
+    client.member = second;
+    client.paste(3, "paste", 0.0).unwrap();
+    client.member = first;
+    client.close();
+    client.member = second;
+    assert_eq!(client.heard()[0], 0.5, "the render is there still");
+    assert!(client.editing.reads_under(&made));
+    // the clipboard names the render too: another copy takes its place
+    client
+        .gesture(4, "copy", &[json!(5.0), json!(1.0)])
+        .unwrap();
+    client.close();
+    assert!(!client.editing.reads_under(&made));
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// The same between two files of one window: the render goes when the last of
+/// them that reads it closes.
+#[test]
+fn a_render_goes_with_the_last_file_of_the_window_that_reads_it() {
+    let directory = scratch("paste-rows");
+    let mut client = Client::new(&directory);
+    client.open();
+    stroke(&mut client, 1, 0.5);
+    client
+        .gesture(2, "copy", &[json!(10.0), json!(1.0)])
+        .unwrap();
+    let other = directory.join("other.wav").to_string_lossy().into_owned();
+    write(&other, &[0.0; FRAMES]);
+    let call = |client: &mut Client, call: Value| {
+        client
+            .run(json!({"verb": "verb", "call": call, "window": true}), None)
+            .unwrap()
+    };
+    client
+        .run(json!({"verb": "openFile", "paths": [other]}), None)
+        .unwrap();
+    client.paste(3, "paste", 0.0).unwrap();
+    assert_eq!(client.heard().len(), FRAMES + 1);
+    // the file that made the render closes, another copy on the clipboard
+    client
+        .gesture(4, "copy", &[json!(5.0), json!(1.0)])
+        .unwrap();
+    call(&mut client, json!({"verb": "close_file", "index": 0}));
+    assert_eq!(client.renders("stroke"), 1);
+    assert_eq!(client.heard()[0], 0.5, "the render is there still");
+    call(&mut client, json!({"verb": "close_file", "index": 0}));
+    assert_eq!(client.renders("stroke"), 0, "and goes with it");
     std::fs::remove_dir_all(directory).unwrap();
 }
 

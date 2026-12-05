@@ -16,9 +16,8 @@
 
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::files::{self, Metadata};
 
@@ -43,44 +42,21 @@ pub fn file_name(name: &str) -> String {
     format!("{}.json", sanitize_name(name))
 }
 
-/// A temporary sibling of `path`, for the write-then-rename dance. The name
-/// carries this process's pid and a counter, so **two processes sharing a data
-/// directory never pick the same one**: with a single `<stem>.tmp` per target,
-/// the first to finish renames the file out from under the second, whose own
-/// rename then fails with ENOENT. It ends in `.tmp`, which
-/// [`read_json_files`] skips.
-pub fn temp_sibling(path: &Path) -> PathBuf {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let stem = path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    // a page has no process to name, and its tabs hardly share a write
-    let process = if cfg!(target_arch = "wasm32") {
-        0
-    } else {
-        std::process::id()
-    };
-    path.with_file_name(format!(".{stem}.{process}.{n}.tmp"))
-}
-
-/// Writes `bytes` to `path` atomically: a temporary sibling then a rename, so a
-/// crash mid-write cannot leave a torn file at `path`. **Its folder is made
-/// when it is not there**, which is the only time one is: a store that is only
-/// read makes nothing.
+/// Writes `bytes` to `path` whole or not at all ([`files::Whole`]), so a
+/// crash cannot leave a torn record. The disk is not waited for, as a
+/// document's is: a record is written on the thread that answers a server's
+/// commands. **Its folder is made when it is not there**, which is the only
+/// time one is: a store that is only read makes nothing.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = temp_sibling(path);
-    if files::write(&tmp, bytes).is_err() {
-        if let Some(folder) = path.parent() {
-            files::create_dir_all(folder)?;
+    let mut record = match files::Whole::create(path) {
+        Err(_) => {
+            files::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
+            files::Whole::create(path)?
         }
-        files::write(&tmp, bytes)?;
-    }
-    files::rename(&tmp, path).inspect_err(|_| {
-        let _ = files::remove_file(&tmp);
-    })
+        created => created?,
+    };
+    record.write_all(bytes)?;
+    record.named(false)
 }
 
 /// Reads all `*.json` files in `dir` as `(path, bytes)`, skipping unreadable
@@ -271,7 +247,11 @@ mod tests {
     #[test]
     fn two_writes_take_two_temporaries() {
         let path = Path::new("/data/defs/x.json");
-        assert_ne!(temp_sibling(path), temp_sibling(path));
-        assert!(temp_sibling(path).to_string_lossy().ends_with(".tmp"));
+        assert_ne!(files::temp_sibling(path), files::temp_sibling(path));
+        assert!(
+            files::temp_sibling(path)
+                .to_string_lossy()
+                .ends_with(".tmp")
+        );
     }
 }

@@ -101,7 +101,7 @@ impl Editing {
                 }
             };
             for effect in effects {
-                self.audio_effect(member, effect, lease, caller, ran);
+                self.audio_effect(member, effect, lease, caller, ids, ran);
             }
             let wait = match end {
                 End::Done(result, completed) => {
@@ -144,9 +144,24 @@ impl Editing {
         effect: Said,
         lease: Option<u64>,
         caller: &mut dyn Caller,
+        ids: &mut IdSpaces,
         ran: &mut Ran,
     ) {
         match effect {
+            Said::Reread(other) => {
+                let Some(editor) = self.audio(other) else {
+                    return;
+                };
+                let redrawn = editor.reread().into_iter();
+                ran.effects.extend(
+                    redrawn.map(|c| json!({"kind": "set", "widget": c.widget, "props": c.props})),
+                );
+                if let Some(file) = editor.playback_file() {
+                    let mut nested = Ran::default();
+                    let action = AudioAction::SyncSound { file };
+                    self.audio_start(other, action, false, None, true, caller, ids, &mut nested);
+                }
+            }
             // the context keeps its own version
             Said::Window(effect) if effect["kind"] == "version" => {}
             Said::Window(effect) => ran.effects.push(effect),

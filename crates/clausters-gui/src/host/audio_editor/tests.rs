@@ -2743,12 +2743,12 @@ fn an_audio_window_s_close_form_waits_for_the_write_in_the_host() {
     // a write that fails: the form went down with the answer
     close(&mut host, 4);
     until(&mut host, "the close form never came up", |h| up(h));
-    let read_only = std::fs::Permissions::from_mode(0o555);
-    std::fs::set_permissions(&folder, read_only).unwrap();
+    let read_only = std::fs::Permissions::from_mode(0o444);
+    std::fs::set_permissions(&file, read_only).unwrap();
     click(&mut host, "dialog:close:ok", 5);
     until(&mut host, "the form never went down", |h| !up(h));
     settled(&mut host, def_id);
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(host.window_def(def_id).is_some(), "the window stays");
     assert_eq!(frames(&path), 24_000, "the file is as it was");
     assert_eq!(

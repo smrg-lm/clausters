@@ -98,7 +98,7 @@ impl Runner {
                     wait @ (Step::AwaitDone { .. }
                     | Step::Render(_)
                     | Step::Measure { .. }
-                    | Step::Move { .. }
+                    | Step::Replace { .. }
                     | Step::Copy { .. }
                     | Step::Store { .. }),
                 )) => self.awaiting = Some((to, wait)),
@@ -152,7 +152,7 @@ impl Runner {
                 _,
                 Step::Render(_)
                     | Step::Measure { .. }
-                    | Step::Move { .. }
+                    | Step::Replace { .. }
                     | Step::Copy { .. }
                     | Step::Store { .. }
             ))

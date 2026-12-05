@@ -28,6 +28,50 @@ impl AudioEditor {
             .collect()
     }
 
+    /// The files open in it, in focus and parked.
+    fn files_open(&self) -> impl Iterator<Item = &AudioFileState> {
+        self.open_files
+            .open
+            .then(|| std::iter::once(&self.file).chain(self.open_files.parked.values()))
+            .into_iter()
+            .flatten()
+    }
+
+    /// **The files its open takes read**: what their lists name now, and what
+    /// their histories can walk back to. `but` is a file of it left out.
+    pub(crate) fn files_read(
+        &self,
+        but: Option<i64>,
+    ) -> impl Iterator<Item = (SourceId, &super::sources::FileSource)> {
+        self.files_open()
+            .filter(move |file| Some(file.id.0) != but)
+            .flat_map(|file| file.sources.iter().map(|(id, source)| (*id, source)))
+    }
+
+    /// **The files on disk it has open**, the ones its saves write over and
+    /// the compressed ones it decoded; `but` is a file of it left out.
+    pub(crate) fn paths_open(&self, but: Option<i64>) -> impl Iterator<Item = &str> {
+        self.files_open()
+            .filter(move |file| Some(file.id.0) != but)
+            .flat_map(|file| [Some(file.target.as_str()), file.decoded_from.as_deref()])
+            .flatten()
+            .filter(|path| !path.is_empty())
+    }
+
+    /// **A render whose maker is gone is this editor's to delete**, when one
+    /// of its takes reads it. Answers whether one does.
+    pub(crate) fn adopt_render(&mut self, path: &str) -> bool {
+        if !self.open_files.open {
+            return false;
+        }
+        std::iter::once(&mut self.file)
+            .chain(self.open_files.parked.values_mut())
+            .flat_map(|file| file.sources.values_mut())
+            .find(|source| source.path == path)
+            .map(|source| source.render = true)
+            .is_some()
+    }
+
     /// **An editor with no file**, holding nothing.
     pub(crate) fn empty() -> AudioEditor {
         new_json(r#"{"empty": true}"#).expect("an empty editor")

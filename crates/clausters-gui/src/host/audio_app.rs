@@ -441,7 +441,7 @@ struct Window {
     widgets: Vec<i32>,
     /// The folder its renders are written to, held while it lives and
     /// removed when it goes, however the process ends.
-    _workspace: crate::host::workspace::Workspace,
+    workspace: crate::host::workspace::Workspace,
     /// The actions last said, so an unchanged set is not said again.
     actions: Option<Value>,
     /// **The title last set on it or published with its tree**, so an
@@ -487,6 +487,10 @@ struct App {
     /// no path, made at the first: it lasts as long as the host does, and a
     /// sweep takes it after, as it takes a window's.
     reads: Option<crate::host::workspace::Workspace>,
+    /// **The working folders of windows that are gone**, each kept while a
+    /// take still reads a render of it, pasted there, or the clipboard names
+    /// one.
+    outlived: Vec<crate::host::workspace::Workspace>,
     /// The folder of the project the host is in ([`InProject::root`]).
     project: Option<std::path::PathBuf>,
     /// **The context's version as its clients last knew it**: told after a
@@ -640,6 +644,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         quit_saves: None,
         rolled: HashMap::new(),
         reads: None,
+        outlived: Vec::new(),
         project: project.root,
         told: 0,
         handed: std::collections::HashSet::new(),
@@ -1099,7 +1104,7 @@ impl App {
                 save_to: None,
                 ids: None,
                 widgets: Vec::new(),
-                _workspace: workspace,
+                workspace,
                 actions: None,
                 told_title: None,
                 empty: path.is_none(),
@@ -1165,7 +1170,7 @@ impl App {
                 save_to,
                 ids: None,
                 widgets: Vec::new(),
-                _workspace: workspace,
+                workspace,
                 actions: None,
                 told_title: None,
                 empty: false,
@@ -1289,7 +1294,7 @@ impl App {
                 save_to,
                 ids: None,
                 widgets: Vec::new(),
-                _workspace: workspace,
+                workspace,
                 actions: None,
                 told_title: None,
                 empty: false,
@@ -1429,7 +1434,7 @@ impl App {
                 save_to,
                 ids: None,
                 widgets: Vec::new(),
-                _workspace: workspace,
+                workspace,
                 actions: None,
                 told_title: None,
                 empty: false,
@@ -1495,7 +1500,7 @@ impl App {
                 save_to: None,
                 ids: None,
                 widgets: Vec::new(),
-                _workspace: workspace,
+                workspace,
                 actions: None,
                 told_title: None,
                 empty: false,
@@ -1937,17 +1942,20 @@ impl App {
                 "export" => {
                     let path = effect["path"].as_str().unwrap_or_default().to_string();
                     let clip = effect["format"] == "clip";
-                    let written = serde_json::from_value(effect["sequence"].take())
-                        .map_err(|e| e.to_string())
+                    let written = (self.editing.no_other_holds(&path, None, None))
+                        .and_then(|()| {
+                            serde_json::from_value(effect["sequence"].take())
+                                .map_err(|e| e.to_string())
+                        })
                         .map(|sequence| clausters_apps::notes::file::midi_file(&sequence, clip))
                         .and_then(|data| {
                             clausters_core::platform::files::write(&path, data)
-                                .map_err(|e| e.to_string())
+                                .map_err(|e| format!("{path}: {e}"))
                         });
                     match written {
                         Ok(()) => continue,
                         Err(why) => {
-                            effect = json!({"kind": "say", "reason": format!("{path}: {why}")});
+                            effect = json!({"kind": "say", "reason": why});
                         }
                     }
                 }
@@ -2166,8 +2174,11 @@ impl App {
                     Err(("runtime".to_string(), "the window closed".to_string())),
                 );
             }
-            drop(window);
+            self.outlived.push(window.workspace);
         }
+        let editing = &self.editing;
+        self.outlived
+            .retain(|workspace| editing.reads_under(workspace.path()));
     }
 }
 

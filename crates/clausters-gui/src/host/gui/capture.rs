@@ -73,6 +73,7 @@ impl App {
             .ok_or("no window is open for it")?;
         readback.wait(&ws.render.gpu.device)?;
         let (width, height, rgba) = readback.pixels();
-        std::fs::write(path, png::encode_rgba(width, height, &rgba)).map_err(|e| e.to_string())
+        clausters_core::platform::files::write(path, png::encode_rgba(width, height, &rgba))
+            .map_err(|e| e.to_string())
     }
 }

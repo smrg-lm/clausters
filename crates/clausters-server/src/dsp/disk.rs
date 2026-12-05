@@ -437,7 +437,7 @@ fn writer_thread(
     // container is the path's: a WAV, closed as an RF64 if the take outgrew
     // 4 GB, or a W64 or an RF64 (`dsp::pcm`).
     turn.worked();
-    let mut writer = match crate::dsp::pcm::Writer::create(&path, 1, f64::from(rate), &format) {
+    let mut writer = match crate::dsp::pcm::Writer::record(&path, 1, f64::from(rate), &format) {
         Ok(w) => w,
         Err(e) => {
             tracing::warn!("DiskOut: {e}");

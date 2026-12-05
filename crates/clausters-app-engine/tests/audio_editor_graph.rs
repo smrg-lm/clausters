@@ -42,7 +42,7 @@ fn run(s: &mut NrtSession, steps: Vec<Step>) {
             }
             Step::Render(_)
             | Step::Measure { .. }
-            | Step::Move { .. }
+            | Step::Replace { .. }
             | Step::Copy { .. }
             | Step::Store { .. } => {
                 panic!("the editor's graph renders and moves nothing")

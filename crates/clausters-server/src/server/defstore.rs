@@ -343,5 +343,5 @@ impl DefStore {
 /// The record's file and its safe writes, shared with the GUI host's store
 /// (`clausters_core::platform::records`).
 pub use clausters_core::platform::records::{
-    atomic_write, file_name, read_json_files, sanitize_name, temp_sibling,
+    atomic_write, file_name, read_json_files, sanitize_name,
 };

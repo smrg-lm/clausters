@@ -4,8 +4,8 @@
 //!
 //! An edit that makes new samples (a stroke, a gain applied, a mix, the peaks
 //! of a file opened with none) is an offline render of a score into a file
-//! ([`Step::Render`]), and a save over a file a list reads moves files
-//! ([`Step::Move`]). A document save writes its prepared UTF-8 contents
+//! ([`Step::Render`]), and a save over a file a list reads puts the
+//! render in its place and keeps it ([`Step::Replace`]). A document save writes its prepared UTF-8 contents
 //! through the same file layer ([`Step::Store`]). The application runs a render on
 //! the core's offline render, in the thread that calls this, and moves the
 //! file in its filesystem. The other steps are a server's (a message, a wait
@@ -51,50 +51,20 @@ pub fn carry_while(
         .collect();
     let total: u64 = frames.iter().sum();
     let mut before = 0;
-    let mut moved = Vec::new();
-    let carried = (|| {
-        for (step, frames) in steps.iter().zip(&frames) {
-            carry_one(
-                step,
-                *frames,
-                total,
-                &mut before,
-                live,
-                &mut progress,
-                &mut moved,
-            )?;
-        }
-        Ok(())
-    })();
-    match carried {
-        Ok(()) => Ok(()),
-        Err(reason) => Err(put_back(moved, reason)),
+    for (step, frames) in steps.iter().zip(&frames) {
+        carry_one(step, *frames, total, &mut before, live, &mut progress)?;
     }
-}
-
-/// **The moves of steps that did not all land, undone**, last first: a save over
-/// a file moves the file away and then its render in, and the file must not stay
-/// in a working folder that goes with the window because the second did not
-/// land. A move that cannot be undone says where the file is.
-fn put_back(moved: Vec<(&str, &str)>, mut reason: String) -> String {
-    for (from, to) in moved.into_iter().rev() {
-        if let Err(e) = clausters_core::platform::files::move_file(to, from) {
-            tracing::error!("app engine: {from} is at {to}: {e}");
-            reason = format!("{reason}; {from} is at {to}: {e}");
-        }
-    }
-    reason
+    Ok(())
 }
 
 /// One step of [`carry_while`].
-fn carry_one<'a>(
-    step: &'a Step,
+fn carry_one(
+    step: &Step,
     frames: u64,
     total: u64,
     before: &mut u64,
     live: &AtomicBool,
     progress: &mut impl FnMut(&str, u64, u64),
-    moved: &mut Vec<(&'a str, &'a str)>,
 ) -> Result<(), String> {
     if !live.load(Ordering::Acquire) {
         return Err("called off".into());
@@ -113,17 +83,17 @@ fn carry_one<'a>(
             .map_err(|e| failed(path, e))?;
             *before += frames;
         }
-        Step::Move { from, to } => {
-            clausters_core::platform::files::move_file(from, to)
-                .map_err(|e| format!("moving {from} to {to} failed: {e}"))?;
-            moved.push((from.as_str(), to.as_str()));
+        Step::Replace { from, to, held } => {
+            clausters_core::platform::files::replace(from, to, held)
+                .map_err(|e| format!("putting {from} at {to} failed: {e}"))?;
         }
         Step::Copy { from, to } => {
             clausters_core::platform::files::copy(from, to)
                 .map_err(|e| format!("copying {from} to {to} failed: {e}"))?;
         }
         Step::Store { path, contents } => {
-            store(path, contents).map_err(|e| format!("writing {path} failed: {e}"))?;
+            clausters_core::platform::files::write(path, contents)
+                .map_err(|e| format!("writing {path} failed: {e}"))?;
         }
         Step::Send(message) => {
             tracing::warn!(
@@ -134,18 +104,6 @@ fn carry_one<'a>(
         Step::AwaitDone { .. } | Step::Sync(_) => {}
     }
     Ok(())
-}
-
-/// **A document stored whole or not at all**: written beside its file and named
-/// that once it is, so a write that fails leaves the file it would replace.
-fn store(path: &str, contents: &[u8]) -> std::io::Result<()> {
-    let writing = format!("{path}.writing");
-    let written = clausters_core::platform::files::write(&writing, contents)
-        .and_then(|()| clausters_core::platform::files::rename(&writing, path));
-    if written.is_err() {
-        let _ = clausters_core::platform::files::remove_file(&writing);
-    }
-    written
 }
 
 /// **One render**: the score rendered into its file.
@@ -306,47 +264,30 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    /// **Steps called off are not begun**: a move after the call is not made,
-    /// and the answer says the steps were called off.
+    /// **Steps called off are not begun**: a file is not replaced after the
+    /// call, and the answer says the steps were called off.
     #[test]
-    fn steps_called_off_are_not_begun() {
-        let dir = std::env::temp_dir().join(format!("clausters-carry-{}", std::process::id()));
+    fn a_file_is_not_replaced_once_the_steps_are_called_off() {
+        let dir = std::env::temp_dir().join(format!("clausters-off-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (from, to) = (dir.join("a"), dir.join("b"));
-        std::fs::write(&from, b"x").unwrap();
-        let steps = [Step::Move {
-            from: from.to_string_lossy().into_owned(),
-            to: to.to_string_lossy().into_owned(),
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        std::fs::write(path("file"), b"the file").unwrap();
+        std::fs::write(path("render"), b"saved").unwrap();
+        let steps = [Step::Replace {
+            from: path("render"),
+            to: path("file"),
+            held: path("held"),
         }];
         let off = AtomicBool::new(false);
         assert_eq!(
             carry_while(&steps, &off, |_, _, _| {}),
             Err("called off".into())
         );
-        assert!(from.exists() && !to.exists(), "nothing was moved");
-        assert_eq!(carry(&steps, |_, _, _| {}), Ok(()));
-        assert!(to.exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// **Moves that do not all land are undone**: the file a save moved away
-    /// comes back when the render cannot take its place, and when the steps are
-    /// called off between the two.
-    #[test]
-    fn a_move_that_does_not_land_puts_back_the_one_before_it() {
-        let dir = std::env::temp_dir().join(format!("clausters-put-back-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
-        std::fs::write(path("file"), b"the file").unwrap();
-        let moving = |from: String, to: String| Step::Move { from, to };
-        let steps = [
-            moving(path("file"), path("held")),
-            moving(path("no-render"), path("file")),
-        ];
-        let failed = carry(&steps, |_, _, _| {}).unwrap_err();
-        assert!(failed.contains("no-render"), "{failed}");
         assert_eq!(std::fs::read(path("file")).unwrap(), b"the file");
-        assert!(!dir.join("held").exists());
+        assert!(!dir.join("held").exists(), "nothing was kept");
+        assert_eq!(carry(&steps, |_, _, _| {}), Ok(()));
+        assert_eq!(std::fs::read(path("file")).unwrap(), b"saved");
+        assert_eq!(std::fs::read(path("held")).unwrap(), b"the file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -358,7 +299,11 @@ mod tests {
         let path = dir.join("session.json");
         std::fs::write(&path, "before").unwrap();
         let name = path.to_string_lossy().into_owned();
-        store(&name, b"after").unwrap();
+        let store = |path: String| {
+            let contents = "after".into();
+            carry(&[Step::Store { path, contents }], |_, _, _| {})
+        };
+        store(name).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "after");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let nowhere = dir
@@ -366,20 +311,22 @@ mod tests {
             .join("x")
             .to_string_lossy()
             .into_owned();
-        assert!(store(&nowhere, b"after").is_err());
+        assert!(store(nowhere).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "after");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **A render let go stops at the end of its run**: a save of hours is
     /// one render, so the call-off is heard while it writes, not after.
-    /// Here the render of ten seconds is let go after its first second.
+    /// Here the render of ten seconds is let go after its first second, and
+    /// the file it was to replace is as it was.
     #[test]
     fn a_render_called_off_stops_while_it_writes() {
         use clausters::rosc::{OscBundle, OscMessage, OscPacket, OscTime, encoder};
         let dir = std::env::temp_dir().join(format!("clausters-calloff-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("long.wav").to_string_lossy().into_owned();
+        std::fs::write(&path, b"the take").unwrap();
         // a score whose last event is at ten seconds: ten seconds of output
         let packet = OscPacket::Bundle(OscBundle {
             timetag: OscTime {
@@ -412,6 +359,8 @@ mod tests {
         });
         assert_eq!(answer.unwrap_err(), "called off");
         assert_eq!(runs, 1, "one run, then it stopped");
+        assert_eq!(std::fs::read(&path).unwrap(), b"the take");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

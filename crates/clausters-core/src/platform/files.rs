@@ -21,7 +21,8 @@
 //! [`read_dir`].
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering as Counted};
 
 /// **Whether the files an application has are the disk's**: natively they
 /// are; a page has its origin's own storage, apart from the disk, so files
@@ -65,8 +66,69 @@ mod imp {
         file.0.metadata().map(|m| m.len())
     }
 
+    /// Where a path leads: the end of its chain of links, whether or not a
+    /// file is there.
+    pub fn followed(path: &Path) -> PathBuf {
+        let mut at = path.to_path_buf();
+        // as many as the system itself follows
+        for _ in 0..40 {
+            let Ok(next) = std::fs::read_link(&at) else {
+                break;
+            };
+            at = at.parent().unwrap_or(Path::new("")).join(next);
+        }
+        at
+    }
+
+    /// The file `at` is created to stand for the one at `target`, with its
+    /// permissions; `None` when it is `target` itself that must be written:
+    /// something other than a file (a device, a pipe), or a file in a folder
+    /// that takes no new one. A file that may not be written is refused, as
+    /// it would be written in place.
+    pub fn stand_in(at: &Path, target: &Path) -> io::Result<Option<File>> {
+        let there = match std::fs::metadata(target) {
+            Ok(there) if !there.is_file() => return Ok(None),
+            Ok(there) => Some(there),
+            Err(_) => None,
+        };
+        if there.is_some() {
+            std::fs::OpenOptions::new().write(true).open(target)?;
+        }
+        match (std::fs::File::create_new(at), there) {
+            (Ok(file), None) => Ok(Some(File(file))),
+            (Ok(file), Some(there)) => {
+                // a filesystem with no permissions to set keeps its own
+                let _ = file.set_permissions(there.permissions());
+                Ok(Some(File(file)))
+            }
+            // only a folder that takes no file: on a full disk, writing in
+            // place would empty the file and then fail
+            (Err(e), Some(_)) if e.kind() == io::ErrorKind::PermissionDenied => Ok(None),
+            (Err(e), _) => Err(e),
+        }
+    }
+
+    pub fn sync(file: &File) -> io::Result<()> {
+        file.0.sync_all()
+    }
+
     pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
         std::fs::rename(from, to)
+    }
+
+    /// `from` renamed over the file at `to`, with its permissions, and on the
+    /// disk before it is.
+    pub fn rename_as(from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::File::open(from)?.sync_all()?;
+        if let Ok(there) = std::fs::metadata(to) {
+            let _ = std::fs::set_permissions(from, there.permissions());
+        }
+        std::fs::rename(from, to)
+    }
+
+    /// Another name of the file at `from`.
+    pub fn link(from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::hard_link(from, to)
     }
 
     pub fn remove_file(path: &Path) -> io::Result<()> {
@@ -360,6 +422,22 @@ mod imp {
         Ok(call(Op::Len, |r| r.handle = file.handle)?.result as u64)
     }
 
+    /// The page's storage has no links.
+    pub fn followed(path: &Path) -> PathBuf {
+        path.to_path_buf()
+    }
+
+    /// The page's storage holds files and folders alone, and takes a file in
+    /// any folder it has.
+    pub fn stand_in(at: &Path, _target: &Path) -> io::Result<Option<File>> {
+        create(at).map(Some)
+    }
+
+    /// Every write is the storage's as it is made.
+    pub fn sync(_file: &File) -> io::Result<()> {
+        Ok(())
+    }
+
     pub fn read_at(file: &File, at: u64, buf: &mut [u8]) -> io::Result<usize> {
         let answer = call(Op::Read, |r| {
             r.handle = file.handle;
@@ -387,6 +465,16 @@ mod imp {
             r.path2_len = target.len() as u32;
         })
         .map(drop)
+    }
+
+    /// The storage keeps no permissions, and every write is its own.
+    pub fn rename_as(from: &Path, to: &Path) -> io::Result<()> {
+        rename(from, to)
+    }
+
+    /// A file of the storage has one name.
+    pub fn link(_from: &Path, _to: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 
     pub fn remove_file(path: &Path) -> io::Result<()> {
@@ -564,6 +652,132 @@ impl Seek for File {
     }
 }
 
+/// A temporary sibling of `path`, for a file written before it takes its
+/// name. It carries this process's pid and a counter, so **two processes
+/// sharing a directory never pick the same one**, and it is never a name a
+/// user's file would have. It ends in `.tmp`, which
+/// [`super::records::read_json_files`] skips.
+pub fn temp_sibling(path: &Path) -> PathBuf {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Counted::Relaxed);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // a name is 255 bytes at most, and this one is longer than the file's
+    let mut end = name.len().min(200);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    // a page has no process to name, and its tabs hardly share a write
+    let process = if cfg!(target_arch = "wasm32") {
+        0
+    } else {
+        std::process::id()
+    };
+    path.with_file_name(format!(".{}.{process}.{n}.tmp", &name[..end]))
+}
+
+/// **A file written whole or not at all.** What is written goes to a
+/// temporary sibling, which takes the file's name at [`Whole::finish`]: until
+/// then whatever was at the path is as it was, and a writer dropped before
+/// (an error, a full disk, a render called off) leaves it so and takes its
+/// temporary with it. A link is followed, so what it names is what is
+/// replaced, and the replaced file's permissions are kept.
+///
+/// Every file that replaces one somebody may have is written with this, or
+/// with [`write`] or [`copy`], which are over it. A recording is not: a
+/// process that dies under it has to leave what was recorded where it was
+/// asked for ([`Whole::in_place`]).
+#[derive(Debug)]
+pub struct Whole {
+    /// `None` once finished.
+    file: Option<File>,
+    /// The temporary, or the target itself for a file written in place.
+    at: PathBuf,
+    target: PathBuf,
+}
+
+impl Whole {
+    /// Starts the file that will be at `path`.
+    pub fn create(path: impl AsRef<Path>) -> io::Result<Whole> {
+        let target = imp::followed(path.as_ref());
+        let at = temp_sibling(&target);
+        match imp::stand_in(&at, &target)? {
+            Some(file) => Ok(Whole {
+                file: Some(File(file)),
+                at,
+                target,
+            }),
+            None => Whole::in_place(target),
+        }
+    }
+
+    /// The file at `path` written where it is, emptied first: what a
+    /// recording is, and what can only be written so.
+    pub fn in_place(path: impl AsRef<Path>) -> io::Result<Whole> {
+        let path = path.as_ref().to_path_buf();
+        Ok(Whole {
+            file: Some(File::create(&path)?),
+            at: path.clone(),
+            target: path,
+        })
+    }
+
+    /// **The file takes its name.** One that replaces another reaches the
+    /// disk first, so a machine that stops leaves the one or the other.
+    pub fn finish(self) -> io::Result<()> {
+        let replaces = self.at != self.target && exists(&self.target);
+        self.named(replaces)
+    }
+
+    /// [`Whole::finish`], the disk waited for or not.
+    pub(super) fn named(mut self, sync: bool) -> io::Result<()> {
+        let mut file = self.file.take().expect("a file finished once");
+        let written = file
+            .flush()
+            .and_then(|()| if sync { imp::sync(&file.0) } else { Ok(()) });
+        // closed before it is moved
+        drop(file);
+        if self.at == self.target {
+            return written;
+        }
+        let named = written.and_then(|()| imp::rename(&self.at, &self.target));
+        if named.is_err() {
+            let _ = imp::remove_file(&self.at);
+        }
+        named
+    }
+
+    fn file(&mut self) -> &mut File {
+        self.file.as_mut().expect("a file not finished")
+    }
+}
+
+impl Drop for Whole {
+    fn drop(&mut self) {
+        if let Some(file) = self.file.take() {
+            drop(file);
+            if self.at != self.target {
+                let _ = imp::remove_file(&self.at);
+            }
+        }
+    }
+}
+
+impl Write for Whole {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.file().write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file().flush()
+    }
+}
+
+impl Seek for Whole {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.file().seek(pos)
+    }
+}
+
 /// The whole of the file at `path`.
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     let mut file = File::open(path)?;
@@ -572,9 +786,12 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Writes `bytes` as the file at `path`, replacing what was there.
+/// Writes `bytes` as the file at `path`, replacing what was there once they
+/// are whole ([`Whole`]): a write that fails leaves it as it was.
 pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
-    File::create(path)?.write_all(bytes.as_ref())
+    let mut file = Whole::create(path)?;
+    file.write_all(bytes.as_ref())?;
+    file.finish()
 }
 
 /// Moves the file at `from` to `to`, over whatever is there.
@@ -582,50 +799,66 @@ pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     imp::rename(from.as_ref(), to.as_ref())
 }
 
-/// **Moves the file at `from` to `to`, wherever they are**, over whatever is
-/// there. A rename cannot cross filesystems, and a working folder is rarely on
-/// the same one as the file a save replaces, so across them the file is copied
-/// beside `to`, named `to` when it is whole, and only then taken from `from`: a
-/// copy that fails leaves both as they were.
-pub fn move_file(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    let (from, to) = (from.as_ref(), to.as_ref());
-    match imp::rename(from, to) {
-        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => move_across(from, to),
-        moved => moved,
+/// **Puts the file at `from` where the one at `to` is, which goes on at
+/// `held`**: what a save over a file that is still read does. The file at `to`
+/// is there, the old one or the new one whole, at every moment, so a process
+/// that dies in the middle of it loses neither: the old one is kept first and
+/// replaced after, never moved away and waited for. It keeps its permissions,
+/// and a link at `to` is followed.
+///
+/// `held` is a second name of the same file where both are on one filesystem,
+/// and a copy where they are not, as a working folder and a file on another
+/// disk are not.
+pub fn replace(
+    from: impl AsRef<Path>,
+    to: impl AsRef<Path>,
+    held: impl AsRef<Path>,
+) -> io::Result<()> {
+    let (from, to, held) = (from.as_ref(), imp::followed(to.as_ref()), held.as_ref());
+    // a file that can only be written in place is the same file at every name
+    // of it, so it is kept as a copy
+    let at = temp_sibling(&to);
+    let named = imp::stand_in(&at, &to)?.is_some();
+    if named {
+        imp::remove_file(&at)?;
     }
-}
-
-/// [`move_file`]'s copy, for a move a rename cannot make.
-fn move_across(from: &Path, to: &Path) -> io::Result<()> {
-    copy(from, to)?;
-    imp::remove_file(from)
+    // what an attempt that failed left
+    let _ = imp::remove_file(held);
+    if !(named && imp::link(&to, held).is_ok()) {
+        copy(&to, held)?;
+    }
+    let put = || {
+        if named && imp::rename_as(from, &to).is_ok() {
+            return Ok(());
+        }
+        copy(from, &to)?;
+        imp::remove_file(from)
+    };
+    let Err(e) = put() else {
+        return Ok(());
+    };
+    // written in place and not to the end: what was there goes back
+    if !named && let Err(back) = copy(held, &to) {
+        let held = held.display();
+        return Err(io::Error::new(
+            e.kind(),
+            format!("{e}; what was there is at {held}: {back}"),
+        ));
+    }
+    let _ = imp::remove_file(held);
+    Err(e)
 }
 
 /// **The file at `from`, copied to `to`**, a piece at a time so a file of
-/// any length never sits in memory: written beside `to` and named `to` once
-/// it is whole, so a copy that fails leaves nothing at `to` and `from` as
-/// it was.
+/// any length never sits in memory ([`Whole`]): a copy that fails leaves
+/// `to` and `from` as they were.
 pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    let (from, to) = (from.as_ref(), to.as_ref());
-    let mut partial = to.as_os_str().to_owned();
-    partial.push(".copying");
-    let partial = Path::new(&partial);
-    let copied = copy_whole(from, partial).and_then(|()| imp::rename(partial, to));
-    if let Err(e) = copied {
-        let _ = imp::remove_file(partial);
-        return Err(e);
-    }
-    Ok(())
-}
-
-/// The file at `from`, read a piece at a time into a new one at `to`.
-fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
     let mut source = File::open(from)?;
-    let mut copy = File::create(to)?;
+    let mut copy = Whole::create(to)?;
     let mut piece = vec![0u8; 1 << 20];
     loop {
         match source.read(&mut piece)? {
-            0 => return Ok(()),
+            0 => return copy.finish(),
             read => copy.write_all(&piece[..read])?,
         }
     }
@@ -675,34 +908,124 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<Entry>> {
 mod tests {
     use super::*;
 
-    /// **A move across filesystems is a whole copy, then the name**: nothing
-    /// is left half way, and what it cannot copy it leaves as it was.
+    /// **A file replaced goes on where it is kept**, and one that cannot be
+    /// replaced is where it was, with nothing kept.
     #[test]
-    fn a_move_across_filesystems_copies_whole_and_leaves_nothing_on_failure() {
-        let dir = std::env::temp_dir().join(format!("clausters-move-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (from, to) = (dir.join("from"), dir.join("to"));
-        let contents = vec![7u8; (1 << 20) + 13];
-        std::fs::write(&from, &contents).unwrap();
-        std::fs::write(&to, b"what was there").unwrap();
-        move_across(&from, &to).unwrap();
-        assert!(!from.exists());
-        assert_eq!(std::fs::read(&to).unwrap(), contents);
-        assert!(!dir.join("to.copying").exists());
-        // a destination that cannot be written: the file stays where it was
-        std::fs::write(&from, b"kept").unwrap();
-        let nowhere = dir.join("no-folder").join("to");
-        assert!(move_across(&from, &nowhere).is_err());
-        assert_eq!(std::fs::read(&from).unwrap(), b"kept");
-        // an ordinary move is a rename
-        move_file(&from, &to).unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"kept");
+    fn a_file_replaced_goes_on_where_it_is_kept() {
+        let dir = scratch("replace");
+        let path = |name: &str| dir.join(name);
+        std::fs::write(path("take"), b"the take").unwrap();
+        // what an attempt that failed left
+        std::fs::write(path("held"), b"half").unwrap();
+        assert!(replace(path("no-render"), path("take"), path("held")).is_err());
+        assert_eq!(std::fs::read(path("take")).unwrap(), b"the take");
+        assert_eq!(names(&dir), ["take"]);
+        std::fs::write(path("render"), b"saved").unwrap();
+        replace(path("render"), path("take"), path("held")).unwrap();
+        assert_eq!(std::fs::read(path("take")).unwrap(), b"saved");
+        assert_eq!(std::fs::read(path("held")).unwrap(), b"the take");
+        assert_eq!(names(&dir), ["held", "take"]);
+        // what is kept is not the file any more: writing one leaves the other
+        std::fs::write(path("take"), b"by another program").unwrap();
+        assert_eq!(std::fs::read(path("held")).unwrap(), b"the take");
         // a copy leaves what it copied where it was
-        let copied = dir.join("copied");
-        copy(&to, &copied).unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"kept");
-        assert_eq!(std::fs::read(&copied).unwrap(), b"kept");
+        copy(path("take"), path("copied")).unwrap();
+        assert_eq!(names(&dir), ["copied", "held", "take"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An empty folder of the test's own.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("clausters-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The names a folder holds, in order.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = read_dir(dir).unwrap().into_iter().map(|e| e.name).collect();
+        names.sort();
+        names
+    }
+
+    /// **What was at a path stays until the file that replaces it is whole**,
+    /// and a writer that does not get there leaves nothing else behind.
+    #[test]
+    fn a_file_not_finished_leaves_the_one_there_as_it_was() {
+        let dir = scratch("whole");
+        let path = dir.join("take.wav");
+        std::fs::write(&path, b"the take").unwrap();
+        // a file of the user's under a name a writer might have picked
+        std::fs::write(dir.join("take.wav.writing"), b"theirs").unwrap();
+        let mut half = Whole::create(&path).unwrap();
+        half.write_all(b"ha").unwrap();
+        half.flush().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"the take");
+        drop(half);
+        assert_eq!(std::fs::read(&path).unwrap(), b"the take");
+        let mut whole = Whole::create(&path).unwrap();
+        whole.write_all(b"one new").unwrap();
+        whole.finish().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"one new");
+        assert_eq!(names(&dir), ["take.wav", "take.wav.writing"]);
+        assert!(write(dir.join("no-folder/x"), b"").is_err());
+        // a name as long as a name can be
+        let long = dir.join("n".repeat(255));
+        write(&long, b"1").unwrap();
+        write(&long, b"2").unwrap();
+        assert_eq!(std::fs::read(&long).unwrap(), b"2");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// **A link is followed and stays a link, the permissions stay, and a
+    /// file that may not be written is refused**; what is not a file is
+    /// written where it is.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_replaced_keeps_its_link_and_its_permissions() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = scratch("links");
+        std::fs::create_dir(dir.join("archive")).unwrap();
+        let (real, link) = (dir.join("archive/take.wav"), dir.join("take.wav"));
+        std::fs::write(&real, b"old").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+        symlink("archive/take.wav", &link).unwrap();
+        write(&link, b"new").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read(&real).unwrap(), b"new");
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+        // what a save over the file a list reads does: the new one takes its
+        // place, at the link's end
+        std::fs::write(dir.join("rendered"), b"saved").unwrap();
+        replace(dir.join("rendered"), &link, dir.join("original")).unwrap();
+        assert_eq!(std::fs::read(dir.join("original")).unwrap(), b"new");
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(std::fs::read(&real).unwrap(), b"saved");
+        // read-only, which says not to write it (but to root)
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o440)).unwrap();
+        if std::fs::OpenOptions::new().write(true).open(&real).is_err() {
+            assert!(write(&link, b"over").is_err());
+            assert_eq!(std::fs::read(&real).unwrap(), b"saved");
+            // a folder that takes no new file still has its own written
+            let (folder, file) = (dir.join("shut"), dir.join("shut/a"));
+            std::fs::create_dir(&folder).unwrap();
+            std::fs::write(&file, b"a").unwrap();
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+            write(&file, b"b").unwrap();
+            assert_eq!(std::fs::read(&file).unwrap(), b"b");
+            std::fs::write(dir.join("rendered"), b"c").unwrap();
+            replace(dir.join("rendered"), &file, dir.join("kept")).unwrap();
+            assert_eq!(std::fs::read(&file).unwrap(), b"c");
+            assert_eq!(std::fs::read(dir.join("kept")).unwrap(), b"b");
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        write("/dev/null", b"nowhere").unwrap();
+        assert!(!std::fs::metadata("/dev/null").unwrap().is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -386,6 +386,7 @@ impl Editing {
             (None, None, Some(path)) => path.clone(),
             (None, None, None) => return Err("the multitrack has no file yet: save it as".into()),
         };
+        self.no_other_holds(&path, editor.file().path.as_deref(), editor.window_id())?;
         let doc = editor.document_snapshot();
         let target = crate::application::operations::Target {
             member,

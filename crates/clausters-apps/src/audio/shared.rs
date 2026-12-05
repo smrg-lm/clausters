@@ -2,6 +2,10 @@
 //! and the copy on the clipboard, each a [`FileList`] -- a tree of parts
 //! shared with the take it came from -- kept under a number.
 //!
+//! **Which file a path is** is kept here too ([`Shared::id_of`]): a save over
+//! a file the takes read moves it, and every take of the context goes on
+//! reading it where it went.
+//!
 //! What the editor says to the window and to the clipboard is JSON. A take
 //! of thousands of parts written out as JSON for every edit is what made an
 //! edit cost the take; so the JSON names the list by number and the list
@@ -22,7 +26,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use clausters_document::SourceId;
 use clausters_document::parts::{FileList, Take};
+
+use super::editor::sources::{self, FileSource};
 
 /// How many lists wait for the host, at most: one per picture an answer
 /// names, and a caller that never asks loses the oldest.
@@ -51,6 +58,23 @@ struct Held {
     kept: VecDeque<(u64, FileList)>,
     /// The takes the histories name, by number.
     takes: HashMap<u64, Take>,
+    /// The files whose id is not their path's own: the ones a save moved, and
+    /// what was put where each was.
+    names: HashMap<String, SourceId>,
+    /// Where each file a save moved is now, with its peaks.
+    moved: HashMap<SourceId, (String, String)>,
+    /// What the next save finds of the other files.
+    elsewhere: Elsewhere,
+}
+
+/// **What the rest of a context has of the files on disk**, which a save asks
+/// before it writes over one.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Elsewhere {
+    /// The files the other takes read.
+    pub read: Vec<(SourceId, FileSource)>,
+    /// The files other windows, or the other files of a window, have open.
+    pub open: Vec<String>,
 }
 
 impl Held {
@@ -78,6 +102,56 @@ impl Held {
 impl Shared {
     fn held(&self) -> MutexGuard<'_, Held> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// **The id of the file at `path`**: the path's own, unless a save moved
+    /// the file that had it, which kept it.
+    pub(crate) fn id_of(&self, path: &str) -> SourceId {
+        let held = self.held();
+        held.names
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| sources::id_of(path))
+    }
+
+    /// **A save moved the file `id` from `from`** to where `to` says: the id
+    /// is the file's still, and whatever is at `from` from now on is another
+    /// file, with an id of its own. The copies kept for a paste read it where
+    /// it went.
+    pub(crate) fn moved(&self, id: SourceId, from: &str, to: &FileSource) {
+        let mut held = self.held();
+        let number = held.number();
+        let fresh = sources::id_of(&format!("{from}\n{number}"));
+        held.names.insert(from.to_string(), fresh);
+        held.names.entry(to.path.clone()).or_insert(id);
+        held.moved.insert(id, (to.path.clone(), to.peaks.clone()));
+        for (_, list) in &mut held.kept {
+            if let Some(file) = Arc::make_mut(&mut list.files).get_mut(&id) {
+                file.path = to.path.as_str().into();
+                file.peaks = Some(to.peaks.as_str().into());
+            }
+        }
+    }
+
+    /// Where the file `id` is, with its peaks, when a save moved it.
+    pub(crate) fn place(&self, id: SourceId) -> Option<(String, String)> {
+        self.held().moved.get(&id).cloned()
+    }
+
+    /// The files the copy kept under `id` reads, where they are now.
+    pub(crate) fn copy_files(&self, id: u64) -> Vec<String> {
+        self.copy(id).map_or_else(Vec::new, |list| {
+            list.files.values().map(|f| f.path.to_string()).collect()
+        })
+    }
+
+    /// What the save about to be prepared finds of the other files.
+    pub(crate) fn set_elsewhere(&self, elsewhere: Elsewhere) {
+        self.held().elsewhere = elsewhere;
+    }
+
+    pub(crate) fn elsewhere(&self) -> Elsewhere {
+        self.held().elsewhere.clone()
     }
 
     /// **A list for the host to draw**, under the number the JSON names it by.

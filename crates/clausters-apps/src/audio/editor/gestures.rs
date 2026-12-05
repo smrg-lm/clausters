@@ -321,7 +321,7 @@ impl AudioEditor {
                         Some(peaks) => peaks.to_string(),
                         None => sources::peaks_beside(&file.path),
                     };
-                    let added = self.add_source(FileSource {
+                    let source = FileSource {
                         path: file.path.to_string(),
                         peaks,
                         frames: file.frames,
@@ -329,8 +329,8 @@ impl AudioEditor {
                         rate: file.rate,
                         // a file another editor wrote is that editor's to delete
                         render: false,
-                    });
-                    debug_assert_eq!(added, *id, "a file has one id wherever it is named");
+                    };
+                    self.add_source_as(*id, source);
                 }
                 // **The copy's parts are shared** where they are counted as
                 // this take counts them, which is at the same rate: a copy
@@ -350,7 +350,7 @@ impl AudioEditor {
                     let peaks = self
                         .file
                         .sources
-                        .get(&sources::id_of(&segment.path))
+                        .get(&self.window_state.shared.id_of(&segment.path))
                         .map(|s| s.peaks.clone())
                         .unwrap_or_else(|| sources::peaks_beside(&segment.path));
                     let id = self.add_source(FileSource {

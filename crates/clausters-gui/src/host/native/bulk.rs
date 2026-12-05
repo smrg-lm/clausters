@@ -157,20 +157,13 @@ fn sibling_summary(
         })
 }
 
-/// Writes the summary beside the samples **whole or not at all**: into a
-/// file of its own first, then renamed over the old one. Another host opening
-/// the same `path` meanwhile reads either summary complete, never a half
-/// written one that happens to parse. A directory that cannot be written to
+/// Writes the summary beside the samples, whole or not at all: another host
+/// opening the same `path` meanwhile reads either summary complete, never a
+/// half written one that happens to parse. A directory that cannot be written to
 /// leaves no summary, which only costs the next open a rebuild.
 #[cfg(unix)]
 fn write_sibling(sibling: &Path, multi: &MultiPyramid) {
-    let mut part = sibling.as_os_str().to_owned();
-    part.push(format!(".{}.part", std::process::id()));
-    let part = std::path::PathBuf::from(part);
-    if std::fs::write(&part, multi.to_bytes()).is_err() || std::fs::rename(&part, sibling).is_err()
-    {
-        let _ = std::fs::remove_file(&part);
-    }
+    let _ = clausters_core::platform::files::write(sibling, multi.to_bytes());
 }
 
 #[cfg(not(unix))]

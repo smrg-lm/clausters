@@ -41,7 +41,7 @@ fn run(s: &mut NrtSession, steps: Vec<Step>) {
             }
             Step::Render(_)
             | Step::Measure { .. }
-            | Step::Move { .. }
+            | Step::Replace { .. }
             | Step::Copy { .. }
             | Step::Store { .. } => {
                 panic!("a multitrack's playback renders and moves nothing")

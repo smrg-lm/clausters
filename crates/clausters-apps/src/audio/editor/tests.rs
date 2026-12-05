@@ -18,7 +18,7 @@ fn save(editor: &mut AudioEditor, request: Value) -> Value {
     let format = request["format"].as_str().unwrap_or("float").to_string();
     let to = request["path"].as_str().map(str::to_string);
     match editor.save_steps(to, &format) {
-        Ok(steps) => json!({ "steps": steps_json(&steps), "path": editor.target() }),
+        Ok((steps, _)) => json!({ "steps": steps_json(&steps), "path": editor.target() }),
         Err(error) => json!({ "error": error }),
     }
 }
@@ -89,8 +89,8 @@ fn walk(steps: &Value) -> Vec<String> {
                 format!("await {}", awaited["command"].as_str().unwrap())
             } else if step.get("render").is_some() {
                 "render".into()
-            } else if step.get("move").is_some() {
-                "move".into()
+            } else if step.get("replace").is_some() {
+                "replace".into()
             } else if step.get("measure").is_some() {
                 "measure".into()
             } else {
@@ -580,27 +580,21 @@ fn a_mix_is_a_new_take_over_the_frames_the_block_lands_on() {
 
 /// **A save renders the take over its file**, and a file the list reads is
 /// never written while it is read: the take is rendered beside it in the
-/// working folder, the file moved there, the render moved where it was, and
-/// the list names the moved file. A save-as names another file.
+/// working folder and takes the file's place, the file kept there, and the list
+/// names the one kept. A save-as names another file.
 #[test]
 fn a_save_renders_the_take_over_its_file_and_a_save_as_moves_it() {
     let mut editor = opened(1);
     event(&mut editor, json!([12, 1, 0, "cut", 10.0, 20.0]));
     let saved = save(&mut editor, json!({}));
     assert_eq!(saved["path"], "/in/take3.wav");
-    assert_eq!(walk(&saved["steps"]), ["render", "move", "move"]);
-    let moves: Vec<&Value> = saved["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|s| s.get("move"))
-        .collect();
-    assert_eq!(
-        moves[0]["from"], "/in/take3.wav",
-        "the file the list reads, out of the way"
+    assert_eq!(walk(&saved["steps"]), ["render", "replace"]);
+    let replaced = &saved["steps"][1]["replace"];
+    assert_eq!(replaced["to"], "/in/take3.wav", "the render where it was");
+    assert!(
+        replaced["held"].as_str().unwrap().starts_with("/work/"),
+        "the file the list reads, kept"
     );
-    assert!(moves[0]["to"].as_str().unwrap().starts_with("/work/"));
-    assert_eq!(moves[1]["to"], "/in/take3.wav", "the render where it was");
     assert!(
         editor
             .file

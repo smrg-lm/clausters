@@ -207,6 +207,25 @@ pub fn apps_files_check() -> Result<(), JsError> {
             {
                 return Err("read: not what was written".into());
             }
+            // a file is replaced whole, and a save over one that is read keeps it
+            files::write("clausters/check/moved.bin", b"again").map_err(|e| fail("over", e))?;
+            files::write("clausters/check/render.bin", b"saved").map_err(|e| fail("write", e))?;
+            files::replace(
+                "clausters/check/render.bin",
+                "clausters/check/moved.bin",
+                "clausters/check/a/held.bin",
+            )
+            .map_err(|e| fail("replace", e))?;
+            for (path, bytes) in [("moved.bin", b"saved"), ("a/held.bin", b"again")] {
+                let read = files::read(format!("clausters/check/{path}"));
+                if read.map_err(|e| fail("read", e))? != bytes {
+                    return Err(format!("replace: {path} is not what it was to be"));
+                }
+            }
+            let beside = files::read_dir("clausters/check").map_err(|e| fail("read_dir", e))?;
+            if beside.len() != 2 {
+                return Err(format!("replace: left {beside:?}"));
+            }
             match files::File::open("clausters/check/none.bin") {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 other => return Err(format!("a missing file: {other:?}")),

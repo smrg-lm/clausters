@@ -40,8 +40,8 @@ pub fn faust_version() -> String {
 pub fn write_bitcode(factory: &FaustFactory, path: &Path) -> bool {
     // Unique per process, like every other temp here: two servers sharing a data
     // dir recompile the same defs at startup and would otherwise fight over one
-    // temp name (see `defstore::temp_sibling`).
-    let tmp = crate::server::defstore::temp_sibling(path);
+    // temp name (see `files::temp_sibling`).
+    let tmp = clausters_core::platform::files::temp_sibling(path);
     let Ok(tmp_c) = CString::new(tmp.as_os_str().as_encoded_bytes()) else {
         return false;
     };
@@ -54,7 +54,11 @@ pub fn write_bitcode(factory: &FaustFactory, path: &Path) -> bool {
         let _ = std::fs::remove_file(&tmp);
         return false;
     }
-    std::fs::rename(&tmp, path).is_ok()
+    let named = std::fs::rename(&tmp, path).is_ok();
+    if !named {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    named
 }
 
 /// The bitcode file is named `<stem>.<sha16>.bc`, so a stale `.bc` left by an

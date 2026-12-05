@@ -2212,3 +2212,49 @@ touched. The curve examples open with `edit`, and the section of theirs that
 called the verb a second time for a second window is gone: a second call
 over one curve hands back the view already open, as for every other
 structure.
+
+## A file moved by a save keeps its id, and its path gets another (2026-12-04)
+
+**Context.** An audio editor's parts name their files by an id, the hash of
+the file's path, so a copy and the take it is pasted into agree on it with no
+table between them. A save over a file a take reads keeps the old file in the
+working folder under the same id, so the undo order still reads it, and the
+path then holds other samples. A take of another window that held parts of
+that file still named the path: it played and drew the new samples at the old
+frames, and a save of it wrote them. Closing the window the copy came from
+deleted the renders the other read.
+
+**Decision.** The context keeps which file each path is
+(`audio::shared::Shared`). A save that takes a file's place says so: the kept
+file has the id, at its new path, and the path names another file from then on,
+with an id of its own. Every open take that reads the id follows it, redraws
+and hands its list to its player again, and the copies kept for a paste do too.
+A closed file's renders are deleted only when no take and no clipboard reads
+them; one that another take reads becomes that take's to delete, and the closed
+window's working folder stays until nothing under it is read.
+
+The alternative was for a paste to copy the samples into the folder of the
+window pasted into. It needs no table, and it makes a paste of an hour write an
+hour, where a paste is a reference and costs nothing.
+
+**Consequences.** An id is no longer computable from a path alone once a save
+has happened: `Shared::id_of` answers it, and nothing else does.
+
+## A save over a file keeps the old one before anything takes its place (2026-12-04)
+
+**Context.** The save above was two moves: the file into the working folder,
+then the render to the path. Where the two are on one disk that is an instant,
+but a working folder is in the user's cache and sound files are often on
+another disk, so the second move was a copy of minutes with no file at the path
+meanwhile, the only copy of the original being in a folder that the next editor
+to open sweeps. An error put it back; a process that died did not.
+
+**Decision.** One step, `Step::Replace`: the file is kept first, as a second
+name of it (a hard link) where the working folder is on its disk and as a copy
+where it is not, and then the render takes its name, whole. A file in a folder
+that takes no new file can only be written in place, and every name of a file
+written in place changes with it, so that one is always kept as a copy.
+
+**Consequences.** A save of a file on another disk copies it once more than
+before, which is what having it in two places costs. Nothing has to be put back
+when a step fails, so what did that is gone.

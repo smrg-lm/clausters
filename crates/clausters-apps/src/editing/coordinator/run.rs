@@ -59,6 +59,9 @@ pub(crate) enum Said {
     Release(Vec<Freed>),
     /// Files to delete: a closed file's renders, a failed batch's scratch.
     Delete(Vec<String>),
+    /// Another member whose take reads a file the save moved: its window
+    /// draws the take again, and its playback reads it again.
+    Reread(MemberId),
     /// The member's renders under way called off.
     CallOff,
     /// The event's clipboard lease let go.

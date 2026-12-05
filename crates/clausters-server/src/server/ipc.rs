@@ -93,7 +93,9 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 
-/// Removes a segment's name and the name of every region beside it.
+/// Removes a segment's name and the name of every region beside it: the names
+/// `Region::path_for` makes and no other, since `path` may be in a folder that
+/// holds anything else (`take.buffer.wav` beside a segment named `take`).
 ///
 /// Unlinking leaves each mapping somebody still holds valid until it is
 /// dropped -- the same property freeing one buffer relies on -- so this ends the
@@ -104,12 +106,14 @@ pub fn remove_segment(path: &Path) {
         && let Some(prefix) = path.file_name().and_then(|n| n.to_str())
         && let Ok(entries) = std::fs::read_dir(dir)
     {
-        let region = format!("{prefix}.buf");
+        let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
         for entry in entries.flatten() {
             if entry
                 .file_name()
                 .to_str()
-                .is_some_and(|n| n.starts_with(&region))
+                .and_then(|n| n.strip_prefix(prefix)?.strip_prefix(".buf"))
+                .and_then(|n| n.split_once('.'))
+                .is_some_and(|(bufnum, generation)| number(bufnum) && number(generation))
             {
                 let _ = std::fs::remove_file(entry.path());
             }

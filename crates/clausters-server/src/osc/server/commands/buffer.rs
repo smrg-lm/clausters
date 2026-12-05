@@ -284,7 +284,8 @@ impl OscServer {
         // at a moment, and taking it in one pass keeps it from straddling a
         // recording UGen's write head more than it has to.
         let bytes = sample_blob(&buffer.to_vec());
-        std::fs::write(path, &bytes).map_err(|e| format!("write {path}: {e}"))?;
+        clausters_core::platform::files::write(path, &bytes)
+            .map_err(|e| format!("write {path}: {e}"))?;
         self.done_with(from, "/buffer_export", vec![OscType::Int(bufnum)]);
         Ok(())
     }

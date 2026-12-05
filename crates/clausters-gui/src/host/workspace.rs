@@ -16,10 +16,7 @@
 //! whose lock nobody holds ([`sweep`]): what a session killed outright left
 //! behind goes the next time any editor opens.
 //!
-//! The lock file also names its process, and the web client's editor under
-//! node shares the root and reads it: node has no file lock, so it judges a
-//! lock by whether that process is running, and keeps its own young by
-//! touching it, which a sweep here reads as a session starting and leaves.
+//! The lock file also names its process, for whoever looks at the folder.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -102,8 +99,7 @@ impl Workspace {
                 Err(e) => return Err(e),
             };
             lock.try_lock().map_err(io::Error::other)?;
-            // **the lock names its process**, for a client that has no file
-            // lock to try and judges by whether that process is running
+            // who holds it, for whoever looks at the folder
             (&lock).write_all(format!("{pid}\n").as_bytes())?;
             match fs::create_dir(&path) {
                 Ok(()) => {

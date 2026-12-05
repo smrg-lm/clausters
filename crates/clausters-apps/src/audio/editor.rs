@@ -60,9 +60,10 @@ use crate::audio::dialogs;
 use crate::audio::renders;
 use crate::audio::settings;
 use crate::audio::shared;
+use crate::file::same_file;
 use crate::samples::{MEASURES, MeterAt, Window, props, window};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record, int, number, text};
-use sources::{FileSource, Sources};
+use sources::{FileSource, Moved, Sources};
 
 /// **Which views of the take the window shows, and how they are placed**
 /// (the module's vocabulary): one of the two alternatives in the take's lane,
@@ -1037,12 +1038,20 @@ impl AudioEditor {
     /// a render the editor wrote, a file it opened or a file a paste names
     /// becomes. Answers the id.
     pub(crate) fn add_source(&mut self, file: FileSource) -> SourceId {
-        let id = sources::id_of(&file.path);
+        let id = self.window_state.shared.id_of(&file.path);
+        self.add_source_as(id, file);
+        id
+    }
+
+    /// [`Self::add_source`] for a file whose id is known: what a copy names.
+    pub(crate) fn add_source_as(&mut self, id: SourceId, mut file: FileSource) {
+        if let Some((path, peaks)) = self.window_state.shared.place(id) {
+            (file.path, file.peaks) = (path, peaks);
+        }
         if file.rate != self.file.rate {
             self.file.rates.insert(id, file.rate);
         }
         self.file.sources.entry(id).or_insert(file);
-        id
     }
 
     /// **The working folder**, or why an edit that writes a file cannot.
@@ -1109,6 +1118,60 @@ impl AudioEditor {
     /// Keeps what it hands on by reference under `shared`: its context's.
     pub(crate) fn share(&mut self, shared: shared::Shared) {
         self.window_state.shared = shared;
+        self.adopt_ids();
+    }
+
+    /// **The files of a take opened now, under their ids in this context**:
+    /// it was made before it was in one, where a path's id is its own.
+    pub(crate) fn adopt_ids(&mut self) {
+        let shared = self.window_state.shared.clone();
+        let renamed: std::collections::BTreeMap<SourceId, SourceId> = self
+            .file
+            .sources
+            .iter()
+            .map(|(id, source)| (*id, shared.id_of(&source.path)))
+            .filter(|(was, is)| was != is)
+            .collect();
+        if renamed.is_empty() {
+            return;
+        }
+        let named = |id: SourceId| renamed.get(&id).copied().unwrap_or(id);
+        self.file.sources = std::mem::take(&mut self.file.sources)
+            .into_iter()
+            .map(|(id, source)| (named(id), source))
+            .collect();
+        self.file.rates = std::mem::take(&mut self.file.rates)
+            .into_iter()
+            .map(|(id, rate)| (named(id), rate))
+            .collect();
+        self.file.opened = self.file.opened.map(named);
+        let mut parts = self.file.contents.parts.to_vec();
+        for part in &mut parts {
+            part.source.source = named(part.source.source);
+        }
+        self.file.contents.parts = self.tree_of(&parts);
+    }
+
+    /// **The files a save moved, read where they went**: answers the open
+    /// files whose takes read one of them.
+    pub(crate) fn follow_moves(&mut self) -> Vec<i64> {
+        let shared = self.window_state.shared.clone();
+        let mut changed = Vec::new();
+        for file in std::iter::once(&mut self.file).chain(self.open_files.parked.values_mut()) {
+            let mut followed = false;
+            for (id, source) in &mut file.sources {
+                if let Some((path, peaks)) = shared.place(*id)
+                    && source.path != path
+                {
+                    (source.path, source.peaks) = (path, peaks);
+                    followed = true;
+                }
+            }
+            if followed {
+                changed.push(file.id.0);
+            }
+        }
+        changed
     }
 
     /// The take's parts as they are held: a tree, shared.
@@ -1369,20 +1432,32 @@ impl AudioEditor {
     /// into the file through its parts, so what lands is exactly what is
     /// heard (`renders::consolidate`).
     ///
-    /// **A file the list reads is never written while it is read**: the
-    /// take is rendered into the working folder, the file it replaces is
-    /// moved there and the list goes on naming it where it now is, and the
-    /// render is moved where the file was (two `Step::Move`s). So an undo
-    /// past the save still has the frames it reads.
-    ///
-    /// These are a save operation's steps, built over its draft, which they
-    /// leave naming the destination and any file moved.
-    fn save_steps(&mut self, to: Option<String>, format: &str) -> Result<Vec<Step>, String> {
+    /// **A file a take reads is never written while it is read**, this
+    /// editor's or another's of the context: the take is rendered into the
+    /// working folder, and the render takes the file's place, the file kept
+    /// there and every list naming it where it now is ([`Step::Replace`]). So
+    /// an undo past the save still has the frames it reads, and so does a take
+    /// it was pasted into. A file open in another window is not saved over at
+    /// all.
+    fn save_steps(
+        &mut self,
+        to: Option<String>,
+        format: &str,
+    ) -> Result<(Vec<Step>, Vec<Moved>), String> {
         let path = self.save_target(to, format)?;
         let frames = self.length();
         let list = self.render_list(0, frames)?;
-        let read = self.file.sources.values().any(|s| s.path == path);
-        let steps = if read {
+        let elsewhere = self.window_state.shared.elsewhere();
+        if elsewhere.open.iter().any(|open| same_file(open, &path)) {
+            return Err(format!("{path} is open in another window"));
+        }
+        let read = (self.file.sources.iter())
+            .chain(elsewhere.read.iter().map(|(id, source)| (id, source)))
+            .filter(|(_, source)| same_file(&source.path, &path))
+            .map(|(id, source)| (*id, source.clone()))
+            .collect::<Vec<_>>();
+        let mut moved = Vec::new();
+        let steps = if !read.is_empty() {
             let held = format!(
                 "{}/{}-{}-replaced.w64",
                 self.workspace()?,
@@ -1400,29 +1475,28 @@ impl AudioEditor {
             // source keeps its id, so every list the history holds reads the
             // moved file too, and it is a render of this editor's from now
             // on, which goes when nothing names it.
-            for source in self.file.sources.values_mut() {
-                if source.path == path {
-                    source.path = held.clone();
-                    source.peaks = sources::peaks_beside(&held);
-                    source.render = true;
+            for (id, mut source) in read {
+                let from = std::mem::replace(&mut source.path, held.clone());
+                source.peaks = sources::peaks_beside(&held);
+                source.render = true;
+                if let Some(own) = self.file.sources.get_mut(&id) {
+                    *own = source.clone();
                 }
+                moved.push((id, from, source));
             }
             vec![
                 renders::consolidate(&list, &out),
-                Step::Move {
-                    from: path.clone(),
-                    to: held,
-                },
-                Step::Move {
+                Step::Replace {
                     from: fresh,
                     to: path.clone(),
+                    held,
                 },
             ]
         } else {
             vec![self.write_step(&list, &path, format, "save")]
         };
         self.file.target = path;
-        Ok(steps)
+        Ok((steps, moved))
     }
 
     /// **The step that writes the take, as `list` reads it, to `path`** in
@@ -1867,7 +1941,7 @@ impl AudioEditor {
     }
 
     /// **Every picture of the take, read again** ([`resync`]).
-    pub(super) fn reread(&self) -> Vec<Correction> {
+    pub(crate) fn reread(&self) -> Vec<Correction> {
         self.pictures()
             .flat_map(|w| self.redrawn(i64::from(w)))
             .collect()

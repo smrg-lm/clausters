@@ -82,7 +82,7 @@ impl Session {
             } => {
                 let mut tasks = Vec::new();
                 // a closed file's renders: its history went with it
-                let deleted = std::mem::take(&mut outcome.delete_files);
+                let deleted = editing.let_go_of(std::mem::take(&mut outcome.delete_files));
                 if !deleted.is_empty() {
                     tasks.push(Task::Effect(Said::Delete(deleted)));
                 }
@@ -293,6 +293,7 @@ impl Session {
                 if let Some(freed) = answer.freed.clone().filter(|f| !f.is_empty()) {
                     effects.push(Said::Release(freed));
                 }
+                effects.extend(answer.moved.iter().copied().map(Said::Reread));
                 let committed = answer.protocol.committed == Some(true);
                 let repaired = repairing && answer.repaired;
                 let refusal = (!committed && !repaired).then(|| {

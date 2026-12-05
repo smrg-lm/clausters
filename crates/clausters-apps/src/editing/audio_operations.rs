@@ -96,6 +96,9 @@ pub(crate) struct Operated {
     /// The takes nothing reaches any more.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub freed: Option<Vec<Freed>>,
+    /// The other members whose takes read a file a save moved.
+    #[serde(skip)]
+    pub moved: Vec<MemberId>,
 }
 
 impl Operated {
@@ -157,6 +160,14 @@ impl Editing {
         let file = object.unwrap_or_else(|| editor.focused_file());
         if edits && self.audio_plays(member, file) {
             return Err(crate::audio::editor::PLAYING.into());
+        }
+        // **A save writes over no file another window has open**, and over
+        // one another take reads only once that take reads it elsewhere
+        if matches!(
+            command,
+            Command::Save { .. } | Command::WindowSave(_) | Command::Write { .. }
+        ) {
+            self.shared.set_elsewhere(self.elsewhere(member, file));
         }
         let seat = &mut self.seats[member as usize];
         let Member::Audio(editor) = &mut seat.member else {
@@ -411,10 +422,12 @@ impl Editing {
             binding["structure"] = json!(self.structure(target.member));
             binding["version"] = json!(self.version);
         }
+        let moved = self.follow_moves(target.member);
         let freed = self.release();
         Operated {
             protocol: settled.protocol,
             destination: Some(destination),
+            moved,
             outcome: Some(outcome),
             recovery: settled.recovery,
             freed: Some(freed),

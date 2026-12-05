@@ -97,18 +97,12 @@ fn parse(text: &str) -> BTreeMap<String, (u32, u32)> {
 }
 
 fn write(path: &Path, sizes: &BTreeMap<String, (u32, u32)>) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     let map: serde_json::Map<String, serde_json::Value> = sizes
         .iter()
         .map(|(k, &(w, h))| (k.clone(), serde_json::json!([w, h])))
         .collect();
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(map))?;
-    // written beside and moved over, so a crash never leaves half a file
-    let partial = path.with_extension("json.partial");
-    std::fs::write(&partial, text)?;
-    std::fs::rename(&partial, path)
+    clausters_core::platform::records::atomic_write(path, text.as_bytes())
 }
 
 #[cfg(test)]

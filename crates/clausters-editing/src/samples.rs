@@ -223,7 +223,7 @@ mod tests {
             Step::Sync(_) => "sync".into(),
             Step::Render(r) => format!("render {}", r.path),
             Step::Measure { peaks, .. } => format!("measure {peaks}"),
-            Step::Move { to, .. } => format!("move {to}"),
+            Step::Replace { to, .. } => format!("replace {to}"),
             Step::Copy { to, .. } => format!("copy {to}"),
             Step::Store { path, .. } => format!("store {path}"),
         };

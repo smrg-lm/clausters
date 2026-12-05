@@ -577,9 +577,10 @@ pub fn render_to_wav_with(
 }
 
 /// [`render_to_wav_with`], **while `live` holds**: let go, the render stops
-/// at the end of its run, leaves what it wrote for its caller to delete, and
-/// answers that it was called off. A save of hours is one render, so this is
-/// how a hand that cancels it is heard before it ends.
+/// at the end of its run and answers that it was called off, and whatever was
+/// at `path` stays as it was, as it does when the render fails. A save of
+/// hours is one render, so this is how a hand that cancels it is heard before
+/// it ends.
 pub fn render_to_wav_while(
     score: &OscScore,
     cfg: &RenderConfig,
@@ -589,8 +590,14 @@ pub fn render_to_wav_while(
     progress: impl FnMut(u64, u64),
 ) -> Result<RenderStats, String> {
     let path = path.as_ref().to_string_lossy().into_owned();
-    let mut writer =
-        crate::dsp::pcm::Writer::create(&path, cfg.channels, cfg.sample_rate, sample_format)?;
+    // A page's render Worker opens the files a score names before the render
+    // runs and names its output once it ends (`engine/file-render.ts`): a file
+    // made inside the call is not one it can open.
+    #[cfg(target_arch = "wasm32")]
+    let create = crate::dsp::pcm::Writer::record;
+    #[cfg(not(target_arch = "wasm32"))]
+    let create = crate::dsp::pcm::Writer::create;
+    let mut writer = create(&path, cfg.channels, cfg.sample_rate, sample_format)?;
     let stats = drive(
         score,
         cfg,
@@ -789,7 +796,7 @@ mod page_streams {
                 };
                 // a file that cannot be made is told once, and the stream is
                 // drained into nothing, as a native `DiskOut`'s thread ends
-                let writer = Writer::create(&row.path, 1, self.rate, format)
+                let writer = Writer::record(&row.path, 1, self.rate, format)
                     .inspect_err(|e| tracing::warn!("DiskOut: {e}"))
                     .ok();
                 self.recordings.insert(row.id, writer);

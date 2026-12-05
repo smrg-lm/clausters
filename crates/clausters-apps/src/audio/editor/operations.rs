@@ -94,9 +94,9 @@ enum Change {
         frames: u64,
         channels: u32,
         rate: f64,
-        // A save over a file the list reads moved it: the list names it
-        // where it is now.
-        contents: Box<Contents>,
+        /// The files a save over one moved, each with where it was: every
+        /// list names them where they are now.
+        moved: Vec<Moved>,
     },
     /// A write of the take elsewhere: the document is as it was, and the
     /// operation answers where it wrote.
@@ -210,7 +210,7 @@ impl Application for AudioEditor {
                 next.window_state.workspace = self.window_state.workspace.clone();
             }
             next.window_state.server = self.window_state.server;
-            next.window_state.shared = self.window_state.shared.clone();
+            next.share(self.window_state.shared.clone());
             let mut plan = next.prepare(
                 Request {
                     command: Command::Open,
@@ -274,13 +274,16 @@ impl Application for AudioEditor {
                 target: destination,
                 format,
             } => {
-                let steps = draft.save_steps(destination, &format)?;
+                let (steps, moved) = draft.save_steps(destination, &format)?;
                 // The take is read from files that never change, so an
-                // edit need not wait for a save -- unless the save moves a
-                // file the list reads, and then the file is held until it
-                // lands, or a render started meanwhile would read a path
-                // that is gone.
-                access = if steps.iter().any(|step| matches!(step, Step::Move { .. })) {
+                // edit need not wait for a save -- unless the save takes the
+                // place of a file the list reads, and then the file is held
+                // until it lands, or a render started meanwhile would read
+                // what took it.
+                access = if steps
+                    .iter()
+                    .any(|step| matches!(step, Step::Replace { .. }))
+                {
                     Access::Write
                 } else {
                     Access::Snapshot(0)
@@ -297,17 +300,7 @@ impl Application for AudioEditor {
                     frames: self.length(),
                     channels: self.file.channels,
                     rate: self.file.rate,
-                    contents: Box::new(Contents {
-                        contents: draft.file.contents.clone(),
-                        revision: draft.file.revision,
-                        next_revision: draft.file.next_revision,
-                        sources: draft.file.sources.clone(),
-                        rates: draft.file.rates.clone(),
-                        opened: draft.file.opened,
-                        landing: None,
-                        viewport: None,
-                        put_away: false,
-                    }),
+                    moved,
                 }
             }
             Command::Write {
@@ -315,10 +308,14 @@ impl Application for AudioEditor {
                 format,
             } => {
                 let path = draft.save_target(Some(destination), &format)?;
-                if path == draft.file.target || draft.file.sources.values().any(|s| s.path == path)
-                {
+                let elsewhere = draft.window_state.shared.elsewhere();
+                let held = std::iter::once(&draft.file.target)
+                    .chain(draft.file.sources.values().map(|s| &s.path))
+                    .chain(elsewhere.read.iter().map(|(_, s)| &s.path))
+                    .chain(&elsewhere.open);
+                if held.into_iter().any(|held| same_file(held, &path)) {
                     return Err(format!(
-                        "'{path}' is a file the take reads: a read is written elsewhere"
+                        "'{path}' is a file a take reads: a read is written elsewhere"
                     ));
                 }
                 let frames = draft.length();
@@ -578,13 +575,12 @@ impl Application for AudioEditor {
                         frames,
                         channels,
                         rate,
-                        contents,
+                        moved,
                     } => {
-                        // A save over a file the list read moved it: the
-                        // table names it where it is now.
-                        for (id, moved) in contents.sources {
-                            if let Some(source) = editor.file.sources.get_mut(&id) {
-                                *source = moved;
+                        for (id, from, source) in moved {
+                            editor.window_state.shared.moved(id, &from, &source);
+                            if let Some(own) = editor.file.sources.get_mut(&id) {
+                                *own = source;
                             }
                         }
                         delta.outcome.saved = Some(json!({"path": target,

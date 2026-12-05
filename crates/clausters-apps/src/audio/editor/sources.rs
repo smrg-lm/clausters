@@ -32,6 +32,20 @@ pub(crate) struct FileSource {
     pub render: bool,
 }
 
+impl FileSource {
+    /// Its file, its peaks and the spectral summary beside them.
+    pub(crate) fn files(&self) -> [String; 3] {
+        [
+            self.path.clone(),
+            self.peaks.clone(),
+            spectra_beside(&self.peaks),
+        ]
+    }
+}
+
+/// A file a save moved: its id, where it was, and what it is where it went.
+pub(crate) type Moved = (SourceId, String, FileSource);
+
 /// The table of a file's sources, by id.
 pub(crate) type Sources = BTreeMap<SourceId, FileSource>;
 

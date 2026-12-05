@@ -321,6 +321,8 @@ quoted title lands here, on the link to the entry.
 - [A client's free is handed to the application, which makes again what it lost (2026-12-01)](decisions/apps.md#a-clients-free-is-handed-to-the-application-which-makes-again-what-it-lost-2026-12-01)
 - [An application's window outlives its client, which holds it until it lets go (2026-12-01)](decisions/apps.md#an-applications-window-outlives-its-client-which-holds-it-until-it-lets-go-2026-12-01)
 - [A curve's editor is a view, not an application (2026-12-02)](decisions/apps.md#a-curves-editor-is-a-view-not-an-application-2026-12-02)
+- [A file moved by a save keeps its id, and its path gets another (2026-12-04)](decisions/apps.md#a-file-moved-by-a-save-keeps-its-id-and-its-path-gets-another-2026-12-04)
+- [A save over a file keeps the old one before anything takes its place (2026-12-04)](decisions/apps.md#a-save-over-a-file-keeps-the-old-one-before-anything-takes-its-place-2026-12-04)
 
 ## [Notation](decisions/notation.md)
 

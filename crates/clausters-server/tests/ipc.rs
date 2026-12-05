@@ -1174,6 +1174,11 @@ fn a_dead_owners_segment_is_swept_and_a_live_one_is_left_alone() {
         .unwrap();
     }
     std::fs::write(&take, [0u8; 64]).unwrap();
+    // files of somebody's, under names that begin as a take's does
+    let theirs = ["buffer.wav", "buf1.wav", "buf1.0.wav", "buf"].map(|e| dead.with_extension(e));
+    for path in &theirs {
+        std::fs::write(path, b"theirs").unwrap();
+    }
 
     // A pid that answers to nothing. Claiming under a predicate of our own is
     // how a dead owner is written down without killing a real process.
@@ -1190,6 +1195,7 @@ fn a_dead_owners_segment_is_swept_and_a_live_one_is_left_alone() {
     assert_eq!(swept, vec![dead.clone()]);
     assert!(!dead.exists(), "the segment went");
     assert!(!take.exists(), "and the take beside it");
+    assert!(theirs.iter().all(|p| p.exists()), "and nothing else");
     assert!(live.exists(), "a segment being served stays");
     assert!(
         unclaimed.exists(),

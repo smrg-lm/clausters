@@ -166,6 +166,8 @@ third column is empty is a concept with one implementation.
 | The platform's folders (configuration, data, cache, home) | `clausters_core::platform::folders` (over `dirs`; the Python client asks for its configuration file through `clausters_core_config_user_path`) | |
 | Which project a program is in, and where its `clausters.toml` is searched from | `clausters_core::formats::project` (`Place`; the clients through `clausters_core_project`, and a page through `project_candidates`, `project_text` and `project_problem`) | |
 | A named def kept on disk | `server::defstore`, over `clausters_core::platform::records` (a record's file, its write, its directory read back, and `Layers`, a project's folder over the user's); which folders is `formats::project::Data`. The host's GuiDefs go through the same records (`host::native::store`, `host::web::store`), opened over the project it is in by what `Host::keep_defs` was given | |
+| A file written whole or not at all, in the place of the one there | `clausters_core::platform::files` (`Whole`, and `write`, `copy` and `replace` over it; `platform::records::atomic_write` for a record, which the disk is not waited for, and `formats::pcm::Writer` for a sound file). A client that writes a file itself: `clausters.base._files.write_file`, and `clients/web/src/base/whole.ts` under node, `engine/opfs.ts` in a page | |
+| Whether a document is saved over the file it came from | `clausters_apps::kinds::saved_over` (the windows through `FileWindow::own_file`, both clients through the document door's `saved_over`) | |
 | A file of a page's storage, read and written by a path | `clausters_core::platform::files`, one door with three ways behind it: the calling thread waits for the worker that has the storage (the applications' threads), the program gives its own bridge (the offline render), or, on a thread that may wait for nothing (the engine in an AudioWorklet), a copy in memory of its data folders answers (`platform::mirror`), which the page reads first and writes after (`clients/web/src/engine/worklet.ts`, `keep`) | |
 | A persisted FaustDef's record | `faust::record` (the source, read and written by every build), and `faust::cache` for the compiled bitcode beside it, which only the LLVM backend has | |
 | A Faust def compiled in a page, and linked into the engine that plays it | the compiler is the NRT worker's (`clients/web/src/engine/nrt-worker.ts`, asked by the worklet or through `faust-compiler.ts`), the link `engine/faust-link.ts`, and the functions a def imports `faust::math`; an engine that runs on several threads links a def in each (`faust::shared`) | |
@@ -1327,10 +1329,13 @@ a column from the nodes the column holds whole, each one's summary kept by the
 node's identity, so a picture costs its columns and not the take's parts. The editing context gives back what nothing reaches: after
 every turn and step, the renders no entry, no member and no clipboard names, as
 files to delete (`Freed::files`). A save renders the list into its target; over
-the file the list reads, the render lands beside it, the file is moved into the
-working folder and the render moved where it was (`Step::Move`), the table
-re-pointed by path so every list the history holds reads the moved file -- and
-the file is held until the save lands, while a save elsewhere lets edits go on.
+a file a list reads, the render lands in the working folder and takes the
+file's place, the file kept in the folder (`Step::Replace`), and every take of
+the context that reads it, by the file's id, names it where it is kept
+(`audio::shared::Shared::moved`, `AudioEditor::follow_moves`) -- and the file is
+held until the save lands, while a save elsewhere lets edits go on. What the
+rest of the context has of the files on disk is asked before each save
+(`Editing::elsewhere`).
 
 The edited take is `parts::Take`: parts plus the same `Automation<Second>`
 a region holds. The gain body's props and intake use `clausters_editing::points`;

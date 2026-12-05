@@ -41,6 +41,8 @@
 
 use std::io::{Read, Seek, SeekFrom, Write};
 
+use crate::platform::files::Whole;
+
 /// How one sample is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
@@ -510,9 +512,13 @@ pub fn encode(samples: &[f32], encoding: Encoding, out: &mut Vec<u8>) {
 /// **A file written as it goes**: a header with no sizes yet, the body
 /// appended as it arrives, and the header written again with the sizes at
 /// [`Writer::finalize`]. The container is the path's ([`Container::for_path`]).
+///
+/// The file takes its name at [`Writer::finalize`] ([`Whole`]): a writer
+/// dropped before leaves whatever was at the path as it was. A recording is
+/// written where it was asked for instead ([`Writer::record`]).
 pub struct Writer {
     path: String,
-    file: std::io::BufWriter<crate::platform::files::File>,
+    file: std::io::BufWriter<Whole>,
     container: Container,
     channels: usize,
     sample_rate: f64,
@@ -548,12 +554,38 @@ impl Writer {
         sample_rate: f64,
         sample_format: &str,
     ) -> Result<Self, String> {
+        let file = || Whole::create(path).map_err(|e| format!("{path}: {e}"));
+        Self::over(path, file, container, channels, sample_rate, sample_format)
+    }
+
+    /// [`Writer::create`] **at the path from the first sample**, over what is
+    /// there: what a recording is written with, so a process that dies under
+    /// it leaves what was recorded.
+    pub fn record(
+        path: &str,
+        channels: usize,
+        sample_rate: f64,
+        sample_format: &str,
+    ) -> Result<Self, String> {
+        let file = || Whole::in_place(path).map_err(|e| format!("{path}: {e}"));
+        let container = Container::for_path(path);
+        Self::over(path, file, container, channels, sample_rate, sample_format)
+    }
+
+    /// The header written over `file`, which is made once the rest is known
+    /// to be writable.
+    fn over(
+        path: &str,
+        file: impl FnOnce() -> Result<Whole, String>,
+        container: Container,
+        channels: usize,
+        sample_rate: f64,
+        sample_format: &str,
+    ) -> Result<Self, String> {
         let encoding = Encoding::named(sample_format)?;
         let head = header(container, channels, sample_rate, encoding, 0)
             .map_err(|e| format!("{path}: {e}"))?;
-        let file =
-            crate::platform::files::File::create(path).map_err(|e| format!("{path}: {e}"))?;
-        let mut file = std::io::BufWriter::with_capacity(1 << 16, file);
+        let mut file = std::io::BufWriter::with_capacity(1 << 16, file()?);
         file.write_all(&head).map_err(|e| format!("{path}: {e}"))?;
         Ok(Self {
             path: path.to_string(),
@@ -580,8 +612,8 @@ impl Writer {
         Ok(())
     }
 
-    /// Pads the body as the container wants, and writes the header again
-    /// with the sizes.
+    /// Pads the body as the container wants, writes the header again with
+    /// the sizes, and names the file.
     pub fn finalize(mut self) -> Result<(), String> {
         let err = |e: std::io::Error| format!("{}: {e}", self.path);
         // A RIFF chunk is padded to an even length. W64 pads to 8, but the
@@ -602,8 +634,8 @@ impl Writer {
         .map_err(|e| format!("{}: {e}", self.path))?;
         self.file.seek(SeekFrom::Start(0)).map_err(err)?;
         self.file.write_all(&head).map_err(err)?;
-        self.file.flush().map_err(err)?;
-        Ok(())
+        let file = self.file.into_inner().map_err(|e| err(e.into_error()))?;
+        file.finish().map_err(err)
     }
 }
 

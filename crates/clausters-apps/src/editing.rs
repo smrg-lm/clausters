@@ -590,6 +590,7 @@ impl Editing {
     /// every member and handed back as the buffers to free -- after the byte
     /// limit, when there is one, has trimmed the pile.
     fn release(&mut self) -> Vec<Freed> {
+        let named = self.copied_files();
         let editors: Vec<&AudioEditor> = self
             .seats
             .iter()
@@ -685,7 +686,6 @@ impl Editing {
                     // **A render nothing names any more**: its file and its
                     // peaks go, unless the clipboard names the file.
                     Member::Audio(editor) => {
-                        let named = self.services.clipboard.files();
                         let files: Vec<String> = editor
                             .release(source)
                             .into_iter()
@@ -1075,6 +1075,87 @@ impl Editing {
             })
     }
 
+    /// **Whether anything open reads a file in `folder`**: what a window that
+    /// goes asks of its working folder, since a render it made may be in
+    /// another take, pasted, or on the clipboard.
+    pub fn reads_under(&self, folder: &std::path::Path) -> bool {
+        let under = |path: &String| std::path::Path::new(path).starts_with(folder);
+        self.audio_files_read().iter().any(under)
+    }
+
+    /// **Every file a take of the context reads, or the clipboard names**:
+    /// the samples, their peaks and the spectral summary beside them.
+    fn audio_files_read(&self) -> std::collections::HashSet<String> {
+        self.seats
+            .iter()
+            .filter_map(|seat| match &seat.member {
+                Member::Audio(editor) => Some(editor.files_read(None)),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|(_, source)| source.files())
+            .chain(self.copied_files())
+            .collect()
+    }
+
+    /// The files the clipboard names, where they are now.
+    fn copied_files(&self) -> Vec<String> {
+        let clipboard = &self.services.clipboard;
+        let held = clipboard.held().map(|id| self.shared.copy_files(id));
+        (clipboard.files().into_iter())
+            .chain(held.into_iter().flatten())
+            .collect()
+    }
+
+    /// **What can be deleted of the `files` a closed file let go of**: not
+    /// what another take reads, pasted there, which is that take's from now
+    /// on, nor what the clipboard names.
+    pub(crate) fn let_go_of(&mut self, files: Vec<String>) -> Vec<String> {
+        let read = self.audio_files_read();
+        let (kept, gone): (Vec<String>, Vec<String>) =
+            files.into_iter().partition(|path| read.contains(path));
+        for path in kept {
+            self.seats.iter_mut().any(|seat| match &mut seat.member {
+                Member::Audio(editor) => editor.adopt_render(&path),
+                _ => false,
+            });
+        }
+        gone
+    }
+
+    /// **What a save of `member`'s file `file` finds of the rest**: the files
+    /// the other takes read, and the ones open in other windows or in other
+    /// rows of its own.
+    fn elsewhere(&self, member: MemberId, file: i64) -> crate::audio::shared::Elsewhere {
+        let mut elsewhere = crate::audio::shared::Elsewhere::default();
+        for (at, seat) in self.seats.iter().enumerate() {
+            let own = (at as MemberId == member).then_some(file);
+            if let Member::Audio(editor) = &seat.member {
+                let read = editor.files_read(own);
+                (elsewhere.read).extend(read.map(|(id, source)| (id, source.clone())));
+                (elsewhere.open).extend(editor.paths_open(own).map(str::to_string));
+            } else if let Some(path) = self.document_path(at as MemberId) {
+                elsewhere.open.push(path);
+            }
+        }
+        elsewhere
+    }
+
+    /// **Every take follows the files a save moved**, whichever window it is
+    /// in. Answers the members whose takes read one of them, `but` apart.
+    fn follow_moves(&mut self, but: MemberId) -> Vec<MemberId> {
+        let mut moved = Vec::new();
+        for (at, seat) in self.seats.iter_mut().enumerate() {
+            if let Member::Audio(editor) = &mut seat.member
+                && !editor.follow_moves().is_empty()
+                && at as MemberId != but
+            {
+                moved.push(at as MemberId);
+            }
+        }
+        moved
+    }
+
     /// **The window that holds the document at `path`**, if one does: a
     /// multitrack over that file, a score over that file, or an
     /// audio editor with that sound file in its list. A document is open once
@@ -1111,6 +1192,29 @@ impl Editing {
             }
             _ => None,
         })
+    }
+
+    /// **No document is written over a file another window has open**: what
+    /// that window holds would be gone from the disk, and its next save would
+    /// write over this one's. `own` is the file the document is written to
+    /// already, and `here` its window; an export, which is no document's file,
+    /// names neither.
+    pub fn no_other_holds(
+        &self,
+        path: &str,
+        own: Option<&str>,
+        here: Option<i32>,
+    ) -> Result<(), String> {
+        if own.is_some_and(|own| same_file(own, path)) {
+            return Ok(());
+        }
+        match self.window_holding_file(path) {
+            Some(window) if Some(window) != here => {
+                let which = if here.is_some() { "another" } else { "a" };
+                Err(format!("{path} is open in {which} window"))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// A member, to read.

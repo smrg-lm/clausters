@@ -73,16 +73,18 @@ pub enum Step {
         /// What it is for, as its progress is shown.
         label: String,
     },
-    /// **Move a file, and wait for it**: what a save over a file a list
-    /// reads does to keep the list's frames, the file it replaces moved out
-    /// of the way and the new one moved where it was. The endpoint renames
-    /// it in its own filesystem (the disk natively, the page's storage in a
-    /// tab), replacing what is at `to`.
-    Move {
-        /// The file moved.
+    /// **Put a file in the place of another, which is kept**, and wait for
+    /// it: what a save over a file a list reads does to keep the list's
+    /// frames. The endpoint does it in its own filesystem (the disk natively,
+    /// the page's storage in a tab), and there is a whole file at `to` all the
+    /// while (`clausters_core::platform::files::replace`).
+    Replace {
+        /// The file that takes the place.
         from: String,
-        /// Where it goes.
+        /// The place.
         to: String,
+        /// Where the file that was there is from then on.
+        held: String,
     },
     /// **Copy a file, and wait for it**: what an import that keeps its files
     /// in a multitrack's folder does with each, the user's own left as it
@@ -914,7 +916,9 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     json!({"await": {"command": command, "index": index}})
                 }
                 Step::Sync(id) => json!({ "sync": id }),
-                Step::Move { from, to } => json!({"move": {"from": from, "to": to}}),
+                Step::Replace { from, to, held } => {
+                    json!({"replace": {"from": from, "to": to, "held": held}})
+                }
                 Step::Copy { from, to } => json!({"copy": {"from": from, "to": to}}),
                 // a text document reads as itself, and any other as hex, as
                 // a render's score does
@@ -996,10 +1000,11 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                     },
                 });
             }
-            if let Some(moved) = step.get("move") {
-                return Some(Step::Move {
-                    from: moved.get("from")?.as_str()?.to_string(),
-                    to: moved.get("to")?.as_str()?.to_string(),
+            if let Some(replaced) = step.get("replace") {
+                return Some(Step::Replace {
+                    from: replaced.get("from")?.as_str()?.to_string(),
+                    to: replaced.get("to")?.as_str()?.to_string(),
+                    held: replaced.get("held")?.as_str()?.to_string(),
                 });
             }
             if let Some(copied) = step.get("copy") {
@@ -1140,7 +1145,7 @@ mod tests {
                 Step::Sync(_) => "sync".into(),
                 Step::Render(r) => format!("render {}", r.path),
                 Step::Measure { peaks, .. } => format!("measure {peaks}"),
-                Step::Move { to, .. } => format!("move {to}"),
+                Step::Replace { to, .. } => format!("replace {to}"),
                 Step::Copy { to, .. } => format!("copy {to}"),
                 Step::Store { path, .. } => format!("store {path}"),
             })

@@ -92,7 +92,7 @@ impl Host {
                     _,
                     Step::Render(_)
                         | Step::Measure { .. }
-                        | Step::Move { .. }
+                        | Step::Replace { .. }
                         | Step::Copy { .. }
                         | Step::Store { .. }
                 ))

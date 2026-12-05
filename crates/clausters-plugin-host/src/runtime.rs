@@ -16,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -32,7 +32,6 @@ const IDLE_AFTER: Duration = Duration::from_millis(200);
 const IDLE_POLL: Duration = Duration::from_millis(1);
 /// Most candidate binaries inspected in one scan.
 pub const MAX_CANDIDATES: usize = 128;
-static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Find the matching executable, allowing an explicit development override.
 pub fn helper_path() -> Result<PathBuf, String> {
@@ -824,28 +823,10 @@ impl ScanCache {
             "helper": env!("CARGO_PKG_VERSION"),
             "binaries": binaries,
         });
-        write_atomic(data_dir, &json)
+        let text = serde_json::to_vec_pretty(&json).map_err(|e| e.to_string())?;
+        clausters_core::platform::records::atomic_write(&data_dir.join("plugins.json"), &text)
+            .map_err(|e| e.to_string())
     }
-}
-fn write_atomic(data_dir: &Path, json: &serde_json::Value) -> Result<(), String> {
-    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
-    let temp = data_dir.join(format!(
-        ".plugins-{}-{}.json",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = (|| {
-        std::fs::write(
-            &temp,
-            serde_json::to_vec_pretty(json).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        std::fs::rename(&temp, data_dir.join("plugins.json")).map_err(|e| e.to_string())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(temp);
-    }
-    result
 }
 
 enum AudioControl {

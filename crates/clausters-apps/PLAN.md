@@ -3595,3 +3595,23 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A save does not see that the file changed on disk** *(found 2026-12-04,
+  reading every place that writes a file)*. The audio editor keeps how its file
+  was on disk and checks it when its window comes back
+  (`Command::CheckDisk`); the multitrack, the roll, the score editor and the
+  code editor do not, so a file another program wrote since it was opened is
+  saved over with no word. Each already writes through one save
+  (`crate::file`, `save_document`, the code editor's `write`): what it was
+  when read is kept there, checked before the store, and a difference asks
+  whether to write over it or to read it again, as the audio editor asks.
+
+- ⬜ **A MIDI file saved by the roll loses what the roll does not read**
+  *(found 2026-12-04, with the one above)*. `clausters_midi::read_smf` merges
+  the tracks and leaves out SysEx and every meta event but the tempo, so a file
+  of another program opened in the roll and saved over comes back as one track
+  with no names, time signatures, markers or lyrics. The rule a score already
+  has (`kinds::saved_over`) goes by the extension and cannot tell: the read
+  says what it left out, and a file that held more than the sequence is not the
+  one Save writes over, or what was left out is kept and written back, which is
+  the question to settle.
