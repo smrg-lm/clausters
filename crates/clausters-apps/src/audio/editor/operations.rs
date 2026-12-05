@@ -30,6 +30,10 @@ pub enum Command {
     /// and its history stay as they were. What a client reads the samples
     /// through, by disk.
     Write { target: String, format: String },
+    /// **The statistics of what the take holds now, measured**: the take
+    /// read as a write reads it, written nowhere, and folded into its
+    /// statistics, which the inspector shows; the document is as it was.
+    Analyze,
     /// A sample edit in the existing host gesture vocabulary.
     Edit(Event),
     /// Paste or mix what the clipboard carries; host offsets are decoded by
@@ -106,6 +110,11 @@ enum Change {
         channels: u32,
         rate: f64,
     },
+    /// The take's statistics measured into `to`, over `revision` of it.
+    Analyzed {
+        to: String,
+        revision: u64,
+    },
 }
 
 /// Unpublished change for one file, with no previous composition snapshot.
@@ -158,6 +167,11 @@ impl AudioEditor {
             && self.saves_from(widget, tag, event.args.get(4..).unwrap_or_default())
         {
             return Some(Command::WindowSave(event.clone()));
+        }
+        // the inspector's button, or the menu's entry
+        let analyze = self.dialog_name(widget).as_deref() == Some(crate::inspector::ANALYZE);
+        if (analyze && tag == "click") || (is_window && tag == "analyze") {
+            return Some(Command::Analyze);
         }
         match tag {
             "paste" | "mix" => Some(Command::Paste(event.clone())),
@@ -340,6 +354,36 @@ impl Application for AudioEditor {
                     rate: self.file.rate,
                 }
             }
+            Command::Analyze => {
+                let folder = draft
+                    .window_state
+                    .workspace
+                    .clone()
+                    .ok_or("an editor that measures needs a working folder")?;
+                let to = format!(
+                    "{folder}/{}-statistics-{}.json",
+                    draft.file.id.0, draft.file.revision
+                );
+                let frames = draft.length();
+                let list = draft.render_list(0, frames)?;
+                access = Access::Snapshot(0);
+                let out = renders::Output {
+                    path: String::new(),
+                    peaks: String::new(),
+                    statistics: to.clone(),
+                    format: crate::audio::dialogs::FLOAT.into(),
+                    label: renders::operation("analyze"),
+                };
+                batches.push(Batch {
+                    member: request.member,
+                    server: request.server,
+                    steps: vec![renders::consolidate(&list, &out)],
+                });
+                Change::Analyzed {
+                    to,
+                    revision: self.file.revision,
+                }
+            }
             command => {
                 let steps = match command {
                     Command::AddFile(_) => unreachable!(),
@@ -415,7 +459,10 @@ impl Application for AudioEditor {
                         outcome.changed = true;
                         Vec::new()
                     }
-                    Command::Save { .. } | Command::Write { .. } | Command::WindowSave(_) => {
+                    Command::Save { .. }
+                    | Command::Write { .. }
+                    | Command::Analyze
+                    | Command::WindowSave(_) => {
                         unreachable!()
                     }
                 };
@@ -523,8 +570,10 @@ impl Application for AudioEditor {
         }
         let current = self.over_file(delta.target.object, |editor| editor.file.revision);
         if current.is_none()
-            || (!matches!(delta.change, Change::Save { .. } | Change::Written { .. })
-                && current != Some(delta.expected_revision))
+            || (!matches!(
+                delta.change,
+                Change::Save { .. } | Change::Written { .. } | Change::Analyzed { .. }
+            ) && current != Some(delta.expected_revision))
         {
             return self.abort(
                 delta,
@@ -537,8 +586,10 @@ impl Application for AudioEditor {
             && self.window_state.binding_generation == delta.binding;
         let applied = self
             .over_file(delta.target.object, |editor| {
-                if !matches!(delta.change, Change::Save { .. } | Change::Written { .. })
-                    && editor.file.revision != delta.expected_revision
+                if !matches!(
+                    delta.change,
+                    Change::Save { .. } | Change::Written { .. } | Change::Analyzed { .. }
+                ) && editor.file.revision != delta.expected_revision
                 {
                     return false;
                 }
@@ -612,6 +663,26 @@ impl Application for AudioEditor {
                         delta.outcome.written = Some(json!({"path": target,
                             "frames": frames, "channels": channels, "rate": rate,
                             "version": delta.outcome.version}));
+                    }
+                    Change::Analyzed { to, revision } => {
+                        let read = clausters_core::analysis::statistics::Report::read(&to);
+                        let reason = match read {
+                            Ok(report) => {
+                                delta.outcome.written =
+                                    Some(json!({"statistics": report.to_json()}));
+                                editor.file.statistics = Some((revision, report));
+                                None
+                            }
+                            Err(why) => Some(why),
+                        };
+                        // the inspector shows them, the file in focus being
+                        // the one measured
+                        delta.outcome.answer = Some(conversation::answer(
+                            0,
+                            delta.outcome.version,
+                            reason,
+                            editor.inspector_corrections(),
+                        ));
                     }
                 }
                 editor.file.dirty = editor.file.revision != editor.file.saved_revision;

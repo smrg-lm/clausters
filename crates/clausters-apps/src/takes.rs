@@ -79,4 +79,6 @@ pub struct Header {
     pub codec: String,
     /// Its sample format (`float`, `int24`, `int16`, ...), where it says.
     pub sample_format: Option<String>,
+    /// The tags it holds, named.
+    pub tags: Vec<(String, String)>,
 }

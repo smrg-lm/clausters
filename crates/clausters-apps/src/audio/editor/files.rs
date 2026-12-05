@@ -311,7 +311,78 @@ impl AudioEditor {
             correction.props["y_start"] = json!(start);
             correction.props["y_len"] = json!(len);
         }
+        corrections.extend(self.inspector_corrections());
         corrections
+    }
+
+    /// **What the inspector shows of the file in focus**: the file it was
+    /// opened from -- the compressed one a take was decoded from -- as its
+    /// header says, called as the list calls it. `None` with no file open.
+    pub(crate) fn inspected(&self) -> Option<crate::inspector::Inspected> {
+        if !self.open_files.open {
+            return None;
+        }
+        let path = self
+            .file
+            .decoded_from
+            .as_deref()
+            .or((!self.file.target.is_empty()).then_some(self.file.target.as_str()));
+        let shape = crate::file_list::Shape {
+            rate: self.file.rate,
+            format: self
+                .file
+                .written_format
+                .clone()
+                .or(self.file.sample_format.clone()),
+            channels: self.file.channels,
+            frames: self.length(),
+        };
+        let name = crate::samples::label(self.file.take_name().as_deref());
+        Some(crate::inspector::Inspected::read(
+            path,
+            &name,
+            shape,
+            Some(&self.file.said),
+        ))
+    }
+
+    /// **The statistics of the take as it is**, when a measure ran over
+    /// this revision of it.
+    pub(crate) fn statistics(&self) -> Option<&clausters_core::analysis::statistics::Report> {
+        self.file
+            .statistics
+            .as_ref()
+            .filter(|(revision, _)| *revision == self.file.revision)
+            .map(|(_, report)| report)
+    }
+
+    /// The inspector under the list, when the list is shown and the window
+    /// numbered its widgets.
+    fn inspector_panel(&self) -> Option<Value> {
+        let file = self.inspected();
+        crate::inspector::panel(
+            &self.window_state.dialogs.ids,
+            crate::inspector::Shown {
+                file: file.as_ref(),
+                report: self.statistics(),
+            },
+        )
+    }
+
+    /// **What the inspector is corrected with**: the file in focus and its
+    /// statistics, when the list it stands under is shown.
+    pub(super) fn inspector_corrections(&self) -> Vec<Correction> {
+        if !self.window_state.files_visible || self.window_state.files_widget.is_none() {
+            return Vec::new();
+        }
+        let file = self.inspected();
+        crate::inspector::corrections(
+            &self.window_state.dialogs.ids,
+            crate::inspector::Shown {
+                file: file.as_ref(),
+                report: self.statistics(),
+            },
+        )
     }
 
     pub(super) fn vertical_measure(&self, widget: i64) -> &'static str {
@@ -464,7 +535,10 @@ impl AudioEditor {
             children.insert(
                 index,
                 json!({"type": "layout", "flow": "row", "margin": 0, "weight": 1,
-                "children": [FILES.table(widget, &rows, &selected), picture]}),
+                "children": [crate::inspector::under(
+                    FILES.table(widget, &rows, &selected),
+                    self.inspector_panel(),
+                ), picture]}),
             );
         }
     }
@@ -863,6 +937,35 @@ mod tests {
         assert_eq!(tree["children"][0]["children"][1]["id"], 10);
         editor.window_state.files_visible = false;
         assert_eq!(editor.window(10, None)["children"][0]["id"], 10);
+    }
+
+    /// **The inspector stands under the list** when the window numbered its
+    /// widgets: what the file in focus is, and the button that measures it.
+    #[test]
+    fn the_inspector_stands_under_the_list() {
+        let mut editor = super::super::new_json(
+            r#"{"path":"/in/take1.mp3","workspace":"/work","frames":48000,"rate":48000,
+                "channels":2,"codec":"mp3","tags":[["Track title","Song"]]}"#,
+        )
+        .unwrap();
+        editor.window_state.bare = true;
+        editor.window_state.files_widget = Some(20);
+        for (i, name) in crate::inspector::names().into_iter().enumerate() {
+            editor.window_state.dialogs.ids.insert(name, 30 + i as i32);
+        }
+        let tree = editor.window(10, None);
+        let left = &tree["children"][0]["children"][0];
+        assert_eq!(left["flow"], "col");
+        assert_eq!(left["children"][0]["id"], 20, "the list first");
+        let parts = crate::panels::parts_of(&left["children"][1]);
+        let file = parts[0].1[0]["rows"].as_array().unwrap().clone();
+        assert!(
+            file.contains(&serde_json::json!(["Format", "MP3"])),
+            "{file:?}"
+        );
+        assert!(file.contains(&serde_json::json!(["Track title", "Song"])));
+        assert!(file.contains(&serde_json::json!(["Duration", "0:01.000"])));
+        assert_eq!(parts[1].1[0]["name"], crate::inspector::ANALYZE);
     }
 
     /// **The list marks the file a pass plays**, which need not be the one in

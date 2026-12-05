@@ -809,3 +809,32 @@ fn a_save_called_off_leaves_the_file_as_it_was() {
     assert!(!partial, "nothing of the render left");
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// **Analyze measures the take as it is**: its statistics come back with
+/// the action and stay with the file while the take is that revision, the
+/// document left as it was; an edit makes them the statistics of what the
+/// take was, which the file's info no longer shows.
+#[test]
+fn analyze_measures_the_take_as_it_is() {
+    let directory = scratch("analyze");
+    let mut client = Client::new(&directory);
+    client.open();
+    let version = client.editing.version();
+    let analyzed = client.run(json!({"verb": "analyze"}), None).unwrap();
+    let statistics = &analyzed["destination"]["statistics"];
+    assert_eq!(statistics["frames"], FRAMES as u64);
+    let peak = (0..FRAMES).map(ramp).fold(0.0f32, |m, x| m.max(x.abs()));
+    let read = statistics["channels"][0]["peak"].as_f64().unwrap();
+    assert!(
+        (read - f64::from(peak)).abs() < 1e-6,
+        "{read} against {peak}"
+    );
+    assert_eq!(client.editing.version(), version, "a measure is no edit");
+    let info = client.member(json!({"verb": "file_info"}));
+    assert_eq!(info["container"], "WAV");
+    assert_eq!(info["frames"], FRAMES as u64);
+    assert_eq!(info["statistics"]["frames"], FRAMES as u64);
+    stroke(&mut client, 1, 0.5);
+    let info = client.member(json!({"verb": "file_info"}));
+    assert!(info["statistics"].is_null(), "of what the take was: {info}");
+}

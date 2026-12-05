@@ -459,6 +459,11 @@ impl Converse for AudioEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         if let Some(name) = self.dialog_name(widget) {
+            // the inspector's tables are read, and its button asks a measure
+            // ([`Self::command_for`])
+            if name.starts_with(crate::inspector::PREFIX) {
+                return (None, Vec::new());
+            }
             if name.starts_with(settings::PREFIX) {
                 let value = values.first().cloned().unwrap_or_else(|| json!(tag));
                 return self.settings_event(&name, &value);
@@ -802,6 +807,13 @@ pub(crate) struct AudioFileState {
     // then: what a window coming back and a save over it look at. None for a
     // file the editor made and has not written yet.
     disk: Option<crate::on_disk::OnDisk>,
+    /// **What the file's header said when it was opened**: its codec, its
+    /// depth and its tags, which the inspector shows of a file the core
+    /// cannot read the header of itself.
+    said: crate::inspector::Said,
+    /// **Its statistics, as a measure left them**, with the revision of the
+    /// take they were measured over: shown while the take is still that.
+    statistics: Option<(u64, clausters_core::analysis::statistics::Report)>,
 }
 
 #[derive(Clone, Debug)]
@@ -943,6 +955,8 @@ impl AudioEditor {
                 sample_format: None,
                 name: None,
                 disk: None,
+                said: Default::default(),
+                statistics: None,
             },
             window_state: AudioWindowState {
                 active: true,

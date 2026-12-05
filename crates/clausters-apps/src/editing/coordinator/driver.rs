@@ -327,6 +327,7 @@ fn shape(file: Wanted, caller: &mut dyn Caller) -> Result<Value, String> {
                 "frames": info.frames, "channels": info.channels,
                 "rate": info.rate, "path": path, "untitled": false,
                 "codec": info.codec, "sample_format": info.sample_format,
+                "tags": info.tags,
             }))
         }
     }

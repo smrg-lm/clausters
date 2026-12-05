@@ -125,6 +125,15 @@ impl Session {
                 Task::TakeCompleted,
                 Task::Destination,
             ],
+            AudioAction::Analyze => vec![
+                Task::Operation {
+                    command: Some(AudioCommand::Analyze),
+                    prepared: None,
+                    repairing: false,
+                },
+                Task::TakeCompleted,
+                Task::Destination,
+            ],
             AudioAction::Operation {
                 command,
                 prepared,

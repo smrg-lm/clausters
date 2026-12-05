@@ -107,6 +107,7 @@ impl Caller for Here<'_> {
             rate: info.sample_rate,
             codec: info.codec,
             sample_format: info.sample_format,
+            tags: info.tags,
         })
     }
 

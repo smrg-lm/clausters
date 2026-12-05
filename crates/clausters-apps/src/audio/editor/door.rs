@@ -9,6 +9,8 @@ use super::*;
 struct Facts {
     codec: Option<String>,
     sample_format: Option<String>,
+    /// The tags its header holds, `[[name, value], ...]`.
+    tags: Option<Value>,
     /// The opened file's shape, read from its header by the client.
     frames: Option<u64>,
     channels: Option<u32>,
@@ -198,6 +200,15 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 
     editor.file.presentation.layers = stack;
     editor.file.codec = facts.codec.clone();
+    editor.file.said = crate::inspector::Said {
+        codec: facts.codec.clone(),
+        sample_format: facts.sample_format.clone(),
+        tags: facts
+            .tags
+            .as_ref()
+            .map(crate::inspector::tags_of)
+            .unwrap_or_default(),
+    };
     // the file as it is now, which a look and a save are measured against,
     // and what it holds beside its samples, which a save does not write
     editor.file.disk = path.as_deref().map(|path| {
@@ -394,10 +405,23 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         "dialogs" => {
             let mut names = dialogs::names();
             names.extend(crate::audio::settings::names());
+            names.extend(crate::inspector::names());
             json!({"dialogs": names})
         }
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),
         "folded" => json!({"folded": editor.folded()}),
+        // what the inspector shows of the file in focus, and its statistics
+        // when a measure ran over the take as it is
+        "file_info" => match editor.inspected() {
+            Some(info) => {
+                let mut info = info.json();
+                info["statistics"] = editor
+                    .statistics()
+                    .map_or(Value::Null, |report| report.to_json());
+                info
+            }
+            None => json!({"empty": true}),
+        },
         "file" if !editor.open_files.open => json!({"empty": true}),
         "file" => editor.file(),
         "files" => {

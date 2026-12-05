@@ -317,6 +317,8 @@ pub const AUDIO: &[Verb] = &[
     verb("apply", &[], "Apply effect"),
     verb("apply_envelope", &[], "Apply gain envelope"),
     verb("reverse", &[], "Reverse"),
+    // the statistics of the take as it is, in the inspector under the list
+    verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
     toggle("toggle_files", &[], "Files"),

@@ -391,6 +391,31 @@ class AudioEditor(HostedEditor):
         """Hide the file list."""
         self._do("verb", call={"verb": "hide_files"})
 
+    # ---- the inspector ----
+
+    def file_info(self) -> dict:
+        """**What the inspector under the file list shows of the file in
+        focus**: ``name``, ``path`` (the file it was opened from, the
+        compressed one a take was decoded from; ``None`` for one never
+        written), ``container`` (``"WAV"``, ``"MP3"``...), ``sample_format``,
+        ``rate``, ``channels``, ``frames``, ``seconds``, ``size`` (bytes on
+        disk; ``missing`` when the file is not there), ``tags`` (the file's own
+        fields, ``[name, value]`` pairs) and ``statistics``: what `analyze`
+        measured, while the take is as it was measured, else ``None``.
+        ``{"empty": True}`` with no file open."""
+        return dict(self._call("file_info"))
+
+    def analyze(self) -> dict:
+        """**The statistics of the take as it is now**, measured -- what
+        Process > Analyze statistics and the inspector's button measure:
+        ``frames``, ``rate``, ``channels`` (per channel ``min``, ``max``,
+        ``peak``, ``true_peak``, ``dc_offset`` and ``rms``, linear) and
+        ``loudness`` (``integrated`` in LUFS, ``range`` in LU,
+        ``momentary_max`` and ``short_term_max``). The document is left as
+        it was: a measure is no edit. Answers them, and the inspector shows
+        them."""
+        return dict(self._do("analyze")["destination"]["statistics"])
+
     # ---- the spectrogram's settings ----
 
     @property

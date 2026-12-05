@@ -482,6 +482,35 @@ export class AudioEditor extends HostedEditor {
         await this.act("verb", { call: { verb: "hide_files" } });
     }
 
+    // ---- the inspector ----
+
+    /**
+     * **What the inspector under the file list shows of the file in focus**:
+     * `name`, `path` (the file it was opened from, the compressed one a take
+     * was decoded from; `null` for one never written), `container` (`"WAV"`,
+     * `"MP3"`...), `sample_format`, `rate`, `channels`, `frames`, `seconds`,
+     * `size` (bytes on disk; `missing` when the file is not there), `tags` (the
+     * file's own fields, `[name, value]` pairs) and `statistics`: what
+     * {@link analyze} measured, while the take is as it was measured, else
+     * `null`. `{ empty: true }` with no file open.
+     */
+    async fileInfo(): Promise<Record<string, any>> {
+        return { ...(await this.coreCall("file_info")) };
+    }
+
+    /**
+     * **The statistics of the take as it is now**, measured -- what Process >
+     * Analyze statistics and the inspector's button measure: `frames`,
+     * `rate`, `channels` (per channel `min`, `max`, `peak`, `true_peak`,
+     * `dc_offset` and `rms`, linear) and `loudness` (`integrated` in LUFS,
+     * `range` in LU, `momentary_max` and `short_term_max`). The document is
+     * left as it was: a measure is no edit. Resolves to them, and the
+     * inspector shows them.
+     */
+    async analyze(): Promise<Record<string, any>> {
+        return { ...(await this.act("analyze")).destination.statistics };
+    }
+
     // ---- the spectrogram's settings ----
 
     /**

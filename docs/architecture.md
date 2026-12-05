@@ -197,6 +197,10 @@ third column is empty is a concept with one implementation.
 | A forward FFT, an analysis window | `clausters_core::dsp::fft`, `clausters_core::dsp::window` | |
 | A random stream | `clausters_core::math::rng` | |
 | A peak pyramid | `clausters_core::analysis::peaks` | |
+| A signal's statistics (peak, true peak, DC offset, RMS, loudness) | `clausters_core::analysis::statistics`, folded over a whole file by `formats::pcm::fold_blocks` (the one block reader the peaks' measure shares), and asked of the engine as a `Step::Measure` or a render's `statistics` | |
+| A sound file's tags | `clausters_core::formats::pcm::tags` for a PCM file's INFO list, `dsp::decode::Probed::tags` for a compressed one; carried by `SoundInfo.tags` and a take's `Header.tags` | |
+| A list of sound files in an application (its columns, its marks, its carry) | `clausters_apps::file_list`, which the audio editor's open files and the multitrack's sources are derived from | |
+| What a sound file is, and its statistics, shown beside a list | `clausters_apps::inspector` | |
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
 | A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |

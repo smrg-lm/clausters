@@ -427,6 +427,7 @@ pub(crate) mod tests {
             rate: 48_000.0,
             codec: "wav".into(),
             sample_format: Some("int24".into()),
+            tags: Vec::new(),
         })
     }
 

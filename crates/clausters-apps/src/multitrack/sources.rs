@@ -424,6 +424,7 @@ mod tests {
                     rate: 48_000.0,
                     codec: "wav".into(),
                     sample_format: None,
+                    tags: Vec::new(),
                 })
             },
             None,

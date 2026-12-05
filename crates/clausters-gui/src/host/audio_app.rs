@@ -1077,6 +1077,7 @@ impl App {
                 request["rate"] = json!(info.sample_rate);
                 request["codec"] = json!(info.codec);
                 request["sample_format"] = json!(info.sample_format);
+                request["tags"] = json!(info.tags);
             }
             None => request["empty"] = json!(true),
         }

@@ -47,6 +47,7 @@ pub(crate) enum AudioCommand {
         #[serde(default = "float_format")]
         format: String,
     },
+    Analyze,
     Edit {
         event: Event,
     },
@@ -631,6 +632,7 @@ impl Editing {
                         target: path,
                         format,
                     },
+                    AudioCommand::Analyze => Command::Analyze,
                     AudioCommand::Edit { event } => match self.decode_audio_event(member, &event) {
                         Some(command) => command,
                         None => return Operated::error("the event is not a sample operation"),

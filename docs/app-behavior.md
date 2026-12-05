@@ -560,6 +560,14 @@ code that keeps it lives.
   restores its cursor, selection, gain curve and view settings. Undo/redo
   steps only the focused file. The independent file list is on the left and
   can be hidden; hiding it changes neither focus nor playback.
+- **The inspector under the file list says what the file in focus is**: the
+  file it was opened from (the compressed one a take was decoded from), its
+  container, sample format, rate, channels, length, size and the tags its
+  header carries, followed by focus. *Analyze* measures the take as it is
+  now (peak, true peak, DC offset and RMS per channel, and the EBU R128
+  loudness) without editing it, so it is no history entry; the numbers stand
+  while the take is the revision measured, and an edit leaves the panel
+  without them until it is measured again.
 - **A paste lands at the position cursor, and a cut or a paste leaves
   nothing selected.** The cursor is the line a click puts down, or the start
   of a selection once it is let go. After a cut or a paste the frames a

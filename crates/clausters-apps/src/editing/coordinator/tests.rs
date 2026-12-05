@@ -114,6 +114,7 @@ impl Caller for Disk<'_> {
             rate: 48_000.0,
             codec: "wav".into(),
             sample_format: Some("float".into()),
+            tags: Vec::new(),
         })
     }
     fn carry(&mut self, _steps: &[clausters_editing::apply::Step]) -> Result<(), String> {

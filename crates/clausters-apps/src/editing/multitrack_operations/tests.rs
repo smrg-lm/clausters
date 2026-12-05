@@ -53,6 +53,7 @@ impl Caller for Disk {
             rate: 48_000.0,
             codec: if path.ends_with(".mp3") { "mp3" } else { "wav" }.into(),
             sample_format: Some("float".into()),
+            tags: Vec::new(),
         })
     }
     fn carry(&mut self, _: &[Step]) -> Result<(), String> {

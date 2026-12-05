@@ -40,6 +40,9 @@ pub(crate) enum AudioAction {
         path: String,
         format: String,
     },
+    /// **The statistics of what the file in focus holds now**, measured
+    /// and shown in the inspector, the document left as it was.
+    Analyze,
     /// An operation: from its command, or as a history step prepared it.
     Operation {
         command: Option<AudioCommand>,
@@ -163,6 +166,7 @@ impl AudioAction {
                 prepared: None,
                 repairing: action["repairing"] == true,
             },
+            "analyze" => AudioAction::Analyze,
             "retry" => AudioAction::Retry,
             "openFile" => AudioAction::OpenFile {
                 request: action.clone(),

@@ -409,6 +409,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             vec![
                 entry(app, "reverse"),
                 sep(),
+                entry(app, "analyze"),
+                sep(),
                 entry(app, "layer_take"),
                 entry(app, "show_envelope"),
                 entry(app, "apply_envelope"),
@@ -774,7 +776,13 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(
             processes,
-            ["reverse", "layer_take", "show_envelope", "apply_envelope"]
+            [
+                "reverse",
+                "analyze",
+                "layer_take",
+                "show_envelope",
+                "apply_envelope"
+            ]
         );
         let edit = bar
             .as_array()
