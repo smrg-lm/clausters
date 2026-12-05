@@ -1934,8 +1934,8 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     and a name typed over the rows selects the entry it starts.
 
     **It changes the storage it lists**, with the ``tools`` its owner enables,
-    none by default: ``"new_folder"`` and ``"rename"``, and in a page
-    ``"delete"``, ``"upload"``, ``"upload_folder"`` and ``"download"``.
+    none by default: ``"new_folder"``, ``"rename"`` and ``"delete"``, and in a
+    page ``"upload"``, ``"upload_folder"`` and ``"download"``.
     A delete is asked of the owner: picked in the chooser's menu it reports
     ``("delete", path)`` and does nothing, for the owner to ask the reader and
     then set ``change``. Setting ``tool`` to one of the others uses it on what
@@ -1945,14 +1945,15 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     one that cannot be given reports ``("refused", tool, why)``, and
     ``("unrefused", tool)`` once it is typed again. An owner that has the
     paths sets ``change`` to
-    ``{"op": "make_folder", "path": ...}`` or ``{"op": "rename", "path": ...,
-    "to": ...}`` -- and in a page ``{"op": "upload", "path": folder}``,
+    ``{"op": "make_folder", "path": ...}``, ``{"op": "rename", "path": ...,
+    "to": ...}`` or ``{"op": "remove", "path": ...}``, which moves a file or a
+    folder of the disk to the desktop's trash, or leaves it where it is when it
+    cannot go there (a page has no trash: a file or an empty folder of its
+    storage goes for good) -- and in a page ``{"op": "upload", "path": folder}``,
     ``{"op": "upload_folder", "path": folder}`` or
     ``{"op": "download", "path": ...}``, the copies to and from the disk (a
     folder is downloaded as a zip of it, and an upload takes the place of no
-    file that is there), or
-    ``{"op": "remove", "path": ...}``, a file or an empty folder of the page's
-    storage, which is refused on the disk -- has the host carry it out once;
+    file that is there) -- has the host carry it out once;
     the chooser then reports ``("changed", why)``, ``why`` empty when it went
     well, and lists its folder again, the entry made or renamed selected, and
     reports a rename as ``("renamed", path, to)`` too. In a

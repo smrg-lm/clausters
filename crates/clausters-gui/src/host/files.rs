@@ -37,8 +37,9 @@
 //! storage's root (`docs/decisions.md`, "A path in a page is its own storage").
 //!
 //! **What is in the storage is changed here too** ([`Change`]): a new folder,
-//! a rename, and in a page the copies to and from the disk (an upload, a
-//! download) and a delete, which the disk refuses. A hand asks for one with
+//! a rename, a delete (which on the disk is a move to the desktop's trash,
+//! `host::trash`), and in a page the copies to and from the disk (an upload, a
+//! download). A hand asks for one with
 //! a chooser's [`Tool`]s, those its owner enabled, or the owner itself (its
 //! `change` prop); the front carries it out over the storage it lists -- `std::fs`
 //! natively ([`change_disk`]), OPFS in a page -- and the chooser reports
@@ -95,8 +96,8 @@ pub enum Change {
     MakeFolder(String),
     /// A file or a folder given another path.
     Rename(String, String),
-    /// A file of a page's storage, or an empty folder of it, removed. The
-    /// disk refuses it: what is there is the desktop's to delete.
+    /// A file or a folder of the disk moved to the desktop's trash; in a
+    /// page, which has none, a file or an empty folder of its storage removed.
     Remove(String),
     /// Files from the disk copied into this folder of a page's storage, as
     /// the browser asks for them.
@@ -164,8 +165,9 @@ pub struct ChangeAsk {
     pub change: Change,
 }
 
-/// **Carries `change` out on the disk**, as `std::fs` does it. An upload, a
-/// download and a delete are a page's, whose storage is not the disk.
+/// **Carries `change` out on the disk**, as `std::fs` does it, a delete as
+/// the desktop does ([`to_trash`](super::trash::to_trash)). An upload and a
+/// download are a page's, whose storage is not the disk.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn change_disk(change: &Change) -> Result<(), String> {
     use std::fs;
@@ -178,9 +180,7 @@ pub fn change_disk(change: &Change) -> Result<(), String> {
             }
             fs::rename(from, to)
         }
-        Change::Remove(path) => {
-            return Err(format!("{path}: nothing on the disk is deleted from here"));
-        }
+        Change::Remove(path) => return super::trash::to_trash(std::path::Path::new(path)),
         Change::Upload(_) | Change::UploadFolder(_) | Change::Download(_) => {
             return Err("the disk is this program's storage: nothing is copied to it".into());
         }
@@ -1003,10 +1003,10 @@ mod tests {
     }
 
     /// **A rename takes no other entry's place**, a link that leads nowhere
-    /// among them, and nothing on the disk is deleted.
+    /// among them.
     #[cfg(unix)]
     #[test]
-    fn a_change_of_the_disk_replaces_and_deletes_nothing() {
+    fn a_rename_on_the_disk_replaces_nothing() {
         let dir = std::env::temp_dir().join(format!("clausters-change-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.wav"), b"a").unwrap();
@@ -1016,9 +1016,6 @@ mod tests {
         for taken in ["b.wav", "sub", "link"] {
             let refused = change_disk(&Change::Rename(at("a.wav"), at(taken)));
             assert!(refused.unwrap_err().contains("already"), "{taken}");
-        }
-        for path in ["a.wav", "sub", "link"] {
-            assert!(change_disk(&Change::Remove(at(path))).is_err());
         }
         assert_eq!(std::fs::read(dir.join("b.wav")).unwrap(), b"b");
         assert!(std::fs::read_link(dir.join("link")).is_ok() && dir.join("a.wav").exists());

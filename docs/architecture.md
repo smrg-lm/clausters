@@ -200,6 +200,7 @@ third column is empty is a concept with one implementation.
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
 | A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |
+| What a reader deletes on the disk, moved to the desktop's trash or left where it is | `host::trash` (the `trash` crate on Linux and macOS, the shell's own operation on Windows), which a chooser's `remove` and the code editor's environments go through | a program's own files (a render no list names, a working folder, a cache), which each owner removes |
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
 | An application's dialogs, closing and quitting (what a quit asks; the host goes over the documents, `host::quit`, in the order of `Dock::tour`) | `clausters_apps::forms`, `closing`, `quitting` | |
@@ -221,8 +222,9 @@ with where it was taken (`plans`); that every tracked script is named by
 something, a document, a workflow, another script or an import (`tools`);
 that no two crates define a free function of one name and one list of
 parameter types (`names`); that no two sources share a run of ten lines
-that say something (`copies`); and that `AGENTS.md` and the skills cite only
-paths that exist, and the skills no milestone and no date (`skills`). The last two read a list beside them: what
+that say something (`copies`); that what deletes a file is listed with what
+it deletes (`deletes`); and that `AGENTS.md` and the skills cite only
+paths that exist, and the skills no milestone and no date (`skills`). `names` and `copies` read a list beside them: what
 is alike and is not a copy, with why, and the copies there are today, each
 with where it is joined, a list that only shrinks.
 
@@ -2404,7 +2406,7 @@ The host is one crate, so cargo checks nothing between its modules, and measured
 | Layer | What it is | Modules |
 |---|---|---|
 | 0 | the views: what puts pixels down and the axes they share, the GPU pipelines included | `painter`, `gpu`, `view`, `viewport`, `canvas`, `spectrogram`, `waveform`, `host::ruler`, `host::scroll`, `host::bands`, `host::timeline`, `host::graphics`, `host::structures`, `host::blink`, `host::pointer`, `host::diag`, `host::values` |
-| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::type_ahead`, `host::files`, `host::workspace`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::sizes`, `host::layers`, `host::columns`, `host::menu` |
+| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::type_ahead`, `host::files`, `host::trash`, `host::workspace`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::sizes`, `host::layers`, `host::columns`, `host::menu` |
 | 2 | the elements: the leaves, the frame that walks them, and the menus, popups and panels they open | `host::elements`, `host::frame`, `host::menubar`, `host::popup`, `host::recent`, `host::motion`, `host::panel`, `host::status`, `host::actions` |
 | 3 | the fronts: the host's root and the concerns it is split into, the gesture machine that drives it, the one front over the two shells, the shells and what only a running host does | `host`, `host::front`, `host::concerns`, `host::define`, `host::set`, `host::answer`, `host::wire`, `host::clocks`, `host::takes`, `host::scripted`, `host::dock`, `host::gui`, `host::web`, `host::native`, `host::apps`, `host::audio_app`, `host::audio_editor`, `host::winit_keys`, `host::tests`, `host::monitor_tests`, `host::dialogs`, `host::project`, `host::quit`, `host::file_dialog`, `native`, `demo`, `logging`, `host::ids`, `host::instance`, `host::midi`, `host::node_trees`, `host::play`, `host::readback`, `host::replies`, `host::voices`, `host::gestures`, `host::interact` |
 

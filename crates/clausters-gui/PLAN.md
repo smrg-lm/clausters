@@ -1618,6 +1618,13 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
+  `host::trash`)*. Their files are compiled for each platform and read against
+  its documentation, and nothing has deleted anything there. **What it takes:**
+  `tests/trash_by_hand.rs` on each, as `AGENTS.md` says ("Deleting what a
+  reader has"), before either platform is supported: a disk with a trash, and
+  a network drive, a removable one, a Recycle Bin turned off and an item larger
+  than its bin, where everything has to stay where it is.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(found 2026-12-03, reading what each press does while giving every element
   its pointer)*. A title or a footnote typed over where it is drawn takes the

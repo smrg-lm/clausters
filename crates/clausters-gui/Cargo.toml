@@ -190,6 +190,20 @@ libc = { workspace = true }
 # does not give.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time"] }
+# The Recycle Bin, where what a reader deletes goes (`host::trash`), through
+# the shell's own operation and a listener that refuses what it would delete
+# for good, which the `trash` crate below does not.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
+# named because what `implement` writes names it
+windows-core = "0.62"
+
+# The desktop's trash on the others: the freedesktop.org one and macOS's.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+trash = "5.4"
 
 # The device half of live MIDI input (the `midi` feature): the shared MIDI
 # crate's virtual input port (midir/ALSA seq), consumed in-process through its

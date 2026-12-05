@@ -8,8 +8,8 @@
 //! folder's dialog rename too. The copies to and from the disk (an upload, a
 //! download) and a delete are enabled where the storage is a page's own and
 //! something is not being saved: **a save is the same dialog everywhere**,
-//! and **nothing on the disk is deleted from a file dialog**, since what it
-//! removed would not be in the desktop's trash.
+//! and **nothing on the disk is deleted from a file dialog**, where a file is
+//! opened or saved and the disk is not managed.
 //!
 //! **The storage on its own** ([`Mode::Manage`]) is the same dialog with
 //! nothing to choose in it, which a page's File menu opens (the `opfs` verb).

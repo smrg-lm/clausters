@@ -2003,6 +2003,25 @@ asks nothing deletes nothing. An upload over a file that exists is refused,
 as a rename is: the browser's picker is the front's, so there is no moment
 before the copy at which the dialog could ask.
 
+*(2026-12-04: what is deleted on the disk goes to the desktop's trash.)* The
+chooser refused a `remove` on the disk, and the code editor removed an
+environment's folder for good, whatever else was in it. Both are one function
+now, `host::trash`. The file dialogs still delete nothing on the disk.
+
+**There is no delete for good to fall back to**, and no platform is trusted to
+agree. On Linux the `trash` crate copies to the user's trash, and then removes,
+what is on a disk with no trash of its own; it is called only where it
+renames. On Windows the shell deletes for good what it cannot recycle (a
+network drive, a bin turned off, an item larger than its bin), its flags ask
+for the bin "if possible", and the crate leaves it to them; so the operation is
+made here, with a listener that is asked about each item and stops it when the
+shell says the item will not be recycled. On macOS the system's call answers an error for a disk with no trash, and
+is used instead of the crate's default, which drives the Finder by a script.
+A link is refused on Windows, where what the shell does with one has changed
+between versions. The Windows and macOS files are compiled and have not run
+on their platforms; `trash_by_hand` is what a port runs first. A program's
+own files, a render or a cache, are no reader's and are removed as before.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

@@ -226,6 +226,8 @@ pub fn install_in_env(tx: &Sender<Msg>, session: &Session, name: String) -> Resu
     })
 }
 
+/// **The environment's folder moved to the desktop's trash**, as what a reader
+/// deletes is: it may hold more than what was installed in it.
 pub fn delete_env(session: &Session, name: String) -> Result<(), String> {
     if BUSY.load(Ordering::SeqCst) {
         return Err("An environment operation is in progress; wait for it to finish".into());
@@ -236,7 +238,7 @@ pub fn delete_env(session: &Session, name: String) -> Result<(), String> {
         config::update(|c| c.active_env = None)?;
         session.restart()?;
     }
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("Could not delete {}: {e}", dir.display()))
+    clausters_gui::host::trash::to_trash(&dir)
 }
 
 /// **The environments moved from the webview application's folder, built

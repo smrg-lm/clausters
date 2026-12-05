@@ -645,6 +645,39 @@ suites run in the ordinary parallel harness. A SIGSEGV in a `faust_*` suite
 means an FFI path skipped the lock: look there first (`docs/architecture.md`,
 the Faust compiler thread; the `faust-embedding` skill).
 
+## Deleting what a reader has (non-negotiable)
+
+A reader's files are theirs and some have no other copy. A dialog once deleted
+the folder it showed for the entry selected, and scripts removed folders they
+had only written in.
+
+- **A file or a folder of a reader's goes to the desktop's trash, through
+  `host::trash::to_trash`, and nowhere else.** Never `std::fs::remove_*`, a
+  shell's `rm` or a platform's call made beside it. **There is no delete for
+  good to fall back to**: what cannot go to the trash stays where it is and
+  the reader is told why, on every platform.
+- **A delete acts on the entry selected, or on nothing**: never on the folder
+  shown, a default or a path rebuilt from parts. An alert dialog asks first,
+  names the entry, says what becomes of it and has Cancel as its default.
+- **The dialogs that open and save delete nothing on the disk**
+  (`docs/app-behavior.md`).
+- **A program removes only what it made**, by the exact names it gave, and a
+  folder whole only when it made the folder itself: never one a reader named
+  (a data folder, a prefix, an output path), nor what matches a pattern wider
+  than its own names. In a script, a path that goes to `rm -r` cannot be
+  empty. `crates/clausters-checks/tests/deletes.rs` lists every file that
+  deletes with what it deletes: a new row is a claim that no reader's file is
+  among it, checked before it is written.
+- **A test deletes in a folder it made**, with the trash and the home it uses
+  set to folders of its own where the code reads them from the environment,
+  and is read for what it would reach on the machine before it is run.
+- **A port to a platform starts here.** The platforms differ in what they do
+  with no trash, and the shells' defaults delete for good. A platform is not
+  supported until `crates/clausters-gui/tests/trash_by_hand.rs` has run on it,
+  against a disk with a trash and against each kind it has without one (a
+  network drive, a removable one, a Recycle Bin turned off, an item larger
+  than its bin). An unknown platform refuses.
+
 ## RT-safety (non-negotiable)
 
 The audio thread (`Engine::process_block` and everything it calls) must never

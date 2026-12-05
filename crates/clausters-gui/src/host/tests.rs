@@ -1911,13 +1911,6 @@ fn a_chooser_carries_a_change_out_says_how_it_went_and_lists_again() {
         "an end is taken once"
     );
 
-    // nothing on the disk is deleted through a chooser
-    host.handle_packet(set(json!({"op": "remove", "path": b})), from());
-    let (def, widget, ask) = host.pending_changes()[0].clone();
-    let refused = files::change_disk(&ask.change);
-    assert!(refused.is_err() && std::path::Path::new(&b).exists());
-    host.deliver_changed(def, widget, &ask, refused);
-
     // a change the disk refuses says why
     host.handle_packet(
         set(json!({"op": "rename", "path": a, "to": path_c})),

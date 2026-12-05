@@ -212,7 +212,7 @@ pub trait Platform {
     fn install_in_env(&self, _name: String) -> Result<(), String> {
         Err(NO_ENVS.into())
     }
-    /// Deletes the environment.
+    /// Deletes the environment, its folder to the desktop's trash.
     fn delete_env(&self, _name: String) -> Result<(), String> {
         Err(NO_ENVS.into())
     }

@@ -105,6 +105,9 @@ already carry it.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
   keys and not its hand: no caret placed, no word selected.
+- ⬜ **The trash has not run on Windows or on macOS**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
+  either runs, and nothing to do before one starts.
 - ⬜ **A save does not see that the file changed on disk**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. Every editor but the audio
   one saves over what another program wrote since the file was opened.

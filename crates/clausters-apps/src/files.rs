@@ -3,6 +3,8 @@
 //! has another name. The host carries them out; an application over it, linked
 //! with the host or not, offers them by the same names.
 
+use clausters_core::platform::files::STORAGE_IS_THE_DISK;
+
 /// **What a hand does to the storage from a chooser.** A chooser can do all
 /// of them and does those its owner enables (its `tools` prop).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,8 +21,8 @@ pub enum Tool {
     NewFolder,
     /// The entry selected, its name typed over where it is listed.
     Rename,
-    /// The entry selected, a file or an empty folder, once its owner has
-    /// asked ([`delete_question`]): a chooser deletes nothing by itself, and
+    /// The entry selected, a file or a folder (in a page an empty one), once
+    /// its owner has asked ([`delete_question`]): a chooser deletes nothing by itself, and
     /// never the folder it shows.
     Delete,
 }
@@ -88,8 +90,21 @@ impl Tool {
     }
 }
 
+/// **What becomes of what a reader deletes**, said before it is: on the disk
+/// it goes to the desktop's trash, and a page has none.
+#[must_use]
+pub fn deleted_where() -> &'static str {
+    if !STORAGE_IS_THE_DISK {
+        "It is deleted for good: there is no undoing it."
+    } else if cfg!(windows) {
+        "It goes to the Recycle Bin."
+    } else {
+        "It goes to the trash."
+    }
+}
+
 /// **What is asked before the entry at `path` is deleted**: its title, which
-/// names it and says whether a folder goes, and where it is.
+/// names it and says whether a folder goes, where it is and what becomes of it.
 #[must_use]
 pub fn delete_question(path: &str, folder: bool) -> (String, String) {
     let cut = path.rfind(['/', '\\']);
@@ -102,7 +117,7 @@ pub fn delete_question(path: &str, folder: bool) -> (String, String) {
     let what = if folder { "folder" } else { "file" };
     (
         format!("Delete the {what} \"{name}\"?"),
-        format!("It is in {within}. It is deleted for good: there is no undoing it."),
+        format!("It is in {within}. {}", deleted_where()),
     )
 }
 

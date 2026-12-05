@@ -139,6 +139,9 @@ pub mod menu;
 pub mod menubar;
 pub mod popup;
 pub mod recent;
+// What a reader deletes on the disk, moved to the desktop's trash.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod trash;
 pub mod type_ahead;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod workspace;

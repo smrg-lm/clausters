@@ -851,7 +851,11 @@ code that keeps it lives.
   What is selected is what is seen: the secondary button's selection is
   reported, and an entry no longer shown is let go of. So **a save is
   the same dialog in a page and in a window**, and nothing on the disk is
-  deleted from a dialog. **A name is typed where the entry
+  deleted from a file dialog. **What a reader deletes on the disk goes to the
+  desktop's trash**, wherever it is deleted from (an environment of the code
+  editor's, a chooser whose owner enables it), the question says so, and what
+  cannot go there stays where it is and says why: there is no delete for good
+  to fall back to. **A name is typed where the entry
   is**, as in a file explorer: a rename over the entry selected, a new folder
   in a row of its own, and never in the field that holds the file's name. A
   line says why one was refused, and in a page how much of the storage is

@@ -709,9 +709,8 @@ the front, after a save and after an evaluation, which is when the files change.
 That costs nothing at rest, needs no library per platform, and is the same in a
 page, whose storage notifies nobody.
 
-It makes folders and renames, and deletes nothing on the disk: a delete from a
-chooser would skip the desktop's trash. In a page, whose storage no other
-program reaches, it does.
+It makes folders and renames, and deletes nothing on the disk, which the
+desktop manages. In a page, whose storage no other program reaches, it does.
 
 **Changing project leaves the open tabs alone.** They are files and belong to no
 project, so there is nothing of theirs to ask about; what is in a project is the
