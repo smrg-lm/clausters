@@ -2738,6 +2738,10 @@ impl crate::file::FileWindow for ScoreEditor {
         self.path.clone()
     }
 
+    fn written_as(&self) -> &'static [crate::forms::FileType] {
+        &[crate::kinds::MEI]
+    }
+
     fn has_document(&self) -> bool {
         self.document
     }

@@ -56,6 +56,32 @@ pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC];
 /// MEI, MusicXML and ABC.
 pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC];
 
+/// **Whether a document written as one of `written` is saved over the file at
+/// `path`**: only over one whose name says that format. A score read from a
+/// MusicXML or an ABC file is written as MEI, so a save over that file would
+/// put another format under its name, and what the editor does not read of it
+/// would be gone: such a document has no file to save to until it is told one.
+#[must_use]
+pub fn saved_over(path: &str, written: &[FileType]) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    written.iter().any(|k| k.extensions.contains(&&*extension))
+}
+
+/// **The name offered for a document whose file is of another format**: that
+/// file's, with the extension the document is written with.
+#[must_use]
+pub fn renamed(path: &str, written: &[FileType]) -> String {
+    let extension = written.iter().find_map(|k| k.extensions.first());
+    match extension {
+        Some(extension) if !saved_over(path, written) => std::path::Path::new(path)
+            .with_extension(extension)
+            .to_string_lossy()
+            .into_owned(),
+        _ => path.to_string(),
+    }
+}
+
 /// **What opens a file picked from a folder**: an application, by the name it
 /// is opened by, or a text editor.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +132,23 @@ pub fn application_of(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A document is saved over a file of its own format and no other.**
+    #[test]
+    fn a_file_of_another_format_is_not_saved_over() {
+        assert!(saved_over("/w/page.mei", &[MEI]) && saved_over("/w/PAGE.MEI", &[MEI]));
+        for path in [
+            "/w/a.musicxml",
+            "/w/a.xml",
+            "/w/a.abc",
+            "/w/a.pae",
+            "/w.mei/a",
+        ] {
+            assert!(!saved_over(path, &[MEI]), "{path}");
+        }
+        assert_eq!(renamed("/w/a.b.abc", &[MEI]), "/w/a.b.mei");
+        assert_eq!(renamed("/w/a.midi", &[SMF]), "/w/a.midi");
+    }
 
     /// **Each kind of file opens in what edits it**, and a JSON where it says.
     #[test]

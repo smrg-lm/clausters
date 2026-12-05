@@ -114,9 +114,18 @@ impl Editing {
         if let Some(why) = editor.no_file() {
             return Err(why.into());
         }
-        let path = path
-            .or_else(|| editor.file_path())
-            .ok_or("the document has no file yet: save it as")?;
+        let path = match path.or_else(|| editor.own_file()) {
+            Some(path) => path,
+            None => {
+                return Err(match editor.file_path() {
+                    Some(from) => format!(
+                        "{from} is of another format than the document is written as: save it as"
+                    ),
+                    None => "the document has no file yet: save it as".into(),
+                });
+            }
+        };
+        self.no_other_holds(&path, editor.file_path().as_deref(), editor.window_id())?;
         let (contents, revision) = editor.write_file()?;
         let request = Request {
             target: Target {

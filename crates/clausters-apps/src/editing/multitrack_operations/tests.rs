@@ -1389,6 +1389,31 @@ fn a_roll_saved_and_closed_lets_its_file_be_opened_again() {
         .land(roll, render.run, Ok(()), None, &mut f.disk, &mut f.ids);
     let held = path.to_str().unwrap();
     assert_eq!(f.editing.window_holding_file(held), Some(79));
+    // a document of another window is not saved over it, however it is named
+    let there = std::fs::read(&path).unwrap();
+    let second = open(&mut f, "beside");
+    let call = json!({"verb": "sync", "window": 89});
+    call_json(
+        &mut f.editing,
+        &json!({"verb": "member", "member": second, "call": call}).to_string(),
+    );
+    if let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) {
+        editor.set_window(Some(39));
+    }
+    start(&mut f, second, json!({"verb": "open"}));
+    for member in [second, f.member] {
+        let onto = f.folder.join(".").join("roll.json");
+        let refused = start(&mut f, member, json!({"verb": "save", "path": onto}));
+        assert!(refused.render.is_none(), "nothing is written");
+        let Some(Err(raised)) = refused.end else {
+            panic!("{refused:?}")
+        };
+        assert!(
+            raised.message.contains("open in another window"),
+            "{raised:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), there);
     // File > Close, as the host goes: the effect, then the member forgotten
     let at = f.editing.version;
     let closed = start(

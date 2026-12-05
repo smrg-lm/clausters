@@ -43,7 +43,7 @@ impl ScoreEditor {
             Form::File(file) => {
                 let offered = match file.format() {
                     Some(_) => String::new(),
-                    None => self.path.clone().unwrap_or_default(),
+                    None => crate::file::FileWindow::offered_path(self).unwrap_or_default(),
                 };
                 [(crate::forms::PATH.to_string(), offered)].into()
             }

@@ -66,6 +66,9 @@ pub fn answer(request: &Value) -> Value {
 /// - `{"sequence_read": [byte, ...]}`: the sequence a MIDI file holds;
 /// - `{"sequence_write": <sequence>}`: `{"bytes", "extension"}`, the file of
 ///   its format;
+/// - `{"saved_over": path}`: whether a score, which is written as MEI, is
+///   saved over the file at `path` when no other is named
+///   ([`crate::kinds::saved_over`]);
 /// - `{"sequence_files": {"file", "folder", "project", "from", "read",
 ///   "taken"}}`: the multitrack file as a save into `folder` writes it, in the
 ///   project at `project` when the file is in one -- each sequence it held
@@ -99,6 +102,11 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
                     Ok(json!({ "bytes": bytes, "extension": extension }))
                 }),
         );
+    }
+    if let Some(path) = request.get("saved_over") {
+        let path = path.as_str().unwrap_or_default();
+        let over = crate::kinds::saved_over(path, &[crate::kinds::MEI]);
+        return Some(Ok(json!(over)));
     }
     let saving = request.get("sequence_files")?;
     Some((|| {

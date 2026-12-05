@@ -522,7 +522,7 @@ impl NotesEditor {
             return (Some("this window has no dialogs".into()), Vec::new());
         }
         let offered = match form {
-            dialogs::Form::SaveAs(_) => self.path.clone().unwrap_or_else(|| {
+            dialogs::Form::SaveAs(_) => self.offered_path().unwrap_or_else(|| {
                 let format = self.held().format();
                 format!("untitled.{}", super::file::extension(format))
             }),
@@ -1973,6 +1973,10 @@ impl crate::file::FileWindow for NotesEditor {
 
     fn file_path(&self) -> Option<String> {
         self.path.clone()
+    }
+
+    fn written_as(&self) -> &'static [forms::FileType] {
+        super::file::written(self.held().format())
     }
 
     fn has_document(&self) -> bool {

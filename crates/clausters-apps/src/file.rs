@@ -139,6 +139,21 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     fn binding(&self) -> i64;
     /// The file the document was read from or last saved to, if any.
     fn file_path(&self) -> Option<String>;
+    /// **The kinds of file the document is written as**, as it is now.
+    fn written_as(&self) -> &'static [crate::forms::FileType];
+    /// **The file a save with no path writes over**: the document's, when it
+    /// is of the format the document is written as
+    /// ([`crate::kinds::saved_over`]).
+    fn own_file(&self) -> Option<String> {
+        self.file_path()
+            .filter(|path| crate::kinds::saved_over(path, self.written_as()))
+    }
+    /// The path a form that asks where offers: the document's file, named for
+    /// the format it is written as.
+    fn offered_path(&self) -> Option<String> {
+        self.file_path()
+            .map(|path| crate::kinds::renamed(&path, self.written_as()))
+    }
     /// Whether the window holds a document.
     fn has_document(&self) -> bool;
     /// **Why this window has no file of its own**, when it has none: a view
@@ -181,8 +196,8 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
 }
 
 /// **Save**: the document goes to its file, which the turn's outcome names
-/// for whoever drives the editor to write; one with no file yet is asked for
-/// one.
+/// for whoever drives the editor to write; one with no file yet, or read from
+/// a file of another format, is asked for one.
 pub fn save<W: FileWindow>(
     window: &mut W,
     out: &mut W::Outcome,
@@ -190,7 +205,7 @@ pub fn save<W: FileWindow>(
     if let Some(why) = window.no_file() {
         return (Some(why.into()), Vec::new());
     }
-    match window.file_path() {
+    match window.own_file() {
         Some(path) => {
             out.set_save(path);
             (None, Vec::new())

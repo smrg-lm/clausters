@@ -1341,9 +1341,17 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     let out = e.event(&chosen, 1);
     assert_eq!(out.save.as_deref(), Some("/tmp/a roll.mid"));
     // a path the host said: Save names it at once
-    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.mid"}"#);
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.json"}"#);
     let out = e.event(&window_verb("save"), 1);
-    assert_eq!(out.save.as_deref(), Some("/tmp/b.mid"));
+    assert_eq!(out.save.as_deref(), Some("/tmp/b.json"));
+    // a file of another format is not saved over: it asks, offering the name
+    // the sequence is written under
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/c.mid"}"#);
+    let out = e.event(&window_verb("save"), 1);
+    assert!(out.save.is_none());
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("/tmp/c.json"), "{told}");
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.json"}"#);
     // a change the file does not hold, and a close
     assert!(!e.unsaved());
     sequence.lock().unwrap().events.pop();
