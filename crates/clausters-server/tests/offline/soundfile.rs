@@ -116,3 +116,50 @@ fn a_ragged_or_shapeless_write_is_refused() {
     assert!(!std::path::Path::new(&p).exists());
     assert!(probe_audio(&path("missing.wav")).is_err());
 }
+
+/// **A file says its tags**: a WAV its INFO fields, read in place and from
+/// bytes alike, and a compressed file the ones its decoder reads -- a FLAC's
+/// Vorbis comment, its title named as the standard field is.
+#[test]
+fn a_file_says_its_tags() {
+    let p = path("tagged.wav");
+    write_audio(&p, vec![0.0; 4], 1, 48_000.0, "int16").unwrap();
+    let mut bytes = std::fs::read(&p).unwrap();
+    let mut info = b"INFO".to_vec();
+    info.extend(b"INAM\x05\0\0\0Tone\0\0");
+    bytes.extend(b"LIST");
+    bytes.extend((info.len() as u32).to_le_bytes());
+    bytes.extend(&info);
+    let riff = (bytes.len() - 8) as u32;
+    bytes[4..8].copy_from_slice(&riff.to_le_bytes());
+    std::fs::write(&p, &bytes).unwrap();
+    let title = vec![("Title".to_string(), "Tone".to_string())];
+    assert_eq!(probe_audio(&p).unwrap().tags, title);
+    assert_eq!(probe_audio_bytes(bytes, "wav", &p).unwrap().tags, title);
+    let _ = std::fs::remove_file(&p);
+
+    // a FLAC of 64 frames of silence, mono 16-bit at 44.1 kHz, its title
+    // in its Vorbis comment, as the reference encoder writes it
+    let hex = [
+        "664c6143000000221000100000000c00000c0ac440f000000040f09f35a56378",
+        "39458e462e6350ecbce484000036200000007265666572656e6365206c696246",
+        "4c414320312e352e30203230323530323131010000000a0000005449544c453d",
+        "546f6e65fff86908003fa00000008e39",
+    ]
+    .concat();
+    let flac: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect();
+    let p = path("tagged.flac");
+    std::fs::write(&p, &flac).unwrap();
+    let info = probe_audio(&p).unwrap();
+    assert!(
+        info.tags
+            .iter()
+            .any(|(k, v)| k == "Track title" && v == "Tone"),
+        "{:?}",
+        info.tags
+    );
+    let _ = std::fs::remove_file(&p);
+}

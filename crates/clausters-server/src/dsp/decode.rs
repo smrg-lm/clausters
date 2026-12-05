@@ -66,6 +66,34 @@ impl Probed {
         })
     }
 
+    /// **The tags the container holds**, each by the name its standard
+    /// field has (`Album artist`) or its own key where it has none, its
+    /// value as text; pictures and binary values are left out.
+    pub(crate) fn tags(&mut self) -> Vec<(String, String)> {
+        use symphonia::core::meta::RawValue;
+        let mut metadata = self.format.metadata();
+        let Some(revision) = metadata.skip_to_latest() else {
+            return Vec::new();
+        };
+        revision
+            .media
+            .tags
+            .iter()
+            .chain(revision.per_track.iter().flat_map(|t| &t.metadata.tags))
+            .filter(|tag| !matches!(tag.raw.value, RawValue::Binary(_) | RawValue::Flag))
+            .map(|tag| {
+                let name = tag
+                    .std
+                    .as_ref()
+                    .map(|std| words(format!("{std:?}").split('(').next().unwrap_or("")))
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| tag.raw.key.clone());
+                (name, tag.raw.value.to_string())
+            })
+            .filter(|(_, value)| !value.trim().is_empty())
+            .collect()
+    }
+
     /// The channels the container states, 0 where it states none.
     pub(crate) fn channels(&self) -> usize {
         self.params.channels.as_ref().map_or(0, |c| c.count())
@@ -181,4 +209,19 @@ impl Decoded {
         *self = Decoded::open(&self.path)?;
         Ok(())
     }
+}
+
+/// A name written in one word of capitals, `AlbumArtist`, as words:
+/// `Album artist`.
+fn words(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_ascii_uppercase() && i > 0 {
+            out.push(' ');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

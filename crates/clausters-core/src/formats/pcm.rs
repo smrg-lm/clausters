@@ -406,6 +406,96 @@ pub fn chunks_beside(path: &str) -> Vec<String> {
     ids
 }
 
+/// **The tags of the RIFF or RF64 file at `path`**: its `LIST` `INFO`
+/// chunk's fields, each by the name the field is known by (`INAM` is the
+/// title, `IART` the artist, ...) or its own id where it has none, in the
+/// order they come. Empty for another container, for a file with none and
+/// for one that cannot be read.
+#[must_use]
+pub fn tags(path: &str) -> Vec<(String, String)> {
+    match crate::platform::files::File::open(path) {
+        Ok(mut source) => tags_in(&mut source),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// [`tags`] over any source: what a page reads from the head it was handed.
+#[must_use]
+pub fn tags_in<R: Read + Seek>(source: &mut R) -> Vec<(String, String)> {
+    let mut head = [0u8; 12];
+    if source.seek(SeekFrom::Start(0)).is_err()
+        || source.read_exact(&mut head).is_err()
+        || !matches!(&head[0..4], b"RIFF" | b"RF64")
+        || &head[8..12] != b"WAVE"
+    {
+        return Vec::new();
+    }
+    let Ok(end) = source.seek(SeekFrom::End(0)) else {
+        return Vec::new();
+    };
+    let mut at = 12u64;
+    while at + 8 <= end {
+        let mut chunk = [0u8; 8];
+        if source.seek(SeekFrom::Start(at)).is_err() || source.read_exact(&mut chunk).is_err() {
+            break;
+        }
+        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+        if &chunk[0..4] == b"data" && size == u64::from(u32::MAX) {
+            break;
+        }
+        if &chunk[0..4] == b"LIST" && (4..=1 << 20).contains(&size) {
+            let mut body = vec![0u8; size as usize];
+            if source.read_exact(&mut body).is_ok() && &body[0..4] == b"INFO" {
+                return info_fields(&body[4..]);
+            }
+        }
+        at += 8 + size + (size & 1);
+    }
+    Vec::new()
+}
+
+/// The fields of an `INFO` list's body, named.
+fn info_fields(mut body: &[u8]) -> Vec<(String, String)> {
+    let mut fields = Vec::new();
+    while body.len() >= 8 {
+        let id = &body[0..4];
+        let size = u32::from_le_bytes([body[4], body[5], body[6], body[7]]) as usize;
+        let Some(text) = body.get(8..8 + size) else {
+            break;
+        };
+        let value = String::from_utf8_lossy(text)
+            .trim_end_matches('\0')
+            .trim()
+            .to_string();
+        if !value.is_empty() {
+            let name = match id {
+                b"INAM" => "Title",
+                b"IART" => "Artist",
+                b"IPRD" => "Album",
+                b"ICMT" => "Comment",
+                b"ICRD" => "Date",
+                b"IGNR" => "Genre",
+                b"ITRK" | b"IPRT" => "Track",
+                b"ISFT" => "Software",
+                b"ICOP" => "Copyright",
+                b"IENG" => "Engineer",
+                b"ISRC" => "Source",
+                b"IKEY" => "Keywords",
+                _ => "",
+            };
+            let name = if name.is_empty() {
+                String::from_utf8_lossy(id).trim_end().to_string()
+            } else {
+                name.to_string()
+            };
+            fields.push((name, value));
+        }
+        let step = 8 + size + (size & 1);
+        body = body.get(step..).unwrap_or_default();
+    }
+    fields
+}
+
 /// A W64 body's `fmt ` chunk and where its samples are. Each chunk is a GUID
 /// and a 64-bit size that counts its own 24 bytes, padded to 8.
 fn w64_chunks<R: Read + Seek>(
@@ -991,5 +1081,36 @@ mod tests {
         std::fs::write(&path, plain).unwrap();
         assert!(chunks_beside(at).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// **A WAV's INFO fields are its tags**, named, after the samples too;
+    /// a file with none has none.
+    #[test]
+    fn a_wavs_info_fields_are_its_tags() {
+        let dir = scratch("tags");
+        let path = dir.join("tagged.wav");
+        let at = path.to_str().unwrap();
+        let mut bytes = header(Container::Wav, 1, 48000.0, Encoding::I16, 4).unwrap();
+        bytes.extend([0u8; 4]);
+        let mut info = b"INFO".to_vec();
+        info.extend(b"INAM\x05\0\0\0Tone\0\0");
+        info.extend(b"ICMT\x04\0\0\0abc\0");
+        info.extend(b"IXYZ\x02\0\0\0hi");
+        bytes.extend(b"LIST");
+        bytes.extend((info.len() as u32).to_le_bytes());
+        bytes.extend(&info);
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            tags(at),
+            [
+                ("Title".to_string(), "Tone".to_string()),
+                ("Comment".to_string(), "abc".to_string()),
+                ("IXYZ".to_string(), "hi".to_string()),
+            ]
+        );
+        let plain = header(Container::Wav, 1, 48000.0, Encoding::I16, 0).unwrap();
+        std::fs::write(&path, plain).unwrap();
+        assert!(tags(at).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

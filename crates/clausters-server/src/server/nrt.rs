@@ -1038,6 +1038,7 @@ fn pcm_info<R: std::io::Read + std::io::Seek>(
         }
         .into(),
         sample_format: Some(layout.encoding.name().into()),
+        tags: clausters_core::formats::pcm::tags_in(source),
     })
 }
 
@@ -1093,6 +1094,9 @@ pub struct SoundInfo {
     pub sample_rate: f64,
     pub codec: String,
     pub sample_format: Option<String>,
+    /// **The tags the file holds**, named, in the order they come: a WAV's
+    /// INFO fields, a compressed file's as its decoder reads them.
+    pub tags: Vec<(String, String)>,
 }
 
 /// [`SoundInfo`] for the file at `path`, through the same two decoders
@@ -1137,7 +1141,8 @@ fn probe_symphonia(
     label: &str,
     decode: impl FnOnce() -> Result<Buffer, String>,
 ) -> Result<SoundInfo, String> {
-    let probed = crate::dsp::decode::Probed::open(stream, ext, label)?;
+    let mut probed = crate::dsp::decode::Probed::open(stream, ext, label)?;
+    let tags = probed.tags();
     let (channels, sample_rate) = (probed.channels(), probed.sample_rate());
     let sample_format = stored_format(&probed.params);
     if let (Some(frames), true, true) = (probed.frames, channels > 0, sample_rate > 0) {
@@ -1147,6 +1152,7 @@ fn probe_symphonia(
             sample_rate: f64::from(sample_rate),
             codec: probed.codec,
             sample_format,
+            tags,
         });
     }
     let codec = probed.codec;
@@ -1157,6 +1163,7 @@ fn probe_symphonia(
         sample_rate: buffer.sample_rate(),
         codec,
         sample_format,
+        tags,
     })
 }
 
