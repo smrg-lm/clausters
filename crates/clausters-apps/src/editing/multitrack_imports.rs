@@ -8,6 +8,7 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_document::multitrack::edit::{MultitrackIntent, payload};
 use clausters_document::multitrack::handle;
 use clausters_document::timebase::Second;
+use clausters_editing::apply::Step;
 use serde_json::{Value, json};
 
 use super::multitrack_runs::{Tracks, effect};
@@ -70,13 +71,17 @@ impl Editing {
                 clausters_core::platform::files::read(path).map_err(|e| e.to_string())
             })?,
         };
-        // what a copy or a decode writes goes into a folder that is there
-        if let Some(place) = &place
-            && importing.files.iter().any(|f| !f.makes.is_empty())
-        {
-            let audio = place.folder_of(import::AUDIO);
-            clausters_core::platform::files::create_dir_all(&audio)
-                .map_err(|e| format!("{audio}: {e}"))?;
+        // what a copy or a decode writes -- the file, and a decode's peaks
+        // too -- goes into folders that are there
+        let makes = importing.makes();
+        let folders: std::collections::BTreeSet<&std::path::Path> = makes
+            .iter()
+            .flat_map(Step::writes)
+            .filter_map(|path| std::path::Path::new(path).parent())
+            .collect();
+        for folder in folders {
+            clausters_core::platform::files::create_dir_all(folder)
+                .map_err(|e| format!("{}: {e}", folder.display()))?;
         }
         let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
         let seat = self

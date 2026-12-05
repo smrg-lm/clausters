@@ -46,12 +46,12 @@ struct Disk {
     repairs: usize,
 }
 impl Caller for Disk {
-    fn header(&mut self, _: &str) -> Result<Header, String> {
+    fn header(&mut self, path: &str) -> Result<Header, String> {
         Ok(Header {
             frames: 128,
             channels: 1,
             rate: 48_000.0,
-            codec: "wav".into(),
+            codec: if path.ends_with(".mp3") { "mp3" } else { "wav" }.into(),
             sample_format: Some("float".into()),
         })
     }
@@ -2324,6 +2324,36 @@ fn an_import_that_copies_is_placed_once_the_copy_lands() {
         panic!()
     };
     assert_eq!(&*editor.take(source).unwrap().path, to.as_str());
+}
+
+/// **A decode finds the folders it writes into**: in a multitrack whose
+/// folder has neither `audio/` nor `peaks/` yet, a compressed file is
+/// decoded into the one with its peaks in the other, so both are there
+/// before the decode runs.
+#[test]
+fn a_decode_writes_into_folders_that_are_there() {
+    let mut f = Fixture::new();
+    let path = f.folder.join("decode.json");
+    let doc = MultitrackFile::new(Document::empty());
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let opened = f.import(json!({"verb":"open", "path":path}));
+    assert!(matches!(opened.end, Some(Ok(_))), "{:?}", opened.end);
+    assert!(!f.folder.join("peaks").exists(), "nothing was measured");
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/song.mp3"]}));
+    let decode = ran.render.expect("the decode is carried out");
+    let [Step::Render(render)] = &decode.steps[..] else {
+        panic!("{:?}", decode.steps)
+    };
+    assert!(render.path.ends_with(".w64"), "{}", render.path);
+    assert!(!render.peaks.is_empty(), "a decode writes its peaks too");
+    for written in decode.steps.iter().flat_map(Step::writes) {
+        let folder = std::path::Path::new(written).parent().unwrap();
+        assert!(folder.is_dir(), "{} is not there", folder.display());
+    }
+    let landed = f.land(decode.run, Ok(()));
+    assert!(matches!(landed.end, Some(Ok(_))), "{:?}", landed.end);
+    assert_eq!(f.tracks().len(), 1);
 }
 
 /// A failed copy places nothing and says why.

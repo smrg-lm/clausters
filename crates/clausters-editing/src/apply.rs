@@ -137,6 +137,24 @@ impl Step {
             _ => None,
         }
     }
+
+    /// **The files a step writes**, each in a folder that must be there
+    /// before the step is carried out: a render's output and its peaks, a
+    /// measure's peaks, a copy, a stored document, and both ends of a
+    /// replace. None for a step that writes no file.
+    pub fn writes(&self) -> Vec<&str> {
+        match self {
+            Step::Render(render) => [render.path.as_str(), render.peaks.as_str()]
+                .into_iter()
+                .filter(|path| !path.is_empty())
+                .collect(),
+            Step::Measure { peaks, .. } => vec![peaks],
+            Step::Replace { to, held, .. } => vec![to, held],
+            Step::Copy { to, .. } => vec![to],
+            Step::Store { path, .. } => vec![path],
+            Step::Send(_) | Step::AwaitDone { .. } | Step::Sync(_) => Vec::new(),
+        }
+    }
 }
 
 /// **An offline render a step asks for**: the score, in the binary format
