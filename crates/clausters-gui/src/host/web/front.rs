@@ -112,6 +112,10 @@ impl Front for WebApp {
         self.show_shell_pointer(def)
     }
 
+    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64))> {
+        self.pane_under(def, at)
+    }
+
     fn on_open(&mut self, event_loop: &ActiveEventLoop, id: i32, from: ClientId) {
         // the window's events go to the client that defined it
         self.origins.insert(id, from);

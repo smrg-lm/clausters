@@ -173,6 +173,14 @@ impl Host {
             })
     }
 
+    /// **Shows what a drag carries** beside the pointer over window `def_id`,
+    /// or takes it away.
+    pub(crate) fn set_carried(&mut self, def_id: i32, carried: Option<Carried>) {
+        let popups = self.popups.entry(def_id).or_default();
+        popups.tip = None;
+        popups.carried = carried;
+    }
+
     /// Shows `tip` over window `def_id` (or hides the one showing), answering
     /// whether the picture changed.
     pub(crate) fn set_tip(&mut self, def_id: i32, tip: Option<Tip>) -> bool {

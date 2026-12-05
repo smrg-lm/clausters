@@ -269,6 +269,12 @@ pub(crate) trait Front {
     /// Sets the pointer's shape on the window.
     fn set_pointer(&mut self, def: i32, pointer: Pointer);
 
+    /// **The window a carry held by window `def` is over**, and the pointer
+    /// in its pixels, `at` being in `def`'s: another pane of the dock than
+    /// the one holding the press. `None` for `def` itself, and for a window
+    /// in no shell.
+    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64))>;
+
     /// **The pointer of a window drawn inside a shell** (the dock, a floating
     /// panel) is its shell's to set: sets it, and answers whether the window
     /// is in one.
@@ -724,11 +730,27 @@ pub(crate) trait Front {
         self.settled(def, Settled::Middle);
     }
 
+    /// **Aims what window `def`'s drag carries** at the pane the pointer is
+    /// over, when it is another ([`Gestures::aim`]).
+    fn aim_carry(&mut self, def: i32, at: (f64, f64)) {
+        if !self.hand(def).is_some_and(|hand| hand.gestures.carrying()) {
+            return;
+        }
+        let aim = self
+            .carried_to(def, at)
+            .filter(|(to, _)| *to != def)
+            .and_then(|(to, point)| Some((self.window_ctx(to)?, point)));
+        if let Some(hand) = self.hand_mut(def) {
+            hand.gestures.aim(aim);
+        }
+    }
+
     /// The pointer moved while a drag is held: the machine drives the target.
     fn on_drag(&mut self, def: i32) {
         let Some((ctx, (cx, cy))) = self.pointed(def) else {
             return;
         };
+        self.aim_carry(def, (cx, cy));
         let Some((hand, host)) = self.hand_and_host(def) else {
             return;
         };
@@ -742,6 +764,7 @@ pub(crate) trait Front {
         let Some((ctx, (cx, cy))) = self.pointed(def) else {
             return;
         };
+        self.aim_carry(def, (cx, cy));
         let Some((hand, host)) = self.hand_and_host(def) else {
             return;
         };

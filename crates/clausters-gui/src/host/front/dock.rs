@@ -354,6 +354,16 @@ pub(crate) trait Docked: Front {
 
     /// The pointer of the shell window `def` is drawn in; answers whether it
     /// is in one ([`Front::shell_shows_pointer`]).
+    /// **The pane under the pointer of pane `def`**, `at` in `def`'s own
+    /// pixels: what a carry held by `def` is over, in that pane's pixels.
+    /// `None` for a window in no shell, and over the shell's own chrome.
+    fn pane_under(&self, def: i32, (x, y): (f64, f64)) -> Option<(i32, (f64, f64))> {
+        let shell = self.shells().find(|s| s.layout.holds(def))?;
+        let layout = &self.shells().get(shell)?.layout;
+        let r = layout.rect(def)?;
+        layout.at(x + f64::from(r.x), y + f64::from(r.y))
+    }
+
     fn show_shell_pointer(&mut self, def: i32) -> bool {
         let shell = self.shells().find(|s| s.layout.holds(def));
         if let Some(which) = shell {

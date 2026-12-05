@@ -187,6 +187,10 @@ impl Gestures {
         key: Key,
         pointer: Option<(f64, f64)>,
     ) -> Option<Vec<GestureEffect>> {
+        // **Escape lets go of what a drag carries**, with nothing done
+        if key == Key::Escape && self.carrying() {
+            return Some(self.carry_off(host, ctx));
+        }
         // a key shows the caret, held still while the hand types
         host.caret_moved(ctx.now_ms);
         let mut out = with_clipboard(host, |host, clip| {

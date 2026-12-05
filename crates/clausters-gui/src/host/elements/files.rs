@@ -82,7 +82,7 @@ use crate::host::files::{
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb, refusal,
+    Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Proxy, Verb, refusal,
 };
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
@@ -108,15 +108,16 @@ struct Held {
     cut: bool,
 }
 
-/// **An entry pressed, and dragged once the pointer leaves where it was
-/// pressed**: the folder under the pointer that it can go into, if any.
+/// **An entry pressed**, which a drag past the slop carries
+/// ([`Carry`]): what it is and where the press landed.
 #[derive(Debug, Clone)]
-struct Dragged {
+struct Pressed {
     item: Item,
     from: (f64, f64),
-    moving: bool,
-    into: Option<String>,
 }
+
+/// The kind of a carry of files ([`Carry::kind`]).
+const FILES: &str = "files";
 
 /// **One entry of the list**, as the hand picked it.
 #[derive(Debug, Clone)]
@@ -178,7 +179,11 @@ pub struct Files {
     /// What a paste puts in a folder.
     held: Option<Held>,
     /// The entry the hand is dragging.
-    dragged: Option<Dragged>,
+    /// An entry pressed, until a drag carries it or the button comes up.
+    pressed: Option<Pressed>,
+    /// **The folder a carry over the list would go into**, marked on its
+    /// row until the carry leaves.
+    drop_at: Option<String>,
 }
 
 pub(super) fn build(
@@ -229,7 +234,8 @@ fn from_props(props: &Map<String, Value>) -> Files {
         reselect: Vec::new(),
         actions: props.get("actions").map(actions_of).unwrap_or_default(),
         held: None,
-        dragged: None,
+        pressed: None,
+        drop_at: None,
     };
     if props
         .get("tree")
@@ -580,11 +586,15 @@ impl Files {
         Some(Change::Copy(from, files::join(&folder, &name)))
     }
 
-    /// **The folder the entry dragged would go into with the pointer at
+    /// **The folder the entry at `path` would go into with the pointer at
     /// `at`**: the folder under it, the one the file under it is in, or the
     /// one shown below the rows; `None` where it cannot go -- where it is
-    /// already, into itself, or over no row of an entry.
-    fn drop_into(&self, item: &Item, at: (f64, f64), input: &Input) -> Option<String> {
+    /// already, into itself, over no row of an entry, or from outside the
+    /// folder the list shows.
+    fn drop_into(&self, path: &str, at: (f64, f64), input: &Input) -> Option<String> {
+        if !files::within(path, self.chooser.path()) {
+            return None;
+        }
         let folder = match self.rows.hit(at, input) {
             Some(Hit::Row(i) | Hit::Disclosure(i)) => {
                 let e = self.entry(i)?;
@@ -594,7 +604,8 @@ impl Files {
             None if input.rect.contains(at.0, at.1) => self.chooser.path().to_string(),
             None => return None,
         };
-        (folder != item.folder && !files::within(&folder, &item.path())).then_some(folder)
+        let from = files::parent(path).unwrap_or_default();
+        (folder != from && !files::within(&folder, path)).then_some(folder)
     }
 
     /// **The delete of the entry selected, asked of its owner**: `"delete"
@@ -813,7 +824,7 @@ impl Files {
     /// **Where the entry dragged would go**, marked: the folder's row, or the
     /// whole list for the folder shown.
     fn draw_drop(&self, d: &mut Draw, rect: Rect, ctx: &Ctx) {
-        let Some(into) = self.dragged.as_ref().and_then(|g| g.into.as_ref()) else {
+        let Some(into) = self.drop_at.as_ref() else {
             return;
         };
         let (mesh, m, theme) = d.parts();
@@ -1015,12 +1026,6 @@ impl Element for Files {
         if let (Some(naming), Some(on)) = (&self.naming, self.on_naming(at, false, input)) {
             return naming.field.pointer(at, &on);
         }
-        if let Some(dragged) = self.dragged.as_ref().filter(|g| g.moving) {
-            return Some(match dragged.into {
-                Some(_) => Pointer::Grabbing,
-                None => Pointer::Default,
-            });
-        }
         Some(Pointer::Default)
     }
 
@@ -1045,15 +1050,10 @@ impl Element for Files {
                 if changed.activate.is_some() {
                     return Claim::events(self.open(i));
                 }
-                self.dragged = self
+                self.pressed = self
                     .entry(i)
-                    .filter(|_| self.tools.contains(&Tool::Cut) && input.clicks == 1)
-                    .map(|item| Dragged {
-                        item,
-                        from: at,
-                        moving: false,
-                        into: None,
-                    });
+                    .filter(|_| input.clicks == 1)
+                    .map(|item| Pressed { item, from: at });
                 Claim::events(if changed.selection {
                     self.selection()
                 } else {
@@ -1068,15 +1068,22 @@ impl Element for Files {
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         let input = &self.placed(input);
-        if let Some(mut dragged) = self.dragged.take() {
-            let (dx, dy) = (at.0 - dragged.from.0, at.1 - dragged.from.1);
-            let slop = DRAG_SLOP * f64::from(input.scale);
-            dragged.moving |= dx.hypot(dy) > slop;
-            if dragged.moving {
-                dragged.into = self.drop_into(&dragged.item, at, input);
+        // **an entry pressed and dragged is carried**, once the hand has
+        // left the slop: the machine holds it from there
+        if let Some(pressed) = self.pressed.take() {
+            let (dx, dy) = (at.0 - pressed.from.0, at.1 - pressed.from.1);
+            if dx.hypot(dy) <= DRAG_SLOP * f64::from(input.scale) {
+                self.pressed = Some(pressed);
+                return Events::none();
             }
-            self.dragged = Some(dragged);
-            return Events::none();
+            let item = pressed.item;
+            let proxy = Proxy {
+                icon: Some(if item.dir { "folder" } else { "file-text" }.into()),
+                label: item.name.clone(),
+                count: 1,
+            };
+            let items = serde_json::json!([item.path()]);
+            return Events::none().and_carry(Carry::new(FILES, items, proxy));
         }
         if !self.rows.drag_bar(at, input)
             && let Some(on) = self.on_naming(at, true, input)
@@ -1087,19 +1094,39 @@ impl Element for Files {
         Events::none()
     }
 
-    /// **An entry dragged onto a folder it can go into is moved there**; let
-    /// go anywhere else, it stays where it is.
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.rows.release_bar();
-        if let Some(Dragged {
-            item,
-            moving: true,
-            into: Some(into),
-            ..
-        }) = self.dragged.take()
-        {
-            let to = files::join(&into, &item.name);
-            self.chooser.ask_change(Change::Rename(item.path(), to));
+        self.pressed = None;
+        Events::none()
+    }
+
+    /// **A file or a folder of what the list shows**, carried over a folder
+    /// it can go into ([`Self::drop_into`]), where the owner left the cut
+    /// in: one at a time, since the list asks one change at a time.
+    fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
+        let input = &self.placed(input);
+        let paths = carry.strings();
+        let into = match &paths[..] {
+            [path] if carry.kind == FILES && self.tools.contains(&Tool::Cut) => {
+                self.drop_into(path, at, input)
+            }
+            _ => None,
+        };
+        let taken = into.is_some();
+        self.drop_at = into;
+        taken
+    }
+
+    fn carry_gone(&mut self) {
+        self.drop_at = None;
+    }
+
+    /// **What is let go over a folder is moved there**, asked as the list's
+    /// other moves are.
+    fn carry_dropped(&mut self, carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
+        if let (Some(into), [path]) = (self.drop_at.take(), &carry.strings()[..]) {
+            let to = files::join(&into, files::name(path));
+            self.chooser.ask_change(Change::Rename(path.clone(), to));
         }
         Events::none()
     }
@@ -2309,11 +2336,20 @@ mod tests {
         );
         // the rows stay where they are: nothing is listed again
         let row: Vec<(f64, f64)> = (0..5).map(|k| on_row(&f, &m, k)).collect();
+        // what the machine does with a carry: the press, the drag that
+        // starts it, and the list asked about it where it is let go
         let drag = |f: &mut Files, from: usize, to: (f64, f64)| {
             f.press(on_row(f, &m, from), &input(&m));
-            f.drag(to, &input(&m));
-            let over = f.dragged.as_ref().and_then(|g| g.into.clone());
-            f.release(to, true, &input(&m));
+            let Some(carry) = f.drag(to, &input(&m)).take_carry() else {
+                f.release(to, true, &input(&m));
+                return (None, None);
+            };
+            f.release(to, false, &input(&m));
+            assert_eq!(carry.kind, "files");
+            f.carry_over(&carry, to, &input(&m));
+            let over = f.drop_at.clone();
+            f.carry_dropped(&carry, to, &input(&m));
+            f.carry_gone();
             (over, f.wants_change().map(|a| a.change))
         };
         // a file onto a folder, and onto a file of another folder
@@ -2361,7 +2397,7 @@ mod tests {
         // the owner's to enable
         f.set("tools", &Value::from("[]"));
         assert_eq!(drag(&mut f, 4, row[0]).1, None);
-        assert!(f.dragged.is_none());
+        assert!(f.pressed.is_none() && f.drop_at.is_none());
     }
 
     /// **A cut and a paste move, a copy and a paste copy**, into the folder

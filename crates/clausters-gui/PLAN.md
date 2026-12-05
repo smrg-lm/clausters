@@ -1534,9 +1534,17 @@ tree into one of its folders, each with its own code for what is under the
 pointer and how a target is shown. The dock's tab drags are the host's own
 chrome and move panes, not data, so they stay what they are.
 
-- ⬜ **G63 — A carry between elements.** One mechanism, in the host's
-  gesture layer, for every drag that takes something from one element to
-  another, or to another place of the same one.
+- ✅ **G63 — A carry between elements.** *(Done 2026-12-05:
+  `host::gestures::carry`, `Element::carry_over`, `carry_gone` and
+  `carry_dropped`, `Events::and_carry` and `Events::dropped`; the proxy is
+  the popup layer's (`popup::Carried`), the `no-drop` pointer is new, and a
+  front aims a carry at another pane of the dock (`Front::carried_to`,
+  `Gestures::aim`). The tree's own drag code is gone; its gesture test
+  passes unedited and its element test drives the carry's methods.
+  `docs/gui-protocol.md`, "Drag and drop", lists the kinds.)* One
+  mechanism, in the host's gesture layer, for every drag that takes
+  something from one element to another, or to another place of the same
+  one.
   - **A carry** is what is dragged: its `kind` (`"files"`, paths on the
     platform's filesystem; `"sources"`, a document's sources, by the
     application that owns them; a kind is a word of the protocol, written in

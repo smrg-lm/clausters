@@ -5,6 +5,7 @@
 use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
 use super::super::Host;
+use super::super::pointer::Pointer;
 use super::super::popup::Owner;
 use super::super::protocol::{ClientId, GUI_DEF};
 use super::super::widget::element::Key;
@@ -220,6 +221,82 @@ fn a_tree_is_worked_by_keys_and_drags() {
             .collect::<Vec<_>>(),
         [Change::Rename("/a/one.py".into(), "/a/dir/one.py".into())]
     );
+}
+
+/// **A carry goes from one element to another**: a file dragged out of one
+/// tree is shown beside the pointer, refused over what takes nothing, taken
+/// by the other tree's folder and moved there; and Escape lets go of one
+/// with nothing done.
+#[test]
+fn a_file_is_carried_from_one_tree_to_another() {
+    use crate::host::files::{Change, DirEntry, Listing};
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"flow":"row","children":[
+            {"id":7,"type":"files","path":"/a","tree":1},
+            {"id":8,"type":"label","text":"nothing","w":60},
+            {"id":9,"type":"files","path":"/a","tree":1,"tools":["cut"]}]}"#,
+    );
+    let entry = |name: &str, dir: bool| DirEntry {
+        name: name.into(),
+        dir,
+        size: 0,
+        modified: None,
+    };
+    for (def, widget, ask) in host.pending_listings() {
+        let listing = Listing::ordered(
+            "/a".into(),
+            vec![entry("dir", true), entry("one.py", false)],
+        );
+        assert!(host.deliver_listing(def, widget, ask.ticket, Ok(listing)));
+    }
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let row = |r: Rect, k: usize| {
+        (
+            f64::from(r.x) + 20.0,
+            f64::from(r.y) + 14.0 + 26.0 * k as f64,
+        )
+    };
+    let (first, second) = (rect_of(&host, &ctx, 7), rect_of(&host, &ctx, 9));
+    let (from, label, into) = (row(first, 1), mid(rect_of(&host, &ctx, 8)), row(second, 0));
+    let own_folder = row(first, 0);
+    let carried = |host: &Host| host.popups(1).and_then(|p| p.carried.clone());
+    g.press(&mut host, &ctx, from.0, from.1);
+    g.drag_to(&mut host, &ctx, from.0 + 10.0, from.1);
+    assert!(g.carrying(), "past the slop, the file is carried");
+    let proxy = carried(&host).expect("shown beside the pointer").proxy;
+    assert_eq!((proxy.label.as_str(), proxy.count), ("one.py", 1));
+    assert_eq!(proxy.icon.as_deref(), Some("file-text"));
+    // a label takes nothing, and the first tree has no cut to move with
+    g.drag_to(&mut host, &ctx, label.0, label.1);
+    assert_eq!(g.pointer(), Pointer::NoDrop);
+    g.drag_to(&mut host, &ctx, own_folder.0, own_folder.1);
+    assert_eq!(g.pointer(), Pointer::NoDrop);
+    // the other tree's folder takes it
+    g.drag_to(&mut host, &ctx, into.0, into.1);
+    assert_eq!(g.pointer(), Pointer::Grabbing);
+    g.release(&mut host, &ctx, into.0, into.1);
+    assert!(!g.carrying() && carried(&host).is_none());
+    let asked: Vec<(i32, Change)> = host
+        .pending_changes()
+        .into_iter()
+        .map(|(_, widget, a)| (widget, a.change))
+        .collect();
+    assert_eq!(
+        asked,
+        [(
+            9,
+            Change::Rename("/a/one.py".into(), "/a/dir/one.py".into())
+        )],
+        "asked of the tree it was let go over"
+    );
+    // Escape: nothing is moved, nothing is shown
+    g.press(&mut host, &ctx, from.0, from.1);
+    g.drag_to(&mut host, &ctx, into.0, into.1);
+    assert!(g.carrying());
+    g.press_key(&mut host, &ctx, Key::Escape, None);
+    assert!(!g.carrying() && carried(&host).is_none());
+    g.release(&mut host, &ctx, into.0, into.1);
+    assert!(host.pending_changes().is_empty());
 }
 
 #[test]

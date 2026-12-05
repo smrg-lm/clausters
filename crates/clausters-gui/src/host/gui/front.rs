@@ -178,6 +178,10 @@ impl Front for App {
         self.show_shell_pointer(def)
     }
 
+    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64))> {
+        self.pane_under(def, at)
+    }
+
     fn on_open(&mut self, lp: Loop<'_>, def: i32, from: ClientId) {
         if self.resumed {
             self.open_window(lp, def, from);

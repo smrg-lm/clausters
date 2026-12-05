@@ -2591,8 +2591,10 @@ export interface FileAction {
  * it on what is selected, F2 renames, and the window's cut, copy and paste
  * are the tools while it has the focus. A cut or a copy holds the entry
  * selected and a paste puts it in the folder selected (or the one the file
- * selected is in), moved or copied; where `"cut"` is enabled an entry, a file
- * or a folder, can also be dragged onto a folder to move it there. Nothing is
+ * selected is in), moved or copied. An entry, a file or a folder, is dragged
+ * as a carry of kind `"files"`, its name beside the pointer, which another
+ * element may take; where `"cut"` is enabled the chooser takes one of its own
+ * onto a folder, to move it there. Nothing is
  * written over: a move to a name taken is refused, a copy beside its original
  * takes a name of its own, and a folder never goes into itself. The name of a
  * new file or folder is typed in a row of its own and a rename over the

@@ -169,6 +169,12 @@ enum Drag {
     /// is the group's to pan and not the element's
     /// ([`Take::edge_scroll`](super::widget::element::Take::edge_scroll)).
     Element { at: element::At, edge: bool },
+    /// **Something carried from one element to another** ([`carry`]): what
+    /// it is, and the element that takes it where the pointer is now.
+    Carry {
+        carry: super::widget::element::Carry,
+        over: Option<carry::Over>,
+    },
     /// **Selecting the text of a hover card**: the card is `owner`'s note,
     /// and the selection is the host's ([`card`]).
     Card {
@@ -395,6 +401,11 @@ pub struct Gestures {
     menu_path: (Option<(f64, f64)>, Option<f64>),
     /// The pointer's shape this window asks for ([`Gestures::pointer`]).
     pointer: crate::host::pointer::Pointer,
+    /// **Where a carry is aimed** when the pointer is over another window
+    /// than the one holding the press -- another pane of the dock: that
+    /// window's context and the point in its pixels, told by the front
+    /// before the step ([`Gestures::aim`]).
+    aim: Option<(GestureCtx, (f64, f64))>,
 }
 
 impl Gestures {
@@ -500,6 +511,7 @@ impl Gestures {
 }
 
 mod card;
+mod carry;
 mod chrome;
 mod drag;
 mod effects;

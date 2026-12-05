@@ -1170,8 +1170,78 @@ pub struct Events {
     select: Option<SelectRequest>,
     /// See [`Events::and_let_go_range`].
     let_go_range: bool,
-    popup: Option<PopupRequest>,
+    /// Boxed, as the carry is: an `Events` rides in every press's claim.
+    popup: Option<Box<PopupRequest>>,
     command: Option<String>,
+    /// See [`Events::and_carry`]. Boxed: rare, and an `Events` rides in
+    /// every press's claim, which clippy holds to a size.
+    carry: Option<Box<Carry>>,
+}
+
+/// **What a drag carries from one element to another**, or to another place
+/// of the same one: the one mechanism every such drag in the host goes
+/// through.
+///
+/// An element starts one from its own [`drag`](Element::drag), once the hand
+/// has moved far enough for the press to be no click ([`Events::and_carry`]).
+/// From then on the gesture machine holds it: it offers it to the element
+/// under the pointer at every move ([`Element::carry_over`]), draws its
+/// [`Proxy`] beside the pointer over every element, and on the release hands
+/// it to the element that took it ([`Element::carry_dropped`]), which reports
+/// what the drop means to its own owner. The host moves no data: a carry is
+/// words of the protocol and their items, and the act is the target owner's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Carry {
+    /// **What it is**, a word of the protocol a target reads before taking
+    /// it: `"files"` (paths of the platform's filesystem, the items an array
+    /// of strings) and `"sources"` (an application's sources, the items
+    /// theirs to read). `docs/gui-protocol.md` lists them.
+    pub kind: String,
+    /// What is carried, in the terms its kind says.
+    pub items: serde_json::Value,
+    /// What follows the pointer while it is carried.
+    pub proxy: Proxy,
+    /// The element it came from, set by the machine.
+    pub from: i32,
+}
+
+impl Carry {
+    /// A carry of `kind` holding `items`, shown by `proxy`.
+    pub fn new(kind: &str, items: serde_json::Value, proxy: Proxy) -> Self {
+        Self {
+            kind: kind.to_string(),
+            items,
+            proxy,
+            from: 0,
+        }
+    }
+
+    /// **Its items as strings**, for a kind whose items are an array of
+    /// them (`"files"`); empty for any other shape.
+    pub fn strings(&self) -> Vec<String> {
+        self.items
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// **What follows the pointer while something is carried**: the icon and the
+/// name of what is carried, as the row it came from showed them, and how
+/// many things it is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Proxy {
+    /// The host's icon, by name; none draws the name alone.
+    pub icon: Option<String>,
+    /// The name of the first thing carried.
+    pub label: String,
+    /// How many things are carried: a count is drawn beside the name past
+    /// one.
+    pub count: usize,
 }
 
 /// **A list an element asks the host to open for it**: the rows, and the
@@ -1337,7 +1407,7 @@ impl Events {
     /// Asks the host to open a list for this element. A pick comes back
     /// through [`Element::picked`].
     pub fn and_popup(mut self, request: PopupRequest) -> Self {
-        self.popup = Some(request);
+        self.popup = Some(Box::new(request));
         self
     }
 
@@ -1348,6 +1418,27 @@ impl Events {
     pub fn and_command(mut self, name: &str) -> Self {
         self.command = Some(name.to_string());
         self
+    }
+
+    /// **Starts a carry** ([`Carry`]): asked from a drag, it ends the
+    /// element's hold of the press -- the element is told the button came
+    /// up off it, as an abandoned press is -- and the machine carries `carry`
+    /// from there.
+    pub fn and_carry(mut self, carry: Carry) -> Self {
+        self.carry = Some(Box::new(carry));
+        self
+    }
+
+    /// **What a target reports of a drop**: `"dropped" kind items place`,
+    /// the items and the place as JSON, the place in the target's own terms
+    /// (a folder's path, a second and a track).
+    pub fn dropped(carry: &Carry, place: serde_json::Value) -> Self {
+        Self::none().and_interface(vec![
+            OscType::String("dropped".into()),
+            OscType::String(carry.kind.clone()),
+            OscType::String(carry.items.to_string()),
+            OscType::String(place.to_string()),
+        ])
     }
 
     /// **What the hand did**, reported beside -- or instead of -- what the widget
@@ -1380,6 +1471,7 @@ impl Events {
         self.let_go_range |= other.let_go_range;
         self.popup = other.popup.or(self.popup);
         self.command = other.command.or(self.command);
+        self.carry = other.carry.or(self.carry);
         self
     }
 
@@ -1391,6 +1483,7 @@ impl Events {
             && !self.let_go_range
             && self.popup.is_none()
             && self.command.is_none()
+            && self.carry.is_none()
     }
 
     /// The messages, for the gesture machine that delivers them.
@@ -1413,9 +1506,14 @@ impl Events {
         self.command.take()
     }
 
+    /// The carry asked for, for the machine that carries it.
+    pub(crate) fn take_carry(&mut self) -> Option<Carry> {
+        self.carry.take().map(|carry| *carry)
+    }
+
     /// The list asked for, for the machine that opens it.
     pub(crate) fn take_popup(&mut self) -> Option<PopupRequest> {
-        self.popup.take()
+        self.popup.take().map(|popup| *popup)
     }
 
     /// Whether the element asked for the time range to go.
@@ -1952,6 +2050,26 @@ pub trait Element: fmt::Debug {
     /// gives a command button. An element with nothing composed over its
     /// release ignores it, which is most of them.
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
+        Events::none()
+    }
+
+    /// **Whether it takes `carry` with the pointer at `at`**, asked at every
+    /// move while something is carried over it ([`Carry`]). It keeps where
+    /// it would put it, to draw that place itself -- a folder's row, the box
+    /// where a source would land -- until [`carry_gone`](Element::carry_gone).
+    /// `false`, the default, leaves the pointer refusing.
+    fn carry_over(&mut self, _carry: &Carry, _at: (f64, f64), _input: &Input) -> bool {
+        false
+    }
+
+    /// **The carry left it**, dropped or not: what it drew of the place goes.
+    fn carry_gone(&mut self) {}
+
+    /// **`carry` was let go over it at `at`**, where
+    /// [`carry_over`](Element::carry_over) said it takes it: what the drop
+    /// means, reported to its owner ([`Events::dropped`]) or asked in its
+    /// own conversation.
+    fn carry_dropped(&mut self, _carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
         Events::none()
     }
 

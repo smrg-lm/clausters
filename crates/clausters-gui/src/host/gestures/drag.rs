@@ -112,9 +112,16 @@ impl Gestures {
                 });
                 out.push(GestureEffect::Redraw(def_id));
             }
+            Drag::Carry { .. } => self.carry_step(host, ctx, (cx, cy), false, &mut out),
             Drag::Element { at, .. } => {
                 let events = element::with(host, ctx, at, |el, input| el.drag((cx, cy), input));
-                if let Some(events) = events {
+                if let Some(mut events) = events {
+                    // **the drag became a carry**: the machine holds it now
+                    if let Some(carry) = events.take_carry() {
+                        element::report(host, &mut out, ctx, at.id, events);
+                        self.start_carry(host, ctx, at, carry, (cx, cy), &mut out);
+                        return out;
+                    }
                     // **A held drag always repaints**, whether or not it
                     // reported: an element was given the drag because it
                     // changes something, and what it changes is not always
@@ -460,6 +467,10 @@ impl Gestures {
     ) -> Vec<GestureEffect> {
         let mut out = Vec::new();
         let def_id = ctx.def_id;
+        if self.carrying() {
+            self.carry_step(host, ctx, (cx, cy), true, &mut out);
+            return out;
+        }
         if let Some(Drag::Card { owner, .. }) = self.drag {
             self.drag = None;
             self.card_release(host, ctx, owner);

@@ -1238,7 +1238,78 @@ pub(super) fn draw_popups(
     if let Some(tip) = &popups.tip {
         draw_tip(over, tip, work, inputs.entrance, m, theme);
     }
+    if let Some(carried) = &popups.carried {
+        draw_carried(over, carried, work, m, theme);
+    }
     over.set_clip(None);
+}
+
+/// How wide a carried name is let be before it is cut, in characters of its
+/// text.
+const PROXY_CHARS: f32 = 32.0;
+
+/// **What a drag carries, beside the pointer**: a chip under and right of
+/// it, drawn as the popup layer's lists are -- the icon and the name of what
+/// is carried, and how many past one -- so the pointer's own shape stays
+/// clear above it, and held inside `work`.
+fn draw_carried(over: &mut Mesh, carried: &popup::Carried, work: Rect, m: &Metrics, theme: &Theme) {
+    let proxy = &carried.proxy;
+    let size = popup::tip_size(m);
+    let glyph = font::height(size);
+    let pad = m.tip_x;
+    let icon = proxy
+        .icon
+        .as_deref()
+        .and_then(font::outline::icon)
+        .map(|c| c.to_string());
+    let icon_w = icon.as_ref().map_or(0.0, |_| glyph + m.gap);
+    // a long name is cut, as a row's is, at what a list's row is wide
+    let full = font::width(&proxy.label, size);
+    let label_w = full.min(font::advance(size) * PROXY_CHARS);
+    let count = (proxy.count > 1).then(|| proxy.count.to_string());
+    let count_w = count
+        .as_ref()
+        .map_or(0.0, |c| font::width(c, size) + 2.0 * m.gap + m.gap);
+    let h = glyph + 2.0 * m.gap;
+    let (x, y) = carried.at;
+    // clear of the pointer's own shape, which stands over its point, and
+    // inside the window: at an edge it is held against it
+    let w = pad + icon_w + label_w + count_w + pad;
+    let right = (work.x + work.w - w).max(work.x);
+    let bottom = (work.y + work.h - h).max(work.y);
+    let rect = Rect::new(
+        (x + 2.0 * pad).min(right),
+        (y + 2.0 * pad).min(bottom),
+        w,
+        h,
+    );
+    over.set_clip(None);
+    Draw::new(over, m, theme).shadow(rect, m.radius_sm, Elevation::Md);
+    over.round_rect(rect, m.radius_sm, theme.popup);
+    over.round_border(rect, m.divider_w, m.radius_sm, theme.separator);
+    let ty = rect.y + (rect.h - glyph) * 0.5;
+    let mut left = rect.x + pad;
+    if let Some(icon) = &icon {
+        font::text_centered(
+            over,
+            icon,
+            Rect::new(left, ty, glyph, glyph),
+            size,
+            theme.text_dim,
+        );
+        left += icon_w;
+    }
+    if full <= label_w {
+        font::text(over, &proxy.label, left, ty, size, theme.text);
+    } else {
+        font::text_ellipsis(over, &proxy.label, left, ty, label_w, size, theme.text);
+    }
+    if let Some(count) = &count {
+        let w = font::width(count, size) + 2.0 * m.gap;
+        let badge = Rect::new(rect.x + rect.w - pad - w, ty, w, glyph);
+        over.round_rect(badge, glyph * 0.5, theme.selection);
+        font::text_centered(over, count, badge, size, theme.primary_text);
+    }
 }
 
 /// **A tooltip**, placed by the popup layer's one rule ([`popup::place_tip`])

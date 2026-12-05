@@ -38,6 +38,8 @@ pub enum Pointer {
     /// The thing taken (`grabbing`), while the drag carries it, and a view
     /// panned under the hand.
     Grabbing,
+    /// What is carried cannot be let go here (`no-drop`).
+    NoDrop,
     /// A thing a drag moves in both directions (`move`): a break-point.
     Move,
     /// A divider between columns, dragged sideways (`col-resize`).
@@ -98,6 +100,7 @@ impl Pointer {
             Pointer::Crosshair => "crosshair",
             Pointer::Grab => "grab",
             Pointer::Grabbing => "grabbing",
+            Pointer::NoDrop => "no-drop",
             Pointer::Move => "move",
             Pointer::ColResize => "col-resize",
             Pointer::RowResize => "row-resize",
@@ -121,6 +124,7 @@ impl Pointer {
             Pointer::Crosshair => CursorIcon::Crosshair,
             Pointer::Grab => CursorIcon::Grab,
             Pointer::Grabbing => CursorIcon::Grabbing,
+            Pointer::NoDrop => CursorIcon::NoDrop,
             Pointer::Move => CursorIcon::Move,
             Pointer::ColResize => CursorIcon::ColResize,
             Pointer::RowResize => CursorIcon::RowResize,

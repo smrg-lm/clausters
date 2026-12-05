@@ -1,0 +1,185 @@
+//! **A carry**: what a drag takes from one element to another, or to
+//! another place of the same one ([`Carry`]).
+//!
+//! An element starts it from its own drag ([`Events::and_carry`]); from
+//! then on the machine holds it. At every step it finds the element under
+//! the pointer and asks whether it takes the carry there
+//! ([`Element::carry_over`]), shows the carry's proxy beside the pointer on
+//! the popup layer, and on the release hands it to the element that took it
+//! ([`Element::carry_dropped`]), which says to its own owner what the drop
+//! means. Escape, or a release over nothing that takes it, ends it with
+//! nothing done.
+//!
+//! The pointer may be over another window than the one that holds the
+//! press: a pane of the dock holds the press wherever the pointer goes, and
+//! the element under it is in another pane. The front says so before each
+//! step ([`Gestures::aim`]), and the target is asked in that pane's own
+//! context and pixels.
+//!
+//! [`Events::and_carry`]: crate::host::widget::element::Events::and_carry
+//! [`Element::carry_over`]: crate::host::widget::Element::carry_over
+//! [`Element::carry_dropped`]: crate::host::widget::Element::carry_dropped
+
+use super::super::Host;
+use super::super::pointer::Pointer;
+use super::super::popup::Carried;
+use super::super::widget::WidgetKind;
+use super::super::widget::element::{Carry, Events};
+use super::under::Under;
+use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
+
+/// **The element that takes a carry where the pointer is**: in which window,
+/// and where.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Over {
+    pub def_id: i32,
+    pub at: element::At,
+}
+
+impl Gestures {
+    /// **Whether a drag carries something** now: the front then says where
+    /// it is aimed before each step ([`Self::aim`]).
+    pub fn carrying(&self) -> bool {
+        matches!(self.drag, Some(Drag::Carry { .. }))
+    }
+
+    /// **Aims the next step of a carry** at another window: its context and
+    /// the pointer in its pixels. `None`, the default, aims it at the window
+    /// holding the press, at the pointer the step is given.
+    pub fn aim(&mut self, aim: Option<(GestureCtx, (f64, f64))>) {
+        self.aim = aim;
+    }
+
+    /// **A held element's drag asked for a carry**: the element's hold ends
+    /// as an abandoned press's does -- it hears the button come up off it --
+    /// and the machine carries `carry` from here, its first step taken at
+    /// once.
+    pub(super) fn start_carry(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        from: element::At,
+        mut carry: Carry,
+        (cx, cy): (f64, f64),
+        out: &mut Vec<GestureEffect>,
+    ) {
+        if let Some(events) = element::with(host, ctx, from, |el, input| {
+            el.release((cx, cy), false, input)
+        }) {
+            element::report(host, out, ctx, from.id, events);
+        }
+        self.click = None;
+        self.range_click = None;
+        carry.from = from.id;
+        self.drag = Some(Drag::Carry { carry, over: None });
+        self.carry_step(host, ctx, (cx, cy), false, out);
+    }
+
+    /// **One step of a carry**, or its drop: the element under the pointer
+    /// asked whether it takes it, the one it left told, the proxy moved with
+    /// the pointer. A drop hands it to the element that takes it, and ends
+    /// the carry.
+    pub(super) fn carry_step(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        (cx, cy): (f64, f64),
+        drop: bool,
+        out: &mut Vec<GestureEffect>,
+    ) {
+        let Some(Drag::Carry { carry, over }) = self.drag.take() else {
+            return;
+        };
+        let aim = self.aim.take();
+        let (tctx, (tx, ty)) = match &aim {
+            Some((tctx, point)) => (tctx, *point),
+            None => (ctx, (cx, cy)),
+        };
+        let under = match self.under(host, tctx, tx, ty) {
+            Under::Tree(hit) => Some(Over {
+                def_id: tctx.def_id,
+                at: element::At::widget(hit.id, hit.rect, hit.scale, hit.indent),
+            }),
+            _ => None,
+        };
+        // the one it left lets go of the place it showed
+        if let Some(was) = over
+            && under.is_none_or(|u| (u.def_id, u.at.id) != (was.def_id, was.at.id))
+        {
+            gone(host, was, out);
+        }
+        let taken = under.filter(|u| {
+            element::with(host, tctx, u.at, |el, input| {
+                el.carry_over(&carry, (tx, ty), input)
+            })
+            .unwrap_or(false)
+        });
+        if let Some(u) = taken {
+            out.push(GestureEffect::Redraw(u.def_id));
+        } else if let Some(u) = under {
+            // asked and refused: it shows no place
+            gone(host, u, out);
+        }
+        if drop {
+            if let Some(u) = taken {
+                let events = element::with(host, tctx, u.at, |el, input| {
+                    el.carry_dropped(&carry, (tx, ty), input)
+                })
+                .unwrap_or_else(Events::none);
+                element::report(host, out, tctx, u.at.id, events);
+                gone(host, u, out);
+            }
+            host.set_carried(ctx.def_id, None);
+            out.push(GestureEffect::Redraw(ctx.def_id));
+            return;
+        }
+        self.pointer = if taken.is_some() {
+            Pointer::Grabbing
+        } else {
+            Pointer::NoDrop
+        };
+        host.set_carried(
+            ctx.def_id,
+            Some(Carried {
+                proxy: carry.proxy.clone(),
+                at: (cx as f32, cy as f32),
+            }),
+        );
+        out.push(GestureEffect::Redraw(ctx.def_id));
+        self.drag = Some(Drag::Carry { carry, over: taken });
+    }
+
+    /// **The carry ends with nothing done**: Escape while the button is
+    /// still down. The element that showed a place lets go of it.
+    pub(super) fn carry_off(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
+        let mut out = Vec::new();
+        if let Some(Drag::Carry { over, .. }) = self.drag.take() {
+            if let Some(was) = over {
+                gone(host, was, &mut out);
+            }
+            host.set_carried(ctx.def_id, None);
+            self.pointer = Pointer::Default;
+            out.push(GestureEffect::Redraw(ctx.def_id));
+        }
+        out
+    }
+}
+
+/// **Tells the element `over` addresses that the carry left it**, and draws
+/// its window again.
+fn gone(host: &mut Host, over: Over, out: &mut Vec<GestureEffect>) {
+    let Some(widget) = host
+        .window_def_mut(over.def_id)
+        .and_then(|tree| tree.find_mut(over.at.id))
+    else {
+        return;
+    };
+    let kind = match over.at.layer {
+        Some(layer) => widget.layer_body_mut(layer),
+        None => Some(&mut widget.kind),
+    };
+    if let Some(WidgetKind::Custom(el)) = kind {
+        el.carry_gone();
+    }
+    out.push(GestureEffect::Redraw(over.def_id));
+}

@@ -1115,6 +1115,18 @@ pub struct Popups {
     /// The section whose bar the pointer is over, which draws its fold mark
     /// lit: a press anywhere on the bar folds it.
     pub fold_hover: Option<i32>,
+    /// What a drag carries, drawn beside the pointer over every element.
+    pub carried: Option<Carried>,
+}
+
+/// **What a drag carries, as it follows the pointer**: its proxy, and where
+/// the pointer is, in the pixels of the window that gave it -- which, for a
+/// pane of the dock, may be past the pane's own edge, since the pane's popup
+/// layer is drawn over the whole dock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Carried {
+    pub proxy: crate::host::widget::element::Proxy,
+    pub at: (f32, f32),
 }
 
 /// **The rectangle a stack hangs off, as it stands now**: its owner's
