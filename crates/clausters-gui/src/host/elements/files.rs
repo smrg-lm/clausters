@@ -96,10 +96,6 @@ use naming::Naming;
 /// either side of a cell and the hairline between columns.
 const CELL_PAD: f32 = 16.0;
 
-/// How far the pointer goes, in logical pixels, before a press on an entry
-/// is a drag of it.
-const DRAG_SLOP: f64 = 4.0;
-
 /// **An entry cut or copied**, until it is pasted.
 #[derive(Debug, Clone)]
 struct Held {
@@ -1071,8 +1067,7 @@ impl Element for Files {
         // **an entry pressed and dragged is carried**, once the hand has
         // left the slop: the machine holds it from there
         if let Some(pressed) = self.pressed.take() {
-            let (dx, dy) = (at.0 - pressed.from.0, at.1 - pressed.from.1);
-            if dx.hypot(dy) <= DRAG_SLOP * f64::from(input.scale) {
+            if !Carry::past_slop(pressed.from, at, input.scale) {
                 self.pressed = Some(pressed);
                 return Events::none();
             }

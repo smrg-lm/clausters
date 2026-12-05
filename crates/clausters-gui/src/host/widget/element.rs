@@ -1216,6 +1216,16 @@ impl Carry {
         }
     }
 
+    /// How far the pointer goes, in logical pixels, before a press on what
+    /// an element carries is a carry of it.
+    pub const SLOP: f64 = 4.0;
+
+    /// **Whether a press at `from` has become a carry** with the pointer at
+    /// `at`: once it has gone past [`Self::SLOP`], at the window's `scale`.
+    pub fn past_slop(from: (f64, f64), at: (f64, f64), scale: f32) -> bool {
+        (at.0 - from.0).hypot(at.1 - from.1) > Self::SLOP * f64::from(scale)
+    }
+
     /// **Its items as strings**, for a kind whose items are an array of
     /// them (`"files"`); empty for any other shape.
     pub fn strings(&self) -> Vec<String> {

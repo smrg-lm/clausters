@@ -11,6 +11,13 @@
 //! rows selects the first whose first cell starts with it, as an open
 //! list's letters find an entry (`host::type_ahead`).
 //!
+//! **Rows an owner lets go are carried** (`carry`): a row pressed and
+//! dragged is a carry of the owner's kind holding the selected rows' items
+//! (the one pressed alone when it is not selected), which the machine takes
+//! to whatever element reads that kind. A press on a row of a selection of
+//! several keeps the selection until the hand lets go without dragging, so
+//! they can be carried together.
+//!
 //! The rows and their gestures are [`Rows`], which the file chooser
 //! ([`super::files`]) is built over too.
 
@@ -26,10 +33,10 @@ use crate::host::graphics::controls;
 use crate::host::graphics::table::{self, Column, Geometry, Look, Row};
 use crate::host::type_ahead::TypeAhead;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods,
+    Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Proxy,
 };
 use crate::host::widget::parse;
-use crate::host::widget::size::Natural;
+use crate::host::widget::size::{Natural, label_strip};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -197,6 +204,16 @@ impl Rows {
             rows.set_selected(v);
         }
         rows
+    }
+
+    /// How many rows a reader sees.
+    pub(crate) fn shown_len(&self) -> usize {
+        self.shown.len()
+    }
+
+    /// The cells of row `i`, by index into the rows.
+    pub(crate) fn row_cells(&self, i: usize) -> Option<&[String]> {
+        self.rows.get(i).map(|row| row.cells.as_slice())
     }
 
     /// Replaces the rows, and with them which are showing.
@@ -596,11 +613,47 @@ impl Rows {
     }
 }
 
+/// **What the rows give when they are dragged**: a carry of `kind`, each
+/// row's item from `items` (the row's index where there are none), shown by
+/// `icon` and the cell of column `name`. The `carry` prop's object, read
+/// whole; anything else is no carry.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+struct Carrying {
+    kind: String,
+    #[serde(default)]
+    items: Vec<Value>,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    name: usize,
+}
+
+/// The `carry` prop, or no carry.
+fn carrying_of(v: &Value) -> Option<Carrying> {
+    serde_json::from_value(v.clone()).ok()
+}
+
+/// **A row pressed**, until the hand drags it or lets go: where, and whether
+/// the click's selection waits for the release (a press on a row of a
+/// selection of several, which a drag carries whole).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Pressed {
+    row: usize,
+    from: (f64, f64),
+    waits: bool,
+}
+
 /// A list, a table or a tree.
 #[derive(Debug, Clone)]
 pub struct Table {
     rows: Rows,
     label: Option<String>,
+    /// **As tall as its rows** (`fit`), rather than as tall as its cell:
+    /// a list of a few fields, a property sheet, stands in a column as
+    /// long as what it lists.
+    fit: bool,
+    carry: Option<Carrying>,
+    pressed: Option<Pressed>,
 }
 
 pub(super) fn build(
@@ -610,6 +663,9 @@ pub(super) fn build(
     Ok(Box::new(Table {
         rows: Rows::from_props(props),
         label: parse::label(props),
+        fit: props.get("fit").and_then(parse::truthy).unwrap_or(false),
+        carry: props.get("carry").and_then(carrying_of),
+        pressed: None,
     }))
 }
 
@@ -627,12 +683,49 @@ impl Table {
             ..*input
         }
     }
+
+    /// **The carry of the rows a drag from row `row` takes**: the selected
+    /// ones when it is one of them, else that one alone.
+    fn carried(&self, carrying: &Carrying, row: usize) -> Carry {
+        let rows: Vec<usize> = if self.rows.selected.contains(&row) {
+            self.rows.selected.clone()
+        } else {
+            vec![row]
+        };
+        let items: Vec<Value> = rows
+            .iter()
+            .map(|&i| {
+                carrying
+                    .items
+                    .get(i)
+                    .cloned()
+                    .unwrap_or_else(|| Value::from(i))
+            })
+            .collect();
+        let label = self
+            .rows
+            .row_cells(rows[0])
+            .and_then(|cells| cells.get(carrying.name))
+            .cloned()
+            .unwrap_or_default();
+        let proxy = Proxy {
+            icon: carrying.icon.clone(),
+            label,
+            count: rows.len(),
+        };
+        Carry::new(&carrying.kind, Value::Array(items), proxy)
+    }
 }
 
 impl Element for Table {
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "label" => parse::set_label(&mut self.label, v),
+            "carry" => {
+                self.carry = carrying_of(v);
+                true
+            }
+            "fit" => parse::truthy(v).map(|b| self.fit = b).is_some(),
             _ => self.rows.set(key, v),
         }
     }
@@ -645,9 +738,24 @@ impl Element for Table {
         self.rows.draw(d, &inner, None);
     }
 
-    /// A surface: the rows are data, and data never sizes a widget.
-    fn natural(&self, _m: &Metrics, _scale: f32) -> Natural {
-        (None, None)
+    /// A surface: the rows are data, and data never sizes a widget -- but
+    /// one told to `fit` is as tall as its label, its header and its rows.
+    fn natural(&self, m: &Metrics, scale: f32) -> Natural {
+        if !self.fit {
+            return (None, None);
+        }
+        let size = self.rows.text_size * scale;
+        let row = table::row_h(size, m);
+        let header = if self.rows.columns.iter().any(|c| !c.title.is_empty()) {
+            row
+        } else {
+            0.0
+        };
+        let rows = self.rows.shown_len() as f32 * row;
+        (
+            None,
+            Some(label_strip(self.label.is_some(), size, m) + 2.0 * m.pad + header + rows),
+        )
     }
 
     fn info(&self) -> Vec<(String, Value)> {
@@ -684,20 +792,58 @@ impl Element for Table {
                 ]));
             }
             Some(Hit::Disclosure(i)) => self.rows.toggle(i),
-            Some(Hit::Row(i)) => self.rows.click(i, input.mods, input.clicks),
+            Some(Hit::Row(i)) => {
+                let carries = self.carry.is_some() && input.clicks == 1;
+                // a press on a row of a selection of several keeps it until
+                // the release, for a drag to carry them all
+                let waits = carries
+                    && !input.mods.ctrl
+                    && !input.mods.shift
+                    && self.rows.selected.len() > 1
+                    && self.rows.selected.contains(&i);
+                if carries {
+                    self.pressed = Some(Pressed {
+                        row: i,
+                        from: at,
+                        waits,
+                    });
+                }
+                if waits {
+                    return Claim::take();
+                }
+                self.rows.click(i, input.mods, input.clicks)
+            }
             None => return Claim::take(),
         };
         Claim::events(self.rows.events(&changed))
     }
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
+        // **a row pressed and dragged is carried**, once the hand has left
+        // the slop: the machine holds it from there
+        if let (Some(pressed), Some(carrying)) = (self.pressed, self.carry.as_ref())
+            && Carry::past_slop(pressed.from, at, input.scale)
+        {
+            self.pressed = None;
+            return Events::none().and_carry(self.carried(carrying, pressed.row));
+        }
         self.rows.drag_bar(at, &self.placed(input));
         Events::none()
     }
 
-    fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
+    fn release(&mut self, _at: (f64, f64), _inside: bool, input: &Input) -> Events {
         self.rows.release_bar();
-        Events::none()
+        // a press that waited on the release, let go where it was, picks
+        // its row as a click does
+        match self.pressed.take() {
+            Some(Pressed {
+                row, waits: true, ..
+            }) => {
+                let changed = self.rows.click(row, input.mods, 1);
+                self.rows.events(&changed)
+            }
+            _ => Events::none(),
+        }
     }
 
     fn accepts_focus(&self) -> bool {
@@ -769,9 +915,13 @@ mod tests {
 
     fn table(json: &str) -> Table {
         assert!(build(&props(json), &[]).is_ok());
+        let props = props(json);
         Table {
-            rows: Rows::from_props(&props(json)),
+            rows: Rows::from_props(&props),
             label: None,
+            fit: false,
+            carry: props.get("carry").and_then(carrying_of),
+            pressed: None,
         }
     }
 

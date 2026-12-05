@@ -2494,6 +2494,18 @@ export function row(
     return out;
 }
 
+/**
+ * What a {@link table}'s rows give when they are dragged: a carry of `kind`,
+ * one item per row (the row's index where there are none), shown by `icon`
+ * and the cell of column `name`.
+ */
+export interface CarrySpec {
+    kind: string;
+    items?: readonly unknown[];
+    icon?: string;
+    name?: number;
+}
+
 /** A column of a {@link table}: its title, or a title and a fixed width. */
 export type ColumnSpec = string | { title: string; w?: number };
 
@@ -2518,6 +2530,12 @@ export type ColumnSpec = string | { title: string; w?: number };
  * mark and asks; send the rows back in the new order. With the focus, the
  * arrows walk the rows, Left and Right fold and unfold, Enter activates, and
  * a name typed selects the first row whose first cell starts with it.
+ *
+ * A table is as tall as the room it is given; with `fit` it is as tall as its
+ * rows, for a few fields listed in a column. With `carry` --
+ * `{ kind, items, icon, name }` -- its rows are dragged out of it as a carry
+ * of that kind, holding the selected rows' items, to whatever element takes
+ * it (a `multitrack` takes `"sources"`).
  */
 export function table(
     options: WidgetOptions & {
@@ -2528,9 +2546,11 @@ export function table(
         sort?: readonly [number, "up" | "down"];
         label?: string;
         textSize?: number;
+        fit?: boolean;
+        carry?: CarrySpec;
     } = {},
 ): View {
-    const { rows, columns, selected, multiple, sort, label: text, textSize, ...rest } = options;
+    const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, ...rest } = options;
     return node("table", {
         ...rest,
         ...drop([
@@ -2541,6 +2561,8 @@ export function table(
             ["label", text],
             ["text_size", textSize],
             ["multiple", flag(multiple)],
+            ["fit", flag(fit)],
+            ["carry", carry],
         ]),
     });
 }

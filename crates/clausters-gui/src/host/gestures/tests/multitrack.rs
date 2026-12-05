@@ -86,3 +86,110 @@ fn two_presses_close_in_time_and_place_are_one_double_click() {
     ctx.now_ms = 5_100.0;
     assert_eq!(g.count_press(&ctx, 400.0, 51.0), 1);
 }
+
+/// **Rows of a list are carried onto the tracks**: two sources selected in
+/// a list that gives them are dragged together, shown beside the pointer
+/// as two, refused over a label, and let go over the second track, which
+/// the multitrack reports as the second under the pointer and that track's
+/// name -- and under the last track, as no track. A row pressed and let go
+/// without a drag is a click that picks it alone.
+#[test]
+fn rows_of_a_list_are_carried_onto_the_tracks() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"row","children":[
+            {"id":20,"type":"table","w":160,"multiple":true,
+             "columns":["Name"],"rows":[["one.wav"],["two.wav"],["three.wav"]],
+             "selected":[0,1],
+             "carry":{"kind":"sources","icon":"music","name":0,
+                      "items":[{"source":4,"seconds":1.0},{"source":5,"seconds":2.0},
+                               {"source":6,"seconds":0.5}]}},
+            {"id":21,"type":"label","text":"nothing","w":60},
+            {"id":70,"type":"multitrack","snap":0,"weight":1,
+             "sample_rate":48000,
+             "tracks":["one", "", 60, 0, 0, 1.0, 1, "two", "", 60, 0, 0, 1.0, 1],
+             "clips":["a","one",0,480000,0,"",-1]}]}"#,
+    );
+    no_status_bar(&mut host, 1);
+    host.sync_track_totals();
+    let (mut g, ctx) = (Gestures::default(), GestureCtx::new(1, 900, 400));
+    let list = placed_rect(&host, &ctx, 20);
+    let stack = placed_rect(&host, &ctx, 70);
+    let label = placed_rect(&host, &ctx, 21);
+    let row = |k: usize| {
+        (
+            f64::from(list.x) + 30.0,
+            f64::from(list.y) + 32.0 + 22.0 * k as f64,
+        )
+    };
+    let first = row(0);
+    let carried = |host: &Host| host.popups(1).and_then(|p| p.carried.clone());
+    // a press on a row of the selection keeps it, for a drag to carry both
+    g.press(&mut host, &ctx, first.0, first.1);
+    g.drag_to(&mut host, &ctx, first.0 + 12.0, first.1);
+    assert!(g.carrying(), "past the slop, the rows are carried");
+    let proxy = carried(&host).expect("shown beside the pointer").proxy;
+    assert_eq!((proxy.label.as_str(), proxy.count), ("one.wav", 2));
+    assert_eq!(proxy.icon.as_deref(), Some("music"));
+    let over_label = (
+        f64::from(label.x + label.w * 0.5),
+        f64::from(label.y + label.h * 0.5),
+    );
+    g.drag_to(&mut host, &ctx, over_label.0, over_label.1);
+    assert_eq!(g.pointer(), crate::host::pointer::Pointer::NoDrop);
+    // the second track, a quarter of the way along the axis
+    let body = {
+        let h = interact::hit(
+            &host,
+            1,
+            900,
+            400,
+            f64::from(stack.x + stack.w * 0.5),
+            f64::from(stack.y + 10.0),
+            &|_, _| 1,
+        )
+        .unwrap();
+        interact::time_of(&h.chain).unwrap().1.body
+    };
+    let x = f64::from(body.x) + f64::from(body.w) * 0.25;
+    let on_second = (x, f64::from(stack.y) + 90.0);
+    g.drag_to(&mut host, &ctx, on_second.0, on_second.1);
+    assert_eq!(g.pointer(), crate::host::pointer::Pointer::Grabbing);
+    let effects = g.release(&mut host, &ctx, on_second.0, on_second.1);
+    assert!(!g.carrying() && carried(&host).is_none());
+    let args = emitted_args(&effects, 70).expect("the drop is reported");
+    let text = |i: usize| match &args[i] {
+        OscType::String(s) => s.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((text(0).as_str(), text(1).as_str()), ("dropped", "sources"));
+    let items: serde_json::Value = serde_json::from_str(&text(2)).unwrap();
+    assert_eq!(items[0]["source"], 4);
+    assert_eq!(items[1]["source"], 5);
+    let place: serde_json::Value = serde_json::from_str(&text(3)).unwrap();
+    assert_eq!(place["track"], "two");
+    let at = place["at"].as_f64().unwrap();
+    assert!((at - 2.5).abs() < 0.1, "a quarter of ten seconds: {at}");
+    // under the last track there is none: the owner makes one
+    let under = (x, f64::from(stack.y + stack.h) - 4.0);
+    g.press(&mut host, &ctx, first.0, first.1);
+    g.drag_to(&mut host, &ctx, under.0, under.1);
+    let effects = g.release(&mut host, &ctx, under.0, under.1);
+    let args = emitted_args(&effects, 70).expect("the drop is reported");
+    let OscType::String(place) = &args[3] else {
+        panic!()
+    };
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(place).unwrap()["track"],
+        serde_json::Value::Null
+    );
+    // a press let go without a drag picks the row alone
+    let effects = {
+        let mut out = g.press(&mut host, &ctx, first.0, first.1);
+        out.extend(g.release(&mut host, &ctx, first.0, first.1));
+        out
+    };
+    assert_eq!(
+        emitted_args(&effects, 20),
+        Some(vec![OscType::String("select".into()), OscType::Int(0)])
+    );
+}

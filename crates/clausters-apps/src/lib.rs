@@ -37,6 +37,7 @@ pub mod chrome;
 pub mod closing;
 pub mod editing;
 pub mod file;
+pub mod file_list;
 pub mod files;
 pub mod forms;
 pub mod kinds;

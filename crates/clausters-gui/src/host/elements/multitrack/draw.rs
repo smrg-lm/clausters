@@ -368,6 +368,7 @@ impl Multitrack {
                 theme.ruler_text,
             );
         }
+        self.paint_landing(d, ctx);
         self.draw_readout(d, ctx);
     }
 

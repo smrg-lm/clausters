@@ -109,6 +109,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snap: number_f64(props, "snap", 0.0).max(0.0),
         editor: EditorProps::parse(props, RulerY::Off),
         sizing: None,
+        landing: None,
         label: label(props),
         view: props
             .get("view")

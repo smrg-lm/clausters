@@ -34,7 +34,7 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, TrackRow};
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
+    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
     SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -55,6 +55,7 @@ use clausters_gui_draw::rect::Rect;
 // with their question.
 mod context;
 mod draw;
+mod drop;
 mod hand;
 mod props;
 mod rows;
@@ -328,6 +329,9 @@ pub struct Multitrack {
     fading: Option<Fading>,
     /// The row a drag is resizing, when it is on one.
     sizing: Option<Sizing>,
+    /// **Where a carry over the tracks would land** ([`drop`]), while one
+    /// is over them.
+    landing: Option<drop::Landing>,
 }
 
 impl Default for Multitrack {
@@ -371,6 +375,7 @@ impl Default for Multitrack {
             block: Vec::new(),
             fading: None,
             sizing: None,
+            landing: None,
         }
     }
 }
@@ -507,6 +512,15 @@ impl Element for Multitrack {
     }
     fn release(&mut self, at: (f64, f64), inside: bool, input: &Input) -> Events {
         self.released(at, inside, input)
+    }
+    fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
+        self.carried_over(carry, at, input)
+    }
+    fn carry_gone(&mut self) {
+        self.carried_away();
+    }
+    fn carry_dropped(&mut self, carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
+        self.carried_in(carry)
     }
     fn wheel(&mut self, at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
         self.wheeled(at, delta, input)

@@ -5,8 +5,19 @@ use super::*;
 use crate::audio::dialogs::{self, Form};
 use crate::forms::{self, Said};
 
-/// How wide the list's column for the playing mark is.
-const FILE_MARK_W: f64 = 18.0;
+/// **The list of its open files**, derived from the one list of sound
+/// files ([`crate::file_list`]): the mark and the name, one at a time.
+const FILES: crate::file_list::List<'static> = crate::file_list::List {
+    name: "files",
+    title: "Files",
+    columns: &[
+        crate::file_list::Column::Mark,
+        crate::file_list::Column::Name,
+    ],
+    width: 180.0,
+    multiple: false,
+    carry: None,
+};
 
 impl AudioEditor {
     /// **Whether a file is open**: an editor may hold none, before its first
@@ -383,7 +394,7 @@ impl AudioEditor {
 
     /// **The list's rows and the row in focus**: each open file's name, the
     /// one a pass is playing marked with the transport's play sign.
-    fn file_rows(&self) -> (Vec<Value>, Vec<usize>) {
+    fn file_rows(&self) -> (Vec<crate::file_list::Row>, Vec<usize>) {
         let selected = self
             .open_files
             .rows
@@ -403,7 +414,14 @@ impl AudioEditor {
                 } else {
                     ""
                 };
-                json!([mark, f["label"]])
+                crate::file_list::Row {
+                    key: f["id"].clone(),
+                    mark: mark.into(),
+                    name: f["label"].as_str().unwrap_or_default().into(),
+                    used: None,
+                    shape: None,
+                    item: Value::Null,
+                }
             })
             .collect();
         (rows, selected)
@@ -421,7 +439,7 @@ impl AudioEditor {
         let (rows, selected) = self.file_rows();
         vec![Correction {
             widget: i64::from(widget),
-            props: json!({"rows": rows, "selected": selected}),
+            props: FILES.props(&rows, &selected),
         }]
     }
 
@@ -446,9 +464,7 @@ impl AudioEditor {
             children.insert(
                 index,
                 json!({"type": "layout", "flow": "row", "margin": 0, "weight": 1,
-                "children": [{"type": "table", "id": widget, "name": "files", "w": 180,
-                    "columns": [{"title": "", "w": FILE_MARK_W}, "Files"],
-                    "rows": rows, "selected": selected, "multiple": false}, picture]}),
+                "children": [FILES.table(widget, &rows, &selected), picture]}),
             );
         }
     }

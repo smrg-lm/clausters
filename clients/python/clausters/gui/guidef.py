@@ -1869,6 +1869,7 @@ def row(*cells, depth: int | None = None, open: bool | None = None) -> dict:
 
 def table(*, rows=None, columns=None, selected=None, multiple: bool | None = None,
           sort=None, label: str | None = None, text_size: float | None = None,
+          fit: bool | None = None, carry: dict | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
 
@@ -1891,14 +1892,22 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
     and which column carries the mark. With the focus, the arrows walk the
     rows, Left and Right fold and unfold, Enter activates, and a name typed
-    selects the first row whose first cell starts with it."""
+    selects the first row whose first cell starts with it.
+
+    A table is as tall as the room it is given; with ``fit`` it is as tall as
+    its rows, for a few fields listed in a column. With ``carry`` --
+    ``{"kind": ..., "items": [...], "icon": ..., "name": column}`` -- its rows
+    are dragged out of it as a carry of that kind, holding the selected rows'
+    items, to whatever element takes it (a ``multitrack`` takes ``"sources"``)."""
     extra = _drop_none(rows=None if rows is None else list(rows),
                        columns=None if columns is None else list(columns),
                        selected=None if selected is None else list(selected),
                        sort=None if sort is None else list(sort),
-                       label=label, text_size=text_size, color=color)
+                       label=label, text_size=text_size, color=color, carry=carry)
     if multiple is not None:
         extra["multiple"] = 1 if multiple else 0
+    if fit is not None:
+        extra["fit"] = 1 if fit else 0
     return node("table", id=id, **extra, **props)
 
 
