@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// Env var naming the folder the working folders are made in.
+/// Env var naming the folder to keep caches in, in place of the platform's.
 pub const CACHE_DIR_ENV: &str = "CLAUSTERS_CACHE_DIR";
 
 /// The extension of the file beside a working folder its session holds
@@ -40,16 +40,27 @@ const LOCK: &str = "lock";
 /// between must not read that moment as a dead session.
 const SETTLED: Duration = Duration::from_secs(60);
 
-/// **Where working folders are made**: `$CLAUSTERS_CACHE_DIR` where it is
-/// set, else the platform's cache folder (`folders::cache`: `%LOCALAPPDATA%`
-/// on Windows, `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache`
-/// elsewhere) under `clausters/work`, and the system's temporary directory
-/// only where the platform names none.
+/// **Where working folders are made**: `clausters/work` under
+/// `$CLAUSTERS_CACHE_DIR` where it is set, else under the platform's cache
+/// folder (`folders::cache`: `%LOCALAPPDATA%` on Windows, `~/Library/Caches`
+/// on macOS, `$XDG_CACHE_HOME` or `~/.cache` elsewhere), and in the system's
+/// temporary directory only where the platform names none.
+///
+/// **It is a folder nothing else writes in**, whatever the variable names:
+/// a [`sweep`] removes every folder of it no session holds, so the folder a
+/// user names is never itself the one swept.
 pub fn root() -> PathBuf {
-    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV).filter(|v| !v.is_empty()) {
-        return PathBuf::from(dir);
-    }
-    match clausters_core::platform::folders::cache() {
+    root_under(
+        std::env::var_os(CACHE_DIR_ENV)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(clausters_core::platform::folders::cache),
+    )
+}
+
+/// [`root`] under the folder caches are kept in.
+fn root_under(cache: Option<PathBuf>) -> PathBuf {
+    match cache {
         Some(cache) => cache.join("clausters").join("work"),
         None => std::env::temp_dir().join("clausters-work"),
     }
@@ -193,6 +204,22 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("clausters-ws-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
+    }
+
+    /// **The folder a user names for the caches is not the one swept**: what
+    /// it holds, theirs and of other programs, is there after a session.
+    #[test]
+    fn a_sweep_leaves_the_folder_named_for_the_caches_alone() {
+        let named = scratch("named");
+        let theirs = named.join("photos");
+        fs::create_dir_all(&theirs).unwrap();
+        fs::write(theirs.join("a.jpg"), b"theirs").unwrap();
+        aged(&theirs);
+        let root = root_under(Some(named.clone()));
+        assert_eq!(root, named.join("clausters").join("work"));
+        drop(Workspace::create_in(&root, "audio").unwrap());
+        assert!(theirs.join("a.jpg").exists());
+        let _ = fs::remove_dir_all(&named);
     }
 
     #[test]

@@ -160,7 +160,7 @@ size of the stroke, spliced over the frames it was drawn on. An undo is the list
 so it costs the list and not the samples, and a take of an hour cuts and pastes as fast as
 one of a second. The files a history or the clipboard can still reach are kept, and
 deleted when nothing can. **A file changed on disk is said**: when the window comes back, the files the take reads are looked at, and one another program changed or removed since the editor read it is said on the window's status bar; the editor's own save is no change. The working folder is the host's, a folder of the user's cache on disk
-(`clausters/work` under the platform's cache folder, or `$CLAUSTERS_CACHE_DIR`), and goes with
+(`clausters/work` under the platform's cache folder, or under `$CLAUSTERS_CACHE_DIR` where it is set), and goes with
 the window; one a host left when its process was killed goes the next time any editor opens. A
 render that fails takes away what it had written there. A WAV, RF64 or W64 file is read where it
 is; any other (an MP3, a FLAC) is decoded into the working folder a run at a time when it
