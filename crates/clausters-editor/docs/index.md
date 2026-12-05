@@ -2,8 +2,8 @@
 
 A Python editor with a **persistent interactive session**: the code you
 evaluate stays alive in the session, and its output appears in the *post* window.
-It also runs as a page in a browser tab, for JavaScript on the clausters engine:
-[The editor in a page](page.md).
+It also runs as a page in a browser tab, for JavaScript on the clausters
+engine, and the page has a book of its own.
 
 The keys, the documentation and the window are the editor's, the same in the
 page: [The editor](editor.md).

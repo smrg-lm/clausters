@@ -3,7 +3,7 @@
 // -- presses the editor's keys, types into it and reads its post window,
 // and the browser gives the page the one gesture a page waits for before its
 // audio. What it checks is the JavaScript session's behaviour as the editor's
-// documentation describes it (docs/page.md), against the real clausters
+// documentation describes it (page/docs/page.md), against the real clausters
 // engine and GUI host the page brings up.
 //
 //   ./build.sh && npm test -- [chrome|firefox]
