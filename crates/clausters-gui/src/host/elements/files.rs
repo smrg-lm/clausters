@@ -48,7 +48,9 @@
 //! asks for one by its `tool` prop, and F2 renames. They act on what is
 //! selected and shown, so an owner names no path: a rename is typed over the
 //! entry where it is listed, and a new folder in a row of its own
-//! ([`naming`]), Enter giving the name and Escape giving it up. An owner
+//! ([`naming`]), Enter giving the name and Escape giving it up. **A delete is
+//! never done from here**: picked in the menu it is reported (`"delete"
+//! <path>`), and its owner asks the reader and then for the change. An owner
 //! that has the paths asks for the change itself (its `change` prop, a
 //! [`Change`]). Either way the front carries it out, the chooser reports
 //! `"changed" <why>` (empty when it went well) and lists its directory
@@ -489,7 +491,9 @@ impl Files {
     }
 
     /// **`tool` used on what is selected and shown.** Answers whether it was:
-    /// not one its owner left out, nor one with nothing to act on.
+    /// not one its owner left out, nor one with nothing to act on, nor a
+    /// delete, which is its owner's to ask about and to ask for
+    /// ([`Self::deleting`]).
     fn use_tool(&mut self, tool: Tool) -> bool {
         if !self.tools.contains(&tool) {
             return false;
@@ -501,14 +505,24 @@ impl Files {
             Tool::Upload => Some(Change::Upload(self.folder_at())),
             Tool::UploadFolder => Some(Change::UploadFolder(self.folder_at())),
             Tool::Download => self.selected_entry().map(Change::Download),
-            Tool::Delete => self.selected_entry().map(Change::Remove),
-            Tool::NewFolder | Tool::Rename => None,
+            Tool::Delete | Tool::NewFolder | Tool::Rename => None,
         };
         let Some(change) = change else {
             return false;
         };
         self.chooser.ask_change(change);
         true
+    }
+
+    /// **The delete of the entry selected, asked of its owner**: `"delete"
+    /// <path>`. `None` where its owner left the tool out, and with nothing
+    /// selected: the folder shown is never what is deleted.
+    fn deleting(&self) -> Option<Events> {
+        let path = self
+            .selected_entry()
+            .filter(|_| self.tools.contains(&Tool::Delete))?;
+        let asked = ["delete".into(), path].map(OscType::String);
+        Some(Events::none().and_interface(asked.into()))
     }
 
     /// **A name to be typed in the list**: over the entry selected last, or
@@ -973,9 +987,10 @@ impl Element for Files {
                     ),
                 );
             }
-            return Tool::read(name)
-                .filter(|tool| self.use_tool(*tool))
-                .map(|_| Events::none());
+            return match Tool::read(name)? {
+                Tool::Delete => self.deleting(),
+                tool => self.use_tool(tool).then(Events::none),
+            };
         }
         let did = self.naming.as_mut()?.field.command(name, input);
         self.named(did)
@@ -1063,15 +1078,16 @@ impl Element for Files {
         }
     }
 
-    /// **What is done to the entry under the pointer**, which it selects: its
-    /// owner's actions on a file of their kinds, then the tools it is enabled.
-    /// In a list it has none but those, and where there is nothing to offer it
+    /// **What is done to the entry under the pointer**, which it selects, and
+    /// says so: its owner's actions on a file of their kinds, then the tools
+    /// it is enabled. In a list it has none but those, and one with neither
     /// has no menu.
-    fn context_menu(&mut self, at: (f64, f64), input: &Input) -> Option<Vec<Entry>> {
+    fn context_menu(&mut self, at: (f64, f64), input: &Input) -> Option<(Vec<Entry>, Events)> {
         let input = &self.placed(input);
-        if self.naming.is_some() {
+        if self.naming.is_some() || (self.actions.is_empty() && self.tools.is_empty()) {
             return None;
         }
+        let before = self.rows.selected.clone();
         match self.rows.hit(at, input) {
             Some(Hit::Row(i) | Hit::Disclosure(i)) => {
                 if !self.rows.selected.contains(&i) {
@@ -1102,7 +1118,12 @@ impl Element for Files {
             };
             if acts { entry } else { entry.disabled() }
         }));
-        (!menu.is_empty()).then_some(menu)
+        let events = if self.rows.selected == before {
+            Events::none()
+        } else {
+            self.selection()
+        };
+        Some((menu, events))
     }
 
     fn wants_change(&mut self) -> Option<ChangeAsk> {
@@ -1385,7 +1406,7 @@ mod tests {
         f.set_open("/work/audio", true);
         serve(&mut f, WORK);
         let verbs = |f: &mut Files, at: (f64, f64)| -> Vec<String> {
-            let menu = f.context_menu(at, &input(&m)).expect("a menu");
+            let (menu, _) = f.context_menu(at, &input(&m)).expect("a menu");
             menu.iter().filter_map(|e| e.verb.clone()).collect()
         };
         let take = on_row(&f, &m, 1);
@@ -1849,21 +1870,54 @@ mod tests {
             asked(&mut f),
             Some(Change::Download("/takes/kick.wav".into()))
         );
-        assert!(f.set("tool", &Value::from("delete")));
-        assert_eq!(
-            asked(&mut f),
-            Some(Change::Remove("/takes/kick.wav".into()))
-        );
         select(&mut f, 1);
         assert!(f.set("tool", &Value::from("download")), "a folder, whole");
         assert_eq!(asked(&mut f), Some(Change::Download("/takes/old".into())));
-        assert!(f.set("tool", &Value::from("delete")));
-        assert_eq!(asked(&mut f), Some(Change::Remove("/takes/old".into())));
         select(&mut f, 0);
         assert!(
-            !f.set("tool", &Value::from("delete")),
+            !f.set("tool", &Value::from("download")),
             "the way up is no entry"
         );
+    }
+
+    /// **A delete is asked of the owner and never done**, whichever way it is
+    /// asked for: of the entry selected, and with none selected of nothing,
+    /// which leaves the folder shown alone.
+    #[test]
+    fn a_delete_is_asked_of_the_owner_and_never_done() {
+        let m = Metrics::default();
+        let mut f = with_tools(r#"["new_folder","delete"]"#);
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let mut keys = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        assert_eq!(f.command("delete", &mut keys), None, "nothing is selected");
+        select(&mut f, 0);
+        assert_eq!(f.command("delete", &mut keys), None, "nor is the way up");
+        for (row, path) in [(2, "/takes/kick.wav"), (1, "/takes/old")] {
+            // the menu selects what it is over, and says so
+            let at = on_row(&f, &m, row);
+            let (_, mut selected) = f.context_menu(at, &input(&m)).expect("a menu");
+            assert!(
+                selected
+                    .take_interface()
+                    .contains(&["entry", path].map(|s| OscType::String(s.into())).into())
+            );
+            let asked_of = said(f.command("delete", &mut keys));
+            assert_eq!(asked_of, [format!("delete {path}")]);
+            assert!(!f.set("tool", &Value::from("delete")));
+            assert_eq!(asked(&mut f), None, "nothing is removed");
+        }
+        // over no entry the selection goes, and that is said too
+        let (_, mut none) = f.context_menu((20.0, 290.0), &input(&m)).expect("a menu");
+        assert!(
+            none.take_interface()
+                .contains(&["entry", ""].map(|s| OscType::String(s.into())).into())
+        );
+        assert_eq!(f.command("delete", &mut keys), None);
     }
 
     /// **A rename is typed over the entry**: F2, the stem selected so the

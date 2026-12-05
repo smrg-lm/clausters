@@ -2206,11 +2206,15 @@ pub trait Element: fmt::Debug {
     /// its own. The entries' verbs come back through
     /// [`command`](Element::command), or as the host's verbs where they name
     /// one. `None` for an element with nothing to offer there.
+    ///
+    /// **An element that selects what the menu is over says so**, in the
+    /// events beside the entries, as it does for a press: whoever follows its
+    /// selection acts on what is seen selected.
     fn context_menu(
         &mut self,
         _at: (f64, f64),
         _input: &Input,
-    ) -> Option<Vec<crate::host::menu::Entry>> {
+    ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
         None
     }
 

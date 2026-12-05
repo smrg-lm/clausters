@@ -1987,6 +1987,22 @@ give, and four of them and the code editor would have had the same one. The
 host puts it in over the window and frees it as it closes, and a window its
 owner defines again meanwhile keeps it.
 
+*(2026-12-04: the button chooses the folder selected, and only the choice
+falls back to the folder shown.)* A folder's dialog answered the folder shown
+whatever was selected in it, so New Project made a project of the folder
+above the one the hand was on. The platforms' dialogs choose the one selected
+and fall back to the one shown, and so does this one, with the field naming
+which it is. The fallback is what lost a folder to the old Delete, so it is
+the choice's alone: the tools act on the entry selected or on nothing. The
+button could only be trusted to the selection once the dialog's was the
+chooser's: the secondary button moved the one without telling the other, and
+a hidden or removed entry stayed selected for the dialog. A delete picked in
+the chooser's menu, or in the code editor's tree of a page's project, went
+unasked; the chooser now does none by itself and reports it, so an owner that
+asks nothing deletes nothing. An upload over a file that exists is refused,
+as a rename is: the browser's picker is the front's, so there is no moment
+before the copy at which the dialog could ask.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

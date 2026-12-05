@@ -216,7 +216,7 @@ fn clear_and_keep() {
     }
     assert_eq!(v.post.text(), "2\n3\n4");
     let m = Metrics::default();
-    let entries = v.context_menu((0.0, 0.0), &input(&m, 1, false)).unwrap();
+    let (entries, _) = v.context_menu((0.0, 0.0), &input(&m, 1, false)).unwrap();
     assert!(entries.iter().any(|e| e.label == "Clear"));
     let mut clip = Clip::default();
     let mut keys = KeyInput {

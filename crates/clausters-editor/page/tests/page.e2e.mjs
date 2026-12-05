@@ -594,6 +594,16 @@ try {
       await tool("upload", true);
       await sleep(1000);
       check((await sketches()) === "brought.mjs kept/ two.mjs", "Upload copies a file from the disk into the folder shown");
+      writeFileSync(join(disk, "brought.mjs"), "// another\n");
+      await page.chooseNext(join(disk, "brought.mjs"));
+      await reopen();
+      await tool("upload", true);
+      await sleep(1000);
+      const kept = await evaluate(`(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("sketches");
+        return (await (await dir.getFileHandle("brought.mjs")).getFile()).text();
+      })()`);
+      check(kept === "// from the disk\n", "and takes the place of none that is there");
     }
     await reopen();
     await select(page.chooseNext ? 3 : 2);
@@ -678,6 +688,34 @@ try {
     const inside = await held("piece");
     check(inside.includes("defs/synthdefs/piece_tone.json") && inside.includes("defs/faustdefs/piece_faust.json"),
       "and keeps its defs of both families in it");
+
+    // a delete in the tree: asked first, and of the entry selected
+    const gone = (what) =>
+      evaluate(`(async () => {
+        const piece = await (await navigator.storage.getDirectory()).getDirectoryHandle("piece");
+        if (${JSON.stringify(what)} === "make") await piece.getDirectoryHandle("0 gone", { create: true });
+        for await (const name of piece.keys()) if (name === "0 gone") return false;
+        return true;
+      })()`);
+    await gone("make");
+    await host(`host.set(${TREE}, { refresh: 1, focus: 1 })`);
+    await sleep(800);
+    const inTree = (name) => host(`host.pressKey(${TREE - 1}, ${JSON.stringify(name)})`);
+    await inTree("Home");
+    await sleep(300);
+    const askDelete = async () => {
+      await host(`host.verb(${TREE - 1}, "project:delete")`);
+      await sleep(800);
+    };
+    await askDelete();
+    await press("Return");
+    await sleep(800);
+    check(!(await gone()), "the tree's Delete asks first, where Enter is Cancel");
+    await askDelete();
+    await press("Tab");
+    await press("space");
+    check(await until(() => gone()), "and its Delete deletes the folder selected");
+    check((await held("piece")) === inside, "and nothing else of the project");
 
     // out of the page: the folder as a zip, unpacked on the disk
     const disk = mkdtempSync(join(tmpdir(), "editor-page-project-"));

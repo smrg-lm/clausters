@@ -35,6 +35,13 @@
 //! eye, or `Ctrl+H`); a name typed over the list selects the first that
 //! starts with it. What the hand chose of these -- the order, the hidden
 //! files shown -- is kept from one opening to the next, as the folder is.
+//!
+//! **What its button acts on is what is seen selected**, as in the platforms'
+//! dialogs: where a folder is chosen, the one selected, which its field
+//! names, and the one shown only with nothing selected or typed, which the
+//! empty field names too; an open goes into a folder selected. **A tool has
+//! no such fallback**: a rename and a delete are of the entry selected, or of
+//! nothing.
 
 mod hosting;
 mod places;
@@ -408,12 +415,7 @@ impl Question {
                 )
             }
             Question::Delete { path, folder } => {
-                let (dir, name) = split(path);
-                let what = if *folder { "folder" } else { "file" };
-                (
-                    format!("Delete the {what} \"{name}\"?"),
-                    format!("It is in {dir}. It is deleted for good: there is no undoing it."),
-                )
+                clausters_apps::files::delete_question(path, *folder)
             }
         }
     }
@@ -446,8 +448,9 @@ pub struct Drawn {
     names: Option<Vec<String>>,
     /// The files the chooser has selected.
     selected: Vec<String>,
-    /// The entry it has selected last, a file or a folder: what a rename and
-    /// a delete act on.
+    /// The entry it has selected last, a file or a folder, and `None` with
+    /// none: what a rename and a delete act on, which **never falls back to
+    /// the folder shown**. Only what a folder's dialog chooses does.
     entry: Option<String>,
     /// What the name field holds.
     typed: String,
@@ -531,10 +534,14 @@ impl Drawn {
     }
 
     /// **Shows the hidden files, or leaves them out**: the chooser told,
-    /// and the switch says which.
+    /// and the switch says which. A hidden one selected is let go of as it
+    /// is left out: nothing unseen is acted on.
     fn toggle_hidden(&mut self) -> Answer {
         self.show_hidden = !self.show_hidden;
         let mut answer = Answer::set(self.at(FILES), json!({"show_hidden": self.show_hidden}));
+        if !self.show_hidden {
+            self.let_go(|path| !files::hidden(files::name(path)), &mut answer);
+        }
         answer.push(self.at(HIDDEN), self.hidden_switch());
         answer
     }
@@ -637,17 +644,48 @@ impl Drawn {
         }
     }
 
+    /// Whether the name field holds what the chooser has selected, rather
+    /// than a name typed or a save's.
+    fn name_is_selected(&self) -> bool {
+        self.request.mode != Mode::Save
+            && (self.selected.contains(&self.typed) || self.entry.as_ref() == Some(&self.typed))
+    }
+
+    /// **Only what `stays` is still selected**, as the chooser has it, and a
+    /// name that was the selection's goes with it: what is not seen selected
+    /// is neither chosen nor acted on.
+    fn let_go(&mut self, stays: impl Fn(&str) -> bool, answer: &mut Answer) {
+        if self.selected.is_empty() && self.entry.is_none() {
+            return;
+        }
+        let followed = self.name_is_selected();
+        self.selected.retain(|path| stays(path));
+        self.entry = self.entry.take().filter(|path| stays(path));
+        self.usables(answer);
+        if followed && !self.name_is_selected() {
+            self.name_is(String::new(), answer);
+        }
+    }
+
+    /// **Where the chooser is, said**: on the bar, and where a folder is
+    /// chosen in its field too, quietly, since with nothing selected or typed
+    /// the folder shown is the one chosen.
+    fn says_where(&self, answer: &mut Answer) {
+        answer.push(self.at(BAR), json!({"path": self.dir}));
+        if self.request.mode == Mode::Folder {
+            answer.push(self.at(NAME), json!({"placeholder": self.dir}));
+        }
+    }
+
     /// **The chooser is in folder `to`**, gone there by the hand or asked:
     /// what the last one held is gone, and the bar and the way back say
     /// where it is.
     fn moved(&mut self, to: String, answer: &mut Answer) {
         self.dir = to.clone();
-        self.last = Some(to.clone());
+        self.last = Some(to);
         self.names = None;
-        self.selected.clear();
-        self.entry = None;
-        self.usables(answer);
-        answer.push(self.at(BAR), json!({"path": to}));
+        self.let_go(|_| false, answer);
+        self.says_where(answer);
         answer.push(
             self.at(PLACES),
             json!({"selected": self.places()["selected"]}),
@@ -794,9 +832,20 @@ impl Drawn {
                 Some(typed) => return self.save(self.offer().named(&typed)),
                 None => Vec::new(),
             },
+            // the folder selected is in the field, which says what is chosen
             Mode::Folder => vec![self.typed_path().unwrap_or_else(|| self.dir.clone())],
             Mode::Manage => return self.cancel(),
         };
+        // a folder selected where files are chosen is gone into
+        if self.request.mode == Mode::Open
+            && paths.is_empty()
+            && let Some(folder) = self.entry.clone()
+        {
+            let mut answer = Answer::default();
+            self.go(folder, &mut answer);
+            answer.push(self.at(FILES), json!({"focus": 1}));
+            return answer;
+        }
         if paths.is_empty() {
             return self.say(match self.request.mode {
                 Mode::Save => "Type a file's name first.",
@@ -873,16 +922,21 @@ impl Drawn {
         answer
     }
 
+    /// **The entry at `path` is asked about before it is deleted**, whichever
+    /// way the delete was asked for: the tool, or the chooser's menu.
+    fn ask_delete(&mut self, path: String) -> Answer {
+        let folder = !self.selected.contains(&path);
+        self.ask(Question::Delete { path, folder })
+    }
+
     /// **A tool pressed**: the chooser is asked for it, the keys going to the
-    /// name it has typed there; a delete is asked about first.
+    /// name it has typed there; a delete is asked about first, and is of the
+    /// entry selected or of nothing.
     fn tool(&mut self, tool: Tool) -> Answer {
         let mut answer = self.say("");
         if tool == Tool::Delete {
             if let Some(path) = self.entry.clone() {
-                let folder = !self.selected.contains(&path);
-                answer
-                    .set
-                    .extend(self.ask(Question::Delete { path, folder }).set);
+                answer.set.extend(self.ask_delete(path).set);
             }
             return answer;
         }
@@ -964,6 +1018,9 @@ impl Drawn {
     /// captions a column as wide as the widest, the fields the rest.
     fn fields(&self) -> Value {
         let mut name = json!({"type": "text", "id": self.at(NAME), "value": self.typed});
+        if self.request.mode == Mode::Folder {
+            name["placeholder"] = json!(self.dir);
+        }
         if self.up && self.fresh && self.request.mode == Mode::Save {
             name["select"] = self.stem()["select"].clone();
         }
@@ -1147,7 +1204,7 @@ impl Presenter for Drawn {
         );
         answer.push(self.at(PLACES), self.places());
         answer.push(self.at(PLACE), json!({"index": 0}));
-        answer.push(self.at(BAR), json!({"path": self.dir}));
+        self.says_where(&mut answer);
         self.ways(&mut answer);
         self.usables(&mut answer);
         answer.push(self.id, json!({"title": self.request.title}));
@@ -1183,7 +1240,6 @@ impl Presenter for Drawn {
             return Answer::default();
         }
         self.fresh = false;
-        let saves = self.request.mode == Mode::Save;
         let at = if id == self.id {
             DIALOG
         } else {
@@ -1246,11 +1302,25 @@ impl Presenter for Drawn {
                     answer
                 }
                 "entry" => {
+                    let followed = self.name_is_selected();
                     self.entry = paths(args).into_iter().next().filter(|p| !p.is_empty());
                     let mut answer = Answer::default();
                     self.usables(&mut answer);
+                    // the name follows a folder selected where one is chosen,
+                    // and goes with a selection that went
+                    match (self.request.mode, self.entry.clone()) {
+                        (Mode::Folder, Some(folder)) => self.name_is(folder, &mut answer),
+                        _ if followed && !self.name_is_selected() => {
+                            self.name_is(String::new(), &mut answer);
+                        }
+                        _ => {}
+                    }
                     answer
                 }
+                "delete" => match paths(args).into_iter().next() {
+                    Some(path) => self.ask_delete(path),
+                    None => Answer::default(),
+                },
                 "unrefused" => self.say(""),
                 "refused" => {
                     let why = paths(args).into_iter().nth(1).unwrap_or_default();
@@ -1283,14 +1353,10 @@ impl Presenter for Drawn {
                         self.back.push(self.dir.clone());
                         self.forward.clear();
                     }
-                    // a file chosen in a folder left behind is not what an
-                    // open opens; a save's name is the file it writes
-                    let forget = !saves && self.selected.contains(&self.typed);
+                    // what was chosen in a folder left behind goes with it; a
+                    // save's name is the file it writes
                     let mut answer = Answer::default();
                     self.moved(dir, &mut answer);
-                    if forget {
-                        self.name_is(String::new(), &mut answer);
-                    }
                     answer
                 }
                 "sort" => {
@@ -1323,7 +1389,10 @@ impl Presenter for Drawn {
                     return Answer::default();
                 };
                 self.kind = i;
-                Answer::set(self.at(FILES), json!({"filter": self.filter()}))
+                // the chooser shows other files, and nothing selected
+                let mut answer = Answer::set(self.at(FILES), json!({"filter": self.filter()}));
+                self.let_go(|_| false, &mut answer);
+                answer
             }
             offset
                 if (TOOLS..TOOLS + Tool::ALL.len() as i32).contains(&offset) && tag == "click" =>
@@ -1348,9 +1417,17 @@ impl Presenter for Drawn {
                     // as it resolved: the same folder, so no way back to it
                     self.dir = listing.path.clone();
                     self.last = Some(self.dir.clone());
-                    answer.push(self.at(BAR), json!({"path": self.dir}));
+                    self.says_where(&mut answer);
                     self.ways(&mut answer);
                 }
+                // what is selected and is there no more is not acted on
+                let there = |path: &str| {
+                    let entries = listing.entries.iter();
+                    entries
+                        .map(|e| files::join(&listing.path, &e.name))
+                        .any(|e| e == path)
+                };
+                self.let_go(there, &mut answer);
                 self.names = Some(
                     listing
                         .entries
@@ -1371,6 +1448,7 @@ impl Presenter for Drawn {
             }
             Err(why) => {
                 self.names = None;
+                self.let_go(|_| false, &mut answer);
                 if std::mem::take(&mut self.pending) {
                     let said = self.say(why);
                     answer.set.extend(said.set);

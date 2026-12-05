@@ -1505,10 +1505,10 @@ impl Element for CodeView {
         })
     }
 
-    fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<Vec<Entry>> {
+    fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<(Vec<Entry>, Events)> {
         let on = |e: Entry, ok: bool| if ok { e } else { e.disabled() };
         let selected = self.code.selected().is_some();
-        Some(vec![
+        let entries = vec![
             on(Entry::action("Undo", "undo"), self.code.can_undo()),
             on(Entry::action("Redo", "redo"), self.code.can_redo()),
             Entry::separator(),
@@ -1517,7 +1517,8 @@ impl Element for CodeView {
             Entry::action("Paste", "paste"),
             Entry::separator(),
             Entry::action("Select All", "select_all"),
-        ])
+        ];
+        Some((entries, Events::none()))
     }
 
     fn clone_box(&self) -> Box<dyn Element> {

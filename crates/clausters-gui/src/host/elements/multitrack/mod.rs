@@ -525,8 +525,8 @@ impl Element for Multitrack {
         &mut self,
         at: (f64, f64),
         input: &Input,
-    ) -> Option<Vec<crate::host::menu::Entry>> {
-        Some(self.context_at(at, input))
+    ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
+        Some((self.context_at(at, input), Events::none()))
     }
 
     /// What is held: an action over the selection reads it here first.

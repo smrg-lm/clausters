@@ -801,9 +801,9 @@ impl Element for PostView {
         }
     }
 
-    fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<Vec<Entry>> {
+    fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<(Vec<Entry>, Events)> {
         let copy = Entry::action("Copy", "copy");
-        Some(vec![
+        let entries = vec![
             if self.selected().is_some() {
                 copy
             } else {
@@ -813,7 +813,8 @@ impl Element for PostView {
             Entry::separator(),
             Entry::action("Clear", "clear"),
             Entry::check("Autoscroll", "autoscroll", self.autoscroll),
-        ])
+        ];
+        Some((entries, Events::none()))
     }
 
     fn clone_box(&self) -> Box<dyn Element> {

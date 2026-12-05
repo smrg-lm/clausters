@@ -302,18 +302,25 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
 /// **The element under `(cx, cy)` answering with a context menu of its own**
 /// ([`Element::context_menu`](crate::host::widget::Element::context_menu)),
 /// where the widget carries no `context` -- an author's menu on the widget
-/// itself is the one that opens.
-fn own_context(host: &mut Host, ctx: &GestureCtx, cx: f64, cy: f64) -> Option<(Owner, Vec<Entry>)> {
+/// itself is the one that opens. What the element selected under the menu is
+/// reported into `out`.
+fn own_context(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    out: &mut Vec<GestureEffect>,
+    cx: f64,
+    cy: f64,
+) -> Option<(Owner, Vec<Entry>)> {
     let found = super::nav::hit(host, ctx, cx, cy)?;
     let widget = host.window_def(ctx.def_id)?.find(found.id)?;
     if !widget.live || widget.context.as_ref().is_some_and(|m| !m.is_empty()) {
         return None;
     }
     let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
-    let entries = element::with(host, ctx, at, |el, input| el.context_menu((cx, cy), input))
-        .flatten()
-        .filter(|m| !m.is_empty())?;
-    Some((Owner::Own(found.id), entries))
+    let (entries, events) =
+        element::with(host, ctx, at, |el, input| el.context_menu((cx, cy), input)).flatten()?;
+    element::report(host, out, ctx, found.id, events);
+    (!entries.is_empty()).then_some((Owner::Own(found.id), entries))
 }
 
 /// Whether the bar entry at `path` holds a state a pick flips -- a check, or
@@ -817,12 +824,16 @@ impl Gestures {
         }
         // A list already open is dismissed by any press, this one included.
         let closed = host.close_popup(def_id);
-        let found = own_context(host, ctx, cx, cy)
+        let mut out = Vec::new();
+        let found = own_context(host, ctx, &mut out, cx, cy)
             .or_else(|| host.context_at(def_id, ctx.fb_w, ctx.fb_h, cx, cy));
         let Some((owner, entries)) = found else {
-            return closed.then(|| vec![GestureEffect::Redraw(def_id)]);
+            if closed || !out.is_empty() {
+                out.push(GestureEffect::Redraw(def_id));
+                return Some(out);
+            }
+            return None;
         };
-        let mut out = Vec::new();
         // A field's edit menu edits that field, so the field takes the focus
         // its menu acts on -- the caret and the selection show while it is up.
         if let Owner::Edit(id) = owner {

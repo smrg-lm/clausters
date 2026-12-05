@@ -100,6 +100,44 @@ const CHOOSER: &str = r#"{"type":"window","margin":0,"flow":"col","children":[
     {"id":7,"type":"choice","label":"View","w":200,"h":48,
      "options":["ruler: shown","ruler: hidden","ruler: locked"]}]}"#;
 
+/// **The entry the secondary button selects is told**, as a press tells it:
+/// whoever deletes or chooses what is selected acts on what is seen, and not
+/// on the entry selected before.
+#[test]
+fn the_menu_over_a_file_tells_the_selection_it_moved() {
+    use crate::host::files::{DirEntry, Listing};
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":7,"type":"files","path":"/a","parent":false,"tools":["rename","delete"]}]}"#,
+    );
+    let entries = ["one", "two"].map(|name| DirEntry {
+        name: name.into(),
+        dir: true,
+        size: 0,
+        modified: None,
+    });
+    for (def, widget, ask) in host.pending_listings() {
+        let listing = Listing::ordered("/a".into(), entries.to_vec());
+        assert!(host.deliver_listing(def, widget, ask.ticket, Ok(listing)));
+    }
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let r = rect_of(&host, &ctx, 7);
+    let mut told = Vec::new();
+    for y in (0..120).step_by(4) {
+        let at = (f64::from(r.x) + 20.0, f64::from(r.y) + f64::from(y));
+        let out = g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
+        told.extend(
+            emitted(&out, 7)
+                .into_iter()
+                .filter(|args| args[0] == OscType::String("entry".into())),
+        );
+    }
+    let entry = |path: &str| ["entry", path].map(|s| OscType::String(s.into())).to_vec();
+    assert_eq!(told, [entry("/a/one"), entry("/a/two"), entry("")]);
+    let removed = host.pending_changes();
+    assert!(removed.is_empty(), "nothing is done by selecting");
+}
+
 #[test]
 fn a_press_opens_the_choosers_list_and_changes_nothing_yet() {
     let mut host = host_from(CHOOSER);

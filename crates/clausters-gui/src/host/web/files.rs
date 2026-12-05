@@ -372,8 +372,15 @@ async fn download_opfs(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether something is at `path` in the page's storage, a file or a folder.
+async fn exists_opfs(path: &str) -> bool {
+    file_handle(path).await.is_ok() || list_opfs(path).await.is_ok()
+}
+
 /// **Asks the browser for files from the disk**, or for a folder, and copies
-/// them into folder `dir`: none when the reader cancels.
+/// them into folder `dir`: none when the reader cancels, and **none when one
+/// would take the place of what is there**, as a rename takes no other
+/// entry's.
 async fn upload_opfs(dir: &str, folder: bool) -> Result<(), String> {
     let document = web_sys::window()
         .and_then(|w| w.document())
@@ -415,12 +422,19 @@ async fn upload_opfs(dir: &str, folder: bool) -> Result<(), String> {
     dir_at(&parts(dir)?, true).await?;
     let files = field(&input, "files");
     let count = field(&files, "length").as_f64().unwrap_or(0.0) as u32;
+    let mut copies = Vec::new();
     for i in 0..count {
         let file = call(&files, "item", &[JsValue::from(i)]).await?;
         // where it is in the folder chosen, the folder first
         let within = field(&file, if folder { "webkitRelativePath" } else { "name" });
-        let within = within.as_string().unwrap_or_default();
-        write_blob(&crate::host::files::join(dir, &within), file).await?;
+        let to = crate::host::files::join(dir, &within.as_string().unwrap_or_default());
+        if exists_opfs(&to).await {
+            return Err(format!("{to}: there is one already, so nothing was copied"));
+        }
+        copies.push((to, file));
+    }
+    for (to, file) in copies {
+        write_blob(&to, file).await?;
     }
     Ok(())
 }

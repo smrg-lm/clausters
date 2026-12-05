@@ -833,12 +833,22 @@ code that keeps it lives.
   offers every kind it reads at once, each of them, and All files (`*.*`).
   **What may lose work is asked in a dialog over this one**, an alert that
   names the file and the folder it is in and whose default is Cancel: a save
-  over a file that exists, and a delete. It is never a line under the files,
-  nor a second press of the same button. **The dialog manages the
+  over a file that exists, and a delete, whichever way it was asked for (the
+  tool, the chooser's menu, the project's tree). It is never a line under the
+  files, nor a second press of the same button. An environment of the code
+  editor's is asked about the same way. **The dialog manages the
   storage it shows, with the tools its mode enables**: New folder in every
   one, and outside a save Rename (F2) and, in a page, Upload..., Upload a
   folder..., Download and Delete, of the entry selected and never of the folder
-  shown. A folder goes in whole, and is downloaded as one zip of it. So **a save is
+  shown. A folder goes in whole, and is downloaded as one zip of it. **No
+  change takes the place of what is there**: a rename and an upload are
+  refused over an entry that exists. **The button chooses what is selected**,
+  as a platform's dialog does: a folder's dialog (New Project, Open Project,
+  the documentation's) the folder selected, named in its field, and the one
+  shown only with nothing selected or typed; an open goes into a folder
+  selected. That fallback is the choice's alone, and **what deletes has none**.
+  What is selected is what is seen: the secondary button's selection is
+  reported, and an entry no longer shown is let go of. So **a save is
   the same dialog in a page and in a window**, and nothing on the disk is
   deleted from a dialog. **A name is typed where the entry
   is**, as in a file explorer: a rename over the entry selected, a new folder

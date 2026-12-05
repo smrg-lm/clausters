@@ -153,6 +153,10 @@ const ENVS_NAME: i32 = IDS + 72;
 const ENVS_CREATE: i32 = IDS + 73;
 const ENVS_STATUS: i32 = IDS + 74;
 const ENVS_CLOSE: i32 = IDS + 75;
+/// The question before an environment is deleted, over the dialog.
+const ENVS_ASK: i32 = IDS + 76;
+const ENVS_DELETE: i32 = IDS + 77;
+const ENVS_KEEP: i32 = IDS + 78;
 /// The rows of the list, redefined whole: ten ids a row from here.
 const ENVS_ROWS: i32 = IDS + 300;
 /// Where the nodes of the two dialogs with no role of their own are
@@ -309,6 +313,13 @@ pub struct App {
     envs_open: bool,
     /// The folder the question about making it a project is up over.
     making: Option<PathBuf>,
+    /// What the project's tree has selected, a file or any entry, and the
+    /// entry the question before a delete is up over.
+    tree_file: Option<String>,
+    tree_entry: Option<String>,
+    deleting: Option<String>,
+    /// The environment the question before a delete names.
+    env_deleting: Option<String>,
     /// The project the editor is in, as its host is.
     project: Option<PathBuf>,
     /// Whether its panel is open, where there is a project to show.
@@ -370,6 +381,10 @@ impl App {
             prefs_open: false,
             envs_open: false,
             making: None,
+            tree_file: None,
+            tree_entry: None,
+            deleting: None,
+            env_deleting: None,
             project: None,
             project_shown: true,
             picking: None,
@@ -636,6 +651,9 @@ impl App {
             id if Self::is_projects(id) => self.on_project_event(id, tag, args),
             id if filedialog::owns(id) => self.on_file_dialog(id, tag, args),
             ENVS_CLOSE if tag == "click" => self.close_dialog(),
+            ENVS_DELETE if tag == "click" => self.envs_delete(true),
+            ENVS_KEEP if tag == "click" => self.envs_delete(false),
+            ENVS_ASK if tag == "cancel" => self.envs_delete(false),
             id if (ENVS_ROWS..ENVS_ROWS + 500).contains(&id) && tag == "click" => self.envs_row(id),
             id if id >= FILE_BASE => self.on_file_event(id, tag, args),
             _ => {}
@@ -1407,7 +1425,7 @@ impl App {
     fn save_for_quit(&mut self, win: i32) {
         // a dialog of the editor's that is up would be over the one that
         // asks where, and what it was asked for is the quit's now
-        if self.prefs_open || self.envs_open || self.making.is_some() {
+        if self.prefs_open || self.envs_open || self.making.is_some() || self.deleting.is_some() {
             self.close_dialog();
         }
         if let Some(up) = self.file_dialog.take() {
@@ -1722,6 +1740,7 @@ impl App {
                 {"id": PREFS_DIALOG, "type": "layout", "modal": 1, "open": 0},
                 {"id": ENVS_DIALOG, "type": "layout", "modal": 1, "open": 0},
                 {"id": project::MAKE_DIALOG, "type": "layout", "modal": 1, "open": 0},
+                {"id": project::DELETE_DIALOG, "type": "layout", "modal": 1, "open": 0},
             ],
         }]);
         // the file dialogs, the host's, in the bar from the start: an open
@@ -2333,7 +2352,11 @@ impl App {
 
     /// Whether a dialog is up, which takes everything behind it.
     fn dialog_up(&self) -> bool {
-        self.prefs_open || self.envs_open || self.making.is_some() || self.file_dialog.is_some()
+        self.prefs_open
+            || self.envs_open
+            || self.making.is_some()
+            || self.deleting.is_some()
+            || self.file_dialog.is_some()
     }
 
     /// The dialog of the application's that is up goes.
@@ -2341,7 +2364,14 @@ impl App {
         self.prefs_open = false;
         self.envs_open = false;
         self.making = None;
-        for id in [PREFS_DIALOG, ENVS_DIALOG, project::MAKE_DIALOG] {
+        self.deleting = None;
+        self.env_deleting = None;
+        for id in [
+            PREFS_DIALOG,
+            ENVS_DIALOG,
+            project::MAKE_DIALOG,
+            project::DELETE_DIALOG,
+        ] {
             self.link.set(id, &[("open", json!(0))]);
         }
         self.menus();
@@ -2461,6 +2491,13 @@ impl App {
                     "shown": 0},
                 footer_of(&[json!({"id": ENVS_CLOSE, "type": "button", "label": "Close", "default": 1,
                     "variant": "outline"})]),
+                {"id": ENVS_ASK, "type": "layout", "modal": 1, "alert": 1, "hug": 1, "open": 0,
+                    "flow": "col", "children": [footer_of(&[
+                        json!({"id": ENVS_KEEP, "type": "button", "label": "Cancel", "default": 1,
+                            "variant": "outline"}),
+                        json!({"id": ENVS_DELETE, "type": "button", "label": "Delete",
+                            "variant": "destructive"}),
+                    ])]},
             ]
         });
         self.envs_open = true;
@@ -2578,11 +2615,39 @@ impl App {
                 let started = self.platform.install_in_env(name);
                 return self.report_envs(started);
             }
-            (5, Some(name)) => self.platform.delete_env(name),
+            (5, Some(name)) => return self.envs_ask(name),
             _ => return,
         };
         let status = result.err().unwrap_or_default();
         self.envs_refresh(&status);
+    }
+
+    /// **Environment `name` is asked about before it is deleted**, with what
+    /// was installed in it.
+    fn envs_ask(&mut self, name: String) {
+        let props = [
+            (
+                "title",
+                json!(format!("Delete the environment \"{name}\"?")),
+            ),
+            (
+                "description",
+                json!("Its folder is deleted for good, with every package installed in it."),
+            ),
+            ("open", json!(1)),
+        ];
+        self.link.set(ENVS_ASK, &props);
+        self.env_deleting = Some(name);
+    }
+
+    /// **The question answered**: the environment it named is deleted, or
+    /// nothing is.
+    fn envs_delete(&mut self, yes: bool) {
+        self.link.set(ENVS_ASK, &[("open", json!(0))]);
+        if let Some(name) = self.env_deleting.take().filter(|_| yes) {
+            let status = self.platform.delete_env(name).err().unwrap_or_default();
+            self.envs_refresh(&status);
+        }
     }
 
     fn envs_create(&mut self) {
@@ -2867,6 +2932,10 @@ mod tests {
         }
         fn stop(&self) {}
         fn find_project(&self, _: PathBuf, _: bool) {}
+        fn delete_env(&self, name: String) -> Result<(), String> {
+            self.0.borrow_mut().push(PathBuf::from(name));
+            Ok(())
+        }
         fn run_in(&self, _: Option<&Path>) {}
         fn read(&self, _: PathBuf, _: Read) {}
         fn write(&self, path: PathBuf, _: String, _: i32) {
@@ -2968,6 +3037,67 @@ mod tests {
         app.on_written("/2.py".into(), wins[2] + CODE, Ok(()));
         assert_eq!(told(), (vec![i64::from(wins[2])], Some(true)));
         assert!(!app.unsaved());
+    }
+
+    /// **The tree's delete asks first**, by its tool and by its menu alike:
+    /// of the entry selected, of nothing with none, and only Delete asks for
+    /// the change.
+    #[test]
+    fn the_tree_s_delete_asks_first_and_is_of_the_entry_selected() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let changes = Rc::new(RefCell::new(Vec::<String>::new()));
+        let heard = changes.clone();
+        let link = Link::new(
+            Box::new(move |msg| {
+                if let ("/gui_set", Some(OscType::String(key)), Some(OscType::String(value))) =
+                    (msg.addr.as_str(), msg.args.get(1), msg.args.get(2))
+                    && matches!(key.as_str(), "change" | "tool")
+                {
+                    heard.borrow_mut().push(value.clone());
+                }
+                true
+            }),
+            Box::new(|| {}),
+        );
+        let mut app = App::new(link, Box::new(Disk(Rc::default())), Settings::default());
+        let (tree, delete, cancel) = (IDS + 81, IDS + 241, IDS + 242);
+        let s = |text: &str| OscType::String(text.into());
+        app.project_verb("project:delete");
+        assert!(app.deleting.is_none(), "nothing is selected");
+        app.on_event(tree, "select", &[]);
+        app.on_event(tree, "entry", &[s("/piece/parts")]);
+        app.project_verb("project:delete");
+        assert_eq!(app.deleting.as_deref(), Some("/piece/parts"));
+        app.on_event(cancel, "click", &[]);
+        assert!(!app.dialog_up() && changes.borrow().is_empty());
+        app.on_event(tree, "delete", &[s("/piece/parts")]);
+        assert!(app.dialog_up() && changes.borrow().is_empty());
+        app.on_event(delete, "click", &[]);
+        let asked: Value = serde_json::from_str(&changes.borrow()[0]).unwrap();
+        assert_eq!(asked, json!({"op": "remove", "path": "/piece/parts"}));
+        app.on_event(tree, "entry", &[s("")]);
+        app.project_verb("project:delete");
+        assert!(app.deleting.is_none() && changes.borrow().len() == 1);
+    }
+
+    /// **An environment is deleted once its question is answered**, the one
+    /// it names and no other.
+    #[test]
+    fn an_environment_is_asked_about_before_it_is_deleted() {
+        let link = Link::new(Box::new(|_| true), Box::new(|| {}));
+        let gone = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut app = App::new(link, Box::new(Disk(gone.clone())), Settings::default());
+        app.envs_ask("work".into());
+        for (id, tag) in [(ENVS_KEEP, "click"), (ENVS_ASK, "cancel")] {
+            app.envs_ask("work".into());
+            app.on_event(id, tag, &[]);
+            app.on_event(ENVS_DELETE, "click", &[]);
+        }
+        assert!(gone.borrow().is_empty());
+        app.envs_ask("work".into());
+        app.on_event(ENVS_DELETE, "click", &[]);
+        assert_eq!(*gone.borrow(), [PathBuf::from("work")]);
     }
 
     /// A file window's close form stays inside the ids the window owns.

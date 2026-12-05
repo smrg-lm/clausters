@@ -2583,16 +2583,20 @@ export interface FileAction {
  *
  * **It changes the storage it lists**, with the `tools` its owner enables,
  * none by default: `"new_folder"` and `"rename"`, and in a page `"delete"`,
- * `"upload"`, `"upload_folder"` and `"download"`. Setting `tool` to one uses
- * it on what is selected, and F2 renames. The name of a new folder is typed in a row of its
- * own and a rename over the entry, while the chooser has the focus
+ * `"upload"`, `"upload_folder"` and `"download"`. A delete is asked of the
+ * owner: picked in the chooser's menu it reports `"delete" path` and does
+ * nothing, for the owner to ask the reader and then set `change`. Setting
+ * `tool` to one of the others uses it on what is selected, and F2 renames. The
+ * name of a new folder is typed in a row of its own and a rename over the
+ * entry, while the chooser has the focus
  * (`focus: 1`): Enter gives the name, Escape gives it up, and one that cannot
  * be given reports `"refused" tool why`, and `"unrefused" tool` once it is
  * typed again. An owner that has the paths sets `change` to
  * `{ op: "make_folder", path }` or `{ op: "rename", path, to }` -- and in a
  * page `{ op: "upload", path: folder }`, `{ op: "upload_folder", path: folder }`
  * or `{ op: "download", path }`, the copies to and from the disk (a folder is
- * downloaded as a zip of it), or `{ op: "remove", path }`, a file or an empty
+ * downloaded as a zip of it, and an upload takes the place of no file that is
+ * there), or `{ op: "remove", path }`, a file or an empty
  * folder of the page's storage, which is refused on the disk -- has the
  * host carry it out once; the chooser then reports `"changed" why`, `why`
  * empty when it went well, and lists its folder again, the entry made or
@@ -2693,8 +2697,10 @@ export function pathBar(
  * where Enter goes and Escape gives the folders back. A save opens with the
  * name's stem selected, and one over a file the folder holds asks before it
  * replaces it. Beside the chooser are the places: the root, the user's
- * folder natively, and the folders the host's dialogs chose in lately. The
- * chooser orders by the header pressed, shows the hidden files on asking
+ * folder natively, and the folders the host's dialogs chose in lately. A
+ * folder's dialog chooses the folder selected, or the one typed, and the one
+ * shown with neither; an open goes into a folder selected. The chooser orders
+ * by the header pressed, shows the hidden files on asking
  * (its eye, or `Ctrl+H`), and keeps both for the next opening.
  */
 export function fileDialog(

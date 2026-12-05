@@ -12,7 +12,7 @@
 //! opening one in place and its tools are the host's. What the editor decides
 //! is what a file opens in ([`clausters_apps::kinds::opens`]).
 
-use clausters_apps::files::{Tool, moved};
+use clausters_apps::files::{Tool, delete_question, moved};
 use clausters_apps::kinds::{self, Opens};
 use clausters_core::platform::files::STORAGE_IS_THE_DISK;
 
@@ -29,6 +29,11 @@ pub(super) const MAKE_DIALOG: i32 = IDS + 90;
 const MAKE: i32 = IDS + 91;
 const MAKE_CANCEL: i32 = IDS + 92;
 const MAKE_SPARE: i32 = IDS + 93;
+/// The question before an entry of the tree is deleted, numbered the same.
+pub(super) const DELETE_DIALOG: i32 = IDS + 240;
+const DELETE: i32 = IDS + 241;
+const DELETE_CANCEL: i32 = IDS + 242;
+const DELETE_SPARE: i32 = IDS + 243;
 
 /// **The `seq` of a change of project**, and of the list of the applications'
 /// windows asked before a file is opened in one.
@@ -95,6 +100,11 @@ impl App {
             "close_project" => self.turn_to(None),
             "show_project" => self.toggle_project_panel(),
             _ => match verb.strip_prefix(TOOL_VERB) {
+                Some(tool) if tool == Tool::Delete.name() => {
+                    if let Some(path) = self.tree_entry.clone() {
+                        self.ask_to_delete(path);
+                    }
+                }
                 Some(tool) => self.link.set(TREE, &[("tool", json!(tool))]),
                 None => return false,
             },
@@ -146,6 +156,29 @@ impl App {
         self.show_dialog(dialog, MAKE_SPARE);
     }
 
+    /// **The entry of the tree at `path` is asked about before it is
+    /// deleted**, whichever way that was asked for: it is the one selected,
+    /// and never the project's folder.
+    fn ask_to_delete(&mut self, path: String) {
+        if self.dialog_up() {
+            return;
+        }
+        let folder = self.tree_file.as_ref() != Some(&path);
+        let (title, says) = delete_question(&path, folder);
+        let dialog = json!({
+            "id": DELETE_DIALOG, "type": "layout", "modal": 1, "alert": 1, "hug": 1,
+            "title": title, "description": says, "flow": "col",
+            "children": [footer_of(&[
+                json!({"id": DELETE_CANCEL, "type": "button", "label": "Cancel", "default": 1,
+                    "variant": "outline"}),
+                json!({"id": DELETE, "type": "button", "label": "Delete",
+                    "variant": "destructive"}),
+            ])]
+        });
+        self.deleting = Some(path);
+        self.show_dialog(dialog, DELETE_SPARE);
+    }
+
     /// **The host is asked to go to the project at `folder`**, or to none: it
     /// asks first about what its applications would lose, and answers where it
     /// is ([`TURNED`]).
@@ -171,6 +204,7 @@ impl App {
             self.link.free(PROJECT_WIN);
         }
         self.project = root;
+        (self.tree_file, self.tree_entry) = (None, None);
         self.platform.run_in(self.project.as_deref());
         self.keep_project();
         if self.project.is_some() {
@@ -275,7 +309,7 @@ impl App {
 
     /// Whether `id` is of the project's panel or its question.
     pub(super) fn is_projects(id: i32) -> bool {
-        (TREE..=MAKE_CANCEL).contains(&id)
+        (TREE..=MAKE_CANCEL).contains(&id) || (DELETE_DIALOG..=DELETE_CANCEL).contains(&id)
     }
 
     pub(super) fn on_project_event(&mut self, id: i32, tag: &str, args: &[OscType]) {
@@ -290,6 +324,11 @@ impl App {
                     app => self.show_in(app, &path),
                 }
             }
+            (TREE, "select") => self.tree_file = args.first().map(|_| wire::text(args, 0)),
+            (TREE, "entry") => {
+                self.tree_entry = Some(wire::text(args, 0)).filter(|path| !path.is_empty());
+            }
+            (TREE, "delete") => self.ask_to_delete(wire::text(args, 0)),
             (TREE, "renamed") => self.renamed(&wire::text(args, 0), &wire::text(args, 1)),
             (TREE, "changed") => {
                 let why = wire::text(args, 0);
@@ -304,7 +343,17 @@ impl App {
                     self.platform.find_project(folder, true);
                 }
             }
-            (MAKE_CANCEL, "click") | (MAKE_DIALOG, "cancel") => self.close_dialog(),
+            (DELETE, "click") => {
+                let path = self.deleting.take();
+                self.close_dialog();
+                if let Some(path) = path {
+                    let change = json!({"op": "remove", "path": path});
+                    self.link.set(TREE, &[("change", change)]);
+                }
+            }
+            (MAKE_CANCEL | DELETE_CANCEL, "click") | (MAKE_DIALOG | DELETE_DIALOG, "cancel") => {
+                self.close_dialog();
+            }
             _ => {}
         }
     }

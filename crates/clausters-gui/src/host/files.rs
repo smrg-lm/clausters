@@ -172,7 +172,8 @@ pub fn change_disk(change: &Change) -> Result<(), String> {
     let done = match change {
         Change::MakeFolder(path) => fs::create_dir_all(path),
         Change::Rename(from, to) => {
-            if std::path::Path::new(to).exists() {
+            // a link that leads nowhere is there too, which `exists` denies
+            if fs::symlink_metadata(to).is_ok() {
                 return Err(format!("{to}: there is one already"));
             }
             fs::rename(from, to)
@@ -999,6 +1000,29 @@ mod tests {
         assert!(c.shown().is_empty(), "what it held is gone");
         let fresh = c.ask().unwrap();
         assert_ne!(fresh.ticket, ask.ticket);
+    }
+
+    /// **A rename takes no other entry's place**, a link that leads nowhere
+    /// among them, and nothing on the disk is deleted.
+    #[cfg(unix)]
+    #[test]
+    fn a_change_of_the_disk_replaces_and_deletes_nothing() {
+        let dir = std::env::temp_dir().join(format!("clausters-change-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.wav"), b"a").unwrap();
+        std::fs::write(dir.join("b.wav"), b"b").unwrap();
+        std::os::unix::fs::symlink(dir.join("nowhere"), dir.join("link")).unwrap();
+        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        for taken in ["b.wav", "sub", "link"] {
+            let refused = change_disk(&Change::Rename(at("a.wav"), at(taken)));
+            assert!(refused.unwrap_err().contains("already"), "{taken}");
+        }
+        for path in ["a.wav", "sub", "link"] {
+            assert!(change_disk(&Change::Remove(at(path))).is_err());
+        }
+        assert_eq!(std::fs::read(dir.join("b.wav")).unwrap(), b"b");
+        assert!(std::fs::read_link(dir.join("link")).is_ok() && dir.join("a.wav").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(not(target_arch = "wasm32"))]

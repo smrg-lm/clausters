@@ -186,18 +186,95 @@ fn a_kind_chosen_filters_the_chooser() {
     );
 }
 
-/// **A folder is the one shown**, or the one typed; it lists folders alone
-/// and has no file type.
+/// **A folder is the one selected**, which the field says, or the one typed
+/// there; with neither it is the one shown, which the empty field says too.
+/// It lists folders alone and has no file type.
 #[test]
-fn a_folder_is_the_one_shown_or_typed() {
+fn a_folder_is_the_one_selected_or_typed_and_else_the_one_shown() {
     let mut d = drawn(json!({"mode": "folder", "path": "/docs"}));
     assert_eq!(d.filter(), [FOLDERS_ONLY]);
-    assert_eq!(
-        report(&d.event(1006, "click", &[])),
-        Some(vec!["chosen".into(), String::new(), "/docs".into()])
-    );
-    let tree = d.stand_in().to_string();
-    assert!(!tree.contains("File type"));
+    assert!(!d.stand_in().to_string().contains("File type"));
+    let chosen = |d: &mut Drawn| report(&d.event(1006, "click", &[])).unwrap()[2].clone();
+    let field = |d: &Drawn| {
+        let name = find(&d.stand_in(), 1002).unwrap();
+        (name["value"].clone(), name["placeholder"].clone())
+    };
+    assert_eq!(field(&d), (json!(""), json!("/docs")));
+    assert_eq!(chosen(&mut d), "/docs");
+
+    let select = |d: &mut Drawn, path: &str| {
+        d.event(1001, "select", &[]);
+        d.event(1001, "entry", &[s(path)])
+    };
+    d.open();
+    d.listed(1001, Ok(&listing("/docs", &[])));
+    let on = select(&mut d, "/docs/sub");
+    assert_eq!(set_on(&on, 1002)["value"], json!("/docs/sub"));
+    assert_eq!(chosen(&mut d), "/docs/sub");
+
+    // let go of, gone into or left, it is not the one chosen
+    d.open();
+    select(&mut d, "/docs/sub");
+    select(&mut d, "");
+    assert_eq!(chosen(&mut d), "/docs");
+    d.open();
+    select(&mut d, "/docs/sub");
+    d.event(1001, "path", &[s("/docs/sub")]);
+    assert_eq!(field(&d), (json!(""), json!("/docs/sub")));
+    select(&mut d, "/docs/sub/deep");
+    d.event(1000 + UP, "click", &[]);
+    assert_eq!(chosen(&mut d), "/docs");
+
+    // and one typed is, whatever was selected before
+    d.open();
+    select(&mut d, "/docs/sub");
+    d.event(1002, "new", &[]);
+    assert_eq!(chosen(&mut d), "/docs/new");
+}
+
+/// **An open goes into the folder selected**, and opens nothing: the file
+/// selected before it is not what the hand is on.
+#[test]
+fn an_open_goes_into_the_folder_selected() {
+    let mut d = drawn(json!({"path": "/takes"}));
+    d.event(1001, "select", &[s("/takes/a.wav")]);
+    d.event(1001, "entry", &[s("/takes/a.wav")]);
+    d.event(1001, "select", &[]);
+    let on = d.event(1001, "entry", &[s("/takes/sub")]);
+    assert_eq!(set_on(&on, 1002)["value"], json!(""));
+    let went = d.event(1006, "click", &[]);
+    assert_eq!((went.report.is_none(), d.is_up()), (true, true));
+    assert_eq!(set_on(&went, 1001)["path"], json!("/takes/sub"));
+    d.event(1006, "click", &[]);
+    assert!(d.says.contains("Select a file"), "{}", d.says);
+}
+
+/// **What is not seen selected is neither chosen nor acted on**: a hidden
+/// folder left out again, one that is gone when its folder is listed again,
+/// and a file another kind leaves out.
+#[test]
+fn what_is_not_seen_selected_is_let_go() {
+    let mut d = drawn(json!({"mode": "folder", "path": "/docs"}));
+    let rename = d.tool_id(Tool::Rename);
+    d.event(1000 + HIDDEN, "click", &[]);
+    d.event(1001, "entry", &[s("/docs/.cache")]);
+    let hidden = d.event(1000 + HIDDEN, "click", &[]);
+    assert_eq!(set_on(&hidden, rename)["enabled"], json!(false));
+    assert_eq!((d.entry.as_deref(), d.typed.as_str()), (None, ""));
+
+    d.event(1001, "entry", &[s("/docs/sub")]);
+    d.listed(1001, Ok(&listing("/docs", &[])));
+    assert_eq!(d.entry.as_deref(), Some("/docs/sub"), "still there");
+    d.event(1001, "entry", &[s("/docs/gone")]);
+    d.listed(1001, Ok(&listing("/docs", &[])));
+    assert_eq!((d.entry.as_deref(), d.typed.as_str()), (None, ""));
+
+    let mut d = drawn(json!({"path": "/takes", "kinds": [["WAV", ["wav"]], ["MEI", ["mei"]]]}));
+    d.event(1001, "select", &[s("/takes/a.wav")]);
+    d.event(1001, "entry", &[s("/takes/a.wav")]);
+    let other = d.event(1003, "", &[OscType::Int(2)]);
+    assert_eq!(set_on(&other, 1002)["value"], json!(""));
+    assert!(d.selected.is_empty() && d.entry.is_none());
 }
 
 /// **A save makes folders and changes nothing else**: a new folder's name is
@@ -304,6 +381,40 @@ fn a_save_over_a_file_asks_before_replacing_it() {
         report(&d.event(1006, "click", &[])).unwrap()[2],
         "/takes/b.wav"
     );
+}
+
+/// **A delete has no folder to fall back to**, in any mode: where a folder is
+/// chosen the one shown may be the answer, and it is never what is deleted,
+/// nor is a path typed.
+#[test]
+fn a_delete_is_never_of_the_folder_shown_or_of_one_typed() {
+    for mode in ["open", "folder", "manage"] {
+        let mut d = drawn(json!({"mode": mode, "path": "/home/ana"}));
+        d.listed(1001, Ok(&listing("/home/ana", &[])));
+        let nothing = |d: &mut Drawn| {
+            let pressed = d.event(d.tool_id(Tool::Delete), "click", &[]);
+            assert_eq!(d.asking, None, "{mode}");
+            assert!(set_on(&pressed, 1001).is_empty(), "{mode}");
+        };
+        nothing(&mut d);
+        d.event(1002, "/home/ana", &[]);
+        nothing(&mut d);
+        d.event(1001, "entry", &[s("/home/ana/sub")]);
+        d.event(1001, "entry", &[s("")]);
+        nothing(&mut d);
+        // the chooser's own menu asks in the same dialog
+        d.event(1001, "entry", &[s("/home/ana/sub")]);
+        let asked = d.event(1001, "delete", &[s("/home/ana/sub")]);
+        assert!(set_on(&asked, 1001).is_empty(), "{mode}");
+        let title = set_on(&asked, d.at(QUESTION))["title"].clone();
+        assert_eq!(title, json!("Delete the folder \"sub\"?"), "{mode}");
+        let gone = d.event(d.at(YES), "click", &[]);
+        assert_eq!(
+            set_on(&gone, 1001)["change"],
+            json!({"op": "remove", "path": "/home/ana/sub"}),
+            "{mode}"
+        );
+    }
 }
 
 /// **A delete is asked about in the same dialog**, of the entry selected and

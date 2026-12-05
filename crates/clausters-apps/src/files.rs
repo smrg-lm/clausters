@@ -19,7 +19,9 @@ pub enum Tool {
     NewFolder,
     /// The entry selected, its name typed over where it is listed.
     Rename,
-    /// The entry selected, a file or an empty folder.
+    /// The entry selected, a file or an empty folder, once its owner has
+    /// asked ([`delete_question`]): a chooser deletes nothing by itself, and
+    /// never the folder it shows.
     Delete,
 }
 
@@ -84,6 +86,24 @@ impl Tool {
     pub fn names(self) -> bool {
         matches!(self, Tool::NewFolder | Tool::Rename)
     }
+}
+
+/// **What is asked before the entry at `path` is deleted**: its title, which
+/// names it and says whether a folder goes, and where it is.
+#[must_use]
+pub fn delete_question(path: &str, folder: bool) -> (String, String) {
+    let cut = path.rfind(['/', '\\']);
+    let name = cut.map_or(path, |at| &path[at + 1..]);
+    let within = match cut {
+        Some(0) => "/",
+        Some(at) => &path[..at],
+        None => ".",
+    };
+    let what = if folder { "folder" } else { "file" };
+    (
+        format!("Delete the {what} \"{name}\"?"),
+        format!("It is in {within}. It is deleted for good: there is no undoing it."),
+    )
 }
 
 /// **`path` once `from` is called `to`**: `None` for one that is neither it
