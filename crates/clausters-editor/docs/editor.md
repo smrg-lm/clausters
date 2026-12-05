@@ -109,3 +109,6 @@ the ones to leave out, and the rest are saved one by one, each shown as it is
 saved and asked where when it has no file yet. Cancelling there keeps the editor
 open at that tab, with nothing lost; the changes of the unticked ones are lost
 only when the editor closes. Undoing back to the saved text clears the dot.
+
+Every tab can be closed, the last one too: where the tabs were, a panel says
+that no file is open, and the next file opened or made takes its place.

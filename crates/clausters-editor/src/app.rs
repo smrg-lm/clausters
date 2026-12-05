@@ -166,6 +166,12 @@ const PREFS_SPARE: i32 = IDS + 100;
 const PROJECT_SPARE: i32 = IDS + 200;
 const ENVS_SPARE: i32 = IDS + 150;
 
+/// **The pane where the tabs are while none is open**, and where its nodes
+/// are numbered from: it keeps their place in the dock until a file takes
+/// it.
+const EMPTY_WIN: i32 = IDS + 260;
+const EMPTY_SPARE: i32 = IDS + 261;
+
 /// A file window's ids, from its base: the window, its column, the code,
 /// the stack its dialog is a page of, the empty page, the dialog, its text,
 /// its row of buttons and the two buttons.
@@ -296,6 +302,8 @@ pub struct App {
     /// The window of the file the menus and the keys act on: the one whose
     /// code had the keyboard last.
     active: Option<i32>,
+    /// Whether the pane that holds the tabs' place is up: every tab closed.
+    empty: bool,
     untitled: u32,
     next_base: i32,
     py: Py,
@@ -382,6 +390,7 @@ impl App {
             settings,
             files: Vec::new(),
             active: None,
+            empty: false,
             untitled: 0,
             next_base: FILE_BASE,
             py: Py::default(),
@@ -775,7 +784,7 @@ impl App {
         match win {
             // the post window stays: it is where the session speaks; the
             // bar is the application's, and goes only with it
-            BAR_WIN | FOOT_WIN | POST_WIN => {}
+            BAR_WIN | FOOT_WIN | POST_WIN | EMPTY_WIN => {}
             // freed here, the panel is gone: F1 and the menu open it again
             DOCS_WIN => {
                 self.link.free(win);
@@ -1134,15 +1143,20 @@ impl App {
         };
         let tree = self.file_tree(&file, &text);
         self.link.def(win, &tree);
-        // a tab of the editor on screen, where there is one
-        if let Some(of) = self
+        // a tab of the editor on screen, where there is one, and else where
+        // the last one was closed
+        let of = self
             .active
             .filter(|a| self.files.iter().any(|f| f.win == *a))
-        {
+            .or(self.empty.then_some(EMPTY_WIN));
+        if let Some(of) = of {
             self.dock(
                 json!({"verb": "join", "pane": win, "of": of}),
                 DockFor::Look,
             );
+        }
+        if std::mem::take(&mut self.empty) {
+            self.link.free(EMPTY_WIN);
         }
         self.files.push(file);
         self.active = Some(win);
@@ -1430,8 +1444,8 @@ impl App {
         }
     }
 
-    /// Closes a tab, asking first when it holds changes; the last one
-    /// becomes a new empty one in its place, so the editor's panel stays.
+    /// Closes a tab, asking first when it holds changes; the last one leaves
+    /// a pane in its place ([`Self::hold_place`]).
     fn close_tab(&mut self, win: Option<i32>) {
         let Some(file) = win.and_then(|w| self.files.iter().find(|f| f.win == w)) else {
             return;
@@ -1446,35 +1460,33 @@ impl App {
 
     fn close_now(&mut self, win: i32) {
         if self.files.len() == 1 && self.files[0].win == win {
-            return self.renew(win);
+            self.hold_place(win);
         }
         self.link.free(win);
         self.forget_file(win);
     }
 
-    /// **The last tab, emptied in place**: its window defined again as a
-    /// new untitled file, where the dock has it. Freed and opened anew, the
-    /// panel would go with it, and the new window would arrive where the
-    /// dock puts a pane it was not told of.
-    fn renew(&mut self, win: i32) {
-        self.untitled += 1;
-        let file = File {
-            win,
-            path: None,
-            name: format!("untitled {}", self.untitled),
-            dirty: false,
-            crlf: false,
-            disk: None,
-            seen: None,
-        };
-        let tree = self.file_tree(&file, "");
-        self.link.def(win, &tree);
-        self.files = vec![file];
-        self.active = Some(win);
-        self.link.set(win + CODE, &[("focus", json!(1))]);
-        self.remember_files();
-        self.declare();
-        self.menus();
+    /// **The last tab closed leaves its place held**: a pane with no file,
+    /// among its tabs before it goes, so the next file opens where the tabs
+    /// were and not where the dock puts a pane it was not told of.
+    fn hold_place(&mut self, win: i32) {
+        let mut tree = self.window(EMPTY_WIN, "No file open");
+        tree["dock_tab"] = json!(1);
+        tree["closable"] = json!(0);
+        let line = |text: &str| json!({"type": "label", "text": text, "muted": 1, "wrap": 1, "align": "center"});
+        tree["children"] = json!([{
+            "type": "layout", "flow": "col", "weight": 1, "margin": 24, "gap": 8, "children": [
+                {"type": "separator", "weight": 1, "line": 0},
+                line("No file is open."),
+                line("File > New (Ctrl+N) or File > Open (Ctrl+O), or a file of the project."),
+                {"type": "separator", "weight": 1, "line": 0},
+            ]
+        }]);
+        number(&mut tree, EMPTY_SPARE);
+        self.link.def(EMPTY_WIN, &tree);
+        self.link
+            .dock(&json!({"verb": "join", "pane": EMPTY_WIN, "of": win}));
+        self.empty = true;
     }
 
     // -- questions, in a file window's close form
@@ -1835,7 +1847,7 @@ impl App {
     fn is_window(&self, id: i32) -> bool {
         matches!(
             id,
-            BAR_WIN | FOOT_WIN | POST_WIN | DOCS_WIN | project::PROJECT_WIN
+            BAR_WIN | FOOT_WIN | POST_WIN | DOCS_WIN | EMPTY_WIN | project::PROJECT_WIN
         ) || self.files.iter().any(|f| f.win == id)
     }
 
@@ -3310,6 +3322,64 @@ mod tests {
         app.on_event(tree, "entry", &[s("")]);
         app.project_verb("project:delete");
         assert!(app.deleting.is_none() && changes.borrow().len() == 1);
+    }
+
+    /// **Every tab can be closed**: the last one goes too, and a pane
+    /// holds its place in the dock, which the next file takes.
+    #[test]
+    fn the_last_tab_closes_and_the_next_file_takes_its_place() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let sent = Rc::new(RefCell::new(Vec::<String>::new()));
+        let heard = sent.clone();
+        let link = Link::new(
+            Box::new(move |msg| {
+                let arg = |i: usize| match msg.args.get(i) {
+                    Some(OscType::Int(n)) => n.to_string(),
+                    Some(OscType::String(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                let said = match msg.addr.as_str() {
+                    "/gui_def" | "/gui_free" => format!("{} {}", msg.addr, arg(0)),
+                    "/gui_dock" => format!("/gui_dock {}", arg(1)),
+                    _ => return true,
+                };
+                heard.borrow_mut().push(said);
+                true
+            }),
+            Box::new(|| {}),
+        );
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.new_file();
+        let first = app.files[0].win;
+        sent.borrow_mut().clear();
+        app.close_tab(Some(first));
+        assert!(app.files.is_empty() && app.active.is_none());
+        let join = |pane: i32, of: i32| {
+            format!(
+                "/gui_dock {}",
+                json!({"verb": "join", "pane": pane, "of": of})
+            )
+        };
+        assert_eq!(
+            *sent.borrow(),
+            [
+                format!("/gui_def {EMPTY_WIN}"),
+                join(EMPTY_WIN, first),
+                format!("/gui_free {first}"),
+            ]
+        );
+        sent.borrow_mut().clear();
+        app.new_file();
+        let next = app.files[0].win;
+        let said = sent.borrow();
+        let at = |line: &str| said.iter().position(|l| l == line);
+        let (joined, freed) = (
+            at(&join(next, EMPTY_WIN)).expect("joined where the tabs were"),
+            at(&format!("/gui_free {EMPTY_WIN}")).expect("the place given up"),
+        );
+        assert!(joined < freed);
+        assert!(!app.empty);
     }
 
     /// **An environment is deleted once its question is answered**, the one
