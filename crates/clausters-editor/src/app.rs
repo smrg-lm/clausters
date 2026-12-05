@@ -192,6 +192,15 @@ struct File {
     path: Option<PathBuf>,
     name: String,
     dirty: bool,
+    /// Its lines end in `\r\n` on disk: the code element holds `\n` alone,
+    /// and a save puts back what the file had.
+    crlf: bool,
+}
+
+/// Whether every line of `text` ends in `\r\n`.
+fn is_crlf(text: &str) -> bool {
+    let lines = text.matches('\n').count();
+    lines > 0 && text.matches("\r\n").count() == lines
 }
 
 impl File {
@@ -836,11 +845,18 @@ impl App {
 
     /// The text of a code element read back: what a save writes.
     fn on_info(&mut self, id: i32, props: &[(String, OscType)]) {
-        let text = props
+        // an answer with no text in it is not an empty text: nothing is
+        // written over a file on the strength of it
+        let Some(text) = props
             .iter()
             .find(|(k, _)| k == "text")
             .map(|(_, v)| wire::text(std::slice::from_ref(v), 0))
-            .unwrap_or_default();
+        else {
+            if let Some(path) = self.saving.remove(&id) {
+                self.on_written(path, id, Err("its text could not be read".into()));
+            }
+            return;
+        };
         if id == PREFS_STARTUP {
             if let Some(and_restart) = self.saving_startup.take() {
                 match config::update(|c| c.startup_code = text) {
@@ -853,6 +869,12 @@ impl App {
         }
         let Some(path) = self.saving.remove(&id) else {
             return;
+        };
+        let crlf = self.files.iter().any(|f| f.code() == id && f.crlf);
+        let text = if crlf {
+            text.replace('\n', "\r\n")
+        } else {
+            text
         };
         self.platform.write(path, text, id);
     }
@@ -1076,6 +1098,7 @@ impl App {
             path,
             name,
             dirty: false,
+            crlf: is_crlf(&text),
         };
         let tree = self.file_tree(&file, &text);
         self.link.def(win, &tree);
@@ -1293,6 +1316,11 @@ impl App {
             Purpose::Open => {
                 self.open_path(&path, Read::Open);
             }
+            // two tabs over one file would each save over the other
+            Purpose::SaveAs { win } if self.file_at(&path).is_some_and(|f| f.win != win) => {
+                let why = "it is open in another tab".to_string();
+                self.on_written(path, win + CODE, Err(why));
+            }
             Purpose::SaveAs { win } => {
                 self.saving.insert(win + CODE, path);
                 self.link.query(win + CODE);
@@ -1335,6 +1363,7 @@ impl App {
             path: None,
             name: format!("untitled {}", self.untitled),
             dirty: false,
+            crlf: false,
         };
         let tree = self.file_tree(&file, "");
         self.link.def(win, &tree);
@@ -2901,7 +2930,12 @@ mod tests {
     }
 
     /// A platform with one thing to say: what it was asked to write.
-    struct Disk(std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>);
+    /// The paths written or deleted, and the texts written.
+    #[derive(Default)]
+    struct Disk(
+        std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>,
+        std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    );
 
     impl Platform for Disk {
         fn language(&self) -> &'static platform::Language {
@@ -2938,8 +2972,9 @@ mod tests {
         }
         fn run_in(&self, _: Option<&Path>) {}
         fn read(&self, _: PathBuf, _: Read) {}
-        fn write(&self, path: PathBuf, _: String, _: i32) {
+        fn write(&self, path: PathBuf, text: String, _: i32) {
             self.0.borrow_mut().push(path);
+            self.1.borrow_mut().push(text);
         }
         fn exists(&self, _: &Path) -> bool {
             false
@@ -2969,6 +3004,7 @@ mod tests {
         use std::rc::Rc;
         let sent = Rc::new(RefCell::new(Vec::<Value>::new()));
         let wrote = Rc::new(RefCell::new(Vec::new()));
+        let texts = Rc::new(RefCell::new(Vec::new()));
         let heard = sent.clone();
         let link = Link::new(
             Box::new(move |msg| {
@@ -2983,7 +3019,11 @@ mod tests {
             }),
             Box::new(|| {}),
         );
-        let mut app = App::new(link, Box::new(Disk(wrote.clone())), Settings::default());
+        let mut app = App::new(
+            link,
+            Box::new(Disk(wrote.clone(), texts.clone())),
+            Settings::default(),
+        );
         let wins = [
             FILE_BASE,
             FILE_BASE + FILE_SPARE,
@@ -2995,6 +3035,7 @@ mod tests {
                 path: (n != 2).then(|| PathBuf::from(format!("/{n}.py"))),
                 name: format!("{n}"),
                 dirty: n != 0,
+                crlf: n == 1,
             });
         }
         app.active = Some(wins[0]);
@@ -3012,13 +3053,14 @@ mod tests {
                 .and_then(|c| c["saved"].as_bool());
             (shown, saved)
         };
-        let text = [("text".to_string(), OscType::String("x".into()))];
+        let text = [("text".to_string(), OscType::String("x\ny".into()))];
         app.save_for_quit(wins[0]);
         assert_eq!(told(), (vec![], Some(true)), "nothing to save");
         app.save_for_quit(wins[1]);
         assert_eq!(told(), (vec![i64::from(wins[1])], None));
         app.on_info(wins[1] + CODE, &text);
         assert_eq!(*wrote.borrow(), [PathBuf::from("/1.py")]);
+        assert_eq!(*texts.borrow(), ["x\r\ny"], "its lines end as they did");
         app.on_written("/1.py".into(), wins[1] + CODE, Ok(()));
         assert_eq!(told(), (vec![], Some(true)), "and no other");
         // the last has no place yet: asked over it, and not given
@@ -3029,6 +3071,17 @@ mod tests {
         app.chosen(Purpose::SaveAs { win: wins[2] }, None);
         assert_eq!(told(), (vec![], Some(false)));
         assert_eq!(app.active, Some(wins[2]), "it stays in view");
+        // a file another tab has is not saved over, nor is one on the
+        // strength of an answer with no text in it
+        app.save_for_quit(wins[2]);
+        app.file_dialog = None;
+        app.chosen(Purpose::SaveAs { win: wins[2] }, Some("/1.py".into()));
+        app.on_info(wins[2] + CODE, &text);
+        assert_eq!(told(), (vec![i64::from(wins[2])], Some(false)));
+        app.save(Some(wins[1]), false);
+        app.on_info(wins[1] + CODE, &[]);
+        app.on_info(wins[1] + CODE, &text);
+        assert_eq!(wrote.borrow().len(), 1);
         // again, and given
         app.save_for_quit(wins[2]);
         app.file_dialog = None;
@@ -3060,7 +3113,7 @@ mod tests {
             }),
             Box::new(|| {}),
         );
-        let mut app = App::new(link, Box::new(Disk(Rc::default())), Settings::default());
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
         let (tree, delete, cancel) = (IDS + 81, IDS + 241, IDS + 242);
         let s = |text: &str| OscType::String(text.into());
         app.project_verb("project:delete");
@@ -3087,7 +3140,11 @@ mod tests {
     fn an_environment_is_asked_about_before_it_is_deleted() {
         let link = Link::new(Box::new(|_| true), Box::new(|| {}));
         let gone = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let mut app = App::new(link, Box::new(Disk(gone.clone())), Settings::default());
+        let mut app = App::new(
+            link,
+            Box::new(Disk(gone.clone(), Default::default())),
+            Settings::default(),
+        );
         app.envs_ask("work".into());
         for (id, tag) in [(ENVS_KEEP, "click"), (ENVS_ASK, "cancel")] {
             app.envs_ask("work".into());

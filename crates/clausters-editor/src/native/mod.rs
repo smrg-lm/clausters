@@ -100,7 +100,7 @@ impl Platform for Native {
     }
 
     fn write(&self, path: PathBuf, text: String, code: i32) {
-        let done = std::fs::write(&path, &text).map_err(|e| e.to_string());
+        let done = clausters_core::platform::files::write(&path, &text).map_err(|e| e.to_string());
         let _ = self.tx.send(Msg::Written { path, code, done });
     }
 

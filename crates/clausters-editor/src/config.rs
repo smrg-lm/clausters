@@ -36,12 +36,10 @@ const STARTUP: &str = "import { Session } from \"clausters\";\n\
 const STARTUP: &str = "";
 
 fn load() -> Config {
-    crate::store::read(NAME)
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| Config {
-            startup_code: STARTUP.into(),
-            ..Config::default()
-        })
+    crate::store::kept_parsed(NAME).unwrap_or_else(|| Config {
+        startup_code: STARTUP.into(),
+        ..Config::default()
+    })
 }
 
 fn save(config: &Config) -> Result<(), String> {

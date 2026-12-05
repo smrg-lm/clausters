@@ -93,9 +93,7 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        let mut s: Settings = crate::store::read(NAME)
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let mut s: Settings = crate::store::kept_parsed(NAME).unwrap_or_default();
         s.size = s.size.clamp(MIN_SIZE, MAX_SIZE);
         if !["tab", "2", "4"].contains(&s.indent.as_str()) {
             s.indent = "4".into();
