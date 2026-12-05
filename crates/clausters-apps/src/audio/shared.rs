@@ -2,7 +2,7 @@
 //! and the copy on the clipboard, each a [`FileList`] -- a tree of parts
 //! shared with the take it came from -- kept under a number.
 //!
-//! **Which file a path is** is kept here too ([`Shared::id_of`]): a save over
+//! **Which file a path is** is kept here too (`Shared::id_of`): a save over
 //! a file the takes read moves it, and every take of the context goes on
 //! reading it where it went.
 //!

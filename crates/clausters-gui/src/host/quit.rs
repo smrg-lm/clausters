@@ -127,7 +127,7 @@ impl Host {
         self.ask_or_end(&[], effects)
     }
 
-    /// **The same question over a change of project** ([`project`](super::project)),
+    /// **The same question over a change of project** ([`project`]),
     /// which the applications' windows alone go by; or the change, with
     /// nothing to lose.
     pub(super) fn ask_before_turning(&mut self, effects: &mut Vec<HostEffect>) {

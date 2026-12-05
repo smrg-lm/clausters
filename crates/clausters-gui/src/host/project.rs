@@ -6,7 +6,7 @@
 //! One project at a time, and the applications are in it: they share an
 //! engine, so they share the project's defs. Changing it therefore closes
 //! their windows, and with work unsaved in them it is asked as a quit is
-//! ([`quit`](super::quit)), over what the applications hold. What a client
+//! ([`quit`]), over what the applications hold. What a client
 //! holds -- its own windows, and its documents -- is the client's, and stays.
 
 use std::io;
@@ -54,7 +54,7 @@ impl Host {
     }
 
     /// **The file dialogs start in the project**, and list it first
-    /// ([`recent`](super::recent)).
+    /// ([`recent`]).
     pub(super) fn place_project(&self) {
         if let Ok(mut recent) = self.recent.lock() {
             let root = self.project.as_ref().map(|p| p.root());

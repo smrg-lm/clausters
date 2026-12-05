@@ -683,7 +683,7 @@ pub fn temp_sibling(path: &Path) -> PathBuf {
 /// replaced, and the replaced file's permissions are kept.
 ///
 /// Every file that replaces one somebody may have is written with this, or
-/// with [`write`] or [`copy`], which are over it. A recording is not: a
+/// with [`write()`] or [`copy`], which are over it. A recording is not: a
 /// process that dies under it has to leave what was recorded where it was
 /// asked for ([`Whole::in_place`]).
 #[derive(Debug)]
