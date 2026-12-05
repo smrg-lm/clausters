@@ -239,6 +239,12 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **The audio files an editor holds, and the drag between elements**
+  (`crates/clausters-gui/PLAN.md` `G63`, then `crates/clausters-apps/PLAN.md`
+  `X46`, then `G64`). Asked by the user from using the multitrack: a list
+  of its sources dragged onto the tracks and an inspector of a file's data.
+  The carry comes first, since the list's drag is its first use.
+
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 

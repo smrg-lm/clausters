@@ -2767,6 +2767,69 @@ opened it.
   a file dropped on the window, and a list of the session's sources to
   place from.
 
+- ⬜ **X46 - The audio files an editor holds: a list, and an inspector.**
+  *(Opened 2026-12-05 by the user: the multitrack has no list of the files
+  it can place, and the audio editors none of a file's data -- its format,
+  samples, channels, rate, metadata and the usual statistics. Decided with
+  the user the same day: the multitrack's list is its sources, wherever the
+  files are, the field's pool, and not the folder `audio/`; the two
+  editors' lists are not one list, since they behave differently, but one
+  view each derives its own from. It folds in the Future direction "A list
+  of the session's sources to place from". Its drags are `G63`'s carry,
+  `crates/clausters-gui/PLAN.md`.)*
+  - **One list view, two lists.** `crate::file_list` is a list of sound
+    files as a `table`: a row per file with its name and its shape (the
+    rate, the depth, the channels and the length, as the field's Info
+    column says them), the selection, and the properties a list is derived
+    with -- a mark column, the columns it shows, whether its rows give a
+    carry. The audio editor's list of its open files becomes the first
+    derived from it, behaving as it does (the playing mark, the focus
+    following the selection); the multitrack's is the second.
+  - **The multitrack's sources.** Every source of its table that is a take,
+    in the order of the table, with how many regions read it (the pool's
+    *Used*) and a mark for a file outside the multitrack's folder or
+    missing. View > Sources shows the list left of the tracks, as the audio
+    editor's stands left of its take. A double click opens the file in the
+    audio editor. An import can add its files to the list without placing
+    them (the import form's *Place on the tracks*, on by default, and the
+    verbs' `place` argument), which is how the field keeps a file that is
+    not on the timeline yet.
+  - **Dragged onto the tracks.** A row, or the selected rows, is a carry
+    of kind `"sources"`; the multitrack's plane takes it, drawing the box
+    where it would land, and a drop places a region of each source at the
+    second under the pointer (snapped as a box's move is), the first on the
+    track under it and each further one on the track below, a new track
+    where there is none: the rule `X45`'s import places by
+    (`clausters_document::multitrack::import::place`), as one entry of the
+    history. A carry of `"files"` from the project's tree is imported there
+    the same way, through `X45`'s verbs with the drop's second and track.
+  - **The inspector.** A section under the list (`crate::panels`, as the
+    spectrogram's settings are), shared by both editors, shows the selected
+    file: its name and path, the container and the sample format, the
+    channels, the rate, the frames and the duration, the size on disk and
+    the tags its decoder reads. **The statistics are asked for**, as the
+    field's Statistics command is, because they read the whole file: an
+    *Analyze* button runs over it as a measure does, with its progress,
+    and shows per channel the minimum and maximum sample, the peak and the
+    true peak, the DC offset and the average RMS, and for the file the
+    integrated loudness, its range and the largest momentary and
+    short-term loudness. Every number comes from the core
+    (`clausters_core::analysis`), which gains a fold of these over a file
+    read in blocks; nothing is computed in an application.
+  - **Verbs and both clients.** `sources_panel` (the list shown or hidden),
+    `place(sources, at, track)`, `file_info(source)` and
+    `analyze(source)` on the multitrack; `file_info()` and `analyze()` on
+    the audio editor, for the file in focus. Members of both clients, the
+    same calls in the same order, and rows in `docs/verbs.md`.
+  - **Acceptance:** the multitrack's list shows its takes with their use
+    count; dragging two rows onto a track places two regions where they
+    were dropped, one undo takes both; a file of the project's tree dropped
+    on a track is imported there; the inspector of a WAV and of an MP3
+    shows their formats, and *Analyze* gives the numbers the core's tests
+    check against a sine of known level; the audio editor's list behaves
+    as before; the behavior the change did not touch
+    (`docs/app-behavior.md`, "Checking a change") holds.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),
@@ -3555,19 +3618,6 @@ holds what is open.
   channels that keeps the others' contents needs a take whose channels can
   hold different parts, which the parts list does not yet: that is the
   design question this entry carries.
-
-- ⬜ **A file dropped on the multitrack is imported** *(left out of `X45`,
-  2026-12-03)*. Every reference program imports a file dragged onto its
-  tracks from the system's file manager, landing where it is dropped. It
-  needs the host to receive a drop from outside the window, natively and in
-  a page, and to report it to the application with the place it fell on;
-  the import is then `X45`'s verbs with the place as the mark and the track.
-
-- ⬜ **A list of the session's sources to place from** *(left out of `X45`,
-  2026-12-03)*. An import that adds sources without placing them, into a
-  list beside the tracks from which a hand drags them in, is how the field
-  keeps material that is not on the timeline yet. It is a panel
-  (`crate::panels`) over the session's source table, and a design first.
 
 - ⬜ **The files a document uses, gathered into a folder** *(left out of "The
   project: a work folder", 2026-12-04)*. A multitrack names sound files

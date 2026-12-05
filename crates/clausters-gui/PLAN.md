@@ -1522,6 +1522,62 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
+## G63-G64 — Drag and drop: one carry for the whole host
+
+*(Opened 2026-12-05 by the user: the multitrack needs a list of its
+sources whose rows are dragged onto its tracks (`crates/clausters-apps/PLAN.md`,
+`X46`), and since the host had no drag between elements, the user asked that
+it be made "consistently for the whole host" rather than for that pair.)*
+Until now every drag in the host stayed inside the element that took the
+press: a box moves between a multitrack's tracks, a file of the project's
+tree into one of its folders, each with its own code for what is under the
+pointer and how a target is shown. The dock's tab drags are the host's own
+chrome and move panes, not data, so they stay what they are.
+
+- ⬜ **G63 — A carry between elements.** One mechanism, in the host's
+  gesture layer, for every drag that takes something from one element to
+  another, or to another place of the same one.
+  - **A carry** is what is dragged: its `kind` (`"files"`, paths on the
+    platform's filesystem; `"sources"`, a document's sources, by the
+    application that owns them; a kind is a word of the protocol, written in
+    `docs/gui-protocol.md`), its `items` (JSON) and its proxy. An element
+    starts one from its own drag once the pointer has moved past the slop;
+    a press that never moves that far is the click it always was.
+  - **The proxy** follows the pointer while the carry lasts, drawn by the
+    host on the popup layer over every element: the icon and the name of
+    what is carried (a file's icon and name, as the row showed them), and
+    how many when it is several. A drag of a file in the project's tree
+    showed nothing moving with the pointer *(the user, 2026-12-05)*; every
+    carry shows its proxy, whichever element gave it.
+  - **A target** is asked as the pointer moves: the element under it says
+    whether it takes a carry of that kind there, and how it shows the place
+    (a row, a folder, a box where it would land), which it draws itself.
+    One that takes nothing leaves the pointer refusing. Escape, or a release
+    over nothing that takes it, drops the carry with nothing done.
+  - **A drop is reported to the target's owner**: `"dropped"` with the kind,
+    the items and the place in the target's own terms (a folder's path, a
+    second and a track), and the owner does the act. The host moves no data
+    and decides nothing; the element that gave the carry is not told.
+  - **The tree's move of a file into a folder becomes a carry** of kind
+    `"files"` from the tree to itself, its own drag code deleted in the same
+    change, so a folder of the project's tree and a multitrack's tracks take
+    the same carry.
+  - **Acceptance:** a carry of a tree's file moves it into a folder as
+    before (its tests pass unedited), its proxy beside the pointer; a carry over an element that takes
+    nothing shows the refusing pointer and Escape ends it; the same drag in
+    the native host and in a page; a headless test drives a carry from one
+    element to another through the gesture layer.
+
+- ⬜ **G64 — A drop from outside the window is a carry.** Files dragged from
+  the desktop's file manager arrive as a carry of kind `"files"`, offered to
+  the element under the pointer exactly as one from the tree is; a page
+  takes them in its storage first (`docs/decisions.md`, "A path in a page is
+  its own storage"), under the folder the target names. Carries the
+  apps plan's "A file dropped on the multitrack is imported", which `X46`
+  answers for a carry from inside the window.
+  - **Acceptance:** a sound file dragged from the file manager onto a
+    multitrack's track is imported there, natively and in a page.
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.
