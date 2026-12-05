@@ -44,6 +44,7 @@ pub mod kinds;
 pub mod marks;
 pub mod multitrack;
 pub mod notes;
+pub mod on_disk;
 pub mod panels;
 pub mod points;
 pub mod quitting;

@@ -2277,3 +2277,34 @@ written in place changes with it, so that one is always kept as a copy.
 **Consequences.** A save of a file on another disk copies it once more than
 before, which is what having it in two places costs. Nothing has to be put back
 when a step fails, so what did that is gone.
+
+## A save over a file that would lose something asks, and a MIDI file is merged (2026-12-05)
+
+**Context.** Between an open and a save a file is anybody's: another program
+writes it, a version control puts another in its place. And a file may hold
+from the start what the window has no place for: the notes editor read a
+Standard MIDI File into one sequence, so tracks, their names, markers, lyrics,
+signatures and system exclusive messages were gone after a save over it. Only
+the audio editor looked at its file again, and only to say it had changed.
+
+**Decision.** One module, `clausters_apps::on_disk`, keeps each window's file
+as it was last read or written: a document whole, a take by its time and size.
+Every editor says a change when its window comes back, and a Save over a file
+that would lose something (changed by another program, or holding more than
+the window writes) asks `closing::OVER`: Save as, Cancel or Save over it. A
+path somebody named is an answer already, so a Save as and a script's save
+with a path write, and a script's save with none is refused with the reason
+rather than asked in a window nobody may be looking at. A MIDI file is not
+rewritten but merged (`clausters_midi::merge`): what changed between the file's
+own reading and the sequence is changed in its bytes and the rest is kept, the
+result read back and used only when it reads as the sequence. Where it cannot
+(an edit the file's tracks have no place for), what would be lost is said in
+the question. A multitrack's sequence edited in place asks nothing: one that
+cannot be merged, or whose file changed, is written to `sequences/` instead.
+
+**Consequences.** A save reads the file it writes over once more, which for a
+document is small and for a take is a stat. The code editor reads through its
+`Platform` (a page's storage is asynchronous), so it keeps its file's text and
+not an `OnDisk`, with the same words and the same question. A merge keeps a
+file's chunks of other makers, and its tick resolution where the edit fits
+it; where it does not, every tick is made finer by a whole factor first.

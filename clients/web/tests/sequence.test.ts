@@ -372,6 +372,30 @@ const OWN_FILE =
     ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,' +
     '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}';
 
+/** A format 0 file of one note under a marker, "verse". */
+function markedSmf(key: number): Uint8Array {
+    const body = [0, 0xff, 6, 5, ...new TextEncoder().encode("verse")];
+    body.push(0, 0x90, key, 100, 0x83, 0x60, 0x80, key, 0, 0, 0xff, 0x2f, 0);
+    const head = [...new TextEncoder().encode("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0];
+    const size = [0, 0, 0, body.length];
+    return Uint8Array.from([...head, ...new TextEncoder().encode("MTrk"), ...size, ...body]);
+}
+
+test("a sequence saved over its MIDI file keeps what the file holds", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "clausters-sequence-"));
+    const path = join(folder, "song.mid");
+    writeFileSync(path, markedSmf(60));
+    const seq = await EventSequence.open(path);
+    seq.events.item(0).set("midinote", 62);
+    await seq.save(path);
+    assert.ok(Buffer.from(readFileSync(path)).includes("verse"));
+    assert.equal((await EventSequence.open(path)).events.item(0).get("midinote"), 62);
+    // another file is written whole
+    const other = join(folder, "other.mid");
+    await seq.save(other);
+    assert.ok(!Buffer.from(readFileSync(other)).includes("verse"));
+});
+
 test("a sequence for the server has a file of its own", async () => {
     const folder = mkdtempSync(join(tmpdir(), "clausters-sequence-"));
     const seq = new EventSequence([], { tempoMap: new TempoMap(1.5) });

@@ -451,8 +451,19 @@ impl EventSequence {
     /// the spec cannot say. A tempo ramp is written as the step at its
     /// breakpoint -- a file's tempo only steps.
     pub fn to_midi(&self, ppq: u16) -> Midi {
+        self.midi_within(ppq, &Default::default())
+    }
+
+    /// **The sequence as the MIDI that goes over a file's** `events`:
+    /// [`to_midi`](Self::to_midi) in the bend ranges the file sets, so what
+    /// was read from it is said with the messages it has, whoever wrote it.
+    pub fn to_midi_over(&self, ppq: u16, events: &[(u32, Vec<u8>)]) -> Midi {
+        self.midi_within(ppq, &midi::bend_ranges(events))
+    }
+
+    fn midi_within(&self, ppq: u16, ranges: &std::collections::HashMap<u8, f64>) -> Midi {
         let tick = |beat: f64| (beat * f64::from(ppq)).round().max(0.0) as u32;
-        let events: Vec<(u32, Vec<u8>)> = midi::write(self)
+        let events: Vec<(u32, Vec<u8>)> = midi::write(self, ranges)
             .into_iter()
             .map(|(at, bytes)| (tick(at), bytes))
             .collect();

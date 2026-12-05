@@ -1368,63 +1368,40 @@ fn truncated_and_non_numeric_sample_payloads_refuse_without_allocating() {
     }
 }
 
-/// **A window coming back looks at its files on disk**: the activation asks
-/// for the opened file's stamp, a stamp that moved is said on the status
-/// bar once, and a file gone is said too.
+/// **A window coming back looks at its files on disk**: a file another program
+/// changed is said on the status bar once, as is a file gone; a window put
+/// away says nothing.
 #[test]
 fn a_file_changed_on_disk_is_said_when_the_window_comes_back() {
-    let stamp = |modified: f64| json!({"modified": modified, "size": 4_000});
+    let dir = std::env::temp_dir().join(format!("clausters-audio-back-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("take3.wav");
+    std::fs::write(&path, b"as read").unwrap();
     let mut editor = new_json(
-        &json!({"path": "/in/take3.wav", "workspace": "/work", "frames": 100, "channels": 1,
-                "rate": 44100, "stamp": stamp(1.0)})
+        &json!({"path": path, "workspace": "/work", "frames": 100, "channels": 1,
+                "rate": 44100})
         .to_string(),
     )
     .unwrap();
     call(&mut editor, json!({"verb": "window", "widget": 12}));
     call(&mut editor, json!({"verb": "sync", "window": 900}));
-    let back = event(&mut editor, json!([900, 4, 0, "activated", 1]));
-    assert_eq!(back["checkDisk"]["paths"], json!(["/in/take3.wav"]));
-    assert_eq!(back["checkDisk"]["seq"], 4);
-    assert!(
-        back["answer"].is_null(),
-        "answered once the files are looked at"
-    );
-    let away = event(&mut editor, json!([900, 5, 0, "activated", 0]));
-    assert!(
-        away.get("checkDisk").is_none(),
-        "a window put away asks for nothing"
-    );
-
-    let look = |editor: &mut AudioEditor, found: Value| {
-        call(
-            editor,
-            json!({"verb": "on_disk", "seq": 4,
-            "stamps": {"/in/take3.wav": found}}),
-        )["answer"]
-            .clone()
+    let mut seq = 3;
+    let mut look = |editor: &mut AudioEditor, back: i64| {
+        seq += 1;
+        event(editor, json!([900, seq, 0, "activated", back]))["answer"]["reason"].clone()
     };
+    assert!(look(&mut editor, 1).is_null(), "unchanged");
+    std::fs::write(&path, b"another program's").unwrap();
     assert!(
-        look(&mut editor, stamp(1.0))["reason"].is_null(),
-        "unchanged"
+        look(&mut editor, 0).is_null(),
+        "a window put away says nothing"
     );
-    assert_eq!(
-        look(&mut editor, stamp(2.0))["reason"],
-        "take3.wav changed on disk"
-    );
-    assert!(
-        look(&mut editor, stamp(2.0))["reason"].is_null(),
-        "said once"
-    );
-    assert_eq!(
-        look(&mut editor, Value::Null)["reason"],
-        "take3.wav is no longer on disk"
-    );
-    assert!(
-        event(&mut editor, json!([900, 6, 0, "activated", 1]))
-            .get("checkDisk")
-            .is_none(),
-        "a file gone is looked for no more"
-    );
+    assert_eq!(look(&mut editor, 1), "take3.wav changed on disk");
+    assert!(look(&mut editor, 1).is_null(), "said once");
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(look(&mut editor, 1), "take3.wav is no longer on disk");
+    assert!(look(&mut editor, 1).is_null(), "said once");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// **A long span is reversed in pieces, from its end**: each piece of it

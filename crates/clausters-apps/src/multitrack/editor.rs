@@ -169,6 +169,10 @@ impl Converse for MultitrackEditor {
         self.dialogs.up().is_some() || self.leaving.is_some()
     }
 
+    fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
+        self.file_mut().disk.iter_mut().collect()
+    }
+
     fn unsaved(&self) -> bool {
         self.unsaved && self.has_document()
     }
@@ -256,6 +260,17 @@ impl Converse for MultitrackEditor {
                 return (None, Vec::new());
             };
             let leaving = self.leaving.take().unwrap_or(Leaving::Window);
+            // a Save over a file that would lose something asks that first,
+            // and what the close was up for waits for its answer
+            if choice == Choice::Save
+                && let Some(why) = self.stake()
+            {
+                self.leaving = Some(leaving);
+                let mut shown = crate::closing::shown(&ids, false);
+                let (reason, asked) = self.ask_over(why);
+                shown.extend(asked);
+                return (reason, shown);
+            }
             if choice != Choice::Cancel {
                 out.save = choice == Choice::Save;
                 match leaving {
@@ -434,6 +449,8 @@ pub(crate) struct WindowFile {
     pub path: Option<String>,
     pub save_to: Option<Option<String>>,
     pub saved: Option<crate::multitrack::file::MultitrackFile>,
+    /// The file as the window last read or wrote it ([`crate::on_disk`]).
+    pub disk: Option<crate::on_disk::OnDisk>,
 }
 
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
@@ -708,8 +725,42 @@ impl MultitrackEditor {
         if self.untitled && self.dialogs.numbered(dialogs::forms()) {
             return self.open_save_as();
         }
+        if let Some(why) = self.stake() {
+            return self.ask_over(why);
+        }
         out.save = true;
         (None, Vec::new())
+    }
+
+    /// **What a save where the multitrack saves would lose**
+    /// ([`crate::on_disk`]), or `None`.
+    pub(crate) fn stake(&self) -> Option<String> {
+        let file = self.file();
+        let path = match &file.save_to {
+            Some(to) => to.as_ref()?,
+            None => file.path.as_ref()?,
+        };
+        file.disk.as_ref()?.at_stake(path, None)
+    }
+
+    /// **The question over a file that would lose something**, saying `says`.
+    fn ask_over(&mut self, says: String) -> (Option<String>, Vec<Correction>) {
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(crate::on_disk::refused(&says)), Vec::new());
+        }
+        let values = [(crate::forms::SAYS.to_string(), says)].into();
+        let shown = self.dialogs.open(dialogs::Form::Over, values);
+        (None, crate::forms::corrections(shown))
+    }
+
+    /// **What the close form was up for goes**, once the save it waits for
+    /// is asked.
+    fn go_on(&mut self, out: &mut Outcome) {
+        match self.leaving.take() {
+            Some(Leaving::Window) => out.close = true,
+            Some(Leaving::File(change)) => out.file = Some(change),
+            None => {}
+        }
     }
 
     /// **The Save as form, up**, its field holding nothing: a multitrack is
@@ -780,8 +831,16 @@ impl MultitrackEditor {
             return (None, Vec::new());
         };
         match said {
-            Said::Cancel | Said::Discard => {
+            // another name, which keeps both files
+            Said::Apart if open.form == dialogs::Form::Over => self.open_save_as(),
+            Said::Accept if open.form == dialogs::Form::Over => {
+                out.save = true;
+                self.go_on(out);
+                (None, crate::forms::corrections(self.dialogs.hide()))
+            }
+            Said::Cancel | Said::Apart => {
                 self.importing = None;
+                self.leaving = None;
                 (None, crate::forms::corrections(self.dialogs.hide()))
             }
             Said::Accept if open.form == dialogs::Form::Open => self.open_chosen(open.paths(), out),
@@ -803,6 +862,7 @@ impl MultitrackEditor {
                     return (Some("a multitrack is saved under a path".into()), hidden);
                 };
                 out.save_as = Some(path);
+                self.go_on(out);
                 (None, hidden)
             }
             _ => (None, Vec::new()),

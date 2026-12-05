@@ -173,7 +173,11 @@ impl Editing {
             saved: None,
             read: Default::default(),
         };
-        self.open_document_snapshot(member, snapshot, caller, ran)
+        let opened = self.open_document_snapshot(member, snapshot, caller, ran)?;
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            editor.file_mut().disk = Some(crate::on_disk::OnDisk::whole(path, &bytes));
+        }
+        Ok(opened)
     }
 
     fn open_document_snapshot(
@@ -235,6 +239,7 @@ impl Editing {
         }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.file_mut().doc = Some(doc);
+            editor.file_mut().disk = path.as_deref().map(crate::on_disk::OnDisk::found);
             editor.file_mut().path = path;
             editor.set_checkpoint(Some(
                 checkpoint.unwrap_or_else(|| editor.document_snapshot()),
@@ -387,6 +392,12 @@ impl Editing {
             (None, None, None) => return Err("the multitrack has no file yet: save it as".into()),
         };
         self.no_other_holds(&path, editor.file().path.as_deref(), editor.window_id())?;
+        if !save.asked
+            && save.path.is_none()
+            && let Some(why) = editor.stake()
+        {
+            return Err(crate::on_disk::refused(&why));
+        }
         let doc = editor.document_snapshot();
         let target = crate::application::operations::Target {
             member,
@@ -477,6 +488,7 @@ impl Editing {
                     path: path.clone(),
                     then: None,
                     save_as: path.is_some(),
+                    asked: false,
                 },
                 &mut ran,
             ) {
@@ -986,6 +998,7 @@ impl Editing {
                 path: outcome.save_as.clone(),
                 then,
                 save_as: outcome.save_as.is_some(),
+                asked: true,
             };
             match self.save_document(member, save, ran) {
                 Ok(_) => tracks.storing = true,

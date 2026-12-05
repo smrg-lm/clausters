@@ -638,7 +638,11 @@ class ScoreEditor(SequenceHandler):
         """Write the score to its file -- ``path``, which is then the score's,
         or the one it was read from or last saved to -- and answer the path.
         The File menu's Save, as a method. The application writes it, and what
-        is written is then not a change the File menu's Close asks about."""
+        is written is then not a change the File menu's Close asks about.
+        With no ``path``, a file another program changed since it was read,
+        or one holding more than this writes, is not written over: the save
+        raises an error that says why, and naming the path, this one
+        included, writes it."""
         args = {} if path is None else {"path": self._sent(path)}
         written = (self._do("save", **args) or {}).get("destination")
         if written is not None and self.score is not None:

@@ -370,16 +370,9 @@ pub fn write_clip_ump(events: &[(u32, Vec<u32>)], ppq: u16) -> Vec<u8> {
     words.extend_from_slice(StartOfClip::<[u32; 4]>::new().data());
     let mut last = 0u32;
     for (tick, packet) in events {
-        let mut delta = tick.saturating_sub(last);
+        let delta = tick.saturating_sub(last);
         last = *tick;
-        // A delta wider than a clockstamp's 20 bits is several of them.
-        while delta > 0 {
-            let step = delta.min(0x000F_FFFF);
-            let mut dc = DeltaClockstamp::<[u32; 1]>::new();
-            dc.set_time_data(u20::new(step));
-            words.push(dc.data()[0]);
-            delta -= step;
-        }
+        clockstamps(delta, |word| words.push(word));
         words.extend_from_slice(packet);
     }
     words.extend_from_slice(EndOfClip::<[u32; 4]>::new().data());
@@ -389,6 +382,18 @@ pub fn write_clip_ump(events: &[(u32, Vec<u32>)], ppq: u16) -> Vec<u8> {
         out.extend_from_slice(&w.to_be_bytes());
     }
     out
+}
+
+/// `delta` ticks as the Delta Clockstamps that say them: one wider than a
+/// clockstamp's 20 bits is several.
+fn clockstamps(mut delta: u32, mut word: impl FnMut(u32)) {
+    while delta > 0 {
+        let step = delta.min(0x000F_FFFF);
+        let mut dc = DeltaClockstamp::<[u32; 1]>::new();
+        dc.set_time_data(u20::new(step));
+        word(dc.data()[0]);
+        delta -= step;
+    }
 }
 
 /// How many words a UMP packet of message type `mt` holds.
@@ -417,39 +422,15 @@ pub struct ReadClip {
 /// # Errors
 /// Bytes with no `SMF2CLIP` header, or a stream cut inside a packet.
 pub fn read_clip(bytes: &[u8]) -> Result<ReadClip, String> {
-    let body = bytes
-        .strip_prefix(b"SMF2CLIP")
-        .ok_or("not a MIDI 2.0 clip file: no SMF2CLIP header")?;
-    if body.len() % 4 != 0 {
-        return Err("a clip's stream is whole 32-bit words".into());
-    }
-    let words: Vec<u32> = body
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|w| u32::from_be_bytes(*w))
-        .collect();
     let mut ppq = 96;
-    let mut tick = 0u32;
     let mut events = Vec::new();
-    let mut i = 0;
-    while i < words.len() {
-        let mt = words[i] >> 28;
-        let size = ump_words(mt);
-        let packet = words
-            .get(i..i + size)
-            .ok_or("the clip's stream ends inside a packet")?;
-        match mt {
-            0x0 => match (packet[0] >> 20) & 0xF {
-                0x3 => ppq = (packet[0] & 0xFFFF) as u16,
-                0x4 => tick += packet[0] & 0x000F_FFFF,
-                _ => {}
-            },
-            // The clip's framing: Start and End of Clip.
-            0xF => {}
-            _ => events.push((tick, packet.to_vec())),
+    for (tick, packet) in merge::clip_packets(bytes)? {
+        match packet[0] >> 28 {
+            0x0 if (packet[0] >> 20) & 0xF == 0x3 => ppq = (packet[0] & 0xFFFF) as u16,
+            // The clip's framing: Start and End of Clip, and the clock's.
+            0x0 | 0xF => {}
+            _ => events.push((tick, packet)),
         }
-        i += size;
     }
     Ok(ReadClip { ppq, events })
 }
@@ -467,6 +448,7 @@ pub fn read_clip_json(bytes: &[u8]) -> String {
     .to_string()
 }
 
+pub mod merge;
 pub mod mpe;
 
 // ---- C ABI ----

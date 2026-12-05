@@ -83,8 +83,6 @@ pub(super) enum Await {
     Steps(Vec<Step>),
     /// A file to add, its header read or its shape said.
     Shape(Wanted),
-    /// The files at these paths, as they are on disk.
-    Stat(Vec<String>),
     /// A history step the context took, to carry out.
     Stepped(Box<super::super::Stepped>),
     /// A copy's clipboard document, to publish unless `ready`.
@@ -98,8 +96,6 @@ pub(super) enum Came {
     Done,
     /// A file's facts, as the editor reads a file it opens.
     File(Value),
-    /// The files looked at on disk, each path to its stamp.
-    Stamps(Value),
     /// A history step carried out: whether anything changed.
     Stepped(bool),
 }
@@ -142,9 +138,6 @@ pub(super) enum Resume {
     Steps,
     /// One file read, to add.
     Read,
-    /// The open files looked at on disk, the window having come back: the
-    /// stamps go to the editor, which answers the window's `seq`.
-    Stat { seq: i64 },
     /// An operation's batch carried out: complete it. The files its renders
     /// write go if it fails, where they are the editor's scratch.
     Batch {
@@ -229,8 +222,6 @@ pub(super) enum Task {
     Cut(Box<Outcome>),
     /// Files read and added, one at a time.
     Read(VecDeque<Wanted>),
-    /// The files a window coming back reads, looked at on disk.
-    Stat(CheckDisk),
     /// A read file added to the editor.
     AddFile(Value),
     /// Make what sounds be the take as it now is.
@@ -355,22 +346,6 @@ impl Session {
                         answer: Box::new(answer),
                         repairing,
                     }],
-                );
-            }
-            // A look that failed finds nothing changed: the window's event
-            // is answered all the same.
-            (Resume::Stat { seq }, result) => {
-                let stamps = match result {
-                    Ok(Came::Stamps(stamps)) => stamps,
-                    _ => json!({}),
-                };
-                let version = editing.version();
-                let answer = editing
-                    .audio_mut(member)
-                    .map(|editor| editor.disk_answer(&stamps, seq, version).answer);
-                self.push(
-                    id,
-                    vec![effect("echo", json!({"answer": answer.flatten()}))],
                 );
             }
             (_, Err(reason)) => {

@@ -42,10 +42,10 @@ use clausters_editing::conversation::Answer;
 use crate::application::histories::{Histories, Object, ScopeId};
 use crate::application::resources::{ResourceId, Resources, Root, RootKind, ServerInstance};
 use crate::audio::editor::{self as audio, AudioEditor};
-use crate::file::same_file;
 use crate::multitrack::editor::{self as multitrack, MultitrackEditor};
 use crate::notes::Shared;
 use crate::notes::editor::{self as notes, NotesEditor};
+use crate::on_disk::same_file;
 use crate::points::editor::{self as points, PointsEditor};
 #[cfg(feature = "notation")]
 use crate::score::editor::{self as score, ScoreEditor};

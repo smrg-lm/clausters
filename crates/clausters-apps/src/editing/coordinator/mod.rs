@@ -77,7 +77,7 @@ use super::audio_operations::{AudioCommand, Operated, OperationCall};
 use super::{Editing, Freed, Member, MemberId};
 use crate::application::runtime::{Control, Reply};
 use crate::audio::editor::{
-    self as audio, AudioEditor, CheckDisk, FileAction, FileVerb, Outcome, Play, PlaybackFile, Shape,
+    self as audio, AudioEditor, FileAction, FileVerb, Outcome, Play, PlaybackFile, Shape,
 };
 
 mod action;

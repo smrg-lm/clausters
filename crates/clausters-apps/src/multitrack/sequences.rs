@@ -14,7 +14,12 @@
 //! written in place when its file is in the multitrack's folder, and into the
 //! folder's `sequences/` under its file's stem when the file is the user's,
 //! which in a project is every file but the ones in its `sequences/`
-//! ([`Place::writes_over`](super::sources::Place::writes_over));
+//! ([`Place::writes_over`](super::sources::Place::writes_over)). Written in
+//! place it is merged into the file ([`crate::notes::file::write_over`]),
+//! which keeps what the file holds that a sequence has no place for; a file
+//! another program changed since it was read, or one the merge would lose
+//! something of, is not written over, and the sequence goes to `sequences/`
+//! as a new one does.
 //! a sequence no file holds yet (a multitrack written with the sequence
 //! inside, one a client handed over, a MIDI track an import kept apart) is
 //! written into `sequences/` the same way. A sequence for the server that was
@@ -85,6 +90,27 @@ pub struct Written {
     pub path: String,
     /// The sequence it holds, which the source is read as from then on.
     pub sequence: EventSequence,
+    /// The file's bytes.
+    pub contents: Vec<u8>,
+}
+
+/// **`sequence` written over the file `was` was read from**: a MIDI file
+/// merged, when it is as it was read and the merge loses nothing of it, and
+/// `None` otherwise; a file of another kind, or one that is gone, holds
+/// nothing a sequence leaves out.
+fn merged_over(was: &Read, sequence: &EventSequence) -> Option<Vec<u8>> {
+    let Ok(original) = clausters_core::platform::files::read(&was.path) else {
+        return crate::notes::file::write(sequence).ok();
+    };
+    if !(original.starts_with(b"MThd") || original.starts_with(b"SMF2CLIP")) {
+        return crate::notes::file::write(sequence).ok();
+    }
+    let now = crate::notes::file::read(&original, None).ok()?;
+    if now != was.sequence {
+        return None;
+    }
+    let over = crate::notes::file::write_over(&original, sequence).ok()?;
+    over.lost.is_none().then_some(over.contents)
 }
 
 /// **The sequence files a save of `doc` at `place` writes**, the
@@ -130,29 +156,55 @@ pub fn externalized(
                 };
                 continue;
             }
-            Some(was) if place.writes_over(&was.path) => was.path.clone(),
-            was => {
-                let stem = was.map_or_else(
-                    || format!("sequence-{}", id.0),
-                    |was| super::import::stem(&was.path),
-                );
-                let extension = crate::notes::file::extension(sequence.format());
-                let path = unique(place, &stem, extension, &chosen, taken);
-                chosen.insert(path.clone());
-                path
+            Some(was) if place.writes_over(&was.path) => {
+                if let Some(contents) = merged_over(was, &sequence) {
+                    source.location = Location::File {
+                        path: was.path.clone(),
+                    };
+                    written.push(Written {
+                        source: *id,
+                        path: was.path.clone(),
+                        sequence,
+                        contents,
+                    });
+                    continue;
+                }
+                new_path(place, Some(was), *id, &sequence, &mut chosen, taken)
             }
+            was => new_path(place, was, *id, &sequence, &mut chosen, taken),
         };
-        if crate::notes::file::write(&sequence).is_err() {
+        let Ok(contents) = crate::notes::file::write(&sequence) else {
             continue;
-        }
+        };
         source.location = Location::File { path: path.clone() };
         written.push(Written {
             source: *id,
             path,
             sequence,
+            contents,
         });
     }
     written
+}
+
+/// **A new file for the sequence of source `id`** in the `sequences/` of a
+/// multitrack at `place`, under the stem of the file it was read from.
+fn new_path(
+    place: &Place,
+    was: Option<&Read>,
+    id: SourceId,
+    sequence: &EventSequence,
+    chosen: &mut BTreeSet<String>,
+    taken: &dyn Fn(&str) -> bool,
+) -> String {
+    let stem = was.map_or_else(
+        || format!("sequence-{}", id.0),
+        |was| super::import::stem(&was.path),
+    );
+    let extension = crate::notes::file::extension(sequence.format());
+    let path = unique(place, &stem, extension, chosen, taken);
+    chosen.insert(path.clone());
+    path
 }
 
 /// `stem.extension` in the `sequences/` of a multitrack at `place`, numbered
@@ -317,5 +369,53 @@ mod tests {
                 path: "/u/a.json".into()
             }
         );
+    }
+
+    /// **An edit written in place keeps what the file holds besides notes**,
+    /// and one over a file another program changed since it was read goes to
+    /// `sequences/`, the file left as it is.
+    #[test]
+    fn an_edit_in_place_is_merged_and_a_changed_file_is_left_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("clausters-sequences-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.to_str().unwrap();
+        let path = dir.join("song.mid");
+        let at = path.to_str().unwrap().to_string();
+        // a format 0 file: a marker, and one note
+        let smf = |key: u8, marker: &[u8]| {
+            let mut body = vec![0x00, 0xFF, 0x06, marker.len() as u8];
+            body.extend_from_slice(marker);
+            body.extend([0x00, 0x90, key, 100, 0x83, 0x60, 0x80, key, 0]);
+            body.extend([0x00, 0xFF, 0x2F, 0x00]);
+            let mut out = b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0MTrk".to_vec();
+            out.extend((body.len() as u32).to_be_bytes());
+            out.extend(body);
+            out
+        };
+        let read_of = |bytes: &[u8]| crate::notes::file::read(bytes, None).unwrap();
+        std::fs::write(&path, smf(60, b"verse")).unwrap();
+        let was = Read {
+            path: at.clone(),
+            sequence: read_of(&smf(60, b"verse")),
+        };
+        let edited = read_of(&smf(62, b""));
+        let read = HashMap::from([(SourceId(1), was)]);
+        let place = Place::at(folder, None);
+        let mut saved = doc(vec![inside(1, edited.clone())]);
+        let written = externalized(&mut saved, &place, &read, &|_| false);
+        assert_eq!(written.len(), 1);
+        assert_eq!(written[0].path, at, "in place");
+        let contents = &written[0].contents;
+        assert!(
+            contents.windows(5).any(|w| w == b"verse"),
+            "the marker stays"
+        );
+        assert_eq!(read_of(contents), edited);
+        // another program's change: the file is not written over
+        std::fs::write(&path, smf(64, b"verse")).unwrap();
+        let mut saved = doc(vec![inside(1, edited.clone())]);
+        let written = externalized(&mut saved, &place, &read, &|_| false);
+        assert_eq!(written[0].path, format!("{folder}/sequences/song.mid"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

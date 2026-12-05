@@ -119,7 +119,11 @@ pub fn dialog(ids: &Ids, title: &str, documents: &[(&str, bool)]) -> Value {
     let ticked = documents.iter().filter(|(_, ticked)| *ticked).count();
     let save = save_button(ticked, documents.len());
     let id = |name: &str| ids.form.button(name);
-    let mut form = closing::asking(Some(ids.form.dialog), title, &says, save, id);
+    let question = closing::Question {
+        title,
+        ..closing::UNSAVED
+    };
+    let mut form = closing::asking(Some(ids.form.dialog), &question, &says, save, id);
     let boxes: Vec<Value> = ids
         .ticks
         .iter()

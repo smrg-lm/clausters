@@ -13,6 +13,13 @@
 //! prepared from. What waits for it (a close, Close file) is done only over
 //! what it wrote.
 //!
+//! **A Save over a file that would lose something asks first**
+//! ([`crate::on_disk`]): a file another program changed since the window read
+//! it, or one that holds more than the window writes. The window keeps its
+//! file as it read or wrote it ([`FileWindow::disk`]), the question is its
+//! [`FileWindow::ask_over`], and a script's save that names no path is
+//! refused with the reason instead, since it asks nothing.
+//!
 //! What is each editor's is said through [`FileWindow`]: how its document is
 //! written to a file and read from one, and which of its forms asks where.
 //! `application!` gives such an editor the runtime's [`Application`], and
@@ -59,6 +66,9 @@ pub enum Command {
         contents: Vec<u8>,
         /// The file that holds them, or none for a new one.
         path: Option<String>,
+        /// The file's bytes as they were read, which a save over it is
+        /// measured against.
+        read: Option<Vec<u8>>,
     },
     /// Let the document go, the window staying with none.
     Unbind,
@@ -164,6 +174,24 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     /// The revision a store wrote is what the file holds, and the file is the
     /// window's from now on.
     fn confirm_saved(&mut self, saved: &Saved);
+    /// **The window's file as it last read or wrote it**, if it has one.
+    fn disk(&self) -> Option<&crate::on_disk::OnDisk>;
+    /// The same, to set.
+    fn disk_mut(&mut self) -> &mut Option<crate::on_disk::OnDisk>;
+    /// **What the file at hand holds that the document is not written with**,
+    /// `bytes` being what it holds: a reader's, set as the file is read.
+    fn more_in(&self, _bytes: &[u8]) -> Option<String> {
+        None
+    }
+    /// **What writing the document over its file now leaves out of it**,
+    /// when there is something.
+    fn lost(&self) -> Option<String> {
+        None
+    }
+    /// **The question a save over a file that would lose something asks**,
+    /// saying `says`: the reason it cannot be asked, or the corrections that
+    /// show it.
+    fn ask_over(&mut self, says: String) -> (Option<String>, Vec<Correction>);
     /// **Another document in the window**, as [`FileWindow::read_file`]
     /// answered it, read from `path` or new. Answers what it left the one
     /// before as.
@@ -171,12 +199,12 @@ pub trait FileWindow: Converse<Outcome: FileOutcome> {
     /// **The document let go of**, the window staying with none. Answers what
     /// it left it as.
     fn let_go(&mut self) -> Option<Value>;
-    /// **The document as its file holds it**, at this revision: the file's
-    /// bytes, and the document as the window compares itself with.
+    /// **The document as the file at `path` holds it**, at this revision: the
+    /// file's bytes, and the document as the window compares itself with.
     ///
     /// # Errors
     /// When the document cannot be written in its format.
-    fn write_file(&self) -> Result<(Vec<u8>, Vec<u8>), String>;
+    fn write_file(&self, path: &str) -> Result<(Vec<u8>, Vec<u8>), String>;
     /// **A file's bytes as the window holds a document**, what
     /// [`Command::Replace`] carries; the window is left as it was.
     ///
@@ -206,12 +234,31 @@ pub fn save<W: FileWindow>(
         return (Some(why.into()), Vec::new());
     }
     match window.own_file() {
-        Some(path) => {
-            out.set_save(path);
-            (None, Vec::new())
-        }
+        Some(path) => match at_stake(window, &path) {
+            Some(why) => window.ask_over(why),
+            None => {
+                out.set_save(path);
+                (None, Vec::new())
+            }
+        },
         None => window.ask_where(),
     }
+}
+
+/// **What a save over `path` would lose** ([`crate::on_disk::OnDisk::at_stake`]),
+/// or `None`.
+pub fn at_stake<W: FileWindow + ?Sized>(window: &W, path: &str) -> Option<String> {
+    let lost = window.lost();
+    window.disk()?.at_stake(path, lost.as_deref())
+}
+
+/// **The question over a file answered with Save over it**: the document
+/// goes to its file all the same, and what waited goes once it is written.
+pub fn save_over<W: FileWindow>(window: &mut W, out: &mut W::Outcome) -> Option<String> {
+    let path = window.own_file()?;
+    out.set_save(path);
+    let_what_waits_go(window, out);
+    None
 }
 
 /// **What the close form was asked about goes**: the window or its document,
@@ -321,13 +368,27 @@ pub fn commit<W: FileWindow>(
     match delta.change {
         Command::Save(saved) => {
             window.confirm_saved(&saved);
+            *window.disk_mut() = Some(crate::on_disk::OnDisk::whole(&saved.path, &saved.contents));
             outcome.set_saved(*saved);
         }
-        Command::Replace { contents, path } => {
+        Command::Replace {
+            contents,
+            path,
+            read,
+        } => {
+            let disk = path.as_deref().map(|path| match &read {
+                Some(bytes) => crate::on_disk::OnDisk::whole(path, bytes),
+                None => crate::on_disk::OnDisk::found(path),
+            });
             outcome.set_left(window.replace_document(&contents, path));
+            *window.disk_mut() = disk.map(|disk| {
+                let more = disk.bytes().and_then(|bytes| window.more_in(bytes));
+                disk.holding(more)
+            });
             close_order(services, &delta.target);
         }
         Command::Unbind => {
+            *window.disk_mut() = None;
             outcome.set_left(window.let_go());
             close_order(services, &delta.target);
         }
@@ -397,26 +458,4 @@ fn close_order(services: &mut Services, target: &Target) {
         member: target.member,
         id: target.object,
     });
-}
-
-/// **Whether two paths name one file**: the file each resolves to, where
-/// both exist on a disk, and otherwise the same absolute path, written
-/// either way (`./a` or `a`, a trailing separator). A page's storage has no
-/// links, so the written path is the file there.
-pub fn same_file(a: &str, b: &str) -> bool {
-    use std::path::{Component, Path, PathBuf};
-    if a == b {
-        return true;
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let (Ok(a), Ok(b)) = (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        return a == b;
-    }
-    let plain = |path: &str| -> PathBuf {
-        let path = std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path));
-        path.components()
-            .filter(|c| !matches!(c, Component::CurDir))
-            .collect()
-    };
-    plain(a) == plain(b) || Path::new(a) == Path::new(b)
 }

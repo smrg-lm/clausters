@@ -689,12 +689,31 @@ code that keeps it lives.
   Cancel or a file selected is no line of the window's history. A delete
   removes the entry its question named, whatever is selected by then.
 
-- **A file changed on disk is said when the window comes back.** The
-  window asks to be told when it is activated; each open file read from the
-  disk is then looked at, and one that changed since the editor read it -- or
-  is gone -- is said on the status bar, once. The editor's own save over the
-  file is no change. The take reads what is there now: nothing was kept of
-  what it read before, and the notice is what lets a person know it.
+- **A file changed on disk is said when the window comes back**, in every
+  editor. The window asks to be told when it is activated; each open file
+  read from the disk is then looked at, and one that changed since the editor
+  read it -- or is gone -- is said on the status bar (the code editor's post
+  window), once. The editor's own save over the file is no change. A take
+  reads what is there now: nothing was kept of what it read before, and the
+  notice is what lets a person know it.
+
+- **A Save over a file that would lose something asks first** (`Save over
+  this file?`: Save as..., Cancel, Save over it, with Cancel the default).
+  Something is lost when another program changed the file since the window
+  read it, or when the file holds what the window does not write: a MIDI
+  file's tracks and everything in it that is not a note where the merge
+  cannot keep them, a score's elements the editor does not read, a WAV's
+  chunks beside its samples. A path somebody named is an answer already: Save
+  as asks nothing more, and a script's save that names no path is refused
+  with the reason, while one that names it writes. The close form's Save
+  asks the same, and what the close was for waits for the answer.
+
+- **A MIDI file saved over keeps what the notes editor does not read.** Its
+  tracks, their names, its markers, its lyrics, its signatures and its
+  system exclusive messages stay as they were, and only what was edited
+  changes. A sequence of a multitrack edited and saved in place is merged the
+  same way; one whose file another program changed, or that the merge would
+  lose something of, goes to the multitrack's `sequences/` instead.
 
 - **A choice in the file list is navigation.** It is never refused as stale,
   and the list keeps its widget across switches, so a hand clicking down it

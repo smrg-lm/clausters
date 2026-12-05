@@ -54,10 +54,6 @@ const ALLOWED: &[(&str, &str)] = &[
         "the key sheet's delegates to the verbs'; the docs' index splits a text",
     ),
     (
-        "write(&EventSequence)",
-        "a notes file's bytes and the MIDI events of a sequence, two things",
-    ),
-    (
         "number(&Map<String,Value>,&str)",
         "a one-line read of a key of an event's map, the language and not a rule",
     ),

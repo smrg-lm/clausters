@@ -60,9 +60,11 @@ pub trait Spec: Copy + PartialEq {
     fn label(self) -> Option<&'static str> {
         None
     }
-    /// **The question a close form asks**, for the form that is one: it is
-    /// built by [`crate::closing::dialog`], every application's.
-    fn closes(self) -> Option<&'static str> {
+    /// **The question a form asks before something is lost**, for the form
+    /// that is one, and what it says under its title: it is built by
+    /// [`crate::closing::asking`], every application's. One that says
+    /// something else each time is opened holding it ([`SAYS`]).
+    fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
         None
     }
     /// **What its accepting button says**: `OK`, or the verb a file form
@@ -146,6 +148,10 @@ pub struct FileRequest {
     /// Whether Ctrl and Shift choose several files.
     pub multiple: bool,
 }
+
+/// **What a question says under its title**, among the values it is opened
+/// with, where that is not always the same.
+pub const SAYS: &str = "says";
 
 /// **Where a file form starts**, among the values it is opened with: a
 /// folder, or for a save the file it writes.
@@ -309,8 +315,8 @@ pub fn footer(cancel: Option<i32>, ok: Option<i32>, accept: &str) -> Value {
 /// **Every widget of the dialogs, by name**, for a caller to number: for
 /// each form its dialog (`text`), its fields (`text:title`),
 /// the caption a form corrects (`param:label`) and its two buttons
-/// (`text:ok`, `text:cancel`) -- three for the close form, whose third closes
-/// without saving (`close:discard`). A file request is its dialog alone,
+/// (`text:ok`, `text:cancel`) -- three for a question, whose third is the one
+/// apart (`close:discard`, which closes without saving). A file request is its dialog alone,
 /// the host's `file_dialog`.
 #[must_use]
 pub fn names<F: Spec>(forms: &[F]) -> Vec<String> {
@@ -331,8 +337,8 @@ pub fn names<F: Spec>(forms: &[F]) -> Vec<String> {
         }
         out.push(format!("{prefix}:ok"));
         out.push(format!("{prefix}:cancel"));
-        if form.closes().is_some() {
-            out.push(format!("{prefix}:discard"));
+        if form.question().is_some() {
+            out.push(format!("{prefix}:{}", crate::closing::DISCARD));
         }
     }
     out
@@ -354,14 +360,16 @@ const CAPTION_GAP: f64 = 8.0;
 const BODY_GAP: f64 = 16.0;
 
 /// One form as a dialog, up while `up` holds it: a row per field, and
-/// `Cancel` and `OK` under them -- or, closing, the close form every
-/// application asks in ([`crate::closing::dialog`]). A file request is the
+/// `Cancel` and `OK` under them -- or, for a question, the alert dialog every
+/// application asks in ([`crate::closing::asking`]). A file request is the
 /// host's dialog, and is built by [`dialogs`].
 fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
     let prefix = form.prefix();
     let id = |name: &str| ids.get(&format!("{prefix}:{name}")).copied();
-    if let Some(question) = form.closes() {
-        let mut card = crate::closing::dialog(ids.get(prefix).copied(), question, id);
+    if let Some((question, says)) = form.question() {
+        let says = up.map_or(says, |open| open.says(says));
+        let dialog = ids.get(prefix).copied();
+        let mut card = crate::closing::asking(dialog, &question, says, json!({}), id);
         card["open"] = json!(up.is_some());
         return card;
     }
@@ -469,8 +477,8 @@ pub enum Said {
     Accept,
     /// `Cancel`, Escape, or the dialog's close mark.
     Cancel,
-    /// The close form's `Don't save`.
-    Discard,
+    /// A question's button apart: the close form's `Don't save`.
+    Apart,
 }
 
 /// The texts a report carries after its tag, whether as arguments or as one
@@ -516,7 +524,9 @@ pub fn read<F: Spec>(form: F, name: &str, tag: &str, values: &[Value]) -> Option
     match part {
         "ok" => (tag == "click").then_some(Said::Accept),
         "cancel" => (tag == "click").then_some(Said::Cancel),
-        "discard" if form.closes().is_some() => (tag == "click").then_some(Said::Discard),
+        crate::closing::DISCARD if form.question().is_some() => {
+            (tag == "click").then_some(Said::Apart)
+        }
         field if form.fields().iter().any(|(name, _)| *name == field) => {
             Some(Said::Field(field.to_string(), tag.to_string()))
         }
@@ -554,6 +564,12 @@ impl<F: Spec> Open<F> {
         self.values.get(name).map_or("", String::as_str)
     }
 
+    /// What a question says under its title: what it was opened with, or what
+    /// it always does.
+    fn says<'a>(&'a self, always: &'a str) -> &'a str {
+        self.values.get(SAYS).map_or(always, String::as_str)
+    }
+
     /// **The paths a file request's dialog chose**, as it said them: the
     /// files to open, or the one file a save writes (its kind's extension
     /// added where it had none), or a folder.
@@ -585,6 +601,16 @@ impl<F: Spec> Open<F> {
                 out.push((*id, props));
             }
             return out;
+        }
+        if let Some((question, says)) = self.form.question() {
+            let widget = |name: Option<&str>| {
+                let name = name.map_or(prefix.to_string(), |name| format!("{prefix}:{name}"));
+                ids.get(&name).copied()
+            };
+            return (question.props(self.says(says)).into_iter())
+                .filter_map(|(name, props)| Some((widget(name)?, props)))
+                .chain(widget(None).map(|id| (id, json!({"open": 1}))))
+                .collect();
         }
         let mut out: Vec<(i32, Value)> = self
             .form
@@ -746,7 +772,7 @@ impl<F: Spec> Dialogs<F> {
                 open.kind = said.next().unwrap_or_default();
                 open.chosen = said.collect();
             }
-            Said::Accept | Said::Cancel | Said::Discard => {}
+            Said::Accept | Said::Cancel | Said::Apart => {}
         }
         Some(said)
     }

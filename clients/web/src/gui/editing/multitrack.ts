@@ -384,7 +384,10 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * opened from, or, given a `path`, there, which a later `save` then writes
      * over. An untitled one needs a `path` the first time. Every file inside
      * the multitrack's folder, or inside its project ({@link Project}), is
-     * written relative to it. Resolves to the path written.
+     * written relative to it. With no `path`, a file another program changed since it was
+     * read, or one holding more than this writes, is not written over and
+     * the save rejects saying why: naming the path, this one included,
+     * writes it. Resolves to the path written.
      */
     async save(path: string | null = null): Promise<string> {
         const args = path === null ? {} : { path: this.sent(path) };

@@ -92,18 +92,16 @@ struct Client {
     trace: Vec<String>,
     effects: Vec<Value>,
     /// What a look on disk finds, by path.
-    stamps: Value,
     /// The files the services deleted, in order.
     deleted: Vec<String>,
 }
 
 /// **The client's services**, each written down as the await it was:
 /// `await:steps` (steps carried out), `await:shape` (a header read),
-/// `await:stat` (a look on disk) and `delete`.
+/// and `delete`.
 struct Disk<'a> {
     trace: &'a mut Vec<String>,
     fail: &'a mut Option<&'static str>,
-    stamps: &'a Value,
     deleted: &'a mut Vec<String>,
 }
 
@@ -117,10 +115,6 @@ impl Caller for Disk<'_> {
             codec: "wav".into(),
             sample_format: Some("float".into()),
         })
-    }
-    fn stamps(&mut self, _paths: &[String]) -> Value {
-        self.trace.push("await:stat".into());
-        self.stamps.clone()
     }
     fn carry(&mut self, _steps: &[clausters_editing::apply::Step]) -> Result<(), String> {
         self.trace.push("await:steps".into());
@@ -148,7 +142,6 @@ impl Client {
             fail: None,
             trace: Vec::new(),
             effects: Vec::new(),
-            stamps: json!({}),
             deleted: Vec::new(),
         }
     }
@@ -188,7 +181,6 @@ impl Client {
             &mut Disk {
                 trace: &mut self.trace,
                 fail: &mut self.fail,
-                stamps: &self.stamps,
                 deleted: &mut self.deleted,
             },
             &mut self.ids,
@@ -218,7 +210,6 @@ impl Client {
             &mut Disk {
                 trace: &mut self.trace,
                 fail: &mut self.fail,
-                stamps: &self.stamps,
                 deleted: &mut self.deleted,
             },
             &mut self.ids,
@@ -331,18 +322,20 @@ fn position(trace: &[String], kind: &str) -> usize {
         .unwrap_or_else(|| panic!("no {kind} in {trace:?}"))
 }
 
-/// **The window coming back looks at the files on disk**: the
-/// activation asks the client for their stamps, and a file that changed
-/// is said in the answer to the window's event.
+/// **The window coming back looks at the files on disk**, and a file
+/// another program changed is said in the answer to the window's event.
 #[test]
 fn a_window_coming_back_is_told_a_file_changed_on_disk() {
+    let dir = std::env::temp_dir().join(format!("clausters-coordinator-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("take3.wav");
+    std::fs::write(&path, b"as read").unwrap();
     let mut editing = Editing::new();
     let mut client = Client::new();
     let member = client.call(
         &mut editing,
-        json!({"verb": "openAudio", "key": "take:3", "path": "/in/take3.wav",
-            "workspace": "/work", "frames": 100,
-            "stamp": {"modified": 1.0, "size": 10}}),
+        json!({"verb": "openAudio", "key": "take:3", "path": path,
+            "workspace": "/work", "frames": 100}),
     )["member"]
         .as_u64()
         .unwrap() as MemberId;
@@ -359,7 +352,7 @@ fn a_window_coming_back_is_told_a_file_changed_on_disk() {
         member,
         json!({"verb": "open", "chunk": 4096, "rate": 48000.0, "empty": false, "window": true}),
     );
-    client.stamps = json!({"/in/take3.wav": {"modified": 2.0, "size": 10}});
+    std::fs::write(&path, b"another program's").unwrap();
     client.trace.clear();
     client.effects.clear();
     let version = editing.version();
@@ -370,11 +363,6 @@ fn a_window_coming_back_is_told_a_file_changed_on_disk() {
             "args": [900, 7, version, "activated", 1]}),
     );
     assert!(back["error"].is_null(), "{back}");
-    assert!(
-        client.trace.contains(&"await:stat".to_string()),
-        "{:?}",
-        client.trace
-    );
     let said = client
         .effects
         .iter()
@@ -383,6 +371,7 @@ fn a_window_coming_back_is_told_a_file_changed_on_disk() {
         .unwrap();
     assert_eq!(said["seq"], 7);
     assert_eq!(said["reason"], "take3.wav changed on disk");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

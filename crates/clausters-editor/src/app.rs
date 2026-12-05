@@ -195,6 +195,13 @@ struct File {
     /// Its lines end in `\r\n` on disk: the code element holds `\n` alone,
     /// and a save puts back what the file had.
     crlf: bool,
+    /// **The file's text as the window last read or wrote it**, `None` for
+    /// one that was not there: a save over a file that is no longer this
+    /// asks first (`clausters_apps::on_disk`).
+    disk: Option<String>,
+    /// What the editor last found there when it came back, `Some(None)` for
+    /// a file gone: each change is said once.
+    seen: Option<Option<String>>,
 }
 
 /// Whether every line of `text` ends in `\r\n`.
@@ -231,6 +238,8 @@ impl File {
 enum Ask {
     CloseTab(i32),
     Quit,
+    /// The save of the window, over a file another program changed.
+    Over(i32),
 }
 
 /// A question the session was asked, by its request id.
@@ -294,6 +303,9 @@ pub struct App {
     queries: HashMap<u64, Query>,
     /// Text read back for a save, by the code element asked.
     saving: HashMap<i32, PathBuf>,
+    /// The text a save is writing, by its code element: what the file holds
+    /// once it is written.
+    writing: HashMap<i32, String>,
     /// The question up in a file window's close form.
     asking: Option<(i32, Ask)>,
     /// What a file's save goes on to once it is written.
@@ -376,6 +388,7 @@ impl App {
             next_request: 1,
             queries: HashMap::new(),
             saving: HashMap::new(),
+            writing: HashMap::new(),
             asking: None,
             after_save: HashMap::new(),
             docs: None,
@@ -614,6 +627,11 @@ impl App {
                 }
                 "menu" => self.verb(id, &wire::text(args, 0), args.get(1).is_some_and(on)),
                 "save" => self.save(self.file_win(id), false),
+                clausters_apps::on_disk::BACK => {
+                    if args.first().is_some_and(on) {
+                        self.look_back();
+                    }
+                }
                 verb if !verb.is_empty() => self.verb(id, verb, true),
                 _ => {}
             };
@@ -876,6 +894,7 @@ impl App {
         } else {
             text
         };
+        self.writing.insert(id, text.clone());
         self.platform.write(path, text, id);
     }
 
@@ -883,6 +902,7 @@ impl App {
     /// changes, and whatever waited for the save goes on.
     fn on_written(&mut self, path: PathBuf, id: i32, done: Result<(), String>) {
         let win = id - CODE;
+        let wrote = self.writing.remove(&id);
         match done {
             Ok(()) => {
                 self.link.set(id, &[("saved", json!(1))]);
@@ -890,6 +910,8 @@ impl App {
                     f.name = file_name(&path);
                     f.path = Some(path.clone());
                     f.dirty = false;
+                    f.disk = wrote;
+                    f.seen = None;
                     self.link.set(win, &f.tab());
                 }
                 self.used(&path);
@@ -1034,6 +1056,11 @@ impl App {
     /// **A file read for a tab**: it opens, taking the place of an empty
     /// one, and one opened by a hand is used.
     fn on_read(&mut self, path: PathBuf, why: Read, text: Result<String, String>) {
+        match why {
+            Read::Check(win) => return self.checked(win, &path, text.ok()),
+            Read::Look => return self.looked(&path, text.ok()),
+            _ => {}
+        }
         // one picked in the project's tree: its application's, if it has one
         if why == Read::Pick
             && let Some(app) = text
@@ -1076,6 +1103,9 @@ impl App {
     fn open_missing(&mut self, path: &Path) {
         let blank = self.blank_tab();
         self.open_window(Some(path.to_path_buf()), file_name(path), String::new());
+        if let Some(file) = self.files.last_mut() {
+            file.disk = None;
+        }
         if let Some(win) = blank {
             self.link.free(win);
             self.forget_file(win);
@@ -1095,6 +1125,8 @@ impl App {
         let win = self.take_base();
         let file = File {
             win,
+            disk: path.is_some().then(|| text.clone()),
+            seen: None,
             path,
             name,
             dirty: false,
@@ -1163,6 +1195,8 @@ impl App {
             "type": "window",
             "title": title,
             "ask_close": 1,
+            // told when it comes back, to look at the files on disk
+            "activation": 1,
             "status": 0,
             "keys": [clausters_editing::verbs::EDITOR_SCOPE],
             "verbs": clausters_editing::verbs::declaration(&[(
@@ -1204,10 +1238,8 @@ impl App {
             return;
         };
         match (&file.path, as_new) {
-            (Some(path), false) => {
-                self.saving.insert(file.code(), path.clone());
-                self.link.query(file.code());
-            }
+            // read again first: another program may have changed it
+            (Some(path), false) => self.platform.read(path.clone(), Read::Check(file.win)),
             (path, _) => {
                 let name = format!("{}.{}", file.name.replace(' ', "_"), self.lang.extension);
                 let start = path.clone().unwrap_or_else(|| {
@@ -1217,6 +1249,74 @@ impl App {
                 let purpose = Purpose::SaveAs { win: file.win };
                 self.ask_path(purpose, Some(start));
             }
+        }
+    }
+
+    /// **The file of window `win` as it is now on disk** (`now`), read for
+    /// its save: written over when it is as the window last had it, and
+    /// asked about when another program changed it.
+    fn checked(&mut self, win: i32, path: &Path, now: Option<String>) {
+        let Some(file) = self.files.iter().find(|f| f.win == win) else {
+            return;
+        };
+        if file.path.as_deref() != Some(path) {
+            return;
+        }
+        // a file gone, or one that cannot be read as text, holds nothing a
+        // save over it loses that the window could have had
+        if now.is_none() || now == file.disk {
+            return self.write_now(win);
+        }
+        let says = clausters_apps::on_disk::changed(&path.to_string_lossy());
+        self.ask(win, Ask::Over(win), &closing::OVER, &says);
+    }
+
+    /// **The save of window `win` written** where its file is: its text read
+    /// back from the code element, then written.
+    fn write_now(&mut self, win: i32) {
+        let Some(file) = self.files.iter().find(|f| f.win == win) else {
+            return;
+        };
+        let Some(path) = file.path.clone() else {
+            return;
+        };
+        self.saving.insert(file.code(), path);
+        self.link.query(file.code());
+    }
+
+    /// **The editor came back**: each file it holds is read again, to say
+    /// which another program changed ([`Self::looked`]).
+    fn look_back(&self) {
+        for file in &self.files {
+            if let Some(path) = &file.path {
+                self.platform.read(path.clone(), Read::Look);
+            }
+        }
+    }
+
+    /// **The file at `path` as it is now** (`now`, `None` for gone), said on
+    /// the post window when another program changed it since the editor
+    /// read it -- each change once.
+    fn looked(&mut self, path: &Path, now: Option<String>) {
+        let Some(file) = self
+            .files
+            .iter_mut()
+            .find(|f| f.path.as_deref() == Some(path))
+        else {
+            return;
+        };
+        if file.seen.as_ref() == Some(&now) || (file.seen.is_none() && now == file.disk) {
+            return;
+        }
+        file.seen = Some(now.clone());
+        let name = vec![file.name.clone()];
+        let said = match now {
+            _ if now == file.disk => None,
+            None => clausters_apps::on_disk::said(&[], &name),
+            Some(_) => clausters_apps::on_disk::said(&name, &[]),
+        };
+        if let Some(said) = said {
+            self.post("info", &format!("{said}\n"));
         }
     }
 
@@ -1292,7 +1392,7 @@ impl App {
         };
         let path = match said {
             Said::Accept => self.dialogs.up().and_then(|open| open.path()),
-            Said::Cancel | Said::Discard => None,
+            Said::Cancel | Said::Apart => None,
             Said::Field(..) => return,
         };
         self.file_dialog = None;
@@ -1339,7 +1439,7 @@ impl App {
         if file.dirty {
             let (win, name) = (file.win, file.name.clone());
             let says = format!("\"{name}\" has changes that are not saved.");
-            return self.ask(win, Ask::CloseTab(win), &says);
+            return self.ask(win, Ask::CloseTab(win), &closing::UNSAVED, &says);
         }
         self.close_now(file.win);
     }
@@ -1364,6 +1464,8 @@ impl App {
             name: format!("untitled {}", self.untitled),
             dirty: false,
             crlf: false,
+            disk: None,
+            seen: None,
         };
         let tree = self.file_tree(&file, "");
         self.link.def(win, &tree);
@@ -1377,13 +1479,15 @@ impl App {
 
     // -- questions, in a file window's close form
 
-    /// The close form up in window `win`, saying `says` of what is not
-    /// saved: the form defined again, open.
-    fn ask(&mut self, win: i32, what: Ask, says: &str) {
+    /// The close form up in window `win`, asking `question` and saying
+    /// `says` of what is at stake: the form defined again, open.
+    fn ask(&mut self, win: i32, what: Ask, question: &closing::Question, says: &str) {
         self.asking = Some((win, what));
         self.show_file(win);
         let ids = form(win);
-        let mut dialog = closing::held(&ids, says);
+        let mut dialog = closing::asking(Some(ids.dialog), question, says, json!({}), |n| {
+            ids.button(n)
+        });
         dialog["open"] = json!(1);
         number(&mut dialog, win + FILE_SPARE);
         self.link.def(ids.dialog, &dialog);
@@ -1398,7 +1502,16 @@ impl App {
             return;
         }
         match (what, choice) {
+            // a save not made calls off what waited for it
+            (Ask::Over(win), closing::Choice::Cancel) => {
+                if self.after_save.remove(&win) == Some(Ask::Quit) {
+                    self.quit_file(false);
+                }
+            }
             (_, closing::Choice::Cancel) => {}
+            (Ask::Over(win), closing::Choice::Save) => self.write_now(win),
+            // another name, which keeps both files
+            (Ask::Over(win), closing::Choice::Discard) => self.save(Some(win), true),
             (Ask::CloseTab(win), closing::Choice::Discard) => self.close_now(win),
             (Ask::CloseTab(win), closing::Choice::Save) => {
                 self.after_save.insert(win, Ask::CloseTab(win));
@@ -1414,7 +1527,7 @@ impl App {
         match self.after_save.remove(&win) {
             Some(Ask::CloseTab(win)) => self.close_now(win),
             Some(Ask::Quit) => self.quit_file(true),
-            _ => {}
+            Some(Ask::Over(_)) | None => {}
         }
     }
 
@@ -3039,6 +3152,8 @@ mod tests {
                 name: format!("{n}"),
                 dirty: n != 0,
                 crlf: n == 1,
+                disk: (n != 2).then(|| "as read".to_string()),
+                seen: None,
             });
         }
         app.active = Some(wins[0]);
@@ -3061,6 +3176,9 @@ mod tests {
         assert_eq!(told(), (vec![], Some(true)), "nothing to save");
         app.save_for_quit(wins[1]);
         assert_eq!(told(), (vec![i64::from(wins[1])], None));
+        // read again first, and as the window read it
+        let unchanged = || Ok("as read".to_string());
+        app.on_read("/1.py".into(), Read::Check(wins[1]), unchanged());
         app.on_info(wins[1] + CODE, &text);
         assert_eq!(*wrote.borrow(), [PathBuf::from("/1.py")]);
         assert_eq!(*texts.borrow(), ["x\r\ny"], "its lines end as they did");
@@ -3082,6 +3200,7 @@ mod tests {
         app.on_info(wins[2] + CODE, &text);
         assert_eq!(told(), (vec![i64::from(wins[2])], Some(false)));
         app.save(Some(wins[1]), false);
+        app.on_read("/1.py".into(), Read::Check(wins[1]), Ok("x\r\ny".into()));
         app.on_info(wins[1] + CODE, &[]);
         app.on_info(wins[1] + CODE, &text);
         assert_eq!(wrote.borrow().len(), 1);
@@ -3093,6 +3212,62 @@ mod tests {
         app.on_written("/2.py".into(), wins[2] + CODE, Ok(()));
         assert_eq!(told(), (vec![i64::from(wins[2])], Some(true)));
         assert!(!app.unsaved());
+    }
+
+    /// **A save over a file another program changed asks first**: Cancel
+    /// calls off the quit that waited for it, Save as asks for another name,
+    /// and Save over it writes. A file as the editor wrote it asks nothing,
+    /// and one that came back changed is said once.
+    #[test]
+    fn a_save_over_a_file_another_program_changed_asks_first() {
+        let link = Link::new(Box::new(|_| true), Box::new(|| {}));
+        let wrote = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let disk = Disk(wrote.clone(), Default::default());
+        let mut app = App::new(link, Box::new(disk), Settings::default());
+        let win = FILE_BASE;
+        app.files.push(File {
+            win,
+            path: Some("/a.py".into()),
+            name: "a.py".into(),
+            dirty: true,
+            crlf: false,
+            disk: Some("as read".into()),
+            seen: None,
+        });
+        let text = [("text".to_string(), OscType::String("mine".into()))];
+        let theirs = || Ok("theirs".to_string());
+        app.save_for_quit(win);
+        app.on_read("/a.py".into(), Read::Check(win), theirs());
+        assert_eq!(app.asking, Some((win, Ask::Over(win))));
+        app.answer(win, closing::Choice::Cancel);
+        assert!(app.after_save.is_empty(), "the quit is called off");
+        assert!(wrote.borrow().is_empty());
+        // another name
+        app.save(Some(win), false);
+        app.on_read("/a.py".into(), Read::Check(win), theirs());
+        app.answer(win, closing::Choice::Discard);
+        assert_eq!(app.file_dialog, Some(Purpose::SaveAs { win }));
+        app.file_dialog = None;
+        // over it all the same
+        app.save(Some(win), false);
+        app.on_read("/a.py".into(), Read::Check(win), theirs());
+        app.answer(win, closing::Choice::Save);
+        app.on_info(win + CODE, &text);
+        assert_eq!(*wrote.borrow(), [PathBuf::from("/a.py")]);
+        app.on_written("/a.py".into(), win + CODE, Ok(()));
+        // what it wrote is what the next save finds: it asks nothing
+        app.save(Some(win), false);
+        app.on_read("/a.py".into(), Read::Check(win), Ok("mine".into()));
+        assert_eq!(app.asking, None);
+        assert_eq!(app.saving.len(), 1, "written");
+        // came back: a change is said once, and a file gone once
+        let said = |app: &App| app.files[0].seen.clone();
+        app.on_read("/a.py".into(), Read::Look, Ok("mine".into()));
+        assert_eq!(said(&app), None, "unchanged");
+        app.on_read("/a.py".into(), Read::Look, theirs());
+        assert_eq!(said(&app), Some(Some("theirs".into())));
+        app.on_read("/a.py".into(), Read::Look, Err("gone".into()));
+        assert_eq!(said(&app), Some(None));
     }
 
     /// **The tree's delete asks first**, by its tool and by its menu alike:

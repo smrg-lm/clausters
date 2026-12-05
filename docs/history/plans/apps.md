@@ -4764,3 +4764,39 @@ nothing.
   of them"). Running the page's Faust acceptance on that engine found two more
   differences with the native one, a server's default transports and no taps,
   fixed in the same place, where the engine is opened.
+
+- ✅ **A save does not see that the file changed on disk** *(found 2026-12-04,
+  reading every place that writes a file)*. The audio editor keeps how its file
+  was on disk and checks it when its window comes back
+  (`Command::CheckDisk`); the multitrack, the roll, the score editor and the
+  code editor do not, so a file another program wrote since it was opened is
+  saved over with no word. Each already writes through one save
+  (`crate::file`, `save_document`, the code editor's `write`): what it was
+  when read is kept there, checked before the store, and a difference asks
+  whether to write over it or to read it again, as the audio editor asks.
+  **Fixed 2026-12-05**: every editor keeps its file as it was read or written
+  (`clausters_apps::on_disk`; the code editor keeps its text), says a change
+  when its window comes back, and asks before a Save writes over a file another
+  program changed (`closing::OVER`: Save as, Cancel, Save over it); a script's
+  save with no path is refused with the reason. What was wrong is that the
+  check was the audio editor's own (`Command::CheckDisk`, a round trip through
+  the client for the stamps), so no other editor had one to call; it was
+  replaced by the shared one, and the client's stamps went with it.
+
+- ✅ **A MIDI file saved by the roll loses what the roll does not read**
+  *(found 2026-12-04, with the one above)*. `clausters_midi::read_smf` merges
+  the tracks and leaves out SysEx and every meta event but the tempo, so a file
+  of another program opened in the roll and saved over comes back as one track
+  with no names, time signatures, markers or lyrics. The rule a score already
+  has (`kinds::saved_over`) goes by the extension and cannot tell: the read
+  says what it left out, and a file that held more than the sequence is not the
+  one Save writes over, or what was left out is kept and written back, which is
+  the question to settle.
+  **Fixed 2026-12-05**: a sequence saved over the MIDI file it was read from is
+  merged into it (`clausters_midi::merge`, `notes::file::write_over`): what
+  changed is changed in the file's bytes, and its tracks and everything else
+  stay. The merge is read back and used only when it reads as the sequence;
+  where it cannot be, the question says what would be lost. Both clients'
+  `EventSequence.save` merge the same way over the file they opened, and a
+  multitrack's sequence that cannot be merged goes to `sequences/`. A WAV's
+  chunks beside its samples are named in the audio editor's question too.

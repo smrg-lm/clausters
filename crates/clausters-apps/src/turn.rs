@@ -248,6 +248,11 @@ pub trait Converse {
     /// the turn for whoever drives the editor. Only an editor with file verbs
     /// is asked ([`crate::closing::change_file`]).
     fn change_now(&mut self, _change: crate::closing::FileChange, _out: &mut Self::Outcome) {}
+    /// **The files on disk the window holds** ([`crate::on_disk`]), which it
+    /// looks at when it comes back: none for an editor with no file.
+    fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
+        Vec::new()
+    }
     /// A verb of the window itself -- a save, a play -- answered before the
     /// conversation reads the message; `true` when it was one.
     fn window_verb(
@@ -311,6 +316,20 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
             out.version(),
             reason,
             corrections,
+        ));
+        return out;
+    }
+    // **The window came back**: what changed on disk meanwhile is said, by one
+    // rule too. One put away (`0`) asks for nothing
+    if message.addr == "/gui_event" && message.is_window && message.tag == crate::on_disk::BACK {
+        let back = args.get(4).map(int) == Some(1);
+        let said = back.then(|| crate::on_disk::told(editor.on_disk().into_iter()));
+        out.set_turn(Kind::Route);
+        out.set_answer(conversation::answer(
+            message.seq,
+            out.version(),
+            said.flatten(),
+            Vec::new(),
         ));
         return out;
     }

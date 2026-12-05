@@ -2315,3 +2315,42 @@ mod tests {
         );
     }
 }
+
+/// **The elements of `original` that `written` holds fewer of**, by name, in
+/// the order they first appear: what a document read into the model and
+/// written from it leaves out of the file it was read from. Empty for one
+/// that does not read as XML.
+#[must_use]
+pub fn dropped(original: &str, written: &str) -> Vec<String> {
+    let count = |text: &str| -> Option<Vec<(String, usize)>> {
+        let document = Document::parse(text).ok()?;
+        let mut out: Vec<(String, usize)> = Vec::new();
+        for node in document.descendants().filter(Node::is_element) {
+            let name = node.tag_name().name();
+            match out.iter_mut().find(|(n, _)| n == name) {
+                Some((_, n)) => *n += 1,
+                None => out.push((name.to_string(), 1)),
+            }
+        }
+        Some(out)
+    };
+    let (Some(was), Some(now)) = (count(original), count(written)) else {
+        return Vec::new();
+    };
+    was.into_iter()
+        .filter(|(name, n)| now.iter().find(|(m, _)| m == name).map_or(0, |(_, m)| *m) < *n)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[cfg(test)]
+mod dropped_tests {
+    #[test]
+    fn what_a_rewrite_leaves_out_is_named() {
+        let original = "<mei><music><annot/><note/><note/><app/></music></mei>";
+        let written = "<mei><music><note/><note/><note/></music></mei>";
+        assert_eq!(super::dropped(original, written), ["annot", "app"]);
+        assert!(super::dropped(original, original).is_empty());
+        assert!(super::dropped("not xml", written).is_empty());
+    }
+}

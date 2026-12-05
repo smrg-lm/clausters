@@ -761,12 +761,23 @@ export class EventSequence {
      * applications write one. A sequence that states no spec, one for the
      * server, has a file of its own, JSON, which holds it whole: its
      * `instrument`s, every key of every event and its automation. `toSmf` and
-     * `toClip` write it as MIDI, with what MIDI says of it. From then on
+     * `toClip` write it as MIDI, with what MIDI says of it. Saved over the
+     * MIDI file it was opened from, it is merged into it: the file keeps its
+     * tracks, their names, its markers, its lyrics and everything else a
+     * sequence has no place for, as the notes editor keeps them. From then on
      * the sequence is the file's ({@link EventSequence.open}). Resolves to the
      * path.
      */
     async save(path: string): Promise<string> {
-        const written = documentAnswer({ sequence_write: this.data() }).value as { bytes: number[] };
+        const request: Record<string, unknown> = { sequence_write: this.data() };
+        if (this.opened !== null && this.opened.path === absolutePath(path)) {
+            try {
+                request.over = Array.from(await readFileAt(path));
+            } catch {
+                // a file that is gone holds nothing to keep
+            }
+        }
+        const written = documentAnswer(request).value as { bytes: number[] };
         await writeFileAt(path, Uint8Array.from(written.bytes));
         this.opened = { path: absolutePath(path), sequence: this.data() };
         return path;

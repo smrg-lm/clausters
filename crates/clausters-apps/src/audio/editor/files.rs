@@ -100,7 +100,7 @@ impl AudioEditor {
                 [Some(file.target.as_str()), file.decoded_from.as_deref()]
                     .into_iter()
                     .flatten()
-                    .any(|held| !held.is_empty() && crate::file::same_file(held, path))
+                    .any(|held| !held.is_empty() && crate::on_disk::same_file(held, path))
             })
             .map(|file| file.id.0)
     }
@@ -481,7 +481,7 @@ impl AudioEditor {
             }
             // it starts at the file the take is written to
             Form::SaveAs => [(forms::PATH.to_string(), self.file.target.clone())].into(),
-            Form::Depth | Form::Open | Form::Close => BTreeMap::new(),
+            Form::Depth | Form::Open | Form::Close | Form::Over => BTreeMap::new(),
         };
         (
             None,
@@ -490,13 +490,18 @@ impl AudioEditor {
     }
 
     pub(crate) fn saves_from(&self, widget: i64, tag: &str, values: &[Value]) -> bool {
+        // a save that would lose something asks first
+        let asks = || (self.untitled() && self.has_dialogs()) || self.stake().is_some();
         if tag == "save" {
-            return !(self.untitled() && self.has_dialogs());
+            return !asks();
         }
         // the close form's Save of a file not written yet asks where first,
-        // and a Save as writes once its depth is chosen
-        let writes = |open: &&forms::Open<Form>| {
-            open.form == Form::Depth || (open.form == Form::Close && !self.untitled())
+        // a Save as writes once its depth is chosen, and Save over it writes
+        let writes = |open: &&forms::Open<Form>| match open.form {
+            Form::Depth => true,
+            Form::Close => !asks(),
+            Form::Over => true,
+            _ => false,
         };
         let Some(open) = self.window_state.dialogs.up().filter(writes) else {
             return false;
@@ -515,6 +520,28 @@ impl AudioEditor {
         if self.untitled() && self.has_dialogs() {
             return self.open_form(Form::SaveAs);
         }
+        if let Some(why) = self.stake() {
+            if !self.has_dialogs() {
+                return (Some(crate::on_disk::refused(&why)), Vec::new());
+            }
+            let says = [(forms::SAYS.to_string(), why)].into();
+            return (
+                None,
+                forms::corrections(self.window_state.dialogs.open(Form::Over, says)),
+            );
+        }
+        self.save_over(out)
+    }
+
+    /// **What a save over the take's file would lose**, said as the question
+    /// asks it ([`crate::on_disk`]): `None` for one that loses nothing.
+    pub(crate) fn stake(&self) -> Option<String> {
+        let target = self.save_target(None, &self.file.save_format()).ok()?;
+        self.file.disk.as_ref()?.at_stake(&target, None)
+    }
+
+    /// The take written over its file, asking nothing.
+    fn save_over(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
         match self.save_target(None, &self.file.save_format()) {
             Ok(_) => {
                 out.save_requested = true;
@@ -634,7 +661,7 @@ impl AudioEditor {
             .window_state
             .dialogs
             .up()
-            .is_some_and(|open| open.form == Form::Close);
+            .is_some_and(|open| matches!(open.form, Form::Close | Form::Over));
         if up {
             forms::corrections(self.window_state.dialogs.hide())
         } else {
@@ -663,12 +690,27 @@ impl AudioEditor {
         // **The close form's answer**: Cancel keeps everything, Don't save
         // lets the file in view go, and Save writes it and then does what the
         // form was up for
-        if open.form == Form::Close && matches!(said, Said::Discard | Said::Accept) {
-            return self.close_answered(said == Said::Discard, out);
+        if open.form == Form::Close && matches!(said, Said::Apart | Said::Accept) {
+            return self.close_answered(said == Said::Apart, out);
+        }
+        // **Save over it**, or another name, which keeps both
+        if open.form == Form::Over {
+            match said {
+                Said::Accept => {
+                    let (reason, _) = self.save_over(out);
+                    if reason.is_some() {
+                        self.window_state.leaving = None;
+                        self.window_state.let_go.clear();
+                    }
+                    return (reason, forms::corrections(self.window_state.dialogs.hide()));
+                }
+                Said::Apart => return self.open_form(Form::SaveAs),
+                _ => {}
+            }
         }
         let reason = match said {
             Said::Field(..) => return (None, Vec::new()),
-            Said::Cancel | Said::Discard => {
+            Said::Cancel | Said::Apart => {
                 self.window_state.leaving = None;
                 self.window_state.let_go.clear();
                 return (None, forms::corrections(self.window_state.dialogs.hide()));
@@ -689,7 +731,7 @@ impl AudioEditor {
                 },
                 Form::Open => open_paths(open.paths(), out),
                 // answered above
-                Form::Close => None,
+                Form::Close | Form::Over => None,
                 // **where, then the depth**: the path chosen is kept by the
                 // depth form, which opens on the depth the file is saved in
                 Form::SaveAs => {

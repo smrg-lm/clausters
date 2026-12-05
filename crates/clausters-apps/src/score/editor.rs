@@ -173,6 +173,8 @@ pub struct ScoreEditor {
     binding: i64,
     /// What the close form was asked about, when it is up for something.
     leaving: Option<Leaving>,
+    /// The file as the window last read or wrote it ([`crate::on_disk`]).
+    disk: Option<crate::on_disk::OnDisk>,
     /// Whether a pass loops: the loop switch, the toolbar's and the menu's.
     looping: bool,
     /// Where a pass starts with nothing selected, as a beat of the score.
@@ -349,6 +351,7 @@ impl ScoreEditor {
             document: true,
             binding: 0,
             leaving: None,
+            disk: None,
             looping: false,
             stretch: false,
             cursor: 0.0,
@@ -2297,6 +2300,10 @@ impl Converse for ScoreEditor {
         self.dialogs.up().is_some()
     }
 
+    fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
+        self.disk.iter_mut().collect()
+    }
+
     fn unsaved(&self) -> bool {
         ScoreEditor::unsaved(self)
     }
@@ -2637,6 +2644,10 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
             // `null` is a score with no file; left out, the path stays
             if let Some(path) = request.get("path") {
                 editor.path = path.as_str().filter(|p| !p.is_empty()).map(str::to_string);
+                editor.disk =
+                    crate::on_disk::taken(editor.disk.take(), editor.path.as_deref(), |b| {
+                        crate::file::FileWindow::more_in(&*editor, b)
+                    });
             }
             if let Some(dotted) = request.get("dotted").and_then(Value::as_bool) {
                 editor.dotted = dotted;
@@ -2757,6 +2768,38 @@ impl crate::file::FileWindow for ScoreEditor {
         self.set_saved(String::from_utf8_lossy(&saved.revision).into_owned());
     }
 
+    fn disk(&self) -> Option<&crate::on_disk::OnDisk> {
+        self.disk.as_ref()
+    }
+
+    fn disk_mut(&mut self) -> &mut Option<crate::on_disk::OnDisk> {
+        &mut self.disk
+    }
+
+    /// **What an MEI file of another program holds that the score is not
+    /// written with**: the elements fewer of which come back from the model
+    /// ([`clausters_notation::dropped`]).
+    fn more_in(&self, bytes: &[u8]) -> Option<String> {
+        let original = std::str::from_utf8(bytes).ok()?;
+        let written = self.read_document(original).ok()?;
+        let dropped = clausters_notation::dropped(original, &written);
+        (!dropped.is_empty()).then(|| {
+            let names: Vec<String> = dropped.iter().map(|n| format!("<{n}>")).collect();
+            format!("what its {} elements say", names.join(", "))
+        })
+    }
+
+    fn ask_over(&mut self, says: String) -> (Option<String>, Vec<Correction>) {
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(crate::on_disk::refused(&says)), Vec::new());
+        }
+        let values = [(crate::forms::SAYS.to_string(), says)].into();
+        (
+            None,
+            crate::forms::corrections(self.dialogs.open(dialogs::Form::Over, values)),
+        )
+    }
+
     fn replace_document(&mut self, contents: &[u8], path: Option<String>) -> Option<Value> {
         let left = self.left();
         self.held().load(&String::from_utf8_lossy(contents));
@@ -2779,7 +2822,7 @@ impl crate::file::FileWindow for ScoreEditor {
     }
 
     /// The score as MEI, which is what the window compares itself with too.
-    fn write_file(&self) -> Result<(Vec<u8>, Vec<u8>), String> {
+    fn write_file(&self, _path: &str) -> Result<(Vec<u8>, Vec<u8>), String> {
         let mei = self.held().mei().into_bytes();
         Ok((mei.clone(), mei))
     }

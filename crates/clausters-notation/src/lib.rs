@@ -81,6 +81,6 @@ pub use pagetext::{
     FIELDS, Halign, NOTE, PAGE_NUMBER, Pages, Place, Region, Valign, default_place, field_id,
     field_of,
 };
-pub use read::mei_to_sheet;
+pub use read::{dropped, mei_to_sheet};
 pub use score::{Engraver, NoteEvent, Page, Score, engrave_options, item_id, measure_id};
 pub use svg::{DisplayList, Prim, svg_to_display_list};

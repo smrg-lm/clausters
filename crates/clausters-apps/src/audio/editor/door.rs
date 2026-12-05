@@ -23,9 +23,6 @@ struct Facts {
     untitled: Option<bool>,
     /// The working folder the editor writes its renders into.
     workspace: Option<String>,
-    /// The opened file's stamp on disk, when the caller has it; otherwise
-    /// the window's first look takes the file as it is.
-    stamp: Option<sources::DiskStamp>,
     #[serde(deserialize_with = "present")]
     name: Option<Option<String>>,
     layers: Option<Value>,
@@ -201,8 +198,13 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 
     editor.file.presentation.layers = stack;
     editor.file.codec = facts.codec.clone();
-    // without a stamp, the first look takes the file as it is
-    editor.file.disk = path.clone().map(|path| (path, facts.stamp));
+    // the file as it is now, which a look and a save are measured against,
+    // and what it holds beside its samples, which a save does not write
+    editor.file.disk = path.as_deref().map(|path| {
+        let beside = clausters_core::formats::pcm::chunks_beside(path);
+        let more = (!beside.is_empty()).then(|| format!("its {} chunks", beside.join(", ")));
+        crate::on_disk::OnDisk::stamped(path).holding(more)
+    });
     editor.file.sample_format = facts.sample_format.clone();
     if facts.untitled == Some(true) && path.is_none() {
         // **a file is saved in the format it was made in**: a new one's,
@@ -542,7 +544,6 @@ const TURN_VERBS: &[&str] = &[
     "show_all_channels",
     "set_spectrogram",
     "event",
-    "on_disk",
 ];
 
 /// Whether `verb` comes to an outcome.
@@ -640,11 +641,6 @@ impl AudioEditor {
                 let event = serde_json::from_value::<Event>(request.clone()).unwrap_or_default();
                 Ok(self.event(&event, version))
             }
-            "on_disk" => Ok(self.disk_answer(
-                &request["stamps"],
-                request["seq"].as_i64().unwrap_or(0),
-                version,
-            )),
             _ => return None,
         })
     }
@@ -705,17 +701,6 @@ impl AudioEditor {
             }),
             ..Outcome::default()
         })
-    }
-
-    /// **What the window's look on disk found**: `stamps`, each open file's,
-    /// taken in, and the window's message `seq` answered.
-    pub(crate) fn disk_answer(&mut self, stamps: &Value, seq: i64, version: i64) -> Outcome {
-        let reason = self.on_disk(stamps);
-        Outcome {
-            turn: Kind::Route,
-            answer: Some(conversation::answer(seq, version, reason, Vec::new())),
-            ..Outcome::default()
-        }
     }
 
     /// The span the space bar plays in the file in focus, in seconds, or

@@ -60,7 +60,7 @@ use crate::audio::dialogs;
 use crate::audio::renders;
 use crate::audio::settings;
 use crate::audio::shared;
-use crate::file::same_file;
+use crate::on_disk::same_file;
 use crate::samples::{MEASURES, MeterAt, Window, props, window};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record, int, number, text};
 use sources::{FileSource, Moved, Sources};
@@ -186,16 +186,6 @@ pub struct Shape {
     /// The sample format it is made in, and saved in
     /// ([`crate::audio::dialogs::FORMATS`]).
     pub format: &'static str,
-}
-
-/// **The files to look at on disk**, the window having come back: the
-/// paths, and the message its answer is for.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct CheckDisk {
-    /// The open files' paths.
-    pub paths: Vec<String>,
-    /// The window's message.
-    pub seq: i64,
 }
 
 /// **A cut's second half**, committed once its copy is on the clipboard:
@@ -330,12 +320,6 @@ pub struct Outcome {
     /// Whether the editor holds no file now.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub empty: bool,
-    /// **The files to look at on disk** (`checkDisk`), the window having come
-    /// back: `{paths, seq}`, the open files read from the disk, for the
-    /// client to `stat` and hand to the `on_disk` verb, which answers the
-    /// window's `seq`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub check_disk: Option<CheckDisk>,
     /// **A copy**: the clipboard document naming the copy the application
     /// keeps, for the caller to put on the host's clipboard
     /// (`/gui_clipboard`).
@@ -381,6 +365,18 @@ impl Converse for AudioEditor {
 
     fn asking(&self) -> bool {
         self.window_state.dialogs.up().is_some()
+    }
+
+    /// The file in view first, then the others the window holds.
+    fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
+        if !self.open_files.open {
+            return Vec::new();
+        }
+        let parked = self.open_files.parked.values_mut().map(|s| &mut s.disk);
+        std::iter::once(&mut self.file.disk)
+            .chain(parked)
+            .flatten()
+            .collect()
     }
 
     /// Any file of the window with changes, but those the hand already said
@@ -505,32 +501,6 @@ impl Converse for AudioEditor {
         }
         if message.addr != "/gui_event" || !message.is_window {
             return false;
-        }
-        // **The window came back**: the files it reads are looked at on
-        // disk, as a desktop program does. Nothing changes until the client
-        // says what it found; the window put away asks for nothing.
-        if message.tag == "activated" {
-            out.turn = Kind::Route;
-            let paths = if args.get(4).and_then(Value::as_i64) == Some(1) {
-                self.disk_paths()
-            } else {
-                Vec::new()
-            };
-            if paths.is_empty() {
-                out.answer = Some(conversation::answer(
-                    message.seq,
-                    out.version,
-                    None,
-                    Vec::new(),
-                ));
-            } else {
-                // answered by `on_disk`, with what was found
-                out.check_disk = Some(CheckDisk {
-                    paths,
-                    seq: message.seq,
-                });
-            }
-            return true;
         }
         // **With no file open** the window's own verbs are all it answers:
         // whatever would act on a file is refused, and says why.
@@ -739,7 +709,6 @@ fn is_window_s(verb: &str) -> bool {
         "ruler_samples",
         "toggle_files",
         "spectrogram_settings",
-        "activated",
     ];
     crate::chrome::NEEDS_NO_FILE.contains(&verb) || ALSO.contains(&verb)
 }
@@ -829,11 +798,10 @@ pub(crate) struct AudioFileState {
     codec: Option<String>,
     sample_format: Option<String>,
     name: Option<String>,
-    // The file on disk the take came from, as it was when the editor last
-    // read it: what a window coming back checks it against. No stamp for a
-    // file the editor has just saved over, which the next look adopts; none
-    // at all for a file the editor made.
-    disk: Option<(String, Option<sources::DiskStamp>)>,
+    // The file on disk the take came from or was last saved to, as it was
+    // then: what a window coming back and a save over it look at. None for a
+    // file the editor made and has not written yet.
+    disk: Option<crate::on_disk::OnDisk>,
 }
 
 #[derive(Clone, Debug)]
@@ -1195,79 +1163,6 @@ impl AudioEditor {
                     .unwrap_or_default()
             })
             .collect()
-    }
-
-    /// **The paths of the open files read from the disk**, the focused one
-    /// first: what a window coming back looks at.
-    pub(crate) fn disk_paths(&self) -> Vec<String> {
-        let mut paths: Vec<String> = Vec::new();
-        if self.open_files.open {
-            paths.extend(self.file.disk.as_ref().map(|(path, _)| path.clone()));
-        }
-        for state in self.open_files.parked.values() {
-            if let Some((path, _)) = &state.disk
-                && !paths.contains(path)
-            {
-                paths.push(path.clone());
-            }
-        }
-        paths
-    }
-
-    /// **What the client found on disk** (`stamps`, a path to its stamp, or
-    /// `null` for one that is gone): a file that changed since the editor
-    /// read it is said on the window's status bar, once -- the stamp is
-    /// taken as the file's from then on. The take reads what is there now:
-    /// nothing was kept of what it read before.
-    pub(crate) fn on_disk(&mut self, stamps: &Value) -> Option<String> {
-        let mut changed = Vec::new();
-        let mut gone = Vec::new();
-        let mut look = |disk: &mut Option<(String, Option<sources::DiskStamp>)>| {
-            let Some((path, held)) = disk.as_mut() else {
-                return;
-            };
-            let Some(found) = stamps.get(path.as_str()) else {
-                return;
-            };
-            // a file this editor saved over is taken as it is now
-            let Some(stamp) = held.as_mut() else {
-                *held = serde_json::from_value(found.clone()).ok();
-                return;
-            };
-            let name = std::path::Path::new(path.as_str())
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.clone());
-            match serde_json::from_value::<sources::DiskStamp>(found.clone()) {
-                Ok(now) if now != *stamp => {
-                    *stamp = now;
-                    changed.push(name);
-                }
-                Ok(_) => {}
-                Err(_) if found.is_null() => {
-                    gone.push(name);
-                    *disk = None;
-                }
-                Err(_) => {}
-            }
-        };
-        look(&mut self.file.disk);
-        for state in self.open_files.parked.values_mut() {
-            look(&mut state.disk);
-        }
-        let said = |names: &[String], what: &str| match names {
-            [] => None,
-            [one] => Some(format!("{one} {what}")),
-            many => Some(format!("{} {what}", many.join(", "))),
-        };
-        let lines: Vec<String> = [
-            said(&changed, "changed on disk"),
-            said(&gone, "is no longer on disk"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        (!lines.is_empty()).then(|| lines.join("; "))
     }
 
     /// **A request for a file to add, in this editor's folder**: a file

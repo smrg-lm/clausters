@@ -64,10 +64,12 @@ pub fn shown_title(title: &str, asks: bool, unsaved: bool) -> String {
 /// its close mark is pressed, and the File menu's Close.
 pub const VERB: &str = "close";
 
-/// The close form's three buttons, by the name each is numbered under after
-/// the form's own prefix (`close:ok`).
+/// A question's three buttons, by the name each is numbered under after the
+/// form's own prefix (`close:ok`): the one that goes on, `Save` in the close
+/// form.
 pub const SAVE: &str = "ok";
-/// Close without saving.
+/// The one apart: `Don't save` in the close form, another name in the one a
+/// save over a file asks in ([`OVER`]).
 pub const DISCARD: &str = "discard";
 /// Keep the window.
 pub const CANCEL: &str = "cancel";
@@ -116,37 +118,99 @@ pub enum Leaving {
     File(FileChange),
 }
 
-/// **What the close form asks**: its title, over what the window says of
-/// its work.
-pub const TITLE: &str = "Save changes?";
+/// **A question asked before something is lost**: its title, over what the
+/// window says is at stake, and what its buttons say beside `Cancel`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Question<'a> {
+    pub title: &'a str,
+    /// The button that goes on ([`SAVE`]).
+    pub accept: &'a str,
+    /// The button apart ([`DISCARD`]).
+    pub apart: &'a str,
+    /// **Whether going on is what loses it**, and not the button apart: the
+    /// keys are then `Cancel`'s as it comes up.
+    pub loses: bool,
+}
+
+/// **What the close form asks.**
+pub const UNSAVED: Question = Question {
+    title: "Save changes?",
+    accept: "Save",
+    apart: "Don't save",
+    loses: false,
+};
+
+/// **What a Save asks over a file that would lose something by it**: another
+/// name keeps both ([`crate::on_disk`]).
+pub const OVER: Question = Question {
+    title: "Save over this file?",
+    accept: "Save over it",
+    apart: "Save as...",
+    loses: true,
+};
+
+impl Question<'_> {
+    /// The props that say it, for the dialog and for its three buttons by
+    /// name: what a dialog is built with, and what one that asks several
+    /// questions is corrected with as each comes up.
+    #[must_use]
+    pub fn props(&self, says: &str) -> [(Option<&'static str>, Value); 4] {
+        let (apart, accept) = if self.loses {
+            ("outline", "destructive")
+        } else {
+            ("destructive", "default")
+        };
+        [
+            (None, json!({"title": self.title, "description": says})),
+            (
+                Some(DISCARD),
+                json!({"label": self.apart, "variant": apart, "default": false}),
+            ),
+            (
+                Some(CANCEL),
+                json!({"label": "Cancel", "variant": "outline", "default": self.loses}),
+            ),
+            (
+                Some(SAVE),
+                json!({"label": self.accept, "variant": accept, "default": !self.loses}),
+            ),
+        ]
+    }
+}
 
 /// **The close form as a dialog**: an alert dialog, which asks before
 /// anything is lost and is answered by its buttons alone -- titled with the
-/// question ([`TITLE`]), `says` (what is not saved) under it, and `Don't
+/// question ([`UNSAVED`]), `says` (what is not saved) under it, and `Don't
 /// save` apart from `Cancel` and `Save`, which has the keys as it comes up.
 /// `id` numbers a button by its name ([`SAVE`], [`DISCARD`], [`CANCEL`]);
 /// the dialog itself is `dialog_id`.
 #[must_use]
 pub fn dialog(dialog_id: Option<i32>, says: &str, id: impl Fn(&str) -> Option<i32>) -> Value {
-    asking(dialog_id, TITLE, says, json!({"label": "Save"}), id)
+    asking(dialog_id, &UNSAVED, says, json!({}), id)
 }
 
-/// **A question before work is lost, as an alert dialog**: [`dialog`]'s,
-/// titled `title`, its saving button with the props `save` (its label, at
-/// least) -- the form a quit asks in ([`crate::quitting`]) is this one over
-/// every document.
+/// **A question before something is lost, as an alert dialog**: the one every
+/// `question` is asked in, the props `accept` over its going on button's --
+/// the form a quit asks in ([`crate::quitting`]) is this one over every
+/// document.
 #[must_use]
 pub fn asking(
     dialog_id: Option<i32>,
-    title: &str,
+    question: &Question,
     says: &str,
-    save: Value,
+    accept: Value,
     id: impl Fn(&str) -> Option<i32>,
 ) -> Value {
     let spring = json!({"type": "separator", "weight": 1, "line": false});
-    let mut accept = json!({"type": "button", "id": id(SAVE), "default": true,
-        "variant": "default"});
-    if let (Some(button), Value::Object(props)) = (accept.as_object_mut(), save) {
+    let [_, apart, cancel, go] = question.props(says).map(|(name, mut props)| {
+        if let (Some(name), Some(map)) = (name, props.as_object_mut()) {
+            map.insert("type".into(), json!("button"));
+            map.insert("id".into(), json!(id(name)));
+        }
+        props
+    });
+    let mut go = go;
+    if let (Some(button), Value::Object(props)) = (go.as_object_mut(), accept) {
         button.extend(props);
     }
     let buttons = json!({
@@ -156,12 +220,7 @@ pub fn asking(
         "pack": true,
         "margin": 0,
         "gap": FOOTER_GAP,
-        "children": [
-            {"type": "button", "id": id(DISCARD), "label": "Don't save", "variant": "destructive"},
-            spring,
-            {"type": "button", "id": id(CANCEL), "label": "Cancel", "variant": "outline"},
-            accept,
-        ],
+        "children": [apart, spring, cancel, go],
     });
     json!({
         "type": "layout",
@@ -169,7 +228,7 @@ pub fn asking(
         "modal": true,
         "alert": true,
         "hug": true,
-        "title": title,
+        "title": question.title,
         "description": says,
         "flow": "col",
         "children": [buttons],
@@ -247,6 +306,23 @@ pub fn held(ids: &Ids, says: &str) -> Value {
     let mut form = dialog(Some(ids.dialog), says, |name| ids.button(name));
     form["open"] = json!(false);
     form
+}
+
+/// **What `form` is corrected with to ask `question`**, said as `says`, and
+/// come up: one held dialog asks every question of a window that has no forms
+/// of its own.
+#[must_use]
+pub fn asked(form: &Ids, question: &Question, says: &str) -> Vec<Correction> {
+    let widget = |name: Option<&str>| name.map_or(Some(form.dialog), |name| form.button(name));
+    (question.props(says).into_iter())
+        .filter_map(|(name, props)| {
+            Some(Correction {
+                widget: i64::from(widget(name)?),
+                props,
+            })
+        })
+        .chain(shown(form, true))
+        .collect()
 }
 
 /// The correction that puts the close form up, or takes it down.
@@ -425,7 +501,7 @@ mod tests {
         );
         assert_eq!(
             (&form["title"], &form["description"]),
-            (&json!(TITLE), &json!("Unsaved."))
+            (&json!(UNSAVED.title), &json!("Unsaved."))
         );
         let buttons = form["children"][0]["children"].as_array().unwrap();
         let labels: Vec<&str> = buttons.iter().filter_map(|b| b["label"].as_str()).collect();

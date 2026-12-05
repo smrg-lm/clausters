@@ -1362,6 +1362,48 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     assert!(out.close, "Don't save closes");
 }
 
+/// **A save over a file another program changed asks first**: Save over it
+/// names the file for the holder to write, Save as asks for another name.
+#[test]
+fn a_save_over_a_file_another_program_changed_asks_first() {
+    let dir = std::env::temp_dir().join(format!("clausters-roll-over-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("held.json");
+    let at = path.to_str().unwrap().to_string();
+    std::fs::write(&path, b"as read").unwrap();
+    let (mut e, ids) = holder(shared());
+    call_json(&mut e, &json!({"verb": "sync", "path": at}).to_string());
+    let said = |e: &mut NotesEditor, name: &str| {
+        let event = Event {
+            addr: "/gui_event".into(),
+            args: vec![ids[name].clone(), json!(1), json!(0), json!("click")],
+        };
+        e.event(&event, 1)
+    };
+    // as it was read, it is saved at once
+    assert_eq!(
+        e.event(&window_verb("save"), 1).save.as_deref(),
+        Some(at.as_str())
+    );
+    std::fs::write(&path, b"another program's").unwrap();
+    let out = e.event(&window_verb("save"), 2);
+    assert!(out.save.is_none(), "asked first");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("another program"), "{told}");
+    let out = said(&mut e, "over:discard");
+    assert!(out.save.is_none());
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("Save as"), "another name: {told}");
+    e.event(&window_verb("save"), 3);
+    let out = said(&mut e, "over:ok");
+    assert_eq!(
+        out.save.as_deref(),
+        Some(at.as_str()),
+        "over it all the same"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// **A client's roll has the file section a multitrack's has**: New,
 /// Open... and Close File, which hand the sequence back to its holder, and no
 /// Save, since the holder keeps the work. A roll over another window's

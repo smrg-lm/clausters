@@ -34,6 +34,9 @@ pub enum Form {
     /// **Whether to save before closing**: the sequence has changes its file
     /// does not hold. `OK` is Save, and a third button closes without.
     Close,
+    /// **Whether to save over a file that would lose something by it**
+    /// ([`crate::on_disk`]): another name, or over it all the same.
+    Over,
 }
 
 /// What the close form asks.
@@ -71,6 +74,7 @@ impl Spec for Form {
             Form::Open => "open",
             Form::SaveAs(_) => "file",
             Form::Close => "close",
+            Form::Over => "over",
         }
     }
 
@@ -80,6 +84,7 @@ impl Spec for Form {
             Form::Open => "Open",
             Form::SaveAs(_) => "Save as",
             Form::Close => "Close",
+            Form::Over => crate::closing::OVER.title,
         }
     }
 
@@ -90,7 +95,7 @@ impl Spec for Form {
                 ("division", "Shortest value"),
                 ("writing", "Polyphony"),
             ],
-            Form::Open | Form::SaveAs(_) | Form::Close => Vec::new(),
+            Form::Open | Form::SaveAs(_) | Form::Close | Form::Over => Vec::new(),
         }
     }
 
@@ -102,8 +107,12 @@ impl Spec for Form {
         }
     }
 
-    fn closes(self) -> Option<&'static str> {
-        (self == Form::Close).then_some(UNSAVED)
+    fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
+        match self {
+            Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
+            Form::Over => Some((crate::closing::OVER, "")),
+            _ => None,
+        }
     }
 
     /// The file to open is chosen in the host's file dialog, one file a
@@ -113,7 +122,7 @@ impl Spec for Form {
         match self {
             Form::Open => Some(forms::FileRequest::open(super::file::OPENS, false)),
             Form::SaveAs(format) => Some(forms::FileRequest::save(super::file::written(format))),
-            Form::Notation | Form::Close => None,
+            Form::Notation | Form::Close | Form::Over => None,
         }
     }
 
@@ -121,7 +130,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs(_) => "Save",
-            Form::Notation | Form::Close => "OK",
+            Form::Notation | Form::Close | Form::Over => "OK",
         }
     }
 }
@@ -129,11 +138,12 @@ impl Spec for Form {
 /// The forms the window holds, in the order of their pages.
 /// The Save as form stands for every format's: its page is one, and the
 /// form up says which format it writes.
-const FORMS: [Form; 4] = [
+const FORMS: [Form; 5] = [
     Form::Notation,
     Form::Open,
     Form::SaveAs(Format::Events),
     Form::Close,
+    Form::Over,
 ];
 
 /// **Every widget of the dialog, by name**, for a caller to number.

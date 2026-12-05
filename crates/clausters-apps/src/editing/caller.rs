@@ -23,10 +23,6 @@ use clausters_core::wire::ids::IdSpaces;
 pub trait Caller {
     /// The header of the sound file at `path`.
     fn header(&mut self, path: &str) -> Result<Header, String>;
-    /// **The files at `paths`, as they are on disk**: each path to
-    /// `{"modified", "size"}` (milliseconds since the epoch, bytes), or
-    /// `null` for one that is not there.
-    fn stamps(&mut self, paths: &[String]) -> Value;
     /// **Carries `steps` out** in order, renders included, on the caller's
     /// turn: what a history step does, and a batch with no render.
     fn carry(&mut self, steps: &[Step]) -> Result<(), String>;

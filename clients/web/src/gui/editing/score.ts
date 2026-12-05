@@ -766,7 +766,10 @@ export class ScoreEditor extends SequenceHandler {
      * Write the score to its file -- `path`, which is then the score's, or the
      * one it was read from or last saved to -- and answer the path. The File
      * menu's Save, as a method. The application writes it, and what is written is
-     * then not a change the File menu's Close asks about.
+     * then not a change the File menu's Close asks about. With no `path`, a file another program changed since it was
+     * read, or one holding more than this writes, is not written over and
+     * the save rejects saying why: naming the path, this one included,
+     * writes it.
      */
     async save(path: string | null = null): Promise<string> {
         const answer = (await this.act("save", path === null ? {} : { path: this.sent(path) })) ?? {};

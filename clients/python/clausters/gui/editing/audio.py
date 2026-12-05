@@ -314,6 +314,10 @@ class AudioEditor(HostedEditor):
         is ``"float"``, ``"double"``, ``"int32"``, ``"int24"``, ``"int16"``
         or ``"int8"``. Answers the path written,
         once the file is whole.
+        With no ``path``, a file another program changed since it was read,
+        or one holding more than this writes, is not written over: the save
+        raises an error that says why, and naming the path, this one
+        included, writes it.
 
         Raises:
             ValueError: the format is not one of those.

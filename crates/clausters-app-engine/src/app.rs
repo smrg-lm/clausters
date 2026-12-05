@@ -110,17 +110,6 @@ impl Caller for Here<'_> {
         })
     }
 
-    fn stamps(&mut self, paths: &[String]) -> Value {
-        let mut stamps = serde_json::Map::new();
-        for path in paths {
-            let stamp = clausters_core::platform::files::metadata(path)
-                .ok()
-                .map(|m| json!({"modified": m.modified_ms.unwrap_or(0.0), "size": m.len}));
-            stamps.insert(path.clone(), stamp.unwrap_or(Value::Null));
-        }
-        Value::Object(stamps)
-    }
-
     fn carry(&mut self, steps: &[Step]) -> Result<(), String> {
         crate::steps::carry(steps, |_, _, _| {})
     }

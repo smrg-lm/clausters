@@ -361,6 +361,51 @@ fn riff_chunks<R: Read + Seek>(
     Err("no data chunk".into())
 }
 
+/// **The chunks of the RIFF or RF64 file at `path` that hold more than its
+/// samples**, by their ids, in the order they come: markers, regions, notes,
+/// a broadcast extension, anything a writer of samples alone leaves out.
+/// What only frames the samples (`fmt `, `data`, `fact`, `ds64`) and padding
+/// (`JUNK`, `PAD `) is not among them. Empty for another container, and for a
+/// file that cannot be read.
+#[must_use]
+pub fn chunks_beside(path: &str) -> Vec<String> {
+    let Ok(mut source) = crate::platform::files::File::open(path) else {
+        return Vec::new();
+    };
+    let mut head = [0u8; 12];
+    if source.read_exact(&mut head).is_err()
+        || !matches!(&head[0..4], b"RIFF" | b"RF64")
+        || &head[8..12] != b"WAVE"
+    {
+        return Vec::new();
+    }
+    let Ok(end) = source.seek(SeekFrom::End(0)) else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    let mut at = 12u64;
+    while at + 8 <= end {
+        let mut chunk = [0u8; 8];
+        if source.seek(SeekFrom::Start(at)).is_err() || source.read_exact(&mut chunk).is_err() {
+            break;
+        }
+        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+        let id = &chunk[0..4];
+        if id == b"data" && size == u64::from(u32::MAX) {
+            // an RF64's samples run to the end, past what 32 bits say
+            break;
+        }
+        if !matches!(
+            id,
+            b"fmt " | b"data" | b"fact" | b"ds64" | b"JUNK" | b"junk" | b"PAD "
+        ) {
+            ids.push(String::from_utf8_lossy(id).trim_end().to_string());
+        }
+        at += 8 + size + (size & 1);
+    }
+    ids
+}
+
 /// A W64 body's `fmt ` chunk and where its samples are. Each chunk is a GUID
 /// and a 64-bit size that counts its own 24 bytes, padded to 8.
 fn w64_chunks<R: Read + Seek>(
@@ -892,5 +937,24 @@ mod tests {
         let e = Layout::open(path.to_str().unwrap()).unwrap_err();
         assert!(e.contains("not a PCM WAV"), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **The chunks beside the samples are named**, after the data too, and
+    /// a file this writes has none.
+    #[test]
+    fn the_chunks_beside_the_samples_are_named() {
+        let dir = std::env::temp_dir().join(format!("clausters-chunks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("marked.wav");
+        let at = path.to_str().unwrap();
+        let mut bytes = header(Container::Wav, 1, 48000.0, Encoding::I16, 4).unwrap();
+        bytes.extend([0u8; 4]);
+        bytes.extend(b"cue \x04\0\0\0\0\0\0\0LIST\x03\0\0\0abc\0");
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(chunks_beside(at), ["cue", "LIST"]);
+        let plain = header(Container::Wav, 1, 48000.0, Encoding::I16, 0).unwrap();
+        std::fs::write(&path, plain).unwrap();
+        assert!(chunks_beside(at).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

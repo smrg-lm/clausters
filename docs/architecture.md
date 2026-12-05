@@ -204,6 +204,8 @@ third column is empty is a concept with one implementation.
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
 | An application's dialogs, closing and quitting (what a quit asks; the host goes over the documents, `host::quit`, in the order of `Dock::tour`) | `clausters_apps::forms`, `closing`, `quitting` | |
+| A window's file as it was read or written: what changed on disk, what a save over it would lose, the question it asks (`closing::OVER`) | `clausters_apps::on_disk` | the code editor's, which reads through its `Platform` and keeps the file's text |
+| A sequence written over the MIDI file it was read from, keeping what a sequence has no place for | `clausters_midi::merge`, through `clausters_apps::notes::file::write_over` | |
 | What an application's window holds, read whole by a client | `clausters_apps::editing::Editing::read` (an audio member's take written by its `write` action, `Command::Write`) | |
 | Which client holds an application's window, its take and its release | `AudioHost::hold` and `Host::release_app_window` (`host::audio_editor`); the application thread's version its clients know, `App::tell` (`host::audio_app`) | |
 | A gesture | `host::gestures` | |
@@ -1616,7 +1618,7 @@ cursor bound to that transport.
 
 | Layer | What it is | Modules |
 |---|---|---|
-| 0 | the components every window is composed of, the presentation every view shares, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, and the marks a note carries | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `marks`, `view`, `samples`, `takes` |
+| 0 | the components every window is composed of, the presentation every view shares, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `marks`, `view`, `samples`, `takes`, `on_disk` |
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |

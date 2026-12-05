@@ -135,6 +135,142 @@ pub fn write(sequence: &EventSequence) -> Result<Vec<u8>, String> {
     }
 }
 
+/// **A sequence written over the file it was read from.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Over {
+    /// The file's bytes.
+    pub contents: Vec<u8>,
+    /// What the file held that they do not, when there is something: a file
+    /// that would lose it is not written over without asking.
+    pub lost: Option<String>,
+}
+
+/// **`sequence` as the file of its format over `original`**, the file it was
+/// read from. A MIDI file is merged ([`clausters_midi::merge`]): what was
+/// changed in the sequence is changed in it, and its tracks, their names, its
+/// markers, its lyrics, its signatures, its system exclusive messages and all
+/// a sequence has no place for stay as they were. The merge is read back, and
+/// one that is not the sequence is not used.
+///
+/// # Errors
+/// As [`write()`].
+pub fn write_over(original: &[u8], sequence: &EventSequence) -> Result<Over, String> {
+    let merged = match sequence.format() {
+        Format::Midi(MidiSpec::Midi2) if original.starts_with(b"SMF2CLIP") => {
+            merged_clip(original, sequence)
+        }
+        Format::Midi(MidiSpec::Midi1 | MidiSpec::Mpe { .. }) if original.starts_with(b"MThd") => {
+            merged_smf(original, sequence)
+        }
+        _ => {
+            return Ok(Over {
+                contents: write(sequence)?,
+                lost: None,
+            });
+        }
+    };
+    Ok(match merged {
+        Ok(contents) => Over {
+            contents,
+            lost: None,
+        },
+        Err(why) => Over {
+            contents: write(sequence)?,
+            lost: Some(format!(
+                "its tracks and everything in it that is not a note ({why})"
+            )),
+        },
+    })
+}
+
+/// How many times finer a file of `ppq` ticks a beat is made for what was
+/// changed in it: none where its own ticks say it, else to [`PPQ`] or past it.
+fn finer<T: PartialEq>(ppq: u16, at: impl Fn(u16) -> Vec<(u32, T)>) -> u16 {
+    let times = PPQ.div_ceil(ppq.max(1));
+    if times <= 1 {
+        return 1;
+    }
+    let said = at(ppq);
+    let better = at(ppq.saturating_mul(times));
+    let same = said.len() == better.len()
+        && (said.iter().zip(&better)).all(|((a, _), (b, _))| a * u32::from(times) == *b);
+    if same { 1 } else { times }
+}
+
+/// The messages of a file in an order two writers of it share: what is at one
+/// tick, by itself.
+fn sorted<T: Ord + Clone>(list: &[(u32, T)], keep: impl Fn(&T) -> bool) -> Vec<(u32, T)> {
+    let mut out: Vec<(u32, T)> = (list.iter()).filter(|(_, m)| keep(m)).cloned().collect();
+    out.sort();
+    out
+}
+
+fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, String> {
+    use clausters_midi::{ReadSmf, TempoMark, merge, read_smf};
+    let marks = |tempo: &[(u32, u32)]| -> Vec<TempoMark> {
+        let mark = |&(tick, micros): &(u32, u32)| TempoMark { tick, micros };
+        tempo.iter().map(mark).collect()
+    };
+    // what a file plays, as the sequence read from it says it
+    let says = |read: &ReadSmf| {
+        let tempo: Vec<(u32, u32)> = read.tempo.iter().map(|m| (m.tick, m.micros)).collect();
+        EventSequence::from_midi(read.ppq, &read.events, &tempo)
+            .map(|was| was.to_midi_over(read.ppq, &read.events))
+    };
+    let mut read = read_smf(original)?;
+    let mut base = std::borrow::Cow::Borrowed(original);
+    let coarse = says(&read)?;
+    if coarse != sequence.to_midi_over(read.ppq, &read.events) {
+        let times = finer(read.ppq, |ppq| sequence.to_midi_over(ppq, &read.events).0);
+        if times > 1 {
+            base = merge::finer_smf(original, times)?.into();
+            read = read_smf(&base)?;
+        }
+    }
+    let (before, tempo) = says(&read)?;
+    let (after, now) = sequence.to_midi_over(read.ppq, &read.events);
+    let merged = merge::merge_smf(
+        &base,
+        merge::Played {
+            events: &before,
+            tempo: &marks(&tempo),
+        },
+        merge::Played {
+            events: &after,
+            tempo: &marks(&now),
+        },
+    )?;
+    let (held, tempo) = says(&read_smf(&merged)?)?;
+    // the bend range the sequence sets is the file's, once it is read
+    let plays = |m: &Vec<u8>| m[0] & 0xF0 != 0xB0 || !matches!(m[1], 6 | 38 | 98..=101);
+    if sorted(&held, plays) != sorted(&after, plays) || tempo != now {
+        return Err("they do not read back as they are".into());
+    }
+    Ok(merged)
+}
+
+fn merged_clip(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, String> {
+    use clausters_midi::{ReadClip, merge, read_clip};
+    let says = |read: &ReadClip| {
+        EventSequence::from_ump(read.ppq, &read.events).map(|was| was.to_ump(read.ppq))
+    };
+    let mut read = read_clip(original)?;
+    let mut base = std::borrow::Cow::Borrowed(original);
+    if says(&read)? != sequence.to_ump(read.ppq) {
+        let times = finer(read.ppq, |ppq| sequence.to_ump(ppq));
+        if times > 1 {
+            base = merge::finer_clip(original, times)?.into();
+            read = read_clip(&base)?;
+        }
+    }
+    let (before, after) = (says(&read)?, sequence.to_ump(read.ppq));
+    let merged = merge::merge_clip(&base, &before, &after)?;
+    if sorted(&says(&read_clip(&merged)?)?, |_| true) != sorted(&after, |_| true) {
+        return Err("they do not read back as they are".into());
+    }
+    Ok(merged)
+}
+
 /// **A sequence in its own file**: every key of every event, the automation,
 /// the tempo and the rest, as a multitrack's file holds one inside. It is
 /// canonical JSON, so both clients and every application write the same
@@ -206,6 +342,9 @@ fn page(sequence: &EventSequence) -> Result<Vec<u8>, String> {
 fn page(_: &EventSequence) -> Result<Vec<u8>, String> {
     Err("writing a page needs the notation layer, which this build leaves out".into())
 }
+
+#[cfg(test)]
+mod over_tests;
 
 #[cfg(test)]
 mod tests {

@@ -274,6 +274,13 @@ impl Application for AudioEditor {
                 target: destination,
                 format,
             } => {
+                // **a save that names no file asks nothing**, so it does not
+                // write over one that would lose something
+                if destination.is_none()
+                    && let Some(why) = draft.stake()
+                {
+                    return Err(crate::on_disk::refused(&why));
+                }
                 let (steps, moved) = draft.save_steps(destination, &format)?;
                 // The take is read from files that never change, so an
                 // edit need not wait for a save -- unless the save takes the
@@ -585,13 +592,8 @@ impl Application for AudioEditor {
                         }
                         delta.outcome.saved = Some(json!({"path": target,
                             "frames": frames, "channels": channels, "rate": rate}));
-                        // a file saved over is changed on disk by this
-                        // editor: the next look takes it as it is
-                        if let Some((read, stamp)) = editor.file.disk.as_mut()
-                            && *read == target
-                        {
-                            *stamp = None;
-                        }
+                        // **the file written is the take's**, as it is now
+                        editor.file.disk = Some(crate::on_disk::OnDisk::stamped(&target));
                         // **a file saved under a new path is called by it**,
                         // wherever it is named: the list, the pane
                         if editor.file.target != target {
@@ -1115,27 +1117,46 @@ mod tests {
     }
 
     /// **A save over the file this editor reads is no change on disk**: the
-    /// next look takes the file as it is, and a change after it is said.
+    /// look after it finds the file as it wrote it, and a change after it is
+    /// said. A script's save, which asks nothing, is refused over a file
+    /// another program changed, and one that names the path writes.
     #[test]
     fn a_save_over_the_read_file_is_not_told_as_changed_on_disk() {
-        let mut editor = super::super::new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":100,"channels":1,"rate":48000,"stamp":{"modified":1.0,"size":10}}"#).unwrap();
+        let dir = std::env::temp_dir().join(format!("clausters-audio-disk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("take1.wav");
+        let at = path.to_str().unwrap().to_string();
+        std::fs::write(&path, b"as read").unwrap();
+        let opened = json!({"path": at, "workspace": "/work", "frames": 100, "channels": 1,
+            "rate": 48000});
+        let mut editor = super::super::new_json(&opened.to_string()).unwrap();
         editor.window(17, None);
         let mut services = Harness::default();
-        let ticket = begin(
-            &mut editor,
-            &mut services,
-            Command::Save {
-                target: None,
-                format: "float".into(),
-            },
-        );
+        let save = || Command::Save {
+            target: None,
+            format: "float".into(),
+        };
+        let ticket = begin(&mut editor, &mut services, save());
+        // what the store writes, before it is confirmed
+        std::fs::write(&path, b"as saved").unwrap();
         assert!(finish(&mut editor, &mut services, ticket, OperationResult::Success).committed);
-        let stamps = |modified: f64| json!({"/in/take1.wav": {"modified": modified, "size": 20}});
-        assert_eq!(editor.on_disk(&stamps(2.0)), None, "the save's own change");
+        let told = |editor: &mut AudioEditor| crate::on_disk::told(editor.on_disk().into_iter());
+        assert_eq!(told(&mut editor), None, "the save's own change");
+        std::fs::write(&path, b"another program's").unwrap();
         assert_eq!(
-            editor.on_disk(&stamps(3.0)).as_deref(),
+            told(&mut editor).as_deref(),
             Some("take1.wav changed on disk")
         );
+        let mut harness = Harness::default();
+        let refused = editor.prepare(request(save()), &harness.shared);
+        assert!(refused.unwrap_err().contains("another program"));
+        let named = Command::Save {
+            target: Some(at.clone()),
+            format: "float".into(),
+        };
+        let ticket = begin(&mut editor, &mut harness, named);
+        assert!(finish(&mut editor, &mut harness, ticket, OperationResult::Success).committed);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

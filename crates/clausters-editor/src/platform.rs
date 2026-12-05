@@ -115,6 +115,12 @@ pub enum Read {
     /// Picked in the project's tree: a document opens in its application, and
     /// any other as a hand opens one.
     Pick,
+    /// Read again before the save of the window `win` writes over it, to
+    /// know whether another program changed it.
+    Check(i32),
+    /// Read again as the editor came back, to say whether another program
+    /// changed it.
+    Look,
 }
 
 /// **The editor's platform.** See the module.

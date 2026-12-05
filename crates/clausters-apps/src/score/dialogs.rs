@@ -32,6 +32,9 @@ pub enum Form {
     /// **Whether to save before closing**: the score has changes its file
     /// does not hold. `OK` is Save, and a third button closes without.
     Close,
+    /// **Whether to save over a file that would lose something by it**
+    /// ([`crate::on_disk`]): another name, or over it all the same.
+    Over,
 }
 
 /// **What a path is asked for.**
@@ -222,13 +225,14 @@ impl Form {
 
 /// The forms the window holds; the parameter's is one form whatever
 /// transformation asks, and the file's one whichever way the file goes.
-const FORMS: [Form; 6] = [
+const FORMS: [Form; 7] = [
     Form::Text,
     Form::Param(Param::Transpose),
     Form::Page,
     Form::File(File::SaveAs),
     Form::Close,
     Form::File(File::Open),
+    Form::Over,
 ];
 
 /// The kinds of file a score editor opens, writes and exports
@@ -251,6 +255,7 @@ impl Spec for Form {
             Form::File(File::Open) => "open",
             Form::File(_) => "file",
             Form::Close => "close",
+            Form::Over => "over",
         }
     }
 
@@ -275,7 +280,7 @@ impl Spec for Form {
                 ("left", "Left margin (mm)"),
                 ("staff", "Staff height (mm)"),
             ],
-            Form::File(_) | Form::Close => Vec::new(),
+            Form::File(_) | Form::Close | Form::Over => Vec::new(),
         }
     }
 
@@ -302,6 +307,7 @@ impl Spec for Form {
             Form::File(File::ExportMidi) => "Export MIDI",
             Form::File(File::ExportClip) => "Export clip",
             Form::Close => "Close",
+            Form::Over => crate::closing::OVER.title,
         }
     }
 
@@ -312,8 +318,12 @@ impl Spec for Form {
         }
     }
 
-    fn closes(self) -> Option<&'static str> {
-        (self == Form::Close).then_some(UNSAVED)
+    fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
+        match self {
+            Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
+            Form::Over => Some((crate::closing::OVER, "")),
+            _ => None,
+        }
     }
 
     /// **A file is chosen in the host's file dialog**: the score to open,
@@ -496,7 +506,7 @@ mod tests {
     fn the_dialogs_are_held_closed() {
         let ids = ids();
         let held = dialogs(&FORMS, &ids).expect("numbered");
-        assert_eq!(held.len(), 6, "a dialog each form");
+        assert_eq!(held.len(), 7, "a dialog each form");
         // the file forms are the host's file dialog, one each prefix
         let files: Vec<&Value> = held.iter().filter(|d| d["type"] == "file_dialog").collect();
         assert_eq!(files.len(), 2, "the open and the file form");
@@ -511,7 +521,7 @@ mod tests {
             // a body of a field each and the buttons -- the close form's
             // buttons alone, its question being its description
             let parts = dialog["children"].as_array().unwrap();
-            if form == Form::Close {
+            if form.question().is_some() {
                 assert_eq!(parts.len(), 1);
                 assert!(dialog["description"].is_string());
             } else {

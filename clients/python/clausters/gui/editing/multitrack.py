@@ -373,6 +373,10 @@ class MultitrackEditor(Marking, HostedEditor):
         then writes over. An untitled one needs a ``path`` the first time.
         Every file inside the multitrack's folder, or inside its project
         (`clausters.Project`), is written relative to it.
+        With no ``path``, a file another program changed since it was read,
+        or one holding more than this writes, is not written over: the save
+        raises an error that says why, and naming the path, this one
+        included, writes it.
         Answers the path written."""
         args = {} if path is None else {"path": self._sent(path)}
         answer = self._do("save", **args) or {}

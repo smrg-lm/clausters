@@ -388,7 +388,10 @@ export class AudioEditor extends HostedEditor {
      * over. Ctrl+S in the window is the same save. `sampleFormat` is
      * `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or `"int8"`.
      * Resolves to the path written, once
-     * the file is whole; rejects with a `RangeError` for another format.
+     * the file is whole; rejects with a `RangeError` for another format. With no `path`, a file another program changed since it was
+     * read, or one holding more than this writes, is not written over and
+     * the save rejects saying why: naming the path, this one included,
+     * writes it.
      */
     async save({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<string> {
         const request: Record<string, unknown> = { format: String(sampleFormat) };

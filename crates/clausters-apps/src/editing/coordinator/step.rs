@@ -173,9 +173,6 @@ impl Session {
                 self.push(id, tasks);
                 Flow::Next
             }
-            Task::Stat(check) => {
-                Flow::Await(Await::Stat(check.paths), Resume::Stat { seq: check.seq })
-            }
             Task::Read(mut files) => {
                 let Some(file) = files.pop_front() else {
                     return Flow::Next;

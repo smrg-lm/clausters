@@ -340,6 +340,27 @@ OWN_FILE = (
 )
 
 
+def _marked_smf(key: int) -> bytes:
+    """A format 0 file of one note under a marker, "verse"."""
+    body = bytes([0, 0xFF, 6, 5]) + b"verse" + bytes(
+        [0, 0x90, key, 100, 0x83, 0x60, 0x80, key, 0, 0, 0xFF, 0x2F, 0])
+    return b"MThd\0\0\0\x06\0\0\0\x01\x01\xe0MTrk" + len(body).to_bytes(4, "big") + body
+
+
+def test_a_sequence_saved_over_its_midi_file_keeps_what_the_file_holds(tmp_path):
+    path = tmp_path / "song.mid"
+    path.write_bytes(_marked_smf(60))
+    seq = EventSequence.open(path)
+    seq.events[0]["midinote"] = 62
+    seq.save(path)
+    assert b"verse" in path.read_bytes()
+    assert EventSequence.open(path).events[0]["midinote"] == 62
+    # another file is written whole
+    other = tmp_path / "other.mid"
+    seq.save(other)
+    assert b"verse" not in other.read_bytes()
+
+
 def test_a_sequence_for_the_server_has_a_file_of_its_own(tmp_path):
     seq = EventSequence(tempo_map=TempoMap(1.5))
     seq.events.add(0.0, {"instrument": "pluck", "midinote": 60, "sustain": 1.0, "pan": -0.25})

@@ -10,6 +10,10 @@ pub(super) struct SaveTo {
     pub path: Option<String>,
     pub then: Option<crate::closing::Leaving>,
     pub save_as: bool,
+    /// **Whether the window asked** before a save over a file that would
+    /// lose something; a script's save that names no path asks nothing, and
+    /// is refused over one ([`crate::on_disk`]).
+    pub asked: bool,
 }
 
 impl Editing {
@@ -150,6 +154,7 @@ impl Editing {
                 let file = editor.file_mut();
                 file.doc = Some(saved.doc);
                 file.path = Some(saved.path.clone());
+                file.disk = Some(crate::on_disk::OnDisk::found(&saved.path));
                 if saved.save_as {
                     file.save_to = None;
                 }

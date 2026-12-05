@@ -108,12 +108,6 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
-- ⬜ **A save does not see that the file changed on disk**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Every editor but the audio
-  one saves over what another program wrote since the file was opened.
-- ⬜ **A MIDI file saved by the roll loses what the roll does not read**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. Track names, markers and
-  lyrics of a file of another program.
 
 ## 2. Tests and reviews pending
 

@@ -114,6 +114,15 @@ fn configuration(messages: &[(f64, Vec<u8>)]) -> (Option<MidiSpec>, HashMap<u8, 
     (zone, ranges)
 }
 
+/// **The bend range each channel of a file sets**, in semitones: what a
+/// sequence read from it is written over it with.
+pub(super) fn bend_ranges(events: &[(u32, Vec<u8>)]) -> HashMap<u8, f64> {
+    let messages: Vec<(f64, Vec<u8>)> = (events.iter())
+        .map(|(tick, bytes)| (f64::from(*tick), bytes.clone()))
+        .collect();
+    configuration(&messages).1
+}
+
 /// **A file's messages as a sequence's events and curves**, in beats: notes
 /// paired as `render::from_midi_messages` pairs them, every stream a curve of
 /// the sequence or of a note, and the spec the file is written for.
@@ -361,7 +370,11 @@ fn sampled<T: PartialEq>(
 /// spec says it, MIDI 1.0 when it names none (and then a curve 1.0 cannot say
 /// is left out, as an OSC event is). MIDI 2.0 has no voice in a 1.0 file of
 /// its own, so it is written as MPE there: a member channel per note.
-pub(super) fn write(sequence: &EventSequence) -> Vec<(f64, Vec<u8>)> {
+///
+/// A bend goes as far as its channel's range, which is MIDI's own two
+/// semitones unless `ranges` says the file sets another: one that goes farther
+/// than that sets the range it needs (RPN 0), and loses nothing.
+pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<(f64, Vec<u8>)> {
     let spec = match sequence.midi {
         Some(MidiSpec::Midi2) => MidiSpec::Mpe {
             upper: false,
@@ -431,7 +444,8 @@ pub(super) fn write(sequence: &EventSequence) -> Vec<(f64, Vec<u8>)> {
         for m in messages {
             let order = match (is_note, Message::parse(&m.bytes)) {
                 (true, Some(Message::NoteOn { .. })) => Order::On,
-                (true, Some(Message::NoteOff { .. })) => Order::Off,
+                // a note of no length ends after it starts
+                (true, Some(Message::NoteOff { .. })) if m.at > 0.0 => Order::Off,
                 _ => Order::After,
             };
             out.push((at + m.at, order, m.bytes));
@@ -467,20 +481,48 @@ pub(super) fn write(sequence: &EventSequence) -> Vec<(f64, Vec<u8>)> {
     if channels_used.is_empty() {
         channels_used.push(0);
     }
-    for curve in sequence.automation.iter().filter(|l| l.enabled) {
+    let channels_of = |curve: &Automation<Beat>| -> Vec<u8> {
+        match (zone_master, curve.target.0.get("channel")) {
+            (Some(master), _) => vec![master],
+            (None, Some(channel)) => vec![channel.as_f64().unwrap_or(0.0) as u8 & 0x0F],
+            (None, None) => channels_used.clone(),
+        }
+    };
+    let drawn = || sequence.automation.iter().filter(|l| l.enabled);
+    // each channel's range: what the file sets, or what its bends go to
+    let mut bends = ranges.clone();
+    for curve in drawn().filter(|c| CurveKind::of(&c.target.0) == CurveKind::Bend) {
+        let goes = (curve.points.iter()).map(|p| p.value.abs());
+        let needed = goes.fold(0.0, f64::max).ceil().min(127.0);
+        for channel in channels_of(curve) {
+            let range = bends.entry(channel).or_insert(CHANNEL_BEND);
+            *range = range.max(needed);
+        }
+    }
+    let mut set: Vec<(u8, f64)> = (bends.iter())
+        .filter(|(c, range)| **range != ranges.get(c).copied().unwrap_or(CHANNEL_BEND))
+        .map(|(c, range)| (*c, *range))
+        .collect();
+    set.sort_by_key(|(channel, _)| *channel);
+    for (channel, range) in set {
+        for (cc, value) in [(101, 0), (100, 0), (6, range as u8), (38, 0)] {
+            out.push((0.0, Order::Configure, vec![0xB0 | channel, cc, value]));
+        }
+    }
+    for curve in drawn() {
         let kind = CurveKind::of(&curve.target.0);
         if kind == CurveKind::Control {
             continue;
         }
-        let channels: Vec<u8> = match (zone_master, curve.target.0.get("channel")) {
-            (Some(master), _) => vec![master],
-            (None, Some(channel)) => vec![channel.as_f64().unwrap_or(0.0) as u8],
-            (None, None) => channels_used.clone(),
-        };
+        let channels = channels_of(curve);
         let last = curve.points.last().map_or(0.0, |p| p.at.0);
         for channel in channels {
+            let range = match kind {
+                CurveKind::Bend => bends.get(&channel).copied().unwrap_or(CHANNEL_BEND),
+                _ => CHANNEL_BEND,
+            };
             let said = sampled(&curve.points, 0.0, last.max(end), 0.0, |v| {
-                message(kind, channel, None, v, CHANNEL_BEND)
+                message(kind, channel, None, v, range)
             });
             out.extend(said.into_iter().map(|(t, bytes)| (t, Order::After, bytes)));
         }
@@ -632,7 +674,11 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
             let packet = match (is_note, Message::parse(&m.bytes)) {
                 (true, Some(Message::NoteOn { .. })) => {
                     key = m.bytes.get(1).copied();
-                    let velocity = render::level_of(&keys).velocity();
+                    // whole: sixteen bits say what seven round
+                    let level = render::level_of(&keys);
+                    let velocity = (level.velocity)
+                        .unwrap_or_else(|| level.amp() * 127.0)
+                        .clamp(1.0, 127.0);
                     (
                         Order::On,
                         cv2(

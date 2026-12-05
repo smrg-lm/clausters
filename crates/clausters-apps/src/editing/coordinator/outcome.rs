@@ -142,9 +142,6 @@ impl Session {
         if let Some(open) = &outcome.open_file {
             tasks.push(Task::Read(paths(&open.paths)));
         }
-        if let Some(check) = outcome.check_disk.take() {
-            tasks.push(Task::Stat(check));
-        }
         if let Some(update) = outcome.playback_update {
             tasks.push(Task::SyncSound(update.file));
             if update.publish {

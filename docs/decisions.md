@@ -323,6 +323,7 @@ quoted title lands here, on the link to the entry.
 - [A curve's editor is a view, not an application (2026-12-02)](decisions/apps.md#a-curves-editor-is-a-view-not-an-application-2026-12-02)
 - [A file moved by a save keeps its id, and its path gets another (2026-12-04)](decisions/apps.md#a-file-moved-by-a-save-keeps-its-id-and-its-path-gets-another-2026-12-04)
 - [A save over a file keeps the old one before anything takes its place (2026-12-04)](decisions/apps.md#a-save-over-a-file-keeps-the-old-one-before-anything-takes-its-place-2026-12-04)
+- [A save over a file that would lose something asks, and a MIDI file is merged (2026-12-05)](decisions/apps.md#a-save-over-a-file-that-would-lose-something-asks-and-a-midi-file-is-merged-2026-12-05)
 
 ## [Notation](decisions/notation.md)
 

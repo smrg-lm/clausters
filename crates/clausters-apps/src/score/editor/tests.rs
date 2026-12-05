@@ -1255,7 +1255,7 @@ fn the_window_holds_its_dialogs_and_the_bar_opens_them_only_where_there_are() {
     let children = tree["children"].as_array().unwrap();
     assert_eq!(
         children.len(),
-        2 + 6,
+        2 + 7,
         "the scroll, the status line, and a dialog each form"
     );
     assert!(
@@ -1533,6 +1533,53 @@ fn a_save_names_the_scores_file_and_asks_for_one_where_it_has_none() {
     let out = editor.event(&said("file", "chosen"), 1);
     assert!(out.save.is_none());
     assert!(serde_json::to_value(&out.answer).unwrap()["reason"].is_string());
+}
+
+/// **A save over a file another program changed asks first**, and over one
+/// that holds what the score does not write: Save over it names the file,
+/// Save as asks for another.
+#[test]
+fn a_save_over_a_file_another_program_changed_asks_first() {
+    let dir = std::env::temp_dir().join(format!("clausters-score-over-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("held.mei");
+    let at = path.to_str().unwrap().to_string();
+    std::fs::write(&path, b"as read").unwrap();
+    let mut editor = with_dialogs();
+    let ids = named();
+    call_json(
+        &mut editor,
+        &json!({"verb": "sync", "path": at}).to_string(),
+    );
+    std::fs::write(&path, b"another program's").unwrap();
+    // the window coming back says so, once
+    let back = Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(1), json!(9), json!(1), json!("activated"), json!(1)],
+    };
+    let told = serde_json::to_value(&editor.event(&back, 1).answer).unwrap();
+    assert_eq!(told["reason"], "held.mei changed on disk", "{told}");
+    let told = serde_json::to_value(&editor.event(&back, 1).answer).unwrap();
+    assert!(told["reason"].is_null(), "{told}");
+    let out = editor.event(&window_save(), 1);
+    assert_eq!(out.save, None, "asked first");
+    let shown = corrections_of(&out);
+    assert!(
+        shown
+            .iter()
+            .any(|c| c.widget == i64::from(ids["over"]) && c.props["open"] == 1)
+    );
+    let out = editor.event(&said("over:discard", "click"), 1);
+    assert!(
+        corrections_of(&out)
+            .iter()
+            .any(|c| c.widget == i64::from(ids["file"]) && c.props["open"] == 1)
+    );
+    editor.event(&said("file", "cancel"), 1);
+    editor.event(&window_save(), 1);
+    let out = editor.event(&said("over:ok", "click"), 1);
+    assert_eq!(out.save.as_deref(), Some(at.as_str()));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

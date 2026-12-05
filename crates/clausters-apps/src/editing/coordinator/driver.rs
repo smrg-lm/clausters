@@ -124,7 +124,6 @@ impl Editing {
                     caller.carry(&steps).map(|()| Came::Done)
                 }
                 Await::Shape(file) => shape(file, caller).map(Came::File),
-                Await::Stat(paths) => Ok(Came::Stamps(caller.stamps(&paths))),
                 Await::Stepped(stepped) => Ok(Came::Stepped(
                     self.audio_stepped(member, *stepped, caller, ids, ran),
                 )),

@@ -64,8 +64,10 @@ pub fn answer(request: &Value) -> Value {
 /// client saves names and writes the files a window's save would:
 ///
 /// - `{"sequence_read": [byte, ...]}`: the sequence a MIDI file holds;
-/// - `{"sequence_write": <sequence>}`: `{"bytes", "extension"}`, the file of
-///   its format;
+/// - `{"sequence_write": <sequence>, "over": [bytes]}`: `{"bytes",
+///   "extension"}`, the file of its format -- over `over`, the file it was
+///   read from, when there is one, which keeps what the file holds that the
+///   sequence has no place for ([`crate::notes::file::write_over`]);
 /// - `{"saved_over": path}`: whether a score, which is written as MEI, is
 ///   saved over the file at `path` when no other is named
 ///   ([`crate::kinds::saved_over`]);
@@ -97,7 +99,15 @@ fn sequence_file(request: &Value) -> Option<Result<Value, String>> {
             serde_json::from_value::<EventSequence>(sequence.clone())
                 .map_err(|e| format!("not a sequence: {e}"))
                 .and_then(|sequence| {
-                    let bytes = crate::notes::file::write(&sequence)?;
+                    let over: Option<Vec<u8>> = request
+                        .get("over")
+                        .and_then(|over| serde_json::from_value(over.clone()).ok());
+                    let bytes = match over {
+                        Some(original) => {
+                            crate::notes::file::write_over(&original, &sequence)?.contents
+                        }
+                        None => crate::notes::file::write(&sequence)?,
+                    };
                     let extension = crate::notes::file::extension(sequence.format());
                     Ok(json!({ "bytes": bytes, "extension": extension }))
                 }),

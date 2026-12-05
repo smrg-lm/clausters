@@ -55,9 +55,6 @@ impl Caller for Disk {
             sample_format: Some("float".into()),
         })
     }
-    fn stamps(&mut self, _: &[String]) -> Value {
-        Value::Null
-    }
     fn carry(&mut self, _: &[Step]) -> Result<(), String> {
         self.repairs += 1;
         Ok(())
@@ -2779,4 +2776,83 @@ fn a_held_lookup_asked_whole_writes_every_default() {
     };
     assert_eq!(asked(&mut f, true)["active"], json!(0));
     assert!(asked(&mut f, false).get("active").is_none());
+}
+
+/// **A save over a multitrack another program changed asks first**: the
+/// window's Save puts the question up, and a script's save that names no
+/// path is refused; Save as asks for another name, and Save over it writes.
+#[test]
+fn a_save_over_a_multitrack_another_program_changed_asks_first() {
+    let mut f = Fixture::new();
+    let measured = f.open("changed", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.marker(f.member, 7);
+    let path = f.folder.join("changed.json");
+    let theirs = serde_json::to_vec(&MultitrackFile::new(Document::empty())).unwrap();
+    std::fs::write(&path, &theirs).unwrap();
+    let shows = |ran: &Ran, name: &str| {
+        (ran.effects.iter())
+            .filter(|effect| effect["kind"] == "echo")
+            .filter_map(|effect| effect["answer"]["corrections"].as_array())
+            .flatten()
+            .any(|c| c["widget"] == ids[name] && c["props"]["open"] == 1)
+    };
+    let asked = f.gesture(39, 1, "save", json!([]));
+    assert!(asked.render.is_none(), "nothing written yet");
+    assert!(shows(&asked, "over"), "{asked:?}");
+    // Cancel writes nothing
+    let cancelled = f.gesture(ids["over:cancel"], 2, "click", json!([]));
+    assert!(cancelled.render.is_none());
+    // a script names the path, or is refused
+    let refused = f.editing.start(
+        f.member,
+        &json!({"verb":"save"}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    let Some(Err(why)) = &refused.end else {
+        panic!("{refused:?}")
+    };
+    assert!(why.message.contains("another program"), "{why:?}");
+    // Save as asks where
+    f.gesture(39, 3, "save", json!([]));
+    let apart = f.gesture(ids["over:discard"], 4, "click", json!([]));
+    assert!(shows(&apart, "file"), "{apart:?}");
+    f.gesture(ids["file"], 5, "cancelled", json!([]));
+    assert_eq!(std::fs::read(&path).unwrap(), theirs);
+    // over it all the same
+    f.gesture(39, 6, "save", json!([]));
+    let over = f.gesture(ids["over:ok"], 7, "click", json!([]));
+    let render = over.render.expect("the save is written");
+    let [Step::Store { path: to, contents }] = &render.steps[..] else {
+        panic!()
+    };
+    assert_eq!(std::path::Path::new(to), path);
+    std::fs::write(to, contents).unwrap();
+    f.land(render.run, Ok(()));
+    // what it wrote asks nothing
+    let again = f.gesture(39, 8, "save", json!([]));
+    let render = again.render.expect("written at once");
+    f.land(render.run, Ok(()));
+    // the close form's Save asks the same, and the close waits for its answer
+    f.marker(f.member, 8);
+    std::fs::write(&path, &theirs).unwrap();
+    assert!(shows_close_form(&f.gesture(39, 9, "close_file", json!([]))));
+    let asked = f.gesture(52, 10, "click", json!([]));
+    assert!(shows(&asked, "over") && asked.render.is_none(), "{asked:?}");
+    let render = f
+        .gesture(ids["over:ok"], 11, "click", json!([]))
+        .render
+        .unwrap();
+    let [Step::Store { path: to, contents }] = &render.steps[..] else {
+        panic!()
+    };
+    std::fs::write(to, contents).unwrap();
+    f.land(render.run, Ok(()));
+    assert_eq!(
+        f.editing.multitrack_query(f.member, "file"),
+        json!({"empty": true})
+    );
 }

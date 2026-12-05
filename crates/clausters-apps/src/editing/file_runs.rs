@@ -97,7 +97,9 @@ impl Editing {
     /// **The window's prepared revision stored**, at `path` or at the file it
     /// has, and confirmed once it is: only then is the file the window's and
     /// its changes not what a close asks about, and only then does `then`
-    /// go. A write that fails changes nothing.
+    /// go. A write that fails changes nothing. A save that names no path is
+    /// a script's, which asks nothing: one over a file that would lose
+    /// something is refused, and says why ([`crate::on_disk`]).
     pub(super) fn file_save<A: FileMember>(
         &mut self,
         member: MemberId,
@@ -114,6 +116,7 @@ impl Editing {
         if let Some(why) = editor.no_file() {
             return Err(why.into());
         }
+        let named = path.is_some();
         let path = match path.or_else(|| editor.own_file()) {
             Some(path) => path,
             None => {
@@ -126,7 +129,10 @@ impl Editing {
             }
         };
         self.no_other_holds(&path, editor.file_path().as_deref(), editor.window_id())?;
-        let (contents, revision) = editor.write_file()?;
+        if !named && let Some(why) = crate::file::at_stake(editor, &path) {
+            return Err(crate::on_disk::refused(&why));
+        }
+        let (contents, revision) = editor.write_file(&path)?;
         let request = Request {
             target: Target {
                 member,
@@ -312,6 +318,7 @@ impl Editing {
             FileChange::New => Command::Replace {
                 contents: editor.blank()?,
                 path: None,
+                read: None,
             },
             FileChange::Open(path) => {
                 let bytes = clausters_core::platform::files::read(path)
@@ -321,6 +328,7 @@ impl Editing {
                         .read_file(&bytes)
                         .map_err(|e| format!("{path}: {e}"))?,
                     path: Some(path.clone()),
+                    read: Some(bytes),
                 }
             }
             // none already: nothing to let go of

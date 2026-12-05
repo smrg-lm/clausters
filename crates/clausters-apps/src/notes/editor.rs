@@ -270,6 +270,8 @@ pub struct NotesEditor {
     binding: i64,
     /// What the close form was asked about, when it is up for something.
     leaving: Option<crate::closing::Leaving>,
+    /// The file as the window last read or wrote it ([`crate::on_disk`]).
+    disk: Option<crate::on_disk::OnDisk>,
     /// **The engraver's reading**, which a score opened in the roll is read
     /// with ([`super::file::read`]).
     scores: super::file::Scores,
@@ -396,6 +398,7 @@ impl NotesEditor {
             document: true,
             binding: 1,
             leaving: None,
+            disk: None,
             scores: super::file::Scores::default(),
             display_lanes: None,
             ruler_unit: crate::ruler::Unit::Beats,
@@ -885,8 +888,12 @@ impl NotesEditor {
                 self.leaving = None;
                 return (None, forms::corrections(self.dialogs.hide()));
             }
+            // another name, which keeps both files
+            Said::Apart if open.form == Form::Over => {
+                return crate::file::FileWindow::ask_where(self);
+            }
             // closing without saving: what was not saved is let go
-            Said::Discard => {
+            Said::Apart => {
                 crate::file::let_what_waits_go(self, out);
                 return (None, forms::corrections(self.dialogs.hide()));
             }
@@ -901,6 +908,7 @@ impl NotesEditor {
                     crate::file::path_given(self, false, &path, out)
                 }
                 Form::Close => crate::file::save_then_go(self, out),
+                Form::Over => crate::file::save_over(self, out),
             },
             _ => return (None, Vec::new()),
         };
@@ -1555,6 +1563,10 @@ impl Converse for NotesEditor {
         self.dialogs.up().is_some()
     }
 
+    fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
+        self.disk.iter_mut().collect()
+    }
+
     fn unsaved(&self) -> bool {
         NotesEditor::unsaved(self)
     }
@@ -1930,6 +1942,10 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             }
             if let Some(path) = request.get("path") {
                 editor.path = path.as_str().map(str::to_string);
+                editor.disk =
+                    crate::on_disk::taken(editor.disk.take(), editor.path.as_deref(), |b| {
+                        crate::file::FileWindow::more_in(&*editor, b)
+                    });
             }
             if let (Some(w), Some(h)) = (
                 request.get("w").and_then(Value::as_i64),
@@ -1994,6 +2010,32 @@ impl crate::file::FileWindow for NotesEditor {
         }
     }
 
+    fn disk(&self) -> Option<&crate::on_disk::OnDisk> {
+        self.disk.as_ref()
+    }
+
+    fn disk_mut(&mut self) -> &mut Option<crate::on_disk::OnDisk> {
+        &mut self.disk
+    }
+
+    /// What writing the sequence over the file it was read from leaves out:
+    /// nothing, where it is merged into it ([`super::file::write_over`]).
+    fn lost(&self) -> Option<String> {
+        let original = self.disk.as_ref()?.bytes()?;
+        super::file::write_over(original, &self.held()).ok()?.lost
+    }
+
+    fn ask_over(&mut self, says: String) -> (Option<String>, Vec<Correction>) {
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(crate::on_disk::refused(&says)), Vec::new());
+        }
+        let values = [(forms::SAYS.to_string(), says)].into();
+        (
+            None,
+            forms::corrections(self.dialogs.open(dialogs::Form::Over, values)),
+        )
+    }
+
     fn replace_document(&mut self, contents: &[u8], path: Option<String>) -> Option<Value> {
         let left = self.left();
         *self.held() = serde_json::from_slice(contents).unwrap_or_default();
@@ -2014,9 +2056,17 @@ impl crate::file::FileWindow for NotesEditor {
 
     /// The file of the sequence's format ([`super::file::write`]), and the
     /// sequence itself, which the window compares itself with.
-    fn write_file(&self) -> Result<(Vec<u8>, Vec<u8>), String> {
+    fn write_file(&self, path: &str) -> Result<(Vec<u8>, Vec<u8>), String> {
         let held = self.held();
-        let contents = super::file::write(&held)?;
+        // **a file of the format it was read from is written over it**, kept
+        // whole but for what changed, wherever it is saved
+        let original = self.disk.as_ref().and_then(|d| d.bytes());
+        let contents = match original {
+            Some(original) if crate::kinds::saved_over(path, self.written_as()) => {
+                super::file::write_over(original, &held)?.contents
+            }
+            _ => super::file::write(&held)?,
+        };
         let revision = serde_json::to_vec(&*held).map_err(|e| e.to_string())?;
         Ok((contents, revision))
     }

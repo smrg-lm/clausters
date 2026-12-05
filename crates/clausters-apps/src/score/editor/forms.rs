@@ -37,7 +37,7 @@ impl ScoreEditor {
             }
             Form::Param(param) => [("value".to_string(), param.initial().to_string())].into(),
             Form::Page => dialogs::page_of(&self.setup()),
-            Form::Close => BTreeMap::new(),
+            Form::Close | Form::Over => BTreeMap::new(),
             // an export is a file of its own: it opens asking, where a save
             // offers the score's
             Form::File(file) => {
@@ -71,8 +71,12 @@ impl ScoreEditor {
                 self.leaving = None;
                 (None, corrections(self.dialogs.hide()))
             }
+            // another name, which keeps both files
+            Said::Apart if self.dialogs.up().is_some_and(|up| up.form == Form::Over) => {
+                crate::file::FileWindow::ask_where(self)
+            }
             // closing without saving: what was not saved is let go
-            Said::Discard => {
+            Said::Apart => {
                 crate::file::let_what_waits_go(self, out);
                 (None, corrections(self.dialogs.hide()))
             }
@@ -119,6 +123,7 @@ impl ScoreEditor {
             // Save, and close once it is written; a score with no file is
             // asked for one first
             Form::Close => crate::file::save_then_go(self, out),
+            Form::Over => crate::file::save_over(self, out),
             // A file is its holder's to read and write: the outcome names
             // it, and for a save it is the score's file from now on.
             Form::File(file) => {

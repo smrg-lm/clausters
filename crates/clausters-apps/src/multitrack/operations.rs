@@ -199,7 +199,7 @@ impl Application for MultitrackEditor {
                     }
                     steps.push(Step::Store {
                         path: file.path.clone(),
-                        contents: crate::notes::file::write(&file.sequence)?,
+                        contents: file.contents.clone(),
                     });
                 }
                 steps.push(Step::Store {

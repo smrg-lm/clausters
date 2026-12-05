@@ -26,6 +26,9 @@ pub enum Form {
     /// MIDI track or one box, and whose tempo map the multitrack's ruler
     /// follows.
     MidiOptions,
+    /// **Whether to save over a file that would lose something by it**
+    /// ([`crate::on_disk`]): another name, or over it all the same.
+    Over,
 }
 
 /// The audio options' field: where the files are read from.
@@ -56,6 +59,7 @@ impl Spec for Form {
             Form::ImportAudio | Form::ImportMidi => "import",
             Form::AudioOptions => "import_audio",
             Form::MidiOptions => "import_midi",
+            Form::Over => "over",
         }
     }
 
@@ -65,6 +69,7 @@ impl Spec for Form {
             Form::Open => "Open",
             Form::ImportAudio | Form::AudioOptions => "Import audio files",
             Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
+            Form::Over => crate::closing::OVER.title,
         }
     }
 
@@ -85,7 +90,7 @@ impl Spec for Form {
             Form::SaveAs => FileRequest::save(MULTITRACKS),
             Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
             Form::ImportMidi => FileRequest::open(MIDI, true),
-            Form::AudioOptions | Form::MidiOptions => return None,
+            Form::AudioOptions | Form::MidiOptions | Form::Over => return None,
         })
     }
 
@@ -98,12 +103,17 @@ impl Spec for Form {
         }
     }
 
+    fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
+        (self == Form::Over).then_some((crate::closing::OVER, ""))
+    }
+
     fn accept(self) -> &'static str {
         match self {
             Form::Open => "Open",
             Form::SaveAs => "Save",
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
+            Form::Over => "OK",
         }
     }
 }
@@ -117,13 +127,14 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 6] = [
+const FORMS: [Form; 7] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
     Form::ImportMidi,
     Form::AudioOptions,
     Form::MidiOptions,
+    Form::Over,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

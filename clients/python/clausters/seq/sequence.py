@@ -632,10 +632,22 @@ class EventSequence:
         for the server, has a file of its own, JSON, which holds it whole: its
         `instrument`s, every key of every event and its automation. `to_smf`
         and `to_clip` write it as MIDI, with what MIDI says of it.
-        From then on the sequence is the file's (`open`). Answers the path."""
+        Saved over the MIDI file it was opened from, it is merged into it:
+        the file keeps its tracks, their names, its markers, its lyrics and
+        everything else a sequence has no place for, as the notes editor
+        keeps them. From then on the sequence is the file's (`open`).
+        Answers the path."""
         import os
 
-        answer = _native.document_value({"sequence_write": self.data()})
+        request = {"sequence_write": self.data()}
+        opened = self.__dict__.get("_opened")
+        if opened is not None and opened[0] == os.path.abspath(str(path)):
+            try:
+                with open(path, "rb") as file:
+                    request["over"] = list(file.read())
+            except OSError:
+                pass
+        answer = _native.document_value(request)
         write_file(path, bytes(answer["value"]["bytes"]))
         self.__dict__["_opened"] = (os.path.abspath(str(path)), self.data())
         return str(path)
