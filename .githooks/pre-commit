@@ -35,7 +35,7 @@
 # least local coverage of all: a dangling TSDoc `{@link}`, a page missing from a
 # SUMMARY.md or a docstring pydoc-markdown chokes on compiles fine, tests fine,
 # and is seen by nothing until CI's `docs` job -- which is where nearly every
-# red build has come from. scripts/check-docs.sh runs the same three builds CI
+# red build has come from. scripts/check-docs.sh runs the same four builds CI
 # does, in about five seconds.
 #
 # The def-family matrix is NOT run here (five more builds); when the diff
@@ -110,7 +110,8 @@ while IFS= read -r -d '' entry; do
     # pydoc-markdown, the web package's TypeScript for TypeDoc -- so a change to
     # a docstring is a change to a book. The root book has no generator: its
     # pages are all there is (rustdoc is a separate build, covered by the
-    # feature-matrix skill, not by CI's `docs` job).
+    # feature-matrix skill, not by CI's `docs` job), and neither has the
+    # editor's manual.
     case "$path" in
         clients/python/docs/* | clients/python/pydoc-markdown.yml | clients/python/clausters/*.py)
             case " $books " in *" python "*) ;; *) books="$books python" ;; esac ;;
@@ -118,6 +119,8 @@ while IFS= read -r -d '' entry; do
             case " $books " in *" web "*) ;; *) books="$books web" ;; esac ;;
         docs/* | book.toml)
             case " $books " in *" server "*) ;; *) books="$books server" ;; esac ;;
+        crates/clausters-editor/docs/* | crates/clausters-editor/book.toml)
+            case " $books " in *" editor "*) ;; *) books="$books editor" ;; esac ;;
     esac
     case "$path" in
         *.rs | Cargo.toml | Cargo.lock | */Cargo.toml | */Cargo.lock) ;;

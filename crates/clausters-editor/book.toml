@@ -1,0 +1,31 @@
+# mdBook configuration for the manual of clausters-editor: the code editor
+# and the applications it opens.
+#
+# The pages are the Markdown files in `docs/` (`docs/SUMMARY.md` is the table
+# of contents), which the editor also reads as they are, in its documentation
+# panel: the binary, its wheel and `install.sh` ship that folder whole. So the
+# pages stay plain Markdown that reads the same in both places, with no
+# preprocessor and no include. The page's book (`page/docs/SUMMARY.md`) is
+# its own JavaScript chapters and the ones it shares from here.
+#
+# Build with `mdbook build crates/clausters-editor`; the HTML lands in
+# `book/`, which git ignores. scripts/check-docs.sh builds it as CI and Read
+# the Docs do (.readthedocs.yaml beside this file).
+
+[book]
+title = "clausters-editor"
+authors = ["Lucas Samaruga"]
+description = "The manual of clausters-editor: the code editor and the audio, multitrack, notes and score editors it opens."
+src = "docs"
+language = "en"
+
+[build]
+build-dir = "book"
+# A page the table of contents names and the folder lacks is an error, not
+# an empty page made on the fly.
+create-missing = false
+
+[output.html]
+default-theme = "rust"
+preferred-dark-theme = "ayu"
+git-repository-url = "https://github.com/smrg-lm/clausters"

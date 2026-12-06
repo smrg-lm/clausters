@@ -12,7 +12,7 @@ evaluation shares the same namespace, as in a console.
   lands in the same place either way. An unsaved document defines none.
 - The modules beside a saved document can be imported from it, as when Python
   runs the file.
-- In a [project](editor.md#projects) the session runs in the project's folder:
+- In a [project](projects.md) the session runs in the project's folder:
   a relative path starts there, its modules can be imported from any document,
   and the servers and windows it launches are in the project too.
 - `input()` is not available: standard input is used by the editor.

@@ -1,0 +1,29 @@
+# Read the Docs build for the manual of clausters-editor: the mdBook in
+# docs/, configured by book.toml beside this file (src = "docs").
+#
+# This repository hosts four documentation sites, each a Read the Docs project
+# pointing at its own config file through the project's "Settings > Advanced >
+# Path to configuration file":
+#   - the server/workspace book -> repo-root .readthedocs.yaml
+#   - the Python client book    -> clients/python/.readthedocs.yaml
+#   - the web client book       -> clients/web/.readthedocs.yaml
+#   - this editor's manual      -> crates/clausters-editor/.readthedocs.yaml
+#
+# Read the Docs has no native mdBook builder, so the build is driven with
+# build.commands. The pages are plain Markdown: no generator, no preprocessor.
+version: 2
+
+build:
+  os: ubuntu-24.04
+  commands:
+    - mkdir -p "$HOME/bin"
+    - |
+      MDBOOK_VERSION=0.4.40
+      # `-f` and the retries: piped into tar, a 5xx or a rate-limit page
+      # downloads as HTML and fails as "gzip: stdin: not in gzip format".
+      curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+        "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+        | tar -xz -C "$HOME/bin"
+    - "$HOME/bin/mdbook build crates/clausters-editor"
+    - mkdir -p "$READTHEDOCS_OUTPUT/html"
+    - cp -r crates/clausters-editor/book/. "$READTHEDOCS_OUTPUT/html/"

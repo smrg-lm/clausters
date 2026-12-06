@@ -55,10 +55,18 @@ same-origin`, `Cross-Origin-Embedder-Policy: require-corp`): only then does it
 load the GUI host with the applications, so a server of its own sends the two
 headers too. Its user documentation is a book of its own: the chapters
 `page/docs/SUMMARY.md` lists, its JavaScript ones from `page/docs/`
-(`page.md`) and the ones it shares with the desktop from `docs/`
-(`editor.md`), which the build copies beside the page. So each book has its
-language's chapters alone: `docs/`, which the desktop application, its wheel
-and `install.sh` ship whole, holds no chapter of the page's.
+(`page.md`) and the ones it shares with the desktop from `docs/` (the editor,
+projects, files and the applications), which the build copies beside the
+page. So each book has its language's chapters alone: `docs/`, which the
+desktop application, its wheel and `install.sh` ship whole, holds no chapter
+of the page's, and a shared chapter that shows code shows it in both
+languages.
+
+`docs/` is also the editor's manual as a published book (`book.toml`, built
+by `scripts/check-docs.sh editor` and by Read the Docs through
+`.readthedocs.yaml`): the code editor, then a part per application with what
+a script does with it. Its pages are plain Markdown, since the editor reads
+them as they are.
 
 ## Installing for the user
 

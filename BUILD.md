@@ -284,11 +284,11 @@ Docs. Steps:
    - **github-release** — creates the GitHub release with generated notes and
      attaches the wheel and the tarball. It waits for both registries, so the
      announcement never precedes what it announces.
-6. **Read the Docs** rebuilds the three books from the push/tag webhook (each
+6. **Read the Docs** rebuilds the four books from the push/tag webhook (each
    project selects its own `.readthedocs.yaml`); activate the new version in
    each RTD project if it is not set to build tags automatically. A book whose
    config broke in the tagged commit builds `latest` fine and fails `stable`
-   until the next tag — CI builds all three the same way for that reason.
+   until the next tag — CI builds all four the same way for that reason.
 
 ### Versioning and the ABI counters
 

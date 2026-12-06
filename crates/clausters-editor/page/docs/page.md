@@ -145,7 +145,7 @@ alone, as it has on the desktop.
 
 ## Projects
 
-A [project](editor.md#projects) of the page is a folder of its storage, opened
+A [project](projects.md) of the page is a folder of its storage, opened
 and made from the same menu, with the same tree. Its tree has the tools of File
 → OPFS besides, and its Delete is theirs: the storage has no trash, so what is
 deleted goes for good, a folder once it is empty, and the dialog that asks

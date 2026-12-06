@@ -171,9 +171,10 @@ that same commit:
   declared as the `dev` group in its `pyproject.toml`
   (`pip install --group ./clients/python/pyproject.toml:dev`); the package
   itself has none. On Linux the staging step also needs **patchelf**.
-- **docs** — `scripts/check-docs.sh`: the three mdBooks and their code
+- **docs** — `scripts/check-docs.sh`: the four mdBooks and their code
   blocks, with the same mdBook version Read the Docs uses, each with its own generated API pages: pydoc-markdown for the Python
-  client book, TypeDoc for the web client book. Each is built the way its own
+  client book, TypeDoc for the web client book, and none for the editor's
+  manual, which is plain Markdown. Each is built the way its own
   Read the Docs project builds it, so a book that breaks there breaks here
   first.
 - **bench** — the cost gate, on pull requests only: it builds and benches the
@@ -321,12 +322,13 @@ that same commit:
   trusted publishing (OIDC) from the `npm` environment, allowed to stage
   only, so no token is stored; provenance comes with it. The procedure and
   the local rehearsal are in `clients/web/BUILD.md`, "Publishing".
-- **Read the Docs** hosts the three books as three projects pointing at the same
+- **Read the Docs** hosts the four books as four projects pointing at the same
   repository, each selecting its config under *Settings → Advanced → Path to
   configuration file*: the server/workspace book uses the repo-root
   `.readthedocs.yaml`, the Python client book
   `clients/python/.readthedocs.yaml`, the web client book
-  `clients/web/.readthedocs.yaml`.
+  `clients/web/.readthedocs.yaml`, and the editor's manual
+  `crates/clausters-editor/.readthedocs.yaml`.
 
 ## Conventions
 
@@ -341,13 +343,13 @@ Domain knowledge lives in `.agents/skills/`: `realtime-audio` (RT thread rules, 
 
 One skill is a workflow rather than knowledge: `feature-matrix` runs the fmt + clippy configurations of the commit workflow, including the three the CI never builds (`--no-default-features`, and each def family alone). Run it whenever a change touches feature-gated code.
 
-Its counterpart for the documentation is `scripts/check-docs.sh`, which builds the three books exactly as CI's `docs` job does. Run it whenever a change touches a book's pages, a Python docstring or a TSDoc comment.
+Its counterpart for the documentation is `scripts/check-docs.sh`, which builds the four books exactly as CI's `docs` job does. Run it whenever a change touches a book's pages, a Python docstring or a TSDoc comment.
 
 ## The commit hook
 
 `.githooks/pre-commit` stops a commit whose `cargo fmt --check` or `cargo clippy` is dirty, for the default feature set of the workspaces the working tree touches (root, `audit/fuzz` and `clausters-editor` are three separate workspaces; the GUI host is a member of the root one), and a commit whose changes break a **book** — it runs `scripts/check-docs.sh` for the books whose sources the tree touches (a book's own pages, and whatever its API generator parses: the Python package's docstrings, the web package's TypeScript). A commit that touches neither costs nothing.
 
-The books are in the hook because they are the check with the least coverage anywhere else: a dangling TSDoc `{@link}`, a page missing from a `SUMMARY.md` or a docstring pydoc-markdown chokes on compiles fine, tests fine, lints fine, and is seen by nothing until CI's `docs` job — which is where most of this repository's red builds have come from. The script builds all three the way CI and Read the Docs build them, with the same pinned tools, in about five seconds; run it by hand (`scripts/check-docs.sh [server|python|web]`) whenever the hook is not in play.
+The books are in the hook because they are the check with the least coverage anywhere else: a dangling TSDoc `{@link}`, a page missing from a `SUMMARY.md` or a docstring pydoc-markdown chokes on compiles fine, tests fine, lints fine, and is seen by nothing until CI's `docs` job — which is where most of this repository's red builds have come from. The script builds all four the way CI and Read the Docs build them, with the same pinned tools, in about five seconds; run it by hand (`scripts/check-docs.sh [server|python|web|editor]`) whenever the hook is not in play.
 
 It is versioned in the repo but git only looks at it once you point git at it, so **enable it once per clone**:
 
@@ -397,7 +399,7 @@ mdbook build     # generates ./book (git-ignored)
 mdbook test      # type-checks Rust code snippets
 ```
 
-**Pin the version.** CI and both `.readthedocs.yaml` builds fetch the prebuilt mdBook 0.4.40; an unpinned `cargo install` gets whatever is current, and a page that looks right locally can then render differently in what actually gets published. Upgrading means changing all three together. The prebuilt binary is also the faster route to the same thing:
+**Pin the version.** CI and every `.readthedocs.yaml` build fetch the prebuilt mdBook 0.4.40; an unpinned `cargo install` gets whatever is current, and a page that looks right locally can then render differently in what actually gets published. Upgrading means changing all of them together. The prebuilt binary is also the faster route to the same thing:
 
 ```sh
 curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C ~/.local/bin

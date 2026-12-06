@@ -2,7 +2,9 @@
 
 What follows is the same in the desktop application and in the page: the keys,
 how code is evaluated, the documentation and the window. What the session is
-differs, and its own chapter says it.
+differs, and its own chapter says it. The applications the editor opens have a
+part of this book of their own, starting at
+[What every application shares](applications.md).
 
 ## Shortcuts
 
@@ -39,47 +41,10 @@ JavaScript, as VS Code and Jupyter write them -- is evaluated a cell at a time:
 
 ## Projects
 
-A **project** is a folder with a file named `clausters-project.json` in it. File
-→ Open Project opens one, as `clausters-editor <folder>` does, File → Open
-Recent Project lists the ones opened last, and File → New
-Project makes a folder one, which writes that file and nothing else. The editor
-needs none: File → Close Project goes back to loose files. Changing project
-closes the open tabs and the applications' windows (asking first about
-changes that are not saved), opens the tabs the project was left with, as
-they were arranged, and starts the session again. A project is open in one
-program at a time: one that another editor has open is not opened twice,
-and that editor comes to the front instead.
-
-The folder is a tree in a panel of its own (View → Project). A file double
-clicked opens in what edits it: a sound in the audio editor, MIDI in the roll, a
-score in the score editor, a multitrack or a sequence saved as `.json` in its
-application, and anything else as text. A text file in another language than
-the session's (a `.md`, a `.toml`) is plain text: it is not coloured, nothing in
-it is run, and the session is asked nothing about it. The secondary button offers the rest:
-opening a score in the roll or as text, importing a sound or MIDI file into a
-multitrack (**Import into** names each one open by its document, and **New
-Multitrack** opens one with the file in it), and managing the folder.
-
-- **New file** and **New folder** (also the buttons over the tree) make one in
-  the folder selected, or in the one the file selected is in, its name typed in
-  a row of the tree; `Enter` gives the name and `Escape` gives it up. A new
-  file opens as a new tab.
-- **Rename** (or `F2`) types a new name over the file or folder selected.
-- **Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V` while the tree
-  has the focus) move or copy the file or folder selected into the folder
-  selected. A copy beside its original is called `name copy`.
-- **Dragging** a file or a folder onto a folder moves it there; let go over
-  the empty part of the tree, it goes to the project's folder. A file dragged
-  in from the desktop's file manager is **copied** into the folder under the
-  pointer, whatever its kind; the tree opens nothing dropped on it.
-- **Delete** (or the `Delete` key) asks first, naming the file or folder, and
-  then moves it to the desktop's trash, from where it can be restored. What
-  cannot go to the trash stays where it is, and the editor says why.
-
-Nothing is written over: a move or a rename to a name the folder already has is
-refused, and a folder never goes into itself. The open tabs follow what is
-renamed or moved. The tree is read again when the editor comes to the front,
-after a save and after an evaluation.
+A project is a folder the editor and its applications work in, with a tree of
+its files in a panel. [Projects](projects.md) says how one is opened and
+changed, what each project keeps of the windows, and why a project is open in
+one program at a time.
 
 ## The documentation
 
@@ -120,7 +85,8 @@ with the session's tools (evaluate, interrupt, restart) put away until the
 editor's page is shown again.
 
 A tab with unsaved changes shows a dot; closing it, or closing the window, asks
-before those changes are lost. On closing the window, the question lists every
+before those changes are lost. A file another program changed is read again
+when the editor comes back to the front ([Files](files.md#a-file-another-program-changed)). On closing the window, the question lists every
 document with changes, the applications' too, from the tab on screen on: untick
 the ones to leave out, and the rest are saved one by one, each shown as it is
 saved and asked where when it has no file yet. Cancelling there keeps the editor

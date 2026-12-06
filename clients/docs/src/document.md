@@ -61,7 +61,15 @@ opens, which is why the curve row below names three unrelated types:
 | a `Multitrack` | `MultitrackEditor`, untitled | a `multitrack` | `clips`/`tracks` |
 | a `Score` (a symbolic score) | `ScoreEditor` | a `score` page | `score` |
 
+What each application's window shows and what a hand does in it (its menus,
+keys and gestures) is the editor's manual,
+[clausters-editor](https://clausters-editor.readthedocs.io/en/latest/applications.html), one chapter per application; this
+chapter is what a {{alt script || page}} does with each structure.
+
 **A curve's window has a menu bar and no tools**: File, Edit (undo and redo) and Help; {{alt `chrome=False` || `chrome: false`}} draws the curve alone. A curve plays nothing here, has no grid and its points have no clipboard, so a key or a verb that asks for one of those says why on the status line, and its key sheet does not list them. Its holder may play it: with `{{api on_play}}` set, the space bar and a widget that names the `play` verb call it. It needs no engine, no device and no playback.
+
+The roll's tools, gestures, menus and keys, in both of its modes, are
+[The notes editor](https://clausters-editor.readthedocs.io/en/latest/notes.html) in the editor's manual.
 
 **An `EventSequence` opens in the notes editor**, {{alt `clausters.gui.editing.NotesEditor` || `gui.editing.NotesEditor`}}: an application the GUI host holds, as the multitrack is, and this {{alt script || page}} its handler. **The {{alt script's || page's}} sequence is the window's while one is open**: its objects read and write what the window holds{{alt  || , answering at once from a copy the page holds}}, and when the last window over it goes it holds what that window left it as, so there is nothing to write back. It plays on the application's engine, where a note's `instrument` names a def that engine has (`default`, with none named).<!-- python --> **That engine has the defs kept on disk**, the project's over the user's, so a def a script sent to its own server plays in the roll, and in a multitrack's box of notes, by its name: it is looked up each time a play starts, and one sent again with another sound is heard on the next play. A name nobody kept is silent, and the window says which on its status line. Nothing is kept by a server that persists nothing (`persist=False`, `--no-persist`) or that runs on another machine; there the def is sent to the host's engine too, with `my_def.send(session.server)` on a `Session.live(engine=host)` (see [A GUI host's engine](sessions.md#a-gui-hosts-engine)).<!-- /python --><!-- web --> A def sent to another engine of the page is not there.<!-- /web --> Every note on the roll carries the id of its event, so a drag, a trim or a velocity changed with Shift and a vertical drag names the note it touched and keeps everything the roll cannot draw -- its instrument, its amplitude. **A `Timeline` is rendered first** (`{{api Timeline.render_events}}`): the roll edits the events it produced, which are the editor's `sequence`, and the timeline, being code, is left as it was.
 
@@ -72,6 +80,9 @@ opens, which is why the curve row below names three unrelated types:
 **A roll has two modes, and which one is its sequence's**: {{alt `roll.mode` || `await roll.mode()`}} is `"notation"` over a sequence written as a page and `"midi"` over every other (`seq.format`: `"notation"`, `"1.0"`, `"mpe"`, `"2.0"`, or `"events"` for one that states no MIDI spec). In **MIDI mode** the events are what MIDI says them: notes on and off, velocities, channels, curves, and joins only in a sequence for the server, since MIDI has none (in a MIDI format `join` makes notes of one pitch one note and refuses notes of different pitches). In **notation mode** the roll is a view of the page the sequence is written as: each note on a staff and a voice, drawn as long as it is written with what it sounds inside it (a staccato is the note drawn short, the rest of its value a dotted frame), landing on the reading's grid and on written values, its velocity shown and edited as the dynamic it is, and what it sounds derived from the page at once (`EventSequence.realize`). {{alt `roll.voice = (staff, voice)` || `await roll.setVoice([staff, voice])`}} is the voice edited, the others drawn faint and not taken; {{alt `roll.scope` || `roll.setScope`}} shows the `"system"`, a {{alt `("part", n)` || `["part", n]`}} or a {{alt `("staff", n)` || `["staff", n]`}}; {{alt `roll.writing` || `roll.setWriting`}} writes the polyphony in `"voices"` or with `"ties"`, which changes nothing heard; and `slur()`, `{{api slur_join}}()`, `tie()`, `staccato()` and `pedal()` write a page's marks over the selection (S, Shift+S, T, `.`, P). A slur is drawn joined where the roll edits monophonically and attacked otherwise. **Nothing the roll does changes the format**, since each holds what the others do not: going to another is a **conversion into a copy**. {{alt `roll.to_notation(meter="3/4", division=8, writing="ties")` || `roll.toNotation({ meter: "3/4", division: 8, writing: "ties" })`}} answers the sequence written as a page and `{{api roll.to_midi}}("2.0")` the performance written for a MIDI spec, the page's notation left out (`seq.notated`, `{{api seq.as_midi}}`); `edit` opens the copy in a roll of its own, and the sequence the roll edits is as it was. The window's File menu has the same conversions, *Convert to notation...* asking how in a dialog holding the meter, the shortest value and the writing the sequence's reading says, and each opens its copy in a new roll. **A roll has a file of its own**, unless it is a view of another window's sequence (a multitrack's box): its File menu has New, Open... and Close File, as the multitrack's does ({{alt `roll.new_file()` || `await roll.newFile()`}}, {{alt `open_file(path)` || `openFile(path)`}}, {{alt `close_file()` || `closeFile()`}}), and each lets go of the sequence the window was opened over, handing it back as a close does; the editor goes on holding the window, whose document `read()` reads. One the host holds alone — one `clausters-gui --roll` opens over a MIDI file or a score, or a conversion's copy — also saves it as its format's file: MEI for a page, a Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0. A roll a script opens edits the script's sequence and saves nothing: the script writes it (`{{api to_smf}}`, `{{api to_clip}}`).
 
 **A roll can paint what is played**: `edit(sequence, {{alt midi_in=True)` || { midiIn: true })`}} asks the host to open its MIDI input and write each incoming note into the roll — on the step cursor while the transport is stopped, at the play line while it plays, held as long as the key. Each is an edit of the sequence like a note a hand drew, so it is in the history and in every other window over it. A native host opens a port named `clausters-gui` to route a keyboard into<!-- python -->.<!-- /python --><!-- web -->; the host in a page listens to every MIDI input the browser has, and the browser asks the person's permission for that the first time a roll that listens is opened.<!-- /web -->
+
+What a hand does in the multitrack (boxes, tracks, fades, the sources and
+the keys) is [The multitrack](https://clausters-editor.readthedocs.io/en/latest/multitrack.html) in the editor's manual.
 
 **A saved multitrack opens in the multitrack editor**, an application the GUI host holds,
 over the multitrack's file: {{alt `edit(MultitrackFile.open(path))` || `await edit(await MultitrackFile.open(path))`}} (a multitrack saved with
@@ -402,117 +413,29 @@ edit. `edit(score)` answers the editor, as it does for every structure. A score
 read from a document somebody else wrote is written from its model when the
 editor opens, so a press names an item of the model at once.
 
-### The page: selecting, moving, writing
+### Selecting and writing from the {{alt script || page}}
 
-The window's page is the engraved score. A click selects a note and the status
-line under the page says what it is; a drag moves it along its staff — only a
-note drags; a slur, a time signature or a rest is selected and never displaced
-— and a press on a staff selects the measure it fell in.
+What a hand does on the page (selecting, moving a note, note entry, the
+menus, the toolbar, the palettes and the dialogs) is the score editor's
+chapter of the editor's manual, [The score editor](https://clausters-editor.readthedocs.io/en/latest/score.html). Every one of
+those is a verb of the editor, so a pick and a method call are one path.
 
-**Several notes are selected at once**: Ctrl+click adds a note or takes it out,
-and Shift+click extends the selection to the note clicked, in time and across
-the staves between. {{alt `editor.selected` || `await editor.selected()`}} is what is selected, as the model's item
-ids, and `editor.select(elements)` selects from the {{alt script || page}} by the page's
-`xml:id`s.
+{{alt `editor.selected` || `await editor.selected()`}} is what is selected, as the model's item
+ids, and `editor.select(elements)` selects by the page's `xml:id`s. A slur,
+a hairpin, a dynamic, an ornament or a tempo mark is picked as itself, and
+the page names each after the model (`a-slur-2-11` is the slur from item 2
+to item 11, `a-dynamic-n3` the dynamic of item 3), so a line drawn in two
+parts, across a page break, is one thing to pick. A verb that asks for notes
+reads the notes the selection is attached to.
 
-**Everything the page draws can be picked, and a verb means what the selection
-makes it mean** — the rule the field's editors share. A press on a slur, a
-hairpin, a dynamic, an ornament or a tempo mark selects *it*, and the status
-line says what it is in the model; Delete then takes away the slur and not its
-notes, the dynamic and not the note it is under. A verb that asks for notes
-reads the notes the selection is attached to: with a dynamic selected, another
-one from the palette replaces it, and with a slur selected a hairpin is written
-over the same notes. The page names each after the model — `a-slur-2-11` is the
-slur from item 2 to item 11, `a-dynamic-n3` the dynamic of item 3 — so a line
-drawn in two parts, across a page break, is one thing to pick.
-
-**The keys act on the selection** where the window is not writing notes: Delete
-or Backspace takes it away, Up and Down move the selected notes a step and Ctrl
-with them an octave, Left and Right move the selection to the item beside it,
-and Escape lets it go. They are the keys note entry reads, meaning what the mode
-makes them mean, and bindings of the key table under `[gui.keys.score]`.
-
-**Writing is a mode, note entry**, and the window opens outside it: N, the
-toolbar's pencil or {{alt `editor.entry = True` || `editor.setEntry(true)`}} enter it, and Escape, N again or a
-play leave it. In it an **edit cursor** stands on a staff, in a voice, at a time
-— on what was selected, or where it was last left, or at the first beat — and
-what is entered is written there **over what was there**: nothing after it
-moves, in the bar or past it, and a value longer than what is left of the bar
-goes on into the next one, tied. A letter `a` to `g` writes that pitch, in the
-octave nearest the note before it, of the value in hand ({{alt `editor.value = (1, 8)` || `editor.setValue([1, 8])`}}
-writes eighths; the digits 1 to 7 pick a value, from a 64th to a whole, `.` the
-dot and `0` a rest), and the cursor goes on by it; Shift and a letter add the
-pitch to the chord just written. The arrows move the cursor a note at a time,
-Ctrl and an arrow a bar, Alt and Up or Down to the next staff, and Ctrl+Alt+1 to
-4 put it in that voice — which is how a second voice is written against the
-first; Up and Down move the note just written a step, Ctrl and them an octave. A
-press on a staff writes at the time it fell at, or, on a note of the cursor's
-voice, adds the pitch pressed to its chord. Every one of these keys is a binding
-of the host's key table, under `[gui.keys.note_entry]`, read before the
-selection's own under `[gui.keys.score]`, where `N` is.
-
-### The window: a menu bar, a toolbar, palettes and dialogs
-
-Everything the window holds is the application's, and every piece of it is one
-of the editor's verbs, so a pick and a method call are one path.
-
-**The menu bar holds every action** — File (open, save, export, the paper and
-the page's text), Edit, View (page or continuous), Play, Notes (whether a press
-writes, the value it writes, a step or an octave, a length, a tie, the other
-voice), Notation (slur, crescendo and diminuendo, dynamics, articulations,
-ornaments), Measures (insert and remove, the meter, the barline, a system or a
-page break) and Transform (transpose, invert, retrograde, augment, diminish,
-repeat).
-
-**The toolbar holds what a hand reaches for while it writes.** Each tool is
-drawn with the engraver's own symbol — the note of that value, the accidental,
-the articulation — whose outline the editor asks the engraver for and the
-window carries, so the toolbar shows the font the page is engraved in; what
-that face does not hold — a slur and a tie, a hairpin, a barline, a grace note,
-a break — the editor draws itself, in the same form, so no tool and no entry is
-a word. A symbol is drawn at nearly twice the size of the words beside it, the
-proportion an icon has to a caption. Three
-tools are the *input state*, what the next item written on the page takes — the
-value, its dot (`dotted`) and whether it is a rest (`rest`) — and the
-accidental is both: with notes selected it is theirs (`accidental(alter)`), and
-with none it is armed for the next note {{alt (`next_accidental`) || (`nextAccidental`)}} and let go
-once that note is written. The others act on the selection: the common
-articulations, a tie, a triplet, and the voice (`voice(to)`; the tool shows the
-voice of what is selected). At the far edge is the transport.
-
-**Beside the page stand the palettes**: what can be written on a score, a kind
-of element to a group that folds on its title — notes (a triplet, the two grace
-notes, which is the `grace` verb, the other voice, the tremolos on one note and
-between two, a beat repeat), accidentals, the articulations by their MEI names,
-ornaments (and a rolled chord, a glissando, a breath and a caesura), lines (a
-slur, a tie, the hairpins, let it ring, a phrase mark, the octave lines, the
-pedal, a bracket, a beam across a barline), text (a tempo mark, a direction, a
-rehearsal mark, a fingering, a chord symbol, a syllable of the lyrics),
-dynamics, measures (insert and remove, the barlines, the breaks, the endings,
-segno and coda, fine, da capo and dal segno, a measure repeat, and empty
-measures drawn as one numbered rest), keys and clefs changed from the
-selection on, and staves (one line or five, a name, a transposition, a brace,
-a bracket or a line over the selected staves). An entry is drawn with the
-engraver's symbol, says what the element is when the pointer rests on it, and
-is one of the editor's verbs over what is selected; one that needs words opens
-a field for them. Only what the score's model holds is offered, and the column
-scrolls when its open groups are taller than the window.
-
-**What is written is also what is heard.** The repeats, the endings and the
-jumps are played out in order, a tempo mark is the tempo from where it is
-heard, the pedal is the sustain controller, an octave line and a transposing
-staff move the pitch, a tremolo is its repeated notes, a rolled chord is
-staggered, a glissando moves the pitch continuously to the next note, a breath lets
-the note go early and let it ring holds it — and the page's cursor follows the
-same reading.
-
-**An entry that ends in three dots opens a dialog over the window**: the page's
-text (every field of the header, and the footnotes one to a line), the page's
-margins and the staff's height in millimetres, the number a transformation
-takes — the semitones of a transposition, the factor of a stretch, how many
-times to repeat — and a file's path. Nothing is written until OK, which is then
-one step of the history however many fields changed; a field that cannot be
-read keeps the dialog up and the status bar says why.
+Note entry is {{alt `editor.entry = True` || `editor.setEntry(true)`}}, the value it writes
+{{alt `editor.value = (1, 8)` || `editor.setValue([1, 8])`}}, and `write("C")`, `chord("E")`,
+`{{api enter_rest}}()` and the cursor's moves are its keys as members. The input
+state is three settings, the value, `dotted` and `rest`, and the
+accidental is both: with notes selected it is theirs (`accidental(alter)`),
+and with none it is armed for the next note {{alt (`next_accidental`) || (`nextAccidental`)}}.
+The keys of the selection and of note entry are bindings of the host's key
+table, under `[gui.keys.score]` and `[gui.keys.note_entry]`.
 
 ### Without the chrome: the page and the handle
 
@@ -602,7 +525,7 @@ of the history, and Escape leaves it as it was.
 
 **The score plays on the server, and the page's cursor follows it.** The space
 bar over the window, the toolbar's transport (back to the start, play, the loop
-switch) and the Play menu play the score on a transport of its own —
+switch) and the Transport menu play the score on a transport of its own —
 {{alt `editor.play()`, `editor.stop()`, `editor.playing`, || `await editor.play()`, `await editor.stop()`, `await editor.playing()`,}} and `editor.transport` for the
 transport itself, whose beats are quarters. **A selection is a stretch or a place**, as a
 swept range and the position cursor are in the other editors: a measure —

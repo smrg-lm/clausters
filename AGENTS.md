@@ -64,14 +64,20 @@ written in Rust and controlled over OSC (UDP, default port 57110).
   entry goes in its area's page and its title, linked, in the index. What each
   core ABI version changed is `docs/core-abi-versions.md`. The frozen historical
   journal is `docs/history/build-log.md`, no longer maintained.
-- English documentation is **three mdBooks, one per platform** — server/
-  workspace, Python client, web client — all Markdown and ReadTheDocs-deployed.
-  Keep all three current. Where each book lives, how it builds, and how its API
-  reference is generated (rustdoc, pydoc-markdown, TypeDoc) are in the
-  `documentation` skill; doc comments in `clients/web/src` are TSDoc (`/** */`),
-  never Rust-style `///`, which TypeScript tooling does not read. All three
-  build locally in one command: `scripts/check-docs.sh` (optionally
-  `server`/`python`/`web` to pick).
+- English documentation is **four mdBooks**: one per platform — server/
+  workspace, Python client, web client — and **the manual of
+  `clausters-editor`** (`crates/clausters-editor/docs`), the code editor and
+  the applications it opens, what a hand does in each and what a script does
+  with it; all Markdown and ReadTheDocs-deployed. Keep all four current: a
+  change to what an application shows, its menus, keys or gestures, or the
+  surface a script drives it with, changes its chapter of the manual, and the
+  client books link to the manual rather than restate it. Where each book
+  lives, how it builds, and how its API reference is generated (rustdoc,
+  pydoc-markdown, TypeDoc) are in the `documentation` skill; doc comments in
+  `clients/web/src` are TSDoc (`/** */`), never Rust-style `///`, which
+  TypeScript tooling does not read. All four build locally in one command:
+  `scripts/check-docs.sh` (optionally `server`/`python`/`web`/`editor` to
+  pick).
   - **Docstrings and published docs are plain Markdown**: **no Sphinx/RST
     directives** in docstrings (no `:role:` cross-refs, no `:param:` field lists
     — use backticks / Google-style sections), and **no milestone labels
@@ -347,14 +353,14 @@ on trust, so that is where drift accumulates:
 - **The staged artifacts go stale silently** — the binaries bundled in the
   Python package (`scripts/refresh-bin.sh`) and the web package's `dist/`.
 - **The books drift last and loudest.** A concept renamed in one client is
-  renamed in all three books, and a command's reference page changes with the
+  renamed in all four books, and a command's reference page changes with the
   command. And the doc build is the one check the compiler cannot help with at
   all: a dangling TSDoc `{@link}`, a page missing from a `SUMMARY.md`, a
   docstring pydoc-markdown chokes on — all of it compiles, tests and lints
   clean, and only CI's `docs` job (minutes after the push, in a job nobody
   watches) says otherwise. **Run `scripts/check-docs.sh` before committing
   anything a book reads** — its own pages, a Python docstring, a TSDoc comment:
-  it runs the same three builds CI does, with the same pinned tools, in about
+  it runs the same four builds CI does, with the same pinned tools, in about
   five seconds. The pre-commit hook runs it for the books the tree touches, but
   it is a convenience, not a gate.
 

@@ -1,5 +1,6 @@
 /target
 /book
+/crates/clausters-editor/book
 /third_party/faust
 /third_party/verovio
 .claude/settings.local.json

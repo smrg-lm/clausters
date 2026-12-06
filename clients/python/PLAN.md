@@ -180,7 +180,7 @@ by their headings:
 - Project-wide boundary rule: "only flat data crosses" (bytes/`array`/scalars/integers), in both the transport and the core.
 - Client milestone track prefixed with `C` so it does not collide with the server's `M` track; close each one with the project's milestone checklist (code+tests, a clear commit message, this plan's checkbox, developer/user docs where applicable, an example in `examples/` — which is also the manual-test surface for new human-audible/visual behavior —, a `docs/decisions.md` note only for a non-obvious choice).
 - Code/comments/tests in English; the `PLAN.md` roadmaps and `docs/decisions.md` in English; conversation with the user in Spanish.
-- Documentation is **three mdBooks, one per platform** (server `docs/`, Python client `clients/python/docs/`, web client `clients/web/docs/`), cross-linked by their Read the Docs URLs; the Python user doc for a client milestone goes in `clients/python/docs/`, and its API reference is generated from docstrings by pydoc-markdown. **No Sphinx/RST directives in docstrings and no milestone labels in any published doc** (labels live only in the `PLAN.md` roadmaps).
+- Documentation is **four mdBooks**, one per platform (server `docs/`, Python client `clients/python/docs/`, web client `clients/web/docs/`) and the editor's manual (`crates/clausters-editor/docs/`), cross-linked by their Read the Docs URLs; the Python user doc for a client milestone goes in `clients/python/docs/`, and its API reference is generated from docstrings by pydoc-markdown. **No Sphinx/RST directives in docstrings and no milestone labels in any published doc** (labels live only in the `PLAN.md` roadmaps).
 
 ## Verification
 

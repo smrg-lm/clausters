@@ -299,7 +299,7 @@ jobs:
           analyze: "true"
           name: python
 
-  # The three books, each built the way its own Read the Docs project builds
+  # The four books, each built the way its own Read the Docs project builds
   # it -- same mdBook version, same generators, same commands. That equivalence
   # is the point: a book that breaks here would break there, and Read the Docs
   # only reports it after the push, on a checkout nobody is watching.
@@ -320,7 +320,7 @@ jobs:
       - run: python3 -m unittest discover -s audit/tests -v
 
   docs:
-    name: mdBooks (server + python + web clients)
+    name: mdBooks (server + python + web clients + editor)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -357,7 +357,7 @@ jobs:
             typedoc@0.28 typedoc-plugin-markdown@4 typescript@5.9
           echo "$HOME/typedoc/node_modules/.bin" >> "$GITHUB_PATH"
           (cd clients/web && npm ci)
-      # The three books and their code blocks, as a commit checks them.
+      # The four books and their code blocks, as a commit checks them.
       - run: scripts/check-docs.sh
 
   # The faust-linking half of the def-family matrix: the full default set

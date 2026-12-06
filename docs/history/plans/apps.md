@@ -4975,3 +4975,60 @@ nothing.
   watches the disk while a window is in front (`docs/decisions/apps.md`,
   "A file another program changed is read again when the window comes
   back").
+- ✅ **The applications have no manual, and the editor's book has three
+  chapters** *(found 2026-12-06, closing G69; where it goes decided by
+  the user)*. `crates/clausters-editor/docs` (the desktop's book, whose
+  chapters its page's book shares) is a start, the editor and the Python
+  session, and the five applications it opens (the audio editor, the
+  multitrack, the notes, score and sequence editors) are described
+  nowhere a user reads: what each shows, its gestures, menus and keys,
+  and the verbs a script calls on it. Nor is what a window and a project
+  keep (`docs/app-behavior.md`, "A window is found as it was left, and
+  what is kept is declared"), nor what becomes of a file another program
+  changed. **What it takes:** the editor's book becomes the manual of the
+  editor and of each application, in one book, since the applications
+  are driven from the editor's session by scripts as by hand. First how
+  the editor works in general, in one chapter or several (its windows,
+  projects and what they keep, files changed elsewhere, the
+  documentation), then a part per application, its scripting included.
+  The clients' books keep their API and link to it rather than restate
+  it. It is the book the documentation viewer shows as "clausters-editor"
+  and a book of its own, never a section of another: today it has no
+  `book.toml`, `scripts/check-docs.sh` does not build it, and neither
+  `AGENTS.md` nor the `documentation` skill counts it, so it gains all
+  three and the rule of three books says four. The chapter on files
+  changed elsewhere starts from `docs/app-behavior.md` and the decision
+  "A file another program changed is read again when the window comes
+  back" in `docs/decisions/apps.md`. **Where kept
+  state is written today**, for that chapter to start from: the rule and
+  its three layers in `docs/app-behavior.md`; the `remember` and `kept`
+  props, the `kept` event and `/gui_keep` in `docs/gui-protocol.md`
+  (`window.kept` in `docs/gui-props.md`); its row in
+  `docs/architecture.md`; what the code editor keeps, and in which file,
+  in its README; the clients' docstrings (`remember`, `kept`,
+  `project_entry`, `keep_project_entry`); and the why in
+  `docs/decisions/apps.md`, "A window is found as it was left, and what
+  it keeps is declared", and "A project is open in one program at a
+  time", with the G67-G69 track and X57 in the archived plans.
+  **Done (2026-12-06):** `crates/clausters-editor/docs` is the manual, a
+  book of its own (`book.toml`, `.readthedocs.yaml`, the `editor` leg of
+  `scripts/check-docs.sh` and of the pre-commit hook), counted as the
+  fourth book by `AGENTS.md`, the `documentation` skill, `README.md`,
+  `BUILD.md` and `docs/contributing.md`. Its first part is the editor:
+  the editor's chapter, the Python session, **Projects** (the tree,
+  changing project, one program at a time, the three layers of what is
+  kept and the files they are kept in) and **Files** (the File menu, the
+  file dialog, saving, a file another program changed, where an
+  application writes, what a drop takes). Its second part is the
+  applications: what every one shares (menus and keys, the transport, the
+  ruler, undo, the clipboard, and from a script `open_app`, `edit`, the
+  handler's shared members, `app_windows`, `release`), then the audio
+  editor, the multitrack, the notes editor, the score editor and curves,
+  each with its window, gestures, menus, keys and a section on what a
+  script does with it, the code in Python then JavaScript. The page's
+  book lists the same shared chapters. There is no sequence editor: the
+  notes editor edits sequences, and a curve's view is the fifth editor.
+  The client books' document chapter links to the manual where each
+  application is introduced, and the score editor's two sections on the
+  hand (the page, the window's chrome) moved there, leaving the members
+  a script calls.

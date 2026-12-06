@@ -1,10 +1,12 @@
 # Read the Docs build for the Clausters Python client documentation.
 #
-# This repository hosts TWO documentation sites (one per platform); each is a
-# separate Read the Docs project pointing at its own config file via the
-# project's "Settings > Advanced > Path to configuration file":
+# This repository hosts four documentation sites; each is a separate Read
+# the Docs project pointing at its own config file via the project's
+# "Settings > Advanced > Path to configuration file":
 #   - the server/workspace book -> repo-root .readthedocs.yaml      (builds docs/)
 #   - this Python client book   -> clients/python/.readthedocs.yaml (this file)
+#   - the web client book       -> clients/web/.readthedocs.yaml
+#   - the editor's manual       -> crates/clausters-editor/.readthedocs.yaml
 #
 # Read the Docs has no native mdBook builder, so the build is driven with
 # build.commands: fetch a prebuilt mdBook, generate the API pages with

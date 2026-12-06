@@ -157,7 +157,8 @@ cargo test
 
 ## Documentation
 
-Three books, one per platform, all published on Read the Docs:
+Four books, all published on Read the Docs: one per platform, and the manual
+of the editor and its applications:
 
 - **[Server / workspace book](https://clausters.readthedocs.io/)** — full
   guide, OSC reference and architecture.
@@ -166,8 +167,11 @@ Three books, one per platform, all published on Read the Docs:
 - **[Web client book](https://clausters-web.readthedocs.io/)** — the browser
   client and the in-page engine, with an API reference generated from the
   sources' TSDoc.
+- **[clausters-editor](https://clausters-editor.readthedocs.io/)** — the code
+  editor and the audio, multitrack, notes and score editors it opens: what
+  each does by hand and from a script.
 
-All three are mdBooks kept in this repository (Markdown, ReadTheDocs-deployable),
+All four are mdBooks kept in this repository (Markdown, ReadTheDocs-deployable),
 so they also build and read offline:
 
 - **Server / workspace book** — the mdBook in [`docs/`](docs/), starting at

@@ -784,7 +784,11 @@ try {
   const books = await host(`return (await host.query(${DOCS})).props.books`);
   const own = (typeof books === "string" ? JSON.parse(books) : books).find((b) => b.prefix === "");
   const chapters = own.parts.flatMap((p) => p.chapters.map((c) => c.path));
-  check(chapters.join() === "page.md,editor.md", "the editor's book is the page's: its start and the editor, not the desktop's Python chapters");
+  check(
+    chapters.join() ===
+      "page.md,editor.md,projects.md,files.md,applications.md,audio.md,multitrack.md,notes.md,score.md,curves.md",
+    "the editor's book is the page's: its start, the shared chapters and the applications, not the desktop's Python session",
+  );
 
   // An application the bar opens is on a page of its own, where the bar
   // shows its menu: the session's tools, entries of the editor's menu, go

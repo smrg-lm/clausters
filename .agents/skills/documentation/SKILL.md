@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: How to write and place any Clausters documentation — first the user-vs-development split, then Diataxis as an internal lens for the user docs (tutorial / explanation / reference; how-to only on explicit request) across the three mdBooks, the generated API references (rustdoc + pydoc-markdown), and the development docs (architecture as C4, contributing as governance, ADR-style records in docs/decisions.md, roadmaps in the PLAN.md set). Consult before adding, moving or restructuring any doc page, docstring or example.
+description: How to write and place any Clausters documentation — first the user-vs-development split, then Diataxis as an internal lens for the user docs (tutorial / explanation / reference; how-to only on explicit request) across the four mdBooks, the generated API references (rustdoc + pydoc-markdown), and the development docs (architecture as C4, contributing as governance, ADR-style records in docs/decisions.md, roadmaps in the PLAN.md set). Consult before adding, moving or restructuring any doc page, docstring or example.
 ---
 
 # Documentation: user vs development, then Diataxis
@@ -42,6 +42,22 @@ writing. Then place the page.
   `configuration.md`, `components.md`, `platform.md`) stays in its book.
   `clients/docs/README.md` has the markers; `docs/decisions.md`, "The two
   client books are one text", says why.
+- **The editor's manual** — mdBook in `crates/clausters-editor/docs/`
+  (`SUMMARY.md` its table of contents, `crates/clausters-editor/book.toml`
+  the config). Build with `mdbook build crates/clausters-editor`. It is the
+  manual of the code editor and of each application it opens (the audio,
+  multitrack, notes and score editors, and a curve's view): first the editor
+  (its window, projects and what they keep, files), then a part with a
+  chapter per application, each saying what the window shows, its gestures,
+  menus and keys, and **what a script does with it**. The editor reads the
+  same folder as it is in its documentation panel, so its pages are plain
+  Markdown with no preprocessor or include. The page's book
+  (`crates/clausters-editor/page/docs/SUMMARY.md`) is its JavaScript
+  chapters plus the shared ones copied from `docs/`, so a shared chapter that
+  shows code shows it twice, a Python block then a JavaScript one, short,
+  never a chapter written twice. The client books keep the API of each
+  structure and link to the manual for what a hand does; the manual names
+  the handler's members and links back for the structures.
 - **Rust API reference** — the rustdoc (`cargo doc --no-deps`), generated from
   `///` / `//!` doc comments. This *is* the crate reference; no hand-written
   mirror.
@@ -85,7 +101,7 @@ Three rules hold across *all* of the above (repeat them to yourself):
    (shell `kill`, `subprocess.terminate()`, POSIX "the kernel kills the
    process", upstream symbols cited verbatim).
 
-The books cross-link each other by their ReadTheDocs URLs — all three are
+The books cross-link each other by their ReadTheDocs URLs — all four are
 published, so a new page links the other two rather than describing them. Each
 carries a `.readthedocs.yaml` driving the build with `build.commands`, since RTD
 has no native mdBook builder.
@@ -223,7 +239,7 @@ ABI exported by `libclausters`. Treat it with the same sync duty as `schemas.md`
 a milestone that changes the C ABI or the segment layout updates the signatures,
 the byte sizes/offsets and the version note here.
 
-**`examples.md` locates examples; it does not enumerate them.** The three books say where the repository's example directories live and how to run each family, naming at most one or two entry points. An example documents its own purpose, prerequisites and invocation. A topic page may link one relevant example. Never require one catalog row per example: `AGENTS.md` explicitly rules out that catalog.
+**`examples.md` locates examples; it does not enumerate them.** The platform books say where the repository's example directories live and how to run each family, naming at most one or two entry points. An example documents its own purpose, prerequisites and invocation. A topic page may link one relevant example. Never require one catalog row per example: `AGENTS.md` explicitly rules out that catalog.
 
 **`clients.md` is Explanation (the cross-language map), not Reference — and its
 tables don't change that.** It carries two tables that *look* like reference but
@@ -301,11 +317,11 @@ documentation side:
 
 - **Find the page before writing one.** A concept has one page, as code has
   one owner (`docs/architecture.md`, "One implementation of each thing"):
-  search the book's `SUMMARY.md` and the other two books for the page that
+  search the book's `SUMMARY.md` and the other books for the page that
   already explains it, and extend that one. A new page says in its commit
   which existing one was considered and why it was not extended; a
   development concept new to the project adds its row to that table.
-- The right Diataxis page in each book the feature reaches, the three books
+- The right Diataxis page in each book the feature reaches, the four books
   renaming together.
-- Then `scripts/check-docs.sh` builds all three books, or the affected ones
-  with its `server`/`python`/`web` arguments.
+- Then `scripts/check-docs.sh` builds all four books, or the affected ones
+  with its `server`/`python`/`web`/`editor` arguments.

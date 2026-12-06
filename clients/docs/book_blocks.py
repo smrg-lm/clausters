@@ -2,6 +2,11 @@
 
     python3 clients/docs/book_blocks.py web       (scripts/check-docs.sh web)
     python3 clients/docs/book_blocks.py python    (scripts/check-docs.sh python)
+    python3 clients/docs/book_blocks.py editor    (scripts/check-docs.sh editor)
+
+The editor's manual (crates/clausters-editor/docs) shows each script twice,
+a Python block and a JavaScript one, so `editor` reads its Python blocks as
+the Python book's are read and its JavaScript ones as the web book's.
 
 The Python book's blocks are read by the pyright the client is checked with,
 with the client's own rules (clients/python/pyrightconfig.json) but for an
@@ -51,6 +56,7 @@ WEB = os.path.join(os.path.dirname(HERE), "web")
 TSC = os.path.join(WEB, "node_modules", ".bin", "tsc")
 KNOWN = os.path.join(HERE, "book_blocks.toml")
 PYTHON = os.path.join(os.path.dirname(HERE), "python")
+EDITOR = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "clausters-editor", "docs")
 # The pyright CI checks the client with (.github/workflows/ci.yml).
 PYRIGHT = "pyright@1.1.414"
 
@@ -67,10 +73,15 @@ VARIABLES = {"seq", "data", "segments", "errors", "document", "multitrack"}
 SHADOWED = {"Event", "Buffer", "window", "process"}
 
 
-def blocks():
-    """Every TypeScript or JavaScript block the web book holds, as
-    ``(chapter, line, code, inherited)``: the shared chapters as the web book
-    reads them, and its own pages."""
+def editor_pages():
+    """The editor's manual, as it is: plain Markdown, read by no preprocessor."""
+    return [(p, open(p, encoding="utf-8").read())
+            for p in sorted(glob.glob(os.path.join(EDITOR, "*.md")))
+            if os.path.basename(p) != "SUMMARY.md"]
+
+
+def web_pages():
+    """The web book's pages: the shared chapters as it reads them, and its own."""
     book = shared_book.Book("web")
     pages = [(p, book.render(open(p, encoding="utf-8").read(), p))
              for p in sorted(glob.glob(os.path.join(HERE, "src", "**", "*.md"), recursive=True))]
@@ -78,6 +89,19 @@ def blocks():
         text = open(p, encoding="utf-8").read()
         if "{{#include" not in text:
             pages.append((p, text))
+    return pages
+
+
+def chapter_of(path: str) -> str:
+    """How a page is named in a report and in `book_blocks.toml`."""
+    return os.path.relpath(path, os.path.dirname(HERE))
+
+
+def blocks(pages=None):
+    """Every TypeScript or JavaScript block of ``pages`` (the web book's by
+    default), as ``(chapter, line, code, inherited)``."""
+    if pages is None:
+        pages = web_pages()
     for path, text in pages:
         lines = text.split("\n")
         # A name the page makes once is the same thing in every section; one
@@ -97,7 +121,7 @@ def blocks():
                 while not lines[end].strip().startswith("```"):
                     end += 1
                 code = "\n".join(line[indent:] for line in lines[start:end])
-                yield os.path.relpath(path, os.path.dirname(HERE)), start + 1, code, dict(made)
+                yield chapter_of(path), start + 1, code, dict(made)
                 # A name made again any other way is no longer the class an
                 # earlier block made it as.
                 for n in DECLARED.finditer(code):
@@ -237,7 +261,9 @@ def fragment(code: str, imports_first: bool = True) -> str:
     return "\n".join(head + ["def fragment():"] + ["    " + line for line in rest])
 
 
-def python_blocks():
+def python_pages():
+    """The Python book's pages: the shared chapters as it reads them, and its
+    own but for the generated API pages."""
     book = shared_book.Book("python")
     pages = [(p, book.render(open(p, encoding="utf-8").read(), p))
              for p in sorted(glob.glob(os.path.join(HERE, "src", "**", "*.md"), recursive=True))]
@@ -245,6 +271,14 @@ def python_blocks():
         text = open(p, encoding="utf-8").read()
         if os.sep + "api" + os.sep not in p and "{{#include" not in text:
             pages.append((p, text))
+    return pages
+
+
+def python_blocks(pages=None):
+    """Every Python block of ``pages`` (the Python book's by default), as
+    ``(chapter, line, code)``."""
+    if pages is None:
+        pages = python_pages()
     fence = re.compile(r"^(\s*)```(python|py)\s*$")
     for path, text in pages:
         lines = text.split("\n")
@@ -257,16 +291,25 @@ def python_blocks():
                 while not lines[end].strip().startswith("```"):
                     end += 1
                 code = "\n".join(line[indent:] for line in lines[start:end])
-                yield os.path.relpath(path, os.path.dirname(HERE)), start + 1, code
+                yield chapter_of(path), start + 1, code
                 i = end
             i += 1
 
 
-def check_python() -> int:
+def expected_in(language: str, pages) -> list:
+    """The known errors of ``language`` in the pages checked: an entry of a
+    page that was not read is neither seen nor stale."""
+    names = {chapter_of(p) for p, _ in pages}
+    return [k for k in known() if k.get("language", "web") == language and k["chapter"] in names]
+
+
+def check_python(pages=None) -> int:
+    if pages is None:
+        pages = python_pages()
     root = tempfile.mkdtemp(prefix="clausters-py-blocks-")
     try:
         index = {}
-        for n, (chapter, line, code) in enumerate(python_blocks()):
+        for n, (chapter, line, code) in enumerate(python_blocks(pages)):
             name = f"b{n:04d}.py"
             code = re.sub(r"^(\s*)\.\.\.(\s*#.*)?$", r"\1pass", code, flags=re.M)
             open(os.path.join(root, name), "w").write(fragment(code) + "\n")
@@ -282,7 +325,7 @@ def check_python() -> int:
         except ValueError:
             print(f"book_blocks: pyright did not run: {out.stderr.strip()[:400]}", file=sys.stderr)
             return 2
-        expected = [k for k in known() if k.get("language") == "python"]
+        expected = expected_in("python", pages)
         seen, failures = set(), []
         for d in report["generalDiagnostics"]:
             name = os.path.basename(d["file"])
@@ -312,10 +355,14 @@ def main() -> int:
         status = max(status, check_python())
     if "web" in which:
         status = max(status, check_web())
+    if "editor" in which:
+        status = max(status, check_python(editor_pages()), check_web(editor_pages()))
     return status
 
 
-def check_web() -> int:
+def check_web(pages=None) -> int:
+    if pages is None:
+        pages = web_pages()
     if not os.path.exists(TSC):
         print("book_blocks: clients/web/node_modules has no tsc (npm ci there) -- nothing was checked",
               file=sys.stderr)
@@ -324,7 +371,7 @@ def check_web() -> int:
     try:
         names = exports(root)
         index = {}
-        for n, (chapter, line, code, made) in enumerate(blocks()):
+        for n, (chapter, line, code, made) in enumerate(blocks(pages)):
             name = f"b{n:04d}.ts"
             body = module_of(code, made)
             head = []
@@ -353,7 +400,7 @@ def check_web() -> int:
                 path = os.path.join(root, name)
                 body = open(path).read()
                 open(path, "w").write("\n".join(declare(names, missing, body) + [body]))
-        expected = [k for k in known() if k.get("language", "web") == "web"]
+        expected = expected_in("web", pages)
         seen, failures = set(), []
         for line in tsc(root):
             m = ERROR.match(line)

@@ -117,9 +117,6 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
-- ⬜ **The applications have no manual, and the editor's book has three
-  chapters** *(`crates/clausters-apps/PLAN.md`, Found by use)*. The
-  editor's book becomes the manual of the editor and of each application.
 
 ## 2. Tests and reviews pending
 
