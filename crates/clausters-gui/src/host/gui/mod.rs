@@ -33,6 +33,7 @@ mod app;
 mod capture;
 mod clipboard;
 mod dock;
+mod dropped;
 mod front;
 #[cfg(feature = "midi")]
 mod midi;

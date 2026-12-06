@@ -215,6 +215,7 @@ third column is empty is a concept with one implementation.
 | A gesture | `host::gestures` | |
 | What is under the pointer, for a press and for the shape said before it | `host::gestures::under` | |
 | A drag that carries something from one element to another (drag and drop), its proxy beside the pointer and the drop | `host::gestures::carry` (`Element::carry_over`, `carry_dropped`) | |
+| Files dragged in from outside the host's windows, made that carry | `host::front::outside`, fed by `host::gui::dropped` (winit's drag) and `host::web::dropped` (the browser's) | |
 | Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
 | Where an import's boxes go | `clausters_document::multitrack::import::place` | |
 | Where a multitrack keeps its own files, and how it names any file | `clausters_apps::multitrack::sources::Place`, for the window's save and the clients' | |

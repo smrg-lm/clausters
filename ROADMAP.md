@@ -242,11 +242,6 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **A drop from outside the window is a carry**
-  (`crates/clausters-gui/PLAN.md` `G64`). The last of what the user asked
-  from using the multitrack: a sound file dragged from the desktop's file
-  manager onto a track is imported there, natively and in a page.
-
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 

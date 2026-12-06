@@ -35,7 +35,9 @@ offset and the RMS, and the loudness of the whole -- without editing anything.
 region of its whole take where it was let go, the first on the track under the
 pointer and each further one on the track below (a new track where there is
 none). One drop is one entry of the history. A file dragged from the project's
-file tree is imported there the same way. From a page the same is
+file tree, or from the desktop's file manager, is imported there the same way
+(onto a page it is copied first into the page's storage, in
+<code>dropped/</code>). From a page the same is
 <code>editor.place(sources, { at, track })</code>.
 
 The page renders two takes -- a tone at a known level and a chord -- imports
@@ -48,7 +50,9 @@ them together, two boxes and one Ctrl+Z; <b>click a row</b> and the inspector
 shows its file, <i>Analyze</i> (or Process &gt; Analyze statistics) measures it
 -- the tone reads a peak of -6 dBFS, an average RMS of -6 dB (AES17, which
 reads a sine's RMS at its peak) and an integrated loudness of -9 LUFS;
-<b>double click a row</b> and its file opens in the audio editor.</div>
+<b>double click a row</b> and its file opens in the audio editor; <b>drag a
+sound file from the desktop's file manager</b> onto a track, and it is
+imported where it is let go, as a source of the list and a box there.</div>
 
       <button id="run">open the multitrack</button>
       <div id="stage"></div>

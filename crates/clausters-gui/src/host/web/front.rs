@@ -50,6 +50,10 @@ impl Front for WebApp {
         Some((&mut slot.hand, &mut self.host))
     }
 
+    fn outside(&mut self) -> &mut crate::host::front::outside::Outside {
+        &mut self.outside
+    }
+
     fn fb(&self, def: i32) -> (u32, u32) {
         self.canvases.get(&def).map_or((1, 1), CanvasSlot::fb)
     }

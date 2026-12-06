@@ -174,6 +174,10 @@ enum Drag {
     Carry {
         carry: super::widget::element::Carry,
         over: Option<carry::Over>,
+        /// Brought in from outside the host's windows ([`Gestures::carry_in`]):
+        /// the platform draws what follows the pointer, and no button is
+        /// held.
+        outside: bool,
     },
     /// **Selecting the text of a hover card**: the card is `owner`'s note,
     /// and the selection is the host's ([`card`]).

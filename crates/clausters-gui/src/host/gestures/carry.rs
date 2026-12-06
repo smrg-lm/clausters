@@ -10,6 +10,13 @@
 //! means. Escape, or a release over nothing that takes it, ends it with
 //! nothing done.
 //!
+//! **A carry from outside** the host's windows -- files dragged in from the
+//! desktop's file manager, or into a page from the browser -- has no press:
+//! the front starts it where it enters ([`Gestures::carry_in`]), moves it
+//! and lets it go ([`Gestures::carry_in_to`]), and ends it when it leaves
+//! ([`Gestures::carry_off`]). It is offered to the elements exactly as one
+//! from inside is; only what follows the pointer is the platform's.
+//!
 //! The pointer may be over another window than the one that holds the
 //! press: a pane of the dock holds the press wherever the pointer goes, and
 //! the element under it is in another pane. The front says so before each
@@ -71,8 +78,57 @@ impl Gestures {
         self.click = None;
         self.range_click = None;
         carry.from = from.id;
-        self.drag = Some(Drag::Carry { carry, over: None });
+        self.drag = Some(Drag::Carry {
+            carry,
+            over: None,
+            outside: false,
+        });
         self.carry_step(host, ctx, (cx, cy), false, out);
+    }
+
+    /// **A carry from outside enters** at `(cx, cy)`: carried from here as
+    /// one from an element is, with no element it came from. Nothing when
+    /// the hand already holds a drag of its own.
+    pub fn carry_in(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        carry: Carry,
+        (cx, cy): (f64, f64),
+    ) -> Vec<GestureEffect> {
+        let mut out = Vec::new();
+        if self.drag.is_some() {
+            return out;
+        }
+        self.drag = Some(Drag::Carry {
+            carry,
+            over: None,
+            outside: true,
+        });
+        self.carry_step(host, ctx, (cx, cy), false, &mut out);
+        out
+    }
+
+    /// **The carry from outside moved to `(cx, cy)`**, or was let go there
+    /// (`drop`).
+    pub fn carry_in_to(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        (cx, cy): (f64, f64),
+        drop: bool,
+    ) -> Vec<GestureEffect> {
+        let mut out = Vec::new();
+        if matches!(self.drag, Some(Drag::Carry { outside: true, .. })) {
+            self.carry_step(host, ctx, (cx, cy), drop, &mut out);
+        }
+        out
+    }
+
+    /// **Whether an element takes what is carried** where the pointer is
+    /// now: what a platform is told, so it shows a drop is possible there.
+    pub fn carry_taken(&self) -> bool {
+        matches!(self.drag, Some(Drag::Carry { over: Some(_), .. }))
     }
 
     /// **One step of a carry**, or its drop: the element under the pointer
@@ -87,7 +143,12 @@ impl Gestures {
         drop: bool,
         out: &mut Vec<GestureEffect>,
     ) {
-        let Some(Drag::Carry { carry, over }) = self.drag.take() else {
+        let Some(Drag::Carry {
+            carry,
+            over,
+            outside,
+        }) = self.drag.take()
+        else {
             return;
         };
         let aim = self.aim.take();
@@ -133,25 +194,33 @@ impl Gestures {
             out.push(GestureEffect::Redraw(ctx.def_id));
             return;
         }
-        self.pointer = if taken.is_some() {
-            Pointer::Grabbing
-        } else {
-            Pointer::NoDrop
-        };
-        host.set_carried(
-            ctx.def_id,
-            Some(Carried {
-                proxy: carry.proxy.clone(),
-                at: (cx as f32, cy as f32),
-            }),
-        );
-        out.push(GestureEffect::Redraw(ctx.def_id));
-        self.drag = Some(Drag::Carry { carry, over: taken });
+        // from outside, the platform shows what follows the pointer
+        if !outside {
+            self.pointer = if taken.is_some() {
+                Pointer::Grabbing
+            } else {
+                Pointer::NoDrop
+            };
+            host.set_carried(
+                ctx.def_id,
+                Some(Carried {
+                    proxy: carry.proxy.clone(),
+                    at: (cx as f32, cy as f32),
+                }),
+            );
+            out.push(GestureEffect::Redraw(ctx.def_id));
+        }
+        self.drag = Some(Drag::Carry {
+            carry,
+            over: taken,
+            outside,
+        });
     }
 
     /// **The carry ends with nothing done**: Escape while the button is
-    /// still down. The element that showed a place lets go of it.
-    pub(super) fn carry_off(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
+    /// still down, or a carry from outside that left. The element that
+    /// showed a place lets go of it.
+    pub fn carry_off(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
         let mut out = Vec::new();
         if let Some(Drag::Carry { over, .. }) = self.drag.take() {
             if let Some(was) = over {

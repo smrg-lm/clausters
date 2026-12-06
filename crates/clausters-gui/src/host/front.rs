@@ -39,6 +39,7 @@
 
 pub(crate) mod dock;
 pub(crate) mod leg;
+pub(crate) mod outside;
 pub(crate) mod window;
 
 use std::cell::Cell;
@@ -230,6 +231,10 @@ pub(crate) trait Front {
     /// The window's hand and the host together, which the machine's calls
     /// take both of.
     fn hand_and_host(&mut self, def: i32) -> Option<(&mut Hand, &mut Host)>;
+
+    /// What is carried in from outside the windows, as far as the platform
+    /// has said ([`outside`]).
+    fn outside(&mut self) -> &mut outside::Outside;
 
     /// The window's framebuffer size, in pixels.
     fn fb(&self, def: i32) -> (u32, u32);

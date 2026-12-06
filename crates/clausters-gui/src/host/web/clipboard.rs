@@ -30,23 +30,14 @@ use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::Closure;
 
 use crate::host::clipboard::SystemClipboard;
-use crate::host::dock::Which;
 use crate::host::front::Front;
 
 use super::files::{call, field};
-use super::{HostEvent, HostId, WebApp, WebEvent, web_proxy};
+use super::{CanvasOf, HostEvent, HostId, WebApp, WebEvent, web_proxy};
 
 /// The text the browser last handed over, shared by the clipboard and the
 /// front that fills it.
 pub(super) type Text = Arc<Mutex<Option<String>>>;
-
-/// **Whose paste the browser's lands as**: a window's, or that of the pane
-/// a dock's shell (its canvas) has the keyboard going to.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum PasteTo {
-    Window(i32),
-    Shell(Which),
-}
 
 /// **The page's clipboard**, as the host's [`SystemClipboard`].
 pub(super) struct PageClipboard(pub Text);
@@ -147,7 +138,7 @@ fn catcher_field() -> Option<web_sys::HtmlElement> {
 
 /// **The browser's `paste`, handed to the host** as the paste of `to`; the
 /// keyboard goes back to `back` after it, where it was aimed away for it.
-fn on_paste(host: HostId, to: PasteTo, back: Option<web_sys::HtmlElement>) -> Listener {
+fn on_paste(host: HostId, to: CanvasOf, back: Option<web_sys::HtmlElement>) -> Listener {
     Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
         event.prevent_default();
         let data = field(&event, "clipboardData");
@@ -171,7 +162,7 @@ impl Paster {
     /// is a field already does not.
     pub(super) fn attach(
         host: HostId,
-        to: PasteTo,
+        to: CanvasOf,
         canvas: web_sys::EventTarget,
         catch: bool,
     ) -> Option<Self> {
@@ -242,10 +233,10 @@ impl Paster {
 impl WebApp {
     /// **The window a paste of `to` is for**: the window, or the pane the
     /// shell's keyboard goes to.
-    pub(super) fn paste_window(&self, to: PasteTo) -> Option<i32> {
+    pub(super) fn paste_window(&self, to: CanvasOf) -> Option<i32> {
         match to {
-            PasteTo::Window(def) => Some(def),
-            PasteTo::Shell(which) => self.shells.focus(which),
+            CanvasOf::Window(def) => Some(def),
+            CanvasOf::Shell(which) => self.shells.focus(which),
         }
     }
 

@@ -230,6 +230,9 @@ clausters-net = { path = "../clausters-net" }
 # Wayland. Text only -- the images feature is off, since the host's typed
 # clipboard keeps everything that is not text to itself.
 arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+# The `file:` URIs a drag from the desktop carries, read as paths
+# (`host::gui::dropped`). The clipboard above links it already.
+percent-encoding = "2.3"
 
 # The browser host (`host::web`): wasm-bindgen for the JS entry point
 # and the binding surface, wasm-bindgen-futures to await the async WebGPU

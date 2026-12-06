@@ -534,7 +534,7 @@ pub(super) async fn write_opfs(path: &str, bytes: &[u8]) -> Result<(), String> {
 
 /// [`write_opfs`], of what the browser writes as it is: a file it holds is
 /// copied without coming into this memory.
-async fn write_blob(path: &str, data: JsValue) -> Result<(), String> {
+pub(super) async fn write_blob(path: &str, data: JsValue) -> Result<(), String> {
     let mut segments = parts(path)?;
     let Some(name) = segments.pop() else {
         return Err("an empty path names no file".into());

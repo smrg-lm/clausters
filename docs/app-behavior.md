@@ -1065,7 +1065,9 @@ code that keeps it lives.
   and each further one below, a new track where there is none: one entry of
   the history. Files of the project's tree let go there are imported at that
   second and on that track, read where they are; sound files and MIDI files
-  are dropped one kind at a time.
+  are dropped one kind at a time. Files dragged in from the desktop's file
+  manager are dropped the same way; onto a page they are copied first into
+  its storage's `dropped/`, and read there.
 - **A multitrack summary belongs to the multitrack that asked for it.** Source measurements publish together after their operation succeeds. A duplicate completion cannot advance a later batch, and a response from a replaced or closed multitrack cannot attach peaks to its successor, even when the source ids are the same.
 - **A multitrack save confirms its captured contents.** The multitrack's destination and checkpoint change only after storage confirms the prepared document. Later edits remain unsaved; conversation and navigation alone do not make it dirty. A save-and-close waits for confirmation, and a failed save keeps the window and the previous destination and checkpoint.
 - **A close form goes down with its answer, in every application.** Its Save runs with the window usable: what the form was up for waits for the confirmed write, stays undone if the write fails, and stays undone if the contents moved meanwhile, the status line saying why. Only a save over the file a take reads refuses edits while it runs, since another file takes its place under the list that reads it.

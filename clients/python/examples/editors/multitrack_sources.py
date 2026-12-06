@@ -14,8 +14,10 @@ the RMS, and the loudness of the whole -- without editing anything.
 region of its whole take where it was let go, the first on the track under
 the pointer and each further one on the track below (a new track where there
 is none). One drop is one entry of the history. A file dragged from the
-project's file tree is imported there the same way. From a script the same
-is ``editor.place(sources, at=, track=)``.
+project's file tree, or from the desktop's file manager, is imported there
+the same way (onto a page it is copied first into the page's storage, in
+``dropped/``). From a script the same is ``editor.place(sources, at=,
+track=)``.
 
 The script renders two takes -- a tone at a known level and a chord --
 imports them into the sources only (``place=False``), shows the list, places
@@ -32,6 +34,8 @@ What to do in the window:
   average RMS of -6 dB (AES17, which reads a sine's RMS at its peak) and an
   integrated loudness of -9 LUFS.
 - **Double click a row**: its file opens in the audio editor.
+- **Drag a sound file from the desktop's file manager** onto a track: it is
+  imported where it is let go, as a source of the list and a box there.
 
 Run it as a script (``python multitrack_sources.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.

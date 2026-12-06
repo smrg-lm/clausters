@@ -66,6 +66,7 @@ mod clipboard;
 mod compose;
 mod disk;
 mod dock;
+mod dropped;
 #[cfg(feature = "apps")]
 #[cfg(all(feature = "apps", feature = "notation"))]
 pub(crate) mod engraver;
@@ -139,6 +140,16 @@ enum HostEvent {
     Remove(HostId),
     /// One event for one instance.
     To(HostId, WebEvent),
+}
+
+/// **Whose canvas a browser's event came to**: a window's own, or a
+/// shell's (the dock's, a floating panel's), whose panes are inside it. A
+/// paste lands as the window's, or as that of the pane the shell's keyboard
+/// goes to; a drag is over the window, or over the pane under it.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum CanvasOf {
+    Window(i32),
+    Shell(crate::host::dock::Which),
 }
 
 /// What the binding surface and the async GPU hand the running app, through the
@@ -258,13 +269,19 @@ enum WebEvent {
     },
     /// **The browser's `paste` landed for `to`**, with the text it carried
     /// (`clipboard`).
-    Pasted {
-        to: clipboard::PasteTo,
-        text: Option<String>,
-    },
+    Pasted { to: CanvasOf, text: Option<String> },
     /// The paste key was pressed for `to` and let through to the browser
     /// (`clipboard`).
-    PasteKey { to: clipboard::PasteTo },
+    PasteKey { to: CanvasOf },
+    /// **The browser said something of a drag of files** over canvas `to`
+    /// (`dropped`).
+    Dragged { to: CanvasOf, drag: dropped::Drag },
+    /// The files let go, each under the path it is to have in the page's
+    /// storage and its browser's `File` (`dropped`).
+    DropNamed(Vec<(String, JsValue)>),
+    /// The files let go were copied into the page's storage, or not all of
+    /// them could be (`dropped`).
+    DropCopied(bool),
     /// A moment after it, for a browser that fired no `paste`.
     PasteKeyLate { def_id: i32 },
     /// The browser's clipboard was read for a paste that waited on it:
@@ -439,6 +456,13 @@ struct WebApp {
     /// again, and saying so every time is noise).
     #[cfg(feature = "midi")]
     midi_warned: bool,
+    /// What is carried in from outside the page's canvases
+    /// ([`crate::host::front::outside`]), whether a drag of files is over
+    /// one of them, and whether the place under it takes them, which every
+    /// canvas's listener shows the browser (`dropped`).
+    outside: crate::host::front::outside::Outside,
+    dragging_in: bool,
+    drag_taken: Rc<Cell<bool>>,
 }
 
 impl WebApp {
@@ -473,6 +497,9 @@ impl WebApp {
         Self {
             id,
             host,
+            outside: Default::default(),
+            dragging_in: false,
+            drag_taken: Rc::new(Cell::new(false)),
             clipboard_text,
             paste_keys: Default::default(),
             outbox,
@@ -1246,6 +1273,9 @@ impl WebApp {
                 ticket,
                 result,
             } => self.on_read(def_id, widget_id, ticket, result),
+            WebEvent::Dragged { to, drag } => self.on_dragged(to, drag),
+            WebEvent::DropNamed(named) => self.on_drop_named(named),
+            WebEvent::DropCopied(copied) => self.on_drop_copied(copied),
             WebEvent::Pasted { to, text } => {
                 if let Some(def) = self.paste_window(to) {
                     self.on_pasted(def, "paste", text);

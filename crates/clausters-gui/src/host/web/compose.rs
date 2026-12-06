@@ -128,7 +128,7 @@ impl Composer {
                 event.prevent_default();
                 let text = event.data().filter(|t| !t.is_empty());
                 if kind == "insertFromPaste" {
-                    let to = super::clipboard::PasteTo::Window(def_id);
+                    let to = super::CanvasOf::Window(def_id);
                     return send(host, WebEvent::Pasted { to, text });
                 }
                 let Some(text) = text else {
@@ -205,7 +205,7 @@ impl Composer {
         let target: &web_sys::EventTarget = input.as_ref();
         let paster = super::clipboard::Paster::attach(
             host,
-            super::clipboard::PasteTo::Window(def_id),
+            super::CanvasOf::Window(def_id),
             target.clone(),
             false,
         );

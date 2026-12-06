@@ -97,6 +97,8 @@ pub(super) struct CanvasSlot {
     /// The listeners that let Ctrl+V through to the browser, whose `paste`
     /// hands its text over (`clipboard`).
     pub(super) paster: Option<super::clipboard::Paster>,
+    /// The listeners of a drag of files over the canvas (`dropped`).
+    pub(super) dropper: Option<super::dropped::Dropper>,
 }
 
 /// The window-level pointer listener a [`CanvasSlot`] keeps, removed when the
@@ -152,6 +154,7 @@ impl CanvasSlot {
             pending_bulk: Vec::new(),
             composer: None,
             paster: None,
+            dropper: None,
         }
     }
 
@@ -345,8 +348,12 @@ impl WebApp {
         slot.watch_buttons();
         slot.composer = compose::Composer::attach(self.id, def_id);
         slot.paster = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::clipboard::PasteTo::Window(def_id);
+            let to = super::CanvasOf::Window(def_id);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
+        });
+        slot.dropper = window.canvas().map(|c| c.clone()).and_then(|c| {
+            let to = super::CanvasOf::Window(def_id);
+            super::dropped::Dropper::attach(self.id, to, c.into(), self.drag_taken.clone())
         });
         self.canvases.insert(def_id, slot);
         log(&format!(

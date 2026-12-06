@@ -42,6 +42,9 @@ pub(super) struct Own {
     /// Ctrl+V let through to the browser on the shell's canvas, its paste
     /// the pane the keyboard goes to (`clipboard`).
     _paster: Option<super::clipboard::Paster>,
+    /// The listeners of a drag of files over the canvas, onto the pane
+    /// under it (`dropped`).
+    _dropper: Option<super::dropped::Dropper>,
     /// A size the page reported before the GPU came up.
     pending_size: Option<(u32, u32)>,
 }
@@ -223,8 +226,12 @@ impl WebApp {
         let mods = crate::host::front::Mods::default();
         let listener = watch_buttons(window.as_ref(), &buttons, mods.cell());
         let paster = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::clipboard::PasteTo::Shell(which);
+            let to = super::CanvasOf::Shell(which);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
+        });
+        let dropper = window.canvas().map(|c| c.clone()).and_then(|c| {
+            let to = super::CanvasOf::Shell(which);
+            super::dropped::Dropper::attach(self.id, to, c.into(), self.drag_taken.clone())
         });
         let scale = window.scale_factor() as f32;
         let metrics = self.host.metrics.resolved(scale);
@@ -261,6 +268,7 @@ impl WebApp {
                 buttons,
                 _listener: listener,
                 _paster: paster,
+                _dropper: dropper,
                 pending_size: None,
             },
         );

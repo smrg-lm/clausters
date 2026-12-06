@@ -16,7 +16,8 @@
       its engine plays, in an AudioWorklet over the same memory. The calls are
       the example's (examples/editors/load-multitrack.html): a file written
       with its takes, `edit` over it, a pass looped across the seams of three
-      files, a change the page makes heard in the window, and the close.
+      files, a change the page makes heard in the window, a file dragged in
+      from the desktop placed on the track it is let go over, and the close.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
@@ -111,6 +112,41 @@
         await editor.output();
         log("edited: a box moved from the page is an entry of the window's history");
 
+        // **A file dragged in from the desktop lands on the track** where it
+        // is let go: the browser's own drag of a `File`, over the canvas and
+        // let go on the track, copies it into the page's storage and the
+        // multitrack imports it there.
+        const canvas = document.querySelector("#stage canvas");
+        const box = canvas.getBoundingClientRect();
+        const tone = Float32Array.from({ length: frames },
+          (_, n) => 0.5 * Math.sin(2 * Math.PI * 770.0 * n / rate));
+        await SoundFile.write("out/multitrack_page-dragged.wav", tone, 1, rate, { sampleFormat: "float" });
+        const bytes = await opfs.readFile("out/multitrack_page-dragged.wav");
+        const dragged = new File([bytes], "dragged.wav", { type: "audio/wav" });
+        const drag = (type, x, y) => {
+          const data = new DataTransfer();
+          data.items.add(dragged);
+          canvas.dispatchEvent(new DragEvent(type, {
+            bubbles: true, cancelable: true, dataTransfer: data,
+            clientX: box.left + x, clientY: box.top + y,
+          }));
+        };
+        const before = track.activeTakeLane.regions.length;
+        const at = [box.width * 0.75, 70];
+        drag("dragenter", ...at);
+        drag("dragover", ...at);
+        await sleep(200);
+        drag("dragover", ...at);
+        await sleep(200);
+        drag("drop", ...at);
+        const count = () => track.activeTakeLane.regions.length;
+        await until(async () => { await editor.output(); return count() > before; },
+          async () => `the dropped file was never placed on the track (${multitrack.tracks.length} tracks)`);
+        if (!(await opfs.exists("dropped/dragged.wav"))) {
+          throw new Error("the dropped file is not in the page's storage");
+        }
+        log("dropped: a file dragged in was copied into dropped/ and placed on the track under it");
+
         // **The close hands the multitrack back**, as the window left it.
         await editor.close();
         if (!editor.closed) throw new Error("the window stayed open");
@@ -123,7 +159,8 @@
 
         verdict("PASS: the multitrack editor opened a multitrack from the page's storage, looped " +
           "across the seams of three files with no frame missing on an engine of its own, " +
-          "took a change the page made into its history, and handed the multitrack back " +
+          "took a change the page made into its history, placed a file dragged in on its track, " +
+          "and handed the multitrack back " +
           "as it left it");
       } catch (error) {
         verdict(`FAIL: ${error?.message ?? error}`);

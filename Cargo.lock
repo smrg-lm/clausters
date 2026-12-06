@@ -902,6 +902,7 @@ dependencies = [
  "js-sys",
  "libc",
  "lyon",
+ "percent-encoding",
  "png",
  "pollster",
  "pulldown-cmark",

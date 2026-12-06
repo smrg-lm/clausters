@@ -178,6 +178,10 @@ pub(super) struct App {
     /// server's replies once a client points the host at one
     /// (`/gui_server`).
     pub(super) proxy: Option<super::Proxy>,
+    /// What is carried in from the desktop ([`crate::host::front::outside`]),
+    /// and the platform's name for the drag that carries it.
+    pub(super) outside: crate::host::front::outside::Outside,
+    pub(super) dragged_in: Option<winit::data_transfer::DataTransferId>,
     /// The script front's frames in flight: each `Osc`, `TcpOsc` and `WsOsc`
     /// event releases its place here as it is handled.
     pub(super) inflight: Arc<Inflight>,
@@ -284,6 +288,8 @@ impl App {
             ws_conns: HashMap::new(),
             local: None,
             proxy: None,
+            outside: Default::default(),
+            dragged_in: None,
             inflight,
             pending: Vec::new(),
             pending_asks: Vec::new(),
@@ -899,6 +905,10 @@ impl App {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        // files dragged in from the desktop, onto a window or a pane
+        if self.drag_event(event_loop, window_id, &event) {
+            return;
+        }
         // the dock's window holds panes, each a window with no surface, and
         // so does a floating panel's
         if let Some(which) = self.shell_of(window_id) {

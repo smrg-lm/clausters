@@ -193,3 +193,73 @@ fn rows_of_a_list_are_carried_onto_the_tracks() {
         Some(vec![OscType::String("select".into()), OscType::Int(0)])
     );
 }
+
+/// **Files carried in from outside land on the tracks** as rows of a list
+/// do: with no press, nothing drawn beside the pointer (the platform draws
+/// that), refused over a label and refused when one of them is not a sound
+/// or MIDI file, and let go over the first track, reported as a drop of
+/// files there. One that leaves is let go of with nothing done.
+#[test]
+fn files_carried_in_from_outside_land_on_the_tracks() {
+    use crate::host::front::outside;
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"row","children":[
+            {"id":21,"type":"label","text":"nothing","w":60},
+            {"id":70,"type":"multitrack","snap":0,"weight":1,
+             "sample_rate":48000,
+             "tracks":["one", "", 60, 0, 0, 1.0, 1, "two", "", 60, 0, 0, 1.0, 1],
+             "clips":["a","one",0,480000,0,"",-1]}]}"#,
+    );
+    no_status_bar(&mut host, 1);
+    host.sync_track_totals();
+    let (mut g, ctx) = (Gestures::default(), GestureCtx::new(1, 900, 400));
+    let stack = placed_rect(&host, &ctx, 70);
+    let label = placed_rect(&host, &ctx, 21);
+    let carried = |host: &Host| host.popups(1).and_then(|p| p.carried.clone());
+    let over_label = (
+        f64::from(label.x + label.w * 0.5),
+        f64::from(label.y + label.h * 0.5),
+    );
+    let on_first = (
+        f64::from(stack.x + stack.w * 0.5),
+        f64::from(stack.y) + 30.0,
+    );
+    let files = || outside::files(vec!["/home/me/kick.wav".into(), "/home/me/line.mid".into()]);
+
+    g.carry_in(&mut host, &ctx, files(), over_label);
+    assert!(g.carrying() && !g.carry_taken(), "a label takes no files");
+    assert!(carried(&host).is_none(), "the platform draws what follows");
+    g.carry_in_to(&mut host, &ctx, on_first, false);
+    assert!(g.carry_taken(), "the tracks take sound and MIDI files");
+    let effects = g.carry_in_to(&mut host, &ctx, on_first, true);
+    assert!(!g.carrying());
+    let args = emitted_args(&effects, 70).expect("the drop is reported");
+    let text = |i: usize| match &args[i] {
+        OscType::String(s) => s.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((text(0).as_str(), text(1).as_str()), ("dropped", "files"));
+    let items: serde_json::Value = serde_json::from_str(&text(2)).unwrap();
+    assert_eq!(
+        items,
+        serde_json::json!(["/home/me/kick.wav", "/home/me/line.mid"])
+    );
+    let place: serde_json::Value = serde_json::from_str(&text(3)).unwrap();
+    assert_eq!(place["track"], "one");
+
+    // a file the multitrack does not import refuses the whole carry
+    let text_file = outside::files(vec![
+        "/home/me/kick.wav".into(),
+        "/home/me/notes.txt".into(),
+    ]);
+    g.carry_in(&mut host, &ctx, text_file, on_first);
+    assert!(!g.carry_taken());
+    let effects = g.carry_off(&mut host, &ctx);
+    assert!(!g.carrying() && emitted_args(&effects, 70).is_none());
+
+    // one that leaves is let go of: nothing is dropped
+    g.carry_in(&mut host, &ctx, files(), on_first);
+    assert!(g.carry_taken());
+    let effects = g.carry_off(&mut host, &ctx);
+    assert!(!g.carrying() && emitted_args(&effects, 70).is_none());
+}
