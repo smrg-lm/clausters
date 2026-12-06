@@ -168,6 +168,14 @@ strip) are that same widget configured down.
 - ``context`` -- a `menu` the secondary button (or a press held still) opens
   at the pointer. The nearest ancestor that carries one answers, so a
   container's context menu serves everything inside it that has none.
+- ``takes`` -- what the widget takes when it is dragged over it, anywhere
+  over it: ``{"kind": "files", "filter": ["wav", "flac"]}`` takes files with
+  those extensions (every file with no ``filter``), and a list of such
+  objects takes several kinds. The host marks the widget while something it
+  takes is over it and reports ``("dropped", kind, items, None)`` when it is
+  let go there, the items as JSON (for files, a list of paths). An element
+  that takes a carry with a place of its own (a multitrack's tracks, a file
+  tree's folders, a code editor's text) answers first.
 
 **A menu is a tree of entries, and a prop.** `menu` builds the tree and three
 props carry it: ``menu=`` on a `view` is the window's **menu bar**, ``menu=`` on
@@ -1964,7 +1972,9 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
     is in), moved or copied. An entry, a file or a folder, is dragged as a
     carry of kind ``"files"``, its name beside the pointer, which another
     element may take; where ``"cut"`` is enabled the chooser takes one of its
-    own onto a folder, to move it there. Nothing is
+    own onto a folder, to move it there, and where ``"paste"`` is enabled it
+    takes files from outside its folder (the desktop's among them) onto a
+    folder, to copy each there. Nothing is
     written over: a move to a name taken is refused, a copy beside its
     original takes a name of its own, and a folder never goes into itself.
     The name of a new file or folder is typed in a row of
@@ -2257,7 +2267,7 @@ def progress(value: float | None = None, *, label: str | None = None,
 def code(text: str = "", *, language: str | None = None,
          indent: "int | str | None" = None, line_numbers: bool | None = None,
          paragraph: bool | None = None, text_size: float | None = None,
-         id: int | None = None, **props) -> View:
+         base: str | None = None, id: int | None = None, **props) -> View:
     """A ``code`` editor: ``text`` in the monospaced face, with its line
     numbers, the line the caret is on, a selection and the caret, scrolled on
     both axes.
@@ -2310,8 +2320,14 @@ def code(text: str = "", *, language: str | None = None,
     ``selected``, ``dirty``, the bar's query ``find`` and how many matches it
     has, ``found``), and the event ``"dirty"`` with ``1`` or ``0``
     says when the text stops or starts again being the one last marked
-    saved -- by ``set(saved=1)``, or by a ``set(text=...)`` that replaces it."""
-    extra = _drop_none(language=language, indent=indent, text_size=text_size)
+    saved -- by ``set(saved=1)``, or by a ``set(text=...)`` that replaces it.
+
+    Files dragged over its text are taken: the caret is drawn where their
+    paths would go, and let go they are inserted there as plain text, one a
+    line, as a paste is, each relative to ``base`` for a file inside that
+    folder and absolute for any other."""
+    extra = _drop_none(language=language, indent=indent, text_size=text_size,
+                       base=base)
     if text:
         extra["text"] = text
     if line_numbers is not None:

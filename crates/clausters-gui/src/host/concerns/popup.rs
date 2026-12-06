@@ -240,6 +240,12 @@ impl Host {
         popups.carried = carried;
     }
 
+    /// **Marks widget `id` of window `def_id`** as where a carry would be
+    /// let go, by what it declares it takes, or takes the mark away.
+    pub(crate) fn set_taking(&mut self, def_id: i32, id: Option<i32>) {
+        self.popups.entry(def_id).or_default().taking = id;
+    }
+
     /// Shows `tip` over window `def_id` (or hides the one showing), answering
     /// whether the picture changed.
     pub(crate) fn set_tip(&mut self, def_id: i32, tip: Option<Tip>) -> bool {

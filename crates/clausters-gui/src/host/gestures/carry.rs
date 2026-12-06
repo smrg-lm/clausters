@@ -7,8 +7,11 @@
 //! ([`Element::carry_over`]), shows the carry's proxy beside the pointer on
 //! the popup layer, and on the release hands it to the element that took it
 //! ([`Element::carry_dropped`]), which says to its own owner what the drop
-//! means. Escape, or a release over nothing that takes it, ends it with
-//! nothing done.
+//! means. Where the element under the pointer takes nothing, the innermost
+//! widget there that declares the carry in its `takes` is the target, marked
+//! by the host and reported as `"dropped" kind items null`
+//! ([`crate::host::widget::takes`]). Escape, or a release over nothing that
+//! takes it, ends it with nothing done.
 //!
 //! **A carry from outside** the host's windows -- files dragged in from the
 //! desktop's file manager, or into a page from the browser -- has no press:
@@ -28,6 +31,7 @@
 //! [`Element::carry_dropped`]: crate::host::widget::Element::carry_dropped
 
 use super::super::Host;
+use super::super::interact;
 use super::super::pointer::Pointer;
 use super::super::popup::Carried;
 use super::super::widget::WidgetKind;
@@ -41,6 +45,17 @@ use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
 pub(super) struct Over {
     pub def_id: i32,
     pub at: element::At,
+    /// Taken by what the widget declares ([`crate::host::widget::takes`])
+    /// rather than by its element's own answer: the host marks it.
+    pub declared: bool,
+}
+
+impl Over {
+    /// Whether two are the same place-taker: the same widget, taking the
+    /// same way.
+    fn same(&self, other: &Over) -> bool {
+        (self.def_id, self.at.id, self.declared) == (other.def_id, other.at.id, other.declared)
+    }
 }
 
 impl Gestures {
@@ -160,33 +175,55 @@ impl Gestures {
             Under::Tree(hit) => Some(Over {
                 def_id: tctx.def_id,
                 at: element::At::widget(hit.id, hit.rect, hit.scale, hit.indent),
+                declared: false,
             }),
             _ => None,
         };
-        // the one it left lets go of the place it showed
-        if let Some(was) = over
-            && under.is_none_or(|u| (u.def_id, u.at.id) != (was.def_id, was.at.id))
-        {
-            gone(host, was, out);
-        }
-        let taken = under.filter(|u| {
+        // **the element under answers first**, with a place of its own
+        let answered = under.filter(|u| {
             element::with(host, tctx, u.at, |el, input| {
                 el.carry_over(&carry, (tx, ty), input)
             })
             .unwrap_or(false)
         });
-        if let Some(u) = taken {
-            out.push(GestureEffect::Redraw(u.def_id));
-        } else if let Some(u) = under {
+        // ...and else the innermost widget that declares it takes it
+        let taken = answered.or_else(|| {
+            interact::taker(host, tctx.def_id, tctx.fb_w, tctx.fb_h, (tx, ty), &carry).map(
+                |(id, rect, scale)| Over {
+                    def_id: tctx.def_id,
+                    at: element::At::widget(id, rect, scale, 0.0),
+                    declared: true,
+                },
+            )
+        });
+        // the one it left lets go of the place it showed
+        if let Some(was) = over
+            && taken.is_none_or(|t| !t.same(&was))
+        {
+            gone(host, was, out);
+        }
+        if answered.is_none()
+            && let Some(u) = under
+        {
             // asked and refused: it shows no place
             gone(host, u, out);
         }
+        if let Some(t) = taken {
+            if t.declared {
+                host.set_taking(t.def_id, Some(t.at.id));
+            }
+            out.push(GestureEffect::Redraw(t.def_id));
+        }
         if drop {
             if let Some(u) = taken {
-                let events = element::with(host, tctx, u.at, |el, input| {
-                    el.carry_dropped(&carry, (tx, ty), input)
-                })
-                .unwrap_or_else(Events::none);
+                let events = if u.declared {
+                    Events::dropped(&carry, serde_json::Value::Null)
+                } else {
+                    element::with(host, tctx, u.at, |el, input| {
+                        el.carry_dropped(&carry, (tx, ty), input)
+                    })
+                    .unwrap_or_else(Events::none)
+                };
                 element::report(host, out, tctx, u.at.id, events);
                 gone(host, u, out);
             }
@@ -234,9 +271,15 @@ impl Gestures {
     }
 }
 
-/// **Tells the element `over` addresses that the carry left it**, and draws
-/// its window again.
+/// **Tells the element `over` addresses that the carry left it**, or takes
+/// the host's mark off a widget that declared it, and draws its window
+/// again.
 fn gone(host: &mut Host, over: Over, out: &mut Vec<GestureEffect>) {
+    if over.declared {
+        host.set_taking(over.def_id, None);
+        out.push(GestureEffect::Redraw(over.def_id));
+        return;
+    }
     let Some(widget) = host
         .window_def_mut(over.def_id)
         .and_then(|tree| tree.find_mut(over.at.id))

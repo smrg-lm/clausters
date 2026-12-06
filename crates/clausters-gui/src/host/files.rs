@@ -501,6 +501,9 @@ pub struct Chooser {
     usage: Option<Usage>,
     /// A change asked for and not carried out yet.
     change: Option<ChangeAsk>,
+    /// The changes asked with it, each asked once the one before is
+    /// answered ([`Chooser::ask_changes`]).
+    queued: std::collections::VecDeque<Change>,
     /// The ticket of the change being carried out.
     changing: Option<u64>,
     /// Whether the hidden entries are shown.
@@ -521,6 +524,7 @@ impl Chooser {
             open: BTreeMap::new(),
             usage: None,
             change: None,
+            queued: std::collections::VecDeque::new(),
             changing: None,
             show_hidden: false,
             order: Order::default(),
@@ -535,10 +539,24 @@ impl Chooser {
     /// **Asks for `change`** of the storage, to be carried out once: a
     /// change asked before it is replaced.
     pub fn ask_change(&mut self, change: Change) {
+        self.queued.clear();
         self.change = Some(ChangeAsk {
             ticket: ticket(),
             change,
         });
+    }
+
+    /// **Asks for `changes`**, one after the other: each is asked once the
+    /// one before is answered, whatever the answer, as a copy of several
+    /// files into a folder is. Replaces what was asked before, as
+    /// [`Self::ask_change`] does.
+    pub fn ask_changes(&mut self, changes: Vec<Change>) {
+        let mut changes = std::collections::VecDeque::from(changes);
+        let Some(first) = changes.pop_front() else {
+            return;
+        };
+        self.ask_change(first);
+        self.queued = changes;
     }
 
     /// **The change to carry out**, once: asked, it waits for its answer.
@@ -558,6 +576,12 @@ impl Chooser {
         self.changing = None;
         if relists {
             self.refresh();
+        }
+        if let Some(change) = self.queued.pop_front() {
+            self.change = Some(ChangeAsk {
+                ticket: self::ticket(),
+                change,
+            });
         }
         true
     }
@@ -795,13 +819,7 @@ impl Chooser {
         entries
             .iter()
             .filter(|e| self.show_hidden || !hidden(&e.name))
-            .filter(|e| {
-                e.dir
-                    || self.filter.is_empty()
-                    || e.name
-                        .rsplit_once('.')
-                        .is_some_and(|(_, ext)| self.filter.contains(&ext.to_lowercase()))
-            })
+            .filter(|e| e.dir || passes(&e.name, &self.filter))
     }
 
     /// What is drawn where no entry is: the wait, the reason, or that the
@@ -818,12 +836,39 @@ impl Chooser {
 
 /// Extensions as a filter compares them: lowercase, without the dot, and no
 /// empty one.
-fn normal_filter(filter: Vec<String>) -> Vec<String> {
+pub(crate) fn normal_filter(filter: Vec<String>) -> Vec<String> {
     filter
         .into_iter()
         .map(|e| e.trim_start_matches('.').to_lowercase())
         .filter(|e| !e.is_empty())
         .collect()
+}
+
+/// **Whether a file named `name` passes `filter`**, extensions as
+/// [`normal_filter`] leaves them: every file where it names none.
+pub(crate) fn passes(name: &str, filter: &[String]) -> bool {
+    filter.is_empty()
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| filter.contains(&ext.to_lowercase()))
+}
+
+/// **The extensions a `filter` names**: a list, or one extension alone --
+/// and a list rides `/gui_set` as its JSON, OSC having no list argument, so
+/// a string that is a JSON list is that list.
+pub(crate) fn filter_of(v: Option<&Value>) -> Vec<String> {
+    match v {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        Some(Value::String(one)) => match serde_json::from_str::<Value>(one) {
+            Ok(list @ Value::Array(_)) => filter_of(Some(&list)),
+            _ => vec![one.clone()],
+        },
+        _ => Vec::new(),
+    }
 }
 
 /// The directory `path` is in, lexically: `None` at a root.

@@ -15,6 +15,7 @@ use crate::host::graphics::piano;
 use clausters_gui_draw::metrics::Metrics;
 
 mod bounds;
+mod carry;
 mod clicks;
 mod controls;
 mod element;

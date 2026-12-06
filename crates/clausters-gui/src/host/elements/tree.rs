@@ -113,6 +113,10 @@ impl Widget {
                 .and_then(Value::as_str)
                 .filter(|v| !v.is_empty())
                 .map(str::to_string),
+            takes: props
+                .get("takes")
+                .map(crate::host::widget::takes::parse)
+                .unwrap_or_default(),
             children,
         };
         widget.bind_pane();

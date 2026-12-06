@@ -864,6 +864,14 @@ fn button_face(
     (start, x)
 }
 
+/// **Where a carry would be let go**, marked: a tint of the selection and a
+/// line of it around `at`, at the placement's `scale`. A folder's row of a
+/// file tree and a widget that declares what it takes are marked alike.
+pub fn drop_place(mesh: &mut Mesh, at: Rect, scale: f32, theme: &clausters_gui_draw::theme::Theme) {
+    mesh.rect(at, with_alpha(theme.selection, 0.2));
+    mesh.border(at, scale, theme.selection);
+}
+
 /// **A scroll bar's thumb**, as the design system draws one: no track,
 /// the thumb `thumb` (as thick as `scrollbar_w`) kept `scrollbar_inset`
 /// off its edges, a pill of the quiet text at two fifths. Every scroll bar

@@ -206,9 +206,32 @@ pub fn moved(path: &str, from: &str, to: &str) -> Option<String> {
     within.then(|| format!("{to}{inside}"))
 }
 
+/// **`path` as it is written from `base`**: relative to it for an entry
+/// inside it, and as it is for any other, `base` itself included. An empty
+/// `base` leaves every path as it is.
+#[must_use]
+pub fn relative(path: &str, base: &str) -> String {
+    let base = base.trim_end_matches(['/', '\\']);
+    match path.strip_prefix(base) {
+        Some(inside) if !base.is_empty() && inside.starts_with(['/', '\\']) => {
+            inside.trim_start_matches(['/', '\\']).to_string()
+        }
+        _ => path.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_in_the_base_is_written_from_it() {
+        assert_eq!(relative("/p/a/take.wav", "/p/a"), "take.wav");
+        assert_eq!(relative("/p/a/b/x.py", "/p/a/"), "b/x.py");
+        assert_eq!(relative("/p/ab/x.py", "/p/a"), "/p/ab/x.py");
+        assert_eq!(relative("/p/a", "/p/a"), "/p/a");
+        assert_eq!(relative("/elsewhere/x", ""), "/elsewhere/x");
+    }
 
     #[test]
     fn a_copy_takes_a_name_no_entry_has() {

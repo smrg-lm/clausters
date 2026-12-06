@@ -1117,6 +1117,9 @@ pub struct Popups {
     pub fold_hover: Option<i32>,
     /// What a drag carries, drawn beside the pointer over every element.
     pub carried: Option<Carried>,
+    /// **The widget a carry would be let go on by what it declares**
+    /// ([`crate::host::widget::takes`]), marked over it.
+    pub taking: Option<i32>,
 }
 
 /// **What a drag carries, as it follows the pointer**: its proxy, and where

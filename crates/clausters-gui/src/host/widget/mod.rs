@@ -57,6 +57,7 @@ mod props;
 mod query;
 pub mod reconcile;
 pub(crate) mod size;
+pub mod takes;
 
 #[cfg(test)]
 mod tests;
@@ -420,6 +421,9 @@ pub struct Widget {
     /// a widget a key presses that is no tool, a latch above all. A tool's is
     /// the verb it performs and needs no naming.
     pub shortcut: Option<String>,
+    /// The `takes` prop: the carries it takes anywhere over it, as a target
+    /// with no code of its own ([`takes`]). Empty for nearly every widget.
+    pub takes: Vec<takes::Takes>,
     pub children: Vec<Widget>,
 }
 
@@ -664,7 +668,7 @@ impl Widget {
     }
 
     /// Applies a `/gui_set` of the props **every widget carries** beside its
-    /// style: `menu`, `context`, `enabled` and `tip` -- and a window's
+    /// style: `menu`, `context`, `enabled`, `tip` and `takes` -- and a window's
     /// `glyphs`. Returns whether the key was one of them and applied.
     ///
     /// `enabled` composes down the tree, so the caller re-resolves the window
@@ -713,6 +717,10 @@ impl Widget {
             }
             "shortcut" => {
                 self.shortcut = v.as_str().filter(|v| !v.is_empty()).map(str::to_string);
+                true
+            }
+            "takes" => {
+                self.takes = takes::parse(v);
                 true
             }
             // a window's own: more outlines for the characters its text uses

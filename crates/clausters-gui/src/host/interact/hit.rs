@@ -65,18 +65,8 @@ pub(crate) fn hit(
         });
     }
     for (i, p) in placed.iter().enumerate().skip(from) {
-        if p.rect.contains(x, y)
-            && p.clip.is_none_or(|c| c.contains(x, y))
+        if reached(&placed, i, x, y)
             && p.widget.id.is_some()
-            // A disabled widget is out of the hand's reach: the press goes to
-            // what is around it, exactly as it would over empty space.
-            && p.widget.live
-            && p.parent.is_none_or(|parent| {
-                let owner = placed[parent].widget;
-                !matches!(owner.kind, WidgetKind::Pane { .. })
-                    || owner.children.iter().position(|c| std::ptr::eq(c, p.widget))
-                        .is_some_and(|index| crate::host::layers::child_is_active(owner, index))
-            })
             && !matches!(
                 p.widget.kind,
                 WidgetKind::Window { .. } | WidgetKind::Panel { .. } | WidgetKind::Stack { .. }
@@ -102,6 +92,57 @@ pub(crate) fn hit(
         kind: p.widget.kind.clone(),
         chain: chain_of(host, def_id, &placed, i, y, rows, y_strip),
     })
+}
+
+/// **Whether the placement at `i` is under `(x, y)` and in the hand's
+/// reach**: inside its rect and its clip, enabled (a disabled widget is out
+/// of reach: what is around it is reached, as over empty space), and of a
+/// pane's bodies only the active one.
+fn reached(placed: &[layout::Placed], i: usize, x: f64, y: f64) -> bool {
+    let p = &placed[i];
+    p.rect.contains(x, y)
+        && p.clip.is_none_or(|c| c.contains(x, y))
+        && p.widget.live
+        && p.parent.is_none_or(|parent| {
+            let owner = placed[parent].widget;
+            !matches!(owner.kind, WidgetKind::Pane { .. })
+                || owner
+                    .children
+                    .iter()
+                    .position(|c| std::ptr::eq(c, p.widget))
+                    .is_some_and(|index| crate::host::layers::child_is_active(owner, index))
+        })
+}
+
+/// **The widget that takes `carry` by what it declares** under `(x, y)` in
+/// window `def_id` ([`crate::host::widget::takes`]): the innermost one the
+/// point is over, the window itself among them, whose `takes` accepts it;
+/// its id, rect and scale. Behind a dialog only the dialog is in reach, as
+/// for a press.
+pub(crate) fn taker(
+    host: &Host,
+    def_id: i32,
+    fb_w: u32,
+    fb_h: u32,
+    (x, y): (f64, f64),
+    carry: &crate::host::widget::element::Carry,
+) -> Option<(i32, Rect, f32)> {
+    let placed = host.layout_window(def_id, fb_w, fb_h)?;
+    let from = crate::host::chrome::modal_start(&placed).unwrap_or(0);
+    let deepest = (from..placed.len())
+        .rev()
+        .find(|&i| reached(&placed, i, x, y))?;
+    let mut at = Some(deepest);
+    while let Some(i) = at {
+        let p = &placed[i];
+        if let Some(id) = p.widget.id
+            && crate::host::widget::takes::any(&p.widget.takes, carry)
+        {
+            return Some((id, p.rect, p.scale));
+        }
+        at = p.parent.filter(|&parent| parent >= from || from == 0);
+    }
+    None
 }
 
 /// **The placement a value ruler at `i` rules**: the view it names, or the

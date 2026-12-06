@@ -216,6 +216,7 @@ third column is empty is a concept with one implementation.
 | What is under the pointer, for a press and for the shape said before it | `host::gestures::under` | |
 | What floats over the host's windows, one at a time: the last list, note or card opened takes the others down, and nothing passive opens under a menu | `Host::floated` and `Host::menu_open` in `host::concerns::popup` (`Element::take_opened`, `close_own_popups`) | |
 | A drag that carries something from one element to another (drag and drop), its proxy beside the pointer and the drop | `host::gestures::carry` (`Element::carry_over`, `carry_dropped`) | |
+| A widget that takes a carry by what it declares (`takes`), its mark and its drop | `host::widget::takes`, found by `interact::taker` and asked by `host::gestures::carry` after the element under the pointer; the mark is `controls::drop_place`, which a chooser's folder is drawn with too | |
 | Files dragged in from outside the host's windows, made that carry | `host::front::outside`, fed by `host::gui::dropped` (winit's drag) and `host::web::dropped` (the browser's) | |
 | Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
 | Where an import's boxes go | `clausters_document::multitrack::import::place` | |

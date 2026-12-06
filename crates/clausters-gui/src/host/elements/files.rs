@@ -77,7 +77,7 @@ use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 
 use crate::host::dates;
 use crate::host::files::{
-    self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Shown, Tool, Usage,
+    self, Ask, Change, ChangeAsk, Chooser, DirEntry, Listing, Order, Shown, Tool, Usage, filter_of,
 };
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
@@ -286,24 +286,6 @@ fn actions_of(v: &Value) -> Vec<FileAction> {
             .filter(Value::is_array)
             .map(|v| actions_of(&v))
             .unwrap_or_default(),
-        _ => Vec::new(),
-    }
-}
-
-/// **The extensions a `filter` names**: a list, or one extension alone --
-/// and a list rides `/gui_set` as its JSON, OSC having no list argument, so
-/// a string that is a JSON list is that list.
-fn filter_of(v: Option<&Value>) -> Vec<String> {
-    match v {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect(),
-        Some(Value::String(one)) => match serde_json::from_str::<Value>(one) {
-            Ok(list @ Value::Array(_)) => filter_of(Some(&list)),
-            _ => vec![one.clone()],
-        },
         _ => Vec::new(),
     }
 }
@@ -591,17 +573,41 @@ impl Files {
         if !files::within(path, self.chooser.path()) {
             return None;
         }
-        let folder = match self.rows.hit(at, input) {
-            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
-                let e = self.entry(i)?;
-                if e.dir { e.path() } else { e.folder }
-            }
-            Some(Hit::Header(_)) => return None,
-            None if input.rect.contains(at.0, at.1) => self.chooser.path().to_string(),
-            None => return None,
-        };
+        let folder = self.folder_under(at, input)?;
         let from = files::parent(path).unwrap_or_default();
         (folder != from && !files::within(&folder, path)).then_some(folder)
+    }
+
+    /// **The folder under the pointer at `at`**: the folder's row, the one
+    /// the file under it is in, or the folder shown below the last row.
+    /// `None` over a column's header and off the list.
+    fn folder_under(&self, at: (f64, f64), input: &Input) -> Option<String> {
+        match self.rows.hit(at, input) {
+            Some(Hit::Row(i) | Hit::Disclosure(i)) => {
+                let e = self.entry(i)?;
+                Some(if e.dir { e.path() } else { e.folder })
+            }
+            Some(Hit::Header(_)) => None,
+            None if input.rect.contains(at.0, at.1) => Some(self.chooser.path().to_string()),
+            None => None,
+        }
+    }
+
+    /// **What files from outside the folder shown are copied as**, into
+    /// `folder`: each under its own name where no entry has it, and else
+    /// beside it as a paste names a copy, never two the same.
+    fn copies_into(&self, paths: &[String], folder: &str) -> Vec<Change> {
+        let mut given: Vec<String> = Vec::new();
+        paths
+            .iter()
+            .map(|path| {
+                let name = files::copy_name(files::name(path), |name| {
+                    self.chooser.refuses(folder, name).is_some() || given.iter().any(|g| g == name)
+                });
+                given.push(name.clone());
+                Change::Copy(path.clone(), files::join(folder, &name))
+            })
+            .collect()
     }
 
     /// **The delete of the entry selected, asked of its owner**: `"delete"
@@ -836,9 +842,7 @@ impl Files {
         };
         let outer = mesh.clip();
         mesh.set_clip(Some(outer.map_or(list, |c| c.intersect(list))));
-        let tint = clausters_gui_draw::theme::with_alpha(theme.selection, 0.2);
-        mesh.rect(at, tint);
-        mesh.border(at, ctx.scale, theme.selection);
+        crate::host::graphics::controls::drop_place(mesh, at, ctx.scale, theme);
         mesh.set_clip(outer);
     }
 
@@ -1097,14 +1101,25 @@ impl Element for Files {
 
     /// **A file or a folder of what the list shows**, carried over a folder
     /// it can go into ([`Self::drop_into`]), where the owner left the cut
-    /// in: one at a time, since the list asks one change at a time.
+    /// in, one at a time; and **files from outside the folder shown**, as
+    /// many as are carried, over the folder they would be copied into,
+    /// where the owner left the paste in.
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
         let input = &self.placed(input);
         let paths = carry.strings();
+        let root = self.chooser.path();
         let into = match &paths[..] {
-            [path] if carry.kind == FILES && self.tools.contains(&Tool::Cut) => {
-                self.drop_into(path, at, input)
-            }
+            _ if carry.kind != FILES => None,
+            [path] if files::within(path, root) => self
+                .tools
+                .contains(&Tool::Cut)
+                .then(|| self.drop_into(path, at, input))
+                .flatten(),
+            [_, ..] if paths.iter().all(|p| !files::within(p, root)) => self
+                .tools
+                .contains(&Tool::Paste)
+                .then(|| self.folder_under(at, input))
+                .flatten(),
             _ => None,
         };
         let taken = into.is_some();
@@ -1117,11 +1132,22 @@ impl Element for Files {
     }
 
     /// **What is let go over a folder is moved there**, asked as the list's
-    /// other moves are.
+    /// other moves are, and **what came from outside is copied there**,
+    /// beside what is there and never over it.
     fn carry_dropped(&mut self, carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
-        if let (Some(into), [path]) = (self.drop_at.take(), &carry.strings()[..]) {
-            let to = files::join(&into, files::name(path));
-            self.chooser.ask_change(Change::Rename(path.clone(), to));
+        let Some(into) = self.drop_at.take() else {
+            return Events::none();
+        };
+        let paths = carry.strings();
+        match &paths[..] {
+            [path] if files::within(path, self.chooser.path()) => {
+                let to = files::join(&into, files::name(path));
+                self.chooser.ask_change(Change::Rename(path.clone(), to));
+            }
+            _ => {
+                let copies = self.copies_into(&paths, &into);
+                self.chooser.ask_changes(copies);
+            }
         }
         Events::none()
     }
@@ -2393,6 +2419,52 @@ mod tests {
         f.set("tools", &Value::from("[]"));
         assert_eq!(drag(&mut f, 4, row[0]).1, None);
         assert!(f.pressed.is_none() && f.drop_at.is_none());
+    }
+
+    /// **Files from outside the folder shown are copied into the folder
+    /// under the pointer**, all of them, one after the other, a name taken
+    /// kept and the copy named beside it; never with the paste left out, and
+    /// never a carry of files inside and outside together.
+    #[test]
+    fn files_from_outside_are_copied_into_the_folder_under_the_pointer() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"/work","tree":true,"tools":["paste"]}"#);
+        serve(&mut f, WORK);
+        f.set_open("/work/audio", true);
+        serve(&mut f, WORK);
+        assert_eq!(tree(&f), ["audio", "  take.wav", "synths", "main.py"]);
+        let desk = Carry::new(
+            "files",
+            serde_json::json!(["/desk/take.wav", "/desk/new.wav"]),
+            Default::default(),
+        );
+        // over a file of the folder, the folder it is in
+        let to = on_row(&f, &m, 1);
+        assert!(f.carry_over(&desk, to, &input(&m)));
+        assert_eq!(f.drop_at.as_deref(), Some("/work/audio"));
+        f.carry_dropped(&desk, to, &input(&m));
+        f.carry_gone();
+        let first = f.wants_change().expect("asked");
+        assert_eq!(
+            first.change,
+            Change::Copy("/desk/take.wav".into(), "/work/audio/take copy.wav".into())
+        );
+        assert!(f.wants_change().is_none(), "one at a time");
+        f.changed(&first, Ok(()));
+        let second = f.wants_change().expect("the next once answered");
+        assert_eq!(
+            second.change,
+            Change::Copy("/desk/new.wav".into(), "/work/audio/new.wav".into())
+        );
+        // inside and outside together, and with no paste: refused
+        let mixed = Carry::new(
+            "files",
+            serde_json::json!(["/desk/take.wav", "/work/main.py"]),
+            Default::default(),
+        );
+        assert!(!f.carry_over(&mixed, to, &input(&m)));
+        f.set("tools", &Value::from("[]"));
+        assert!(!f.carry_over(&desk, to, &input(&m)));
     }
 
     /// **A cut and a paste move, a copy and a paste copy**, into the folder

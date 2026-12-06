@@ -1223,6 +1223,16 @@ pub(super) fn draw_popups(
 ) {
     let m = inputs.metrics;
     over.set_ink(Ink::default());
+    // where a carry would be let go, on a widget that declares it takes it
+    if let Some(p) = popups
+        .taking
+        .and_then(|id| placed.iter().find(|p| p.widget.id == Some(id)))
+    {
+        over.set_clip(Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect))));
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        crate::host::graphics::controls::drop_place(over, p.rect, p.scale, th);
+        over.set_clip(None);
+    }
     if let Some(stack) = &popups.stack {
         // A list reads as part of what opened it, so it draws in the owner's
         // theme group where it has an owner.

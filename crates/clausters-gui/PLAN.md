@@ -1544,8 +1544,15 @@ kinds (the roll and the score editor read the same score files; the
 audio editor and the multitrack the same sound files), and the places
 that take files are large enough to aim at.
 
-- ⬜ **G65 - A surface takes files by what it declares, and the code
-  element takes a path.**
+- ✅ **G65 - A surface takes files by what it declares, and the code
+  element takes a path.** *(Done 2026-12-06: `host::widget::takes`, read
+  by the carry after the element under the pointer declines
+  (`interact::taker`, the innermost declaring widget, a window included);
+  the mark is the popup layer's (`Popups::taking`), drawn with the look a
+  chooser's folder has, now one function (`controls::drop_place`). The
+  code element's `base` and drop caret; the chooser's copies asked one
+  after the other (`Chooser::ask_changes`). How the owner learns a drop
+  on a declared widget is `"dropped" kind items null` from that widget.)*
   - **A declared target.** An element given `takes` (its kind and the
     extensions it accepts, as a `files` chooser's `actions` filter them)
     takes a carry of that kind whose files all match, anywhere over it,

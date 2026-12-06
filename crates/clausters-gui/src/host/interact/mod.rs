@@ -46,5 +46,5 @@ mod tests;
 /// machine names one placement rather than two.
 pub(crate) use coords::{Coords, Frame, Hit, TimeAxis, plane_of, sample_at, time_of};
 pub(crate) use edit::scroll_set_view;
-pub(crate) use hit::{hit, sole_time_axis};
+pub(crate) use hit::{hit, sole_time_axis, taker};
 pub(crate) use read::plane_can_pan;

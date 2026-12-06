@@ -67,7 +67,7 @@ use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::popup::{Note, Own, OwnList};
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, Input, Key, KeyInput, Live, Mods, Needs, Verb,
+    Carry, Claim, Ctx, Element, Events, Input, Key, KeyInput, Live, Mods, Needs, Verb,
 };
 use crate::host::widget::parse;
 use crate::host::widget::size::Natural;
@@ -130,6 +130,13 @@ pub struct CodeView {
     /// Something of the help opened since the host last asked
     /// ([`Element::take_opened`]).
     opened: bool,
+    /// **The folder a path dropped on it is written from** (the `base`
+    /// prop): a file inside it is inserted relative to it, any other
+    /// absolute.
+    base: String,
+    /// Where a path carried over the text would be inserted, drawn as a
+    /// caret while it is there.
+    drop_at: Option<usize>,
 }
 
 /// Where the parts of the element are, at the scale it is drawn at.
@@ -170,6 +177,8 @@ impl CodeView {
             flash: None,
             help: Help::default(),
             opened: false,
+            base: String::new(),
+            drop_at: None,
         };
         for (key, value) in props {
             view.set(key, value);
@@ -1008,6 +1017,12 @@ impl CodeView {
                 let w = (1.5 * ctx.scale).round().max(1.0);
                 mesh.rect(Rect::new(cx.round(), y, w, g.row_h), theme.text);
             }
+            // where a path carried over it would go, held still
+            if let Some(pos) = self.drop_at.filter(|&p| self.code.line_of(p) == n) {
+                let cx = left + Self::x_of(line, pos - start, &g);
+                let w = (2.0 * ctx.scale).round().max(1.0);
+                mesh.rect(Rect::new(cx.round(), y, w, g.row_h), theme.selection);
+            }
         }
         // the scroll bars, where there is more than is seen
         mesh.set_clip(Some(clip(area)));
@@ -1173,6 +1188,7 @@ impl Element for CodeView {
                 })
                 .is_some(),
             "indent" => Indent::parse(v).map(|i| self.code.indent = i).is_some(),
+            "base" => v.as_str().map(|b| self.base = b.to_string()).is_some(),
             "line_numbers" => parse::truthy(v).map(|b| self.line_numbers = b).is_some(),
             "paragraph" => parse::truthy(v)
                 .map(|b| {
@@ -1435,6 +1451,42 @@ impl Element for CodeView {
 
     fn holds_selection(&self) -> Option<bool> {
         Some(self.code.selected().is_some())
+    }
+
+    /// **Files carried over the text**: the place a path would go is drawn
+    /// as a caret where the pointer is.
+    fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
+        let g = self.geometry(input.rect, input.scale, input.metrics);
+        let over = carry.kind == crate::host::front::outside::FILES
+            && !carry.strings().is_empty()
+            && g.text.contains(at.0, at.1);
+        self.drop_at = over.then(|| self.pos_at(at, &g));
+        over
+    }
+
+    fn carry_gone(&mut self) {
+        self.drop_at = None;
+    }
+
+    /// **The paths let go are inserted where the caret was drawn**, as
+    /// plain text, one a line, as a paste inserts: one step of the history.
+    /// A file within [`base`](Self::base) is written relative to it.
+    fn carry_dropped(&mut self, carry: &Carry, _at: (f64, f64), _input: &Input) -> Events {
+        let Some(pos) = self.drop_at.take() else {
+            return Events::none();
+        };
+        let text = carry
+            .strings()
+            .iter()
+            .map(|path| clausters_apps::files::relative(path, &self.base))
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.code.place(pos, false);
+        if self.code.paste(&text) {
+            self.changed()
+        } else {
+            Events::none()
+        }
     }
 
     /// The middle button: the caret where the pointer is, the text put there.

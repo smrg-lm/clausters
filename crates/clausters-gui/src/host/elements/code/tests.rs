@@ -830,3 +830,35 @@ fn a_live_text_size_is_clamped_as_the_defs() {
         assert_eq!(live.text_size, from_def.text_size);
     }
 }
+
+/// **Files let go over the text insert their paths at the caret drawn**:
+/// relative to `base` for a file inside it, absolute for one outside, one a
+/// line, undone in one step; any other carry is refused.
+#[test]
+fn a_file_dropped_inserts_its_path_at_the_caret_drawn() {
+    use crate::host::widget::element::Proxy;
+    let m = Metrics::default();
+    let mut v = view(r#"{"text": "x = ''\n", "base": "/p/work"}"#);
+    let g = v.geometry(RECT, 1.0, &m);
+    let at = (
+        f64::from(g.text.x + 5.0 * g.cell + 1.0),
+        f64::from(g.text.y + 0.5 * g.row_h),
+    );
+    let files = Carry::new(
+        "files",
+        serde_json::json!(["/p/work/takes/a.wav", "/elsewhere/b.wav"]),
+        Proxy::default(),
+    );
+    let sources = Carry::new("sources", serde_json::json!([1]), Proxy::default());
+    assert!(!v.carry_over(&sources, at, &input(&m, 1)));
+    assert!(v.carry_over(&files, at, &input(&m, 1)));
+    assert_eq!(v.drop_at, Some(5), "the caret drawn between the quotes");
+    assert!(fills(&frame(&v, false), Theme::default().selection));
+    v.carry_dropped(&files, at, &input(&m, 1));
+    v.carry_gone();
+    assert_eq!(v.code.text(), "x = 'takes/a.wav\n/elsewhere/b.wav'\n");
+    assert!(v.drop_at.is_none());
+    let mut clip = Clip::default();
+    press(&mut v, &mut clip, CTRL, &[Key::Char('z')]);
+    assert_eq!(v.code.text(), "x = ''\n", "one step undoes it");
+}
