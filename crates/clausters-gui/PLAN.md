@@ -1658,13 +1658,3 @@ finished work, where a pending item reads as done.
   the first to be found and asked (a lock the data directory keeps by the
   project's folder, and whatever asks the holder to come forward), and a
   holder that died to be told from one that runs.
-- ⬜ **No book says what a project keeps** *(found 2026-12-06, closing
-  G69)*. What a window keeps and where (`docs/app-behavior.md`, "A window
-  is found as it was left, and what is kept is declared") is in the
-  protocol's reference and in the code editor's README, and nowhere a
-  user reads: `clients/docs/src/projects.md`, which both clients' books
-  include, says what a project is and not that it is found as it was
-  left, what a document carries of its view, what stays on the machine
-  and what a project opened elsewhere brings. **What it takes:** that
-  page's section on it, in the books' own terms, once the entry above
-  settles what a second opening does.

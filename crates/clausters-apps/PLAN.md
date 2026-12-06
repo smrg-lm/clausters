@@ -3814,3 +3814,28 @@ finished work, where a pending item reads as done.
   as its open reads it and its kept view kept where the file still has
   room for it; what becomes of its history is part of what is read in the
   manuals.
+- ⬜ **The applications have no manual, and the editor's book has three
+  chapters** *(found 2026-12-06, closing G69; where it goes decided by
+  the user)*. `crates/clausters-editor/docs` (the desktop's book, whose
+  chapters its page's book shares) is a start, the editor and the Python
+  session, and the five applications it opens (the audio editor, the
+  multitrack, the notes, score and sequence editors) are described
+  nowhere a user reads: what each shows, its gestures, menus and keys,
+  and the verbs a script calls on it. Nor is what a window and a project
+  keep (`docs/app-behavior.md`, "A window is found as it was left, and
+  what is kept is declared"), nor what becomes of a file another program
+  changed. **What it takes:** the editor's book becomes the manual of the
+  editor and of each application, in one book, since the applications
+  are driven from the editor's session by scripts as by hand. First how
+  the editor works in general, in one chapter or several (its windows,
+  projects and what they keep, files changed elsewhere, the
+  documentation), then a part per application, its scripting included.
+  The clients' books keep their API and link to it rather than restate
+  it. It is the book the documentation viewer shows as "clausters-editor"
+  and a book of its own, never a section of another: today it has no
+  `book.toml`, `scripts/check-docs.sh` does not build it, and neither
+  `AGENTS.md` nor the `documentation` skill counts it, so it gains all
+  three and the rule of three books says four. The chapter on what a project keeps follows "A project opens twice,
+  and two programs write over each other's kept state"
+  (`crates/clausters-gui/PLAN.md`), and the one on files changed
+  elsewhere follows the entry above.

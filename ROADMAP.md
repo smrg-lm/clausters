@@ -120,12 +120,13 @@ already carry it.
 - ⬜ **A project opens twice, and two programs write over each other's kept
   state** *(`crates/clausters-gui/PLAN.md`, Found by use)*. The stores read
   again before each change; a second opening brings the first forward.
-- ⬜ **No book says what a project keeps**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. After the entry above,
-  which settles what a second opening does.
 - ⬜ **A file another program changed is told, and never read again**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. A window with nothing
   unsaved reads it again; one with unsaved work asks.
+- ⬜ **The applications have no manual, and the editor's book has three
+  chapters** *(`crates/clausters-apps/PLAN.md`, Found by use)*. The
+  editor's book becomes the manual of the editor and of each application,
+  after the two entries above.
 
 ## 2. Tests and reviews pending
 
