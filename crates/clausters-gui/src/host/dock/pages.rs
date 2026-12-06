@@ -40,6 +40,66 @@ impl Dock {
         self.pages.iter().map(|(name, _)| name.clone()).collect()
     }
 
+    /// **What each page's tab says**: an application's page the name of
+    /// the file its window holds (the path its `dock_tip` says), led by the
+    /// unsaved mark its title leads with; one that holds no file yet, and
+    /// every other page, its own name. Two that would read the same are
+    /// told apart by the nearest folder where their paths part.
+    pub fn page_labels(&self) -> Vec<String> {
+        let names = self.page_names();
+        let apps: Vec<Option<i32>> = (0..names.len()).map(|i| self.page_app(i)).collect();
+        let paths: Vec<Option<&str>> = apps
+            .iter()
+            .map(|app| {
+                let tip = self.tips.get(&(*app)?)?;
+                (!tip.is_empty()).then_some(tip.as_str())
+            })
+            .collect();
+        let base: Vec<String> = names
+            .iter()
+            .zip(&paths)
+            .map(|(name, path)| path.map_or_else(|| name.clone(), |p| file_name(p).to_string()))
+            .collect();
+        (0..names.len())
+            .map(|i| {
+                let mut label = base[i].clone();
+                if let Some(path) = paths[i] {
+                    let others: Vec<&str> = (0..names.len())
+                        .filter(|&j| j != i && base[j] == base[i])
+                        .filter_map(|j| paths[j])
+                        .collect();
+                    if let Some(folder) = parting_folder(path, &others) {
+                        label = format!("{label} - {folder}");
+                    }
+                }
+                let marked = apps[i]
+                    .and_then(|app| self.titles.get(&app))
+                    .is_some_and(|t| t.starts_with(UNSAVED_MARK));
+                if marked && paths[i].is_some() {
+                    label.insert(0, UNSAVED_MARK);
+                }
+                label
+            })
+            .collect()
+    }
+
+    /// **What each page's tab draws**: its label ([`Self::page_labels`]),
+    /// led on an application's page by the icon its window names
+    /// (`dock_icon`).
+    pub(super) fn page_texts(&self) -> Vec<String> {
+        self.page_labels()
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let icon = self
+                    .page_app(i)
+                    .and_then(|app| self.icons.get(&app))
+                    .and_then(|name| font::outline::icon(name));
+                crate::host::graphics::controls::button_text(Some(&label), icon)
+            })
+            .collect()
+    }
+
     /// The name of the page shown.
     pub fn page_name(&self) -> &str {
         &self.pages[self.page].0
@@ -153,7 +213,7 @@ impl Dock {
     /// **The application page `at` holds**, if it is an application's.
     pub fn page_app(&self, at: usize) -> Option<i32> {
         let tree = self.page_tree(at)?;
-        tree.panes().into_iter().find(|p| self.apps.contains(p))
+        tree.panes().into_iter().find(|p| self.apps.contains_key(p))
     }
 
     /// The page pane `pane` is on (the first, for a panel on several).
@@ -166,7 +226,7 @@ impl Dock {
 
     /// Whether pane `pane` is an application ([`Dock::add_on`]).
     pub fn is_app(&self, pane: i32) -> bool {
-        self.apps.contains(&pane)
+        self.apps.contains_key(&pane)
     }
 
     /// **A new page for an application, named `name`** (or `name 2`, and
@@ -210,7 +270,7 @@ impl Dock {
             return Err(format!("no pane {pane}"));
         }
         if self.tree.group_of(pane).is_none()
-            && (self.apps.contains(&pane) || self.page_app(self.page).is_some())
+            && (self.apps.contains_key(&pane) || self.page_app(self.page).is_some())
         {
             return Err("an application is alone on its page".into());
         }
@@ -237,7 +297,7 @@ impl Dock {
     /// Pane `pane` leaves the page shown for page `to` (a new one past the
     /// last), as a column of its own there.
     pub(super) fn move_to_page(&mut self, pane: i32, to: usize) {
-        if to == self.page || self.apps.contains(&pane) || self.page_app(to).is_some() {
+        if to == self.page || self.apps.contains_key(&pane) || self.page_app(to).is_some() {
             return;
         }
         self.tree.remove(pane);
@@ -312,7 +372,7 @@ impl Dock {
         let r = self.page_strip();
         let m = self.metrics();
         let size = self.text_size();
-        let names = self.page_names();
+        let names = self.page_texts();
         let close = m.tab_close;
         let widths: Vec<f32> = names
             .iter()
@@ -430,13 +490,15 @@ impl Dock {
 
     /// Every page with its layout, the one shown's as it stands.
     pub fn pages_json(&self) -> Value {
+        let labels = self.page_labels();
         let pages: Vec<Value> = self
             .pages
             .iter()
             .enumerate()
             .map(|(i, (name, tree))| {
                 let tree = if i == self.page { &self.tree } else { tree };
-                json!({"name": name, "layout": tree.to_json()})
+                // what its tab says, beside the name a call names it by
+                json!({"name": name, "label": labels[i], "layout": tree.to_json()})
             })
             .collect();
         json!(pages)
@@ -490,4 +552,37 @@ impl Dock {
         self.dirty.chrome = true;
         Ok(())
     }
+}
+
+/// **The mark an application's title leads with** while its window holds
+/// work its file does not (`docs/gui-protocol.md`, `window`).
+const UNSAVED_MARK: char = '*';
+
+/// The last part of `path`.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// **The folder that tells `path` apart from `others`**, files of the same
+/// name: the nearest of its folders, going up, whose name differs from the
+/// folder as far up in each of them. `None` with no others, and where no
+/// folder does (one path twice).
+fn parting_folder<'a>(path: &'a str, others: &[&str]) -> Option<&'a str> {
+    if others.is_empty() {
+        return None;
+    }
+    let mine = folders_up(path);
+    let theirs: Vec<Vec<&str>> = others.iter().map(|o| folders_up(o)).collect();
+    mine.iter()
+        .enumerate()
+        .find(|(depth, folder)| theirs.iter().all(|t| t.get(*depth) != Some(folder)))
+        .map(|(_, folder)| *folder)
+}
+
+/// The folders of `path`, the nearest first.
+fn folders_up(path: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = path.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    parts.pop();
+    parts.reverse();
+    parts
 }

@@ -548,12 +548,13 @@ fn a_multitrack_with_unsaved_work_marks_its_title() {
         json!({"do": {"verb": "save", "path": path.to_str().unwrap()}}),
     );
     assert!(saved.get("raised").is_none(), "{saved}");
+    // saved, it names its file
     until(&mut host, "the save never took the mark away", |host| {
-        title(host) == "song"
+        title(host) == "song.json - song"
     });
     ask(&mut host, def_id, json!({"do": {"verb": "undo"}}));
     until(&mut host, "the undo never marked the title", |host| {
-        title(host) == "*song"
+        title(host) == "*song.json - song"
     });
     host.close_audio(def_id);
     let _ = std::fs::remove_dir_all(&folder);
@@ -1422,7 +1423,10 @@ fn a_window_with_unsaved_work_marks_its_title() {
         def_id,
         json!({"do": {"verb": "save", "request": {"path": out.to_string_lossy()}}}),
     );
-    assert_eq!(turned(&mut host, false).0, plain);
+    // saved as another file, the title names it
+    let name = out.file_name().unwrap().to_string_lossy().into_owned();
+    let base = plain.rsplit(" - ").next().unwrap().to_string();
+    assert_eq!(turned(&mut host, false).0, format!("{name} - {base}"));
     let undo = host.event_message(def_id, 2, vec![OscType::String("undo".into())]);
     assert!(host.deliver(def_id, &undo));
     turned(&mut host, true);

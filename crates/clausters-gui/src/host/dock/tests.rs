@@ -1210,7 +1210,7 @@ fn a_documents_tab_shows_its_changes_and_its_tip() {
     assert!(!ws.elapsed(1000.0), "the clock starts");
     assert!(!ws.elapsed(1300.0));
     assert!(ws.elapsed(1700.0), "rested long enough");
-    assert_eq!(ws.shown_tip(), Some((1, "/home/a.py")));
+    assert_eq!(ws.shown_tip(), Some((1, "/home/a.py".to_string())));
     assert!(!ws.waiting());
     ws.moved(300.0, 200.0);
     assert_eq!(ws.shown_tip(), None, "gone as the pointer leaves");
@@ -1467,4 +1467,57 @@ fn the_tour_starts_at_the_tab_on_screen_and_comes_round() {
         [5, 1, 2, 3, 4],
         "then the next page, in its order"
     );
+}
+
+/// **An application's page tab says its file**: the file's name, its
+/// unsaved mark, the nearest folder that tells two of one name apart, and
+/// under a resting pointer the application and the whole path; a page with
+/// no file yet keeps its name.
+#[test]
+fn an_applications_page_tab_says_its_file() {
+    let mut ws = dock((900, 400), 4.0, &[1]);
+    for (id, title, tip) in [
+        (7, "piece.mei - Score", "/work/one/piece.mei"),
+        (8, "*piece.mei - Score", "/work/two/piece.mei"),
+        (9, "Score", ""),
+    ] {
+        assert!(ws.add_on(id, Some("Score")));
+        ws.describe(
+            id,
+            PaneLook {
+                title: Some(title.into()),
+                tip: Some(tip.into()),
+                icon: Some("music".into()),
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        ws.page_labels(),
+        [FIRST_PAGE, "piece.mei - one", "*piece.mei - two", "Score 3"]
+    );
+    assert_eq!(
+        ws.page_names(),
+        [FIRST_PAGE, "Score", "Score 2", "Score 3"],
+        "the names a call addresses stay"
+    );
+    assert_eq!(ws.pages_json()[1]["label"], "piece.mei - one");
+    // its tab leads with the application's icon, where the host carries it
+    if let Some(icon) = clausters_gui_draw::font::outline::icon("music") {
+        assert_eq!(ws.page_texts()[1], format!("{icon} piece.mei - one"));
+    }
+    // rested on, its tab says the application and the path
+    let tab = ws.page_tab(1).expect("its tab");
+    ws.moved(f64::from(tab.x + 6.0), f64::from(tab.y + 4.0));
+    assert!(ws.waiting());
+    ws.elapsed(1000.0);
+    assert!(ws.elapsed(2000.0));
+    assert_eq!(
+        ws.shown_tip(),
+        Some((7, "Score: /work/one/piece.mei".to_string()))
+    );
+    // one with no file shows no tip
+    let tab = ws.page_tab(3).expect("its tab");
+    ws.moved(f64::from(tab.x + 6.0), f64::from(tab.y + 4.0));
+    assert!(!ws.waiting());
 }

@@ -649,6 +649,16 @@ impl App {
         }
     }
 
+    /// **The icon its page's tab leads with in a dock** (`dock_icon`), so
+    /// the kind reads at a glance beside the document's name.
+    pub fn icon(self) -> &'static str {
+        match self {
+            App::Audio => "audio-waveform",
+            App::Multitrack => "layers",
+            App::Notes => "keyboard-music",
+        }
+    }
+
     /// **The key the host keeps the application's window size under**
     /// (`remember`): the application's kind, apart from the name its page
     /// shows, so renaming a page never loses the sizes the host remembers.
@@ -681,6 +691,7 @@ pub fn dress(window: &mut Value, app: App, menu: Value, toolbar: Value) {
         return;
     };
     map.insert("dock_page".into(), json!(app.page()));
+    map.insert("dock_icon".into(), json!(app.icon()));
     map.insert("remember".into(), json!(app.remember()));
     map.insert("menu".into(), menu);
     // a window with no tools has no row for them
@@ -946,6 +957,7 @@ pub(crate) mod tests {
         address(&mut window, 4);
         assert_eq!(window["main"], 4);
         assert_eq!(window["dock_page"], "Roll");
+        assert_eq!(window["dock_icon"], "keyboard-music");
         assert_eq!(window["remember"], "Notes");
         assert_eq!(window["children"][0]["type"], "layout");
         assert_eq!(window["children"][1]["id"], 4);

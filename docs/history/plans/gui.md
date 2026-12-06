@@ -11632,3 +11632,41 @@ module of its own.
   arrives under a menu opened after it shows nothing. The code element's
   own check on a rest is gone into it; what stays its own is that a card
   the hand asks for replaces the completions, which is the same rule.
+- ✅ **An application's page tab names its kind, not its document**
+  *(found 2026-12-06 by the user, with several score editors open over
+  different files)*. The dock opens an application on a page named after
+  it, numbered from the second (`Score`, `Score 2`), and the name stays
+  while files are opened and saved in it (`Dock::open_app_page`). With
+  several score editors, multitracks or rolls over different files, the
+  tabs do not say which is which, and the page has to be shown to find
+  out. The audio editor holds many files in one window, so a second one is
+  possible and seldom needed, but the same rule holds for it. **What it
+  takes:** the tab says the document, which the application's window
+  already says in its `title`, kept current with the unsaved mark leading
+  it (`Editing::window_title` in the applications): an application's page
+  tab draws its window's title, and the page's name stays what it is, the
+  identity the dock's calls name a page by (`page_rename`, `page_close`),
+  so a label that follows the document does not move what a script
+  addresses. Around it:
+  - the application's icon before the title, so the kind still reads at a
+    glance without its name;
+  - the tip says the application and the document's whole path;
+  - two documents of the same name in different folders are told apart by
+    the nearest folder that differs, after the name;
+  - the strip's overflow list and the `pages` answer of `/gui_dock` show
+    the same title, beside the page's name in the answer.
+  One rule in `host::dock::pages`, drawn alike natively and in a page.
+  **Fixed 2026-12-06.** The owner of the label is the dock
+  (`Dock::page_labels` in `host::dock::pages`): an application's page tab
+  says the file its window holds, read from the window's `dock_tip`, which
+  the applications now set to the document's path
+  (`Editing::document_path`) beside the title they already kept current;
+  the unsaved mark leads it as it leads the title, and two of one name
+  gain the nearest folder where their paths part. A new window prop,
+  `dock_icon`, gives the icon the tab leads with (each application names
+  one); the tip says the page's name and the whole path; the `pages`
+  answer carries each page's `label` beside its `name`, which stays what
+  the dock's calls address. The overflow list holds no application's page,
+  so it needed nothing. The window's title also names its file now
+  (`take.wav - Audio`), so a desktop title bar tells two windows apart
+  too.

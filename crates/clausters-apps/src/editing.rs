@@ -1057,7 +1057,14 @@ impl Editing {
             }
             _ => return None,
         };
-        Some((title.to_string(), asks, unsaved))
+        // **the document first**: a window over a file says which, as
+        // `take.wav - Audio`, so two windows of one application are told
+        // apart; one no file holds yet says the application alone
+        let title = match self.document_path(member) {
+            Some(path) => format!("{} - {title}", crate::files::name(&path)),
+            None => title.to_string(),
+        };
+        Some((title, asks, unsaved))
     }
 
     /// **The audio member that holds the sound file at `path`**, and that

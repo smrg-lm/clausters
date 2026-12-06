@@ -182,6 +182,11 @@ pub enum WidgetKind {
         /// The `dock_tip` prop: **what its tab says under a resting
         /// pointer** in a dock -- an editor's file's path. None by default.
         dock_tip: Option<String>,
+        /// The `dock_icon` prop: **the icon an application's page tab
+        /// leads with** in a dock, a name of the icons the host carries,
+        /// so the kind reads at a glance beside the document's name. None
+        /// by default.
+        dock_icon: Option<String>,
         /// The `remember` prop: **the key the host keeps this window's size
         /// under** ([`sizes`](crate::host::sizes)). A window that names one
         /// opens at the size it was last left at, wherever its owner opens it

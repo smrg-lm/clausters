@@ -260,6 +260,7 @@ pub fn window(w: Window<'_>) -> Value {
     if let (Some(menu), Some(map)) = (menu, window.as_object_mut()) {
         map.insert("menu".into(), menu);
         map.insert("dock_page".into(), json!("Score"));
+        map.insert("dock_icon".into(), json!("music"));
         map.insert("remember".into(), json!("Score"));
     }
     if let (false, Some(map)) = (glyphs.is_empty(), window.as_object_mut()) {

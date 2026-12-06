@@ -1127,7 +1127,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
          history: bool | None = None, dock_page: str | None = None,
          dock_edge: str | None = None, dock_tab: bool | None = None,
          dock_fold: bool | None = None,
-         dock_tip: str | None = None, remember: str | None = None,
+         dock_tip: str | None = None, dock_icon: str | None = None,
+         remember: str | None = None,
          header: int | None = None,
          closable: bool | None = None, modified: bool | None = None,
          progress: float | None = None, progress_label: str | None = None,
@@ -1217,7 +1218,12 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     with a dock: it opens on a new page of its own, named by it (and numbered
     when the name is taken), which holds it alone and goes as it closes. With
     none the window is a panel, on the page shown, or on the first that is no
-    application's; a host with no dock reads nothing in it.
+    application's; a host with no dock reads nothing in it. Its page's tab
+    says the file the window holds, as its ``dock_tip`` gives it, where it
+    gives one: the file's name, the nearest folder that tells two of one
+    name apart, and the application and the whole path under a resting
+    pointer. ``dock_icon`` names an icon the host carries for that tab to
+    lead with, so the kind still reads at a glance.
 
     ``dock_edge`` (``"top"`` or ``"bottom"``) puts the window **along that
     edge of the dock**, across its width, on every page and outside the
@@ -1315,6 +1321,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
         extra["dock_fold"] = 1 if dock_fold else 0
     if dock_tip is not None:
         extra["dock_tip"] = dock_tip
+    if dock_icon is not None:
+        extra["dock_icon"] = dock_icon
     if remember is not None:
         extra["remember"] = remember
     if header is not None:

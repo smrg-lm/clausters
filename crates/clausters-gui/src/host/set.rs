@@ -257,7 +257,10 @@ impl Host {
                 });
                 if id == root
                     && keys.iter().any(|k| {
-                        matches!(k.as_str(), "title" | "modified" | "closable" | "dock_tip")
+                        matches!(
+                            k.as_str(),
+                            "title" | "modified" | "closable" | "dock_tip" | "dock_icon"
+                        )
                     })
                 {
                     effects.push(HostEffect::Retitle(root));

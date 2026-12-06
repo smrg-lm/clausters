@@ -463,7 +463,7 @@ pub enum HostEffect {
     Raise(i32),
     /// **The title of the window rooted at this id was set** (its `title`
     /// prop, or what a dock shows of it on its tab: `modified`, `closable`,
-    /// `dock_tip`): the front writes it where the window shows one -- a
+    /// `dock_tip`, `dock_icon`): the front writes it where the window shows one -- a
     /// desktop window's title bar, a page's canvas label, a dock's tab.
     Retitle(i32),
     /// A live `/gui_set` changed a widget in the window rooted at this id; the
@@ -1655,6 +1655,7 @@ impl Host {
             closable,
             modified,
             dock_tip,
+            dock_icon,
             ..
         }) = self.window_def(def_id).map(|tree| &tree.kind)
         {
@@ -1663,6 +1664,7 @@ impl Host {
             look.closable = *closable;
             look.modified = *modified;
             look.tip = dock_tip.clone();
+            look.icon = dock_icon.clone();
         }
         look
     }

@@ -1658,6 +1658,12 @@ export function view(
     /** What its tab says under a resting pointer in a dock: a file's path. */
     dockTip?: string;
     /**
+     * **The icon an application's page tab leads with** in a dock, a name
+     * of the icons the host carries, so the kind still reads at a glance
+     * beside the name of the file the window holds.
+     */
+    dockIcon?: string;
+    /**
      * **The key the host keeps the window's size under**: a window that
      * names one opens at the size it was last left at, closed and opened
      * again or in the next run, over its `w`/`h` and its `hug`. The size is
@@ -1730,7 +1736,7 @@ export function view(
 ): View {
     const {
         title, flow, layout, margin, gap, cols, hug, status, plays, keys, verbs, askClose,
-        history, dockPage, dockEdge, dockTab, dockFold, dockTip, remember, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
+        history, dockPage, dockEdge, dockTab, dockFold, dockTip, dockIcon, remember, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
         ...rest
     } = options;
     return node("window", {
@@ -1758,6 +1764,7 @@ export function view(
             ["dock_tab", flag(dockTab)],
             ["dock_fold", flag(dockFold)],
             ["dock_tip", dockTip],
+            ["dock_icon", dockIcon],
             ["remember", remember],
             ["header", header],
             ["closable", flag(closable)],

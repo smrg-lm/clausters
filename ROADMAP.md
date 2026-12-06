@@ -105,10 +105,6 @@ already carry it.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
   keys and not its hand: no caret placed, no word selected.
-- ⬜ **An application's page tab names its kind, not its document**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. Several score editors,
-  multitracks or rolls read `Score`, `Score 2`: the tab draws the window's
-  title instead, with the application's icon and the path in its tip.
 - ⬜ **What happens when a multitrack's `peaks/` is deleted while it is
   open** *(`crates/clausters-apps/PLAN.md`, Found by use)*. A test first;
   peaks are a cache, measured again when missing, never an error.

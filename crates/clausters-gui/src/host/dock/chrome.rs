@@ -58,11 +58,13 @@ impl Dock {
         }
         // a tab's tip, at the tab it was rested on
         if let Some((pane, text)) = self.shown_tip()
-            && let Some(tab) = self.tab_rect(pane)
+            && let Some(tab) = self
+                .tab_rect(pane)
+                .or_else(|| self.page_tab(self.page_of(pane)?))
         {
             let tip = Tip {
                 widget: pane,
-                text: text.to_string(),
+                text,
                 key: None,
                 anchor: tab,
             };
@@ -127,7 +129,7 @@ impl Dock {
             .to_string(),
             Landing::Join { .. } => "Tabs".to_string(),
             Landing::Out => "New window".to_string(),
-            Landing::Page(i) => self.page_names().get(i).cloned().unwrap_or_default(),
+            Landing::Page(i) => self.page_labels().get(i).cloned().unwrap_or_default(),
         }
     }
 
@@ -154,7 +156,7 @@ impl Dock {
         let size = self.text_size();
         let strip = self.page_strip();
         let lit = self.lit_page();
-        let names = self.page_names();
+        let names = self.page_texts();
         let shown = self.page_index();
         let (mesh, m, theme) = d.parts();
         mesh.rect(strip, theme.status_bar);

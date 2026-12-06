@@ -70,6 +70,10 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
             *dock_tip = v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
             true
         }
+        WidgetKind::Window { dock_icon, .. } if key == "dock_icon" => {
+            *dock_icon = v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+            true
+        }
         // What a `layout` shows of itself -- its title, its frame, whether it
         // is folded or a dialog -- is the layout's alone, answered before the
         // arm it shares with the window.

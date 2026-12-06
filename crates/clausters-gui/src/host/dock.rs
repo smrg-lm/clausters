@@ -188,6 +188,8 @@ pub struct PaneLook {
     pub closable: bool,
     pub modified: bool,
     pub tip: Option<String>,
+    /// The icon its application's page tab leads with (`dock_icon`).
+    pub icon: Option<String>,
     /// Whether its panel may fold to its bar (`dock_fold`).
     pub fold: bool,
 }
@@ -276,8 +278,9 @@ pub struct Dock {
     /// Which page is shown.
     page: usize,
     /// **The panes that are applications** (their window names a
-    /// `dock_page`): each on a page of its own, which holds it alone.
-    apps: HashSet<i32>,
+    /// `dock_page`), each with that name: each on a page of its own, which
+    /// holds it alone.
+    apps: HashMap<i32, String>,
     /// Every pane the dock holds, in the order they came: on the shown page,
     /// on another, or on none -- a pane no page names is kept, and shown
     /// again by putting it on one.
@@ -292,6 +295,8 @@ pub struct Dock {
     metrics: Metrics,
     /// Each pane's tab title.
     titles: HashMap<i32, String>,
+    /// The icon each application's page tab leads with (`dock_icon`).
+    icons: HashMap<i32, String>,
     /// The panes that are documents, shown as a tab even alone
     /// ([`Dock::set_tab`]).
     tabbed: HashSet<i32>,
@@ -351,13 +356,14 @@ impl Dock {
             tree: Node::default(),
             pages: vec![(FIRST_PAGE.to_string(), Node::default())],
             page: 0,
-            apps: HashSet::new(),
+            apps: HashMap::new(),
             members: Vec::new(),
             groups: Vec::new(),
             dividers: Vec::new(),
             size,
             metrics,
             titles: HashMap::new(),
+            icons: HashMap::new(),
             tabbed: HashSet::new(),
             headed: HashSet::new(),
             fixed: HashSet::new(),
@@ -515,7 +521,11 @@ impl Dock {
             Some(t) => self.tips.insert(def_id, t.clone()).as_ref() != Some(&t),
             None => self.tips.remove(&def_id).is_some(),
         };
-        if modified || tip {
+        let icon = match look.icon {
+            Some(i) => self.icons.insert(def_id, i.clone()).as_ref() != Some(&i),
+            None => self.icons.remove(&def_id).is_some(),
+        };
+        if modified || tip || icon {
             self.dirty.chrome = true;
         }
     }
@@ -637,7 +647,9 @@ impl Dock {
         self.tip.is_none()
             && self.menu.is_none()
             && !self.overlays.iter().any(|o| o.keys)
-            && self.rest.is_some_and(|(p, _)| self.tips.contains_key(&p))
+            && self
+                .rest
+                .is_some_and(|(p, _)| self.tips.get(&p).is_some_and(|t| !t.is_empty()))
     }
 
     /// **The front's clock, at `now_ms`**: a tab rested on long enough shows
@@ -670,10 +682,15 @@ impl Dock {
         self.entrance.moving(now_ms)
     }
 
-    /// The tab whose tip shows, and what it says.
-    pub(super) fn shown_tip(&self) -> Option<(i32, &str)> {
+    /// The tab whose tip shows, and what it says: an application's, on its
+    /// page's tab, says the application and its file's path.
+    pub(super) fn shown_tip(&self) -> Option<(i32, String)> {
         let pane = self.tip?;
-        self.tips.get(&pane).map(|t| (pane, t.as_str()))
+        let tip = self.tips.get(&pane).filter(|t| !t.is_empty())?;
+        Some(match self.apps.get(&pane) {
+            Some(app) => (pane, format!("{app}: {tip}")),
+            None => (pane, tip.clone()),
+        })
     }
 
     /// **The middle button went down**: on a tab it closes that tab's
@@ -722,7 +739,7 @@ impl Dock {
         self.members.push(def_id);
         match page {
             Some(name) => {
-                self.apps.insert(def_id);
+                self.apps.insert(def_id, name.to_string());
                 self.open_app_page(name);
             }
             None => self.leave_app_page(),
@@ -740,7 +757,7 @@ impl Dock {
             return false;
         }
         // an application's page goes with it
-        if self.apps.remove(&def_id)
+        if self.apps.remove(&def_id).is_some()
             && let Some(at) = self.page_of(def_id)
         {
             self.drop_page(at);
@@ -1023,6 +1040,11 @@ impl Dock {
         }
         let tab = self
             .tab_at(x, y)
+            .or_else(|| match self.page_at(x, y) {
+                // an application's page's tab says its file
+                Some(PagePart::Tab(i)) => self.page_app(i),
+                _ => None,
+            })
             .filter(|_| self.overlay_at(x, y).is_none());
         self.rest_on(tab);
         let to = self.at(x, y);
@@ -1295,7 +1317,7 @@ impl Dock {
 
     /// **Moves pane `pane`** where a dragged tab would land.
     pub fn land(&mut self, pane: i32, landing: Landing) -> Result<(), String> {
-        let app = |p: i32| self.apps.contains(&p);
+        let app = |p: i32| self.apps.contains_key(&p);
         if let Landing::Join { of, .. } | Landing::Split { of, .. } = landing
             && (app(pane) || app(of))
         {
@@ -1306,7 +1328,7 @@ impl Dock {
             Landing::Split { of, side } => self.tree.split(pane, side, of)?,
             Landing::Out => return Err("a pane is taken out by the front that holds it".into()),
             Landing::Page(to) => {
-                if self.apps.contains(&pane) || self.page_app(to).is_some() {
+                if self.apps.contains_key(&pane) || self.page_app(to).is_some() {
                     return Err("an application is alone on its page".into());
                 }
                 self.move_to_page(pane, to);

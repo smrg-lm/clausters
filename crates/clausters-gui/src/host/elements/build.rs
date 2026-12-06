@@ -72,6 +72,11 @@ pub(super) fn build_kind(
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
+            dock_icon: props
+                .get("dock_icon")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
             remember: props
                 .get("remember")
                 .and_then(Value::as_str)

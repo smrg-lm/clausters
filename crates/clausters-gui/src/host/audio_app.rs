@@ -450,7 +450,7 @@ struct Window {
     actions: Option<Value>,
     /// **The title last set on it or published with its tree**, so an
     /// unchanged one is not set again.
-    told_title: Option<String>,
+    told_title: Option<(String, String)>,
     /// Whether it opened over no file.
     empty: bool,
 }
@@ -1998,8 +1998,9 @@ impl App {
                     .act(&mut self.editing, member, json!({"verb": "sound"}), 0, None);
             }
         }
-        if let Some(title) = self.title(def_id) {
-            effects.push(json!({"kind": "set", "widget": def_id, "props": {"title": title}}));
+        if let Some((title, tip)) = self.title(def_id) {
+            effects.push(json!({"kind": "set", "widget": def_id,
+                "props": {"title": title, "dock_tip": tip}}));
         }
         let actions = self.actions(def_id);
         self.out.send(
@@ -2045,8 +2046,11 @@ impl App {
             self.windows.get_mut(&def_id),
         ) && tree.is_object()
         {
+            // and its file's path, what its page's tab says under the hand
+            let tip = self.editing.document_path(member).unwrap_or_default();
             tree["title"] = json!(title);
-            window.told_title = Some(title);
+            tree["dock_tip"] = json!(tip);
+            window.told_title = Some((title, tip));
         }
         // **whether it asks before a close loses its work**, read the one
         // way for every application ([`clausters_apps::closing::window_asks`]):
@@ -2095,18 +2099,22 @@ impl App {
         Some(actions)
     }
 
-    /// **The title window `def_id` shows, when it moved**: its own, marked
-    /// while it holds unsaved work ([`Editing::window_title`]), and nothing
-    /// when it reads as it was last set.
-    fn title(&mut self, def_id: i32) -> Option<String> {
+    /// **The title window `def_id` shows, and its file's path, when either
+    /// moved**: its own, marked while it holds unsaved work
+    /// ([`Editing::window_title`]), and the path its page's tab says
+    /// ([`Editing::document_path`]); nothing when they read as they were
+    /// last set.
+    fn title(&mut self, def_id: i32) -> Option<(String, String)> {
         let member = self.windows.get(&def_id)?.member;
         let title = self.editing.window_title(member)?;
+        let tip = self.editing.document_path(member).unwrap_or_default();
+        let told = (title, tip);
         let window = self.windows.get_mut(&def_id)?;
-        if window.told_title.as_ref() == Some(&title) {
+        if window.told_title.as_ref() == Some(&told) {
             return None;
         }
-        window.told_title = Some(title.clone());
-        Some(title)
+        window.told_title = Some(told.clone());
+        Some(told)
     }
 
     /// **The play tools follow their transports**: a window whose transport
