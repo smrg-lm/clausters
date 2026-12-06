@@ -4840,3 +4840,31 @@ nothing.
   place for what else a window opens, `File::opens`, after the files'
   opening and before the saving: the editor puts Open Project, Open
   Recent Project, New Project and Close Project there.
+- ✅ **What happens when a multitrack's `peaks/` is deleted while it is
+  open** *(2026-12-06, asked by the user)*. Nobody has tried it. What
+  reading says: a take's peaks are a file in the multitrack's `peaks/`
+  (`multitrack::sources::peaks_for`), measured by a render that makes the
+  folder again (`editing::multitrack_runs`) when the multitrack is opened
+  and finds one missing; the host maps the file it draws from. So natively
+  a picture already mapped may go on drawing from a file that is gone, a
+  window opened after it or a view asking another level may find nothing,
+  and in a page the storage keeps no such mapping. **What is wanted:** peaks
+  are a cache, so one that is missing is measured again, at the pace of
+  interaction, and is never an error, a blank box or a refusal; the folder
+  is made again; and the same holds for the audio editor's peaks of an
+  open file (`audio::editor::sources::peaks_for_opened`). First a test that
+  deletes the folder under an open multitrack, natively and in a page, to
+  say what happens now.
+  **Fixed 2026-12-06, the multitrack.** The test said what happened:
+  the host drew the take from its samples as soon as its peaks were gone
+  (`host::disk::answer` holds unusable peaks as absent and looks at them
+  again every few turns), natively and in a page alike, since the
+  answerer is one and a gone file is an error from either storage; so
+  nothing was blank or refused, but nothing measured the peaks again, and
+  a take of hours stayed read from its samples for the session. Now the
+  multitrack's window coming back to the front stats each take's peaks
+  and measures the gone ones as an open does, the folder made again
+  (`Editing::measure_gone_peaks`); the host folds them once they are
+  whole. The audio editor's part is not this: its peaks of an open file
+  are in its session's working folder, beside its renders, and is filed
+  on its own.

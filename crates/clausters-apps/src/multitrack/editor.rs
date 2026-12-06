@@ -1578,6 +1578,11 @@ impl MultitrackEditor {
         self.doc.takes.get(&source)
     }
 
+    /// Every take the application resolved, by its source.
+    pub fn takes(&self) -> impl Iterator<Item = (SourceId, &clausters_document::parts::TakeFile)> {
+        self.doc.takes.iter().map(|(id, file)| (*id, file))
+    }
+
     /// **What the tracks' readers read**: each source's shape, and what it
     /// is -- a take's file, or a join's parts over takes' files, read back to
     /// back at the rate of its first part's take. A join over a take the

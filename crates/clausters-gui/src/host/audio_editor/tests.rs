@@ -403,6 +403,32 @@ fn the_host_owns_a_multitrack_opened_from_a_file() {
         props["lists"]["1"]["parts"][0]["peaks"].is_string()
     });
     assert!(folder.join("peaks").is_dir());
+    // **peaks are a cache**: the folder deleted under the open window, the
+    // window coming back measures them again, the folder made again
+    let peaks = ask(
+        &mut host,
+        def_id,
+        json!({"member": {"verb": "props", "widget": widget}}),
+    )["lists"]["1"]["parts"][0]["peaks"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    until(&mut host, "the first measure never finished", |_| {
+        std::path::Path::new(&peaks).is_file()
+    });
+    std::fs::remove_dir_all(folder.join("peaks")).unwrap();
+    let back = host.event_message(
+        def_id,
+        3,
+        vec![
+            OscType::String(clausters_apps::on_disk::BACK.into()),
+            OscType::Int(1),
+        ],
+    );
+    assert!(host.deliver(def_id, &back));
+    until(&mut host, "the peaks were never measured again", |_| {
+        std::path::Path::new(&peaks).is_file()
+    });
     // **what the hand holds is the window's**, read and set by a client
     let mut fx = Vec::new();
     let mut marks = |h: &mut Host, call: Value| h.multitrack_marks(def_id, &call, &mut fx);

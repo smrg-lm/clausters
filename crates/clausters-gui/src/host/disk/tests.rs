@@ -827,3 +827,42 @@ fn near_reads_of_one_file_are_joined() {
         ]
     );
 }
+
+/// **Peaks deleted under a take being drawn are a cache that went**: the
+/// take goes on being drawn, from its samples, the same values its peaks
+/// gave -- through the answerer that read them and through one made after,
+/// as a window opened later is -- and never blank or an error.
+#[test]
+fn peaks_deleted_under_a_drawn_take() {
+    let dir = scratch("peaks-gone");
+    let frames = 1 << 18;
+    let data = noise(frames, 9);
+    let (path, peaks) = take(&dir, "a", &data, 1, true);
+    let l = list(1, vec![part(&path, Some(&peaks), 0, frames, (1, frames))]);
+    let bucket = 1 << 12;
+    let check = |stats: &[f32]| {
+        assert_eq!(stats.len(), frames / bucket * 3);
+        for i in 0..frames / bucket {
+            let want = direct(&l, &[&data], 1, 0, i * bucket, (i + 1) * bucket);
+            assert_eq!(
+                (stats[i * 3], stats[i * 3 + 1]),
+                (want.min, want.max),
+                "bucket {i}"
+            );
+        }
+    };
+    let mut answerer = Answerer::default();
+    let mut io = Disk::default();
+    answerer.define(-7, l.clone());
+    summary(&mut answerer, &mut io, -7, 1 << 14, 1);
+    assert_eq!(answerer.samples_read, 0, "drawn from its peaks");
+    std::fs::remove_file(&peaks).unwrap();
+    // another level, the handles let go of as after many files
+    let mut io = Disk::default();
+    check(&summary(&mut answerer, &mut io, -7, bucket, 1));
+    assert!(answerer.samples_read > 0, "read from its samples");
+    let mut later = Answerer::default();
+    later.define(-8, l.clone());
+    check(&summary(&mut later, &mut io, -8, bucket, 1));
+    let _ = std::fs::remove_dir_all(&dir);
+}

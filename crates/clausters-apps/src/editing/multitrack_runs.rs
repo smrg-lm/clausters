@@ -855,6 +855,49 @@ impl Editing {
     /// **A message of the window's**, as the editing context takes it: the
     /// turn recorded, the edit sounded, the transport asked, the window
     /// answered. Answers whether the multitrack changed.
+    /// **The peaks that went are measured again**: a take whose peaks file
+    /// is no longer there (its multitrack's `peaks/` deleted while it was
+    /// open) is measured into it as an open measures one it does not find,
+    /// the folder made again. Asked as the window comes back, a stat a take:
+    /// until the measure lands the host draws the take from its samples, and
+    /// it folds the new peaks once they are whole. One that cannot start now
+    /// (another operation holds the multitrack) is asked at the next return.
+    fn measure_gone_peaks(&mut self, member: MemberId, ran: &mut Ran) {
+        use crate::multitrack::sources;
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return;
+        };
+        let place = match &editor.file().path {
+            Some(path) => sources::Place::of(path),
+            None => sources::Place::untitled(editor.project()).unwrap_or_default(),
+        };
+        let measured: Vec<_> = editor
+            .takes()
+            .filter(|(_, file)| {
+                file.peaks
+                    .as_deref()
+                    .is_some_and(|peaks| !clausters_core::platform::files::exists(peaks))
+            })
+            .map(|(id, file)| {
+                let info = crate::takes::Header {
+                    frames: file.frames,
+                    channels: file.channels,
+                    rate: file.rate,
+                    codec: String::new(),
+                    sample_format: None,
+                    tags: Vec::new(),
+                };
+                let (peaks, step) = sources::measure(&file.path, &info, &place);
+                (id, peaks, step)
+            })
+            .collect();
+        if measured.is_empty() {
+            return;
+        }
+        let _ = clausters_core::platform::files::create_dir_all(place.folder_of(sources::PEAKS));
+        let _ = self.measure_multitrack(member, measured, ran);
+    }
+
     fn multitrack_event(
         &mut self,
         member: MemberId,
@@ -873,6 +916,13 @@ impl Editing {
             let untitled = file.path.is_none() && !matches!(file.save_to, Some(Some(_)));
             editor.set_unsaved(unsaved);
             editor.set_untitled(untitled);
+        }
+        // **peaks are a cache**: the window back, what went is measured again
+        if event.addr == "/gui_event"
+            && event.args.get(3).and_then(Value::as_str) == Some(crate::on_disk::BACK)
+            && event.args.get(4).map(crate::turn::int) == Some(1)
+        {
+            self.measure_gone_peaks(member, ran);
         }
         let before = self.version;
         let Some(mut turned) = self.event(member, event) else {
