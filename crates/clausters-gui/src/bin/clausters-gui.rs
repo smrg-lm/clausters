@@ -238,7 +238,9 @@ struct Look {
 }
 
 impl Look {
-    fn apply(self, host: &mut Host) {
+    /// The look applied to `host`, and the project it starts in, which one
+    /// another program holds refuses: that one comes to the front instead.
+    fn apply(self, host: &mut Host) -> Result<(), String> {
         host.theme = self.theme;
         host.metrics = self.metrics;
         host.keys = self.keys;
@@ -246,7 +248,16 @@ impl Look {
         host.dock = self.dock;
         host.follow_block = self.follow_block;
         host.set_motion(self.motion);
-        host.set_project(self.project);
+        // a host that keeps what the project was left as holds it, one
+        // program at a time; a headless one is a script's, and holds nothing
+        if !self.headless
+            && let Some(dir) = self.data.user()
+        {
+            host.hold_projects(Box::new(
+                clausters_gui::host::native::holder::DiskHolders::under(&dir),
+            ));
+        }
+        host.set_project(self.project)?;
         load_face(host, self.font, self.headless);
         // a window shown on a screen opens at the size it was left at; a
         // headless host's windows open at what they declare, every run
@@ -274,6 +285,7 @@ impl Look {
             let path = dir.join(clausters_gui::host::remember::PROJECTS_FILE);
             host.keep_projects(clausters_gui::host::remember::Projects::at(path), true);
         }
+        Ok(())
     }
 }
 
@@ -550,7 +562,7 @@ fn run(args: &[String]) -> Result<(), String> {
     host.set_id_share(line.id_share.unwrap_or(IdShare::WHOLE))
         .map_err(|e| e.to_string())?;
     host.set_head_clock(line.clock.unwrap_or_default());
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     if let Some(spec) = server {
         let target = resolve(&spec)?;
         let leg = ServerLeg::connect(target).map_err(|e| format!("client leg: {e}"))?;
@@ -677,7 +689,7 @@ fn load_face(host: &mut Host, path: Option<String>, headless: bool) {
 /// is the editor's own (File -> Save, over the file it opened).
 fn run_audio(path: Option<&str>, udp_bind: SocketAddr, look: Look) -> Result<(), String> {
     let mut host = Host::new();
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     let title = path.map_or_else(|| "Audio".to_string(), file_name);
     host.open_audio(path, &title)
         .map_err(|e| format!("--audio: {e}"))?;
@@ -695,7 +707,7 @@ fn run_roll(
     look: Look,
 ) -> Result<(), String> {
     let mut host = Host::new();
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     let title = match (path.map(file_name), save_to) {
         (Some(name), Some(out)) => format!("{name} -> {out}"),
         (Some(name), None) => name,
@@ -731,7 +743,7 @@ fn run_multitrack(
     look: Look,
 ) -> Result<(), String> {
     let mut host = Host::new();
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     let title = match path {
         None => "Multitrack".to_string(),
         Some(path) => {
@@ -766,7 +778,7 @@ fn run_score(
             .map_err(|e| format!("--score {path}: {e}"))?;
     }
     let mut host = Host::new();
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     let name = path.map(file_name);
     let title = match (name, save_to) {
         (Some(name), Some(out)) => format!("{name} -> {out}"),
@@ -887,7 +899,7 @@ fn run_standalone(
     // the host's server link, so bound widgets drive it directly.
     let mut host = host.with_server_link(ServerLink::Embed(embed));
     host.on_link_attached();
-    look.apply(&mut host);
+    look.apply(&mut host)?;
     host.handle_packet(
         OscPacket::Message(OscMessage {
             addr: "/gui_def".into(),

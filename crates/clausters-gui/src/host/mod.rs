@@ -135,6 +135,7 @@ pub mod files;
 // An application's working folder: held on disk natively, by a Web Lock
 // in a page.
 pub mod header;
+pub mod holder;
 pub mod menu;
 pub mod menubar;
 pub mod popup;
@@ -762,6 +763,14 @@ pub struct Host {
     loads: Vec<(ClientId, Vec<OscType>)>,
     /// A change of project whose question is up ([`project`]).
     turning: Option<project::Turning>,
+    /// **Where this host holds the project it is in** ([`holder`]): none
+    /// holds nothing and refuses nothing.
+    holders: Option<Box<dyn holder::Holders>>,
+    /// A change of project waiting for its hold to be answered.
+    holding: Option<project::Turning>,
+    /// The window that came to the front last, which comes forward when
+    /// another program asks this one to.
+    last_active: Option<i32>,
     /// A quit under way ([`Host::dock_close`]).
     quit: Option<quit::Quitting>,
     /// **What the applications would lose**, as they last said it.
@@ -972,6 +981,9 @@ impl Host {
             kept: None,
             loads: Vec::new(),
             turning: None,
+            holders: None,
+            holding: None,
+            last_active: None,
             quit: None,
             at_risk: Vec::new(),
             dock_tour: (None, Vec::new()),
@@ -1007,6 +1019,7 @@ impl Host {
     pub fn take_effects(&mut self) -> Vec<HostEffect> {
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
         self.tick_audio();
+        self.poll_holders();
         std::mem::take(&mut self.pending_effects)
     }
 

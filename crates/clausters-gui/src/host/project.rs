@@ -8,6 +8,11 @@
 //! their windows, and with work unsaved in them it is asked as a quit is
 //! ([`quit`]), over what the applications hold. What a client
 //! holds -- its own windows, and its documents -- is the client's, and stays.
+//!
+//! **A project is held by one program at a time** ([`holder`]): a host that
+//! holds projects asks to hold one before it starts or goes there, and one
+//! another program holds is not gone to, that program being asked to the
+//! front.
 
 use std::io;
 use std::path::PathBuf;
@@ -16,6 +21,7 @@ use clausters_core::formats::project::{Data, Project};
 use serde_json::{Map, json};
 
 use super::apps::app_reply;
+use super::holder::{Answer, Holders};
 use super::protocol::{int_arg, string_arg};
 use super::remember::{HOST_ENTRY, Projects};
 use super::*;
@@ -48,10 +54,106 @@ impl Host {
     }
 
     /// **Starts the host in `project`**, or in none: what its program found
-    /// before anything opened.
-    pub fn set_project(&mut self, project: Option<Project>) {
-        self.project = project;
+    /// before anything opened. A project another program holds is not
+    /// started in: that program is asked to the front, the host is in none,
+    /// and why is answered.
+    pub fn set_project(&mut self, project: Option<Project>) -> Result<(), String> {
+        if let Some(folder) = self.project_folder()
+            && let Some(holders) = self.holders.as_mut()
+        {
+            holders.release(&folder);
+        }
+        let held = match (&project, self.holders.as_mut()) {
+            (Some(project), Some(holders)) => holders.hold(&folder_of(project)),
+            _ => Answer::Held,
+        };
+        let refused = match held {
+            Answer::Elsewhere(why) => Some(why),
+            Answer::Held | Answer::Waiting => None,
+        };
+        self.project = project.filter(|_| refused.is_none());
         self.place_project();
+        refused.map_or(Ok(()), Err)
+    }
+
+    /// **Holds the projects this host is in where `holders` keeps them**,
+    /// from now on: what a program that keeps what a project was left as
+    /// does before it starts in one ([`holder`]).
+    pub fn hold_projects(&mut self, holders: Box<dyn Holders>) {
+        self.holders = Some(holders);
+    }
+
+    /// **What wakes this host's loop** when a hold is answered or another
+    /// program asks it to the front: its front's.
+    pub fn wake_holders(&mut self, wake: super::holder::Wake) {
+        if let Some(holders) = self.holders.as_mut() {
+            holders.wake_with(wake);
+        }
+    }
+
+    /// Window `def` came to the front: the one brought forward again when
+    /// another program asks.
+    pub(crate) fn came_forward(&mut self, def: i32) {
+        self.last_active = Some(def);
+    }
+
+    /// **What the holds said since the loop last asked**: a change of
+    /// project waiting for its hold goes on or is refused, and a program that
+    /// tried to open the project brings this one's window to the front.
+    pub(super) fn poll_holders(&mut self) {
+        let Some(holders) = self.holders.as_mut() else {
+            return;
+        };
+        let forward = holders.asked_forward();
+        let answered = holders.answered();
+        if forward {
+            let window = self
+                .dock_tour
+                .0
+                .or(self.last_active)
+                .filter(|w| self.window_defs.contains_key(w))
+                .or_else(|| self.window_defs.keys().next().copied());
+            if let Some(window) = window {
+                self.pending_effects.push(HostEffect::Raise(window));
+            }
+        }
+        for (folder, answer) in answered {
+            let wanted = self
+                .holding
+                .as_ref()
+                .is_some_and(|t| t.to.as_ref().map(folder_of).as_deref() == Some(&folder));
+            if !wanted {
+                // a hold nobody waits for any more is let go of
+                if answer == Answer::Held
+                    && let Some(holders) = self.holders.as_mut()
+                {
+                    holders.release(&folder);
+                }
+                continue;
+            }
+            let Some(turning) = self.holding.take() else {
+                continue;
+            };
+            let mut effects = Vec::new();
+            self.held_then_turn(turning, answer, &mut effects);
+            self.pending_effects.extend(effects);
+        }
+    }
+
+    /// **A change of project, its hold answered**: asked about as a quit is
+    /// and then made, or refused, or waiting for the answer.
+    fn held_then_turn(&mut self, turning: Turning, held: Answer, effects: &mut Vec<HostEffect>) {
+        match held {
+            Answer::Held => {
+                self.turning = Some(turning);
+                self.ask_before_turning(effects);
+            }
+            Answer::Waiting => self.holding = Some(turning),
+            Answer::Elsewhere(why) => effects.push(HostEffect::Send {
+                to: turning.from,
+                msg: app_reply(turning.seq, Err(("command".into(), why))),
+            }),
+        }
     }
 
     /// **Keeps what each project was left as in `projects`**, and, with
@@ -281,8 +383,12 @@ impl Host {
                 }
             },
         };
-        if self.quit.is_some() {
-            let why = "the host is asking about unsaved work";
+        if self.quit.is_some() || self.holding.is_some() {
+            let why = if self.quit.is_some() {
+                "the host is asking about unsaved work"
+            } else {
+                "the host is going to another project"
+            };
             return effects.push(HostEffect::Reply(app_reply(
                 seq,
                 Err(("command".into(), why.into())),
@@ -292,8 +398,11 @@ impl Host {
         if root(&to) == root(&self.project) {
             return self.answer_project(from, seq, effects);
         }
-        self.turning = Some(Turning { to, from, seq });
-        self.ask_before_turning(effects);
+        let held = match (&to, self.holders.as_mut()) {
+            (Some(project), Some(holders)) => holders.hold(&folder_of(project)),
+            _ => Answer::Held,
+        };
+        self.held_then_turn(Turning { to, from, seq }, held, effects);
     }
 
     /// Nothing is left to lose: the applications' windows close, each told as
@@ -307,6 +416,12 @@ impl Host {
             self.leaving.insert(window);
             self.closed_by_user(window);
         }
+        // the project left is another program's to hold
+        if let Some(folder) = self.project_folder()
+            && let Some(holders) = self.holders.as_mut()
+        {
+            holders.release(&folder);
+        }
         self.project = turning.to;
         // one opened by hand is offered by the next run
         if let Some(project) = &self.project {
@@ -319,8 +434,14 @@ impl Host {
     }
 
     /// The question was called off: the host stays where it is, and says so.
+    /// The project it was going to, held for it, is let go of.
     pub(super) fn stay_in_project(&mut self, effects: &mut Vec<HostEffect>) {
         if let Some(turning) = self.turning.take() {
+            if let Some(to) = &turning.to
+                && let Some(holders) = self.holders.as_mut()
+            {
+                holders.release(&folder_of(to));
+            }
             self.answer_project(turning.from, turning.seq, effects);
         }
     }
@@ -333,6 +454,11 @@ impl Host {
             msg: app_reply(seq, Ok(json!({ "root": root }))),
         });
     }
+}
+
+/// The folder of `project`, as holds and the projects' entries name it.
+fn folder_of(project: &Project) -> String {
+    project.root().to_string_lossy().into_owned()
 }
 
 /// The project at `folder`, or why there is none. A page's own thread cannot

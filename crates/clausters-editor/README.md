@@ -163,7 +163,12 @@ among the folders the desktop looks in.
   is found as it was left**: in a project, the files, the one on screen and
   the arrangement are the project's, kept by the GUI host in `projects.json`
   in the data folder (`$XDG_DATA_HOME/clausters`) by the project's folder and
-  never inside it; outside a project they are in `settings.json`.
+  never inside it; outside a project they are in `settings.json`. **A
+  project is open in one program at a time**: an editor started in one
+  another program has open brings that program to the front and ends (one
+  that was only going back to its last project starts in none), and Open
+  Project over it says so and stays (the lock is in `held/` in the data
+  folder).
 - The environment, the documentation folder and the startup code are kept in
   `~/.config/clausters-editor/config.json`; the theme, the size of the text,
   the indentation and the window's size and place in `settings.json` beside

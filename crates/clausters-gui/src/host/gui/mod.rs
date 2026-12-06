@@ -345,13 +345,17 @@ pub fn run_local(
 
 /// **An application's thread wakes the loop** when it has said something,
 /// so an answer is read on the next turn rather than at the next input.
+/// The same wake is what a program that asks this one to the front, or a
+/// hold answered, wakes it with.
 fn set_app_wake(host: &mut Host, proxy: &Proxy) {
     let proxy = std::sync::Mutex::new(proxy.clone());
-    host.set_app_wake(Arc::new(move || {
+    let wake: crate::host::holder::Wake = Arc::new(move || {
         if let Ok(proxy) = proxy.lock() {
             let _ = proxy.send_event(UserEvent::AppSaid);
         }
-    }));
+    });
+    host.wake_holders(wake.clone());
+    host.set_app_wake(wake);
 }
 
 /// Whether this machine can draw a window offscreen: an adapter answers, a

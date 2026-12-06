@@ -4408,7 +4408,7 @@ fn a_project_opens_the_windows_it_was_left_with() {
     let gone_path = take("gone-from-project", 4_800);
 
     let mut first = host();
-    first.set_project(Some(project.clone()));
+    first.set_project(Some(project.clone())).unwrap();
     first.keep_projects(Projects::kept_by(Box::new(record.clone())), true);
     let kept = opened(&mut first, &kept_path);
     let gone = opened(&mut first, &gone_path);
@@ -4423,7 +4423,7 @@ fn a_project_opens_the_windows_it_was_left_with() {
 
     // the next run, in the same project: the window over the file still there
     let mut next = host();
-    next.set_project(Some(project));
+    next.set_project(Some(project)).unwrap();
     next.keep_projects(Projects::kept_by(Box::new(record.clone())), true);
     until(&mut next, "the window was never opened again", |h| {
         h.project_windows().len() == 1
@@ -4456,7 +4456,8 @@ fn an_audio_window_finds_its_zoom_in_the_project() {
     let mut host = host();
     host.set_project(Some(clausters_core::formats::project::Project::told(
         folder.clone(),
-    )));
+    )))
+    .unwrap();
     host.keep_projects(Projects::kept_by(Box::new(Shared::default())), false);
     let window = opened(&mut host, &path);
     let take_view = widget_of(&host, window);

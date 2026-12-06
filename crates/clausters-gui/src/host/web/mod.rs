@@ -72,6 +72,8 @@ mod dropped;
 pub(crate) mod engraver;
 mod files;
 mod front;
+// Which tab holds a project: a lock of the browser's.
+mod holder;
 mod input;
 #[cfg(feature = "midi")]
 mod midi;
@@ -498,6 +500,9 @@ impl WebApp {
         host.projects = crate::host::remember::Projects::kept_by(Box::new(
             remember::PageRecord::open(crate::host::remember::PROJECTS_FILE),
         ));
+        // and the project it is in is held by one tab at a time, as a native
+        // program holds it on the disk
+        host.hold_projects(Box::new(holder::PageHolders::new(id)));
         // Text crosses to the browser's clipboard and back (`clipboard`).
         let clipboard_text = clipboard::Text::default();
         host.clipboard

@@ -8,10 +8,14 @@
 //! written through**: the trait answers at once and the page's storage with
 //! promises. What the storage kept is read as the page's host starts, and
 //! the memory reads it in under what this run already holds once it lands.
+//! A change is laid over the copy held at once, and over what the storage
+//! holds when the write reaches it, so what another tab wrote since stays;
+//! and each read starts the copy's read again, so what another tab wrote
+//! is seen from the read after it.
 
 use std::sync::{Arc, Mutex};
 
-use crate::host::remember::Record;
+use crate::host::remember::{Merge, Record};
 
 use super::files::{read_opfs, write_opfs};
 
@@ -19,6 +23,9 @@ use super::files::{read_opfs, write_opfs};
 #[derive(Clone)]
 pub struct PageRecord {
     held: Arc<Mutex<Option<Vec<u8>>>>,
+    /// The changes not written to the storage yet, the first one being
+    /// written; the one write under way takes the rest after it.
+    waiting: Arc<Mutex<Vec<Merge>>>,
     /// The file's path in the page's storage.
     path: String,
 }
@@ -29,6 +36,7 @@ impl PageRecord {
     pub fn open(name: &str) -> Self {
         let record = Self {
             held: Arc::default(),
+            waiting: Arc::default(),
             path: format!("/{name}"),
         };
         let held = record.held.clone();
@@ -43,7 +51,20 @@ impl PageRecord {
 }
 
 impl Record for PageRecord {
+    /// The copy held, and its read again from the storage started: the
+    /// storage cannot be waited for, so what another tab wrote is read by
+    /// the next read after it lands.
     fn read(&self) -> Option<Vec<u8>> {
+        let (held, waiting, path) = (self.held.clone(), self.waiting.clone(), self.path.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(bytes) = read_opfs(&path).await else {
+                return;
+            };
+            // a write under way is newer than what was read
+            if waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+                *held.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
+            }
+        });
         self.held.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -53,6 +74,49 @@ impl Record for PageRecord {
         wasm_bindgen_futures::spawn_local(async move {
             if let Err(e) = write_opfs(&path, &bytes).await {
                 crate::host::diag::warn!("{path}: not kept in the page's storage: {e}");
+            }
+        });
+        Ok(())
+    }
+
+    fn update(&self, merge: Merge) -> Result<(), String> {
+        {
+            let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+            let bytes = merge(held.as_deref());
+            *held = Some(bytes);
+        }
+        let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        waiting.push(merge);
+        if waiting.len() > 1 {
+            // the write under way takes it with the next read
+            return Ok(());
+        }
+        drop(waiting);
+        let (held, waiting, path) = (self.held.clone(), self.waiting.clone(), self.path.clone());
+        // one write at a time, each over what the storage holds then, so
+        // a change is never laid over a read older than the last write
+        wasm_bindgen_futures::spawn_local(async move {
+            loop {
+                let count = waiting.lock().unwrap_or_else(|e| e.into_inner()).len();
+                if count == 0 {
+                    return;
+                }
+                let kept = read_opfs(&path).await.ok();
+                let mut bytes = kept;
+                for merge in waiting.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+                    bytes = Some(merge(bytes.as_deref()));
+                }
+                let bytes = bytes.unwrap_or_default();
+                if let Err(e) = write_opfs(&path, &bytes).await {
+                    crate::host::diag::warn!("{path}: not kept in the page's storage: {e}");
+                } else {
+                    *held.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
+                }
+                // what came while it was written goes with the next round
+                waiting
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .drain(..count);
             }
         });
         Ok(())

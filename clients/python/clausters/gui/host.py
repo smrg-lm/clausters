@@ -1126,7 +1126,9 @@ class GuiHost:
         limit by default.
 
         Raises `ValueError` for a folder that is no project, and
-        `clausters.errors.CommandError` while the host is asking already.
+        `clausters.errors.CommandError` while the host is asking already or
+        when another program has the project open: a project is open in one
+        program at a time, and that one is brought to the front.
         """
         folder = project.root if isinstance(project, Project) else self._sent(project)
         return _project_in(self._app_request("/gui_project", str(folder), timeout=timeout))

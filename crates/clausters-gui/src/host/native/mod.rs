@@ -12,6 +12,8 @@
 // The client leg, on-disk GuiDef persistence and the UDP/TCP/WebSocket server
 // fronts.
 pub mod client;
+// Which program holds a project: a lock of the data directory's.
+pub mod holder;
 pub mod store;
 pub mod transport;
 

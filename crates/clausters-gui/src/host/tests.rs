@@ -1093,7 +1093,8 @@ fn an_owner_keeps_an_entry_of_the_project() {
     let folder = std::env::temp_dir().join("a-project-never-written");
     host.set_project(Some(clausters_core::formats::project::Project::told(
         folder,
-    )));
+    )))
+    .unwrap();
     let read = keep(&mut host, vec![OscType::Int(2), s("editor")]);
     assert_eq!(read["ok"]["entry"], Value::Null);
     keep(
@@ -1105,6 +1106,78 @@ fn an_owner_keeps_an_entry_of_the_project() {
     keep(&mut host, vec![OscType::Int(5), s("editor"), s("null")]);
     let read = keep(&mut host, vec![OscType::Int(6), s("editor")]);
     assert_eq!(read["ok"]["entry"], Value::Null);
+}
+
+/// **A project is held by one program at a time**: a second does not start
+/// in it nor go to it, is told who holds it, and the holder brings its window
+/// to the front; let go of, the project can be gone to.
+#[test]
+fn a_project_is_held_by_one_host_at_a_time() {
+    use crate::host::holder::memory::{Machine, Memory};
+    use clausters_core::formats::project::Project;
+    use std::sync::{Arc, Mutex};
+
+    let dir = std::env::temp_dir().join(format!("host-held-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let one = Project::create(&dir.join("one")).unwrap();
+    let two = Project::create(&dir.join("two")).unwrap();
+    let root = |p: &Project| p.root().to_string_lossy().into_owned();
+    let machine = Arc::new(Mutex::new(Machine::default()));
+    let program = |me: u32| {
+        let mut host = Host::new();
+        host.hold_projects(Box::new(Memory {
+            machine: machine.clone(),
+            me,
+        }));
+        host.handle_packet(def_msg(1, TREE), from());
+        host
+    };
+    let raised = |host: &mut Host| {
+        host.take_effects()
+            .iter()
+            .any(|e| matches!(e, HostEffect::Raise(1)))
+    };
+    let go = |host: &mut Host, seq: i32, folder: &str| -> Value {
+        let fx = host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_PROJECT.into(),
+                args: vec![OscType::Int(seq), OscType::String(folder.into())],
+            }),
+            from(),
+        );
+        let reply = fx
+            .iter()
+            .find_map(|effect| match effect {
+                HostEffect::Send { msg, .. } | HostEffect::Reply(msg) => Some(msg.clone()),
+                _ => None,
+            })
+            .expect("answered");
+        let OscType::String(text) = &reply.args[1] else {
+            panic!("{reply:?}")
+        };
+        serde_json::from_str(text).unwrap()
+    };
+
+    let mut first = program(1);
+    first.set_project(Some(one.clone())).unwrap();
+    let mut second = program(2);
+    let why = second.set_project(Some(one.clone())).unwrap_err();
+    assert!(why.contains(&root(&one)), "{why}");
+    assert_eq!(second.project(), None, "it starts in none");
+    assert!(raised(&mut first), "the holder comes to the front");
+    assert!(!raised(&mut second));
+
+    assert_eq!(go(&mut second, 1, &root(&two))["ok"]["root"], root(&two));
+    let refused = go(&mut second, 2, &root(&one));
+    assert_eq!(refused["error"]["type"], "command", "{refused}");
+    assert_eq!(second.project(), Some(&two), "it stays");
+    assert!(raised(&mut first));
+
+    // let go of, it is free; the project left is too
+    assert_eq!(go(&mut first, 3, "")["ok"]["root"], Value::Null);
+    assert_eq!(go(&mut second, 4, &root(&one))["ok"]["root"], root(&one));
+    assert_eq!(go(&mut first, 5, &root(&two))["ok"]["root"], root(&two));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A window asks for what it declared -- and, with `hug`, for what it holds

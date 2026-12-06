@@ -1316,7 +1316,9 @@ export class GuiHost {
      * limit by default.
      *
      * Rejects with a `RangeError` for a folder that is no project, and with
-     * `CommandError` while the host is asking already.
+     * `CommandError` while the host is asking already or when another
+     * program has the project open: a project is open in one program at a
+     * time, and that one is brought to the front.
      */
     async openProject(
         project: Project | string,

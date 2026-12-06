@@ -839,6 +839,7 @@ pub(crate) trait Front {
         // another program may have changed what a window shows of the storage
         if active && let Some((_, host)) = self.hand_and_host(def) {
             host.relist(def);
+            host.came_forward(def);
         }
     }
 

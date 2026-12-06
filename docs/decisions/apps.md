@@ -2388,7 +2388,23 @@ what is in it").
 **Consequences.** The stores are still shared by every program on the
 machine, since each keeps several projects and every program its own
 windows: like the list of recent files, each reads its file again before
-it changes it, so a write changes only the entries its program changed.
-What is left to build is written in `crates/clausters-gui/PLAN.md`,
-"Found by use", "A project opens twice, and two programs write over each other's kept
-state".
+it reads an entry or lays a window out, and a write lays only what its
+program changed over what the file holds then.
+
+The hold is the operating system's, never a mark the program writes and
+must remember to take away: a file of the data directory kept locked
+while the program is in the project, which the system lets go of however
+the process ends, so a holder that crashed holds nothing; in a page, a
+lock of the browser's, which a closed tab lets go of. Beside the lock the
+holder writes a loopback port, and a program refused sends it one
+datagram that brings its window forward; the thread that waits on it
+costs nothing at rest. A tab is asked over a channel between the tabs,
+and the browser alone decides whether the tab itself is shown.
+
+Only a host that keeps what a project was left as holds it: a headless
+one, which is a script's, holds nothing. The code editor started in a
+project another program holds brings that one forward and ends, as a
+second instance of a code editor does, unless the project was only the
+one its last run was in, and then it starts in none; a standalone host
+ends with the reason. A running host asked to go to it stays where it
+is and answers why.

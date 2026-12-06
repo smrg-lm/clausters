@@ -70,6 +70,8 @@ struct Start {
     files: Vec<PathBuf>,
     project: Option<Project>,
     asked: Option<PathBuf>,
+    /// The project is the last run's, which nothing on the line named.
+    again: bool,
 }
 
 impl Start {
@@ -84,10 +86,12 @@ impl Start {
             let place = Place::over(choice, files.first().map(PathBuf::as_path))?;
             let again = files.is_empty() && *choice == Choice::default();
             let last = last.filter(|_| again).and_then(Project::at);
+            let again = place.project.is_none() && last.is_some();
             return Ok(Start {
                 files,
                 project: place.project.or(last),
                 asked: None,
+                again,
             });
         };
         if !folders.is_empty() || *choice != Choice::default() {
@@ -98,6 +102,7 @@ impl Start {
             files,
             asked: project.is_none().then_some(folder),
             project,
+            again: false,
         })
     }
 }
@@ -131,9 +136,25 @@ fn run(cli: Cli) -> Result<(), String> {
     if let Some(problem) = start.project.as_ref().and_then(|p| p.problem()) {
         tracing::warn!("{problem}");
     }
-    let root = start.project.as_ref().map(|p| p.root().to_path_buf());
     let mut host = Host::new();
-    host.set_project(start.project);
+    // **a project is open in one program at a time**: one another holds is
+    // not started in, and that one comes to the front -- this one ends,
+    // unless the project was only the last run's, and it starts in none
+    if !cli.headless
+        && let Some(dir) = clausters_core::platform::folders::data_dir(None)
+    {
+        host.hold_projects(Box::new(
+            clausters_gui::host::native::holder::DiskHolders::under(&dir),
+        ));
+    }
+    if let Err(why) = host.set_project(start.project) {
+        if !start.again {
+            eprintln!("clausters-editor: {why}");
+            return Ok(());
+        }
+        tracing::warn!("{why}: the editor starts in no project");
+    }
+    let root = host.project().map(|p| p.root().to_path_buf());
     // the defs kept in the project and in the user's folder, which the session
     // and every application play
     host.keep_defs(

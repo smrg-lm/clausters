@@ -3835,7 +3835,15 @@ finished work, where a pending item reads as done.
   and a book of its own, never a section of another: today it has no
   `book.toml`, `scripts/check-docs.sh` does not build it, and neither
   `AGENTS.md` nor the `documentation` skill counts it, so it gains all
-  three and the rule of three books says four. The chapter on what a project keeps follows "A project opens twice,
-  and two programs write over each other's kept state"
-  (`crates/clausters-gui/PLAN.md`), and the one on files changed
-  elsewhere follows the entry above.
+  three and the rule of three books says four. The chapter on files
+  changed elsewhere follows the entry above. **Where kept
+  state is written today**, for that chapter to start from: the rule and
+  its three layers in `docs/app-behavior.md`; the `remember` and `kept`
+  props, the `kept` event and `/gui_keep` in `docs/gui-protocol.md`
+  (`window.kept` in `docs/gui-props.md`); its row in
+  `docs/architecture.md`; what the code editor keeps, and in which file,
+  in its README; the clients' docstrings (`remember`, `kept`,
+  `project_entry`, `keep_project_entry`); and the why in
+  `docs/decisions/apps.md`, "A window is found as it was left, and what
+  it keeps is declared", and "A project is open in one program at a
+  time", with the G67-G69 track and X57 in the archived plans.

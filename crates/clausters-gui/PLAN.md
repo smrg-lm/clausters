@@ -1639,22 +1639,3 @@ finished work, where a pending item reads as done.
   character's place, which `score/tess.rs` works out while it draws the caret,
   read by the press too, and `textedit`'s one selection model over it; the
   I-beam follows from the press.
-
-- ⬜ **A project opens twice, and two programs write over each other's kept
-  state** *(found 2026-12-06, closing G69)*. Nothing stops a second
-  program (another code editor, a standalone host) from opening a project
-  one already has open, and both then keep their windows and files as the
-  project's. And `host::remember`'s two stores, `Remembered`
-  (`windows.json`) and `Projects` (`projects.json`), read their file once
-  and write their whole map on every change, so of two programs running
-  the last to write erases what the other kept, other projects' entries
-  included. Decided with the user: a project is open in one program at a
-  time (`docs/decisions.md`, "A project is open in one program at a
-  time"). **What it takes:** both stores read their file again before each
-  change and write only what changed, as `host::recent` does with its
-  list (a page's tabs share one storage, so the same holds there); and a
-  program asked to open a project another has open brings that one to the
-  front and opens nothing, natively and in a page, which needs a way for
-  the first to be found and asked (a lock the data directory keeps by the
-  project's folder, and whatever asks the holder to come forward), and a
-  holder that died to be told from one that runs.

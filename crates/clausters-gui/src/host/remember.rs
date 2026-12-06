@@ -19,6 +19,12 @@
 //! changed it closes and when the host ends, where its [`Record`] keeps it:
 //! natively a file beside the user configuration, in a page its storage. A
 //! host with none (headless, under a test) remembers for as long as it runs.
+//!
+//! **Two programs share it**, the code editor and a standalone host, or two
+//! of a page's tabs: so what is kept is read again before a window is laid
+//! out from it, and a write lays only what this run changed over what the
+//! record holds then ([`Record::update`]), leaving whatever another program
+//! kept since.
 
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,13 +32,23 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-/// **Where the memory is kept**: bytes read once and written whole.
+/// **What a write makes of what the record holds**: the bytes kept then
+/// (none where nothing is), and the bytes to keep. It may be called more
+/// than once, where the record answers before its storage does.
+pub type Merge = Box<dyn Fn(Option<&[u8]>) -> Vec<u8> + Send>;
+
+/// **Where the memory is kept**: bytes read, and changes laid over them.
 pub trait Record: Send {
     /// What is kept, `None` while it cannot be read yet (a page's storage,
     /// read as the page starts) or where nothing is.
     fn read(&self) -> Option<Vec<u8>>;
     /// Keeps `bytes`.
     fn write(&self, bytes: Vec<u8>) -> Result<(), String>;
+    /// **Keeps what `merge` makes of what is kept now**, read again at the
+    /// moment of writing, so what another program wrote since stays.
+    fn update(&self, merge: Merge) -> Result<(), String> {
+        self.write(merge(self.read().as_deref()))
+    }
 }
 
 /// **The memory in a file of the disk**, written whole or not at all.
@@ -71,16 +87,34 @@ struct Left {
     rest: Map<String, Value>,
 }
 
+/// **What this run changed of one window's memory**, not written yet.
+#[derive(Debug, Clone, Default)]
+struct Change {
+    size: Option<(u32, u32)>,
+    widgets: Map<String, Value>,
+}
+
+impl Change {
+    /// Lays the change over what `left` holds.
+    fn over(&self, left: &mut Left) {
+        if self.size.is_some() {
+            left.size = self.size;
+        }
+        for (name, state) in &self.widgets {
+            left.widgets.insert(name.clone(), state.clone());
+        }
+    }
+}
+
 /// What windows were last left as, keyed by their `remember` prop.
 #[derive(Default)]
 pub struct Remembered {
+    /// What the record held when last read, with this run's changes over it.
     windows: BTreeMap<String, Left>,
     /// Where the memory is kept, or `None` for a host that keeps none.
     record: Option<Box<dyn Record>>,
-    /// Whether what the record keeps was read in.
-    read: bool,
-    /// Something moved since the memory was last written.
-    changed: bool,
+    /// What moved since the memory was last written, by window.
+    changes: BTreeMap<String, Change>,
 }
 
 impl std::fmt::Debug for Remembered {
@@ -110,19 +144,17 @@ impl Remembered {
         Remembered::kept_by(Box::new(FileRecord(path)))
     }
 
-    /// **What the record keeps, read in once it can be**: under what this
-    /// run already holds, which is newer. Every change reads it first, and
-    /// so does the host before it lays what was kept over a window.
+    /// **What the record keeps, read again** where it can be, with what
+    /// this run changed and has not written over it, which is newer. The
+    /// host reads it before it lays what was kept over a window, so a
+    /// window opens as another program last left it.
     pub fn read_in(&mut self) {
-        if self.read {
-            return;
-        }
         let Some(bytes) = self.record.as_ref().and_then(|r| r.read()) else {
             return;
         };
-        self.read = true;
-        for (key, left) in parse(&bytes) {
-            self.windows.entry(key).or_insert(left);
+        self.windows = parse(&bytes);
+        for (key, change) in &self.changes {
+            change.over(self.windows.entry(key.clone()).or_default());
         }
     }
 
@@ -134,12 +166,11 @@ impl Remembered {
 
     /// The window keyed `key` is now `size` logical pixels.
     pub fn set_size(&mut self, key: &str, size: (u32, u32)) {
-        self.read_in();
         let size = (size.0.max(1), size.1.max(1));
         let left = self.windows.entry(key.to_string()).or_default();
         if left.size != Some(size) {
             left.size = Some(size);
-            self.changed = true;
+            self.changes.entry(key.to_string()).or_default().size = Some(size);
         }
     }
 
@@ -158,28 +189,37 @@ impl Remembered {
     /// among them (a widget the window did not hold this time) keeps what
     /// it had.
     pub fn keep_widgets(&mut self, key: &str, widgets: Map<String, Value>) {
-        self.read_in();
         let left = self.windows.entry(key.to_string()).or_default();
         for (name, state) in widgets {
             if left.widgets.get(&name) != Some(&state) {
-                left.widgets.insert(name, state);
-                self.changed = true;
+                left.widgets.insert(name.clone(), state.clone());
+                let change = self.changes.entry(key.to_string()).or_default();
+                change.widgets.insert(name, state);
             }
         }
     }
 
-    /// Writes the memory if something moved since it was last written. A
-    /// failure is logged and the memory stays as it is, to be written again.
+    /// **Writes what moved since the memory was last written**, laid over
+    /// what the record holds now. A failure is logged and the change stays,
+    /// to be written again.
     pub fn save(&mut self) {
-        if !self.changed {
+        if self.changes.is_empty() {
             return;
         }
         let Some(record) = &self.record else {
-            self.changed = false;
+            self.changes.clear();
             return;
         };
-        match record.write(to_bytes(&self.windows)) {
-            Ok(()) => self.changed = false,
+        let changes = self.changes.clone();
+        let merge: Merge = Box::new(move |kept| {
+            let mut windows = kept.map(parse).unwrap_or_default();
+            for (key, change) in &changes {
+                change.over(windows.entry(key.clone()).or_default());
+            }
+            to_bytes(&windows)
+        });
+        match record.update(merge) {
+            Ok(()) => self.changes.clear(),
             Err(e) => tracing::warn!("windows: not kept: {e}"),
         }
     }
@@ -304,6 +344,29 @@ mod tests {
         assert_eq!(memory.size("b"), Some((3, 4)));
     }
 
+    /// **Two programs share the record**: each writes what it changed over
+    /// what the other kept, and a window opens as the other left it.
+    #[test]
+    fn two_programs_keep_each_others_windows() {
+        let held = Held::default();
+        let mut one = Remembered::kept_by(Box::new(held.clone()));
+        let mut two = Remembered::kept_by(Box::new(held.clone()));
+        one.set_size("multitrack", (900, 540));
+        one.save();
+        two.set_size("audio", (700, 400));
+        two.save();
+        two.read_in();
+        assert_eq!(two.size("multitrack"), Some((900, 540)), "read again");
+        one.read_in();
+        assert_eq!(one.size("audio"), Some((700, 400)));
+        let written: Value = serde_json::from_slice(&held.read().unwrap()).unwrap();
+        assert_eq!(
+            written["multitrack"]["size"],
+            json!([900, 540]),
+            "not erased"
+        );
+    }
+
     #[test]
     fn a_broken_entry_is_skipped() {
         let read = parse(br#"{"a":[10,20],"b":"x","c":[1],"d":[-1,4]}"#);
@@ -320,15 +383,56 @@ mod tests {
 /// person had open is not the project's, and a project shared or put under
 /// version control carries none of it. Like [`Remembered`] it names no
 /// field of an entry, reads its record tolerantly (a project or an entry it
-/// cannot read is left out, the rest kept) and is written whole where its
+/// cannot read is left out, the rest kept) and is kept where its
 /// [`Record`] keeps it: natively `projects.json` in the data directory, in a
-/// page its storage. A host with none keeps it for as long as it runs.
+/// page its storage. A host with none keeps it for as long as it runs. It
+/// is read again before every entry is read or written, and a write lays
+/// only the entries this run changed over what the record holds then, so
+/// two programs in two projects each keep their own.
 #[derive(Default)]
 pub struct Projects {
+    /// What the record held when last read, with this run's changes over it.
     projects: BTreeMap<String, Map<String, Value>>,
     record: Option<Box<dyn Record>>,
-    read: bool,
-    changed: bool,
+    /// The entries this run changed and has not written, by project and
+    /// owner: `None` for one taken away.
+    changes: BTreeMap<(String, String), Option<Value>>,
+}
+
+/// The entries `bytes` hold, a project or an entry that cannot be read left
+/// out.
+fn parse_projects(bytes: &[u8]) -> BTreeMap<String, Map<String, Value>> {
+    let Ok(Value::Object(kept)) = serde_json::from_slice::<Value>(bytes) else {
+        return BTreeMap::new();
+    };
+    kept.into_iter()
+        .filter_map(|(folder, entries)| match entries {
+            Value::Object(entries) => Some((folder, entries)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Lays the entries `changes` holds over `projects`, a project left with
+/// none taken out.
+fn lay_projects(
+    projects: &mut BTreeMap<String, Map<String, Value>>,
+    changes: &BTreeMap<(String, String), Option<Value>>,
+) {
+    for ((folder, key), entry) in changes {
+        let held = projects.entry(folder.clone()).or_default();
+        match entry {
+            Some(entry) => {
+                held.insert(key.clone(), entry.clone());
+            }
+            None => {
+                held.remove(key);
+            }
+        }
+        if held.is_empty() {
+            projects.remove(folder);
+        }
+    }
 }
 
 /// The file the projects' entries are kept in.
@@ -362,26 +466,14 @@ impl Projects {
         Projects::kept_by(Box::new(FileRecord(path)))
     }
 
-    /// What the record keeps, read in under what this run holds.
+    /// What the record keeps, read again, with what this run changed and
+    /// has not written over it.
     fn read_in(&mut self) {
-        if self.read {
-            return;
-        }
         let Some(bytes) = self.record.as_ref().and_then(|r| r.read()) else {
             return;
         };
-        self.read = true;
-        let Ok(Value::Object(kept)) = serde_json::from_slice::<Value>(&bytes) else {
-            return;
-        };
-        for (folder, entries) in kept {
-            if let Value::Object(entries) = entries {
-                let held = self.projects.entry(folder).or_default();
-                for (key, entry) in entries {
-                    held.entry(key).or_insert(entry);
-                }
-            }
-        }
+        self.projects = parse_projects(&bytes);
+        lay_projects(&mut self.projects, &self.changes);
     }
 
     /// **What `key` keeps of the project at `folder`**, none where it keeps
@@ -395,39 +487,32 @@ impl Projects {
     /// (`None`); written now with `save`, or with the next that is.
     pub fn keep(&mut self, folder: &str, key: &str, entry: Option<Value>, save: bool) {
         self.read_in();
-        let held = self.projects.entry(folder.to_string()).or_default();
-        let before = held.get(key).cloned();
-        match entry {
-            Some(entry) => {
-                held.insert(key.to_string(), entry);
-            }
-            None => {
-                held.remove(key);
-            }
+        let before = self.projects.get(folder).and_then(|held| held.get(key));
+        if before != entry.as_ref() {
+            let change = BTreeMap::from([((folder.to_string(), key.to_string()), entry)]);
+            lay_projects(&mut self.projects, &change);
+            self.changes.extend(change);
         }
-        if held.is_empty() {
-            self.projects.remove(folder);
-        }
-        let after = self
-            .projects
-            .get(folder)
-            .and_then(|held| held.get(key))
-            .cloned();
-        self.changed |= after != before;
-        if save && self.changed {
+        if save && !self.changes.is_empty() {
             self.save();
         }
     }
 
-    /// Writes the entries where they are kept, if they changed.
+    /// **Writes the entries this run changed**, laid over what the record
+    /// holds now.
     fn save(&mut self) {
         let Some(record) = &self.record else {
-            self.changed = false;
+            self.changes.clear();
             return;
         };
-        let text = serde_json::to_vec_pretty(&self.projects).unwrap_or_default();
-        match record.write(text) {
-            Ok(()) => self.changed = false,
+        let changes = self.changes.clone();
+        let merge: Merge = Box::new(move |kept| {
+            let mut projects = kept.map(parse_projects).unwrap_or_default();
+            lay_projects(&mut projects, &changes);
+            serde_json::to_vec_pretty(&projects).unwrap_or_default()
+        });
+        match record.update(merge) {
+            Ok(()) => self.changes.clear(),
             Err(e) => tracing::warn!("projects: not kept: {e}"),
         }
     }
@@ -474,5 +559,28 @@ mod project_tests {
         let mut read = Projects::kept_by(Box::new(broken));
         assert_eq!(read.entry("/p", "k"), None);
         assert_eq!(read.entry("/r", "k"), Some(json!(2)));
+    }
+
+    /// **Two programs in two projects** each keep their own entries: a
+    /// write lays what it changed over what the other wrote since, and an
+    /// entry is read as the other left it.
+    #[test]
+    fn two_programs_keep_each_others_projects() {
+        let held = Held::default();
+        let mut one = Projects::kept_by(Box::new(held.clone()));
+        let mut two = Projects::kept_by(Box::new(held.clone()));
+        one.keep("/p", HOST_ENTRY, Some(json!({"windows": ["a"]})), true);
+        two.keep("/q", HOST_ENTRY, Some(json!({"windows": ["b"]})), true);
+        one.keep("/p", "editor", Some(json!(1)), false);
+        two.keep("/q", "editor", None, true);
+        one.keep("/p", HOST_ENTRY, Some(json!({"windows": []})), true);
+        let mut three = Projects::kept_by(Box::new(held));
+        assert_eq!(three.entry("/p", HOST_ENTRY), Some(json!({"windows": []})));
+        assert_eq!(three.entry("/p", "editor"), Some(json!(1)));
+        assert_eq!(
+            three.entry("/q", HOST_ENTRY),
+            Some(json!({"windows": ["b"]}))
+        );
+        assert_eq!(one.entry("/q", HOST_ENTRY), Some(json!({"windows": ["b"]})));
     }
 }

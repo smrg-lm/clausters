@@ -11841,3 +11841,40 @@ module of its own.
   so it needed nothing. The window's title also names its file now
   (`take.wav - Audio`), so a desktop title bar tells two windows apart
   too.
+- ✅ **A project opens twice, and two programs write over each other's kept
+  state** *(found 2026-12-06, closing G69)*. Nothing stops a second
+  program (another code editor, a standalone host) from opening a project
+  one already has open, and both then keep their windows and files as the
+  project's. And `host::remember`'s two stores, `Remembered`
+  (`windows.json`) and `Projects` (`projects.json`), read their file once
+  and write their whole map on every change, so of two programs running
+  the last to write erases what the other kept, other projects' entries
+  included. Decided with the user: a project is open in one program at a
+  time (`docs/decisions.md`, "A project is open in one program at a
+  time"). **What it takes:** both stores read their file again before each
+  change and write only what changed, as `host::recent` does with its
+  list (a page's tabs share one storage, so the same holds there); and a
+  program asked to open a project another has open brings that one to the
+  front and opens nothing, natively and in a page, which needs a way for
+  the first to be found and asked (a lock the data directory keeps by the
+  project's folder, and whatever asks the holder to come forward), and a
+  holder that died to be told from one that runs.
+  **Fixed 2026-12-06.** The stores now hold what this run changed apart
+  from what they read (`remember::Remembered`, `remember::Projects`): an
+  entry or a window's memory is read again from the record before it is
+  used, and a write hands the record a merge (`Record::update`) that lays
+  the changes over what it holds at that moment, natively a read of the
+  file and in a page a read of its storage, one write at a time. The hold
+  is `host::holder`: a host handed `Holders` asks for the project before
+  it starts in it (`Host::set_project`, now a `Result`) or goes to it
+  (`/gui_project`, before the question over unsaved work), lets go of the
+  one it leaves, and polls what the holds said with its effects. Natively
+  (`native::holder`) a file of `held/` in the data directory is kept
+  locked with the standard library's file lock, which the system lets go
+  of when the process ends, and beside it the holder's program, process
+  and loopback port; a refused program sends that port one datagram and
+  the holder's window comes forward (`HostEffect::Raise` of the window
+  last in front). In a page (`web::holder`) the lock is the Web Locks
+  API's, answered later, so a change of project waits for it, and the
+  holder is asked over a `BroadcastChannel`. The code editor and the
+  standalone host hold; headless hosts hold nothing.

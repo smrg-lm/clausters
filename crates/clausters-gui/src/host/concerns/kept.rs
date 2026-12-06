@@ -64,7 +64,6 @@ impl Host {
         let Some(key) = self.window_remember_key(id).map(str::to_string) else {
             return;
         };
-        self.remembered.read_in();
         let kept = self.remembered.widgets(&key);
         if kept.is_empty() {
             return;
