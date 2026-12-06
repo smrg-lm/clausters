@@ -3807,7 +3807,9 @@ finished work, where a pending item reads as done.
   `book.toml`, `scripts/check-docs.sh` does not build it, and neither
   `AGENTS.md` nor the `documentation` skill counts it, so it gains all
   three and the rule of three books says four. The chapter on files
-  changed elsewhere follows the entry above. **Where kept
+  changed elsewhere starts from `docs/app-behavior.md` and the decision
+  "A file another program changed is read again when the window comes
+  back" in `docs/decisions/apps.md`. **Where kept
   state is written today**, for that chapter to start from: the rule and
   its three layers in `docs/app-behavior.md`; the `remember` and `kept`
   props, the `kept` event and `/gui_keep` in `docs/gui-protocol.md`
