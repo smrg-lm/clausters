@@ -2837,6 +2837,69 @@ opened it.
     as before; the behavior the change did not touch
     (`docs/app-behavior.md`, "Checking a change") holds.
 
+- ⬜ **X56 - Files dropped onto an application, surface by surface.**
+  *(Opened 2026-12-06 by the user: a file dragged from the desktop is
+  taken only by the multitrack's tracks. Decided with the user the same
+  day, surface by surface, as below. The host's means are
+  `crates/clausters-gui/PLAN.md`, `G65`-`G66`.)* Each surface named here
+  takes the files it lists and has one meaning; **nothing else in a
+  window takes a drop**, with no default over the rest of it, because two
+  applications read the same kinds and a default would have to guess
+  which. Every meaning is a verb the applications already have (open,
+  import, a change of the tree), so a drop is one more caller of it and
+  the clients gain nothing a drop alone could do.
+  - **Which application reads which file is said once**, in `crate::kinds`:
+    the multitrack's own test of what it imports
+    (`host::elements::multitrack::drop`) moves there, and the tree's
+    actions and every surface below read their extensions from it.
+  - **The code editor.** Over a file's text, the path is inserted at the
+    pointer as plain text, relative to the project's folder for a file of
+    the project and absolute for any other (`G65`). Over the tabs, or the
+    pane shown while no tab is open, a file the editor opens as text is
+    opened in a tab, where the gap was (`G66`); any other file is refused
+    there. Over the project's tree a file from outside, of any kind (a
+    sound file, MIDI, MEI, text), is **copied into the project**, into the
+    folder under the pointer (`G65`): the tree never opens what is dropped
+    on it.
+  - **The project tree's menu opens a file in the other application that
+    reads it.** A double click opens a file where `kinds::opens` says (a
+    sound file in the audio editor, a score in the score editor, MIDI in
+    the roll); the menu already has *Open in the Roll* for a score and
+    *Open as Text*, and gains *Import into* for sound and MIDI files, a
+    submenu that names each multitrack open by its document's name, and
+    under them *New Multitrack*, which opens one with the file. The
+    multitrack is the one chosen by name, never one guessed (the last in
+    front may be closed, and several may be open), and the list is the
+    one open when the menu opens: the editor keeps the action's entries
+    current as multitrack windows open, close and are renamed. The
+    import goes through the import's verbs (`X45`), at the mark. A
+    submenu among a tree's actions is the host's menu as every menu
+    has it (`docs/gui-protocol.md`, "Menus"), where the tree's actions
+    are a flat list today.
+  - **The audio editor.** Over the take, or over its list of open files,
+    sound files are opened, each one more open file, the last one shown.
+    Inserting a file at the pointer is not planned: a copy from one open
+    file pasted into another does it.
+  - **The multitrack.** Over the tracks, as `X46` placed them. Over its
+    list of sources, sound files are **imported into the sources only**
+    (the import's *In the sources only*, `X46`), never onto a track.
+  - **The notes editor and the score editor.** Over the roll, the files it
+    reads (`kinds::ROLLS`); over the symbolic score, the files it reads
+    (`kinds::SCORES`): each is opened **in a window of its own**, the
+    window it was dropped on left as it is.
+  - **The books and the examples.** `docs/app-behavior.md` gains the rule
+    (only the named surfaces take a drop, each with one meaning) and the
+    list above; each application's example says what to drag where, in
+    both clients' pairs.
+  - **Acceptance:** for each surface, a file of each kind it takes is
+    dropped from the desktop, natively and in a page, and does what is
+    listed; a file of a kind it does not take is refused with the pointer
+    saying so, and so is a drop on a toolbar, a transport or an inspector;
+    a sound file dropped on the tree is copied into the folder under the
+    pointer and opens in nothing; two windows of one application each take
+    their own drop; the behavior the change did not touch
+    (`docs/app-behavior.md`, "Checking a change") holds.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),
