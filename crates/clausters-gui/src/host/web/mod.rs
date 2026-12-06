@@ -31,11 +31,12 @@ use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, decode_packet, e
 use wasm_bindgen::prelude::*;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
-use winit::event::{ElementState, TouchPhase, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
+use winit::event_loop::register::EventLoopExtRegister;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::Key;
-use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys, WindowExtWebSys};
-use winit::window::{Window, WindowId};
+use winit::platform::web::{WindowAttributesWeb, WindowExtWeb};
+use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::gpu::Gpu;
 use crate::host::front::leg::ServerLeg as _;
@@ -532,7 +533,7 @@ impl WebApp {
     /// Handles one inbound OSC packet (from the binding surface) through the real
     /// protocol dispatch, then carries out the effects: open/redraw the window,
     /// queue replies for the page to drain.
-    fn on_inbound(&mut self, event_loop: &ActiveEventLoop, from: u32, bytes: &[u8]) {
+    fn on_inbound(&mut self, event_loop: &dyn ActiveEventLoop, from: u32, bytes: &[u8]) {
         let packet = match decode_packet(bytes) {
             Ok(p) => p,
             Err(e) => return log(&format!("malformed OSC packet from the page: {e}")),
@@ -1063,7 +1064,7 @@ impl WebApp {
     /// Nothing opens on its own: a canvas exists because the page attached one
     /// (or because a `/gui_def` arrived without one). This only unblocks the
     /// attaches that raced ahead of the loop.
-    fn on_resumed(&mut self, event_loop: &ActiveEventLoop) {
+    fn on_resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.resumed = true;
         if let Some(canvas) = self.pending_dock.take() {
             self.open_dock(event_loop, canvas);
@@ -1077,7 +1078,7 @@ impl WebApp {
         }
     }
 
-    fn on_user_event(&mut self, event_loop: &ActiveEventLoop, event: WebEvent) {
+    fn on_user_event(&mut self, event_loop: &dyn ActiveEventLoop, event: WebEvent) {
         match event {
             WebEvent::Attach { def_id, canvas } => self.attach(event_loop, def_id, canvas),
             WebEvent::Detach(def_id) => self.detach(def_id),
@@ -1105,7 +1106,7 @@ impl WebApp {
                 // right here rather than waiting for the `Resized` echo.
                 let _ = slot
                     .window
-                    .request_inner_size(PhysicalSize::new(width, height));
+                    .request_surface_size(PhysicalSize::new(width, height).into());
                 match slot.render.as_mut() {
                     Some(render) => render.gpu.resize(width, height),
                     None => slot.pending_size = Some((width, height)),
@@ -1140,7 +1141,7 @@ impl WebApp {
                 let Some(slot) = self.canvases.get_mut(&def_id) else {
                     return; // detached while the device was coming up
                 };
-                let size = gpu.window().map(|w| w.inner_size()).unwrap_or_default();
+                let size = gpu.window().map(|w| w.surface_size()).unwrap_or_default();
                 let (w, h) = if size.width > 0 && size.height > 0 {
                     (size.width, size.height)
                 } else {
@@ -1395,15 +1396,53 @@ impl WebHosts {
     }
 }
 
-impl ApplicationHandler<HostEvent> for WebHosts {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl ApplicationHandler for WebHosts {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.resumed {
+            return;
+        }
         self.resumed = true;
         for app in self.apps.values_mut() {
             app.on_resumed(event_loop);
         }
+        // what the page sent before the loop could open a canvas
+        self.proxy_wake_up(event_loop);
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
+    /// **The proxy woke the loop**: what was sent through it meanwhile,
+    /// in the order it was sent. Not before the loop can open a canvas,
+    /// which winit may say after the first wake: a page's canvas handed
+    /// over then would wait behind the one its window's definition appends.
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if !self.resumed {
+            return;
+        }
+        while let Some(event) = WEB_QUEUE.with(|q| q.borrow_mut().pop_front()) {
+            self.on_host_event(event_loop, event);
+        }
+    }
+
+    /// winit addresses a window, not an instance, so the owner is whoever
+    /// claims the id. The set is a page's worth of hosts -- units, not
+    /// thousands -- and asking them is what keeps the routing correct across
+    /// every attach and detach without a second index to maintain.
+    fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let owner = self
+            .apps
+            .iter()
+            .find(|(_, app)| app.owns(id))
+            .map(|(host, _)| *host);
+        if let Some(app) = owner.and_then(|host| self.apps.get_mut(&host)) {
+            app.on_window_event(event_loop, id, event);
+            app.ensure_blink();
+        }
+    }
+}
+
+impl WebHosts {
+    /// **What was sent to the page's hosts**: an instance added or
+    /// closed, or an event for one of them.
+    fn on_host_event(&mut self, event_loop: &dyn ActiveEventLoop, event: HostEvent) {
         match event {
             HostEvent::Add { id, outbox } => {
                 let mut app = WebApp::new(id, outbox);
@@ -1431,22 +1470,6 @@ impl ApplicationHandler<HostEvent> for WebHosts {
             },
         }
     }
-
-    /// winit addresses a window, not an instance, so the owner is whoever
-    /// claims the id. The set is a page's worth of hosts -- units, not
-    /// thousands -- and asking them is what keeps the routing correct across
-    /// every attach and detach without a second index to maintain.
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let owner = self
-            .apps
-            .iter()
-            .find(|(_, app)| app.owns(id))
-            .map(|(host, _)| *host);
-        if let Some(app) = owner.and_then(|host| self.apps.get_mut(&host)) {
-            app.on_window_event(event_loop, id, event);
-            app.ensure_blink();
-        }
-    }
 }
 
 /// One turn of the browser's loop: a timer of no delay, awaited.
@@ -1470,7 +1493,10 @@ thread_local! {
     ///
     /// It doubles as the record that the loop exists: `Some` means [`start`]
     /// already built it, and the next call adds an instance instead.
-    static WEB_PROXY: RefCell<Option<EventLoopProxy<HostEvent>>> = const { RefCell::new(None) };
+    static WEB_PROXY: RefCell<Option<WebProxy>> = const { RefCell::new(None) };
+    /// What was sent through the proxy and not read yet: winit's proxy only
+    /// wakes the loop, which reads this when it wakes.
+    static WEB_QUEUE: RefCell<VecDeque<HostEvent>> = const { RefCell::new(VecDeque::new()) };
     /// The source of instance ids, page-wide.
     static NEXT_HOST: Cell<u32> = const { Cell::new(0) };
 }
@@ -1486,7 +1512,21 @@ pub fn apps_said(host: u32) {
     }
 }
 
+/// **How a closure of the page reaches the loop**: what it sends is queued
+/// and winit's proxy wakes the loop to read it. Answers `Err` never, since
+/// the page's loop does not end, and keeps the shape a sender has.
+#[derive(Clone)]
+struct WebProxy(EventLoopProxy);
+
+impl WebProxy {
+    fn send_event(&self, event: HostEvent) -> Result<(), ()> {
+        WEB_QUEUE.with(|q| q.borrow_mut().push_back(event));
+        self.0.wake_up();
+        Ok(())
+    }
+}
+
 /// The proxy every instance-side closure reaches the loop through.
-fn web_proxy() -> Option<EventLoopProxy<HostEvent>> {
+fn web_proxy() -> Option<WebProxy> {
     WEB_PROXY.with(|p| p.borrow().clone())
 }

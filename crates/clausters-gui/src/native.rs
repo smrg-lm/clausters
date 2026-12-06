@@ -13,7 +13,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::window::{Window, WindowId};
+use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::gpu::Gpu;
 use crate::host::gestures::{Wheel, WheelDelta};
@@ -156,18 +156,24 @@ struct App {
 }
 
 impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         if self.state.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title(self.title.clone());
-        let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
+        let attrs = WindowAttributes::default().with_title(self.title.clone());
+        let window: Arc<dyn Window> =
+            Arc::from(event_loop.create_window(attrs).expect("create window"));
         let gpu = pollster::block_on(Gpu::new(window, 1)).expect("GPU init");
         let factory = self.factory.take().expect("factory consumed once");
         self.state = Some(State::new(gpu, factory));
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        _id: WindowId,
+        event: WindowEvent,
+    ) {
         let Some(state) = self.state.as_mut() else {
             return;
         };
@@ -178,7 +184,7 @@ impl ApplicationHandler for App {
         );
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 state.gpu.resize(size.width, size.height);
                 state.gpu.request_redraw();
             }
@@ -190,7 +196,7 @@ impl ApplicationHandler for App {
                 }
                 state.shift = new_shift;
             }
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::PointerMoved { position, .. } => {
                 state.cursor_x = position.x;
                 state.cursor_y = position.y;
                 if state.dragging {
@@ -211,11 +217,11 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput {
+            WindowEvent::PointerButton {
                 state: btn_state,
-                button: MouseButton::Left,
+                button,
                 ..
-            } => {
+            } if button.clone().mouse_button() == Some(MouseButton::Left) => {
                 state.dragging = btn_state == ElementState::Pressed;
                 if state.dragging {
                     state.anchor_drag();
@@ -227,6 +233,7 @@ impl ApplicationHandler for App {
                 let delta = match delta {
                     MouseScrollDelta::LineDelta(_, y) => WheelDelta::Lines(y as f64),
                     MouseScrollDelta::PixelDelta(p) => WheelDelta::Pixels(p.y),
+                    _ => return,
                 };
                 let steps = Wheel::NATIVE
                     .steps(delta, state.gpu.window().map_or(1.0, |w| w.scale_factor()));
@@ -272,10 +279,10 @@ impl ApplicationHandler for App {
 pub fn run(title: impl Into<String>, factory: ViewFactory) {
     let event_loop = EventLoop::new().expect("create event loop");
     event_loop.set_control_flow(ControlFlow::Wait);
-    let mut app = App {
+    let app = App {
         title: title.into(),
         factory: Some(factory),
         state: None,
     };
-    event_loop.run_app(&mut app).expect("run app");
+    event_loop.run_app(app).expect("run app");
 }

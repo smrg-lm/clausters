@@ -18,7 +18,7 @@ use winit::window::Window;
 pub(crate) struct Gpu {
     /// The OS window and the surface its frames are presented to; `None`
     /// offscreen, where a frame is drawn into a texture and read back.
-    shown: Option<(Arc<Window>, wgpu::Surface<'static>)>,
+    shown: Option<(Arc<dyn Window>, wgpu::Surface<'static>)>,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     pub(crate) config: wgpu::SurfaceConfiguration,
@@ -45,7 +45,7 @@ struct Pane {
     view: wgpu::TextureView,
     /// The dock's window, asked for a frame when the pane wants one;
     /// `None` when the dock is drawn offscreen.
-    redraws: Option<Arc<Window>>,
+    redraws: Option<Arc<dyn Window>>,
 }
 
 /// An adapter as a person reads it: its name, its kind (a card, a software
@@ -68,8 +68,8 @@ impl Gpu {
     /// rare: [`new_instance`] prefers WebGPU where the browser truly supports it
     /// and otherwise falls back to **WebGL2**, which nearly every browser has --
     /// so a Linux/older-Android browser whose WebGPU is disabled still renders.
-    pub(crate) async fn new(window: Arc<Window>, samples: u32) -> Result<Self, String> {
-        let size = window.inner_size();
+    pub(crate) async fn new(window: Arc<dyn Window>, samples: u32) -> Result<Self, String> {
+        let size = window.surface_size();
         let instance = new_instance().await;
         let surface = instance
             .create_surface(window.clone())
@@ -229,7 +229,7 @@ impl Gpu {
     }
 
     /// The OS window this draws into, `None` offscreen.
-    pub(crate) fn window(&self) -> Option<&Arc<Window>> {
+    pub(crate) fn window(&self) -> Option<&Arc<dyn Window>> {
         self.shown.as_ref().map(|(window, _)| window)
     }
 
@@ -540,7 +540,7 @@ mod threads {
 /// manager resizes it under what its controls read at. One call for both
 /// fronts -- on a page it is the canvas' `min-width`/`min-height`.
 pub(crate) fn keep_min_size(
-    window: &Window,
+    window: &dyn Window,
     told: &mut Option<(u32, u32)>,
     min: Option<(u32, u32)>,
 ) {
@@ -549,6 +549,6 @@ pub(crate) fn keep_min_size(
     }
     *told = min;
     if let Some((w, h)) = min {
-        window.set_min_inner_size(Some(winit::dpi::PhysicalSize::new(w, h)));
+        window.set_min_surface_size(Some(winit::dpi::PhysicalSize::new(w, h).into()));
     }
 }

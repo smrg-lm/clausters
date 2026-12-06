@@ -17,7 +17,7 @@ use crate::host::pointer::Pointer;
 use crate::host::replies::PictureHold;
 
 impl Front for WebApp {
-    type Loop<'a> = &'a ActiveEventLoop;
+    type Loop<'a> = &'a dyn ActiveEventLoop;
 
     const WHEEL: Wheel = Wheel::BROWSER;
 
@@ -116,7 +116,7 @@ impl Front for WebApp {
         self.pane_under(def, at)
     }
 
-    fn on_open(&mut self, event_loop: &ActiveEventLoop, id: i32, from: ClientId) {
+    fn on_open(&mut self, event_loop: &dyn ActiveEventLoop, id: i32, from: ClientId) {
         // the window's events go to the client that defined it
         self.origins.insert(id, from);
         log(&format!("/gui_def {id}: opened from the page"));
@@ -156,7 +156,7 @@ impl Front for WebApp {
         self.on_tree_changed();
     }
 
-    fn on_close(&mut self, _: &ActiveEventLoop, id: i32) {
+    fn on_close(&mut self, _: &dyn ActiveEventLoop, id: i32) {
         // a pane, or a window taken out of the dock, is the host's: it goes
         // with its window, as a window of the platform does
         if self.shells.is_pane(id) || self.shells.undocked.contains(&id) {
@@ -175,7 +175,11 @@ impl Front for WebApp {
         if self.raise_pane(id) {
             return;
         }
-        if let Some(canvas) = self.canvases.get(&id).and_then(|s| s.window.canvas()) {
+        if let Some(canvas) = self
+            .canvases
+            .get(&id)
+            .and_then(|s| s.window.canvas().map(|c| c.clone()))
+        {
             canvas.scroll_into_view();
             let _ = canvas.focus();
         }
@@ -184,7 +188,9 @@ impl Front for WebApp {
     /// A page's window has no title bar: its canvas is labelled.
     fn on_retitle(&mut self, id: i32) {
         if let (Some(canvas), Some(title), false) = (
-            self.canvases.get(&id).and_then(|s| s.window.canvas()),
+            self.canvases
+                .get(&id)
+                .and_then(|s| s.window.canvas().map(|c| c.clone())),
             self.host.window_title(id),
             self.shells.is_pane(id),
         ) {
@@ -209,11 +215,11 @@ impl Front for WebApp {
         }
     }
 
-    fn on_dock(&mut self, event_loop: &ActiveEventLoop, from: ClientId, seq: i32, call: Call) {
+    fn on_dock(&mut self, event_loop: &dyn ActiveEventLoop, from: ClientId, seq: i32, call: Call) {
         self.dock_call(event_loop, from, seq, call);
     }
 
-    fn on_dock_close(&mut self, _: &ActiveEventLoop, close: DockClose) {
+    fn on_dock_close(&mut self, _: &dyn ActiveEventLoop, close: DockClose) {
         self.dock_closed(close);
     }
 
@@ -276,6 +282,9 @@ impl Front for WebApp {
                 if self.hand(def).is_some_and(|h| h.gestures.dragging()) {
                     self.ensure_tick(true);
                 }
+                // A finger held still is its context request, which is a
+                // timer: the tick has to run to see it expire.
+                self.ensure_timers(def);
             }
             Settled::Motion => self.ensure_timers(def),
             // Tab walks the ring and Escape leaves it, so a key moves the
@@ -296,7 +305,7 @@ impl Front for WebApp {
 
     fn place(&self, def: i32, x: f64, y: f64) -> (f64, f64) {
         match self.canvases.get(&def) {
-            Some(slot) => at_fit(&slot.window, self.host.ui_scale(def), x, y),
+            Some(slot) => at_fit(slot.window.as_ref(), self.host.ui_scale(def), x, y),
             None => (x, y),
         }
     }
@@ -390,7 +399,7 @@ impl Framed for WebApp {
             && let Some(slot) = self.canvases.get_mut(&def)
         {
             let window = slot.window.clone();
-            crate::gpu::keep_min_size(&window, &mut slot.min_px, min);
+            crate::gpu::keep_min_size(window.as_ref(), &mut slot.min_px, min);
         }
     }
 

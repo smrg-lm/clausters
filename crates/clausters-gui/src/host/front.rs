@@ -82,7 +82,7 @@ impl Mods {
             state.shift_key(),
             state.control_key(),
             state.alt_key(),
-            state.super_key(),
+            state.meta_key(),
             mac,
         )
     }
@@ -149,8 +149,8 @@ pub(crate) struct Hand {
     /// single-pointer -- one press, one drag, one release -- so the first
     /// touch owns the gesture and the rest are left alone until it lifts; a
     /// second finger landing mid-drag would otherwise teleport the value
-    /// being dragged. Only a page reads a finger so far.
-    pub(crate) touch: Option<u64>,
+    /// being dragged; the others are not followed at all (`on_input`).
+    pub(crate) touch: Option<winit::event::FingerId>,
 }
 
 /// **A window's heavy views' slots**: its waveforms' and its spectrograms'.
@@ -862,10 +862,66 @@ pub(crate) trait Front {
         self.timers_ran();
     }
 
+    /// **The pointer is at `(x, y)`** of window `def`, as the platform
+    /// reported it: a step of the drag held, else the hover.
+    fn on_pointer_at(&mut self, def: i32, x: f64, y: f64) {
+        let dragging = self.hand(def).is_some_and(|h| h.gestures.dragging());
+        // **A release the platform never reported** ends the drag where it
+        // was last seen, not where the pointer now is.
+        if dragging && self.released_unseen(def) {
+            self.on_release(def);
+            return;
+        }
+        let at = self.place(def, x, y);
+        if let Some(hand) = self.hand_mut(def) {
+            hand.cursor = Some(at);
+        }
+        if dragging {
+            self.on_drag(def);
+        } else {
+            // **Motion with no button held is the machine's too**: it lights
+            // the row of an open list, the title of the bar and the control
+            // under the pointer, and starts a tip's wait.
+            self.on_motion(def);
+            if self
+                .host()
+                .window_def(def)
+                .is_some_and(Widget::has_hover_readout)
+            {
+                // The hover readout follows the pointer, so it needs a frame
+                // per move -- a static window (a plot's) has no other frame
+                // source.
+                self.redraw(def);
+            }
+        }
+    }
+
+    /// **A button of the pointer went down or came up** in window `def`:
+    /// the press, the release, a context menu or a paste.
+    fn on_button(&mut self, def: i32, state: ElementState, button: Option<MouseButton>) {
+        match (state, button) {
+            // **The secondary button asks for a context menu.** Only its
+            // press: the menu it opens is walked with the primary button,
+            // like every other list.
+            (ElementState::Pressed, Some(MouseButton::Right)) => self.on_context(def),
+            // **The middle button pastes the primary selection** into a
+            // field under the pointer. Only its press, as on every desktop.
+            (ElementState::Pressed, Some(MouseButton::Middle)) => self.on_middle(def),
+            // A press repeated mid-drag is dropped by the machine itself
+            // (`Gestures::press`), which is where the single-pointer rule
+            // belongs: every platform hands it the same stream.
+            (ElementState::Pressed, Some(MouseButton::Left)) => self.on_press(def),
+            (ElementState::Released, Some(MouseButton::Left)) => self.on_release(def),
+            _ => {}
+        }
+    }
+
     /// **What the platform said of window `def`'s input**: the modifiers,
     /// the pointer, its buttons and the wheel, handed to the machine.
     /// Answers whether the event was one of these; the rest -- the keyboard,
-    /// a finger, the window's own size and life -- are the platform's.
+    /// the window's own size and life -- are the platform's. A pointer is
+    /// the primary one of whatever kind (a mouse, a pen, the first finger);
+    /// the others are not followed.
     fn on_input(&mut self, def: i32, event: &WindowEvent) -> bool {
         match event {
             WindowEvent::ModifiersChanged(mods) => {
@@ -875,38 +931,17 @@ pub(crate) trait Front {
                 }
                 self.repoint(def);
             }
-            WindowEvent::CursorMoved { position, .. } => {
-                let dragging = self.hand(def).is_some_and(|h| h.gestures.dragging());
-                // **A release the platform never reported** ends the drag
-                // where it was last seen, not where the pointer now is.
-                if dragging && self.released_unseen(def) {
-                    self.on_release(def);
-                    return true;
-                }
-                let at = self.place(def, position.x, position.y);
-                if let Some(hand) = self.hand_mut(def) {
-                    hand.cursor = Some(at);
-                }
-                if dragging {
-                    self.on_drag(def);
-                } else {
-                    // **Motion with no button held is the machine's too**: it
-                    // lights the row of an open list, the title of the bar and
-                    // the control under the pointer, and starts a tip's wait.
-                    self.on_motion(def);
-                    if self
-                        .host()
-                        .window_def(def)
-                        .is_some_and(Widget::has_hover_readout)
-                    {
-                        // The hover readout follows the pointer, so it needs a
-                        // frame per move -- a static window (a plot's) has no
-                        // other frame source.
-                        self.redraw(def);
-                    }
-                }
+            WindowEvent::PointerMoved { primary: false, .. }
+            | WindowEvent::PointerEntered { primary: false, .. }
+            | WindowEvent::PointerLeft { primary: false, .. }
+            | WindowEvent::PointerButton { primary: false, .. } => {}
+            // **Entering is where the pointer is**, as a move is: a press
+            // that follows with no motion between lands there.
+            WindowEvent::PointerMoved { position, .. }
+            | WindowEvent::PointerEntered { position, .. } => {
+                self.on_pointer_at(def, position.x, position.y);
             }
-            WindowEvent::CursorLeft { .. } => {
+            WindowEvent::PointerLeft { .. } => {
                 // **A drag owns the pointer until the button comes up.** A
                 // press captures it, so crossing onto the window manager's
                 // chrome -- a resize border, the title bar -- is the platform
@@ -918,38 +953,40 @@ pub(crate) trait Front {
                     self.on_leave(def);
                 }
             }
-            // **The secondary button asks for a context menu.** Only its
-            // press: the menu it opens is walked with the primary button, like
-            // every other list.
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Right,
-                ..
-            } => self.on_context(def),
-            // **The middle button pastes the primary selection** into a field
-            // under the pointer. Only its press, as on every desktop.
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Middle,
-                ..
-            } => self.on_middle(def),
-            // A press repeated mid-drag is dropped by the machine itself
-            // (`Gestures::press`), which is where the single-pointer rule
-            // belongs: every platform hands it the same stream.
-            WindowEvent::MouseInput {
+            WindowEvent::PointerButton {
                 state,
-                button: MouseButton::Left,
+                button,
+                position,
                 ..
-            } => match state {
-                ElementState::Pressed => self.on_press(def),
-                ElementState::Released => self.on_release(def),
-            },
+            } => {
+                // **A press is where it lands**: the platform need not have
+                // said the pointer moved there first. A page does not, and
+                // reports a drag's step as a press of the button held, with
+                // where it is: a press away from the pointer is that move
+                // first.
+                if *state == ElementState::Pressed {
+                    let at = self.place(def, position.x, position.y);
+                    if self.hand(def).is_some_and(|h| h.cursor != Some(at)) {
+                        self.on_pointer_at(def, position.x, position.y);
+                    }
+                }
+                // A finger owns the pointer while it is down: its held press
+                // is the context request a finger has no second button for.
+                if let winit::event::ButtonSource::Touch { finger_id, .. } = button
+                    && let Some(hand) = self.hand_mut(def)
+                {
+                    hand.touch = (*state == ElementState::Pressed).then_some(*finger_id);
+                }
+                self.on_button(def, *state, button.clone().mouse_button());
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 // How many steps an event is belongs to the wheel and is
                 // written once per platform ([`Front::WHEEL`]).
                 let delta = match delta {
                     MouseScrollDelta::LineDelta(_, y) => WheelDelta::Lines(f64::from(*y)),
                     MouseScrollDelta::PixelDelta(p) => WheelDelta::Pixels(p.y),
+                    // a kind of scrolling the windowing crate may add later
+                    _ => return true,
                 };
                 let steps = Self::WHEEL.steps(delta, f64::from(self.host().ui_scale(def)));
                 self.on_wheel(def, steps);

@@ -112,7 +112,7 @@ impl Gestures {
         // a second button chorded onto the first, or a stream that repeated the
         // one already in hand -- and a browser's does. Winit turns any
         // `pointermove` carrying a button (`PointerEvent.button != -1`) into a
-        // synthesized `MouseInput` whose state is *pressed* while that button is
+        // synthesized `PointerButton` whose state is *pressed* while that button is
         // down, so a drag arrives as a fresh press **per frame**; taking it
         // re-runs every press-time decision, and anything anchored at the press
         // -- a bend's origin, a note's press time, a clip's grab sample -- is

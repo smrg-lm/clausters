@@ -115,8 +115,8 @@ impl Pointer {
     /// **The windowing crate's cursor for it**, the one both fronts set:
     /// the platform's theme natively, the canvas's CSS `cursor` in a page
     /// (which the crate writes by the same name as [`Self::css`]).
-    pub fn icon(self) -> winit::window::CursorIcon {
-        use winit::window::CursorIcon;
+    pub fn icon(self) -> winit::cursor::CursorIcon {
+        use winit::cursor::CursorIcon;
         match self.named() {
             Pointer::Default => CursorIcon::Default,
             Pointer::Hand => CursorIcon::Pointer,
@@ -142,7 +142,7 @@ impl Pointer {
 /// one place a platform makes one), and the cursor a front sets.
 #[derive(Default)]
 pub struct Cursors {
-    made: std::collections::HashMap<(Pointer, u32), winit::window::CustomCursor>,
+    made: std::collections::HashMap<(Pointer, u32), winit::cursor::CustomCursor>,
 }
 
 /// How large a pointer is drawn, in a window's logical pixels: the size of a
@@ -187,28 +187,27 @@ fn picture_url(name: &str, px: u32) -> Option<String> {
 /// **The picture of icon `name`**, `px` square with its hotspot at `hot`:
 /// natively its raster, drawn at the window's density.
 #[cfg(not(target_arch = "wasm32"))]
-fn source(name: &str, px: u32, (x, y): (u16, u16)) -> Option<winit::window::CustomCursorSource> {
+fn source(name: &str, px: u32, (x, y): (u16, u16)) -> Option<winit::cursor::CustomCursorSource> {
     let rgba = clausters_gui_draw::font::outline::icon_pixels(name, px)?;
-    winit::window::CustomCursor::from_rgba(rgba, px as u16, px as u16, x, y).ok()
+    winit::cursor::CustomCursorSource::from_rgba(rgba, px as u16, px as u16, x, y).ok()
 }
 
 /// **The picture of icon `name`**, `px` CSS pixels square with its hotspot
 /// at `hot`: in a page its SVG ([`picture_url`]).
 #[cfg(target_arch = "wasm32")]
-fn source(name: &str, px: u32, (x, y): (u16, u16)) -> Option<winit::window::CustomCursorSource> {
-    use winit::platform::web::CustomCursorExtWebSys;
-    Some(winit::window::CustomCursor::from_url(
-        picture_url(name, px)?,
-        x,
-        y,
-    ))
+fn source(name: &str, px: u32, (x, y): (u16, u16)) -> Option<winit::cursor::CustomCursorSource> {
+    Some(winit::cursor::CustomCursorSource::Url {
+        hotspot_x: x,
+        hotspot_y: y,
+        url: picture_url(name, px)?,
+    })
 }
 
 impl Cursors {
     /// Makes the pictured shapes at `px` pixels square, the ones not made
     /// yet: natively a raster drawn at the window's density, in a page an
     /// SVG the browser strokes at the screen's (`picture_url`).
-    pub fn make(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, px: u32) {
+    pub fn make(&mut self, event_loop: &dyn winit::event_loop::ActiveEventLoop, px: u32) {
         for &(p, name, (hx, hy)) in PICTURED {
             if self.made.contains_key(&(p, px)) {
                 continue;
@@ -216,14 +215,18 @@ impl Cursors {
             let Some(source) = source(name, px, hotspot(px, (hx, hy))) else {
                 continue;
             };
-            self.made
-                .insert((p, px), event_loop.create_custom_cursor(source));
+            match event_loop.create_custom_cursor(source) {
+                Ok(cursor) => {
+                    self.made.insert((p, px), cursor);
+                }
+                Err(e) => tracing::debug!("pointer {name}: no picture made ({e})"),
+            }
         }
     }
 
     /// **The cursor for `p`** at `px` pixels: its picture when it is drawn
     /// from an icon and was made, else its named shape.
-    pub fn cursor(&self, p: Pointer, px: u32) -> winit::window::Cursor {
+    pub fn cursor(&self, p: Pointer, px: u32) -> winit::cursor::Cursor {
         match self.made.get(&(p, px)) {
             Some(c) => c.clone().into(),
             None => p.icon().into(),

@@ -31,7 +31,7 @@ use crate::host::pointer::Pointer;
 /// **A shell's canvas, in a page**: its window, its surface once the GPU
 /// is up, and what the browser says over it.
 pub(super) struct Own {
-    window: Arc<Window>,
+    window: Arc<dyn Window>,
     /// The surface's GPU and the copy into it, once the device resolved.
     render: Option<(Gpu, Composer)>,
     /// What the browser says of the buttons over the canvas, shared with
@@ -90,7 +90,11 @@ impl Docked for WebApp {
     }
 
     fn shell_raise(&self, which: Which) {
-        if let Some(canvas) = self.shells.get(which).and_then(|s| s.own.window.canvas()) {
+        if let Some(canvas) = self
+            .shells
+            .get(which)
+            .and_then(|s| s.own.window.canvas().map(|c| c.clone()))
+        {
             canvas.scroll_into_view();
             let _ = canvas.focus();
         }
@@ -111,20 +115,20 @@ impl Docked for WebApp {
         }
     }
 
-    fn pane_event(&mut self, _: &ActiveEventLoop, def: i32, event: WindowEvent) {
+    fn pane_event(&mut self, _: &dyn ActiveEventLoop, def: i32, event: WindowEvent) {
         self.on_def_event(def, event);
     }
 
     fn move_window(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         def: i32,
         into: bool,
     ) -> Result<(), String> {
         WebApp::move_window(self, event_loop, def, into)
     }
 
-    fn close_by_hand(&mut self, _: &ActiveEventLoop, def: i32) {
+    fn close_by_hand(&mut self, _: &dyn ActiveEventLoop, def: i32) {
         WebApp::close_by_hand(self, def);
     }
 
@@ -140,7 +144,7 @@ impl Docked for WebApp {
 
     /// A floating panel's canvas leaves the page with it.
     fn shell_dropped(&mut self, shell: Shell) {
-        if let Some(element) = shell.own.window.canvas() {
+        if let Some(element) = shell.own.window.canvas().map(|c| c.clone()) {
             element.remove();
         }
     }
@@ -169,7 +173,7 @@ impl WebApp {
     /// now on is a pane of it, and so is every window already open.
     pub(super) fn open_dock(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         canvas: web_sys::HtmlCanvasElement,
     ) {
         if !self.resumed {
@@ -179,11 +183,14 @@ impl WebApp {
         if self.shells.main.is_some() {
             return log("the dock already has its canvas");
         }
-        let attrs = Window::default_attributes()
+        let attrs = WindowAttributes::default()
             .with_title("clausters dock")
             .with_active(false)
-            .with_canvas(Some(canvas))
-            .with_append(false);
+            .with_platform_attributes(Box::new(
+                WindowAttributesWeb::default()
+                    .with_canvas(Some(canvas))
+                    .with_append(false),
+            ));
         let Some(shell) = self.open_shell(event_loop, attrs, Which::Main) else {
             return;
         };
@@ -201,12 +208,12 @@ impl WebApp {
     /// (`WebEvent::DockGpuReady` answers it).
     fn open_shell(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         attrs: winit::window::WindowAttributes,
         which: Which,
     ) -> Option<Shell> {
         let window = match event_loop.create_window(attrs) {
-            Ok(w) => Arc::new(w),
+            Ok(w) => Arc::<dyn Window>::from(w),
             Err(e) => {
                 log(&format!("dock: cannot open its canvas: {e}"));
                 return None;
@@ -214,8 +221,8 @@ impl WebApp {
         };
         let buttons = Rc::new(Cell::new(0));
         let mods = crate::host::front::Mods::default();
-        let listener = watch_buttons(&window, &buttons, mods.cell());
-        let paster = window.canvas().and_then(|c| {
+        let listener = watch_buttons(window.as_ref(), &buttons, mods.cell());
+        let paster = window.canvas().map(|c| c.clone()).and_then(|c| {
             let to = super::clipboard::PasteTo::Shell(which);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
         });
@@ -264,14 +271,14 @@ impl WebApp {
     /// **Canvas slot `def` as a floating panel**: a canvas of its own
     /// appended to the page, as a window the host opens with no place is,
     /// of the size the window declares with its panel's bar above it.
-    pub(super) fn open_float(&mut self, event_loop: &ActiveEventLoop, def: i32) {
+    pub(super) fn open_float(&mut self, event_loop: &dyn ActiveEventLoop, def: i32) {
         let (w, h) = self.host.window_size(def).unwrap_or(CANVAS_SIZE);
         let bar = Dock::floating((1, 1), self.host.metrics.resolved(1.0)).bar_height();
-        let attrs = Window::default_attributes()
+        let attrs = WindowAttributes::default()
             .with_title(format!("clausters-gui {def}"))
-            .with_inner_size(LogicalSize::new(f64::from(w), f64::from(h + bar)))
+            .with_surface_size(LogicalSize::new(f64::from(w), f64::from(h + bar)))
             .with_active(false)
-            .with_append(true);
+            .with_platform_attributes(Box::new(WindowAttributesWeb::default().with_append(true)));
         let Some(shell) = self.open_shell(event_loop, attrs, Which::Float(def)) else {
             return;
         };
@@ -281,7 +288,7 @@ impl WebApp {
             let _ = shell
                 .own
                 .window
-                .request_inner_size(PhysicalSize::new(pw, ph + bar));
+                .request_surface_size(PhysicalSize::new(pw, ph + bar).into());
         }
         self.shells.floats.insert(def, shell);
         self.attach_pane(Which::Float(def), def);
@@ -298,7 +305,7 @@ impl WebApp {
             // a canvas of its own it had goes; the page's element is the page's
             self.by_winit.remove(&old.window.id());
             if old.appended
-                && let Some(element) = old.window.canvas()
+                && let Some(element) = old.window.canvas().map(|c| c.clone())
             {
                 element.remove();
             }
@@ -369,7 +376,7 @@ impl WebApp {
         let Some(shell) = self.shells.get_mut(which) else {
             return;
         };
-        let size = shell.own.window.inner_size();
+        let size = shell.own.window.surface_size();
         let (w, h) = if size.width > 0 && size.height > 0 {
             (size.width, size.height)
         } else {
@@ -399,7 +406,7 @@ impl WebApp {
         let _ = shell
             .own
             .window
-            .request_inner_size(PhysicalSize::new(width, height));
+            .request_surface_size(PhysicalSize::new(width, height).into());
         match shell.own.render.as_mut() {
             Some((gpu, _)) => gpu.resize(width, height),
             None => shell.own.pending_size = Some((width, height)),
@@ -483,7 +490,7 @@ impl WebApp {
     /// carried, its pictures read again.
     pub(super) fn move_window(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         def: i32,
         into: bool,
     ) -> Result<(), String> {
@@ -529,7 +536,7 @@ impl WebApp {
         {
             self.by_winit.remove(&slot.window.id());
             if slot.appended
-                && let Some(element) = slot.window.canvas()
+                && let Some(element) = slot.window.canvas().map(|c| c.clone())
             {
                 element.remove();
             }
@@ -542,7 +549,7 @@ impl WebApp {
     /// is the whole canvas' -- its frame, its size -- to the dock.
     pub(super) fn dock_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         which: Which,
         event: WindowEvent,
     ) {
@@ -554,7 +561,7 @@ impl WebApp {
         };
         match event {
             WindowEvent::RedrawRequested => self.compose_dock(which),
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 if let Some((gpu, _)) = shell.own.render.as_mut() {
                     gpu.resize(size.width, size.height);
                 }
@@ -563,26 +570,6 @@ impl WebApp {
                     .set_size((size.width.max(1), size.height.max(1)));
                 shell.own.window.request_redraw();
                 self.settle_dock();
-            }
-            WindowEvent::Touch(mut touch) => {
-                // a finger goes where a pointer would: its pane, its pixels
-                let (x, y) = (touch.location.x, touch.location.y);
-                let pane = match touch.phase {
-                    TouchPhase::Started => {
-                        shell.layout.moved(x, y);
-                        shell.layout.pressed()
-                    }
-                    TouchPhase::Ended | TouchPhase::Cancelled => shell.layout.released(),
-                    TouchPhase::Moved => shell.layout.moved(x, y).to.map(|(def, _)| def),
-                };
-                if let Some(def) = pane
-                    && let Some((lx, ly)) = shell.layout.local(def, x, y)
-                {
-                    touch.location = winit::dpi::PhysicalPosition::new(lx, ly);
-                    self.on_def_event(def, WindowEvent::Touch(touch));
-                }
-                let handed = self.settle_dock();
-                self.hand_over(event_loop, handed);
             }
             _ => {}
         }

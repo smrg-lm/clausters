@@ -3622,3 +3622,25 @@ hertz, milliseconds on a time axis, and scientific notation where the step
 is finer than two decimals tell apart. Every linear axis is spaced by the
 time ruler's one rule (`linear_ticks`: the 1-2-5 ladder, the finest step
 whose own labels clear each other, minors where they fit).
+
+## The windowing crate is a prerelease, pinned exactly, for drops from outside (2026-12-05)
+
+A file dragged from the desktop's file manager onto a window has to land
+where it was let go: on the track under the pointer, at the second under
+it. winit 0.30 reports such a drag once per file with no position at all,
+and on Wayland not at all, so neither could be done natively over it. Its
+0.31 line reports a drag once, with the pointer's position on every move,
+on Wayland, X11, Windows and macOS (and can start one, for dragging out).
+The host moved to `0.31.0-beta.4`, decided with the user: a prerelease,
+so the version is pinned with `=` and a later beta or the release is a
+change of its own, made when it is taken. The alternatives were waiting
+for the release (a fix that only waits for another project is not kept
+open) and listening to Wayland's data device beside winit, which covers
+one platform of four.
+
+What the move changed besides the drop: the proxy only wakes the loop, so
+what the fronts' threads send goes through a channel the loop reads when
+woken, natively and in a page; a finger arrives as the pointer does,
+the first one followed and the rest left alone, so the page's own touch
+path went; and a press carries where it landed, which a page reports with
+no move before it.

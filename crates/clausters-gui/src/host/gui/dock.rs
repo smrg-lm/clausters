@@ -25,7 +25,7 @@ use tracing::{info, warn};
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{Window, WindowId};
+use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::gpu::Gpu;
 use crate::host::dock::{Composer, Dock, Which, divider_color};
@@ -191,7 +191,7 @@ impl App {
             (shell.own.gpu.window(), self.host.window_size_px(id))
         {
             let bar = shell.layout.bar_height();
-            let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(pw, ph + bar));
+            let _ = window.request_surface_size(winit::dpi::PhysicalSize::new(pw, ph + bar).into());
         }
         self.shells.floats.insert(id, shell);
         self.place_pane(Which::Float(id), id);
@@ -238,16 +238,16 @@ impl App {
     ) -> Option<Shell> {
         let (gpu, scale) = match lp {
             Loop::Shown(event_loop) => {
-                let mut attrs = Window::default_attributes()
+                let mut attrs = WindowAttributes::default()
                     .with_title(title)
-                    .with_inner_size(LogicalSize::new(f64::from(size.0), f64::from(size.1)));
+                    .with_surface_size(LogicalSize::new(f64::from(size.0), f64::from(size.1)));
                 // the place the dock was left at, where the desktop lets a
                 // window be placed
                 if let (false, Some((x, y))) = (floating, self.host.dock_at) {
                     attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y));
                 }
                 let window = match event_loop.create_window(attrs) {
-                    Ok(w) => Arc::new(w),
+                    Ok(w) => Arc::<dyn Window>::from(w),
                     Err(e) => {
                         warn!("dock: cannot create its window: {e}");
                         return None;
@@ -337,7 +337,7 @@ impl App {
     /// to the dock or to every pane.
     pub(super) fn dock_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         which: Which,
         event: WindowEvent,
     ) {
@@ -367,7 +367,7 @@ impl App {
                     }
                 }
             },
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 shell.own.gpu.resize(size.width, size.height);
                 shell
                     .layout

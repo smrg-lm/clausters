@@ -329,7 +329,7 @@ impl Framed for App {
         if let Some(ws) = self.windows.get_mut(&def)
             && let Some(window) = ws.render.gpu.window().cloned()
         {
-            crate::gpu::keep_min_size(&window, &mut ws.min_px, min);
+            crate::gpu::keep_min_size(window.as_ref(), &mut ws.min_px, min);
         }
     }
 

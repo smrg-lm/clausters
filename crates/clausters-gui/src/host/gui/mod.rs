@@ -144,7 +144,7 @@ impl LocalLink {
 /// differs is how one is opened and how the host ends.
 #[derive(Clone, Copy)]
 pub(super) enum Loop<'a> {
-    Shown(&'a winit::event_loop::ActiveEventLoop),
+    Shown(&'a dyn winit::event_loop::ActiveEventLoop),
     Headless(&'a std::cell::Cell<bool>),
 }
 
@@ -158,21 +158,33 @@ impl Loop<'_> {
     }
 }
 
-/// **How the fronts' threads reach the main one**: winit's proxy, or a
-/// channel the headless loop waits on. Both answer `Err` once the loop has
-/// gone, which is what ends a thread.
+/// **How the fronts' threads reach the main one**: a channel, which the
+/// headless loop waits on and winit's loop is woken to read through its
+/// proxy. Both answer `Err` once the loop has gone, which is what ends a
+/// thread.
 #[derive(Clone)]
 pub(super) enum Proxy {
-    Winit(EventLoopProxy<UserEvent>),
+    Winit(std::sync::mpsc::Sender<UserEvent>, EventLoopProxy),
     Channel(std::sync::mpsc::Sender<UserEvent>),
 }
 
 impl Proxy {
     fn send_event(&self, event: UserEvent) -> Result<(), ()> {
         match self {
-            Proxy::Winit(proxy) => proxy.send_event(event).map_err(|_| ()),
+            Proxy::Winit(sender, proxy) => {
+                sender.send(event).map_err(|_| ())?;
+                proxy.wake_up();
+                Ok(())
+            }
             Proxy::Channel(sender) => sender.send(event).map_err(|_| ()),
         }
+    }
+
+    /// **winit's loop and the fronts' end of it**: what its threads send,
+    /// and the channel it reads when woken.
+    fn shown(event_loop: &EventLoop) -> (Self, std::sync::mpsc::Receiver<UserEvent>) {
+        let (sender, events) = std::sync::mpsc::channel();
+        (Proxy::Winit(sender, event_loop.create_proxy()), events)
     }
 }
 
@@ -197,12 +209,14 @@ pub fn run(
     tcp: Option<(SocketAddr, usize)>,
     ws: Option<(SocketAddr, usize)>,
 ) -> Result<(), String> {
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
-        .build()
-        .map_err(|e| format!("cannot create the window event loop ({e}); use --headless on a machine with no display"))?;
+    let event_loop = EventLoop::new().map_err(|e| {
+        format!(
+            "cannot create the window event loop ({e}); use --headless on a machine with no display"
+        )
+    })?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
-    let proxy = Proxy::Winit(event_loop.create_proxy());
+    let (proxy, events) = Proxy::shown(&event_loop);
     let mut host = host;
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);
@@ -212,7 +226,9 @@ pub fn run(
     let inflight = spawn_fronts(&host, &socket, &proxy, tcp, ws)?;
     let mut app = App::new(host, socket, bus, inflight, false);
     app.proxy = Some(proxy.clone());
-    event_loop.run_app(&mut app).map_err(|e| e.to_string())
+    event_loop
+        .run_app(app::Shown { app, events })
+        .map_err(|e| e.to_string())
 }
 
 /// **Runs the host with no display**, drawing its windows offscreen: the
@@ -307,11 +323,10 @@ pub fn run_local(
         app.local = Some(replies);
         return headless_loop(app, events);
     }
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
-        .build()
-        .map_err(|e| format!("cannot create the window event loop ({e})"))?;
+    let event_loop =
+        EventLoop::new().map_err(|e| format!("cannot create the window event loop ({e})"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
-    let proxy = Proxy::Winit(event_loop.create_proxy());
+    let (proxy, events) = Proxy::shown(&event_loop);
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);
     host.boot_engine();
@@ -322,7 +337,9 @@ pub fn run_local(
     let mut app = App::new(host, socket, None, inflight, false);
     app.proxy = Some(proxy);
     app.local = Some(replies);
-    event_loop.run_app(&mut app).map_err(|e| e.to_string())
+    event_loop
+        .run_app(app::Shown { app, events })
+        .map_err(|e| e.to_string())
 }
 
 /// **An application's thread wakes the loop** when it has said something,

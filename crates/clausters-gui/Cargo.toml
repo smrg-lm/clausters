@@ -167,7 +167,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # links it already, for the notation model and the parser.
 regex = "1"
 wgpu = "29.0.3"
-winit = "0.30.13"
+winit = "=0.31.0-beta.4"
 # The parser of the `code` element's highlighting (the `highlight`
 # feature): a tree an edit is applied to and parsed again incrementally, the
 # queries that name what each part of it is, and the two grammars.

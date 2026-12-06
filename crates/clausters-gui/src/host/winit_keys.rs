@@ -30,7 +30,6 @@ pub(crate) fn to_key(key: &Key) -> Option<HostKey> {
         Key::Named(NamedKey::PageUp) => Some(HostKey::PageUp),
         Key::Named(NamedKey::PageDown) => Some(HostKey::PageDown),
         Key::Named(NamedKey::Enter) => Some(HostKey::Enter),
-        Key::Named(NamedKey::Space) => Some(HostKey::Char(' ')),
         Key::Named(NamedKey::Tab) => Some(HostKey::Tab),
         Key::Named(NamedKey::Escape) => Some(HostKey::Escape),
         Key::Named(named) => function_key(*named).map(HostKey::F),
@@ -85,19 +84,12 @@ fn function_key(key: NamedKey) -> Option<u8> {
 mod tests {
     use super::*;
 
-    /// **The space bar arrives as the character it typed**, not as
-    /// `NamedKey::Space`, whenever no chord is held -- which is every time
-    /// anybody presses it to play something.
-    ///
-    /// The window's arm matched only the named spelling, so the key did
-    /// nothing at all: no monitor, no transport, and nothing in the log to say
-    /// a key had been declined. Found 2026-09-08 by the user, pressing space at
-    /// a session that had just been given readers. Both spellings are one key
-    /// here, which is the only place either is read.
+    /// **The space bar arrives as the character it typed**, whenever no
+    /// chord is held -- which is every time anybody presses it to play
+    /// something; the windowing crate has no other spelling of it.
     #[test]
-    fn the_space_bar_is_recognized_by_both_spellings() {
+    fn the_space_bar_is_the_character_it_types() {
         let space = Some(HostKey::Char(' '));
-        assert_eq!(to_key(&Key::Named(NamedKey::Space)), space);
         assert_eq!(
             to_key(&Key::Character(" ".into())),
             space,

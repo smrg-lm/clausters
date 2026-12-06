@@ -24,7 +24,7 @@ pub struct GuiBridge {
     /// Which instance this drives. Every event carries it, since the page's
     /// instances share one event loop and one proxy.
     id: HostId,
-    proxy: EventLoopProxy<HostEvent>,
+    proxy: WebProxy,
     outbox: Outbox,
 }
 
@@ -372,11 +372,9 @@ pub fn start() -> GuiBridge {
         return GuiBridge { id, proxy, outbox };
     }
 
-    let event_loop = EventLoop::<HostEvent>::with_user_event()
-        .build()
-        .expect("build the web event loop");
+    let event_loop = EventLoop::new().expect("build the web event loop");
     event_loop.set_control_flow(ControlFlow::Wait);
-    let proxy = event_loop.create_proxy();
+    let proxy = WebProxy(event_loop.create_proxy());
     WEB_PROXY.with(|p| *p.borrow_mut() = Some(proxy.clone()));
     let bridge = GuiBridge {
         id,
@@ -384,6 +382,6 @@ pub fn start() -> GuiBridge {
         outbox: outbox.clone(),
     };
     log("clausters-gui web host starting");
-    event_loop.spawn_app(WebHosts::new(id, outbox));
+    event_loop.register_app(WebHosts::new(id, outbox));
     bridge
 }

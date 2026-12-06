@@ -847,22 +847,34 @@ impl App {
     }
 }
 
-impl ApplicationHandler<UserEvent> for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        self.start(Loop::Shown(event_loop));
-    }
+/// **The host on winit's loop**: the [`App`], and the channel its threads
+/// send to, read whenever winit's proxy wakes the loop. The loop owns it to
+/// its end, and the sizes the windows were left at are saved as it goes.
+pub(super) struct Shown {
+    pub app: App,
+    pub events: std::sync::mpsc::Receiver<UserEvent>,
+}
 
+impl Drop for Shown {
     /// The sizes windows were left at outlive the host.
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        self.host.sizes.save();
+    fn drop(&mut self) {
+        self.app.host.sizes.save();
+    }
+}
+
+impl ApplicationHandler for Shown {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.app.start(Loop::Shown(event_loop));
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
-        self.on_event(Loop::Shown(event_loop), event);
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        while let Ok(event) = self.events.try_recv() {
+            self.app.on_event(Loop::Shown(event_loop), event);
+        }
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        match self.tick(Loop::Shown(event_loop)) {
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        match self.app.tick(Loop::Shown(event_loop)) {
             Some(t) => event_loop.set_control_flow(ControlFlow::WaitUntil(t)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
         }
@@ -870,7 +882,20 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn window_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        self.app.window_event(event_loop, window_id, event);
+    }
+}
+
+impl App {
+    /// **What winit said of one of its windows**: a shell's, handed to its
+    /// dock, or one a definition is drawn in.
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
         window_id: WindowId,
         event: WindowEvent,
     ) {
@@ -911,7 +936,7 @@ impl App {
             // **The window came back, or went**: an owner that asked is told,
             // which is when an editor checks its files on disk.
             WindowEvent::Focused(active) => self.activate(def_id, active),
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 if let Some(ws) = self.windows.get_mut(&def_id) {
                     ws.render.gpu.resize(size.width, size.height);
                     ws.repaint();
@@ -923,10 +948,10 @@ impl App {
             // the new factor, and *answer* the writer with the same **logical**
             // extent the window had -- a 800x600 shell stays a 800x600 shell, in
             // the pixels the new display measures it by. The surface resize
-            // arrives as the `Resized` that follows.
+            // arrives as the `SurfaceResized` that follows.
             WindowEvent::ScaleFactorChanged {
                 scale_factor,
-                mut inner_size_writer,
+                mut surface_size_writer,
             } => {
                 let previous = self.host.ui_scale(def_id) as f64;
                 if self.host.set_ui_scale(def_id, scale_factor as f32)
@@ -935,9 +960,9 @@ impl App {
                     let Some(window) = ws.render.gpu.window() else {
                         return;
                     };
-                    let logical = window.inner_size().to_logical::<f64>(previous);
+                    let logical = window.surface_size().to_logical::<f64>(previous);
                     let want = logical.to_physical(scale_factor);
-                    if let Err(e) = inner_size_writer.request_inner_size(want) {
+                    if let Err(e) = surface_size_writer.request_surface_size(want) {
                         tracing::debug!("window {def_id}: keeping the size at the new scale: {e}");
                     }
                     ws.repaint();
@@ -1025,20 +1050,8 @@ impl App {
 /// character (Enter's `\r`, Tab's `\t`, Backspace) falls back to
 /// `logical_key`, where those are the named keys the editing verbs match on.
 fn key_pressed(event: &winit::event::KeyEvent, chord: bool) -> Key {
-    #[cfg(any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "dragonfly",
-        target_os = "netbsd",
-        target_os = "openbsd",
-    ))]
-    {
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-        if chord && let Key::Character(c) = event.key_without_modifiers() {
-            return Key::Character(c);
-        }
+    if chord && let Key::Character(c) = &event.key_without_modifiers {
+        return Key::Character(c.clone());
     }
     if !chord
         && let Some(text) = event.text.as_ref()

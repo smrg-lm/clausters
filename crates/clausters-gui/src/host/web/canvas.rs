@@ -23,7 +23,7 @@ use crate::host::front::{Hand, Mods};
 /// The host learns nothing about HTML from it: the page says *this def draws
 /// into this canvas, at this size, and right now it is (not) visible*.
 pub(super) struct CanvasSlot {
-    pub(super) window: Arc<Window>,
+    pub(super) window: Arc<dyn Window>,
     /// This front appended the canvas, so nobody else reports its density:
     /// a change of the display's scale is read off winit's event.
     pub(super) appended: bool,
@@ -135,7 +135,7 @@ pub(super) fn on_mac() -> bool {
 }
 
 impl CanvasSlot {
-    pub(super) fn new(window: Arc<Window>) -> Self {
+    pub(super) fn new(window: Arc<dyn Window>) -> Self {
         Self {
             window,
             appended: false,
@@ -161,11 +161,12 @@ impl CanvasSlot {
     /// canvas has been clicked yet (see [`CanvasSlot::mods`]).
     ///
     /// On `window` in the capture phase, so the mask is already stored by the
-    /// time winit's own handler turns the event into a `CursorMoved`. Anything
+    /// time winit's own handler turns the event into a `PointerMoved`. Anything
     /// whose target is not this canvas is another canvas' (or the page's) and
     /// is left alone.
     fn watch_buttons(&mut self) {
-        self.pointer_listener = watch_buttons(&self.window, &self.buttons, self.hand.mods.cell());
+        self.pointer_listener =
+            watch_buttons(self.window.as_ref(), &self.buttons, self.hand.mods.cell());
     }
 
     /// Forgets everything derived from a def's tree, keeping the canvas itself
@@ -210,11 +211,11 @@ impl CanvasSlot {
 /// [`CanvasSlot::mods`]): what a canvas slot keeps, and a dock's canvas
 /// for all its panes. Answers the listener, which stops when dropped.
 pub(super) fn watch_buttons(
-    window: &Window,
+    window: &dyn Window,
     buttons: &Rc<Cell<u16>>,
     mods: &Rc<Cell<u8>>,
 ) -> Option<PointerListener> {
-    let canvas = window.canvas()?;
+    let canvas = window.canvas().map(|c| c.clone())?;
     let window = web_sys::window()?;
     let buttons = buttons.clone();
     let mods = mods.clone();
@@ -266,7 +267,7 @@ impl WebApp {
     /// `/gui_def` without attaching anything gets.
     pub(super) fn attach(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         def_id: i32,
         canvas: Option<web_sys::HtmlCanvasElement>,
     ) {
@@ -296,7 +297,7 @@ impl WebApp {
             // a canvas this front appended goes with the slot; one the page
             // handed over is the page's
             if old.appended
-                && let Some(element) = old.window.canvas()
+                && let Some(element) = old.window.canvas().map(|c| c.clone())
             {
                 element.remove();
             }
@@ -309,19 +310,22 @@ impl WebApp {
             .then(|| self.host.window_size(def_id))
             .flatten()
             .unwrap_or(CANVAS_SIZE);
-        let attrs = Window::default_attributes()
+        let attrs = WindowAttributes::default()
             .with_title(format!("clausters-gui {def_id}"))
-            .with_inner_size(LogicalSize::new(width as f64, height as f64))
+            .with_surface_size(LogicalSize::new(width as f64, height as f64))
             // Not focused on creation: winit focuses a new canvas, and a
             // browser scrolls a freshly focused element into view -- so in a
             // document with several components the last one mounted would yank
             // the reader down to it. A click focuses it, which is when keyboard
             // input is wanted anyway.
             .with_active(false)
-            .with_canvas(canvas)
-            .with_append(appending);
+            .with_platform_attributes(Box::new(
+                WindowAttributesWeb::default()
+                    .with_canvas(canvas)
+                    .with_append(appending),
+            ));
         let window = match event_loop.create_window(attrs) {
-            Ok(w) => Arc::new(w),
+            Ok(w) => Arc::<dyn Window>::from(w),
             Err(e) => return log(&format!("def {def_id}: cannot open a canvas: {e}")),
         };
         self.by_winit.insert(window.id(), def_id);
@@ -333,14 +337,14 @@ impl WebApp {
             // 1.25 every press landed a fifth short of its mark.
             self.host.set_ui_scale(def_id, window.scale_factor() as f32);
             if let Some((w, h)) = self.host.window_size_px(def_id) {
-                let _ = window.request_inner_size(PhysicalSize::new(w, h));
+                let _ = window.request_surface_size(PhysicalSize::new(w, h).into());
             }
         }
         let mut slot = CanvasSlot::new(window.clone());
         slot.appended = appending;
         slot.watch_buttons();
         slot.composer = compose::Composer::attach(self.id, def_id);
-        slot.paster = window.canvas().and_then(|c| {
+        slot.paster = window.canvas().map(|c| c.clone()).and_then(|c| {
             let to = super::clipboard::PasteTo::Window(def_id);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
         });
@@ -449,8 +453,11 @@ impl WebApp {
     /// the ring an *entrance and an exit* rather than a trap. The page decides
     /// nothing here -- it is the host that knows the ring ran out.
     pub(super) fn blur(&self, def: i32) {
-        use winit::platform::web::WindowExtWebSys;
-        let Some(canvas) = self.canvases.get(&def).and_then(|s| s.window.canvas()) else {
+        let Some(canvas) = self
+            .canvases
+            .get(&def)
+            .and_then(|s| s.window.canvas().map(|c| c.clone()))
+        else {
             return;
         };
         if let Err(e) = canvas.blur() {

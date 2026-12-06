@@ -487,6 +487,41 @@ pub(crate) trait Docked: Front {
         Ok(())
     }
 
+    /// **The pointer moved over a shell's window** to `position`: the pane
+    /// it left told so, the pane it is over told where it is, in its own
+    /// pixels.
+    fn dock_moved(
+        &mut self,
+        lp: Self::Loop<'_>,
+        which: Which,
+        device_id: Option<winit::event::DeviceId>,
+        position: winit::dpi::PhysicalPosition<f64>,
+    ) {
+        let Some(shell) = self.shells_mut().get_mut(which) else {
+            return;
+        };
+        let motion = shell.layout.moved(position.x, position.y);
+        if let Some(left) = motion.left {
+            self.pane_event(lp, left, left_pane(device_id));
+        }
+        if let Some((def, (x, y))) = motion.to {
+            let position = winit::dpi::PhysicalPosition::new(x, y);
+            self.pane_event(
+                lp,
+                def,
+                WindowEvent::PointerMoved {
+                    device_id,
+                    position,
+                    primary: true,
+                    source: winit::event::PointerSource::Mouse,
+                },
+            );
+        }
+        self.settle_dock();
+        // a tab rested on waits for its tip
+        self.dock_hovered();
+    }
+
     /// **What the platform said of a shell's window**, handed to the pane
     /// it is about: the motion and the buttons to the pane under the
     /// pointer (or the one a press holds), the keys to the pane last pressed
@@ -507,50 +542,56 @@ pub(crate) trait Docked: Front {
                     self.pane_event(lp, def, event.clone());
                 }
             }
-            WindowEvent::CursorMoved {
+            // the pointers after the first are not followed, in a pane as in
+            // a window of its own
+            WindowEvent::PointerMoved { primary: false, .. }
+            | WindowEvent::PointerEntered { primary: false, .. }
+            | WindowEvent::PointerLeft { primary: false, .. }
+            | WindowEvent::PointerButton { primary: false, .. } => {}
+            WindowEvent::PointerMoved {
                 device_id,
                 position,
-            } => {
-                let motion = shell.layout.moved(position.x, position.y);
-                let device_id = *device_id;
-                if let Some(left) = motion.left {
-                    self.pane_event(lp, left, WindowEvent::CursorLeft { device_id });
-                }
-                if let Some((def, (x, y))) = motion.to {
-                    let position = winit::dpi::PhysicalPosition::new(x, y);
-                    self.pane_event(
-                        lp,
-                        def,
-                        WindowEvent::CursorMoved {
-                            device_id,
-                            position,
-                        },
-                    );
-                }
-                self.settle_dock();
-                // a tab rested on waits for its tip
-                self.dock_hovered();
+                ..
             }
-            WindowEvent::CursorLeft { device_id } => {
+            | WindowEvent::PointerEntered {
+                device_id,
+                position,
+                ..
+            } => self.dock_moved(lp, which, *device_id, *position),
+            WindowEvent::PointerLeft { device_id, .. } => {
                 if let Some(def) = shell.layout.left() {
                     let device_id = *device_id;
-                    self.pane_event(lp, def, WindowEvent::CursorLeft { device_id });
+                    self.pane_event(lp, def, left_pane(device_id));
                 }
                 self.settle_dock();
             }
-            WindowEvent::MouseInput { state, button, .. } => {
+            WindowEvent::PointerButton {
+                device_id,
+                state,
+                button,
+                position,
+                ..
+            } => {
+                // **A press is where it lands**: the platform need not have
+                // said the pointer moved there first
+                if *state == ElementState::Pressed {
+                    self.dock_moved(lp, which, *device_id, *position);
+                }
+                let Some(shell) = self.shells_mut().get_mut(which) else {
+                    return true;
+                };
                 // the primary button's press holds its pane until it comes up
-                let pane = match (state, button) {
-                    (ElementState::Pressed, MouseButton::Left) => shell.layout.pressed(),
-                    (ElementState::Released, MouseButton::Left) => shell.layout.released(),
+                let pane = match (state, button.clone().mouse_button()) {
+                    (ElementState::Pressed, Some(MouseButton::Left)) => shell.layout.pressed(),
+                    (ElementState::Released, Some(MouseButton::Left)) => shell.layout.released(),
                     // a panel's bar or a page's tab opens its menu
-                    (ElementState::Pressed, MouseButton::Right)
+                    (ElementState::Pressed, Some(MouseButton::Right))
                         if shell.layout.context_pressed() =>
                     {
                         None
                     }
                     // the middle button on a tab closes its window
-                    (ElementState::Pressed, MouseButton::Middle)
+                    (ElementState::Pressed, Some(MouseButton::Middle))
                         if shell.layout.middle_pressed() =>
                     {
                         None
@@ -558,7 +599,14 @@ pub(crate) trait Docked: Front {
                     _ => shell.layout.pointer(),
                 };
                 if let Some(def) = pane {
-                    self.input_event(lp, which, def, event.clone());
+                    // in the pane's own pixels, as its motion is
+                    let mut event = event.clone();
+                    if let WindowEvent::PointerButton { position, .. } = &mut event
+                        && let Some((x, y)) = shell.layout.local(def, position.x, position.y)
+                    {
+                        *position = winit::dpi::PhysicalPosition::new(x, y);
+                    }
+                    self.input_event(lp, which, def, event);
                 }
                 let handed = self.settle_dock();
                 self.hand_over(lp, handed);
@@ -776,4 +824,15 @@ pub(crate) fn dialog_views<'a>(
 /// A window's declared height, in logical pixels, at the shell's scale.
 pub(crate) fn px(logical: u32, scale: f32) -> u32 {
     (logical as f32 * scale).round().max(1.0) as u32
+}
+
+/// **What a pane hears when the pointer leaves it** for another pane or
+/// the dock's own chrome: the pointer left, from nowhere in particular.
+fn left_pane(device_id: Option<winit::event::DeviceId>) -> WindowEvent {
+    WindowEvent::PointerLeft {
+        device_id,
+        position: None,
+        primary: true,
+        kind: winit::event::PointerKind::Mouse,
+    }
 }

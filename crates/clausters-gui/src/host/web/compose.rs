@@ -266,7 +266,10 @@ impl WebApp {
         let Some(slot) = self.canvases.get(&def_id) else {
             return;
         };
-        let (Some(composer), Some(canvas)) = (slot.composer.as_ref(), slot.window.canvas()) else {
+        let (Some(composer), Some(canvas)) = (
+            slot.composer.as_ref(),
+            slot.window.canvas().map(|c| c.clone()),
+        ) else {
             return;
         };
         composer.aim(&canvas, text);
@@ -331,7 +334,6 @@ fn to_winit_key(key: &str) -> Option<Key> {
         "Enter" => Key::Named(Enter),
         "Tab" => Key::Named(Tab),
         "Escape" => Key::Named(Escape),
-        " " => Key::Named(Space),
         other if other.chars().count() == 1 => Key::Character(other.into()),
         _ => return None,
     })

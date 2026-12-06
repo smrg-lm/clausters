@@ -71,7 +71,7 @@ impl WebApp {
     /// canvases each get their own pointer, modifiers and repaints.
     pub(super) fn on_window_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         id: WindowId,
         event: WindowEvent,
     ) {
@@ -100,7 +100,7 @@ impl WebApp {
             return;
         }
         match event {
-            WindowEvent::Resized(size) => {
+            WindowEvent::SurfaceResized(size) => {
                 let Some(slot) = self.canvases.get_mut(&def) else {
                     return;
                 };
@@ -118,43 +118,6 @@ impl WebApp {
                 if self.canvases.get(&def).is_some_and(|slot| slot.appended) {
                     self.host.set_ui_scale(def, scale_factor as f32);
                     self.request_redraw(def);
-                }
-            }
-            // A finger drives the same machine a pointer does: the desktop's
-            // press -> drag -> release, with the touch's own position. winit
-            // reports touch separately from the pointer events, so without this
-            // arm a phone reaches every DOM control on the page and nothing at
-            // all inside a canvas.
-            WindowEvent::Touch(touch) => {
-                let fitted = self.host.ui_scale(def);
-                let Some(slot) = self.canvases.get_mut(&def) else {
-                    return;
-                };
-                let owned = slot.hand.touch == Some(touch.id);
-                let at = at_fit(&slot.window, fitted, touch.location.x, touch.location.y);
-                match touch.phase {
-                    TouchPhase::Started if slot.hand.touch.is_none() => {
-                        slot.hand.touch = Some(touch.id);
-                        slot.hand.cursor = Some(at);
-                        self.on_press(def);
-                        // A finger held still is its context request, which is
-                        // a timer: the tick has to run to see it expire.
-                        self.ensure_timers(def);
-                    }
-                    TouchPhase::Moved if owned => {
-                        slot.hand.cursor = Some(at);
-                        if slot.hand.gestures.dragging() {
-                            self.on_drag(def);
-                        }
-                    }
-                    TouchPhase::Ended | TouchPhase::Cancelled if owned => {
-                        slot.hand.touch = None;
-                        slot.hand.cursor = Some(at);
-                        self.on_release(def);
-                    }
-                    // Another finger while one is already down, or a stray
-                    // phase for a finger this canvas never claimed.
-                    _ => {}
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
@@ -180,7 +143,12 @@ impl WebApp {
 /// screen: every press then landed off its mark by the ratio of the two. So
 /// a position is read back into CSS pixels by the density it came in, and
 /// out by the surface's own.
-pub(super) fn at_fit(window: &winit::window::Window, fitted: f32, x: f64, y: f64) -> (f64, f64) {
+pub(super) fn at_fit(
+    window: &dyn winit::window::Window,
+    fitted: f32,
+    x: f64,
+    y: f64,
+) -> (f64, f64) {
     let live = window.scale_factor();
     if live > 0.0 && fitted > 0.0 {
         let to_fit = f64::from(fitted) / live;

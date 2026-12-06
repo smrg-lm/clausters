@@ -10,7 +10,7 @@ use clausters_core::wire::osc::{OscMessage, OscType};
 use tracing::{info, warn};
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
-use winit::window::Window;
+use winit::window::{Window, WindowAttributes};
 
 use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
@@ -227,16 +227,16 @@ impl App {
     /// screen is, and an offscreen one is not.
     fn show_window(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         id: i32,
         title: &str,
         (width, height): (u32, u32),
     ) -> Option<Gpu> {
-        let attrs = Window::default_attributes()
+        let attrs = WindowAttributes::default()
             .with_title(title.to_string())
-            .with_inner_size(LogicalSize::new(width as f64, height as f64));
+            .with_surface_size(LogicalSize::new(width as f64, height as f64));
         let window = match event_loop.create_window(attrs) {
-            Ok(w) => Arc::new(w),
+            Ok(w) => Arc::<dyn Window>::from(w),
             Err(e) => {
                 warn!("gui_def {id}: cannot create window: {e}");
                 return None;
@@ -255,7 +255,7 @@ impl App {
         // layout is about to draw. Ask again now that the table is the
         // one the layout will use.
         if let Some((w, h)) = self.host.window_size_px(id) {
-            let _ = window.request_inner_size(PhysicalSize::new(w, h));
+            let _ = window.request_surface_size(PhysicalSize::new(w, h).into());
         }
         let gpu = match pollster::block_on(Gpu::new(window, self.host.msaa)) {
             Ok(gpu) => gpu,
