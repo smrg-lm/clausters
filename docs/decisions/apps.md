@@ -2308,3 +2308,87 @@ document is small and for a take is a stat. The code editor reads through its
 not an `OnDisk`, with the same words and the same question. A merge keeps a
 file's chunks of other makers, and its tick resolution where the edit fits
 it; where it does not, every tick is made finer by a whole factor first.
+
+## A window is found as it was left, and what it keeps is declared (2026-12-06)
+
+**Context.** Nothing said what of a window outlives a run, or where. The
+code editor kept its open files, its dock and its window in its settings,
+one set for every project, and the applications kept nothing: a project
+opened again came back with no window, and a multitrack with its zoom and
+scroll at the defaults. The user asked for the behavior code editors have
+for a folder they open, extended to the audio applications: a project is
+found as it was left the last time, with no command to save it. And the
+applications keep growing elements whose state has to be kept, so a list
+of what is kept would be out of date with every element added.
+
+**Decision.** Three layers, each with one store, and no store names a
+field:
+
+- **The application's** (a panel folded, its width and scroll, a divider)
+  is the same for every document, and is kept by the host under the
+  window's key (`windows.json`, beside the user's configuration; a page
+  keeps it in its storage).
+- **The document's** (the view of what the window works on: its zoom, its
+  scroll) goes with the document. It is told to the window's owner, which
+  writes it in its file where the format has room for it (a multitrack's
+  view); where it has none (a sound file, a symbolic score, a sequence),
+  the project keeps it by the file's path. It is written when the document
+  is saved, as the field saves a project's last view with it, and a view
+  is no edit, so it marks nothing unsaved.
+- **The project's** (the applications' windows open over it, the
+  documents' views kept by path, and what each program keeps of it: the
+  code editor's files, the one on screen and its arrangement) is the
+  user's, kept by the project's folder in the user's data
+  (`projects.json`), **never in the folder**: a window moved changes
+  nothing a version control sees, and `clausters-project.json` stays a
+  marker that holds nothing.
+
+Each element declares which of its props are its kept state
+(`Element::kept`), and each window which of its widgets keep theirs and
+with which layer (`remember`); the stores hold opaque JSON by stable
+names and read it tolerantly. An element added later is kept by declaring
+it, with nothing written anywhere else. The state is taken as a gesture
+ends and as a window closes, never on a timer.
+
+**Consequences.** A project opened where none of its state was kept (on
+another machine, in a page whose storage never held it) opens with the
+application's layer of that machine and the views its documents carry,
+as the field applies the local last view to a project made elsewhere; a
+document the kept state names that is gone is left out of what reopens,
+and said. `remember` is the prop's name because `keep` was already the
+post element's. A redefinition of a window keeps what its widgets are
+now, so a client's own redraw does not undo a hand's fold.
+
+## A project is open in one program at a time (2026-12-06)
+
+**Context.** The project's layer is written by whichever program has the
+project open, and two programs (two code editors, an editor and a
+standalone host) can be started over the same folder. Each would keep its
+own windows, files and views as the project's, and the last to write
+would win; and the two would hold the same documents open, each with its
+own edits and its own history of them.
+
+**Decision.** A project is open in one program at a time, as a code
+editor holds a folder: opening one that another program has open brings
+that program's window to the front instead of opening it twice. Editing
+one document from two places at once needs the infrastructure of
+collaborative editing, which the project does not build, so there is
+nothing a second instance over the same project could do well.
+
+**This is not a hold on the files.** A project is a folder, and any other
+program may change what is in it while it is open, as any program may
+change a file outside one. That is what `clausters_apps::on_disk` is for
+("A save over a file that would lose something asks, and a MIDI file is
+merged"): a window that comes back says which of its files another
+program changed or removed, and a save over a changed file asks before it
+loses the change. The folder's tree is listed again rather than watched
+("The project's folder is listed again, not watched, and the disk keeps
+what is in it").
+
+**Consequences.** The stores are still shared by every program on the
+machine, since each keeps several projects and every program its own
+windows: like the list of recent files, each reads its file again before
+it changes it, so a write changes only the entries its program changed.
+What is left to build is written in `crates/clausters-gui/PLAN.md`,
+"Found by use", "A project opens twice, and two programs write over each other's kept
+state".

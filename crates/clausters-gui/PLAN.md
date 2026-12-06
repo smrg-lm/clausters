@@ -1640,3 +1640,31 @@ finished work, where a pending item reads as done.
   read by the press too, and `textedit`'s one selection model over it; the
   I-beam follows from the press.
 
+- ⬜ **A project opens twice, and two programs write over each other's kept
+  state** *(found 2026-12-06, closing G69)*. Nothing stops a second
+  program (another code editor, a standalone host) from opening a project
+  one already has open, and both then keep their windows and files as the
+  project's. And `host::remember`'s two stores, `Remembered`
+  (`windows.json`) and `Projects` (`projects.json`), read their file once
+  and write their whole map on every change, so of two programs running
+  the last to write erases what the other kept, other projects' entries
+  included. Decided with the user: a project is open in one program at a
+  time (`docs/decisions.md`, "A project is open in one program at a
+  time"). **What it takes:** both stores read their file again before each
+  change and write only what changed, as `host::recent` does with its
+  list (a page's tabs share one storage, so the same holds there); and a
+  program asked to open a project another has open brings that one to the
+  front and opens nothing, natively and in a page, which needs a way for
+  the first to be found and asked (a lock the data directory keeps by the
+  project's folder, and whatever asks the holder to come forward), and a
+  holder that died to be told from one that runs.
+- ⬜ **No book says what a project keeps** *(found 2026-12-06, closing
+  G69)*. What a window keeps and where (`docs/app-behavior.md`, "A window
+  is found as it was left, and what is kept is declared") is in the
+  protocol's reference and in the code editor's README, and nowhere a
+  user reads: `clients/docs/src/projects.md`, which both clients' books
+  include, says what a project is and not that it is found as it was
+  left, what a document carries of its view, what stays on the machine
+  and what a project opened elsewhere brings. **What it takes:** that
+  page's section on it, in the books' own terms, once the entry above
+  settles what a second opening does.
