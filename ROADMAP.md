@@ -117,9 +117,6 @@ already carry it.
   regions whole, asked of the owner, so fades and curves travel with it.
 - ⬜ **The code editor's File menu: recent projects, and projects before
   saving** *(`crates/clausters-apps/PLAN.md`, Found by use)*.
-- ⬜ **A text file in no language of the session is highlighted as one**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A tab's language is
-  its file's; any other file is plain text.
 - ⬜ **Two floating things open over each other**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. One rule for tips,
   cards, completions and menus: the last one opened wins.

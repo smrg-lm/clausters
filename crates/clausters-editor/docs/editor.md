@@ -49,7 +49,9 @@ changes that are not saved) and starts the session again.
 The folder is a tree in a panel of its own (View → Project). A file double
 clicked opens in what edits it: a sound in the audio editor, MIDI in the roll, a
 score in the score editor, a multitrack or a sequence saved as `.json` in its
-application, and anything else as text. The secondary button offers the rest:
+application, and anything else as text. A text file in another language than
+the session's (a `.md`, a `.toml`) is plain text: it is not coloured, nothing in
+it is run, and the session is asked nothing about it. The secondary button offers the rest:
 opening a score in the roll or as text, and managing the folder.
 
 - **New file** and **New folder** (also the buttons over the tree) make one in

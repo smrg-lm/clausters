@@ -89,6 +89,10 @@ pub type Docs = (
 /// name of its own for every dock.
 const PAGE: &str = "Code";
 
+/// **The language a file in no language of the session is given**: plain
+/// text, which the code element colours and indents as nothing.
+const PLAIN: &str = "plain";
+
 // -- the fixed windows, and the ids of what is inside them
 
 /// **Where the editor's ids start**: past the window a client allocates its
@@ -219,6 +223,31 @@ fn is_crlf(text: &str) -> bool {
 impl File {
     fn code(&self) -> i32 {
         self.win + CODE
+    }
+    /// **Whether it is in the session's language**: a file named as that
+    /// language's sources are, or one not saved yet, which a save names
+    /// so. Any other is plain text, which the session is asked nothing
+    /// about.
+    fn in_language(&self, lang: &Language) -> bool {
+        let Some(path) = &self.path else {
+            return true;
+        };
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        lang.types
+            .first()
+            .is_some_and(|kind| kind.extensions.contains(&extension.as_str()))
+    }
+    /// The language its code element is given: the session's, or plain
+    /// text ([`Self::in_language`]).
+    fn language(&self, lang: &Language) -> &'static str {
+        if self.in_language(lang) {
+            lang.code
+        } else {
+            PLAIN
+        }
     }
     /// What its tab says of it: its name, its changes not kept (a dot on
     /// the tab) and its path (the tab's tip).
@@ -702,8 +731,27 @@ impl App {
         if !self.files.iter().any(|f| f.win == win) {
             return;
         }
+        let in_language = self
+            .files
+            .iter()
+            .any(|f| f.win == win && f.in_language(self.lang));
         match (id - win, tag) {
             (CODE, "focus") if args.first().is_some_and(on) => self.active = Some(win),
+            // plain text is not run, and the session is asked nothing of it
+            (CODE, "evaluate") if !in_language => {
+                let name = self
+                    .files
+                    .iter()
+                    .find(|f| f.win == win)
+                    .map(|f| f.name.clone());
+                let says = format!(
+                    "{} is not a {} file: nothing was run\n",
+                    name.unwrap_or_default(),
+                    self.lang.name
+                );
+                self.post("info", &says);
+            }
+            (CODE, "complete" | "signatures" | "inspect" | "help") if !in_language => {}
             (CODE, "dirty") => {
                 let dirty = args.first().is_some_and(on);
                 if let Some(f) = self.files.iter_mut().find(|f| f.win == win) {
@@ -916,12 +964,18 @@ impl App {
             Ok(()) => {
                 self.link.set(id, &[("saved", json!(1))]);
                 if let Some(f) = self.files.iter_mut().find(|f| f.win == win) {
+                    let was = f.language(self.lang);
                     f.name = file_name(&path);
                     f.path = Some(path.clone());
                     f.dirty = false;
                     f.disk = wrote;
                     f.seen = None;
                     self.link.set(win, &f.tab());
+                    // a Save As to another kind of file is in its language
+                    let now = f.language(self.lang);
+                    if now != was {
+                        self.link.set(id, &[("language", json!(now))]);
+                    }
                 }
                 self.used(&path);
                 self.relist();
@@ -1188,7 +1242,8 @@ impl App {
             "id": win + 1, "type": "layout", "flow": "col", "margin": 0, "gap": 0,
             "children": [
                 {
-                    "id": win + CODE, "type": "code", "text": text, "language": self.lang.code,
+                    "id": win + CODE, "type": "code", "text": text,
+                    "language": file.language(self.lang),
                     "weight": 1,
                     "indent": self.settings.indent_prop(),
                     "paragraph": self.settings.eval_paragraph,
@@ -3280,6 +3335,72 @@ mod tests {
         assert_eq!(said(&app), Some(Some("theirs".into())));
         app.on_read("/a.py".into(), Read::Look, Err("gone".into()));
         assert_eq!(said(&app), Some(None));
+    }
+
+    /// **A file in no language of the session is plain text**: its code
+    /// element is given no language, nothing of it is run, and a Save As to
+    /// another kind of file changes its language.
+    #[test]
+    fn a_file_in_no_language_of_the_session_is_plain_text() {
+        let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let into = sent.clone();
+        let link = Link::new(
+            Box::new(move |m: clausters_core::wire::osc::OscMessage| {
+                into.borrow_mut().push(m);
+                true
+            }),
+            Box::new(|| {}),
+        );
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        let file = |win, path: Option<&str>| File {
+            win,
+            path: path.map(PathBuf::from),
+            name: "f".into(),
+            dirty: false,
+            crlf: false,
+            disk: None,
+            seen: None,
+        };
+        let language = |app: &App, f: &File| {
+            app.file_tree(f, "")["children"][0]["children"][0]["language"].clone()
+        };
+        assert_eq!(
+            language(&app, &file(FILE_BASE, Some("/a.py"))),
+            json!("python")
+        );
+        assert_eq!(
+            language(&app, &file(FILE_BASE, Some("/A.PYW"))),
+            json!("python")
+        );
+        assert_eq!(language(&app, &file(FILE_BASE, None)), json!("python"));
+        assert_eq!(
+            language(&app, &file(FILE_BASE, Some("/notes.md"))),
+            json!(PLAIN)
+        );
+        assert_eq!(
+            language(&app, &file(FILE_BASE, Some("/Makefile"))),
+            json!(PLAIN)
+        );
+        // nothing of plain text is run, and the post window says so
+        let win = FILE_BASE;
+        app.files.push(file(win, Some("/notes.md")));
+        let asked = app.next_request;
+        let ran = [OscType::String("print(1)".into()), OscType::Int(1)];
+        app.on_file_event(win + CODE, "evaluate", &ran);
+        app.on_file_event(win + CODE, "complete", &ran);
+        assert_eq!(app.next_request, asked, "the session was asked nothing");
+        // saved as Python, it is in the session's language
+        sent.borrow_mut().clear();
+        app.on_written("/notes.py".into(), win + CODE, Ok(()));
+        let told = |m: &clausters_core::wire::osc::OscMessage, value: &str| {
+            m.args
+                .iter()
+                .any(|a| a == &OscType::String("language".into()))
+                && m.args.iter().any(|a| a == &OscType::String(value.into()))
+        };
+        assert!(sent.borrow().iter().any(|m| told(m, "python")));
+        app.on_file_event(win + CODE, "evaluate", &ran);
+        assert_eq!(app.next_request, asked + 1, "now it runs");
     }
 
     /// **The tree's delete asks first**, by its tool and by its menu alike:

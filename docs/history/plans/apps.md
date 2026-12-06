@@ -4800,3 +4800,24 @@ nothing.
   `EventSequence.save` merge the same way over the file they opened, and a
   multitrack's sequence that cannot be merged goes to `sequences/`. A WAV's
   chunks beside its samples are named in the audio editor's question too.
+- ✅ **A text file in no language of the session is highlighted as one**
+  *(2026-12-06, the user, opening a `.md`)*. Every tab of the code editor
+  is given the session's language whatever its file is (the code
+  element's `language`, set from `Language::code` when the tab is made),
+  so a Markdown file, a `.toml` or a `.txt` is coloured as Python, or as
+  JavaScript in a page. The element already has a plain mode
+  (`Language::Plain`). **What is wanted:** a tab's language is its file's,
+  by the extension its platform's language names (`platform::Language`'s
+  `types`), and any other file is plain text: no colours, and none of
+  what only a program has (completions, a call's note, a card asked of
+  the session, a block run). A new file not yet saved is in the session's
+  language, and a Save As that changes the extension changes it.
+  **Fixed 2026-12-06:** a tab's file is in the session's language when its
+  extension is the first kind of `platform::Language::types` (`.py` and
+  `.pyw` natively, `.mjs` and `.js` in a page) or it has no path yet; any
+  other is given `plain` (`File::in_language` in the editor's `app`), and
+  a Save As that moves it across sets the element's `language` again.
+  Nothing of plain text is run, Ctrl+Enter saying so in the post window,
+  and the completions, the call's note and the cards are not asked of the
+  session. The rule is the editor's and not the element's: a `code`
+  element a script makes with no language still evaluates.
