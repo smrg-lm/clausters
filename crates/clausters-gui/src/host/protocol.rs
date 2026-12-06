@@ -331,6 +331,15 @@ pub const GUI_SERVER: &str = "/gui_server";
 /// `{"ok": {"root": folder or null}}`, the folder the host is in once that
 /// is settled, which is the one it was in when the question was cancelled.
 pub const GUI_PROJECT: &str = "/gui_project";
+/// `/gui_keep <seq> <key> [json]`: **what an owner keeps of the project the
+/// host is in**, under its own key, among the user's data and never in the
+/// project's folder ([`remember::Projects`](super::remember::Projects)).
+/// With no `json` it reads the entry, answered by [`GUI_APP_REPLY`] with
+/// `{"ok": {"entry": value or null}}`; with one it keeps it (`null` keeps
+/// nothing more), answered with `{"ok": {}}`. Refused where the host is in
+/// no project. The key `host` is the host's own: the applications' windows
+/// it opens again when it goes into the project.
+pub const GUI_KEEP: &str = "/gui_keep";
 
 /// What a scripted pointer event is ([`GUI_POINTER`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

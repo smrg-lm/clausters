@@ -96,6 +96,7 @@ def test_what_a_script_launches_is_told_its_project(tmp_path, monkeypatch):
 
 
 def test_a_running_host_is_told_its_project(tmp_path):
+    from clausters.errors import CommandError
     from clausters.gui import GuiHost
 
     one, two = Project.create(tmp_path / "one"), Project.create(tmp_path / "two")
@@ -107,7 +108,14 @@ def test_a_running_host_is_told_its_project(tmp_path):
         assert host.current_project() == two
         with pytest.raises(ValueError, match="no project"):
             host.open_project(tmp_path)
+        assert host.project_entry("sketch") is None
+        host.keep_project_entry("sketch", {"open": ["a.py"]})
+        assert host.project_entry("sketch") == {"open": ["a.py"]}
+        host.keep_project_entry("sketch", None)
+        assert host.project_entry("sketch") is None
         assert host.close_project() is None
         assert host.current_project() is None
+        with pytest.raises(CommandError, match="no project"):
+            host.project_entry("sketch")
     finally:
         host.stop()

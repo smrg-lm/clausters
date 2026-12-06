@@ -171,6 +171,15 @@ fn run(cli: Cli) -> Result<(), String> {
     {
         host.remembered = clausters_gui::host::remember::Remembered::at(path);
     }
+    // what each project was left as, among the user's data: the
+    // applications' windows open over the one it starts in open again where
+    // the files of the last run do
+    if !cli.headless
+        && let Some(path) = clausters_gui::host::remember::projects_path()
+    {
+        let projects = clausters_gui::host::remember::Projects::at(path);
+        host.keep_projects(projects, settings.reopen_files);
+    }
     // what a hand used is the host's list, kept where every program of the
     // project keeps it, and a headless editor's hand is a script's
     if !cli.headless

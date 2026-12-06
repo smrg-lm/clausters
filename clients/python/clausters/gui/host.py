@@ -1137,6 +1137,31 @@ class GuiHost:
         ``None``, or the same one when a hand cancelled."""
         return _project_in(self._app_request("/gui_project", "", timeout=timeout))
 
+    def project_entry(self, key: str, timeout: float = 5.0):
+        """``/gui_keep``: **what an owner keeps of the project this host is
+        in**, under ``key``, or ``None`` where it keeps nothing yet.
+
+        Each owner keeps one entry of a project under a key of its own (a
+        program's name), as JSON the host never reads: what the person had
+        open, how it was arranged. The host keeps it among the user's data,
+        by the project's folder, never in the folder. The key ``"host"`` is
+        the host's own: the applications' windows it opens again when it
+        goes into the project.
+
+        Raises `clausters.errors.CommandError` where the host is in no
+        project.
+        """
+        return self._app_request("/gui_keep", key, timeout=timeout)["entry"]
+
+    def keep_project_entry(self, key: str, entry, timeout: float = 5.0) -> None:
+        """``/gui_keep``: **keep ``entry`` of the project this host is in**,
+        under ``key`` (`project_entry`'s rule); ``None`` keeps nothing more.
+
+        Raises `clausters.errors.CommandError` where the host is in no
+        project.
+        """
+        self._app_request("/gui_keep", key, json.dumps(entry), timeout=timeout)
+
     def call_app(self, id, call: dict, timeout: "float | None" = None):
         """``/gui_app_call``: **one call to the application open in window
         ``id``** (an id or a handle), and its answer.

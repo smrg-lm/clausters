@@ -781,6 +781,16 @@ pub struct Host {
     /// ([`sizes`]). The native shell points it at its file; elsewhere it
     /// remembers for as long as the host runs.
     pub remembered: remember::Remembered,
+    /// **What each project was left as**, by its folder: the owners'
+    /// entries (`/gui_keep`) and the host's own ([`project`]).
+    pub projects: remember::Projects,
+    /// **What a window opened again over its document is handed** once it is
+    /// defined: what its document kept, by the window's id ([`project`]).
+    pending_kept: HashMap<i32, Value>,
+    /// **The applications' windows closing as the host leaves a project**:
+    /// none of them is the project's next entry ([`project`]).
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    leaving: std::collections::HashSet<i32>,
     /// **Where the dock's window opens on the screen**: its outer corner,
     /// in the screen's pixels, as a dock's state answered it (`position`)
     /// -- the place an application left it at. A desktop that does not let
@@ -969,6 +979,10 @@ impl Host {
             question: None,
             dock_opens: None,
             remembered: remember::Remembered::default(),
+            projects: Default::default(),
+            pending_kept: HashMap::new(),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+            leaving: Default::default(),
             dock_at: None,
             follow_block: 0.0,
             resolved_metrics: HashMap::new(),

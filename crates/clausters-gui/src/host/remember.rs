@@ -311,3 +311,168 @@ mod tests {
         assert_eq!(read["a"].size, Some((10, 20)));
     }
 }
+
+/// **What each project was left as**, by its folder: one opaque entry per
+/// owner that keeps something of it (`/gui_keep`), under the owner's own
+/// key -- the host's own ([`HOST_ENTRY`]), an editor's, a script's.
+///
+/// Kept **among the user's data, never in the project's folder**: what a
+/// person had open is not the project's, and a project shared or put under
+/// version control carries none of it. Like [`Remembered`] it names no
+/// field of an entry, reads its record tolerantly (a project or an entry it
+/// cannot read is left out, the rest kept) and is written whole where its
+/// [`Record`] keeps it: natively `projects.json` in the data directory, in a
+/// page its storage. A host with none keeps it for as long as it runs.
+#[derive(Default)]
+pub struct Projects {
+    projects: BTreeMap<String, Map<String, Value>>,
+    record: Option<Box<dyn Record>>,
+    read: bool,
+    changed: bool,
+}
+
+/// The file the projects' entries are kept in.
+pub const PROJECTS_FILE: &str = "projects.json";
+
+/// **The key the host keeps its own entry of a project under**: the
+/// applications' windows that were open over it.
+pub const HOST_ENTRY: &str = "host";
+
+/// The file the native host keeps the projects' entries in: `projects.json`
+/// in the data directory (`$XDG_DATA_HOME/clausters/`).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn projects_path() -> Option<PathBuf> {
+    Some(clausters_core::platform::folders::data_dir(None)?.join(PROJECTS_FILE))
+}
+
+impl Projects {
+    /// The entries `record` keeps, read now (or once it can be).
+    pub fn kept_by(record: Box<dyn Record>) -> Projects {
+        let mut projects = Projects {
+            record: Some(record),
+            ..Projects::default()
+        };
+        projects.read_in();
+        projects
+    }
+
+    /// The entries kept at `path`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn at(path: PathBuf) -> Projects {
+        Projects::kept_by(Box::new(FileRecord(path)))
+    }
+
+    /// What the record keeps, read in under what this run holds.
+    fn read_in(&mut self) {
+        if self.read {
+            return;
+        }
+        let Some(bytes) = self.record.as_ref().and_then(|r| r.read()) else {
+            return;
+        };
+        self.read = true;
+        let Ok(Value::Object(kept)) = serde_json::from_slice::<Value>(&bytes) else {
+            return;
+        };
+        for (folder, entries) in kept {
+            if let Value::Object(entries) = entries {
+                let held = self.projects.entry(folder).or_default();
+                for (key, entry) in entries {
+                    held.entry(key).or_insert(entry);
+                }
+            }
+        }
+    }
+
+    /// **What `key` keeps of the project at `folder`**, none where it keeps
+    /// nothing yet.
+    pub fn entry(&mut self, folder: &str, key: &str) -> Option<Value> {
+        self.read_in();
+        self.projects.get(folder)?.get(key).cloned()
+    }
+
+    /// **`key` keeps `entry` of the project at `folder`**, or nothing more
+    /// (`None`); kept at once.
+    pub fn keep(&mut self, folder: &str, key: &str, entry: Option<Value>) {
+        self.read_in();
+        let held = self.projects.entry(folder.to_string()).or_default();
+        let before = held.get(key).cloned();
+        match entry {
+            Some(entry) => {
+                held.insert(key.to_string(), entry);
+            }
+            None => {
+                held.remove(key);
+            }
+        }
+        if held.is_empty() {
+            self.projects.remove(folder);
+        }
+        let after = self
+            .projects
+            .get(folder)
+            .and_then(|held| held.get(key))
+            .cloned();
+        if after != before {
+            self.changed = true;
+            self.save();
+        }
+    }
+
+    /// Writes the entries where they are kept, if they changed.
+    fn save(&mut self) {
+        let Some(record) = &self.record else {
+            self.changed = false;
+            return;
+        };
+        let text = serde_json::to_vec_pretty(&self.projects).unwrap_or_default();
+        match record.write(text) {
+            Ok(()) => self.changed = false,
+            Err(e) => tracing::warn!("projects: not kept: {e}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod project_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// A record in memory, shared with the test.
+    #[derive(Clone, Default)]
+    struct Held(Arc<Mutex<Option<Vec<u8>>>>);
+
+    impl Record for Held {
+        fn read(&self) -> Option<Vec<u8>> {
+            self.0.lock().unwrap().clone()
+        }
+        fn write(&self, bytes: Vec<u8>) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(bytes);
+            Ok(())
+        }
+    }
+
+    /// An entry is kept by project and by owner, survives the record, and
+    /// one taken away leaves the others; what cannot be read is left out.
+    #[test]
+    fn a_project_keeps_each_owners_entry() {
+        let held = Held::default();
+        let mut projects = Projects::kept_by(Box::new(held.clone()));
+        projects.keep("/p", "editor", Some(json!({"open": ["a.py"]})));
+        projects.keep("/p", HOST_ENTRY, Some(json!({"windows": []})));
+        projects.keep("/q", "editor", Some(json!(1)));
+        let mut again = Projects::kept_by(Box::new(held.clone()));
+        assert_eq!(again.entry("/p", "editor"), Some(json!({"open": ["a.py"]})));
+        assert_eq!(again.entry("/q", "editor"), Some(json!(1)));
+        again.keep("/p", "editor", None);
+        assert_eq!(again.entry("/p", "editor"), None);
+        assert!(again.entry("/p", HOST_ENTRY).is_some());
+
+        let broken = Held(Arc::new(Mutex::new(Some(
+            b"{\"/p\": 3, \"/r\": {\"k\": 2}}".to_vec(),
+        ))));
+        let mut read = Projects::kept_by(Box::new(broken));
+        assert_eq!(read.entry("/p", "k"), None);
+        assert_eq!(read.entry("/r", "k"), Some(json!(2)));
+    }
+}

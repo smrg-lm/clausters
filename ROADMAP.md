@@ -248,11 +248,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **Kept state: a project and its applications as they were left**
-  (`crates/clausters-gui/PLAN.md` `G67`-`G69`, then
-  `crates/clausters-apps/PLAN.md` `X57`). First because every element
-  added from now on is kept by declaring it, so the means come before the
-  elements that need them.
+- ⬜ **Kept state: the applications as they were left**
+  (`crates/clausters-apps/PLAN.md` `X57`). First because every element
+  added from now on is kept by declaring it, so the applications declare
+  theirs before the elements that need it.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

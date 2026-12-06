@@ -3539,8 +3539,8 @@ holds what is open.
   which of its widgets keep theirs and with which layer, and each layer's
   store holds opaque JSON by stable names, read tolerantly, so an element
   added later is kept with nothing written anywhere else. The means are
-  the host's, `crates/clausters-gui/PLAN.md`, "G67-G69: Kept state, what a
-  window is left as"; the applications' part is `X57`.
+  the host's, archived in `docs/history/plans/gui.md`, "G67-G69: Kept
+  state, what a window is left as"; the applications' part is `X57`.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio

@@ -305,6 +305,12 @@ impl Host {
         if is_timeline {
             self.set_timeline_props(id, &props, effects);
         }
+        // **an application's window says the file it holds**: what the
+        // project's entry keeps of it, as it opens and as it is saved as
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if keys.iter().any(|k| *k == "dock_tip") && self.owns_audio(id) {
+            self.keep_project_windows();
+        }
         // A content change moves the extent the shared axis spans, so it has to
         // be re-registered: a moved or resized clip lengthens its lane, and an
         // **authored** surface's extent *is* what has been written into it.

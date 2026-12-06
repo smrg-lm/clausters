@@ -155,9 +155,17 @@ impl Host {
                         self.restore_window(id, effects);
                     }
                     // and what its document kept, handed by its owner
-                    if let Some(kept) = node.props.get("kept") {
-                        let kept = kept.clone();
+                    let handed = node.props.get("kept").cloned();
+                    let handed =
+                        handed.or_else(|| first.then(|| self.pending_kept.remove(&id)).flatten());
+                    if let Some(kept) = handed {
                         self.lay_kept(id, &kept, effects);
+                    }
+                    // an application's window drawn says the file it holds,
+                    // which the project's entry keeps
+                    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+                    if self.owns_audio(id) {
+                        self.keep_project_windows();
                     }
                     self.kept_from(id);
                 }
@@ -344,6 +352,7 @@ impl Host {
         // what its widgets keep is taken before the window goes
         self.remember_window(id);
         self.told_kept.remove(&id);
+        self.pending_kept.remove(&id);
         if self.window_defs.remove(&id).is_some() {
             // The lists it drew go with it, unless another window names them.
             self.sync_lists();

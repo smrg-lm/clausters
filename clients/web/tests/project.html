@@ -161,6 +161,12 @@
         const page = await newGuiHost();
         const host = await new GuiHost({ gui: page }).boot({ project });
         same((await host.currentProject())?.root, "/songs/first", "the host's project");
+        // an owner keeps an entry of the project, under its own key
+        same(await host.projectEntry("sketch"), null, "no entry yet");
+        await host.keepProjectEntry("sketch", { open: ["a.js"] });
+        same(JSON.stringify(await host.projectEntry("sketch")), '{"open":["a.js"]}', "the entry");
+        await host.keepProjectEntry("sketch", null);
+        same(await host.projectEntry("sketch"), null, "the entry taken away");
         const apps = await Session.live(undefined, { engine: host });
         const known = await controls(apps, "page_def");
         if (!known?.includes("inside")) throw new Error(`to the applications, page_def is ${known}`);

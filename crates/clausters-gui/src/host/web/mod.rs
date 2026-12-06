@@ -490,8 +490,14 @@ impl WebApp {
         host.keep_recent(Box::new(recent::PageKeep::open()));
         // and what its windows were left as, as a native host keeps it beside
         // its configuration
-        host.remembered =
-            crate::host::remember::Remembered::kept_by(Box::new(remember::PageRecord::open()));
+        host.remembered = crate::host::remember::Remembered::kept_by(Box::new(
+            remember::PageRecord::open(crate::host::remember::FILE),
+        ));
+        // and what each project was left as, as a native host keeps it in its
+        // data directory
+        host.projects = crate::host::remember::Projects::kept_by(Box::new(
+            remember::PageRecord::open(crate::host::remember::PROJECTS_FILE),
+        ));
         // Text crosses to the browser's clipboard and back (`clipboard`).
         let clipboard_text = clipboard::Text::default();
         host.clipboard

@@ -4377,3 +4377,67 @@ fn a_client_on_udp_that_stops_renewing_lets_go_of_its_windows() {
     door(&mut host, GUI_APP_RENEW, vec![], quiet);
     assert_eq!(host.lapse_holds(t0 + LEASE), Some(half + LEASE));
 }
+
+/// A record in memory two hosts share, as two runs share a file.
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Option<Vec<u8>>>>);
+
+impl crate::host::remember::Record for Shared {
+    fn read(&self) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().clone()
+    }
+    fn write(&self, bytes: Vec<u8>) -> Result<(), String> {
+        *self.0.lock().unwrap() = Some(bytes);
+        Ok(())
+    }
+}
+
+/// **A project is found as it was left**: the applications' windows open
+/// over its files are the host's entry of it, kept as they open and close,
+/// and a host that goes into the project opens them again; a file that is
+/// gone is left out.
+#[test]
+fn a_project_opens_the_windows_it_was_left_with() {
+    use crate::host::remember::{HOST_ENTRY, Projects};
+    let folder = std::env::temp_dir().join(format!("host-project-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let project = clausters_core::formats::project::Project::told(folder.clone());
+    let root = folder.to_string_lossy().into_owned();
+    let record = Shared::default();
+    let kept_path = take("kept-in-project", 4_800);
+    let gone_path = take("gone-from-project", 4_800);
+
+    let mut first = host();
+    first.set_project(Some(project.clone()));
+    first.keep_projects(Projects::kept_by(Box::new(record.clone())), true);
+    let kept = opened(&mut first, &kept_path);
+    let gone = opened(&mut first, &gone_path);
+    let entry = |host: &mut Host| host.projects.entry(&root, HOST_ENTRY);
+    until(&mut first, "the windows were never kept", |h| {
+        entry(h).is_some_and(|e| e["windows"].as_array().is_some_and(|w| w.len() == 2))
+    });
+    assert_eq!(entry(&mut first).unwrap()["windows"][0]["path"], kept_path);
+    assert_eq!(entry(&mut first).unwrap()["windows"][0]["app"], "audio");
+    assert!(first.window_def(kept).is_some() && first.window_def(gone).is_some());
+    let _ = std::fs::remove_file(&gone_path);
+
+    // the next run, in the same project: the window over the file still there
+    let mut next = host();
+    next.set_project(Some(project));
+    next.keep_projects(Projects::kept_by(Box::new(record.clone())), true);
+    until(&mut next, "the window was never opened again", |h| {
+        h.project_windows().len() == 1
+    });
+    let again = next.project_windows()[0];
+    until(&mut next, "it was never drawn", |h| {
+        h.window_def(again).is_some()
+    });
+    let tip = next
+        .registry
+        .get(again)
+        .and_then(|el| el.props.get("dock_tip"))
+        .cloned();
+    assert_eq!(tip, Some(json!(kept_path)));
+    let _ = std::fs::remove_file(&kept_path);
+    let _ = std::fs::remove_dir(&folder);
+}

@@ -1061,6 +1061,52 @@ fn what_a_window_keeps_with_its_document_is_told_and_handed_back() {
     assert_eq!(host.kept_to_tell(2), None);
 }
 
+/// **An owner keeps an entry of the project the host is in**, under its own
+/// key (`/gui_keep`): read back, taken away by a null, and refused where the
+/// host is in no project.
+#[test]
+fn an_owner_keeps_an_entry_of_the_project() {
+    let mut host = Host::new();
+    let keep = |host: &mut Host, args: Vec<OscType>| -> Value {
+        let effects = host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_KEEP.into(),
+                args,
+            }),
+            from(),
+        );
+        let reply = effects
+            .iter()
+            .find_map(|effect| match effect {
+                HostEffect::Send { msg, .. } | HostEffect::Reply(msg) => Some(msg.clone()),
+                _ => None,
+            })
+            .expect("answered");
+        let OscType::String(text) = &reply.args[1] else {
+            panic!("{reply:?}")
+        };
+        serde_json::from_str(text).unwrap()
+    };
+    let s = |text: &str| OscType::String(text.into());
+    let refused = keep(&mut host, vec![OscType::Int(1), s("editor")]);
+    assert!(refused.get("error").is_some(), "{refused}");
+    let folder = std::env::temp_dir().join("a-project-never-written");
+    host.set_project(Some(clausters_core::formats::project::Project::told(
+        folder,
+    )));
+    let read = keep(&mut host, vec![OscType::Int(2), s("editor")]);
+    assert_eq!(read["ok"]["entry"], Value::Null);
+    keep(
+        &mut host,
+        vec![OscType::Int(3), s("editor"), s(r#"{"open":["a.py"]}"#)],
+    );
+    let read = keep(&mut host, vec![OscType::Int(4), s("editor")]);
+    assert_eq!(read["ok"]["entry"]["open"][0], "a.py");
+    keep(&mut host, vec![OscType::Int(5), s("editor"), s("null")]);
+    let read = keep(&mut host, vec![OscType::Int(6), s("editor")]);
+    assert_eq!(read["ok"]["entry"], Value::Null);
+}
+
 /// A window asks for what it declared -- and, with `hug`, for what it holds
 /// on the axes its content settles, keeping the declared number on the
 /// others. This is the workaround it retires: a single control in a window

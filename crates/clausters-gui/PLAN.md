@@ -262,6 +262,7 @@ by their headings:
 - G51, G53–G62: One implementation of each thing, the audit and the refactoring
 - G63-G64 — Drag and drop: one carry for the whole host
 - G65-G66: Drag and drop, what each surface takes
+- G67-G69: Kept state, what a window is left as
 
 ## K track — the widget API: a widget becomes an object
 
@@ -1523,84 +1524,6 @@ engraving-refinements milestone" and "mixed-duration polyphony is the
 engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
-
-## G67-G69: Kept state, what a window is left as
-
-*(Opened 2026-12-06 by the user: the code editor and the applications
-find a project as it was left, as a code editor finds a folder, and the
-applications keep growing new elements whose state has to be kept too.)*
-The layers and where each is kept are decided in
-`crates/clausters-apps/PLAN.md`, "Persist an application's multi-file
-workspace": the view a document is edited in goes with the document, the
-windows open over a project with the project (kept by the machine), and an
-application's panels and sizes with the application. What this track
-builds is the means, once, for every window and every element.
-
-**The principle: kept state is declared, never enumerated.** No store
-names a field of what it keeps. Each element says which of its state is
-worth keeping, each window instance says which of its widgets keep theirs
-and with what, and a store per layer holds what it is handed as opaque
-JSON, keyed by stable names, read tolerantly: a key it does not know is
-kept as it is and one that is missing is the element's default. So an
-element added later is kept by declaring its state, with nothing written
-in any store, any client or any application, and a run of an older
-version reads a newer state and the other way round. The declaration is a
-required method of `Element`, so the compiler refuses an element that
-does not say what it keeps, or that it keeps nothing.
-
-- ✅ **G67 - What an element keeps, and the application's layer.**
-  *(Done 2026-12-06: `Element::kept`, required of every element;
-  `host::widget::kept` (the widget's `remember`, a name or `{"name",
-  "with"}`, since `keep` is a `post`'s prop already, and what every widget
-  keeps); `host::remember` replaced `host::sizes`, kept through a `Record`
-  (a file natively, `web::remember` in a page) and read tolerantly; the
-  host takes it in `remember_window` as a window closes, is freed or the
-  host ends, and lays it over a window defined the first time in
-  `restore_window`. A view on a timeline keeps its group's window, and one
-  asked for before the extent it is a window of is known waits in
-  `TimelineGroups::wanted` until it lands.)*
-  - **`Element::kept`**, required: the props of its state a hand changes
-    and a later run should find, among the ones its query reports
-    (`/gui_query`) and its `/gui_set` takes, so keeping and restoring are
-    the two doors that exist. The host adds what is every widget's: an
-    axis' window (`view_start`, `view_len`, `y_start`, `y_len`), a
-    scroll's view, a panel's fold, a divider's size.
-  - **`remember`**, a prop every widget carries: the stable name its state
-    is kept under in its window, `"name"`, or `{"name", "with"}` where
-    `with` is `"application"` (the default) or `"document"` (G68). A
-    widget with none keeps nothing.
-  - **The application's layer is the window's `remember`**, which keeps
-    its size today (`host::sizes`): the same memory keeps, under the same
-    key, the kept state of its widgets, written when the window closes and
-    when the host ends, and laid over a window defined with that key the
-    first time it is defined, as `/gui_set`s of those props. The file
-    reads the older shape (a size alone).
-  - Both clients' `guidef` take `remember`; `docs/gui-protocol.md` says
-    it.
-  - **Acceptance:** a window with `remember` and widgets with `remember`,
-    zoomed, scrolled, a panel folded and a divider moved, closed and
-    defined again finds them as they were, natively and in a page; a
-    widget with no `remember` and a key the window does not have are
-    left as they are.
-- ✅ **G68 - The document's layer.** A widget kept `with` the document is
-  the window owner's to keep: the host tells it its kept state as it
-  changes (`"kept" json`, at the end of the gesture that moved it, never
-  per frame), the owner writes it in the document where the format has
-  room for it, and hands it back in the window's `kept` prop when it opens
-  the document again. *(Done 2026-12-06: `Host::kept_to_tell`, asked by
-  the front at a release, a key and a wheel's notch and before a verb of
-  the window's own, against what was defined or last told;
-  `Host::lay_kept` reads the `kept` prop at a def and at a set. The
-  applications' side is X57.)* A document whose format has none (a sound file, MEI,
-  a MIDI file) has it kept by the project's layer, by its path (G69).
-- ⬜ **G69 - The project's layer.** A store the host keeps for the project
-  it is in, by the project's folder, among the user's data (the disk
-  natively, the page's storage in a tab), never in the folder: each owner
-  keeps an opaque entry under its own key (`/gui_keep`, read and written
-  by key), and the host's own entry holds the applications' windows open
-  over the project (their application, their document, their kept state)
-  and the dock's arrangement, which it opens again when it goes into the
-  project. A document that is gone is left out and said.
 
 ## Definition of done (per milestone)
 

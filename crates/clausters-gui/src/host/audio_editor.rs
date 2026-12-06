@@ -824,6 +824,42 @@ impl Host {
         }
     }
 
+    /// **Opens application `app` over the file at `path`**, named by the
+    /// file, as the host's own: what a file handed to an application and a
+    /// project's window opened again both do.
+    pub(super) fn open_app_at(&mut self, app: &str, path: &str) -> Result<i32, String> {
+        let name = path.rsplit(['/', '\\']).next().unwrap_or(path).to_string();
+        match app {
+            "audio" => self.open_audio(Some(path), &name),
+            "multitrack" => self.open_multitrack(Some(path), &name),
+            "notes" => self.open_app_notes_for(Some(path), None, json!({}), &name, None),
+            #[cfg(feature = "notation")]
+            "score" => self.open_app_score_for(Some(path), None, None, json!({}), &name, None),
+            _ => Err(format!("this host opens no {app} window")),
+        }
+    }
+
+    /// **The windows over a project's files**, in the order they opened: an
+    /// application's, but not a roll over a multitrack's box, which its
+    /// multitrack opens.
+    pub(super) fn project_windows(&self) -> Vec<i32> {
+        let mut windows: Vec<i32> = self
+            .audio
+            .iter()
+            .flat_map(|audio| audio.windows.iter())
+            .filter(|(_, window)| !matches!(window.kind, AppKind::Roll { .. }))
+            .map(|(id, _)| *id)
+            .collect();
+        windows.sort_unstable();
+        windows
+    }
+
+    /// Which application window `def_id` is, by its name.
+    pub(super) fn app_of(&self, def_id: i32) -> Option<&'static str> {
+        let window = self.audio.as_ref()?.windows.get(&def_id)?;
+        Some(app_name(window.kind))
+    }
+
     /// The windows the applications hold, in the order they opened.
     pub(super) fn audio_windows(&self) -> Vec<i32> {
         let mut windows: Vec<i32> = self
@@ -1026,19 +1062,7 @@ impl Host {
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
                 FromApp::Open { app, path } => {
-                    let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
-                    let opened = match app.as_str() {
-                        "audio" => self.open_audio(Some(&path), &name),
-                        "notes" => {
-                            self.open_app_notes_for(Some(&path), None, json!({}), &name, None)
-                        }
-                        #[cfg(feature = "notation")]
-                        "score" => {
-                            self.open_app_score_for(Some(&path), None, None, json!({}), &name, None)
-                        }
-                        _ => Err(format!("this host opens no {app} window")),
-                    };
-                    if let Err(why) = opened {
+                    if let Err(why) = self.open_app_at(&app, &path) {
                         diag::warn!("{path} did not open in the {app} application: {why}");
                     }
                 }
@@ -1815,6 +1839,11 @@ impl Host {
         else {
             return;
         };
+        // **a window closed in the project is not open over it any more**;
+        // one closed as the host leaves it is what the entry already says
+        if !self.leaving.remove(&def_id) {
+            self.keep_project_windows();
+        }
         if let Some(to) = window.opener {
             let mut args = vec![OscType::Int(def_id)];
             if let Some(last) = window.last.filter(|_| !window.released) {

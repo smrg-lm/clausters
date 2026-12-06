@@ -1340,6 +1340,31 @@ export class GuiHost {
     }
 
     /**
+     * `/gui_keep`: **what an owner keeps of the project this host is in**,
+     * under `key`, or `null` where it keeps nothing yet.
+     *
+     * Each owner keeps one entry of a project under a key of its own (a
+     * program's name), as JSON the host never reads: what the person had
+     * open, how it was arranged. The host keeps it among the user's data,
+     * by the project's folder, never in the folder. The key `"host"` is the
+     * host's own: the applications' windows it opens again when it goes
+     * into the project. Rejects where the host is in no project.
+     */
+    async projectEntry(key: string, timeout = 5): Promise<unknown> {
+        const answer = (await this.app("/gui_keep", [key], timeout)) as { entry: unknown };
+        return answer.entry;
+    }
+
+    /**
+     * `/gui_keep`: **keep `entry` of the project this host is in**, under
+     * `key` ({@link GuiHost.projectEntry}'s rule); `null` keeps nothing
+     * more. Rejects where the host is in no project.
+     */
+    async keepProjectEntry(key: string, entry: unknown, timeout = 5): Promise<void> {
+        await this.app("/gui_keep", [key, JSON.stringify(entry ?? null)], timeout);
+    }
+
+    /**
      * `/gui_app_list`: **the applications' windows this host holds**,
      * whoever opened them -- this page, another client, a menu or a hand --
      * one `{ window, app, title, held, path }` each, `held` whether a client

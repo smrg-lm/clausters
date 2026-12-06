@@ -866,6 +866,7 @@ impl Drop for Shown {
     fn drop(&mut self) {
         self.app.host.remember_windows();
         self.app.host.remembered.save();
+        self.app.host.keep_project_windows();
     }
 }
 

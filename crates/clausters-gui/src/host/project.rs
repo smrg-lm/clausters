@@ -17,6 +17,7 @@ use serde_json::json;
 
 use super::apps::app_reply;
 use super::protocol::{int_arg, string_arg};
+use super::remember::{HOST_ENTRY, Projects};
 use super::*;
 
 /// **A change of project waiting for the question over it**: the project it
@@ -51,6 +52,121 @@ impl Host {
     pub fn set_project(&mut self, project: Option<Project>) {
         self.project = project;
         self.place_project();
+    }
+
+    /// **Keeps what each project was left as in `projects`**, and, with
+    /// `reopen`, opens again the applications' windows that were open over
+    /// the project the host is in: what its program does once, as it starts.
+    pub fn keep_projects(&mut self, projects: Projects, reopen: bool) {
+        self.projects = projects;
+        if reopen {
+            self.open_project_windows();
+        }
+    }
+
+    /// The folder of the project the host is in, as the projects' entries
+    /// name it.
+    fn project_folder(&self) -> Option<String> {
+        let project = self.project.as_ref()?;
+        Some(project.root().to_string_lossy().into_owned())
+    }
+
+    /// `/gui_keep <seq> <key> [json]` ([`GUI_KEEP`]).
+    pub(super) fn on_keep(
+        &mut self,
+        args: &[OscType],
+        from: ClientId,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let (Some(seq), Some(key)) = (int_arg(args, 0), string_arg(args, 1)) else {
+            return diag::warn!("{from}: {GUI_KEEP} needs a seq and a key");
+        };
+        let answer = match self.project_folder() {
+            None => Err(("command".into(), "the host is in no project".into())),
+            Some(folder) => match string_arg(args, 2).map(serde_json::from_str::<Value>) {
+                None => Ok(json!({"entry": self.projects.entry(&folder, key)})),
+                Some(Ok(entry)) => {
+                    let entry = (!entry.is_null()).then_some(entry);
+                    self.projects.keep(&folder, key, entry);
+                    Ok(json!({}))
+                }
+                Some(Err(e)) => Err(("value".into(), format!("the entry is no JSON: {e}"))),
+            },
+        };
+        effects.push(HostEffect::Reply(app_reply(seq, answer)));
+    }
+
+    /// **The applications' windows open over the project now**, in the order
+    /// they opened, kept as the host's own entry of it: each its application,
+    /// the file it holds and what its document kept where the file has no
+    /// room for it. A window over no file is not kept, nor one closing as the
+    /// host leaves the project.
+    pub(crate) fn keep_project_windows(&mut self) {
+        let Some(folder) = self.project_folder() else {
+            return;
+        };
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        let windows: Vec<Value> = self
+            .project_windows()
+            .into_iter()
+            .filter(|window| !self.leaving.contains(window))
+            .filter_map(|window| {
+                let app = self.app_of(window)?;
+                let path = self
+                    .registry
+                    .get(window)
+                    .and_then(|el| el.props.get("dock_tip"))
+                    .and_then(Value::as_str)
+                    .filter(|path| !path.is_empty())?
+                    .to_string();
+                let mut kept = json!({"app": app, "path": path});
+                if let Some(state) = self.told_kept.get(&window).filter(|s| !s.is_empty()) {
+                    kept["kept"] = Value::Object(state.clone());
+                }
+                Some(kept)
+            })
+            .collect();
+        #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+        let windows: Vec<Value> = Vec::new();
+        let entry = (!windows.is_empty()).then(|| json!({ "windows": windows }));
+        self.projects.keep(&folder, HOST_ENTRY, entry);
+    }
+
+    /// **The applications' windows that were open over the project, open
+    /// again**, each over its file and handed what its document kept. A file
+    /// that is gone is left out, and said.
+    pub(super) fn open_project_windows(&mut self) {
+        let Some(folder) = self.project_folder() else {
+            return;
+        };
+        let Some(entry) = self.projects.entry(&folder, HOST_ENTRY) else {
+            return;
+        };
+        let windows = entry["windows"].as_array().cloned().unwrap_or_default();
+        // a page's host with no application has none to open again
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        for window in windows {
+            let (Some(app), Some(path)) = (window["app"].as_str(), window["path"].as_str()) else {
+                continue;
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            if !std::path::Path::new(path).exists() {
+                diag::warn!("{path} is gone: its {app} window is not opened again");
+                continue;
+            }
+            match self.open_app_at(app, path) {
+                Ok(id) => {
+                    if let Some(kept) = window.get("kept").filter(|k| k.is_object()) {
+                        self.pending_kept.insert(id, kept.clone());
+                    }
+                }
+                Err(why) => diag::warn!("{path} did not open in the {app} application: {why}"),
+            }
+        }
+        #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
+        if !windows.is_empty() {
+            diag::warn!("this host holds no application: the project's windows are not opened");
+        }
     }
 
     /// **The file dialogs start in the project**, and list it first
@@ -157,8 +273,12 @@ impl Host {
     /// Nothing is left to lose: the applications' windows close, each told as
     /// when a person closes it, and the host is in the other project.
     pub(super) fn turn_project(&mut self, turning: Turning, effects: &mut Vec<HostEffect>) {
+        // what was open over the project is its entry, and none of it is the
+        // next project's
+        self.keep_project_windows();
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
         for window in self.audio_windows() {
+            self.leaving.insert(window);
             self.closed_by_user(window);
         }
         self.project = turning.to;
@@ -168,6 +288,7 @@ impl Host {
         }
         self.place_project();
         self.open_stores();
+        self.open_project_windows();
         self.answer_project(turning.from, turning.seq, effects);
     }
 

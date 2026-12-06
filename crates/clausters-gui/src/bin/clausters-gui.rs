@@ -262,10 +262,18 @@ impl Look {
         {
             host.keep_recent(Box::new(DiskKeep::under(&dir)));
         }
+        let user = self.data.user().filter(|_| !self.headless);
         host.keep_defs(
             self.data,
             Box::new(clausters_gui::host::native::store::open),
         );
+        // what each project was left as, among the user's data: the
+        // applications' windows open over the one it starts in open again,
+        // with the defs they play in place
+        if let Some(dir) = user {
+            let path = dir.join(clausters_gui::host::remember::PROJECTS_FILE);
+            host.keep_projects(clausters_gui::host::remember::Projects::at(path), true);
+        }
     }
 }
 
