@@ -3477,6 +3477,19 @@ holds what is open.
   reopening a missing or changed file means. Do not serialize live resource
   leases, clipboard contents or pending operations into a GuiDef. The current
   application-state track keeps this state transient.
+  **Widened by the user, 2026-12-06:** the code editor and each application
+  keep the state of their windows as applications of their kind do by
+  custom, and above all when a project is opened, which brings back what
+  was open in it as it was. Today the code editor keeps its own in
+  `settings.json` (its open files, the dock, the window), one set for every
+  project, and the applications keep none. What is decided first, per
+  application and from the field's conventions (read in the manuals, not
+  invented): what belongs to the **document** and is written in its file
+  (a multitrack's zoom and scroll, a score's view), what to the
+  **project** (the windows open, their documents, the dock's pages), and
+  what to the **application** across projects (its panels shown, its
+  sizes); and what a project opened on another machine, or in a page,
+  makes of what it finds.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
@@ -3725,3 +3738,58 @@ finished work, where a pending item reads as done.
   is wanted: the button reachable whatever the File table holds -- in the
   panel's head, or the File part folded once a measure ran -- decided with
   how the list and the inspector share the column's height.
+- ⬜ **What happens when a multitrack's `peaks/` is deleted while it is
+  open** *(2026-12-06, asked by the user)*. Nobody has tried it. What
+  reading says: a take's peaks are a file in the multitrack's `peaks/`
+  (`multitrack::sources::peaks_for`), measured by a render that makes the
+  folder again (`editing::multitrack_runs`) when the multitrack is opened
+  and finds one missing; the host maps the file it draws from. So natively
+  a picture already mapped may go on drawing from a file that is gone, a
+  window opened after it or a view asking another level may find nothing,
+  and in a page the storage keeps no such mapping. **What is wanted:** peaks
+  are a cache, so one that is missing is measured again, at the pace of
+  interaction, and is never an error, a blank box or a refusal; the folder
+  is made again; and the same holds for the audio editor's peaks of an
+  open file (`audio::editor::sources::peaks_for_opened`). First a test that
+  deletes the folder under an open multitrack, natively and in a page, to
+  say what happens now.
+- ⬜ **A copied box loses everything but where it is** *(2026-12-06, the
+  user)*. The multitrack's copy is the host's: `Verb::Copy` in
+  `host::elements::multitrack::hand` writes the boxes as the `clips` prop's
+  JSON (`structures::clips::clips_json`: the name, the track, the offset,
+  the length, the start in the source, the label and the source), so a
+  paste makes a region with the multitrack's default fades and none of
+  the box's own: its fades, its gain and its curves (`Region::automation`),
+  its mute, its layer, the fields a newer writer added (`Region::extra`).
+  **What is wanted:** a copy of boxes is the regions whole, so whatever a
+  region gains later travels with it with no change to the copy. The
+  document already has the shape, `clipboard::Content::Elements`, whose
+  members are placed and recursive; the copy is asked of the owner, which
+  holds the document, as the multitrack's other verbs are, and a paste
+  gives each region a new identity and keeps everything else, its
+  offsets kept as the block's shape is today. The host keeps only what is
+  its own (where the block lands, the refusal of a block that does not
+  fit).
+- ⬜ **The code editor's File menu: recent projects, and projects before
+  saving** *(2026-12-06, the user)*. The projects opened are in the host's
+  recent list (`X53`) and no entry lists them: File needs *Open Recent
+  Project*, beside *Open Project...*, listing them as *Open Recent* lists
+  files. And the project's entries come after Save and Save As because
+  `chrome::file_menu` puts a window's own groups after the saves; the
+  opening of a project goes before the saving, with the opening of files,
+  which the shared menu has to give a place for rather than the editor
+  ordering its own. There is no *Save Project*: a project is a folder, and
+  what it holds is files, each saved by its own Save; what the editor
+  remembers of it (its open files, the dock) is kept with no command.
+- ⬜ **A text file in no language of the session is highlighted as one**
+  *(2026-12-06, the user, opening a `.md`)*. Every tab of the code editor
+  is given the session's language whatever its file is (the code
+  element's `language`, set from `Language::code` when the tab is made),
+  so a Markdown file, a `.toml` or a `.txt` is coloured as Python, or as
+  JavaScript in a page. The element already has a plain mode
+  (`Language::Plain`). **What is wanted:** a tab's language is its file's,
+  by the extension its platform's language names (`platform::Language`'s
+  `types`), and any other file is plain text: no colours, and none of
+  what only a program has (completions, a call's note, a card asked of
+  the session, a block run). A new file not yet saved is in the session's
+  language, and a Save As that changes the extension changes it.

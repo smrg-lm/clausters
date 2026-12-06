@@ -109,6 +109,20 @@ already carry it.
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. Several score editors,
   multitracks or rolls read `Score`, `Score 2`: the tab draws the window's
   title instead, with the application's icon and the path in its tip.
+- ⬜ **What happens when a multitrack's `peaks/` is deleted while it is
+  open** *(`crates/clausters-apps/PLAN.md`, Found by use)*. A test first;
+  peaks are a cache, measured again when missing, never an error.
+- ⬜ **A copied box loses everything but where it is**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
+  regions whole, asked of the owner, so fades and curves travel with it.
+- ⬜ **The code editor's File menu: recent projects, and projects before
+  saving** *(`crates/clausters-apps/PLAN.md`, Found by use)*.
+- ⬜ **A text file in no language of the session is highlighted as one**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A tab's language is
+  its file's; any other file is plain text.
+- ⬜ **Two floating things open over each other**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. One rule for tips,
+  cards, completions and menus: the last one opened wins.
 - ⬜ **The inspector's Analyze button falls below its scroll**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. At the default window
   size a chosen file's table pushes the button out of view.

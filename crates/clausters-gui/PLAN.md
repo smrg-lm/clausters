@@ -1731,3 +1731,19 @@ finished work, where a pending item reads as done.
   - the strip's overflow list and the `pages` answer of `/gui_dock` show
     the same title, beside the page's name in the answer.
   One rule in `host::dock::pages`, drawn alike natively and in a page.
+- ⬜ **Two floating things open over each other** *(2026-12-06, the user,
+  over the code editor)*. A tip, a hover card, a list of completions with
+  its call's note, a menu and a chooser's list are each a floating thing,
+  and they are kept in three places: a window's popup layer
+  (`host::popup::Popups`: the menu stack, the tip, the card), the dock's
+  own menus and tips (`host::dock::edges`), and the code element's help
+  (`host::elements::code`, which draws the completions and the note
+  itself). The overlap of a name's card over the completions was fixed
+  inside the code element alone (one floating thing at a time while the
+  list is up), so a menu opened from the bar, or a context menu, can still
+  open over a card or a tip. **What is wanted:** one rule, held where every
+  floating thing is asked for, **the last one opened wins**: it closes
+  whatever else floats over the same window or the dock, and nothing
+  opens over it until it goes. What is one thing stays one (a menu and its
+  submenus, the completions and their call's note). The code element's own
+  rule goes into it, so it is written once.
