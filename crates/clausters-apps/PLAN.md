@@ -3499,6 +3499,28 @@ holds what is open.
   what to the **application** across projects (its panels shown, its
   sizes); and what a project opened on another machine, or in a page,
   makes of what it finds.
+  **Decided with the user, 2026-12-06.** The behavior is the one code
+  editors have for a folder they open, extended to the audio
+  applications: the project is found as it was left the last time, with
+  no command to save it, since a project is a folder and each document is
+  saved by its own Save (`clausters-project.json` stays a marker that
+  holds nothing). The four layers are the ones above, and the manuals of
+  the field agree on where each goes: the view a document is edited in
+  (a multitrack's zoom, scroll and track heights; a score's view) is
+  written in the document when it is saved, as a project's last view is
+  saved with it; what windows are open over the project, with which
+  documents, and the dock's pages and panels, is the project's, kept by
+  the machine (the user's data, by the project's folder) as the folder's
+  workspace is in a code editor, written as it changes and read when the
+  project is opened, so nothing in the folder changes when only a window
+  moved (`docs/app-behavior.md`: what is the user's is written in no
+  project); and an application's own panels and sizes are its settings,
+  for every project. A project opened where no state of it was kept (on
+  another machine, in a page whose storage never held it) opens with the
+  machine's last layout and no window but the documents' own views, which
+  travel in their files, as the field applies the local last view to a
+  project made elsewhere; a document the kept state names that is gone or
+  moved is left out and said, never a window over nothing.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
