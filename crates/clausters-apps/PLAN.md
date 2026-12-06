@@ -2909,6 +2909,18 @@ opened it.
     their own drop; the behavior the change did not touch
     (`docs/app-behavior.md`, "Checking a change") holds.
 
+- ⬜ **X57 - Each application kept as it was left.** *(Opened 2026-12-06
+  by the user; the layers are decided in "Persist an application's
+  multi-file workspace", the means are the host's `G67`-`G69`.)* Every
+  application names the widgets whose state it keeps (`keep`) and with
+  which layer; the multitrack writes its document's view in its file and
+  reads it back; the audio editor, the roll and the score editor have
+  theirs kept by the project, by path; the code editor's open files, the
+  one on screen and the dock move from its settings to its entry of the
+  project's layer, so each project opens as it was left. Acceptance: each
+  application, zoomed and scrolled, its panels changed, closed and opened
+  again in the same project finds them; another project finds its own.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),
@@ -3521,6 +3533,14 @@ holds what is open.
   travel in their files, as the field applies the local last view to a
   project made elsewhere; a document the kept state names that is gone or
   moved is left out and said, never a window over nothing.
+  **Kept state is declared, never enumerated** (the user, 2026-12-06: the
+  applications keep growing elements whose state has to be kept). No store
+  names a field: each element declares what of it is kept, each window
+  which of its widgets keep theirs and with which layer, and each layer's
+  store holds opaque JSON by stable names, read tolerantly, so an element
+  added later is kept with nothing written anywhere else. The means are
+  the host's, `crates/clausters-gui/PLAN.md`, "G67-G69: Kept state, what a
+  window is left as"; the applications' part is `X57`.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
