@@ -28,6 +28,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use super::files::{field, list_opfs, write_blob};
 use super::{CanvasOf, HostEvent, HostId, WebApp, WebEvent, web_proxy};
 use crate::host::files::{copy_name, join};
+use crate::host::front::dock::Docked;
 use crate::host::front::outside::{self, Outsider};
 
 /// The folder of the page's storage files dragged in are copied into.
@@ -185,10 +186,14 @@ impl Dropper {
 impl WebApp {
     /// **The window or pane under `at` of canvas `to`**, and the point in
     /// its pixels.
-    fn dragged_over(&self, to: CanvasOf, (x, y): (f64, f64)) -> Option<(i32, (f64, f64))> {
+    fn dragged_over(
+        &self,
+        to: CanvasOf,
+        (x, y): (f64, f64),
+    ) -> Option<(i32, (f64, f64), Option<usize>)> {
         match to {
-            CanvasOf::Window(def) => Some((def, (x, y))),
-            CanvasOf::Shell(which) => self.shells.get(which)?.layout.at(x, y),
+            CanvasOf::Window(def) => Some((def, (x, y), None)),
+            CanvasOf::Shell(which) => self.shell_carried_at(which, (x, y)),
         }
     }
 

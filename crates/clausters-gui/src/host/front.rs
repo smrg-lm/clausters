@@ -276,9 +276,15 @@ pub(crate) trait Front {
 
     /// **The window a carry held by window `def` is over**, and the pointer
     /// in its pixels, `at` being in `def`'s: another pane of the dock than
-    /// the one holding the press. `None` for `def` itself, and for a window
-    /// in no shell.
-    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64))>;
+    /// the one holding the press, or the pane shown by the panel whose tabs
+    /// it is over, with the gap among them. `None` for a window in no
+    /// shell.
+    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64), Option<usize>)>;
+
+    /// **Marks the gap among a panel's tabs** where a carry would open a
+    /// tab, or takes the mark away ([`GestureEffect::TabGap`]): the dock's
+    /// chrome, which a front with no dock has none of.
+    fn carry_gap(&mut self, gap: Option<(i32, usize)>);
 
     /// **The pointer of a window drawn inside a shell** (the dock, a floating
     /// panel) is its shell's to set: sets it, and answers whether the window
@@ -509,6 +515,7 @@ pub(crate) trait Front {
                 GestureEffect::Redraw(def_id) => self.redraw(def_id),
                 GestureEffect::FocusOut(def_id) => self.focus_out(def_id),
                 GestureEffect::Perform { window, verb } => self.perform_verb(window, &verb),
+                GestureEffect::TabGap(gap) => self.carry_gap(gap),
             }
         }
         self.gesture_effects_end(any);
@@ -741,12 +748,14 @@ pub(crate) trait Front {
         if !self.hand(def).is_some_and(|hand| hand.gestures.carrying()) {
             return;
         }
-        let aim = self
-            .carried_to(def, at)
-            .filter(|(to, _)| *to != def)
-            .and_then(|(to, point)| Some((self.window_ctx(to)?, point)));
+        let over = self.carried_to(def, at);
+        let tab = over.and_then(|(_, _, tab)| tab);
+        let aim = over
+            .filter(|(to, _, _)| *to != def)
+            .and_then(|(to, point, _)| Some((self.window_ctx(to)?, point)));
         if let Some(hand) = self.hand_mut(def) {
             hand.gestures.aim(aim);
+            hand.gestures.aim_tab(tab);
         }
     }
 

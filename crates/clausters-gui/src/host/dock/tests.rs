@@ -1521,3 +1521,39 @@ fn an_applications_page_tab_says_its_file() {
     ws.moved(f64::from(tab.x + 6.0), f64::from(tab.y + 4.0));
     assert!(!ws.waiting());
 }
+
+/// **A carry over a panel's tabs is over the gap where a tab would open**:
+/// before the first tab whose middle is past it, or after the last, with
+/// the pane the panel shows; over a pane's body it is over the pane. The
+/// gap marked is drawn across the strip at that edge, and taken away.
+#[test]
+fn a_carry_over_the_tabs_is_over_a_gap() {
+    let mut ws = dock((400, 200), 4.0, &[1, 2]);
+    ws.land(2, Landing::Join { of: 1, at: None })
+        .expect("joins");
+    let (a, b) = (part(&ws, 0, BarPart::Tab(0)), part(&ws, 0, BarPart::Tab(1)));
+    let y = f64::from(a.y + a.h * 0.5);
+    let x = |r: Rect, f: f32| f64::from(r.x + r.w * f);
+    assert_eq!(ws.tab_gap(x(a, 0.2), y), Some((2, 0)));
+    assert_eq!(ws.tab_gap(x(a, 0.8), y), Some((2, 1)));
+    assert_eq!(ws.tab_gap(x(b, 0.8), y), Some((2, 2)));
+    let (def, _, tab) = ws.carried_at(x(b, 0.8), y).expect("over the tabs");
+    assert_eq!((def, tab), (2, Some(2)));
+    let body = ws.rect(2).unwrap();
+    let inside = (f64::from(body.x + 10), f64::from(body.y + 10));
+    assert_eq!(
+        ws.carried_at(inside.0, inside.1).map(|c| (c.0, c.2)),
+        Some((2, None))
+    );
+    assert_eq!(ws.tab_gap(inside.0, inside.1), None);
+    ws.take_dirty();
+    assert!(ws.set_carry_gap(Some((2, 1))));
+    assert!(ws.take_dirty().chrome);
+    let mark = ws.carry_gap_rect().expect("marked");
+    assert!(
+        (mark.x + mark.w * 0.5 - b.x).abs() < 0.01,
+        "at the second tab's edge"
+    );
+    assert!(!ws.set_carry_gap(Some((2, 1))), "nothing changes twice");
+    assert!(ws.set_carry_gap(None) && ws.carry_gap_rect().is_none());
+}

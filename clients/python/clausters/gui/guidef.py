@@ -175,7 +175,10 @@ strip) are that same widget configured down.
   takes is over it and reports ``("dropped", kind, items, None)`` when it is
   let go there, the items as JSON (for files, a list of paths). An element
   that takes a carry with a place of its own (a multitrack's tracks, a file
-  tree's folders, a code editor's text) answers first.
+  tree's folders, a code editor's text) answers first. A window's ``takes``
+  is also read over the tabs of the dock's panel that shows it: the gap where
+  a tab would open is marked, and the place reported is ``{"tab": i}``, the
+  gap's index among the panel's tabs.
 
 **A menu is a tree of entries, and a prop.** `menu` builds the tree and three
 props carry it: ``menu=`` on a `view` is the window's **menu bar**, ``menu=`` on

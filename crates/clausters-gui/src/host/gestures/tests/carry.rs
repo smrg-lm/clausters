@@ -70,3 +70,47 @@ fn an_empty_window_that_declares_it_takes_files() {
     let effects = g.carry_in_to(&mut host, &ctx, (300.0, 200.0), true);
     assert!(has_emit_tag(&effects, 1, "dropped"), "{effects:?}");
 }
+
+/// **Over the tabs of the panel showing a window, the window's `takes`
+/// decides**: one that declares files takes them, the gap is marked by the
+/// dock and the drop is reported from the window with the gap's index; one
+/// that declares nothing refuses them there.
+#[test]
+fn a_window_that_takes_files_takes_them_over_its_tabs() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"takes":{"kind":"files","filter":["py"]},
+            "children":[{"id":5,"type":"code","weight":1}]}"#,
+    );
+    no_status_bar(&mut host, 1);
+    let (mut g, ctx) = (Gestures::default(), GestureCtx::new(1, 600, 400));
+    // above the window's own pixels, where the panel's bar is
+    let on_tabs = (40.0, -10.0);
+    let file = || outside::files(vec!["/home/me/lead.py".into()]);
+    g.aim_tab(Some(1));
+    let effects = g.carry_in(&mut host, &ctx, file(), on_tabs);
+    assert!(g.carry_taken(), "the window takes a .py over its tabs");
+    assert!(effects.contains(&GestureEffect::TabGap(Some((1, 1)))));
+    g.aim_tab(Some(1));
+    let effects = g.carry_in_to(&mut host, &ctx, on_tabs, true);
+    assert!(
+        effects.contains(&GestureEffect::TabGap(None)),
+        "the mark goes"
+    );
+    let args = emitted_args(&effects, 1).expect("reported from the window");
+    assert_eq!(args[3], OscType::String(r#"{"tab":1}"#.into()));
+
+    // a .wav is refused, and a window that declares nothing takes nothing
+    g.aim_tab(Some(0));
+    g.carry_in(
+        &mut host,
+        &ctx,
+        outside::files(vec!["/x.wav".into()]),
+        on_tabs,
+    );
+    assert!(!g.carry_taken());
+    g.carry_off(&mut host, &ctx);
+    set_prop(&mut host, 1, "takes", "null");
+    g.aim_tab(Some(0));
+    g.carry_in(&mut host, &ctx, file(), on_tabs);
+    assert!(!g.carry_taken(), "a window that declares nothing refuses");
+}

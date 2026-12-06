@@ -5551,6 +5551,88 @@ chrome and move panes, not data, so they stay what they are.
   - **Acceptance:** a sound file dragged from the file manager onto a
     multitrack's track is imported there, natively and in a page.
 
+## G65-G66: Drag and drop, what each surface takes
+
+*(Opened 2026-12-06 by the user: files from the desktop are taken only by
+a multitrack's tracks, so a code file cannot be dragged onto the code
+editor, a sound file onto the audio editor, a score onto the score
+editor.)* It builds on the archived "G63-G64 — Drag and drop: one carry
+for the whole host" ([`docs/history/plans/gui.md`](../../docs/history/plans/gui.md)):
+the carry, the carry from outside and the `"dropped"` event stay as they
+are, and what is added is the means for more elements to take one. What
+each application does with a drop is its own,
+`crates/clausters-apps/PLAN.md` (`X56`).
+
+**Decided with the user the same day:** only the surfaces an application
+names take files, and each has one meaning. There is no fallback over the
+rest of a window: a drop on a toolbar, a transport or an inspector is
+refused, and the pointer says so before the hand lets go. A default for
+the whole window would be ambiguous, since two applications take the same
+kinds (the roll and the score editor read the same score files; the
+audio editor and the multitrack the same sound files), and the places
+that take files are large enough to aim at.
+
+- ✅ **G65 - A surface takes files by what it declares, and the code
+  element takes a path.** *(Done 2026-12-06: `host::widget::takes`, read
+  by the carry after the element under the pointer declines
+  (`interact::taker`, the innermost declaring widget, a window included);
+  the mark is the popup layer's (`Popups::taking`), drawn with the look a
+  chooser's folder has, now one function (`controls::drop_place`). The
+  code element's `base` and drop caret; the chooser's copies asked one
+  after the other (`Chooser::ask_changes`). How the owner learns a drop
+  on a declared widget is `"dropped" kind items null` from that widget.)*
+  - **A declared target.** An element given `takes` (its kind and the
+    extensions it accepts, as a `files` chooser's `actions` filter them)
+    takes a carry of that kind whose files all match, anywhere over it,
+    marks itself as the place (one look for every element that declares
+    it) and reports `"dropped" kind items null`. It is one of the props
+    every element carries (G38's `enabled`, `tip` and `icon`), read once
+    by the host, so the audio editor's take and its list, the roll, the
+    symbolic score and a pane with nothing open take files with no code
+    of their own. An element that answers a carry itself, with a place of
+    its own (the multitrack's tracks, the tree's folders, the code's
+    text), keeps its answer.
+  - **The code element takes `"files"` as text.** Over its text the caret
+    is drawn where the path would go; let go, the path is inserted there
+    as plain text, as a paste inserts, one entry of the element's history.
+    Several files are inserted one per line. A path within the element's
+    `base`, which its owner sets to the project's folder, is written
+    relative to it, any other absolute: a file from the desktop arrives
+    absolute (in a page, a path of the storage's `dropped/`). Plain text
+    rather than a literal of the language, because the same file is
+    dropped into a string, a comment or a configuration file, and a
+    literal would be wrong in two of them.
+  - **A `files` chooser takes files from outside its folder.** Over a
+    folder, or over the empty space under the last row for the folder
+    shown, it marks the folder and asks a copy of each file there
+    (`Change::Copy`), beside what is there and never over it, as its other
+    changes are asked. Several files go at once, since a copy into one
+    folder needs no order. Taken where its owner enables `paste`: a drop
+    from outside is a copy pasted into the folder. A file within its
+    folder is still a move, as before.
+  - **Acceptance:** an element declaring sound files takes a WAV and
+    refuses a `.py`, and reports the drop; the code element inserts a
+    path at the caret it drew, relative for a file of `base` and absolute
+    for one outside, undone in one step; a tree copies two files from
+    outside into the folder under the pointer, a name already there kept
+    and the copy named beside it; all of it through the gesture machine,
+    natively and in a page.
+- ✅ **G66 - The dock's tab strip takes a carry.** *(Done 2026-12-06:
+  `Dock::carried_at` and `Dock::tab_gap`, read by both fronts for a carry
+  from inside (`Front::carried_to`) and from outside (`Outsider`); the
+  gesture machine is told the gap (`Gestures::aim_tab`) and asks the
+  window's root `takes`; the mark is a `GestureEffect::TabGap` the front
+  hands to the shell holding the pane (`Docked::show_carry_gap`). The
+  window reported to is the one the panel shows.)* A pane's tabs are the
+  front's chrome, not an element, so the strip asks the pane's window:
+  a window whose definition says `takes` is the target over its tabs as
+  well, the gap where a new tab would go is marked, and the drop reports
+  `"dropped" kind items {"tab"}` to the window's owner, the index of that
+  gap. One implementation in `host::front::dock`, read by both fronts.
+  **Acceptance:** a file dragged from the desktop over the code editor's
+  tabs marks the gap and is reported with its index; a pane whose window
+  declares nothing refuses it; natively and in a page.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

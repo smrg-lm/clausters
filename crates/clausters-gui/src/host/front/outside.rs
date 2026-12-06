@@ -26,8 +26,9 @@ pub(crate) const FILES: &str = "files";
 pub(crate) struct Outside {
     /// What is carried, once the platform said.
     carry: Option<Carry>,
-    /// The window under the pointer and the point in its pixels.
-    at: Option<(i32, (f64, f64))>,
+    /// The window under the pointer and the point in its pixels, and the
+    /// gap among the tabs of the panel showing it when it is over them.
+    at: Option<(i32, (f64, f64), Option<usize>)>,
     /// The window whose hand holds the carry.
     holder: Option<i32>,
     /// Let go before the platform said what it carried: dropped when it
@@ -82,10 +83,14 @@ pub(crate) trait Outsider: Front {
     }
 
     /// **The pointer is over window `def`** at `(x, y)`, as the platform
-    /// reports it, or over none of the host's windows (`None`). Answers
-    /// whether an element there takes what is carried.
-    fn outside_at(&mut self, at: Option<(i32, (f64, f64))>) -> bool {
-        let at = at.map(|(def, (x, y))| (def, self.place(def, x, y)));
+    /// reports it -- over the tabs of the panel showing it, at a gap among
+    /// them, when it says one ([`Dock::carried_at`]) -- or over none of the
+    /// host's windows (`None`). Answers whether an element there takes what
+    /// is carried.
+    ///
+    /// [`Dock::carried_at`]: crate::host::dock::Dock::carried_at
+    fn outside_at(&mut self, at: Option<(i32, (f64, f64), Option<usize>)>) -> bool {
+        let at = at.map(|(def, (x, y), tab)| (def, self.place(def, x, y), tab));
         self.outside().at = at;
         self.outside_step(false)
     }
@@ -131,11 +136,11 @@ pub(crate) trait Outsider: Front {
         };
         let at = self.outside().at;
         let holder = self.outside().holder;
-        if holder.is_some() && holder != at.map(|(def, _)| def) {
+        if holder.is_some() && holder != at.map(|(def, _, _)| def) {
             self.outside_off(holder.unwrap_or_default());
             self.outside().holder = None;
         }
-        let Some((def, point)) = at else {
+        let Some((def, point, tab)) = at else {
             return false;
         };
         let Some(ctx) = self.window_ctx(def) else {
@@ -145,10 +150,12 @@ pub(crate) trait Outsider: Front {
             return false;
         };
         let mut effects = Vec::new();
+        hand.gestures.aim_tab(tab);
         if holder != Some(def) {
             effects = hand.gestures.carry_in(host, &ctx, carry, point);
         }
         if holder == Some(def) || drop {
+            hand.gestures.aim_tab(tab);
             effects.extend(hand.gestures.carry_in_to(host, &ctx, point, drop));
         }
         let taken = hand.gestures.carry_taken();

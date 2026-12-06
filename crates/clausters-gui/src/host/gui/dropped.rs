@@ -15,6 +15,7 @@ use winit::event_loop::{ActiveEventLoop, DndAction};
 use winit::window::WindowId;
 
 use super::app::App;
+use crate::host::front::dock::Docked;
 use crate::host::front::outside::{self, Outsider};
 
 impl App {
@@ -76,8 +77,11 @@ impl App {
     ) {
         let (x, y) = (position.x, position.y);
         let at = match self.shell_of(window_id) {
-            Some(which) => self.shells.get(which).and_then(|s| s.layout.at(x, y)),
-            None => self.by_winit.get(&window_id).map(|&def| (def, (x, y))),
+            Some(which) => self.shell_carried_at(which, (x, y)),
+            None => self
+                .by_winit
+                .get(&window_id)
+                .map(|&def| (def, (x, y), None)),
         };
         let taken = self.outside_at(at);
         if let Some(id) = self.dragged_in {

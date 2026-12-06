@@ -316,6 +316,10 @@ pub struct Dock {
     rest: Option<(i32, Option<f64>)>,
     /// The tab whose tip shows.
     tip: Option<i32>,
+    /// **Where a carry would open a tab**: the gap among the tabs of the
+    /// panel showing this pane, marked while it is there
+    /// ([`Dock::set_carry_gap`]).
+    carry_gap: Option<(i32, usize)>,
     /// Where the pointer is, in the surface's pixels.
     at: Option<(f64, f64)>,
     /// The pane the pointer is over, with no button held.
@@ -372,6 +376,7 @@ impl Dock {
             tips: HashMap::new(),
             rest: None,
             tip: None,
+            carry_gap: None,
             at: None,
             pointer: None,
             grip: None,
@@ -869,6 +874,75 @@ impl Dock {
                 self.placed().find(|(_, r)| r.contains(x, y))
             })
             .map(|(id, r)| (id, (x - f64::from(r.x), y - f64::from(r.y))))
+    }
+
+    /// **What a carry at `(x, y)` is over**: a pane, and the point in its
+    /// pixels, as [`Dock::at`] answers; or, over a panel's tabs, the pane
+    /// that panel shows, the point in its pixels and the gap among the tabs
+    /// where a new one would go ([`Dock::tab_gap`]).
+    pub fn carried_at(&self, x: f64, y: f64) -> Option<(i32, (f64, f64), Option<usize>)> {
+        if let Some((def, at)) = self.at(x, y) {
+            return Some((def, at, None));
+        }
+        let (def, gap) = self.tab_gap(x, y)?;
+        Some((def, self.local(def, x, y)?, Some(gap)))
+    }
+
+    /// **The gap among a panel's tabs nearest `(x, y)`**, on its bar: before
+    /// the first tab whose middle is past it, or after the last; with the
+    /// pane the panel shows. `None` off every bar, and on a bar that shows
+    /// no tabs.
+    pub fn tab_gap(&self, x: f64, y: f64) -> Option<(i32, usize)> {
+        let group = self
+            .groups
+            .iter()
+            .find(|g| g.strip.h > 0.0 && g.strip.contains(x, y))?;
+        let tabs: Vec<Rect> = self
+            .bar_parts(group)
+            .into_iter()
+            .filter(|(part, _)| matches!(part, BarPart::Tab(_)))
+            .map(|(_, r)| r)
+            .collect();
+        if tabs.is_empty() {
+            return None;
+        }
+        let gap = tabs
+            .iter()
+            .position(|r| x < f64::from(r.x + r.w * 0.5))
+            .unwrap_or(tabs.len());
+        Some((group.panes[group.active], gap))
+    }
+
+    /// **Marks where a carry would open a tab**, or takes the mark away
+    /// (`None`): the gap `.1` among the tabs of the panel showing pane `.0`.
+    /// Answers whether the chrome changed.
+    pub fn set_carry_gap(&mut self, gap: Option<(i32, usize)>) -> bool {
+        if self.carry_gap == gap {
+            return false;
+        }
+        self.carry_gap = gap;
+        self.dirty.chrome = true;
+        true
+    }
+
+    /// **Where the mark of a carry's gap is drawn**: a bar across the
+    /// panel's strip at the gap, at the edge of the tab after it or of the
+    /// last.
+    pub(crate) fn carry_gap_rect(&self) -> Option<Rect> {
+        let (pane, gap) = self.carry_gap?;
+        let group = self.groups.iter().find(|g| g.panes.contains(&pane))?;
+        let tabs: Vec<Rect> = self
+            .bar_parts(group)
+            .into_iter()
+            .filter(|(part, _)| matches!(part, BarPart::Tab(_)))
+            .map(|(_, r)| r)
+            .collect();
+        let x = match tabs.get(gap) {
+            Some(r) => r.x,
+            None => tabs.last().map(|r| r.x + r.w)?,
+        };
+        let w = 2.0 * self.metrics.divider_w;
+        Some(Rect::new(x - w * 0.5, group.strip.y, w, group.strip.h))
     }
 
     /// The point `(x, y)` of the surface in pane `def_id`'s own pixels,

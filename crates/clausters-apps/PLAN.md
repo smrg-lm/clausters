@@ -2840,8 +2840,9 @@ opened it.
 - ⬜ **X56 - Files dropped onto an application, surface by surface.**
   *(Opened 2026-12-06 by the user: a file dragged from the desktop is
   taken only by the multitrack's tracks. Decided with the user the same
-  day, surface by surface, as below. The host's means are
-  `crates/clausters-gui/PLAN.md`, `G65`-`G66`.)* Each surface named here
+  day, surface by surface, as below. The host's means are the archived
+  "G65-G66: Drag and drop, what each surface takes",
+  [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md).)* Each surface named here
   takes the files it lists and has one meaning; **nothing else in a
   window takes a drop**, with no default over the rest of it, because two
   applications read the same kinds and a default would have to guess

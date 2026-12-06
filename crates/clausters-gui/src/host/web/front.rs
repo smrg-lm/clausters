@@ -116,8 +116,12 @@ impl Front for WebApp {
         self.show_shell_pointer(def)
     }
 
-    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64))> {
+    fn carried_to(&self, def: i32, at: (f64, f64)) -> Option<(i32, (f64, f64), Option<usize>)> {
         self.pane_under(def, at)
+    }
+
+    fn carry_gap(&mut self, gap: Option<(i32, usize)>) {
+        self.show_carry_gap(gap);
     }
 
     fn on_open(&mut self, event_loop: &dyn ActiveEventLoop, id: i32, from: ClientId) {

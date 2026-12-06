@@ -39,6 +39,10 @@ impl Dock {
             self.draw_drop_places(d);
             self.draw_drop_zone(d, landing, place);
         }
+        // where something carried would open a tab
+        if let Some(gap) = self.carry_gap_rect() {
+            d.mesh.rect(gap, d.theme.focus);
+        }
         if let Some(menu) = self.menu() {
             let (mesh, m, theme) = d.parts();
             let placed = self.menu_placed();

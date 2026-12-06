@@ -75,6 +75,10 @@ pub enum GestureEffect {
     /// would: a pick in the dock's bar from the menu of an application
     /// whose window is another ([`crate::host::menubar::MenuShown`]).
     Perform { window: i32, verb: String },
+    /// **Mark the gap among the tabs of the panel showing window `.0`**
+    /// where something carried would open a tab, or take the mark away
+    /// (`None`): the dock's chrome, which only a front holds.
+    TabGap(Option<(i32, usize)>),
 }
 
 /// **The window event that calls the owner's work off**: the button of the
@@ -410,6 +414,10 @@ pub struct Gestures {
     /// window's context and the point in its pixels, told by the front
     /// before the step ([`Gestures::aim`]).
     aim: Option<(GestureCtx, (f64, f64))>,
+    /// **The gap among a panel's tabs a carry is over**, told by the front
+    /// with each step of it ([`Gestures::aim_tab`]): the window aimed at is
+    /// the one that panel shows.
+    tab: Option<usize>,
 }
 
 impl Gestures {

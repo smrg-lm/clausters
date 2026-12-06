@@ -357,11 +357,36 @@ pub(crate) trait Docked: Front {
     /// **The pane under the pointer of pane `def`**, `at` in `def`'s own
     /// pixels: what a carry held by `def` is over, in that pane's pixels.
     /// `None` for a window in no shell, and over the shell's own chrome.
-    fn pane_under(&self, def: i32, (x, y): (f64, f64)) -> Option<(i32, (f64, f64))> {
+    fn pane_under(&self, def: i32, (x, y): (f64, f64)) -> Option<(i32, (f64, f64), Option<usize>)> {
         let shell = self.shells().find(|s| s.layout.holds(def))?;
         let layout = &self.shells().get(shell)?.layout;
         let r = layout.rect(def)?;
-        layout.at(x + f64::from(r.x), y + f64::from(r.y))
+        layout.carried_at(x + f64::from(r.x), y + f64::from(r.y))
+    }
+
+    /// **What a carry from outside at `(x, y)` of shell `which` is over**
+    /// ([`Dock::carried_at`]): a pane, or the tabs of the panel showing one.
+    fn shell_carried_at(
+        &self,
+        which: Which,
+        (x, y): (f64, f64),
+    ) -> Option<(i32, (f64, f64), Option<usize>)> {
+        self.shells().get(which)?.layout.carried_at(x, y)
+    }
+
+    /// **Marks the gap among the tabs where a carry would open one**, in the
+    /// shell holding the pane it names, and takes any other mark away: one
+    /// carry is under one pointer.
+    fn show_carry_gap(&mut self, gap: Option<(i32, usize)>) {
+        for which in self.shells().which() {
+            let Some(shell) = self.shells_mut().get_mut(which) else {
+                continue;
+            };
+            let here = gap.filter(|(pane, _)| shell.layout.holds(*pane));
+            if shell.layout.set_carry_gap(here) {
+                self.shell_redraw(which);
+            }
+        }
     }
 
     fn show_shell_pointer(&mut self, def: i32) -> bool {

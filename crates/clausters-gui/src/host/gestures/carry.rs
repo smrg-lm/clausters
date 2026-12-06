@@ -38,6 +38,7 @@ use super::super::widget::WidgetKind;
 use super::super::widget::element::{Carry, Events};
 use super::under::Under;
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
+use clausters_gui_draw::rect::Rect;
 
 /// **The element that takes a carry where the pointer is**: in which window,
 /// and where.
@@ -48,13 +49,17 @@ pub(super) struct Over {
     /// Taken by what the widget declares ([`crate::host::widget::takes`])
     /// rather than by its element's own answer: the host marks it.
     pub declared: bool,
+    /// Over the tabs of the panel showing the window, at this gap: the
+    /// window's root takes it, and the dock marks the gap.
+    pub tab: Option<usize>,
 }
 
 impl Over {
     /// Whether two are the same place-taker: the same widget, taking the
-    /// same way.
+    /// same way, at the same gap.
     fn same(&self, other: &Over) -> bool {
-        (self.def_id, self.at.id, self.declared) == (other.def_id, other.at.id, other.declared)
+        (self.def_id, self.at.id, self.declared, self.tab)
+            == (other.def_id, other.at.id, other.declared, other.tab)
     }
 }
 
@@ -70,6 +75,14 @@ impl Gestures {
     /// holding the press, at the pointer the step is given.
     pub fn aim(&mut self, aim: Option<(GestureCtx, (f64, f64))>) {
         self.aim = aim;
+    }
+
+    /// **Says the carry is over the tabs** of the panel showing the window
+    /// it is aimed at, at gap `tab` among them, or over none (`None`). The
+    /// front says it with every step: a window whose `takes` accepts the
+    /// carry is the target there, and its drop is reported with the gap.
+    pub fn aim_tab(&mut self, tab: Option<usize>) {
+        self.tab = tab;
     }
 
     /// **A held element's drag asked for a carry**: the element's hold ends
@@ -171,11 +184,13 @@ impl Gestures {
             Some((tctx, point)) => (tctx, *point),
             None => (ctx, (cx, cy)),
         };
+        let tab = self.tab;
         let under = match self.under(host, tctx, tx, ty) {
-            Under::Tree(hit) => Some(Over {
+            Under::Tree(hit) if tab.is_none() => Some(Over {
                 def_id: tctx.def_id,
                 at: element::At::widget(hit.id, hit.rect, hit.scale, hit.indent),
                 declared: false,
+                tab: None,
             }),
             _ => None,
         };
@@ -186,15 +201,23 @@ impl Gestures {
             })
             .unwrap_or(false)
         });
-        // ...and else the innermost widget that declares it takes it
-        let taken = answered.or_else(|| {
-            interact::taker(host, tctx.def_id, tctx.fb_w, tctx.fb_h, (tx, ty), &carry).map(
+        // ...and else the innermost widget that declares it takes it; over
+        // the tabs, the window itself
+        let taken = answered.or_else(|| match tab {
+            Some(gap) => tab_taker(host, tctx.def_id, &carry).map(|id| Over {
+                def_id: tctx.def_id,
+                at: element::At::widget(id, Rect::new(0.0, 0.0, 0.0, 0.0), 1.0, 0.0),
+                declared: true,
+                tab: Some(gap),
+            }),
+            None => interact::taker(host, tctx.def_id, tctx.fb_w, tctx.fb_h, (tx, ty), &carry).map(
                 |(id, rect, scale)| Over {
                     def_id: tctx.def_id,
                     at: element::At::widget(id, rect, scale, 0.0),
                     declared: true,
+                    tab: None,
                 },
-            )
+            ),
         });
         // the one it left lets go of the place it showed
         if let Some(was) = over
@@ -209,15 +232,21 @@ impl Gestures {
             gone(host, u, out);
         }
         if let Some(t) = taken {
-            if t.declared {
-                host.set_taking(t.def_id, Some(t.at.id));
+            match t.tab {
+                Some(gap) => out.push(GestureEffect::TabGap(Some((t.def_id, gap)))),
+                None if t.declared => host.set_taking(t.def_id, Some(t.at.id)),
+                None => {}
             }
             out.push(GestureEffect::Redraw(t.def_id));
         }
         if drop {
             if let Some(u) = taken {
                 let events = if u.declared {
-                    Events::dropped(&carry, serde_json::Value::Null)
+                    let place = u.tab.map_or(
+                        serde_json::Value::Null,
+                        |gap| serde_json::json!({"tab": gap}),
+                    );
+                    Events::dropped(&carry, place)
                 } else {
                     element::with(host, tctx, u.at, |el, input| {
                         el.carry_dropped(&carry, (tx, ty), input)
@@ -228,6 +257,7 @@ impl Gestures {
                 gone(host, u, out);
             }
             host.set_carried(ctx.def_id, None);
+            self.tab = None;
             out.push(GestureEffect::Redraw(ctx.def_id));
             return;
         }
@@ -264,6 +294,7 @@ impl Gestures {
                 gone(host, was, &mut out);
             }
             host.set_carried(ctx.def_id, None);
+            self.tab = None;
             self.pointer = Pointer::Default;
             out.push(GestureEffect::Redraw(ctx.def_id));
         }
@@ -271,10 +302,21 @@ impl Gestures {
     }
 }
 
+/// **The root of window `def_id`, where its `takes` accepts `carry`**:
+/// what takes a carry over the tabs of the panel showing it.
+fn tab_taker(host: &Host, def_id: i32, carry: &Carry) -> Option<i32> {
+    let root = host.window_def(def_id)?;
+    crate::host::widget::takes::any(&root.takes, carry).then(|| root.id.unwrap_or(def_id))
+}
+
 /// **Tells the element `over` addresses that the carry left it**, or takes
 /// the host's mark off a widget that declared it, and draws its window
 /// again.
 fn gone(host: &mut Host, over: Over, out: &mut Vec<GestureEffect>) {
+    if over.tab.is_some() {
+        out.push(GestureEffect::TabGap(None));
+        return;
+    }
     if over.declared {
         host.set_taking(over.def_id, None);
         out.push(GestureEffect::Redraw(over.def_id));

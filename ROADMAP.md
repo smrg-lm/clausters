@@ -248,12 +248,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **Files dropped onto each application** (`crates/clausters-gui/PLAN.md`
-  `G65`-`G66`, then `crates/clausters-apps/PLAN.md` `X56`). First because
-  it finishes the drag from the desktop that only the multitrack's tracks
-  take: the host's means first (a declared target, the code element's
-  path, the tree's copy, the dock's tabs), then each application's
-  surfaces over them.
+- ⬜ **Files dropped onto each application** (`crates/clausters-apps/PLAN.md`
+  `X56`). First because it finishes the drag from the desktop that only the
+  multitrack's tracks take: each application's surfaces over the host's
+  means.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
