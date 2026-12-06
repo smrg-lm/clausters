@@ -272,6 +272,29 @@ pub trait Converse {
     fn on_disk(&mut self) -> Vec<&mut crate::on_disk::OnDisk> {
         Vec::new()
     }
+    /// **Whether the document of the file at `path` has unsaved work**: the
+    /// window's, for a window of one file.
+    fn unsaved_in(&self, _path: &str) -> bool {
+        self.unsaved()
+    }
+    /// **The file at `path` read again**, which another program changed
+    /// while the window had nothing unsaved in it: as the window's own open
+    /// of it reads it, a new history with it.
+    fn read_changed(&mut self, path: &str, out: &mut Self::Outcome) {
+        self.change_now(crate::closing::FileChange::Open(path.into()), out);
+    }
+    /// **The question of which to keep** of the file at `path`, which another
+    /// program changed while the window had unsaved work in it
+    /// ([`crate::on_disk::CHANGED`]): only said, for a window with no form to
+    /// ask it in.
+    fn ask_changed(
+        &mut self,
+        path: &str,
+        _out: &mut Self::Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let name = [crate::files::name(path).to_string()];
+        (crate::on_disk::said(&name, &[], &[]), Vec::new())
+    }
     /// A verb of the window itself -- a save, a play -- answered before the
     /// conversation reads the message; `true` when it was one.
     fn window_verb(
@@ -338,17 +361,33 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
         ));
         return out;
     }
-    // **The window came back**: what changed on disk meanwhile is said, by one
-    // rule too. One put away (`0`) asks for nothing
+    // **The window came back**: what changed on disk meanwhile is read again
+    // or asked about, by one rule too. One put away (`0`) asks for nothing
     if message.addr == "/gui_event" && message.is_window && message.tag == crate::on_disk::BACK {
-        let back = args.get(4).map(int) == Some(1);
-        let said = back.then(|| crate::on_disk::told(editor.on_disk().into_iter()));
+        let (mut said, mut corrections) = (None, Vec::new());
+        if args.get(4).map(int) == Some(1) {
+            let found = crate::on_disk::news(editor.on_disk().into_iter());
+            let ask = !editor.asking();
+            let back = crate::on_disk::back(found, ask, |path| editor.unsaved_in(path));
+            for path in &back.again {
+                editor.read_changed(path, &mut out);
+            }
+            said = back.said;
+            if let Some(path) = &back.ask {
+                let (reason, shown) = editor.ask_changed(path, &mut out);
+                corrections = shown;
+                said = [said, reason]
+                    .into_iter()
+                    .flatten()
+                    .reduce(|a, b| format!("{a}; {b}"));
+            }
+        }
         out.set_turn(Kind::Route);
         out.set_answer(conversation::answer(
             message.seq,
             out.version(),
-            said.flatten(),
-            Vec::new(),
+            said,
+            corrections,
         ));
         return out;
     }

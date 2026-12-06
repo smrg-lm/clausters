@@ -1184,6 +1184,18 @@ impl Element for CodeView {
                 self.was_dirty = false;
                 true
             }
+            // the file read again after another program changed it: a step
+            // an undo takes back, and the text saved as it is now
+            "read_again" => v
+                .as_str()
+                .map(|s| {
+                    if self.code.read_again(s) {
+                        self.code.parse(None);
+                        self.widest.set(None);
+                    }
+                    self.was_dirty = false;
+                })
+                .is_some(),
             "language" => v
                 .as_str()
                 .map(|s| {

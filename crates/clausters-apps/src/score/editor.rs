@@ -2325,6 +2325,18 @@ impl Converse for ScoreEditor {
         out.file = Some(change);
     }
 
+    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        let says = crate::on_disk::differs(path);
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(says), Vec::new());
+        }
+        let values = [(crate::forms::SAYS.to_string(), says)].into();
+        (
+            None,
+            crate::forms::corrections(self.dialogs.open(dialogs::Form::Changed, values)),
+        )
+    }
+
     /// **The files a score editor reads, let go over the score**: each
     /// opened in a window of its own, this one left as it is.
     fn dropped(

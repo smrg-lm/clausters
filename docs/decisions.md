@@ -326,6 +326,7 @@ quoted title lands here, on the link to the entry.
 - [A save over a file keeps the old one before anything takes its place (2026-12-04)](decisions/apps.md#a-save-over-a-file-keeps-the-old-one-before-anything-takes-its-place-2026-12-04)
 - [A save over a file that would lose something asks, and a MIDI file is merged (2026-12-05)](decisions/apps.md#a-save-over-a-file-that-would-lose-something-asks-and-a-midi-file-is-merged-2026-12-05)
 - [A window is found as it was left, and what it keeps is declared (2026-12-06)](decisions/apps.md#a-window-is-found-as-it-was-left-and-what-it-keeps-is-declared-2026-12-06)
+- [A file another program changed is read again when the window comes back (2026-12-06)](decisions/apps.md#a-file-another-program-changed-is-read-again-when-the-window-comes-back-2026-12-06)
 - [A project is open in one program at a time (2026-12-06)](decisions/apps.md#a-project-is-open-in-one-program-at-a-time-2026-12-06)
 
 ## [Notation](decisions/notation.md)

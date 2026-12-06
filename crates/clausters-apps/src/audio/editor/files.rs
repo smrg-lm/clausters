@@ -117,6 +117,17 @@ impl AudioEditor {
             .map(|file| file.id.0)
     }
 
+    /// **The open file whose file on disk is at `path`**
+    /// ([`crate::on_disk`]), in focus or parked.
+    pub(super) fn file_on_disk(&self, path: &str) -> Option<&AudioFileState> {
+        if !self.open_files.open {
+            return None;
+        }
+        std::iter::once(&self.file)
+            .chain(self.open_files.parked.values())
+            .find(|file| file.disk.as_ref().is_some_and(|d| d.path() == path))
+    }
+
     /// Apply object work without changing focus, bindings or conversation state.
     pub(crate) fn over_file<T>(
         &mut self,
@@ -572,7 +583,7 @@ impl AudioEditor {
             }
             // it starts at the file the take is written to
             Form::SaveAs => [(forms::PATH.to_string(), self.file.target.clone())].into(),
-            Form::Depth | Form::Open | Form::Close | Form::Over => BTreeMap::new(),
+            Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
         };
         (
             None,
@@ -784,6 +795,20 @@ impl AudioEditor {
         if open.form == Form::Close && matches!(said, Said::Apart | Said::Accept) {
             return self.close_answered(said == Said::Apart, out);
         }
+        // **The file another program changed read again** over the work in
+        // it, or the work saved under another name, which keeps both
+        if open.form == Form::Changed {
+            match said {
+                Said::Accept => {
+                    if let Some(path) = self.file.disk.as_ref().map(|d| d.path().to_string()) {
+                        crate::turn::Converse::read_changed(self, &path, out);
+                    }
+                    return (None, forms::corrections(self.window_state.dialogs.hide()));
+                }
+                Said::Apart => return self.open_form(Form::SaveAs),
+                _ => {}
+            }
+        }
         // **Save over it**, or another name, which keeps both
         if open.form == Form::Over {
             match said {
@@ -822,7 +847,7 @@ impl AudioEditor {
                 },
                 Form::Open => open_paths(open.paths(), out),
                 // answered above
-                Form::Close | Form::Over => None,
+                Form::Close | Form::Over | Form::Changed => None,
                 // **where, then the depth**: the path chosen is kept by the
                 // depth form, which opens on the depth the file is saved in
                 Form::SaveAs => {

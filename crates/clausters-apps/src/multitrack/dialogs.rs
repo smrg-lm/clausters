@@ -29,6 +29,10 @@ pub enum Form {
     /// **Whether to save over a file that would lose something by it**
     /// ([`crate::on_disk`]): another name, or over it all the same.
     Over,
+    /// **Which to keep of a file another program changed while the window
+    /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
+    /// again, or this window's under another name.
+    Changed,
 }
 
 /// The audio options' field: where the files are read from.
@@ -66,6 +70,7 @@ impl Spec for Form {
             Form::AudioOptions => "import_audio",
             Form::MidiOptions => "import_midi",
             Form::Over => "over",
+            Form::Changed => "changed",
         }
     }
 
@@ -76,6 +81,7 @@ impl Spec for Form {
             Form::ImportAudio | Form::AudioOptions => "Import audio files",
             Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
             Form::Over => crate::closing::OVER.title,
+            Form::Changed => crate::on_disk::CHANGED.title,
         }
     }
 
@@ -96,7 +102,7 @@ impl Spec for Form {
             Form::SaveAs => FileRequest::save(MULTITRACKS),
             Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
             Form::ImportMidi => FileRequest::open(MIDI, true),
-            Form::AudioOptions | Form::MidiOptions | Form::Over => return None,
+            Form::AudioOptions | Form::MidiOptions | Form::Over | Form::Changed => return None,
         })
     }
 
@@ -111,7 +117,11 @@ impl Spec for Form {
     }
 
     fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
-        (self == Form::Over).then_some((crate::closing::OVER, ""))
+        match self {
+            Form::Over => Some((crate::closing::OVER, "")),
+            Form::Changed => Some((crate::on_disk::CHANGED, "")),
+            _ => None,
+        }
     }
 
     fn accept(self) -> &'static str {
@@ -120,7 +130,7 @@ impl Spec for Form {
             Form::SaveAs => "Save",
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
-            Form::Over => "OK",
+            Form::Over | Form::Changed => "OK",
         }
     }
 }
@@ -134,7 +144,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 7] = [
+const FORMS: [Form; 8] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -142,6 +152,7 @@ const FORMS: [Form; 7] = [
     Form::AudioOptions,
     Form::MidiOptions,
     Form::Over,
+    Form::Changed,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

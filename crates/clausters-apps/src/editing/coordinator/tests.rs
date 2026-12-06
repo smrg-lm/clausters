@@ -324,9 +324,10 @@ fn position(trace: &[String], kind: &str) -> usize {
 }
 
 /// **The window coming back looks at the files on disk**, and a file
-/// another program changed is said in the answer to the window's event.
+/// another program changed while it had no changes is read again: closed,
+/// and opened from its path, which is measured again.
 #[test]
-fn a_window_coming_back_is_told_a_file_changed_on_disk() {
+fn a_window_coming_back_reads_again_a_file_changed_on_disk() {
     let dir = std::env::temp_dir().join(format!("clausters-coordinator-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("take3.wav");
@@ -371,7 +372,21 @@ fn a_window_coming_back_is_told_a_file_changed_on_disk() {
         .map(|e| e["answer"].clone())
         .unwrap();
     assert_eq!(said["seq"], 7);
-    assert_eq!(said["reason"], "take3.wav changed on disk");
+    assert_eq!(
+        said["reason"],
+        "take3.wav changed on disk and was read again"
+    );
+    assert!(
+        client.trace.contains(&"await:shape".to_string()),
+        "{:?}",
+        client.trace
+    );
+    let editor = editing.audio(member).unwrap();
+    assert_eq!(
+        editor.file_holding(path.to_str().unwrap()),
+        Some(editor.focused_file()),
+        "the same file, read again and in view"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

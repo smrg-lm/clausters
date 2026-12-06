@@ -1161,6 +1161,37 @@ fn file_open_chooses_a_multitrack_in_the_form_and_opens_it_in_the_window() {
     assert_eq!(f.path(), json!(path));
 }
 
+/// **A multitrack's file another program changed is read again** when the
+/// window comes back with nothing unsaved: the window holds what the file
+/// holds now, at the same path.
+#[test]
+fn a_multitrack_changed_on_disk_is_read_again_when_the_window_comes_back() {
+    let mut f = Fixture::new();
+    let file = |source: &str| {
+        let mut doc = MultitrackFile::new(Document::empty());
+        doc.sources
+            .insert(SourceId(1), Source::file(source, Lifetime::Session));
+        serde_json::to_vec(&doc).unwrap()
+    };
+    let path = f.folder.join("held.json");
+    std::fs::write(&path, file("first-1.wav")).unwrap();
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "open_file", json!([]));
+    f.gesture(ids["open"], 2, "chosen", json!(["Multitrack", path]));
+    assert_eq!(f.path(), json!(path));
+    std::fs::write(&path, file("second-1.wav")).unwrap();
+    let back = f.gesture(39, 3, "activated", json!([1]));
+    assert!(
+        back.effects.iter().any(|effect| effect["kind"] == "echo"
+            && effect["answer"]["reason"] == "held.json changed on disk and was read again"),
+        "{back:?}"
+    );
+    assert_eq!(f.path(), json!(path));
+    let snapshot = f.editing.multitrack_query(f.member, "snapshot").to_string();
+    assert!(snapshot.contains("second-1.wav"), "{snapshot}");
+    assert!(!snapshot.contains("first-1.wav"), "{snapshot}");
+}
+
 #[test]
 fn a_multitrack_opened_read_only_is_so_alone_and_the_one_in_its_place_saves() {
     let mut f = Fixture::new();

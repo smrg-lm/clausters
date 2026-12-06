@@ -784,3 +784,19 @@ fn indent_tab_reaches_the_next_stop() {
     assert_eq!(tabbed("ab|c", Indent::Spaces(4)), "ab  c");
     assert_eq!(tabbed("  |x", Indent::Tab), "  \tx");
 }
+
+/// **A file read again is one step**: only what differs is replaced, the
+/// caret stays with the text around it, the text is the saved one, and an
+/// undo takes it back to what the window had, which is then unsaved.
+#[test]
+fn a_file_read_again_is_one_step_an_undo_takes_back() {
+    let mut code = at("first\nsec|ond\nthird\n");
+    assert!(code.read_again("first\nsecond\nthe third\r\n"));
+    assert_eq!(shown(&code), "first\nsec|ond\nthe third\n");
+    assert!(!code.dirty());
+    assert!(code.step(false));
+    assert_eq!(code.text(), "first\nsecond\nthird\n");
+    assert!(code.dirty(), "the window's own text is not the file's");
+    assert!(!code.read_again("first\nsecond\nthird\n"), "the same text");
+    assert!(!code.dirty());
+}

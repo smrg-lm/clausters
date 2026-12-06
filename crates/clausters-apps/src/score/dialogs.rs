@@ -35,6 +35,10 @@ pub enum Form {
     /// **Whether to save over a file that would lose something by it**
     /// ([`crate::on_disk`]): another name, or over it all the same.
     Over,
+    /// **Which to keep of a file another program changed while the window
+    /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
+    /// again, or this window's under another name.
+    Changed,
 }
 
 /// **What a path is asked for.**
@@ -225,7 +229,7 @@ impl Form {
 
 /// The forms the window holds; the parameter's is one form whatever
 /// transformation asks, and the file's one whichever way the file goes.
-const FORMS: [Form; 7] = [
+const FORMS: [Form; 8] = [
     Form::Text,
     Form::Param(Param::Transpose),
     Form::Page,
@@ -233,6 +237,7 @@ const FORMS: [Form; 7] = [
     Form::Close,
     Form::File(File::Open),
     Form::Over,
+    Form::Changed,
 ];
 
 /// The kinds of file a score editor opens, writes and exports
@@ -256,6 +261,7 @@ impl Spec for Form {
             Form::File(_) => "file",
             Form::Close => "close",
             Form::Over => "over",
+            Form::Changed => "changed",
         }
     }
 
@@ -280,7 +286,7 @@ impl Spec for Form {
                 ("left", "Left margin (mm)"),
                 ("staff", "Staff height (mm)"),
             ],
-            Form::File(_) | Form::Close | Form::Over => Vec::new(),
+            Form::File(_) | Form::Close | Form::Over | Form::Changed => Vec::new(),
         }
     }
 
@@ -308,6 +314,7 @@ impl Spec for Form {
             Form::File(File::ExportClip) => "Export clip",
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
+            Form::Changed => crate::on_disk::CHANGED.title,
         }
     }
 
@@ -322,6 +329,7 @@ impl Spec for Form {
         match self {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
             Form::Over => Some((crate::closing::OVER, "")),
+            Form::Changed => Some((crate::on_disk::CHANGED, "")),
             _ => None,
         }
     }
@@ -506,7 +514,7 @@ mod tests {
     fn the_dialogs_are_held_closed() {
         let ids = ids();
         let held = dialogs(&FORMS, &ids).expect("numbered");
-        assert_eq!(held.len(), 7, "a dialog each form");
+        assert_eq!(held.len(), 8, "a dialog each form");
         // the file forms are the host's file dialog, one each prefix
         let files: Vec<&Value> = held.iter().filter(|d| d["type"] == "file_dialog").collect();
         assert_eq!(files.len(), 2, "the open and the file form");

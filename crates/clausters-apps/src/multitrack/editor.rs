@@ -212,6 +212,16 @@ impl Converse for MultitrackEditor {
         out.file = Some(change);
     }
 
+    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        let says = crate::on_disk::differs(path);
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(says), Vec::new());
+        }
+        let values = [(crate::forms::SAYS.to_string(), says)].into();
+        let shown = self.dialogs.open(dialogs::Form::Changed, values);
+        (None, crate::forms::corrections(shown))
+    }
+
     fn resync(&mut self, widget: i64) -> Vec<Correction> {
         MultitrackEditor::resync(self, widget)
     }
@@ -957,7 +967,17 @@ impl MultitrackEditor {
         };
         match said {
             // another name, which keeps both files
-            Said::Apart if open.form == dialogs::Form::Over => self.open_save_as(),
+            Said::Apart if matches!(open.form, dialogs::Form::Over | dialogs::Form::Changed) => {
+                self.open_save_as()
+            }
+            // the file another program changed, read again over this
+            // window's work
+            Said::Accept if open.form == dialogs::Form::Changed => {
+                if let Some(path) = self.file().path.clone() {
+                    Converse::read_changed(self, &path, out);
+                }
+                (None, crate::forms::corrections(self.dialogs.hide()))
+            }
             Said::Accept if open.form == dialogs::Form::Over => {
                 out.save = true;
                 self.go_on(out);

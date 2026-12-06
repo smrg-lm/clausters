@@ -893,7 +893,7 @@ impl NotesEditor {
                 return (None, forms::corrections(self.dialogs.hide()));
             }
             // another name, which keeps both files
-            Said::Apart if open.form == Form::Over => {
+            Said::Apart if matches!(open.form, Form::Over | Form::Changed) => {
                 return crate::file::FileWindow::ask_where(self);
             }
             // closing without saving: what was not saved is let go
@@ -913,6 +913,14 @@ impl NotesEditor {
                 }
                 Form::Close => crate::file::save_then_go(self, out),
                 Form::Over => crate::file::save_over(self, out),
+                // the file another program changed, read again over this
+                // window's work
+                Form::Changed => {
+                    if let Some(path) = self.path.clone() {
+                        crate::turn::Converse::read_changed(self, &path, out);
+                    }
+                    None
+                }
             },
             _ => return (None, Vec::new()),
         };
@@ -1601,6 +1609,18 @@ impl Converse for NotesEditor {
 
     fn change_now(&mut self, change: crate::closing::FileChange, out: &mut Outcome) {
         out.file = Some(change);
+    }
+
+    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        let says = crate::on_disk::differs(path);
+        if !self.dialogs.numbered(dialogs::forms()) {
+            return (Some(says), Vec::new());
+        }
+        let values = [(forms::SAYS.to_string(), says)].into();
+        (
+            None,
+            forms::corrections(self.dialogs.open(dialogs::Form::Changed, values)),
+        )
     }
 
     fn owns(&self, widget: i64, _tag: &str) -> bool {

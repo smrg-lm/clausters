@@ -210,7 +210,7 @@ third column is empty is a concept with one implementation.
 | Type-ahead over a list | `host::type_ahead` | |
 | A date written for a reader | `host::dates` | |
 | An application's dialogs, closing and quitting (what a quit asks; the host goes over the documents, `host::quit`, in the order of `Dock::tour`) | `clausters_apps::forms`, `closing`, `quitting` | |
-| A window's file as it was read or written: what changed on disk, what a save over it would lose, the question it asks (`closing::OVER`) | `clausters_apps::on_disk` | the code editor's, which reads through its `Platform` and keeps the file's text |
+| A window's file as it was read or written: what changed on disk, what a window that comes back does of it (`on_disk::back`: read again, or `on_disk::CHANGED` asked), what a save over it would lose, the question it asks (`closing::OVER`) | `clausters_apps::on_disk` | the code editor's, which reads through its `Platform` and keeps the file's text |
 | A sequence written over the MIDI file it was read from, keeping what a sequence has no place for | `clausters_midi::merge`, through `clausters_apps::notes::file::write_over` | |
 | What an application's window holds, read whole by a client | `clausters_apps::editing::Editing::read` (an audio member's take written by its `write` action, `Command::Write`) | |
 | Which client holds an application's window, its take and its release | `AudioHost::hold` and `Host::release_app_window` (`host::audio_editor`); the application thread's version its clients know, `App::tell` (`host::audio_app`) | |

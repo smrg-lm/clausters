@@ -2343,6 +2343,9 @@ def code(text: str = "", *, language: str | None = None,
     has, ``found``), and the event ``"dirty"`` with ``1`` or ``0``
     says when the text stops or starts again being the one last marked
     saved -- by ``set(saved=1)``, or by a ``set(text=...)`` that replaces it.
+    ``set(read_again=text)`` puts a file's text in as one step of the
+    history, so an undo takes it back to what the editor had, and marks it
+    saved: the file read again after another program changed it.
 
     Files dragged over its text are taken: the caret is drawn where their
     paths would go, and let go they are inserted there as plain text, one a

@@ -47,6 +47,22 @@ impl Session {
                 Vec::new()
             });
         }
+        // **A file another program changed, read again**: closed, then opened
+        // from its path as the window opens one
+        if !outcome.read_again.is_empty() {
+            let mut tasks = vec![effect("echo", json!({"answer": outcome.answer}))];
+            for (file, path) in std::mem::take(&mut outcome.read_again) {
+                tasks.push(Task::VerbTake(FileAction {
+                    verb: FileVerb::CloseFile,
+                    file,
+                }));
+                tasks.push(Task::Read(paths(&[path])));
+            }
+            if lease {
+                tasks.push(Task::Effect(Said::Lease));
+            }
+            return Ok(tasks);
+        }
         let action = outcome.file_action;
         if let Some(action) = action.filter(|_| outcome.binding.is_none()) {
             return Ok(vec![

@@ -2359,6 +2359,39 @@ and said. `remember` is the prop's name because `keep` was already the
 post element's. A redefinition of a window keeps what its widgets are
 now, so a client's own redraw does not undo a hand's fold.
 
+## A file another program changed is read again when the window comes back (2026-12-06)
+
+**Context.** Every window looked at its files when it came back and said
+which had changed, and a save over a changed one asked; but the window went
+on showing what it had read, even with no edit of its own, until it was
+closed and opened again. The field does otherwise. A code editor reads a
+file with nothing unsaved again by itself and keeps its undo across the
+reload, and one reads it again when its window gets the focus, asks
+(keep it, or load the file) when the buffer is modified, and can make the
+reload undoable; a multitrack program reads its media again when it is
+made active. An audio editor that does not look at all leaves a take
+showing samples no longer there.
+
+**Decision.** One rule, `on_disk::back`, for the five editors and the code
+editor: when the window comes back, a file whose document has nothing
+unsaved is read again by the window's own open of it, and said; the first
+with unsaved work asks `on_disk::CHANGED` (Read again, Save as..., Cancel);
+a window asking something else, or a file gone, only says. An editor's part
+is `Converse::unsaved_in`, `read_changed` and `ask_changed`: the audio
+editor closes and opens the file again among its others, and asks only of
+the file in view. Nothing watches the disk while the window is in front:
+looking when it comes back costs nothing at rest, which a watch does not,
+and a page's storage has no watch to give.
+
+**Consequences.** An application's file read again is an open: a new
+history, the one before it let go, as any change of document. The code
+editor's is a step of its history (the `code` element's `read_again`, only
+what differs replaced), so an undo takes it back to the window's text, which
+is then unsaved again: the code element holds its history itself and the
+field keeps it. A change made while a window stays in front (a script that
+writes the file the code editor shows) is seen when the window is left and
+comes back.
+
 ## A project is open in one program at a time (2026-12-06)
 
 **Context.** The project's layer is written by whichever program has the

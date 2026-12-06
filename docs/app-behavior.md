@@ -715,13 +715,21 @@ code that keeps it lives.
   Cancel or a file selected is no line of the window's history. A delete
   removes the entry its question named, whatever is selected by then.
 
-- **A file changed on disk is said when the window comes back**, in every
-  editor. The window asks to be told when it is activated; each open file
-  read from the disk is then looked at, and one that changed since the editor
-  read it -- or is gone -- is said on the status bar (the code editor's post
-  window), once. The editor's own save over the file is no change. A take
-  reads what is there now: nothing was kept of what it read before, and the
-  notice is what lets a person know it.
+- **A file another program changed is read again when the window comes
+  back**, in every editor and the code editor, by one rule
+  (`clausters_apps::on_disk::back`). The window asks to be told when it is
+  activated, and each open file read from the disk is then looked at, each
+  change once; nothing looks while the window stays in front. A file whose
+  document has nothing unsaved is read again as the window's own open
+  reads it, and the status bar (the code editor's post window) says so. One
+  with unsaved work asks `Read the file again?`: Read again (which loses
+  the work), Save as... (which keeps it under another name) or Cancel, the
+  default, which keeps it as it is, and a Save then asks before it writes
+  over the change. A window asking something else when it comes back only
+  says what changed; a file gone is said. The editor's own save over the
+  file is no change. An application's file read again starts a new
+  history, as an open does; the code editor's is one step of its history,
+  which an undo takes back to the text it had.
 
 - **A Save over a file that would lose something asks first** (`Save over
   this file?`: Save as..., Cancel, Save over it, with Cancel the default).

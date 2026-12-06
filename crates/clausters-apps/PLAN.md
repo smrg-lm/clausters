@@ -3785,25 +3785,6 @@ finished work, where a pending item reads as done.
   offsets kept as the block's shape is today. The host keeps only what is
   its own (where the block lands, the refusal of a block that does not
   fit).
-- ⬜ **A file another program changed is told, and never read again**
-  *(found 2026-12-06, asked by the user while deciding that a project is
-  open in one program at a time)*. Every window looks at its files when it
-  comes back (`on_disk::told`, the code editor's `look_back`) and a save
-  over a changed one asks, but the window goes on showing what it read:
-  a code file edited by another program, a take processed elsewhere or a
-  score rewritten by a version control shows its old contents until it is
-  closed and opened again, even in a window with no edit of its own. And
-  a change is looked for only when the window comes back, so one made
-  while it is in front (a script, a sync) is not seen until it is left
-  and comes back. **What it takes:** what the field does, read in its
-  manuals and not invented: a window with nothing unsaved reads the
-  file again by itself (a code editor does), and one with unsaved work
-  asks which to keep; whether a change is also looked for while the
-  window is in front, and how often, at no cost at rest. One rule in
-  `on_disk` for the five editors and the code editor, the document read
-  as its open reads it and its kept view kept where the file still has
-  room for it; what becomes of its history is part of what is read in the
-  manuals.
 - ⬜ **The applications have no manual, and the editor's book has three
   chapters** *(found 2026-12-06, closing G69; where it goes decided by
   the user)*. `crates/clausters-editor/docs` (the desktop's book, whose

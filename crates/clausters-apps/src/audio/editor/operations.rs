@@ -1211,7 +1211,10 @@ mod tests {
         // what the store writes, before it is confirmed
         std::fs::write(&path, b"as saved").unwrap();
         assert!(finish(&mut editor, &mut services, ticket, OperationResult::Success).committed);
-        let told = |editor: &mut AudioEditor| crate::on_disk::told(editor.on_disk().into_iter());
+        let told = |editor: &mut AudioEditor| {
+            let found = crate::on_disk::news(editor.on_disk().into_iter());
+            crate::on_disk::back(found, false, |_| true).said
+        };
         assert_eq!(told(&mut editor), None, "the save's own change");
         std::fs::write(&path, b"another program's").unwrap();
         assert_eq!(

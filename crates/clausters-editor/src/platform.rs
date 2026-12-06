@@ -118,9 +118,12 @@ pub enum Read {
     /// Read again before the save of the window `win` writes over it, to
     /// know whether another program changed it.
     Check(i32),
-    /// Read again as the editor came back, to say whether another program
+    /// Read again as the editor came back, to know whether another program
     /// changed it.
     Look,
+    /// Read again into window `win`, as the hand answered Read again of a
+    /// file another program changed.
+    Again(i32),
     /// **Let go over the tabs of the panel showing window `of`**: opened in a
     /// tab there, before the tab at `at` (at the end with none).
     Drop { of: i32, at: Option<usize> },

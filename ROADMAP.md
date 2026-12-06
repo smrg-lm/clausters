@@ -117,13 +117,9 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
-- ⬜ **A file another program changed is told, and never read again**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A window with nothing
-  unsaved reads it again; one with unsaved work asks.
 - ⬜ **The applications have no manual, and the editor's book has three
   chapters** *(`crates/clausters-apps/PLAN.md`, Found by use)*. The
-  editor's book becomes the manual of the editor and of each application,
-  after the entry above.
+  editor's book becomes the manual of the editor and of each application.
 
 ## 2. Tests and reviews pending
 

@@ -1255,7 +1255,7 @@ fn the_window_holds_its_dialogs_and_the_bar_opens_them_only_where_there_are() {
     let children = tree["children"].as_array().unwrap();
     assert_eq!(
         children.len(),
-        2 + 7,
+        2 + 8,
         "the scroll, the status line, and a dialog each form"
     );
     assert!(
@@ -1535,9 +1535,11 @@ fn a_save_names_the_scores_file_and_asks_for_one_where_it_has_none() {
     assert!(serde_json::to_value(&out.answer).unwrap()["reason"].is_string());
 }
 
-/// **A save over a file another program changed asks first**, and over one
-/// that holds what the score does not write: Save over it names the file,
-/// Save as asks for another.
+/// **A file another program changed is read again or asked about** when the
+/// window comes back: with nothing unsaved the window opens it again; with
+/// unsaved work it asks which to keep -- Read again opens it, Save as asks
+/// for another name, Cancel keeps the work, and a save then asks first:
+/// Save over it names the file, Save as asks for another.
 #[test]
 fn a_save_over_a_file_another_program_changed_asks_first() {
     let dir = std::env::temp_dir().join(format!("clausters-score-over-{}", std::process::id()));
@@ -1552,15 +1554,46 @@ fn a_save_over_a_file_another_program_changed_asks_first() {
         &json!({"verb": "sync", "path": at}).to_string(),
     );
     std::fs::write(&path, b"another program's").unwrap();
-    // the window coming back says so, once
+    // the window coming back reads it again, nothing being unsaved, once
     let back = Event {
         addr: "/gui_event".into(),
         args: vec![json!(1), json!(9), json!(1), json!("activated"), json!(1)],
     };
-    let told = serde_json::to_value(&editor.event(&back, 1).answer).unwrap();
-    assert_eq!(told["reason"], "held.mei changed on disk", "{told}");
-    let told = serde_json::to_value(&editor.event(&back, 1).answer).unwrap();
-    assert!(told["reason"].is_null(), "{told}");
+    let open = Some(crate::closing::FileChange::Open(at.clone()));
+    let out = editor.event(&back, 1);
+    let told = serde_json::to_value(&out.answer).unwrap();
+    assert_eq!(
+        told["reason"], "held.mei changed on disk and was read again",
+        "{told}"
+    );
+    assert_eq!(out.file, open);
+    let out = editor.event(&back, 1);
+    assert!(serde_json::to_value(&out.answer).unwrap()["reason"].is_null());
+    assert_eq!(out.file, None);
+    // with work unsaved, it asks which to keep
+    editor.act(&json!({"action": "page", "landscape": true}), 1);
+    assert!(editor.unsaved());
+    std::fs::write(&path, b"another program's, again").unwrap();
+    let asks = |editor: &mut ScoreEditor| {
+        let out = editor.event(&back, 1);
+        assert_eq!(out.file, None, "nothing read over the work");
+        corrections_of(&out)
+            .iter()
+            .any(|c| c.widget == i64::from(ids["changed"]) && c.props["open"] == 1)
+    };
+    assert!(asks(&mut editor));
+    let out = editor.event(&said("changed:ok", "click"), 1);
+    assert_eq!(out.file, open, "Read again");
+    std::fs::write(&path, b"another program's, a third").unwrap();
+    assert!(asks(&mut editor));
+    let out = editor.event(&said("changed:discard", "click"), 1);
+    assert!(
+        corrections_of(&out)
+            .iter()
+            .any(|c| c.widget == i64::from(ids["file"]) && c.props["open"] == 1),
+        "Save as"
+    );
+    editor.event(&said("file", "cancel"), 1);
     let out = editor.event(&window_save(), 1);
     assert_eq!(out.save, None, "asked first");
     let shown = corrections_of(&out);

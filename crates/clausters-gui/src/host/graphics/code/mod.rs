@@ -554,6 +554,38 @@ impl Code {
             .unwrap_or(false)
     }
 
+    /// **The text read again from its file**, which another program changed:
+    /// one step of the history, only what differs replaced, so an undo takes
+    /// it back and the caret stays with the text around it; the text as read
+    /// is the saved one. Answers whether the text changed.
+    pub fn read_again(&mut self, text: &str) -> bool {
+        let text = text.replace("\r\n", "\n");
+        let old = self.text.as_str();
+        let front = old
+            .char_indices()
+            .zip(text.chars())
+            .find(|((_, a), b)| a != b)
+            .map_or(old.len().min(text.len()), |((i, _), _)| i);
+        let back = old[front..]
+            .chars()
+            .rev()
+            .zip(text[front..].chars().rev())
+            .take_while(|(a, b)| a == b)
+            .map(|(a, _)| a.len_utf8())
+            .sum::<usize>();
+        let done = old != text
+            && self.apply(
+                vec![(
+                    front,
+                    old.len() - front - back,
+                    text[front..text.len() - back].to_string(),
+                )],
+                false,
+            );
+        self.mark_saved();
+        done
+    }
+
     /// **Bytes `from` to `to` replaced by `with`**, as one step, the caret
     /// after it.
     pub fn replace_range(&mut self, from: usize, to: usize, with: &str) -> bool {

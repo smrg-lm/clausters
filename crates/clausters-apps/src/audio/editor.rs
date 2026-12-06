@@ -313,6 +313,10 @@ pub struct Outcome {
     /// The file binding the client focuses or closes, chosen by the app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_action: Option<FileAction>,
+    /// **The files to read again**, each closed and opened from its path,
+    /// which another program changed while they had nothing unsaved.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub read_again: Vec<(i64, String)>,
     /// **The files a closed file leaves to delete**: its renders, its
     /// history gone with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -377,6 +381,41 @@ impl Converse for AudioEditor {
             .chain(parked)
             .flatten()
             .collect()
+    }
+
+    /// **Whether the file at `path` has changes**: each file of the window
+    /// has its own.
+    fn unsaved_in(&self, path: &str) -> bool {
+        self.file_on_disk(path)
+            .is_some_and(|file| file.dirty && !self.window_state.let_go.contains(&file.id.0))
+    }
+
+    /// **The file at `path` read again**: closed, and opened as the window
+    /// opens a file, a new history with it.
+    fn read_changed(&mut self, path: &str, out: &mut Outcome) {
+        if let Some(file) = self.file_on_disk(path) {
+            out.read_again.push((file.id.0, path.to_string()));
+        }
+    }
+
+    /// **The question of which to keep**, asked of the file in view: one the
+    /// window has parked is said, and its Save asks before it writes over
+    /// the change.
+    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        let in_view = self.file.disk.as_ref().is_some_and(|d| d.path() == path);
+        if !in_view || !self.has_dialogs() {
+            let name = [crate::files::name(path).to_string()];
+            return (crate::on_disk::said(&name, &[], &[]), Vec::new());
+        }
+        let says = [(
+            crate::forms::SAYS.to_string(),
+            crate::on_disk::differs(path),
+        )]
+        .into();
+        (
+            None,
+            crate::forms::corrections(self.window_state.dialogs.open(dialogs::Form::Changed, says)),
+        )
     }
 
     /// Any file of the window with changes, but those the hand already said

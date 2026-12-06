@@ -29,6 +29,10 @@ pub enum Form {
     /// **Whether to save over a file that would lose something by it**
     /// ([`crate::on_disk`]): another name, or over it all the same.
     Over,
+    /// **Which to keep of a file another program changed while the window
+    /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
+    /// again, or this window's under another name.
+    Changed,
 }
 
 /// What the close form asks.
@@ -43,6 +47,7 @@ impl Spec for Form {
             Form::Open => "open",
             Form::Close => "close",
             Form::Over => "over",
+            Form::Changed => "changed",
         }
     }
 
@@ -54,6 +59,7 @@ impl Spec for Form {
             Form::Open => "Open",
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
+            Form::Changed => crate::on_disk::CHANGED.title,
         }
     }
 
@@ -65,7 +71,7 @@ impl Spec for Form {
                 ("format", "Bit depth"),
             ],
             Form::Depth => vec![("format", "Bit depth")],
-            Form::SaveAs | Form::Open | Form::Close | Form::Over => Vec::new(),
+            Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed => Vec::new(),
         }
     }
 
@@ -73,6 +79,7 @@ impl Spec for Form {
         match self {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
             Form::Over => Some((crate::closing::OVER, "")),
+            Form::Changed => Some((crate::on_disk::CHANGED, "")),
             _ => None,
         }
     }
@@ -89,7 +96,7 @@ impl Spec for Form {
         match self {
             Form::Open => Some(FileRequest::open(AUDIO, true)),
             Form::SaveAs => Some(FileRequest::save(WRITES)),
-            Form::New | Form::Depth | Form::Close | Form::Over => None,
+            Form::New | Form::Depth | Form::Close | Form::Over | Form::Changed => None,
         }
     }
 
@@ -97,7 +104,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs | Form::Depth => "Save",
-            Form::New | Form::Close | Form::Over => "OK",
+            Form::New | Form::Close | Form::Over | Form::Changed => "OK",
         }
     }
 }
@@ -179,13 +186,14 @@ pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
 }
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 6] = [
+const FORMS: [Form; 7] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
     Form::Close,
     Form::Depth,
     Form::Over,
+    Form::Changed,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
@@ -283,7 +291,7 @@ mod tests {
         // after a Save as
         let titles: Vec<&str> = FORMS
             .iter()
-            .filter(|f| !matches!(**f, Form::Close | Form::Depth | Form::Over))
+            .filter(|f| !matches!(**f, Form::Close | Form::Depth | Form::Over | Form::Changed))
             .map(|f| f.title())
             .collect();
         assert_eq!(asks.len(), titles.len(), "{asks:?}");
@@ -298,8 +306,9 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            6,
-            "a new file, a save, an open, the close form, the depth and the one over a file"
+            7,
+            "a new file, a save, an open, the close form, the depth, the one over a file \
+             and the one of a file changed on disk"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");

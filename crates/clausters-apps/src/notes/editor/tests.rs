@@ -1404,6 +1404,47 @@ fn a_save_over_a_file_another_program_changed_asks_first() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// **A file another program changed is read again or asked about** when the
+/// window comes back: with nothing unsaved it is opened again; with a change
+/// the file does not hold the window asks, and Read again opens it.
+#[test]
+fn a_file_changed_on_disk_is_read_again_or_asked_about() {
+    let dir = std::env::temp_dir().join(format!("clausters-roll-back-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("held.json");
+    let at = path.to_str().unwrap().to_string();
+    std::fs::write(&path, b"as read").unwrap();
+    let sequence = shared();
+    let (mut e, ids) = holder(sequence.clone());
+    call_json(&mut e, &json!({"verb": "sync", "path": at}).to_string());
+    let back = Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(39), json!(1), json!(0), json!("activated"), json!(1)],
+    };
+    let open = Some(crate::closing::FileChange::Open(at.clone()));
+    std::fs::write(&path, b"another program's").unwrap();
+    assert_eq!(e.event(&back, 1).file, open, "nothing unsaved: read again");
+    assert_eq!(e.event(&back, 1).file, None, "once");
+    sequence.lock().unwrap().events.pop();
+    assert!(e.unsaved());
+    std::fs::write(&path, b"another program's, again").unwrap();
+    let out = e.event(&back, 1);
+    assert_eq!(out.file, None, "nothing read over the work");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("Read again"), "the question: {told}");
+    let event = Event {
+        addr: "/gui_event".into(),
+        args: vec![
+            ids["changed:ok"].clone(),
+            json!(1),
+            json!(0),
+            json!("click"),
+        ],
+    };
+    assert_eq!(e.event(&event, 1).file, open, "Read again");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// **A client's roll has the file section a multitrack's has**: New,
 /// Open... and Close File, which hand the sequence back to its holder, and no
 /// Save, since the holder keeps the work. A roll over another window's

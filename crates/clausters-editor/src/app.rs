@@ -276,6 +276,9 @@ enum Ask {
     Quit,
     /// The save of the window, over a file another program changed.
     Over(i32),
+    /// Which to keep of the window's file, which another program changed
+    /// while the window had unsaved changes to it.
+    Changed(i32),
 }
 
 /// A question the session was asked, by its request id.
@@ -1209,6 +1212,12 @@ impl App {
         match why {
             Read::Check(win) => return self.checked(win, &path, text.ok()),
             Read::Look => return self.looked(&path, text.ok()),
+            Read::Again(win) => {
+                if let Ok(text) = text {
+                    self.read_again(win, &path, text);
+                }
+                return;
+            }
             _ => {}
         }
         // one picked in the project's tree: its application's, if it has one
@@ -1518,10 +1527,13 @@ impl App {
         }
     }
 
-    /// **The file at `path` as it is now** (`now`, `None` for gone), said on
-    /// the post window when another program changed it since the editor
-    /// read it -- each change once.
+    /// **The file at `path` as it is now** (`now`, `None` for gone), when
+    /// another program changed it since the editor read it -- each change
+    /// once -- by the applications' rule ([`clausters_apps::on_disk::back`]):
+    /// read again into a tab with no changes, as a step its undo takes back;
+    /// asked about in one with changes; said on the post window when gone.
     fn looked(&mut self, path: &Path, now: Option<String>) {
+        use clausters_apps::on_disk::{self, Found};
         let Some(file) = self
             .files
             .iter_mut()
@@ -1533,15 +1545,49 @@ impl App {
             return;
         }
         file.seen = Some(now.clone());
-        let name = vec![file.name.clone()];
-        let said = match now {
-            _ if now == file.disk => None,
-            None => clausters_apps::on_disk::said(&[], &name),
-            Some(_) => clausters_apps::on_disk::said(&name, &[]),
+        let found = match &now {
+            _ if now == file.disk => return,
+            None => Found::Gone,
+            Some(_) => Found::Changed,
         };
-        if let Some(said) = said {
+        let (win, dirty) = (file.win, file.dirty);
+        let at = path.to_string_lossy().into_owned();
+        let back = on_disk::back(vec![(at, found)], self.asking.is_none(), |_| dirty);
+        if let (Some(text), false) = (now, back.again.is_empty()) {
+            self.read_again(win, path, text);
+        }
+        if let Some(at) = &back.ask {
+            self.ask(
+                win,
+                Ask::Changed(win),
+                &on_disk::CHANGED,
+                &on_disk::differs(at),
+            );
+        }
+        if let Some(said) = back.said {
             self.post("info", &format!("{said}\n"));
         }
+    }
+
+    /// **The file at `path` read again into window `win`**, as `text`: one
+    /// step of the code's history, which an undo takes back to the window's
+    /// own, and the text saved as it is now.
+    fn read_again(&mut self, win: i32, path: &Path, text: String) {
+        let Some(file) = self
+            .files
+            .iter_mut()
+            .find(|f| f.win == win && f.path.as_deref() == Some(path))
+        else {
+            return;
+        };
+        file.crlf = is_crlf(&text);
+        file.dirty = false;
+        file.seen = None;
+        self.link
+            .set(file.code(), &[("read_again", json!(text.as_str()))]);
+        file.disk = Some(text);
+        self.link.set(win, &file.tab());
+        self.declare();
     }
 
     fn choose(&mut self, purpose: Purpose, win: Option<i32>) {
@@ -1737,6 +1783,19 @@ impl App {
             // another name, which keeps both files
             (Ask::Over(win), closing::Choice::Discard) => self.save(Some(win), true),
             (Ask::CloseTab(win), closing::Choice::Discard) => self.close_now(win),
+            // the file as another program left it, read again over the work
+            (Ask::Changed(win), closing::Choice::Save) => {
+                if let Some(path) = self
+                    .files
+                    .iter()
+                    .find(|f| f.win == win)
+                    .and_then(|f| f.path.clone())
+                {
+                    self.platform.read(path, Read::Again(win));
+                }
+            }
+            // the work under another name, which keeps both files
+            (Ask::Changed(win), closing::Choice::Discard) => self.save(Some(win), true),
             (Ask::CloseTab(win), closing::Choice::Save) => {
                 self.after_save.insert(win, Ask::CloseTab(win));
                 self.save(Some(win), false);
@@ -1751,7 +1810,7 @@ impl App {
         match self.after_save.remove(&win) {
             Some(Ask::CloseTab(win)) => self.close_now(win),
             Some(Ask::Quit) => self.quit_file(true),
-            Some(Ask::Over(_)) | None => {}
+            Some(Ask::Over(_) | Ask::Changed(_)) | None => {}
         }
     }
 
@@ -3512,12 +3571,29 @@ mod tests {
         app.on_read("/a.py".into(), Read::Check(win), Ok("mine".into()));
         assert_eq!(app.asking, None);
         assert_eq!(app.saving.len(), 1, "written");
-        // came back: a change is said once, and a file gone once
+        // came back: a change is read again into a tab with no changes, and
+        // asked about in one with changes; a file gone is said once
+        app.on_written("/a.py".into(), win + CODE, Ok(()));
+        app.files[0].dirty = false;
         let said = |app: &App| app.files[0].seen.clone();
         app.on_read("/a.py".into(), Read::Look, Ok("mine".into()));
         assert_eq!(said(&app), None, "unchanged");
         app.on_read("/a.py".into(), Read::Look, theirs());
-        assert_eq!(said(&app), Some(Some("theirs".into())));
+        assert_eq!(app.files[0].disk.as_deref(), Some("theirs"), "read again");
+        assert_eq!(app.asking, None);
+        app.files[0].dirty = true;
+        let again = || Ok("theirs, again".to_string());
+        app.on_read("/a.py".into(), Read::Look, again());
+        assert_eq!(app.asking, Some((win, Ask::Changed(win))));
+        assert_eq!(
+            app.files[0].disk.as_deref(),
+            Some("theirs"),
+            "not read over"
+        );
+        app.answer(win, closing::Choice::Save);
+        app.on_read("/a.py".into(), Read::Again(win), again());
+        assert_eq!(app.files[0].disk.as_deref(), Some("theirs, again"));
+        assert!(!app.files[0].dirty);
         app.on_read("/a.py".into(), Read::Look, Err("gone".into()));
         assert_eq!(said(&app), Some(None));
     }

@@ -7,7 +7,12 @@
 //! what it writes leaves out. Either way Save would write over what is nowhere
 //! else. So every window keeps its file here, one rule for the five editors:
 //!
-//! - **A window that comes back says what changed** ([`told`]), once a change.
+//! - **A window that comes back reads again what another program changed**
+//!   ([`back`]): a file whose document has nothing unsaved is read again as
+//!   its own open reads it, and one with unsaved work asks which to keep --
+//!   the file read again, this window's under another name, or this
+//!   window's as it is. A file gone is said, once. Nothing watches the disk
+//!   meanwhile: the window looks when it is come back to.
 //! - **A Save over a file that would lose something asks**
 //!   ([`OnDisk::at_stake`]): another name, no save, or over it all the same.
 //!   A path somebody named is an answer already: the file dialog asked before
@@ -234,31 +239,98 @@ pub fn refused(why: &str) -> String {
     format!("{why} Name a path to save it there, this one included")
 }
 
-/// **What a window that came back says of its `files`**: the ones that changed
-/// since it read them and the ones that are gone, each once.
+/// **What a window that came back found of its `files`**: each that changed
+/// since it read them or is gone, by its path, each change once.
 #[must_use]
-pub fn told<'a>(files: impl Iterator<Item = &'a mut OnDisk>) -> Option<String> {
-    let (mut changed, mut gone): (Vec<String>, Vec<String>) = Default::default();
-    for file in files {
-        match file.news() {
-            Found::Same => {}
-            Found::Changed => changed.push(name(&file.path).into()),
-            Found::Gone => gone.push(name(&file.path).into()),
-        }
-    }
-    said(&changed, &gone)
+pub fn news<'a>(files: impl Iterator<Item = &'a mut OnDisk>) -> Vec<(String, Found)> {
+    files
+        .filter_map(|file| match file.news() {
+            Found::Same => None,
+            found => Some((file.path.clone(), found)),
+        })
+        .collect()
 }
 
-/// **The line that says which files `changed` on disk and which are `gone`**,
-/// by name, for a window that came back; `None` for none.
+/// **What a window that came back does of what it `found`**
+/// ([`news`]), one rule for every editor and the code editor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Back {
+    /// The files read again, each as the window's own open reads it: their
+    /// documents had nothing unsaved.
+    pub again: Vec<String>,
+    /// The file the window asks about ([`CHANGED`]): another program changed
+    /// it and the window has unsaved work in it.
+    pub ask: Option<String>,
+    /// The line that says the rest: what was read again, what changed with
+    /// no question left to ask about it, and what is gone.
+    pub said: Option<String>,
+}
+
+/// **What the window does of the files it `found` changed or gone**, given
+/// whether the document of the file at a path has `unsaved` work, and
+/// whether the window can `ask` now (no question of its own up): a file
+/// with nothing unsaved is read again; the first with unsaved work is asked
+/// about, and the others' changes said, as everything is while the window
+/// asks something else; a file gone is said.
 #[must_use]
-pub fn said(changed: &[String], gone: &[String]) -> Option<String> {
+pub fn back(found: Vec<(String, Found)>, ask: bool, unsaved: impl Fn(&str) -> bool) -> Back {
+    let mut back = Back::default();
+    let (mut changed, mut gone, mut again) = (Vec::new(), Vec::new(), Vec::new());
+    for (path, found) in found {
+        match found {
+            Found::Same => {}
+            Found::Gone => gone.push(name(&path).to_string()),
+            Found::Changed if !ask => changed.push(name(&path).to_string()),
+            Found::Changed if !unsaved(&path) => {
+                again.push(name(&path).to_string());
+                back.again.push(path);
+            }
+            Found::Changed if back.ask.is_none() => back.ask = Some(path),
+            Found::Changed => changed.push(name(&path).to_string()),
+        }
+    }
+    back.said = said(&changed, &gone, &again);
+    back
+}
+
+/// **What the window that asks which to keep says**, over [`CHANGED`].
+#[must_use]
+pub fn differs(path: &str) -> String {
+    format!(
+        "\"{}\" was changed by another program, and this window has changes to it \
+         that are not saved. Reading it again loses them; Save as keeps them in \
+         another file.",
+        name(path)
+    )
+}
+
+/// **The question a window asks of a file another program changed while it
+/// had unsaved work in it**: read it again, losing that work, or keep the
+/// work under another name; Cancel keeps it as it is, and a Save then asks
+/// before it writes over the change ([`OnDisk::at_stake`]).
+pub const CHANGED: crate::closing::Question = crate::closing::Question {
+    title: "Read the file again?",
+    accept: "Read again",
+    apart: "Save as...",
+    loses: true,
+};
+
+/// **The line that says which files `changed` on disk, which are `gone` and
+/// which were read `again`**, by name, for a window that came back; `None`
+/// for none.
+#[must_use]
+pub fn said(changed: &[String], gone: &[String], again: &[String]) -> Option<String> {
     let said = |names: &[String], one: &str, many: &str| match names {
         [] => None,
         [name] => Some(format!("{name} {one}")),
         names => Some(format!("{} {many}", names.join(", "))),
     };
     let lines: Vec<String> = [
+        said(
+            again,
+            "changed on disk and was read again",
+            "changed on disk and were read again",
+        ),
         said(changed, "changed on disk", "changed on disk"),
         said(gone, "is no longer on disk", "are no longer on disk"),
     ]
@@ -271,6 +343,42 @@ pub fn said(changed: &[String], gone: &[String]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a window that cannot ask says of `files` when it comes back.
+    fn told<'a>(files: impl Iterator<Item = &'a mut OnDisk>) -> Option<String> {
+        back(news(files), false, |_| true).said
+    }
+
+    /// **A changed file is read again, or asked about**: one with nothing
+    /// unsaved is read again and said so, the first with unsaved work is
+    /// asked about and the next one only said, a gone one said; a window
+    /// asking something else reads nothing again.
+    #[test]
+    fn a_changed_file_is_read_again_or_asked_about() {
+        let found = vec![
+            ("/w/a.mid".to_string(), Found::Changed),
+            ("/w/b.mid".to_string(), Found::Changed),
+            ("/w/c.mid".to_string(), Found::Changed),
+            ("/w/d.mid".to_string(), Found::Gone),
+        ];
+        let unsaved = |path: &str| path != "/w/a.mid";
+        let came = back(found.clone(), true, unsaved);
+        assert_eq!(came.again, ["/w/a.mid"]);
+        assert_eq!(came.ask.as_deref(), Some("/w/b.mid"));
+        assert_eq!(
+            came.said.as_deref(),
+            Some(
+                "a.mid changed on disk and was read again; c.mid changed on disk; \
+                 d.mid is no longer on disk"
+            )
+        );
+        let busy = back(found, false, unsaved);
+        assert!(busy.again.is_empty() && busy.ask.is_none());
+        assert_eq!(
+            busy.said.as_deref(),
+            Some("a.mid, b.mid, c.mid changed on disk; d.mid is no longer on disk")
+        );
+    }
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("clausters-on-disk-{}", std::process::id()));

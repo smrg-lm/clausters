@@ -1369,10 +1369,11 @@ fn truncated_and_non_numeric_sample_payloads_refuse_without_allocating() {
 }
 
 /// **A window coming back looks at its files on disk**: a file another program
-/// changed is said on the status bar once, as is a file gone; a window put
-/// away says nothing.
+/// changed is read again when it has no changes, and with changes asked about
+/// (said, in a window with no dialogs), each change once; a file gone is
+/// said once; a window put away says nothing.
 #[test]
-fn a_file_changed_on_disk_is_said_when_the_window_comes_back() {
+fn a_file_changed_on_disk_is_read_again_when_the_window_comes_back() {
     let dir = std::env::temp_dir().join(format!("clausters-audio-back-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("take3.wav");
@@ -1386,21 +1387,31 @@ fn a_file_changed_on_disk_is_said_when_the_window_comes_back() {
     call(&mut editor, json!({"verb": "window", "widget": 12}));
     call(&mut editor, json!({"verb": "sync", "window": 900}));
     let mut seq = 3;
-    let mut look = |editor: &mut AudioEditor, back: i64| {
+    let mut came = |editor: &mut AudioEditor, back: i64| {
         seq += 1;
-        event(editor, json!([900, seq, 0, "activated", back]))["answer"]["reason"].clone()
+        let out = event(editor, json!([900, seq, 0, "activated", back]));
+        (out["answer"]["reason"].clone(), out["readAgain"].clone())
     };
-    assert!(look(&mut editor, 1).is_null(), "unchanged");
+    assert!(came(&mut editor, 1).0.is_null(), "unchanged");
     std::fs::write(&path, b"another program's").unwrap();
     assert!(
-        look(&mut editor, 0).is_null(),
+        came(&mut editor, 0).0.is_null(),
         "a window put away says nothing"
     );
-    assert_eq!(look(&mut editor, 1), "take3.wav changed on disk");
-    assert!(look(&mut editor, 1).is_null(), "said once");
+    let id = editor.file.id.0;
+    let (said, again) = came(&mut editor, 1);
+    assert_eq!(said, "take3.wav changed on disk and was read again");
+    assert_eq!(again, json!([[id, path]]));
+    assert!(came(&mut editor, 1).0.is_null(), "said once");
+    editor.file.dirty = true;
+    std::fs::write(&path, b"another program's again").unwrap();
+    let (said, again) = came(&mut editor, 1);
+    assert_eq!(said, "take3.wav changed on disk");
+    assert!(again.is_null(), "work unsaved is not read over");
+    editor.file.dirty = false;
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(look(&mut editor, 1), "take3.wav is no longer on disk");
-    assert!(look(&mut editor, 1).is_null(), "said once");
+    assert_eq!(came(&mut editor, 1).0, "take3.wav is no longer on disk");
+    assert!(came(&mut editor, 1).0.is_null(), "said once");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
