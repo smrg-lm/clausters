@@ -1457,7 +1457,7 @@ impl Element for CodeView {
     /// as a caret where the pointer is.
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
         let g = self.geometry(input.rect, input.scale, input.metrics);
-        let over = carry.kind == crate::host::front::outside::FILES
+        let over = carry.kind == crate::host::widget::element::FILES
             && !carry.strings().is_empty()
             && g.text.contains(at.0, at.1);
         self.drop_at = over.then(|| self.pos_at(at, &g));

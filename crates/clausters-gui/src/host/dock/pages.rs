@@ -58,7 +58,12 @@ impl Dock {
         let base: Vec<String> = names
             .iter()
             .zip(&paths)
-            .map(|(name, path)| path.map_or_else(|| name.clone(), |p| file_name(p).to_string()))
+            .map(|(name, path)| {
+                path.map_or_else(
+                    || name.clone(),
+                    |p| clausters_apps::files::name(p).to_string(),
+                )
+            })
             .collect();
         (0..names.len())
             .map(|i| {
@@ -557,11 +562,6 @@ impl Dock {
 /// **The mark an application's title leads with** while its window holds
 /// work its file does not (`docs/gui-protocol.md`, `window`).
 const UNSAVED_MARK: char = '*';
-
-/// The last part of `path`.
-fn file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
-}
 
 /// **The folder that tells `path` apart from `others`**, files of the same
 /// name: the nearest of its folders, going up, whose name differs from the

@@ -82,7 +82,8 @@ use crate::host::files::{
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Proxy, Verb, refusal,
+    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Verb,
+    refusal,
 };
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
@@ -111,9 +112,6 @@ struct Pressed {
     item: Item,
     from: (f64, f64),
 }
-
-/// The kind of a carry of files ([`Carry::kind`]).
-const FILES: &str = "files";
 
 /// **One entry of the list**, as the hand picked it.
 #[derive(Debug, Clone)]

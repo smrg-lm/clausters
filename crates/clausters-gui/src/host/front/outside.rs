@@ -15,11 +15,8 @@
 //! [`Gestures::carry_in`]: crate::host::gestures::Gestures::carry_in
 
 use super::Front;
+pub(crate) use crate::host::widget::element::FILES;
 use crate::host::widget::element::{Carry, Proxy};
-
-/// What a carry from outside is called by, as its kind: files of the
-/// platform's filesystem, paths the items.
-pub(crate) const FILES: &str = "files";
 
 /// **A carry from outside, as far as the platform has said.**
 #[derive(Debug, Default)]

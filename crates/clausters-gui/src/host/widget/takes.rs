@@ -32,7 +32,7 @@ impl Takes {
         if carry.kind != self.kind {
             return false;
         }
-        if carry.kind != crate::host::front::outside::FILES {
+        if carry.kind != crate::host::widget::element::FILES {
             return true;
         }
         let paths = carry.strings();

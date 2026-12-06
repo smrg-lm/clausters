@@ -60,13 +60,7 @@ pub use clausters_editing::verbs::OPEN_RECENT as OPEN;
 /// The verb a recent project's pick reports, with its folder.
 pub use clausters_editing::verbs::OPEN_RECENT_PROJECT as OPEN_PROJECT;
 
-/// **What an Open Recent lists**: the files of some kinds (their
-/// extensions, every file for none), or the projects the host has been in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Listed {
-    Files(Vec<String>),
-    Projects,
-}
+pub use crate::host::menu::Listed;
 
 /// **One path used**: a file opened or saved, or a folder chosen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

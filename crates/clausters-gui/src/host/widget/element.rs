@@ -1178,6 +1178,11 @@ pub struct Events {
     carry: Option<Box<Carry>>,
 }
 
+/// **The kind of a carry of files**: paths of the platform's filesystem
+/// (the disk natively, the page's storage in a tab) as its items, whether a
+/// file chooser's entries or files dragged in from outside.
+pub const FILES: &str = "files";
+
 /// **What a drag carries from one element to another**, or to another place
 /// of the same one: the one mechanism every such drag in the host goes
 /// through.

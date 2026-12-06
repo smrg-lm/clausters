@@ -19,9 +19,17 @@
 //! the scalar wire (`/gui_set`) the whole list rides as its JSON string,
 //! like `theme` and `points`.
 
-use crate::host::recent::Listed;
 use clausters_editing::intake::truthy;
 use serde_json::{Map, Value};
+
+/// **What an Open Recent lists**: the files of some kinds (their
+/// extensions, every file for none), or the projects the host has been in,
+/// which `host::recent` fills the entry with as the list opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listed {
+    Files(Vec<String>),
+    Projects,
+}
 
 /// What an entry is, beside its label.
 #[derive(Debug, Clone, PartialEq)]
