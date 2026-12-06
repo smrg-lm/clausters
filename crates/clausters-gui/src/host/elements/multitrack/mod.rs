@@ -329,7 +329,7 @@ pub struct Multitrack {
     fading: Option<Fading>,
     /// The row a drag is resizing, when it is on one.
     sizing: Option<Sizing>,
-    /// **Where a carry over the tracks would land** ([`drop`]), while one
+    /// **Where a carry over the tracks would land** ([`mod@drop`]), while one
     /// is over them.
     landing: Option<drop::Landing>,
 }
