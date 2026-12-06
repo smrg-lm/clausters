@@ -170,8 +170,9 @@ strip) are that same widget configured down.
   container's context menu serves everything inside it that has none.
 - ``takes`` -- what the widget takes when it is dragged over it, anywhere
   over it: ``{"kind": "files", "filter": ["wav", "flac"]}`` takes files with
-  those extensions (every file with no ``filter``), and a list of such
-  objects takes several kinds. The host marks the widget while something it
+  those extensions (every file with no ``filter``), ``"except"`` names
+  extensions none of them may have, and a list of such objects takes several
+  kinds. The host marks the widget while something it
   takes is over it and reports ``("dropped", kind, items, None)`` when it is
   let go there, the items as JSON (for files, a list of paths). An element
   that takes a carry with a place of its own (a multitrack's tracks, a file
@@ -2013,8 +2014,10 @@ def files(path: str = ".", *, filter=None, multiple: bool = False, parent: bool 
 
     ``actions`` are what else its owner does to a file, each a
     ``{"label", "name", "filter"}`` for the extensions of ``filter`` (none,
-    every file): they are in the menu the secondary button opens over an
-    entry, with the tools, and report ``("action", name, path)``."""
+    every file), or a ``{"label", "filter", "menu"}``, a submenu of more of
+    them, left out where none of its own is offered on the file: they are in
+    the menu the secondary button opens over an entry, with the tools, and
+    report ``("action", name, path)``."""
     extra = _drop_none(path=path, filter=None if filter is None else list(filter),
                        multiple=1 if multiple else None,
                        parent=None if parent is None else int(parent),

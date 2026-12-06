@@ -25,6 +25,10 @@ pub const DOMAIN: &str = events::EVENTS;
 pub struct Outcome {
     /// What kind of turn the message was.
     pub turn: Kind,
+    /// **Files to open, each in a window of its own**: the ones let go over
+    /// the roll, which its holder opens beside this window, left as it is.
+    #[serde(skip)]
+    pub opens: Vec<String>,
     /// What to send the host.
     pub answer: Option<Answer>,
     /// The stamp a [`Kind::Step`] is answered with.
@@ -1601,6 +1605,22 @@ impl Converse for NotesEditor {
 
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.widget.map(i64::from) == Some(widget) || self.dialogs.name(widget).is_some()
+    }
+
+    /// **The files a roll reads, let go over it**: each opened in a roll of
+    /// its own, this one left as it is.
+    fn dropped(
+        &mut self,
+        widget: i64,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<Option<String>> {
+        (self.widget.map(i64::from) == Some(widget)).then(|| {
+            out.opens = crate::kinds::dropped_files(values);
+            out.opens
+                .is_empty()
+                .then(|| "a roll opens MIDI files, sequences and scores".to_string())
+        })
     }
 
     fn resync(&mut self, widget: i64) -> Vec<Correction> {

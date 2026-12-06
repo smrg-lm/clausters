@@ -32,6 +32,7 @@ const LIST: List = List {
     width: 300.0,
     multiple: true,
     carry: Some(("sources", "music")),
+    takes: crate::kinds::AUDIO,
 };
 
 /// The mark of a file that is not where the multitrack says it is.
@@ -377,6 +378,30 @@ impl MultitrackEditor {
         }
     }
 
+    /// **Sound files let go over the list**: imported into the sources
+    /// only, on no track, as the import's *In the sources only* does.
+    pub(super) fn dropped_on_list(
+        &mut self,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<String> {
+        let paths = crate::kinds::dropped_files(values);
+        if paths.is_empty() {
+            return Some("only sound files are taken here".into());
+        }
+        out.import = Some(super::super::import::Request {
+            kind: super::super::import::Kind::Audio,
+            paths,
+            at: None,
+            track: None,
+            copy: false,
+            split: true,
+            tempo: None,
+            place: false,
+        });
+        None
+    }
+
     /// **The list shown or hidden**: the window is drawn again with it.
     pub(super) fn toggle_sources(
         &mut self,
@@ -390,7 +415,11 @@ impl MultitrackEditor {
     /// **A carry let go over the tracks** (`"dropped" kind items place`):
     /// the multitrack's own sources, placed; files, imported there. The
     /// track is named by its id, `null` under the last one.
-    pub(super) fn dropped(&mut self, values: &[Value], out: &mut Outcome) -> Option<String> {
+    pub(super) fn dropped_on_tracks(
+        &mut self,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<String> {
         let kind = values.first().map(crate::turn::text).unwrap_or_default();
         let read = |i: usize| -> Value {
             values

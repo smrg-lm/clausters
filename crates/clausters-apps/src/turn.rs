@@ -203,6 +203,19 @@ pub trait Converse {
         values: &[Value],
         out: &mut Self::Outcome,
     ) -> (Option<String>, Vec<Correction>);
+    /// **A carry let go over `widget`** (`"dropped" kind items place`,
+    /// `values` its arguments after the tag): what the surface did with it,
+    /// or the reason it did nothing, for a widget of its own that takes one;
+    /// `None` for any other. A drop names no data a gesture was made
+    /// against, so it is never stale.
+    fn dropped(
+        &mut self,
+        _widget: i64,
+        _values: &[Value],
+        _out: &mut Self::Outcome,
+    ) -> Option<Option<String>> {
+        None
+    }
     /// **Whether the window is the work's only holder**, so a close with
     /// something unsaved asks first ([`crate::closing`]). A client holds its
     /// own structure and loses nothing by a close, so by default no.
@@ -329,6 +342,20 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
             message.seq,
             out.version(),
             said.flatten(),
+            Vec::new(),
+        ));
+        return out;
+    }
+    // **A drop on a surface that takes it**, by one rule too
+    if message.addr == "/gui_event"
+        && message.tag == "dropped"
+        && let Some(reason) = editor.dropped(widget, args.get(4..).unwrap_or_default(), &mut out)
+    {
+        out.set_turn(Kind::Route);
+        out.set_answer(conversation::answer(
+            message.seq,
+            out.version(),
+            reason,
             Vec::new(),
         ));
         return out;

@@ -216,6 +216,22 @@ impl Converse for MultitrackEditor {
         MultitrackEditor::resync(self, widget)
     }
 
+    /// **A carry let go over the tracks**, placed or imported there, or
+    /// **sound files over the list of sources**, imported into the sources
+    /// only.
+    fn dropped(
+        &mut self,
+        widget: i64,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<Option<String>> {
+        if self.widget.map(i64::from) == Some(widget) {
+            return Some(self.dropped_on_tracks(values, out));
+        }
+        (self.dialogs.name(widget) == Some(sources_panel::LIST_NAME))
+            .then(|| self.dropped_on_list(values, out))
+    }
+
     /// **The window's File > New, Open and Close file**: its multitrack
     /// changes, asking first when that loses work. They name no data a
     /// gesture was made against, so they are never stale: a menu picked
@@ -246,12 +262,7 @@ impl Converse for MultitrackEditor {
         // so they are never stale either
         if message.addr == "/gui_event" && message.owns && !message.is_window {
             let values = args.get(4..).unwrap_or_default();
-            let answered =
-                if self.widget.map(i64::from) == Some(message.widget) && message.tag == "dropped" {
-                    Some((self.dropped(values, out), Vec::new()))
-                } else {
-                    self.sources_event(message.widget, &message.tag, values, out)
-                };
+            let answered = self.sources_event(message.widget, &message.tag, values, out);
             if let Some((reason, corrections)) = answered {
                 out.turn = Kind::Route;
                 out.answer = Some(conversation::answer(

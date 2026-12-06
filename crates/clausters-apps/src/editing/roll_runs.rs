@@ -162,6 +162,14 @@ impl Editing {
                 if let Some(converted) = outcome.converted.clone() {
                     ran.effects.push(effect("converted", converted));
                 }
+                // **files let go over the roll**, for the host to open, each
+                // in a roll of its own
+                if !outcome.opens.is_empty() {
+                    ran.effects.push(effect(
+                        "open_files",
+                        json!({"app": "notes", "paths": outcome.opens}),
+                    ));
+                }
                 if outcome.changed || stepped {
                     ran.effects.push(effect("notes", json!({})));
                     self.roll_update(member, roll, ids);
@@ -924,6 +932,14 @@ impl Editing {
         }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
+        // **files let go over the score**, for the host to open, each in a
+        // window of its own
+        if !outcome.opens.is_empty() {
+            ran.effects.push(effect(
+                "open_files",
+                json!({"app": "score", "paths": outcome.opens}),
+            ));
+        }
         if outcome.changed || stepped {
             self.roll_update(member, roll, ids);
             self.sound_rolls(ids);

@@ -121,6 +121,9 @@ pub enum Read {
     /// Read again as the editor came back, to say whether another program
     /// changed it.
     Look,
+    /// **Let go over the tabs of the panel showing window `of`**: opened in a
+    /// tab there, before the tab at `at` (at the end with none).
+    Drop { of: i32, at: Option<usize> },
 }
 
 /// **The editor's platform.** See the module.

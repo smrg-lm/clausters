@@ -1025,10 +1025,21 @@ impl Host {
                     }
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
-                FromApp::Edit { path } => {
+                FromApp::Open { app, path } => {
                     let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
-                    if let Err(why) = self.open_audio(Some(&path), &name) {
-                        diag::warn!("{path} did not open in the audio editor: {why}");
+                    let opened = match app.as_str() {
+                        "audio" => self.open_audio(Some(&path), &name),
+                        "notes" => {
+                            self.open_app_notes_for(Some(&path), None, json!({}), &name, None)
+                        }
+                        #[cfg(feature = "notation")]
+                        "score" => {
+                            self.open_app_score_for(Some(&path), None, None, json!({}), &name, None)
+                        }
+                        _ => Err(format!("this host opens no {app} window")),
+                    };
+                    if let Err(why) = opened {
+                        diag::warn!("{path} did not open in the {app} application: {why}");
                     }
                 }
             }

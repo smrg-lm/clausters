@@ -35,15 +35,11 @@ pub(super) struct Landing {
     lengths: Vec<f64>,
 }
 
-/// **Whether a file is one the multitrack imports**: a sound file or MIDI.
+/// **Whether a file is one the multitrack imports**: a sound file or MIDI
+/// ([`clausters_apps::kinds::imported`]).
 fn imports(path: &str) -> bool {
     use clausters_apps::kinds;
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
-    kinds::AUDIO
-        .iter()
-        .chain([&kinds::SMF])
-        .any(|kind| kind.extensions.contains(&extension.as_str()))
+    kinds::is_of(path, &kinds::imported())
 }
 
 impl Multitrack {

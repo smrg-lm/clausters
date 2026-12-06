@@ -777,8 +777,8 @@ export interface WidgetOptions {
     /**
      * What the widget takes when it is dragged over it, anywhere over it:
      * `{ kind: "files", filter: ["wav", "flac"] }` takes files with those
-     * extensions (every file with no `filter`), and a list of such objects
-     * takes several kinds. The host marks the widget while something it
+     * extensions (every file with no `filter`), `except` names extensions
+     * none of them may have, and a list of such objects takes several kinds. The host marks the widget while something it
      * takes is over it and reports `("dropped", kind, items, null)` when it
      * is let go there, the items as JSON (for files, a list of paths). An
      * element that takes a carry with a place of its own (a multitrack's
@@ -797,6 +797,8 @@ export interface Takes {
     kind: string;
     /** For files, the extensions every one must have; none takes any file. */
     filter?: readonly string[];
+    /** For files, the extensions none of them may have. */
+    except?: readonly string[];
 }
 
 /**
@@ -2600,10 +2602,15 @@ export function table(
 export interface FileAction {
     /** What its menu's entry says. */
     label: string;
-    /** The name it is reported by. */
-    name: string;
+    /** The name it is reported by; none for an entry that opens a submenu. */
+    name?: string;
     /** The extensions it is for; none, every file. */
     filter?: readonly string[];
+    /**
+     * A submenu of more of them, in place of a name: left out where none of
+     * its own is offered on the file.
+     */
+    menu?: readonly FileAction[];
 }
 
 /**
@@ -2678,8 +2685,8 @@ export interface FileAction {
  * window coming to the front.
  *
  * `actions` are what else its owner does to a file, each a
- * `{ label, name, filter }` for the extensions of `filter` (none, every file):
- * they are in the menu the secondary button opens over an entry, with the
+ * `{ label, name, filter }` for the extensions of `filter` (none, every file),
+ * or a `{ label, filter, menu }`, a submenu of more of them: they are in the menu the secondary button opens over an entry, with the
  * tools, and report `"action" name path`.
  */
 export function files(

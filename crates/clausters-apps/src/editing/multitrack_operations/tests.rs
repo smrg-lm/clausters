@@ -3030,6 +3030,53 @@ fn an_import_into_the_sources_only_places_nothing() {
     assert_eq!(f.tracks().len(), 1);
 }
 
+/// **Sound files let go over the list of sources are imported into the
+/// sources only**, on no track; a MIDI file is not taken there.
+#[test]
+fn sound_files_dropped_on_the_sources_list_go_into_the_sources_only() {
+    let mut f = Fixture::new();
+    let measured = f.open("listed", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "sources_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    fn find(tree: &Value, id: i32) -> Option<&Value> {
+        if tree["id"] == id {
+            return Some(tree);
+        }
+        tree["children"]
+            .as_array()?
+            .iter()
+            .find_map(|child| find(child, id))
+    }
+    let list = find(&window, ids["sources"]).expect("the list");
+    assert_eq!(list["takes"]["kind"], "files");
+    assert!(
+        list["takes"]["filter"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("wav"))
+    );
+    let ran = f.gesture(
+        ids["sources"],
+        2,
+        "dropped",
+        json!(["files", json!(["/music/pad.wav"]).to_string(), "null"]),
+    );
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert!(f.tracks().is_empty(), "placed on no track");
+    let names: Vec<_> = f
+        .editor()
+        .source_rows()
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(names, ["listed-1", "pad"]);
+}
+
 /// **Analyze measures a source for the inspector**: the measure is a
 /// render of its statistics, and once it lands the client is answered them
 /// and the file's info carries them.

@@ -14,15 +14,16 @@
 use serde_json::Value;
 
 use super::element::Carry;
-use crate::host::files::{filter_of, normal_filter, passes};
+use crate::host::files::{filter_of, normal_filter, of_kinds};
 
 /// **One kind of carry a widget takes**: its kind, and for `"files"` the
 /// extensions every file of it must have (none, every file), as a `files`
-/// chooser's `filter` names them.
+/// chooser's `filter` names them, and those none of them may have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Takes {
     pub kind: String,
     pub filter: Vec<String>,
+    pub except: Vec<String>,
 }
 
 impl Takes {
@@ -37,13 +38,14 @@ impl Takes {
         }
         let paths = carry.strings();
         !paths.is_empty()
-            && paths
-                .iter()
-                .all(|path| passes(crate::host::files::name(path), &self.filter))
+            && paths.iter().all(|path| {
+                of_kinds(path, &self.filter)
+                    && (self.except.is_empty() || !of_kinds(path, &self.except))
+            })
     }
 }
 
-/// **The `takes` prop's value**: one `{"kind", "filter"}`, or a list of
+/// **The `takes` prop's value**: one `{"kind", "filter", "except"}`, or a list of
 /// them, or either as its JSON text (a `/gui_set` carries no object); `null`
 /// or an empty list takes nothing.
 pub fn parse(v: &Value) -> Vec<Takes> {
@@ -56,6 +58,7 @@ pub fn parse(v: &Value) -> Vec<Takes> {
             .map(|kind| Takes {
                 kind: kind.to_string(),
                 filter: normal_filter(filter_of(o.get("filter"))),
+                except: normal_filter(filter_of(o.get("except"))),
             })
             .into_iter()
             .collect(),
@@ -91,6 +94,9 @@ mod tests {
         assert!(!any(&takes, &files(&[])));
         let sources = Carry::new("sources", json!([1]), Proxy::default());
         assert!(!any(&takes, &sources));
+        let text = parse(&json!({"kind": "files", "except": ["wav", "mid"]}));
+        assert!(any(&text, &files(&["/a/main.py", "/a/README"])));
+        assert!(!any(&text, &files(&["/a/main.py", "/a/take.WAV"])));
     }
 
     #[test]

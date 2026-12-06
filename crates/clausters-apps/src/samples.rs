@@ -128,6 +128,12 @@ pub struct MeterAt {
     pub channels: usize,
 }
 
+/// **What the take takes when it is carried over**: sound files, which a
+/// drop opens beside the ones open.
+fn takes() -> Value {
+    crate::kinds::takes(crate::kinds::AUDIO)
+}
+
 /// **The window**, as a GuiDef rooted at a `window` node.
 ///
 /// The root carries no id: a GuiDef's id is the one its `/gui_def` names. A
@@ -138,7 +144,7 @@ pub fn window(w: &Window<'_>) -> Value {
         return dressed(
             w,
             vec![json!({"type": "label", "id": w.widget, "text": NO_FILE,
-                "align": "center", "weight": 1.0})],
+                "align": "center", "weight": 1.0, "takes": takes()})],
         );
     }
     let mut picture = catalogue::waveform(&Waveform {
@@ -155,6 +161,7 @@ pub fn window(w: &Window<'_>) -> Value {
     picture.insert("id".into(), json!(w.widget));
     picture.insert("weight".into(), json!(1.0));
     picture.insert("segments".into(), w.segments.clone());
+    picture.insert("takes".into(), takes());
     // A take drawn from a summary leaves the host no samples to copy: the
     // editor copies it, naming the takes the span is made of.
     picture.insert("copies".into(), json!("owner"));
@@ -183,6 +190,7 @@ pub fn window(w: &Window<'_>) -> Value {
         lane.insert("weight".into(), json!(1.0));
         lane.insert("segments".into(), w.segments.clone());
         lane.insert("link".into(), json!(w.pane.unwrap_or(w.widget)));
+        lane.insert("takes".into(), takes());
         // A picture of the take, never a surface a hand edits samples on.
         lane.insert("editable".into(), json!(false));
         if !w.folded.is_empty() {

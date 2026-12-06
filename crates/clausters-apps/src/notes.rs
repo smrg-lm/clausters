@@ -345,6 +345,8 @@ pub fn window(roll: Map<String, Value>, widget: i32, title: &str, size: (i64, i6
     let mut picture = roll;
     picture.insert("type".into(), json!("notes"));
     picture.insert("id".into(), json!(widget));
+    // the files a roll reads, each opened in a roll of its own
+    picture.insert("takes".into(), crate::kinds::takes(crate::kinds::ROLLS));
     crate::chrome::window(
         title,
         size,

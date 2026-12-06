@@ -1606,3 +1606,22 @@ fn a_transposition_from_the_roll_moves_the_notes() {
     assert!(out.record.is_some(), "{:?}", out.answer);
     assert_eq!((pitch(1), pitch(2)), (Some(73.0), Some(76.0)));
 }
+
+/// **The files a roll reads, let go over it, are each opened in a roll of
+/// its own**: the roll declares them, and a drop leaves its sequence as it
+/// is.
+#[test]
+fn files_dropped_on_the_roll_open_in_rolls_of_their_own() {
+    let mut e = editor(shared());
+    let tree = e.window(40);
+    let takes = &tree["children"][1]["takes"];
+    assert_eq!(takes["kind"], "files");
+    assert!(takes["filter"].as_array().unwrap().contains(&json!("mid")));
+    let paths = json!(["/music/a.mid", "/music/b.mei"]).to_string();
+    let out = e.event(
+        &gesture("dropped", vec![json!("files"), json!(paths), json!("null")]),
+        1,
+    );
+    assert_eq!(out.opens, ["/music/a.mid", "/music/b.mei"]);
+    assert!(!out.changed, "the roll's own sequence is left as it is");
+}

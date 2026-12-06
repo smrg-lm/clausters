@@ -2837,12 +2837,20 @@ opened it.
     as before; the behavior the change did not touch
     (`docs/app-behavior.md`, "Checking a change") holds.
 
-- ⬜ **X56 - Files dropped onto an application, surface by surface.**
+- ✅ **X56 - Files dropped onto an application, surface by surface.**
   *(Opened 2026-12-06 by the user: a file dragged from the desktop is
   taken only by the multitrack's tracks. Decided with the user the same
   day, surface by surface, as below. The host's means are the archived
   "G65-G66: Drag and drop, what each surface takes",
-  [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md).)* Each surface named here
+  [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md). Done
+  2026-12-06: each surface declares what it takes from
+  `kinds::takes`, and a drop reaches the application through one rule,
+  `turn::Converse::dropped`, never stale; the roll's and the score's opens
+  go to the host as `open_files`, which the multitrack's double click on a
+  source became. The editor keeps *Import into* current by asking the host
+  for its applications' windows again whenever the window in front
+  changes, which is when a multitrack opens, closes or is left after a
+  rename, since the host tells no client of a window it did not open.)* Each surface named here
   takes the files it lists and has one meaning; **nothing else in a
   window takes a drop**, with no default over the rest of it, because two
   applications read the same kinds and a default would have to guess

@@ -133,6 +133,9 @@ pub struct List<'a> {
     /// The kind of carry a drag of rows gives, and the icon it is shown
     /// by; `None` for rows that stay where they are.
     pub carry: Option<(&'a str, &'a str)>,
+    /// **The files a drop on the list takes** ([`crate::kinds::takes`]),
+    /// whose owner hears `"dropped"`; none takes nothing.
+    pub takes: &'a [crate::forms::FileType],
 }
 
 impl List<'_> {
@@ -204,6 +207,9 @@ impl List<'_> {
         if self.carry.is_some() {
             table["carry"] = self.carry(rows);
         }
+        if !self.takes.is_empty() {
+            table["takes"] = crate::kinds::takes(self.takes);
+        }
         table
     }
 }
@@ -263,6 +269,7 @@ mod tests {
             width: 180.0,
             multiple: false,
             carry: None,
+            takes: &[],
         };
         assert_eq!(
             plain.table(20, &rows, &[0]),
@@ -277,6 +284,7 @@ mod tests {
             width: 300.0,
             multiple: true,
             carry: Some(("sources", "music")),
+            takes: &[],
         };
         let props = sources.props(&rows, &[]);
         assert_eq!(

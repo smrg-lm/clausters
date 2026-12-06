@@ -127,7 +127,9 @@ to it. **Drag** a note up or down the staff to move it (which is not
 transposition: it takes the key signature's alteration for the letter it lands
 on). **Press N** to write: type ``c d e``, and they replace what was under
 the cursor with eighths; **Shift+E** adds an E to the chord just written,
-**Escape** leaves. The **space bar** plays and stops.
+**Escape** leaves. The **space bar** plays and stops. **A score dragged from
+the desktop's file manager onto the page** (MEI, MusicXML, ABC) opens in a
+window of its own; this one is left as it is.
 Close the window to stop. Needs an audio device, a display and a GPU. The file
 it saves goes to ``clients/python/examples/out/``.
 

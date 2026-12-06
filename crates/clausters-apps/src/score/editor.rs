@@ -41,6 +41,10 @@ pub const HINT: &str = "click a note to select it, or press N to write notes";
 pub struct Outcome {
     /// What kind of turn the message was.
     pub turn: Kind,
+    /// **Files to open, each in a window of its own**: the ones let go over
+    /// the score, which its holder opens beside this window, left as it is.
+    #[serde(skip)]
+    pub opens: Vec<String>,
     /// What to send the host.
     pub answer: Option<Answer>,
     /// The stamp a [`Kind::Step`] is answered with.
@@ -2319,6 +2323,26 @@ impl Converse for ScoreEditor {
 
     fn change_now(&mut self, change: crate::closing::FileChange, out: &mut Outcome) {
         out.file = Some(change);
+    }
+
+    /// **The files a score editor reads, let go over the score**: each
+    /// opened in a window of its own, this one left as it is.
+    fn dropped(
+        &mut self,
+        widget: i64,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<Option<String>> {
+        self.ids
+            .filter(|ids| {
+                i64::from(ids.page) == widget || ids.scroll.map(i64::from) == Some(widget)
+            })
+            .map(|_| {
+                out.opens = crate::kinds::dropped_files(values);
+                out.opens
+                    .is_empty()
+                    .then(|| "a score editor opens MEI, MusicXML and ABC".to_string())
+            })
     }
 
     fn owns(&self, widget: i64, _tag: &str) -> bool {

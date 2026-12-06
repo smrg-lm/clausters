@@ -84,9 +84,69 @@ pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC];
 /// would be gone: such a document has no file to save to until it is told one.
 #[must_use]
 pub fn saved_over(path: &str, written: &[FileType]) -> bool {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
-    written.iter().any(|k| k.extensions.contains(&&*extension))
+    is_of(path, written)
+}
+
+/// **Whether the file at `path` is of one of `kinds`**, by its extension, in
+/// either case.
+#[must_use]
+pub fn is_of(path: &str, kinds: &[FileType]) -> bool {
+    kinds
+        .iter()
+        .any(|k| !k.extensions.is_empty() && crate::files::of_kinds(path, k.extensions))
+}
+
+/// **The kinds of MIDI file the notes editor opens**: MIDI 1.0 and MIDI 2.0.
+pub const MIDI: &[FileType] = &[SMF, CLIP];
+
+/// **The kinds of file a multitrack imports**: what an audio editor opens,
+/// and a Standard MIDI File.
+#[must_use]
+pub fn imported() -> Vec<FileType> {
+    [AUDIO, &[SMF]].concat()
+}
+
+/// **The kinds of file an application opens** ([`opens`]): sound, a score,
+/// MIDI. Every other file is text, or a document whose contents say.
+#[must_use]
+pub fn applications() -> Vec<FileType> {
+    [AUDIO, SCORES, MIDI].concat()
+}
+
+/// **What a surface that takes files of `kinds` declares** (the host's
+/// `takes` prop): a carry of files, every one of them of those kinds.
+#[must_use]
+pub fn takes(kinds: &[FileType]) -> serde_json::Value {
+    serde_json::json!({"kind": "files", "filter": crate::forms::extensions(kinds)})
+}
+
+/// **What a surface that takes any file but the applications' declares**:
+/// the code editor's tabs, which open as text what no application reads.
+#[must_use]
+pub fn takes_but_applications() -> serde_json::Value {
+    serde_json::json!({"kind": "files",
+        "except": crate::forms::extensions(&applications())})
+}
+
+/// **The files of a drop** (`"dropped" kind items place`, its values after
+/// the tag): the paths of a carry of files, none for any other carry.
+#[must_use]
+pub fn dropped_files(values: &[serde_json::Value]) -> Vec<String> {
+    let text = |i: usize| values.get(i).map(crate::turn::text).unwrap_or_default();
+    if text(0) != "files" {
+        return Vec::new();
+    }
+    serde_json::from_str::<serde_json::Value>(&text(1))
+        .ok()
+        .and_then(|items| {
+            items.as_array().map(|items| {
+                items
+                    .iter()
+                    .filter_map(|p| p.as_str().map(str::to_string))
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// **The name offered for a document whose file is of another format**: that
@@ -120,16 +180,13 @@ pub enum Opens {
 /// editor, a score the score editor (which a roll opens too), MIDI the roll.
 #[must_use]
 pub fn opens(path: &str) -> Opens {
-    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
-    let among = |kinds: &[FileType]| kinds.iter().any(|k| k.extensions.contains(&&*extension));
-    if among(AUDIO) {
+    if is_of(path, AUDIO) {
         Opens::App("audio".into())
-    } else if among(SCORES) {
+    } else if is_of(path, SCORES) {
         Opens::App("score".into())
-    } else if among(&[SMF, CLIP]) {
+    } else if is_of(path, MIDI) {
         Opens::App("notes".into())
-    } else if extension == "json" {
+    } else if is_of(path, &[FileType::new("JSON", &["json"])]) {
         Opens::Json
     } else {
         Opens::Text

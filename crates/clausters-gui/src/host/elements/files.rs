@@ -82,8 +82,7 @@ use crate::host::files::{
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Verb,
-    refusal,
+    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Verb, refusal,
 };
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
@@ -144,8 +143,27 @@ impl From<Shown<'_>> for Item {
 #[derive(Debug, Clone, PartialEq)]
 struct FileAction {
     label: String,
-    name: String,
+    /// What a pick reports; `None` for a submenu, whose entries do.
+    name: Option<String>,
     filter: Vec<String>,
+    /// **A submenu's entries**, each an action of its own on the same file
+    /// (its own `filter` unread): what an owner lists that changes while
+    /// the chooser is shown, as the documents a file can be imported into.
+    menu: Vec<FileAction>,
+}
+
+impl FileAction {
+    /// Its entry in the menu: a command reported as `"action" <name>`, or
+    /// a submenu of them; `None` for a submenu with nothing in it.
+    fn entry(&self) -> Option<Entry> {
+        match &self.name {
+            Some(name) => Some(Entry::action(&self.label, &format!("{ACTION}{name}"))),
+            None => {
+                let entries: Vec<Entry> = self.menu.iter().filter_map(Self::entry).collect();
+                (!entries.is_empty()).then(|| Entry::opens(&self.label, entries))
+            }
+        }
+    }
 }
 
 /// What an action's entry is called in the menu, before its name.
@@ -272,10 +290,14 @@ fn actions_of(v: &Value) -> Vec<FileAction> {
             .iter()
             .filter_map(|a| {
                 let text = |key: &str| a.get(key).and_then(Value::as_str).map(str::to_string);
+                let menu = a.get("menu").map(actions_of).unwrap_or_default();
+                let name = text("name");
+                (name.is_some() || a.get("menu").is_some()).then_some(())?;
                 Some(FileAction {
                     label: text("label")?,
-                    name: text("name")?,
+                    name,
                     filter: filter_of(a.get("filter")),
+                    menu,
                 })
             })
             .collect(),
@@ -1347,7 +1369,7 @@ impl Element for Files {
                 file.as_deref()
                     .is_some_and(|f| files::of_kinds(f, &a.filter))
             })
-            .map(|a| Entry::action(&a.label, &format!("{ACTION}{}", a.name)))
+            .filter_map(FileAction::entry)
             .collect();
         if !menu.is_empty() && !self.tools.is_empty() {
             menu.push(Entry::separator());
@@ -1683,6 +1705,36 @@ mod tests {
         assert_eq!(picked, Events::none().and_interface(said.into()));
         let folder = on_row(&f, &m, 0);
         assert_eq!(verbs(&mut f, folder), ["new_folder", "rename"]);
+    }
+
+    /// **An action may be a submenu of actions**, each reported as an
+    /// action is on the file the menu was opened over; one with nothing in
+    /// it is left out.
+    #[test]
+    fn an_action_opens_a_submenu_of_actions() {
+        let m = Metrics::default();
+        let mut f = chooser(
+            r#"{"path":"/work","tree":true,
+                "actions":[{"label":"Import into","filter":["wav"],"menu":[
+                    {"label":"song","name":"import:7"},
+                    {"label":"New Multitrack","name":"import:new"}]},
+                  {"label":"Nowhere","filter":["wav"],"menu":[]}]}"#,
+        );
+        serve(&mut f, WORK);
+        f.set_open("/work/audio", true);
+        serve(&mut f, WORK);
+        let (menu, _) = f
+            .context_menu(on_row(&f, &m, 1), &input(&m))
+            .expect("a menu");
+        assert_eq!(menu.len(), 1, "the empty submenu is left out");
+        assert_eq!(menu[0].label, "Import into");
+        let inside: Vec<_> = menu[0]
+            .submenu()
+            .expect("a submenu")
+            .iter()
+            .filter_map(|e| e.verb.clone())
+            .collect();
+        assert_eq!(inside, ["action:import:7", "action:import:new"]);
     }
 
     /// Answers the chooser's ask with `listing`, as a front does.

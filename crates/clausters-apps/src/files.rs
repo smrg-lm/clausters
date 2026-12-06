@@ -165,6 +165,19 @@ pub fn name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// **Whether file `path` is of one of `kinds`**, extensions without the
+/// dot, in either case; every file is of none.
+#[must_use]
+pub fn of_kinds<K: AsRef<str>>(path: &str, kinds: &[K]) -> bool {
+    if kinds.is_empty() {
+        return true;
+    }
+    let Some((_, ext)) = name(path).rsplit_once('.') else {
+        return false;
+    };
+    kinds.iter().any(|k| k.as_ref().eq_ignore_ascii_case(ext))
+}
+
 /// **Whether `path` is `folder` or inside it**: where `folder` cannot be
 /// moved or copied to, since it would go into itself.
 #[must_use]

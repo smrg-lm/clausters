@@ -52,7 +52,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use clausters_apps::files::{Tool, copy_name, moved, name, within};
+pub use clausters_apps::files::{Tool, copy_name, moved, name, of_kinds, within};
 use serde_json::Value;
 
 /// One entry of a directory.
@@ -819,7 +819,7 @@ impl Chooser {
         entries
             .iter()
             .filter(|e| self.show_hidden || !hidden(&e.name))
-            .filter(|e| e.dir || passes(&e.name, &self.filter))
+            .filter(|e| e.dir || of_kinds(&e.name, &self.filter))
     }
 
     /// What is drawn where no entry is: the wait, the reason, or that the
@@ -842,15 +842,6 @@ pub(crate) fn normal_filter(filter: Vec<String>) -> Vec<String> {
         .map(|e| e.trim_start_matches('.').to_lowercase())
         .filter(|e| !e.is_empty())
         .collect()
-}
-
-/// **Whether a file named `name` passes `filter`**, extensions as
-/// [`normal_filter`] leaves them: every file where it names none.
-pub(crate) fn passes(name: &str, filter: &[String]) -> bool {
-    filter.is_empty()
-        || name
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| filter.contains(&ext.to_lowercase()))
 }
 
 /// **The extensions a `filter` names**: a list, or one extension alone --
@@ -883,19 +874,6 @@ pub fn parent(path: &str) -> Option<String> {
     } else {
         trimmed[..cut].to_string()
     })
-}
-
-/// Whether file `path` is of one of `kinds` (extensions without the dot),
-/// every file being of none.
-#[must_use]
-pub fn of_kinds(path: &str, kinds: &[String]) -> bool {
-    if kinds.is_empty() {
-        return true;
-    }
-    let Some((_, ext)) = name(path).rsplit_once('.') else {
-        return false;
-    };
-    kinds.iter().any(|k| k.eq_ignore_ascii_case(ext))
 }
 
 /// `name` inside directory `path`.

@@ -476,6 +476,25 @@ impl Converse for AudioEditor {
         self.gesture(widget, tag, values, out)
     }
 
+    /// **Sound files let go over the take or the list of open files** are
+    /// opened as the Open form's are, each one more open file.
+    fn dropped(
+        &mut self,
+        widget: i64,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<Option<String>> {
+        [
+            self.window_state.widget,
+            self.window_state.lane,
+            self.window_state.files_widget,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|id| i64::from(id) == widget)
+        .then(|| files::open_paths(&crate::kinds::dropped_files(values), out))
+    }
+
     fn window_verb(&mut self, message: &Message, args: &[Value], out: &mut Outcome) -> bool {
         // **A file chosen in the list is navigation, not an edit**: it names
         // no data a gesture was made against, so it is never stale: a hand

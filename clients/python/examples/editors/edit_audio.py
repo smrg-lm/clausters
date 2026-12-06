@@ -35,6 +35,10 @@ and shape, the overlap, the frequency scale (Notes names them at the A4 below
 it), the colours and Normalize bands. ``editor.set_spectrogram(...)`` sets
 the same from a cell.
 
+**Drag sound files from the desktop's file manager** onto the take or onto
+the list of open files: each opens as one more open file, the last one shown.
+Nothing else in the window takes a drop.
+
 What to do in the window: **drag** to select, then **Ctrl+X** to cut,
 **Ctrl+C** to copy, **Ctrl+V** to paste at the cursor and
 **Ctrl+Shift+V** to mix there. **Click** to put the position cursor down --

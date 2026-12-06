@@ -395,10 +395,11 @@ pub(super) enum FromApp {
         source: u64,
         reply: Option<Reply>,
     },
-    /// **A source of multitrack window `parent`'s list was double-clicked**:
-    /// the host opens its file (`path`) in the audio editor, or brings
-    /// forward the window that holds it.
-    Edit { path: String },
+    /// **A file for application `app` to open** (`"audio"`, `"notes"`,
+    /// `"score"`), in a window of its own: a source of a multitrack's list
+    /// double-clicked, or a file let go over a roll or a score. The audio
+    /// editor brings forward the window that holds it already.
+    Open { app: String, path: String },
     /// **A roll's conversion made a copy** (`sequence`, written in another
     /// format): the host opens it in a roll of its own, titled `title`, apart
     /// from every other window's order.
@@ -1931,15 +1932,20 @@ impl App {
                     }
                     continue;
                 }
-                // a source's file, opened in the audio editor
-                "edit_file" => {
-                    if let Some(path) = effect["path"].as_str() {
-                        self.out.send(
-                            Vec::new(),
-                            FromApp::Edit {
-                                path: path.to_string(),
-                            },
-                        );
+                // files for an application to open, each in a window of
+                // its own
+                "open_files" => {
+                    let app = effect["app"].as_str().unwrap_or_default().to_string();
+                    for path in effect["paths"].as_array().into_iter().flatten() {
+                        if let Some(path) = path.as_str() {
+                            self.out.send(
+                                Vec::new(),
+                                FromApp::Open {
+                                    app: app.clone(),
+                                    path: path.to_string(),
+                                },
+                            );
+                        }
                     }
                     continue;
                 }

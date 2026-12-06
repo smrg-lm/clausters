@@ -36,6 +36,8 @@ What to do in the window:
 - **Double click a row**: its file opens in the audio editor.
 - **Drag a sound file from the desktop's file manager** onto a track: it is
   imported where it is let go, as a source of the list and a box there.
+- **Drag a sound file onto the list** instead: it is imported into the
+  sources only, a row of the list on no track.
 
 Run it as a script (``python multitrack_sources.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.

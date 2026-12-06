@@ -43,6 +43,10 @@ const DELETE_SPARE: i32 = IDS + 243;
 /// windows asked before a file is opened in one.
 pub(super) const TURNED: i32 = 2;
 pub(super) const PICKED: i32 = 3;
+/// The `seq` of the list of the multitracks open, which the tree's *Import
+/// into* names, and of the multitrack opened to import a file into.
+pub(super) const LISTED: i32 = 4;
+pub(super) const OPENED_TO_IMPORT: i32 = 5;
 
 /// The panel's share of the dock's width.
 const SHARE: f64 = 0.18;
@@ -53,6 +57,10 @@ const TOOL_VERB: &str = "project:";
 /// The actions its tree offers on a file, beside opening it.
 const IN_THE_ROLL: &str = "notes";
 const AS_TEXT: &str = "text";
+/// *Import into*'s actions: one multitrack, by its window after this, or a
+/// new one.
+const IMPORT_INTO: &str = "import:";
+const INTO_NEW: &str = "import:new";
 
 /// The tools the tree enables: every one but the copies to and from the
 /// disk, which are a page's, whose storage is not the disk.
@@ -226,6 +234,11 @@ impl App {
             self.link.free(PROJECT_WIN);
         }
         self.project = root;
+        // a path let go over a file's text is written from the project now
+        let base = json!(self.base());
+        for file in &self.files {
+            self.link.set(file.win + CODE, &[("base", base.clone())]);
+        }
         (self.tree_file, self.tree_entry) = (None, None);
         self.platform.run_in(self.project.as_deref());
         self.keep_project();
@@ -262,25 +275,102 @@ impl App {
                     "verb": format!("{TOOL_VERB}{}", tool.name())})
             })
             .collect();
-        let kinds = |of: &[clausters_apps::forms::FileType]| -> Vec<&str> {
-            of.iter().flat_map(|k| k.extensions).copied().collect()
-        };
-        let scores = kinds(kinds::SCORES);
-        let texts = [scores.clone(), vec!["json"]].concat();
         tree["children"] = json!([{
             "type": "layout", "flow": "col", "margin": 0, "gap": 0, "children": [
                 {"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": 4, "gap": 0,
                     "children": buttons},
                 {"id": TREE, "type": "files", "path": root.to_string_lossy(), "tree": 1,
                     "weight": 1, "tools": tools().map(Tool::name).collect::<Vec<_>>(),
-                    "actions": [
-                        {"label": "Open in the Roll", "name": IN_THE_ROLL, "filter": scores},
-                        {"label": "Open as Text", "name": AS_TEXT, "filter": texts},
-                    ]},
+                    "actions": self.tree_actions()},
             ]
         }]);
         number(&mut tree, PROJECT_SPARE);
         self.link.def(PROJECT_WIN, &tree);
+        self.list_multitracks();
+    }
+
+    /// **What the tree's menu offers on a file**, beside opening it: a score
+    /// in the roll, a score or JSON as text, and a sound or MIDI file
+    /// imported into a multitrack open, named by its document, or a new one.
+    fn tree_actions(&self) -> Value {
+        use clausters_apps::forms::extensions;
+        let scores = extensions(kinds::SCORES);
+        let texts = [scores.clone(), vec!["json".to_string()]].concat();
+        let into: Vec<Value> = self
+            .multitracks
+            .iter()
+            .map(
+                |(window, title)| json!({"label": title, "name": format!("{IMPORT_INTO}{window}")}),
+            )
+            .chain([json!({"label": "New Multitrack", "name": INTO_NEW})])
+            .collect();
+        json!([
+            {"label": "Open in the Roll", "name": IN_THE_ROLL, "filter": scores},
+            {"label": "Open as Text", "name": AS_TEXT, "filter": texts},
+            {"label": "Import into", "filter": extensions(&kinds::imported()), "menu": into},
+        ])
+    }
+
+    /// **The multitracks open, asked again** for *Import into*: when the
+    /// panel opens and whenever the window in front changes, which is when
+    /// one opens, closes or is left after a rename.
+    pub(super) fn list_multitracks(&self) {
+        if self.project_panel() {
+            self.link.send("/gui_app_list", vec![OscType::Int(LISTED)]);
+        }
+    }
+
+    /// The applications' windows, listed: *Import into* names the
+    /// multitracks among them, and changes when they did.
+    pub(super) fn multitracks_listed(&mut self, listed: &Value) {
+        let multitracks: Vec<(i64, String)> = listed["ok"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|w| w["app"] == "multitrack")
+            .filter_map(|w| {
+                let title = w["title"].as_str().unwrap_or("Multitrack").to_string();
+                w["window"].as_i64().map(|window| (window, title))
+            })
+            .collect();
+        if multitracks != self.multitracks {
+            self.multitracks = multitracks;
+            if self.project_panel() {
+                self.link.set(TREE, &[("actions", self.tree_actions())]);
+            }
+        }
+    }
+
+    /// **A sound or MIDI file imported into multitrack `window`**, by the
+    /// import's verb, at its mark: a MIDI file as MIDI, any other as sound.
+    fn import_into(&self, window: i64, path: &str) {
+        let kind = if kinds::is_of(path, &[kinds::SMF]) {
+            "midi"
+        } else {
+            "audio"
+        };
+        let call = json!({"do": {"verb": "import", "kind": kind, "paths": [path]}});
+        self.link.send(
+            "/gui_app_call",
+            vec![
+                OscType::Int(0),
+                OscType::Int(window as i32),
+                OscType::String(call.to_string()),
+            ],
+        );
+    }
+
+    /// The multitrack opened for *Import into*'s *New Multitrack*: the file
+    /// waiting for it is imported into it.
+    pub(super) fn opened_to_import(&mut self, reply: &Value) {
+        let path = self.importing.take();
+        if let Some(message) = reply["error"]["message"].as_str() {
+            return self.post("info", &format!("{message}\n"));
+        }
+        if let (Some(window), Some(path)) = (reply["ok"]["window"].as_i64(), path) {
+            self.import_into(window, &path);
+        }
+        self.list_multitracks();
     }
 
     /// The panel along the dock's left, once it is in it ([`DockFor::Project`]).
@@ -342,6 +432,22 @@ impl App {
                 match action.as_str() {
                     AS_TEXT => {
                         self.open_path(Path::new(&path), Read::Open);
+                    }
+                    INTO_NEW => {
+                        self.importing = Some(path);
+                        self.link.send(
+                            "/gui_app_open",
+                            vec![
+                                OscType::Int(OPENED_TO_IMPORT),
+                                OscType::String("multitrack".into()),
+                                OscType::String(json!({"title": "Multitrack"}).to_string()),
+                            ],
+                        );
+                    }
+                    into if into.starts_with(IMPORT_INTO) => {
+                        if let Ok(window) = into[IMPORT_INTO.len()..].parse() {
+                            self.import_into(window, &path);
+                        }
                     }
                     app => self.show_in(app, &path),
                 }

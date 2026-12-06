@@ -1453,13 +1453,13 @@ impl Element for CodeView {
         Some(self.code.selected().is_some())
     }
 
-    /// **Files carried over the text**: the place a path would go is drawn
-    /// as a caret where the pointer is.
+    /// **Files carried over it**: the place a path would go is drawn as a
+    /// caret where the pointer is, the line's start over the numbers.
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
         let g = self.geometry(input.rect, input.scale, input.metrics);
         let over = carry.kind == crate::host::widget::element::FILES
             && !carry.strings().is_empty()
-            && g.text.contains(at.0, at.1);
+            && input.rect.contains(at.0, at.1);
         self.drop_at = over.then(|| self.pos_at(at, &g));
         over
     }

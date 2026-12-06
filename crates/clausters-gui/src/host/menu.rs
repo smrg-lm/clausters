@@ -149,6 +149,19 @@ impl Entry {
         }
     }
 
+    /// A submenu: `entries`, opened from a row labelled `label`.
+    pub fn opens(label: &str, entries: Vec<Entry>) -> Entry {
+        Entry {
+            label: label.to_string(),
+            verb: None,
+            kind: EntryKind::Submenu(entries),
+            enabled: true,
+            icon: None,
+            key: None,
+            aside: None,
+        }
+    }
+
     /// This entry, drawn and never picked.
     #[must_use]
     pub fn disabled(self) -> Entry {

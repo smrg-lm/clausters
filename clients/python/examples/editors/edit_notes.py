@@ -37,6 +37,10 @@ reached from its menu bar or its toolbar:
 - the **status band** at the bottom: what a verb said, and what is under
   the pointer.
 
+**A file dragged from the desktop's file manager onto the roll** (a MIDI
+file, a sequence's own, a score) opens in a roll of its own; this roll is
+left as it is.
+
 **What a press does is the tool's** (keys **1** to **5**, the toolbar,
 Edit > Tool; ``editor.tool``). With the **pointer**, the default, a click
 selects the note it is on, a drag moves it or, by an edge, resizes it, a

@@ -1068,6 +1068,30 @@ code that keeps it lives.
   are dropped one kind at a time. Files dragged in from the desktop's file
   manager are dropped the same way; onto a page they are copied first into
   its storage's `dropped/`, and read there.
+- **Only the named surfaces take a drop, each with one meaning.** Nothing
+  else in a window takes one, with no default over the rest of it, since two
+  applications read the same kinds and a default would have to guess which;
+  a file of a kind a surface does not take is refused there, the pointer
+  saying so. Which application reads which file is said once
+  (`clausters_apps::kinds`), and every meaning is a verb the application
+  already has, so a drop is one more caller of it. The surfaces:
+  - **The audio editor**, over the take or its list of open files: sound
+    files, each opened as one more open file, the last one shown.
+  - **The multitrack**, over the tracks: as above. Over its list of
+    sources: sound files, imported into the sources only, on no track.
+  - **The roll**, over the roll: the files a roll reads (MIDI, a sequence's
+    own, a score); **the score editor**, over the score: MEI, MusicXML,
+    ABC. Each is opened in a window of its own, the window it was dropped
+    on left as it is.
+  - **The code editor**, over a file's text: the path inserted where it was
+    let go, as plain text, from the project's folder for a file in it and
+    whole for any other. Over the tabs, or the pane shown while no tab is
+    open: a file no application reads, opened in a tab where the gap was.
+    Over the project's tree: any file from outside, copied into the folder
+    under the pointer; the tree opens nothing dropped on it. Its menu opens
+    a file in the other application that reads it, and imports a sound or
+    MIDI file into a multitrack open, chosen by its document's name (the
+    list is the one open when the menu opens), or into a new one.
 - **A multitrack's peaks are a cache.** A take whose peaks file is gone (its `peaks/` deleted while the multitrack is open) is drawn from its samples meanwhile, never blank and never refused, and is measured again into it, the folder made again, when the window comes back to the front. Checked by `the_host_owns_a_multitrack_opened_from_a_file` and, for the drawing, `peaks_deleted_under_a_drawn_take`.
 - **A multitrack summary belongs to the multitrack that asked for it.** Source measurements publish together after their operation succeeds. A duplicate completion cannot advance a later batch, and a response from a replaced or closed multitrack cannot attach peaks to its successor, even when the source ids are the same.
 - **A multitrack save confirms its captured contents.** The multitrack's destination and checkpoint change only after storage confirms the prepared document. Later edits remain unsaved; conversation and navigation alone do not make it dirty. A save-and-close waits for confirmation, and a failed save keeps the window and the previous destination and checkpoint.

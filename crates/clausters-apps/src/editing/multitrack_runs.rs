@@ -1040,7 +1040,10 @@ impl Editing {
         }
         // a source of the list double-clicked: its file, in the audio editor
         if let Some(path) = &outcome.edit_file {
-            ran.effects.push(effect("edit_file", json!({"path": path})));
+            ran.effects.push(effect(
+                "open_files",
+                json!({"app": "audio", "paths": [path]}),
+            ));
         }
         // the list shown or hidden: the window drawn again
         if outcome.restructure {

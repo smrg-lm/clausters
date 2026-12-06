@@ -114,3 +114,33 @@ fn a_window_that_takes_files_takes_them_over_its_tabs() {
     g.carry_in(&mut host, &ctx, file(), on_tabs);
     assert!(!g.carry_taken(), "a window that declares nothing refuses");
 }
+
+/// **An application's window takes what its surface declares**: the roll as
+/// the notes editor composes it takes a MIDI file anywhere over it and
+/// reports it from the roll, and refuses a sound file, which no roll reads.
+#[test]
+fn the_roll_an_application_composes_takes_the_files_it_reads() {
+    let window = clausters_apps::notes::window(serde_json::Map::new(), 40, "Notes", (600, 400));
+    let mut host = host_from(&window.to_string());
+    no_status_bar(&mut host, 1);
+    let (mut g, ctx) = (Gestures::default(), GestureCtx::new(1, 600, 400));
+    let r = placed_rect(&host, &ctx, 40);
+    let over = (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
+    g.carry_in(
+        &mut host,
+        &ctx,
+        outside::files(vec!["/x/take.wav".into()]),
+        over,
+    );
+    assert!(!g.carry_taken(), "a roll reads no sound file");
+    g.carry_off(&mut host, &ctx);
+    g.carry_in(
+        &mut host,
+        &ctx,
+        outside::files(vec!["/x/song.mid".into()]),
+        over,
+    );
+    assert!(g.carry_taken(), "it reads a MIDI file");
+    let effects = g.carry_in_to(&mut host, &ctx, over, true);
+    assert!(has_emit_tag(&effects, 40, "dropped"), "{effects:?}");
+}

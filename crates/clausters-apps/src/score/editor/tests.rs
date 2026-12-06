@@ -2457,3 +2457,28 @@ fn a_file_of_open_recent_is_named_for_the_holder() {
     let recent = file.iter().find(|e| e.get("recent").is_some()).unwrap();
     assert_eq!(recent["recent"], json!(["mei", "musicxml", "xml", "abc"]));
 }
+
+/// **The files a score editor reads, let go over the score or around it,
+/// are each opened in a window of their own**.
+#[test]
+fn files_dropped_on_the_score_open_in_windows_of_their_own() {
+    let mut editor = ScoreEditor::new(shared(), 1);
+    let window = editor.window(IDS, Chrome::default());
+    let scroll = &window["children"][0];
+    assert_eq!(scroll["takes"]["kind"], "files");
+    assert_eq!(scroll["children"][0]["takes"], scroll["takes"]);
+    let paths = json!(["/music/a.mei"]).to_string();
+    for widget in [10, 11] {
+        let mut args = vec![json!(widget), json!(1), json!(1), json!("dropped")];
+        args.extend([json!("files"), json!(paths), json!("null")]);
+        let out = editor.event(
+            &Event {
+                addr: "/gui_event".into(),
+                args,
+            },
+            1,
+        );
+        assert_eq!(out.opens, ["/music/a.mei"], "over widget {widget}");
+        assert!(!out.changed);
+    }
+}

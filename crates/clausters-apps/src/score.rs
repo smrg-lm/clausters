@@ -188,6 +188,9 @@ pub fn window(w: Window<'_>) -> Value {
     picture.insert("type".into(), json!("score"));
     picture.insert("id".into(), json!(ids.page));
     picture.insert("editable".into(), json!(true));
+    // the files a score editor reads, each opened in a window of its own;
+    // the scroll takes them too, around a page smaller than the window
+    picture.insert("takes".into(), crate::kinds::takes(crate::kinds::SCORES));
     picture.insert("entry".into(), json!(entry));
     picture.insert("edit_cursor".into(), edit_cursor);
     // **The play cursor is anchored at the score's start**: the page draws it
@@ -210,6 +213,7 @@ pub fn window(w: Window<'_>) -> Value {
         "bars": true,
         "content_w": width,
         "content_h": height,
+        "takes": crate::kinds::takes(crate::kinds::SCORES),
         "children": [Value::Object(picture)],
     });
     if let (Some(id), Some(map)) = (ids.scroll, scroll.as_object_mut()) {

@@ -53,7 +53,9 @@ score in the score editor, a multitrack or a sequence saved as `.json` in its
 application, and anything else as text. A text file in another language than
 the session's (a `.md`, a `.toml`) is plain text: it is not coloured, nothing in
 it is run, and the session is asked nothing about it. The secondary button offers the rest:
-opening a score in the roll or as text, and managing the folder.
+opening a score in the roll or as text, importing a sound or MIDI file into a
+multitrack (**Import into** names each one open by its document, and **New
+Multitrack** opens one with the file in it), and managing the folder.
 
 - **New file** and **New folder** (also the buttons over the tree) make one in
   the folder selected, or in the one the file selected is in, its name typed in
@@ -64,7 +66,9 @@ opening a score in the roll or as text, and managing the folder.
   has the focus) move or copy the file or folder selected into the folder
   selected. A copy beside its original is called `name copy`.
 - **Dragging** a file or a folder onto a folder moves it there; let go over
-  the empty part of the tree, it goes to the project's folder.
+  the empty part of the tree, it goes to the project's folder. A file dragged
+  in from the desktop's file manager is **copied** into the folder under the
+  pointer, whatever its kind; the tree opens nothing dropped on it.
 - **Delete** (or the `Delete` key) asks first, naming the file or folder, and
   then moves it to the desktop's trash, from where it can be restored. What
   cannot go to the trash stays where it is, and the editor says why.
@@ -98,6 +102,13 @@ its tab, or by the handle at the start of its bar, onto another panel, to join
 its tabs or to go beside it; the places it can go to are shown while dragging,
 and the line between two panels is dragged to resize them. The editor opens with
 the panels where they were left.
+
+A file dragged from the desktop's file manager or the project's tree onto the
+**tabs** (or onto the panel shown while no file is open) opens in a tab where it
+was let go, unless an application reads it (a sound, a score, MIDI), which is
+refused there. Let go over a file's **text**, its path is written where it
+landed, from the project's folder for a file in the project and whole for any
+other.
 
 The buttons at the end of the bar open a new multitrack, score, notes or audio
 editor, each on a page of its own; the strip of pages switches between them,

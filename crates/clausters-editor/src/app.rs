@@ -386,6 +386,11 @@ pub struct App {
     /// The application and the file to show in it, until the host says
     /// whether a window has it.
     picking: Option<(String, String)>,
+    /// **The multitracks open**, by window and document name, as the host
+    /// last listed them: what the tree's *Import into* names.
+    multitracks: Vec<(i64, String)>,
+    /// The file *New Multitrack* imports, until the multitrack is open.
+    importing: Option<String>,
     /// The fields' values as last typed.
     fields: HashMap<i32, String>,
     /// A help asked before the documentation was read.
@@ -449,6 +454,8 @@ impl App {
             project: None,
             project_shown: true,
             picking: None,
+            multitracks: Vec::new(),
+            importing: None,
             fields: HashMap::new(),
             help_waiting: None,
             quitting: false,
@@ -641,6 +648,14 @@ impl App {
                 seq: project::PICKED,
                 reply,
             } => self.picked(&reply),
+            Said::App {
+                seq: project::LISTED,
+                reply,
+            } => self.multitracks_listed(&reply),
+            Said::App {
+                seq: project::OPENED_TO_IMPORT,
+                reply,
+            } => self.opened_to_import(&reply),
             Said::App { reply, .. } => {
                 if let Some(message) = reply["error"]["message"].as_str() {
                     self.post("info", &format!("{message}\n"));
@@ -659,7 +674,11 @@ impl App {
         if self.is_window(id) {
             return match tag {
                 "close" => self.close_pane(id),
-                "menu_from" if id == BAR_WIN => self.bar_shows(wire::int(args, 0)),
+                "menu_from" if id == BAR_WIN => {
+                    // another window in front: the multitracks may have changed
+                    self.list_multitracks();
+                    self.bar_shows(wire::int(args, 0));
+                }
                 // a file of Open Recent, which the host lists and names
                 "menu" if wire::text(args, 0) == clausters_apps::chrome::OPEN_RECENT => {
                     self.open_path(Path::new(&wire::text(args, 1)), Read::Open);
@@ -670,6 +689,7 @@ impl App {
                 }
                 "menu" => self.verb(id, &wire::text(args, 0), args.get(1).is_some_and(on)),
                 "save" => self.save(self.file_win(id), false),
+                "dropped" => self.dropped(id, args),
                 clausters_apps::on_disk::BACK => {
                     if args.first().is_some_and(on) {
                         self.look_back();
@@ -1143,7 +1163,11 @@ impl App {
             Ok(_) if self.file_at(&path).is_some() => self.opened = true,
             Ok(text) => {
                 let blank = self.blank_tab();
-                self.open_window(Some(path.clone()), file_name(&path), text);
+                let at = match why {
+                    Read::Drop { of, at } => Some((of, at)),
+                    _ => None,
+                };
+                self.open_window_at(Some(path.clone()), file_name(&path), text, at);
                 if let Some(win) = blank {
                     self.link.free(win);
                     self.forget_file(win);
@@ -1190,6 +1214,19 @@ impl App {
     }
 
     fn open_window(&mut self, path: Option<PathBuf>, name: String, text: String) {
+        self.open_window_at(path, name, text, None);
+    }
+
+    /// [`Self::open_window`], among the tabs of the panel showing window
+    /// `of` and before the tab at `at` when it says where: a file let go
+    /// over them.
+    fn open_window_at(
+        &mut self,
+        path: Option<PathBuf>,
+        name: String,
+        text: String,
+        at: Option<(i32, Option<usize>)>,
+    ) {
         let win = self.take_base();
         let file = File {
             win,
@@ -1208,11 +1245,23 @@ impl App {
             .active
             .filter(|a| self.files.iter().any(|f| f.win == *a))
             .or(self.empty.then_some(EMPTY_WIN));
-        if let Some(of) = of {
-            self.dock(
+        match at {
+            Some((of, Some(at))) => self.dock(
+                json!({"verb": "join", "pane": win, "of": of, "at": at}),
+                DockFor::Look,
+            ),
+            Some((of, None)) => self.dock(
                 json!({"verb": "join", "pane": win, "of": of}),
                 DockFor::Look,
-            );
+            ),
+            None => {
+                if let Some(of) = of {
+                    self.dock(
+                        json!({"verb": "join", "pane": win, "of": of}),
+                        DockFor::Look,
+                    );
+                }
+            }
         }
         if std::mem::take(&mut self.empty) {
             self.link.free(EMPTY_WIN);
@@ -1243,11 +1292,14 @@ impl App {
             tree[key] = value;
         }
         tree["main"] = json!(win + CODE);
+        // a file no application opens, let go over its tabs, opens beside it
+        tree["takes"] = clausters_apps::kinds::takes_but_applications();
         tree["children"] = json!([{
             "id": win + 1, "type": "layout", "flow": "col", "margin": 0, "gap": 0,
             "children": [
                 {
                     "id": win + CODE, "type": "code", "text": text,
+                    "base": self.base(),
                     "language": file.language(self.lang),
                     "weight": 1,
                     "indent": self.settings.indent_prop(),
@@ -1283,6 +1335,42 @@ impl App {
             window["menu"] = self.menu();
         }
         window
+    }
+
+    /// **The folder a dropped path is written from** in a file's text: the
+    /// project's, where the editor is in one (`""`, every path whole, where
+    /// it is in none).
+    fn base(&self) -> String {
+        self.project
+            .as_ref()
+            .map_or_else(String::new, |root| root.to_string_lossy().into_owned())
+    }
+
+    /// **Files let go over window `win`**, a file's or the empty pane:
+    /// over its tabs (`place` `{"tab": i}`) each opens in a tab there, at the
+    /// gap; anywhere else, as a hand opens one.
+    fn dropped(&mut self, win: i32, args: &[OscType]) {
+        if wire::text(args, 0) != "files" {
+            return;
+        }
+        let items: Value = serde_json::from_str(&wire::text(args, 1)).unwrap_or_default();
+        let place: Value = serde_json::from_str(&wire::text(args, 2)).unwrap_or_default();
+        let tab = place["tab"].as_u64().map(|t| t as usize);
+        let paths = items
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        for (i, path) in paths.enumerate() {
+            let why = match tab {
+                Some(tab) => Read::Drop {
+                    of: win,
+                    at: Some(tab + i),
+                },
+                None => Read::Open,
+            };
+            self.open_path(Path::new(path), why);
+        }
     }
 
     fn file_at(&self, path: &Path) -> Option<&File> {
@@ -1533,6 +1621,8 @@ impl App {
         let mut tree = self.window(EMPTY_WIN, "No file open");
         tree["dock_tab"] = json!(1);
         tree["closable"] = json!(0);
+        // a file no application opens, let go over it, opens in its place
+        tree["takes"] = clausters_apps::kinds::takes_but_applications();
         let line = |text: &str| json!({"type": "label", "text": text, "muted": 1, "wrap": 1, "align": "center"});
         tree["children"] = json!([{
             "type": "layout", "flow": "col", "weight": 1, "margin": 24, "gap": 8, "children": [
@@ -3534,6 +3624,132 @@ mod tests {
         );
         assert!(joined < freed);
         assert!(!app.empty);
+    }
+
+    /// Every message the editor sends, as `addr arg arg...`.
+    fn heard() -> (Link, std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
+        let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let heard = sent.clone();
+        let link = Link::new(
+            Box::new(move |msg| {
+                let args: Vec<String> = msg
+                    .args
+                    .iter()
+                    .map(|a| match a {
+                        OscType::Int(n) => n.to_string(),
+                        OscType::String(s) => s.clone(),
+                        other => format!("{other:?}"),
+                    })
+                    .collect();
+                heard
+                    .borrow_mut()
+                    .push(format!("{} {}", msg.addr, args.join(" ")));
+                true
+            }),
+            Box::new(|| {}),
+        );
+        (link, sent)
+    }
+
+    /// **A file let go over the tabs opens in a tab at the gap**, and the
+    /// file's text writes a path dropped on it from the project's folder.
+    #[test]
+    fn a_file_dropped_over_the_tabs_opens_at_the_gap() {
+        let (link, sent) = heard();
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.project = Some(PathBuf::from("/piece"));
+        app.new_file();
+        app.new_file();
+        let first = app.files[0].win;
+        let said = sent.borrow().join("\n");
+        assert!(said.contains(r#""base":"/piece""#), "{said}");
+        assert!(said.contains(r#""takes":{"except":["#), "{said}");
+        sent.borrow_mut().clear();
+        let s = |text: &str| OscType::String(text.into());
+        let items = json!(["/piece/a.txt"]).to_string();
+        app.on_event(
+            first,
+            "dropped",
+            &[s("files"), s(&items), s(r#"{"tab":1}"#)],
+        );
+        app.on_read(
+            PathBuf::from("/piece/a.txt"),
+            Read::Drop {
+                of: first,
+                at: Some(1),
+            },
+            Ok("text".into()),
+        );
+        let join = json!({"verb": "join", "pane": app.files[2].win, "of": first, "at": 1});
+        assert!(
+            sent.borrow().iter().any(|l| l.ends_with(&join.to_string())),
+            "{:?}",
+            sent.borrow()
+        );
+    }
+
+    /// **The tree's *Import into* names the multitracks open** as the host
+    /// lists them, and imports into the one chosen, or into a new one.
+    #[test]
+    fn the_tree_imports_into_a_multitrack_named_or_a_new_one() {
+        let (link, sent) = heard();
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.project = Some(PathBuf::from("/piece"));
+        app.open_project_panel();
+        assert!(
+            sent.borrow()
+                .iter()
+                .any(|l| l == &format!("/gui_app_list {}", project::LISTED))
+        );
+        sent.borrow_mut().clear();
+        app.on_host(Said::App {
+            seq: project::LISTED,
+            reply: json!({"ok": [
+                {"window": 7, "app": "multitrack", "title": "Song", "path": null},
+                {"window": 8, "app": "audio", "title": "kick.wav", "path": "/piece/kick.wav"},
+            ]}),
+        });
+        let set = sent.borrow().join("\n");
+        assert!(set.contains(r#""label":"Import into""#), "{set}");
+        assert!(
+            set.contains(r#"{"label":"Song","name":"import:7"}"#),
+            "{set}"
+        );
+        assert!(!set.contains("import:8"), "only multitracks: {set}");
+        sent.borrow_mut().clear();
+        let s = |text: &str| OscType::String(text.into());
+        let tree = IDS + 81;
+        app.on_event(tree, "action", &[s("import:7"), s("/piece/kick.wav")]);
+        app.on_event(tree, "action", &[s("import:7"), s("/piece/song.mid")]);
+        app.on_event(tree, "action", &[s("import:new"), s("/piece/pad.wav")]);
+        app.on_host(Said::App {
+            seq: project::OPENED_TO_IMPORT,
+            reply: json!({"ok": {"window": 9}}),
+        });
+        let said = sent.borrow();
+        let call = |window: i32, kind: &str, path: &str| {
+            let call = json!({"do": {"verb": "import", "kind": kind, "paths": [path]}});
+            format!("/gui_app_call 0 {window} {call}")
+        };
+        assert!(
+            said.contains(&call(7, "audio", "/piece/kick.wav")),
+            "{said:?}"
+        );
+        assert!(
+            said.contains(&call(7, "midi", "/piece/song.mid")),
+            "{said:?}"
+        );
+        assert!(
+            said.iter().any(|l| l.starts_with(&format!(
+                "/gui_app_open {} multitrack",
+                project::OPENED_TO_IMPORT
+            ))),
+            "{said:?}"
+        );
+        assert!(
+            said.contains(&call(9, "audio", "/piece/pad.wav")),
+            "{said:?}"
+        );
     }
 
     /// **An environment is deleted once its question is answered**, the one

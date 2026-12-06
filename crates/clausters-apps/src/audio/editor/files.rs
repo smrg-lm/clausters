@@ -17,6 +17,7 @@ const FILES: crate::file_list::List<'static> = crate::file_list::List {
     width: 180.0,
     multiple: false,
     carry: None,
+    takes: crate::kinds::AUDIO,
 };
 
 impl AudioEditor {
@@ -991,6 +992,45 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(stopped["corrections"][0]["props"]["rows"][0][0], "");
+    }
+
+    /// **Sound files let go over the take or the list are opened**, each one
+    /// more open file; a drop anywhere else in the window is no open.
+    #[test]
+    fn sound_files_dropped_on_the_take_or_the_list_are_opened() {
+        use serde_json::json;
+        let mut editor =
+            super::super::new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000}"#)
+                .unwrap();
+        editor.window_state.bare = true;
+        editor.window_state.files_widget = Some(20);
+        let tree = editor.window(10, None);
+        let row = &tree["children"][0]["children"];
+        assert_eq!(row[0]["takes"]["kind"], "files", "the list takes them");
+        assert_eq!(row[1]["takes"], row[0]["takes"], "and so does the take");
+        let paths = json!(["/in/a.wav", "/in/b.flac"]).to_string();
+        let drop = |widget: i64| super::Event {
+            addr: "/gui_event".into(),
+            args: vec![
+                json!(widget),
+                json!(1),
+                json!(0),
+                json!("dropped"),
+                json!("files"),
+                json!(paths),
+                json!("null"),
+            ],
+        };
+        for widget in [10, 20] {
+            let out = editor.event(&drop(widget), 1);
+            let opened = out.open_file.map(|o| o.paths);
+            assert_eq!(
+                opened.as_deref(),
+                Some(&["/in/a.wav".to_string(), "/in/b.flac".to_string()][..]),
+                "over widget {widget}"
+            );
+        }
+        assert!(editor.event(&drop(99), 1).open_file.is_none());
     }
 }
 
