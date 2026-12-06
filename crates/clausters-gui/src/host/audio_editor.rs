@@ -1025,6 +1025,12 @@ impl Host {
                     }
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
+                FromApp::Edit { path } => {
+                    let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
+                    if let Err(why) = self.open_audio(Some(&path), &name) {
+                        diag::warn!("{path} did not open in the audio editor: {why}");
+                    }
+                }
             }
         }
     }

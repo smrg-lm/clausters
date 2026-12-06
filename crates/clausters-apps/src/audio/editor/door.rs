@@ -224,7 +224,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
             facts
                 .sample_format
                 .clone()
-                .unwrap_or_else(|| crate::audio::dialogs::FLOAT.into()),
+                .unwrap_or_else(|| crate::kinds::FLOAT.into()),
         );
     }
     if decoded {

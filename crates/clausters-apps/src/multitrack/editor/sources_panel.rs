@@ -1,0 +1,459 @@
+//! **The multitrack's sources, listed**: every take of its table, in the
+//! table's order, with how many regions read it -- the field's pool -- and
+//! the inspector of the one chosen under it, left of the tracks.
+//!
+//! The list is [`crate::file_list`]'s view with the multitrack's
+//! properties: its rows are carried onto the tracks as `"sources"`, several
+//! at once, and the multitrack's element reports where they were let go
+//! (`"dropped"`), which this editor turns into a placement for its holder
+//! ([`Placing`]); a carry of `"files"` is an import there. A double click
+//! opens the file in the audio editor. The inspector is
+//! [`crate::inspector`], the audio editor's own.
+
+use super::*;
+use crate::file_list::{Column, List, Row, Shape};
+use clausters_core::analysis::statistics::Report;
+use clausters_document::multitrack::import::Imported;
+use clausters_document::timebase::Second;
+
+/// The verb that shows and hides the list, View > Sources.
+pub const SOURCES_PANEL_VERB: &str = "sources_panel";
+/// The verb that measures the chosen source's statistics.
+pub const ANALYZE_VERB: &str = "analyze";
+/// The list's name among the window's widgets.
+pub const LIST_NAME: &str = "sources";
+
+/// **The multitrack's list**: the mark, the name, the regions that read it
+/// and its shape, several rows chosen at once, carried as its sources.
+const LIST: List = List {
+    name: LIST_NAME,
+    title: "Name",
+    columns: &[Column::Mark, Column::Name, Column::Used, Column::Info],
+    width: 300.0,
+    multiple: true,
+    carry: Some(("sources", "music")),
+};
+
+/// The mark of a file that is not where the multitrack says it is.
+const MISSING: &str = "!";
+/// The mark of a file outside the multitrack's folder.
+const OUTSIDE: &str = "*";
+
+/// **Every widget of the list and its inspector, by name**, for the holder
+/// to number with the dialogs'.
+#[must_use]
+pub fn names() -> Vec<String> {
+    let mut names = vec![LIST_NAME.to_string()];
+    names.extend(crate::inspector::names());
+    names
+}
+
+/// **Sources to place on the tracks**: a drop of the list's rows, or a
+/// client's `place`. The first on `track` (by id), each further one on the
+/// track below, a new track where there is none; all at `at`, in seconds.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+pub struct Placing {
+    /// The sources, in order.
+    pub sources: Vec<SourceId>,
+    /// Where they start, in seconds: the window's mark when not said.
+    #[serde(default)]
+    pub at: Option<f64>,
+    /// The track the first lands on; none puts every one on a new track at
+    /// the end.
+    #[serde(default)]
+    pub track: Option<u64>,
+}
+
+/// A file's name without its folder and its extension.
+fn stem(path: &str) -> String {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.rsplit_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .to_string()
+}
+
+impl MultitrackEditor {
+    /// **The takes of the table, in its order.**
+    fn listed(&self) -> Vec<SourceId> {
+        let mut sources: Vec<SourceId> = self.doc.takes.keys().copied().collect();
+        sources.sort();
+        sources
+    }
+
+    /// How many regions read `source`, directly or through a join of it.
+    fn used(&self, source: SourceId) -> usize {
+        self.multitrack()
+            .regions()
+            .filter_map(|region| region.content.source())
+            .filter(|read| {
+                *read == source
+                    || self
+                        .doc
+                        .segments
+                        .get(read)
+                        .is_some_and(|parts| parts.iter().any(|p| p.source.source == source))
+            })
+            .count()
+    }
+
+    /// The multitrack's place, where it has one.
+    fn place(&self) -> Option<crate::multitrack::sources::Place> {
+        let file = self.file();
+        let saved = match (&file.save_to, &file.path) {
+            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
+            _ => None,
+        };
+        match saved {
+            Some(path) => Some(crate::multitrack::sources::Place::of(&path)),
+            None => crate::multitrack::sources::Place::untitled(self.project()),
+        }
+    }
+
+    /// **The list's rows**: a take each, in the table's order.
+    #[must_use]
+    pub fn source_rows(&self) -> Vec<Row> {
+        let place = self.place();
+        self.listed()
+            .into_iter()
+            .filter_map(|source| {
+                let take = self.take(source)?;
+                let path: &str = &take.path;
+                let mark = if !clausters_core::platform::files::exists(path) {
+                    MISSING
+                } else if place.as_ref().is_some_and(|p| !p.holds(path)) {
+                    OUTSIDE
+                } else {
+                    ""
+                };
+                let seconds = if take.rate > 0.0 {
+                    take.frames as f64 / take.rate
+                } else {
+                    0.0
+                };
+                Some(Row {
+                    key: json!(source.0),
+                    mark: mark.to_string(),
+                    name: stem(path),
+                    used: Some(self.used(source)),
+                    shape: Some(Shape {
+                        rate: take.rate,
+                        format: None,
+                        channels: take.channels,
+                        frames: take.frames,
+                    }),
+                    item: json!({"source": source.0, "seconds": seconds}),
+                })
+            })
+            .collect()
+    }
+
+    /// The rows chosen, by index, as the list shows them.
+    fn chosen_rows(&self, rows: &[Row]) -> Vec<usize> {
+        rows.iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                row.key
+                    .as_u64()
+                    .is_some_and(|k| self.chosen.contains(&SourceId(k)))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// **What the inspector shows of `source`**, a take of the table.
+    #[must_use]
+    pub fn source_info(&self, source: SourceId) -> Option<crate::inspector::Inspected> {
+        let take = self.take(source)?;
+        let path: &str = &take.path;
+        let shape = Shape {
+            rate: take.rate,
+            format: None,
+            channels: take.channels,
+            frames: take.frames,
+        };
+        Some(crate::inspector::Inspected::read(
+            Some(path),
+            &stem(path),
+            shape,
+            None,
+        ))
+    }
+
+    /// **The statistics of `source`**, when a measure ran over the file it
+    /// reads now.
+    #[must_use]
+    pub fn source_statistics(&self, source: SourceId) -> Option<&Report> {
+        let take = self.take(source)?;
+        self.statistics
+            .get(&source)
+            .filter(|(path, frames, _)| *path == take.path && *frames == take.frames)
+            .map(|(_, _, report)| report)
+    }
+
+    /// **The statistics measured over `source`**, kept with the file they
+    /// read.
+    pub fn set_statistics(&mut self, source: SourceId, report: Report) {
+        if let Some(take) = self.take(source) {
+            let (path, frames) = (take.path.clone(), take.frames);
+            self.statistics.insert(source, (path, frames, report));
+        }
+    }
+
+    /// The source the inspector shows: the first chosen that is a take.
+    #[must_use]
+    pub fn inspected_source(&self) -> Option<SourceId> {
+        self.chosen
+            .iter()
+            .copied()
+            .find(|s| self.take(*s).is_some())
+    }
+
+    /// Whether the list is shown.
+    #[must_use]
+    pub fn sources_panel(&self) -> bool {
+        self.sources_panel
+    }
+
+    /// **The column left of the tracks**: the list and the inspector under
+    /// it, when the list is shown and the holder numbered its widgets.
+    fn sources_column(&self) -> Option<Value> {
+        if !self.sources_panel || !self.has_document() {
+            return None;
+        }
+        let id = *self.dialogs.ids.get(LIST_NAME)?;
+        let rows = self.source_rows();
+        let chosen = self.chosen_rows(&rows);
+        let list = LIST.table(id, &rows, &chosen);
+        let source = self.inspected_source();
+        let file = source.and_then(|s| self.source_info(s));
+        let inspector = crate::inspector::panel(
+            &self.dialogs.ids,
+            crate::inspector::Shown {
+                file: file.as_ref(),
+                report: source.and_then(|s| self.source_statistics(s)),
+            },
+        );
+        Some(crate::inspector::under(list, inspector))
+    }
+
+    /// **The window with the list on the left of the tracks**: the ruler
+    /// and the multitrack go into a column beside it, the rest of the
+    /// window as it was.
+    pub(super) fn compose_sources(&self, def: &mut Value, widget: i32, ruler: i32) {
+        let Some(column) = self.sources_column() else {
+            return;
+        };
+        let Some(children) = def.get_mut("children").and_then(Value::as_array_mut) else {
+            return;
+        };
+        let at = |id: i32| children.iter().position(|c| c["id"] == json!(id));
+        let (Some(r), Some(m)) = (at(ruler), at(widget)) else {
+            return;
+        };
+        if m != r + 1 {
+            return;
+        }
+        let multitrack = children.remove(m);
+        let ruled = children.remove(r);
+        let gap = crate::chrome::SPACING;
+        children.insert(
+            r,
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": gap, "weight": 1,
+                "children": [column, {"type": "layout", "flow": "col", "margin": 0,
+                    "gap": gap, "weight": 1, "children": [ruled, multitrack]}]}),
+        );
+    }
+
+    /// **What the list and the inspector are corrected with**, when what
+    /// they show moved: the rows, the choice and the file chosen.
+    #[must_use]
+    pub fn sources_corrections(&self) -> Vec<Correction> {
+        if !self.sources_panel || !self.has_document() {
+            return Vec::new();
+        }
+        let Some(&id) = self.dialogs.ids.get(LIST_NAME) else {
+            return Vec::new();
+        };
+        let rows = self.source_rows();
+        let chosen = self.chosen_rows(&rows);
+        let mut corrections = vec![Correction {
+            widget: i64::from(id),
+            props: LIST.props(&rows, &chosen),
+        }];
+        let source = self.inspected_source();
+        let file = source.and_then(|s| self.source_info(s));
+        corrections.extend(crate::inspector::corrections(
+            &self.dialogs.ids,
+            crate::inspector::Shown {
+                file: file.as_ref(),
+                report: source.and_then(|s| self.source_statistics(s)),
+            },
+        ));
+        corrections
+    }
+
+    /// **The sources placed as regions**: each a window onto its whole
+    /// take, named after its file, as an import places its files.
+    pub fn placed(&self, sources: &[SourceId]) -> Result<Vec<Imported>, String> {
+        sources
+            .iter()
+            .map(|source| {
+                let take = self
+                    .take(*source)
+                    .ok_or_else(|| format!("source {} is no take of the multitrack", source.0))?;
+                let seconds = if take.rate > 0.0 {
+                    take.frames as f64 / take.rate
+                } else {
+                    0.0
+                };
+                Ok(Imported {
+                    source: *source,
+                    duration: seconds,
+                    length: Second(seconds),
+                    name: Some(stem(&take.path)),
+                    channels: Some(take.channels as usize),
+                })
+            })
+            .collect()
+    }
+
+    /// **A widget of the list or of its inspector spoke**: a choice moves
+    /// what the inspector shows, a double click opens the file in the audio
+    /// editor, the button measures. `None` for a widget that is neither.
+    pub(super) fn sources_event(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        let name = self.dialogs.name(widget)?.to_string();
+        if name == LIST_NAME {
+            let rows = self.source_rows();
+            let picked: Vec<SourceId> = crate::file_list::chosen(&rows, values)
+                .iter()
+                .filter_map(|row| row.key.as_u64().map(SourceId))
+                .collect();
+            return Some(match tag {
+                "select" => {
+                    self.chosen = picked;
+                    (None, self.sources_corrections())
+                }
+                "activate" => {
+                    let path = picked
+                        .first()
+                        .and_then(|s| self.take(*s))
+                        .map(|t| t.path.to_string());
+                    out.edit_file = path;
+                    (None, Vec::new())
+                }
+                _ => (None, Vec::new()),
+            });
+        }
+        if name == crate::inspector::ANALYZE {
+            return Some(if tag == "click" {
+                self.analyze_chosen(out)
+            } else {
+                (None, Vec::new())
+            });
+        }
+        // the inspector's tables are read, never written
+        name.starts_with(crate::inspector::PREFIX)
+            .then(|| (None, Vec::new()))
+    }
+
+    /// **The chosen source measured**, its holder asked to: the button and
+    /// the menu's entry.
+    pub(super) fn analyze_chosen(
+        &mut self,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        match self.inspected_source() {
+            Some(source) => {
+                out.analyze = Some(source);
+                (None, Vec::new())
+            }
+            None => (Some("choose a source in the list first".into()), Vec::new()),
+        }
+    }
+
+    /// **The list shown or hidden**: the window is drawn again with it.
+    pub(super) fn toggle_sources(
+        &mut self,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        self.sources_panel = !self.sources_panel;
+        out.restructure = true;
+        (None, Vec::new())
+    }
+
+    /// **A carry let go over the tracks** (`"dropped" kind items place`):
+    /// the multitrack's own sources, placed; files, imported there. The
+    /// track is named by its id, `null` under the last one.
+    pub(super) fn dropped(&mut self, values: &[Value], out: &mut Outcome) -> Option<String> {
+        let kind = values.first().map(crate::turn::text).unwrap_or_default();
+        let read = |i: usize| -> Value {
+            values
+                .get(i)
+                .and_then(Value::as_str)
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or(Value::Null)
+        };
+        let (items, place) = (read(1), read(2));
+        let at = place["at"].as_f64().unwrap_or(0.0).max(0.0);
+        let track = place["track"].as_str().and_then(|t| t.parse::<u64>().ok());
+        match kind.as_str() {
+            "sources" => {
+                let sources: Vec<SourceId> = items
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|item| item["source"].as_u64().map(SourceId))
+                    .collect();
+                if sources.is_empty() {
+                    return Some("nothing was carried".into());
+                }
+                out.place = Some(Box::new(Placing {
+                    sources,
+                    at: Some(at),
+                    track,
+                }));
+                None
+            }
+            "files" => {
+                use super::super::import::{Kind as Of, Request};
+                let paths: Vec<String> = items
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| p.as_str().map(str::to_string))
+                    .collect();
+                let midi = |p: &String| {
+                    let extension = p.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+                    dialogs::MIDI
+                        .iter()
+                        .any(|kind| kind.extensions.contains(&extension.as_str()))
+                };
+                let kind = if paths.iter().all(midi) {
+                    Of::Midi
+                } else if paths.iter().any(midi) {
+                    return Some("drop sound files or MIDI files, one kind at a time".into());
+                } else {
+                    Of::Audio
+                };
+                out.import = Some(Request {
+                    kind,
+                    paths,
+                    at: Some(at),
+                    track,
+                    copy: false,
+                    split: true,
+                    tempo: None,
+                    place: true,
+                });
+                None
+            }
+            _ => Some(format!("a carry of {kind} is not placed here")),
+        }
+    }
+}

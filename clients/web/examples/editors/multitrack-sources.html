@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the multitrack's sources</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">The multitrack's sources: a list to place from, and an
+inspector.
+
+A multitrack keeps the sound files it reads as its <b>sources</b>, whether or
+not a region reads them yet. View &gt; Sources shows them in a list left of the
+tracks: a row each, with how many regions read it (<i>Used</i>) and its shape --
+the rate, the depth, the channels and the length. Under the list the
+<b>inspector</b> says what the chosen file is: where it is, its container and
+sample format, its size and the tags its header carries. Its <i>Analyze</i>
+button measures the file -- per channel the peak and the true peak, the DC
+offset and the RMS, and the loudness of the whole -- without editing anything.
+
+<b>Placing.</b> Drag rows of the list onto the tracks: each source lands as a
+region of its whole take where it was let go, the first on the track under the
+pointer and each further one on the track below (a new track where there is
+none). One drop is one entry of the history. A file dragged from the project's
+file tree is imported there the same way. From a page the same is
+<code>editor.place(sources, { at, track })</code>.
+
+The page renders two takes -- a tone at a known level and a chord -- imports
+them into the sources only (<code>place: false</code>), shows the list, places
+the tone, and measures it.
+
+What to do in the window: <b>drag the chord's row</b> onto the tracks, beside
+the tone (Ctrl+Z takes it back); <b>select both rows</b> (Ctrl+click) and drag
+them together, two boxes and one Ctrl+Z; <b>click a row</b> and the inspector
+shows its file, <i>Analyze</i> (or Process &gt; Analyze statistics) measures it
+-- the tone reads a peak of -6 dBFS, an average RMS of -6 dB (AES17, which
+reads a sine's RMS at its peak) and an integrated loudness of -9 LUFS;
+<b>double click a row</b> and its file opens in the audio editor.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_sources.py,
+      call for call: the same two takes rendered offline and written as the
+      same files, the same empty multitrack saved, the same import into its
+      sources, the same placement and the same measure. The files are in the
+      page's own storage (the origin private file system, `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-sources.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { out, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 3.0;
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_sources-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- two takes on disk ----
+        // A 997 Hz tone at half of full scale (a peak of -6 dBFS), and a chord
+        // of three tones.
+        const TONE = await gentake("tone", sine(997.0).mul(0.5));
+        const CHORD = await gentake("chord", sine(523.25).add(sine(659.25)).add(sine(783.99)).mul(0.2));
+
+        // ---- the multitrack, and its sources ----
+        // Both files brought in as sources only: no track yet, the list shows
+        // them.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_sources.json");
+
+        const session = await Session.embed();
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "sources", stage: $("stage") });
+
+        const tone = (await editor.importAudio([TONE, CHORD], { place: false }))[0];
+        await editor.setSourcesPanel(true);
+
+        // ---- placed, and inspected ----
+        // The tone placed at one second, as a drop of its row places it; then
+        // what the inspector shows of it, and its statistics.
+        await editor.place(tone, { at: 1.0 });
+
+        const info = await editor.fileInfo(tone);
+        log(`${info.name} ${info.container} ${info.sample_format} ${info.rate} ${info.seconds}`);
+
+        const statistics = await editor.analyze(tone);
+        const peak = statistics.channels[0].peak;
+        log(`peak ${peak.toFixed(3)}, integrated ${statistics.loudness.integrated.toFixed(2)} LUFS`);
+
+        log("drag the list's rows onto the tracks; a double click edits one");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

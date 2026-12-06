@@ -1050,6 +1050,22 @@ code that keeps it lives.
   `sequences/`.
 - **A save into another folder goes on naming the same files.** A path read
   from the folder the file was in is written from the one it is in now.
+- **A multitrack's sources are its list, whether or not a region reads
+  them.** View > Sources shows every take of its table, in the table's
+  order, with how many regions read it (directly or through a join), its
+  shape, and a mark for a file missing (`!`) or outside the multitrack's
+  folder (`*`). An import into the sources only keeps a file there, unplaced,
+  and a save keeps it. A row chosen is what the inspector under the list
+  shows, as the audio editor's does; a choice is navigation, never refused
+  as stale, and so is a drop. A double click opens the file in the audio
+  editor.
+- **A drop on the tracks places as an import places.** Rows of the list let
+  go over the tracks are regions of their whole takes at the second under
+  the pointer (snapped as a box's move is), the first on the track under it
+  and each further one below, a new track where there is none: one entry of
+  the history. Files of the project's tree let go there are imported at that
+  second and on that track, read where they are; sound files and MIDI files
+  are dropped one kind at a time.
 - **A multitrack summary belongs to the multitrack that asked for it.** Source measurements publish together after their operation succeeds. A duplicate completion cannot advance a later batch, and a response from a replaced or closed multitrack cannot attach peaks to its successor, even when the source ids are the same.
 - **A multitrack save confirms its captured contents.** The multitrack's destination and checkpoint change only after storage confirms the prepared document. Later edits remain unsaved; conversation and navigation alone do not make it dirty. A save-and-close waits for confirmation, and a failed save keeps the window and the previous destination and checkpoint.
 - **A close form goes down with its answer, in every application.** Its Save runs with the window usable: what the form was up for waits for the confirmed write, stays undone if the write fails, and stays undone if the contents moved meanwhile, the status line saying why. Only a save over the file a take reads refuses edits while it runs, since another file takes its place under the list that reads it.

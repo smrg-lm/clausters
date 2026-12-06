@@ -347,6 +347,10 @@ pub const MULTITRACK: &[Verb] = &[
     verb("import_midi", &[], "MIDI file..."),
     verb("reset_heights", &[], "Reset track heights"),
     verb("compact_tracks", &[], "Compact tracks"),
+    // the list of its sources, left of the tracks, with the inspector of
+    // the one chosen under it; and that one's statistics
+    toggle("sources_panel", &[], "Sources"),
+    verb("analyze", &[], "Analyze statistics"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures
     choice("views", "view_wave", &["W"], "Waveform"),

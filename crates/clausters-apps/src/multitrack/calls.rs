@@ -32,6 +32,10 @@ pub enum Call {
     Settle,
     Announce,
     Acknowledge(i64, Option<String>),
+    /// Whether the list of the sources is shown.
+    SourcesPanel,
+    /// What the inspector shows of a source, and its statistics.
+    FileInfo(SourceId),
     Unknown,
 }
 
@@ -117,6 +121,8 @@ impl Call {
                     .filter(|(a, b)| b > a),
             ),
             "settle" => Self::Settle,
+            "sources_panel" => Self::SourcesPanel,
+            "file_info" => Self::FileInfo(SourceId(get("source").as_u64().unwrap_or(u64::MAX))),
             "announce" => Self::Announce,
             "acknowledge" => {
                 Self::Acknowledge(int(&get("seq")), get("reason").as_str().map(str::to_string))
@@ -222,6 +228,19 @@ impl Call {
                 serde_json::to_value(editor.acknowledge(*seq, version, reason.clone()))
                     .unwrap_or(Value::Null)
             }
+            Self::SourcesPanel => json!({"shown": editor.sources_panel()}),
+            Self::FileInfo(source) => match editor.source_info(*source) {
+                Some(info) => {
+                    let mut info = info.json();
+                    info["statistics"] = editor
+                        .source_statistics(*source)
+                        .map_or(Value::Null, |report| report.to_json());
+                    info
+                }
+                None => {
+                    json!({"refused": format!("source {} is no take of the multitrack", source.0)})
+                }
+            },
             Self::Unknown => json!({}),
         }
     }

@@ -379,6 +379,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app == App::Multitrack {
         view.extend([
             sep(),
+            entry(app, "sources_panel"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);
@@ -419,6 +420,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     }
     if app == App::Multitrack {
         bar.push(sub("Track", vec![entry(app, "add_track")]));
+        // the statistics of the source chosen in the list
+        bar.push(sub("Process", vec![entry(app, "analyze")]));
     }
     if app == App::Notes {
         // what the notation mode shows, edits and writes: the mode is the
@@ -725,7 +728,15 @@ pub(crate) mod tests {
         );
         assert_eq!(
             titles(&menu(App::Multitrack, true, false)),
-            ["File", "Edit", "View", "Transport", "Track", "Help"]
+            [
+                "File",
+                "Edit",
+                "View",
+                "Transport",
+                "Track",
+                "Process",
+                "Help"
+            ]
         );
     }
 

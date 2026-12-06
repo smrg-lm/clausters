@@ -141,6 +141,18 @@ impl Editing {
             .outcome
             .as_mut()
             .and_then(|outcome| outcome.imported.take());
+        // **a measure's statistics, landed**: the client that asked is
+        // answered them, and the window's inspector shows them
+        if let Some(statistics) = settled
+            .outcome
+            .as_mut()
+            .and_then(|outcome| outcome.analyzed.take())
+        {
+            if let Some(member) = settled.recovery.as_ref().map(|batch| batch.member) {
+                self.sources_said(member, ran);
+            }
+            ran.end = Some(Ok(json!({"statistics": statistics})));
+        }
         if let Some(saved) = settled.outcome.and_then(|outcome| outcome.saved) {
             let member = settled
                 .recovery

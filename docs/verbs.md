@@ -92,6 +92,8 @@ The verdict is one of three:
 | `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |
 | `multitrack` | `reset_heights` | `MultitrackEditor.reset_heights` | `MultitrackEditor.resetHeights` | **api** |
 | `multitrack` | `compact_tracks` | `MultitrackEditor.compact_tracks` | `MultitrackEditor.compactTracks` | **api** |
+| `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
+| `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |

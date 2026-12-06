@@ -184,7 +184,7 @@ pub struct Shape {
     /// Its rate.
     pub rate: f64,
     /// The sample format it is made in, and saved in
-    /// ([`crate::audio::dialogs::FORMATS`]).
+    /// ([`crate::kinds::FORMATS`]).
     pub format: &'static str,
 }
 
@@ -1435,7 +1435,7 @@ impl AudioEditor {
     pub(super) fn save_target(&self, to: Option<String>, format: &str) -> Result<String, String> {
         let to = to.unwrap_or_else(|| self.file.target.clone());
         if !super::dialogs::writes(format) {
-            let names: Vec<&str> = super::dialogs::FORMATS.iter().map(|(_, f)| *f).collect();
+            let names: Vec<&str> = crate::kinds::FORMATS.iter().map(|(_, f)| *f).collect();
             return Err(format!(
                 "'{format}' is not a sample format ({})",
                 names.join(", ")

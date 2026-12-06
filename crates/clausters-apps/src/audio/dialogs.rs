@@ -4,6 +4,7 @@
 //! The host's file dialog chooses where and which kind; the kind's
 //! parameter, the depth, is asked after it.
 
+use crate::kinds::{FLOAT, FORMATS};
 use std::collections::BTreeMap;
 
 use crate::forms::{self, FileRequest, Spec};
@@ -104,23 +105,6 @@ impl Spec for Form {
 /// The kinds of file an audio editor opens and writes, and the one it
 /// writes a take as ([`crate::kinds`]).
 pub use crate::kinds::{AUDIO, AUDIO_WRITES as WRITES, WAV};
-
-/// **The bit depths a file is written in**: what the bit-depth field
-/// shows, and the sample format a save writes -- every depth a file is
-/// read in. A take is processed in 32-bit float whatever its file is; a
-/// file is saved in the depth it was made in, or opened in, until a Save
-/// as chooses another.
-pub const FORMATS: [(&str, &str); 6] = [
-    ("64-bit float", "double"),
-    ("32-bit float", FLOAT),
-    ("32-bit", "int32"),
-    ("24-bit", "int24"),
-    ("16-bit", "int16"),
-    ("8-bit", "int8"),
-];
-
-/// The 32-bit float sample format, as a save names it.
-pub const FLOAT: &str = "float";
 
 /// What the bit-depth field shows for [`FLOAT`].
 const FLOAT_NAME: &str = FORMATS[1].0;

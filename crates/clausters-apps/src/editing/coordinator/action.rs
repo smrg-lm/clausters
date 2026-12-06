@@ -178,11 +178,11 @@ impl AudioAction {
                     rate: action["shape"]["rate"].as_f64().unwrap_or(0.0),
                     // the bit depth it is saved in: the one asked, where a
                     // file is written in it, else 32-bit float
-                    format: crate::audio::dialogs::FORMATS
+                    format: crate::kinds::FORMATS
                         .iter()
                         .map(|(_, f)| *f)
                         .find(|f| action["shape"]["format"] == *f)
-                        .unwrap_or(crate::audio::dialogs::FLOAT),
+                        .unwrap_or(crate::kinds::FLOAT),
                 },
             },
             "sound" => AudioAction::Sound,

@@ -409,7 +409,7 @@ class MultitrackEditor(Marking, HostedEditor):
     # ---- importing ----
 
     def import_audio(self, paths, *, copy: bool = False, at: "float | None" = None,
-                     track=None) -> list:
+                     track=None, place: bool = True) -> list:
         """**Sound files brought into the multitrack**, as File > Import >
         Audio file... brings them: each file a source of the multitrack, and a
         box of its whole length starting at ``at`` (seconds; the window's
@@ -427,12 +427,17 @@ class MultitrackEditor(Marking, HostedEditor):
         a multitrack with a folder: an untitled one outside a project
         refuses them, saying so.
 
+        With ``place`` off the files are only the multitrack's sources, on
+        no track: its list of sources (`sources_panel`) shows them, to be
+        placed later with `place` or by dragging them onto the tracks.
+
         Answers the sources the files became, in order, once they are
         placed.
         """
         if isinstance(paths, (str, os.PathLike)):
             paths = [paths]
-        args = {"kind": "audio", "paths": [self._sent(p) for p in paths], "copy": bool(copy)}
+        args = {"kind": "audio", "paths": [self._sent(p) for p in paths], "copy": bool(copy),
+                "place": bool(place)}
         if at is not None:
             args["at"] = float(at)
         if track is not None:
@@ -470,6 +475,66 @@ class MultitrackEditor(Marking, HostedEditor):
             args["track"] = int(track._id)
         answer = self._do("import", **args) or {}
         return [int(source) for source in answer.get("sources", [])]
+
+
+    # ---- the sources ----
+
+    @property
+    def sources_panel(self) -> bool:
+        """**Whether the list of the multitrack's sources is shown**, left
+        of the tracks: every take of its table with how many regions read
+        it and its shape, and the inspector of the one chosen under it. Its
+        rows are dragged onto the tracks to place them, and a double click
+        opens the file in the audio editor. View > Sources shows and hides
+        it, and setting it is no edit: ``editor.sources_panel = True``."""
+        return bool(self._call("sources_panel").get("shown", False))
+
+    @sources_panel.setter
+    def sources_panel(self, on: bool) -> None:
+        if bool(on) != self.sources_panel:
+            self.verb("sources_panel")
+
+    def place(self, sources, *, at: "float | None" = None, track=None) -> list:
+        """**Sources of the multitrack placed on the tracks**, as dragging
+        their rows of the list onto them places them: a region of each
+        source's whole take starting at ``at`` (seconds; the window's mark
+        when not given), the first on ``track`` (a
+        `clausters.document.Track`) and each further one on the track below,
+        a new track where there is none; with no ``track``, each on a new
+        track at the end. One entry of the history. ``sources`` are the ids
+        `import_audio` answers. Answers them."""
+        if isinstance(sources, int):
+            sources = [sources]
+        args = {"sources": [int(s) for s in sources]}
+        if at is not None:
+            args["at"] = float(at)
+        if track is not None:
+            args["track"] = int(track._id)
+        answer = self._do("place", **args) or {}
+        return [int(source) for source in answer.get("sources", [])]
+
+    def file_info(self, source: int) -> dict:
+        """**What the inspector shows of ``source``**, a take of the
+        multitrack: ``name``, ``path``, ``container``, ``sample_format``,
+        ``rate``, ``channels``, ``frames``, ``seconds``, ``size`` (bytes on
+        disk; ``missing`` when the file is not there), ``tags`` and
+        ``statistics``, what `analyze` measured over the file it reads now,
+        else ``None``. ``ValueError`` for a source that is no take."""
+        info = self._call("file_info", source=int(source))
+        if "refused" in info:
+            raise ValueError(info["refused"])
+        return dict(info)
+
+    def analyze(self, source: int) -> dict:
+        """**The statistics of ``source``'s file**, measured -- what
+        Process > Analyze statistics and the inspector's button measure for
+        the source chosen in the list: ``frames``, ``rate``, ``channels``
+        (per channel ``min``, ``max``, ``peak``, ``true_peak``,
+        ``dc_offset`` and ``rms``, linear) and ``loudness`` (``integrated``
+        in LUFS, ``range`` in LU, ``momentary_max`` and
+        ``short_term_max``). The multitrack is left as it was. Answers
+        them, and the inspector shows them."""
+        return dict((self._do("analyze", source=int(source)) or {})["statistics"])
 
 
 def is_multitrack(structure) -> bool:

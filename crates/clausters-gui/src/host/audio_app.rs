@@ -395,6 +395,10 @@ pub(super) enum FromApp {
         source: u64,
         reply: Option<Reply>,
     },
+    /// **A source of multitrack window `parent`'s list was double-clicked**:
+    /// the host opens its file (`path`) in the audio editor, or brings
+    /// forward the window that holds it.
+    Edit { path: String },
     /// **A roll's conversion made a copy** (`sequence`, written in another
     /// format): the host opens it in a roll of its own, titled `title`, apart
     /// from every other window's order.
@@ -1922,6 +1926,18 @@ impl App {
                                 parent: def_id,
                                 source,
                                 reply: None,
+                            },
+                        );
+                    }
+                    continue;
+                }
+                // a source's file, opened in the audio editor
+                "edit_file" => {
+                    if let Some(path) = effect["path"].as_str() {
+                        self.out.send(
+                            Vec::new(),
+                            FromApp::Edit {
+                                path: path.to_string(),
                             },
                         );
                     }

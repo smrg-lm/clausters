@@ -371,7 +371,7 @@ impl Application for AudioEditor {
                     path: String::new(),
                     peaks: String::new(),
                     statistics: to.clone(),
-                    format: crate::audio::dialogs::FLOAT.into(),
+                    format: crate::kinds::FLOAT.into(),
                     label: renders::operation("analyze"),
                 };
                 batches.push(Batch {

@@ -54,7 +54,7 @@ pub fn rate(rate: f64) -> String {
 
 /// The depth a sample format names, as the bit-depth field shows it.
 pub fn depth(format: &str) -> Option<&'static str> {
-    crate::audio::dialogs::FORMATS
+    crate::kinds::FORMATS
         .iter()
         .find(|(_, name)| *name == format || (format == "float32" && *name == "float"))
         .map(|(shown, _)| *shown)

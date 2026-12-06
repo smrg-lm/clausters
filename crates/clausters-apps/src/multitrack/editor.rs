@@ -130,9 +130,32 @@ pub struct Outcome {
     /// place in one entry of the history.
     #[serde(skip)]
     pub imported: Option<Box<super::import::Importing>>,
+    /// **Sources to place on the tracks**: the list's rows let go over
+    /// them, for the holder to place in one entry of the history.
+    #[serde(skip)]
+    pub place: Option<Box<Placing>>,
+    /// **A source to measure**, its statistics for the inspector: the
+    /// holder runs the measure.
+    #[serde(skip)]
+    pub analyze: Option<SourceId>,
+    /// The statistics a measure the holder ran gave, for its client.
+    #[serde(skip)]
+    pub analyzed: Option<Box<Value>>,
+    /// **A file to open in the audio editor**: a source the list was
+    /// double-clicked on.
+    #[serde(skip)]
+    pub edit_file: Option<String>,
+    /// **Whether the window is drawn again**: the list shown or hidden.
+    #[serde(skip)]
+    pub restructure: bool,
 }
 
 pub use crate::closing::{FileChange, Leaving};
+
+mod sources_panel;
+pub use sources_panel::{
+    ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
+};
 
 turn::turned!(Outcome);
 
@@ -210,6 +233,48 @@ impl Converse for MultitrackEditor {
         {
             out.turn = Kind::Route;
             let (reason, corrections) = self.open_chosen(&[path], out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                corrections,
+            ));
+            return true;
+        }
+        // **The list of the sources and its inspector, and a carry let go
+        // over the tracks**: they name no data a gesture was made against,
+        // so they are never stale either
+        if message.addr == "/gui_event" && message.owns && !message.is_window {
+            let values = args.get(4..).unwrap_or_default();
+            let answered =
+                if self.widget.map(i64::from) == Some(message.widget) && message.tag == "dropped" {
+                    Some((self.dropped(values, out), Vec::new()))
+                } else {
+                    self.sources_event(message.widget, &message.tag, values, out)
+                };
+            if let Some((reason, corrections)) = answered {
+                out.turn = Kind::Route;
+                out.answer = Some(conversation::answer(
+                    message.seq,
+                    out.version,
+                    reason,
+                    corrections,
+                ));
+                return true;
+            }
+        }
+        if message.addr == "/gui_event"
+            && message.is_window
+            && matches!(message.tag.as_str(), SOURCES_PANEL_VERB | ANALYZE_VERB)
+        {
+            out.turn = Kind::Route;
+            let (reason, corrections) = if !self.has_document() {
+                (Some("no file is open".into()), Vec::new())
+            } else if message.tag == SOURCES_PANEL_VERB {
+                self.toggle_sources(out)
+            } else {
+                self.analyze_chosen(out)
+            };
             out.answer = Some(conversation::answer(
                 message.seq,
                 out.version,
@@ -440,6 +505,22 @@ pub struct MultitrackEditor {
     /// **What the window's time ruler counts in** ([`crate::ruler`]): the
     /// window's own, bars and beats until another is chosen.
     ruler_unit: crate::ruler::Unit,
+    /// **Whether the list of the sources is shown**, left of the tracks
+    /// ([`sources_panel`]).
+    sources_panel: bool,
+    /// The sources chosen in that list, which the inspector shows the
+    /// first of.
+    chosen: Vec<SourceId>,
+    /// **The statistics measured over each source**, with the file and
+    /// the length they read: a take written anew is measured again.
+    statistics: HashMap<
+        SourceId,
+        (
+            std::sync::Arc<str>,
+            u64,
+            clausters_core::analysis::statistics::Report,
+        ),
+    >,
 }
 
 /// The file facts of one multitrack, retained with its contents and history.
@@ -626,6 +707,9 @@ impl MultitrackEditor {
             snap: true,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
+            sources_panel: false,
+            chosen: Vec::new(),
+            statistics: HashMap::new(),
         }
     }
 
@@ -657,6 +741,7 @@ impl MultitrackEditor {
                 LOOP_KEY => Some(self.looping),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
+                SOURCES_PANEL_VERB => Some(self.sources_panel),
                 _ => self.ruler_unit.chosen_by(verb),
             },
         );
@@ -931,7 +1016,11 @@ impl MultitrackEditor {
                 match kind {
                     Kind::Audio if !self.untitled => Some((
                         dialogs::Form::AudioOptions,
-                        [(dialogs::FILES, dialogs::REFERENCED)].as_slice(),
+                        [
+                            (dialogs::FILES, dialogs::REFERENCED),
+                            (dialogs::PLACE, dialogs::ON_TRACKS),
+                        ]
+                        .as_slice(),
                     )),
                     Kind::Audio => None,
                     Kind::Midi => Some((dialogs::Form::MidiOptions, [].as_slice())),
@@ -971,6 +1060,8 @@ impl MultitrackEditor {
                 || open.value(dialogs::TRACKS) != dialogs::WHOLE,
             tempo: (open.form == dialogs::Form::MidiOptions)
                 .then(|| open.value(dialogs::TEMPO) == dialogs::FILE_TEMPO),
+            place: open.form != dialogs::Form::AudioOptions
+                || open.value(dialogs::PLACE) != dialogs::SOURCES_ONLY,
         });
         (None, hidden)
     }
@@ -1688,6 +1779,8 @@ impl MultitrackEditor {
                         | VIEW_SPECTROGRAM_VERB
                         | IMPORT_AUDIO_VERB
                         | IMPORT_MIDI_VERB
+                        | SOURCES_PANEL_VERB
+                        | ANALYZE_VERB
                 )
                 || crate::ruler::Unit::of_verb(tag).is_some())
     }
@@ -1742,6 +1835,7 @@ impl MultitrackEditor {
         if let Some(lists) = self.lists() {
             set_on(&mut def, widget, "lists", &lists);
         }
+        self.compose_sources(&mut def, widget, ruler);
         self.remember_names();
         def
     }

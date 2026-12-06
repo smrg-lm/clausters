@@ -447,15 +447,24 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * there, since a box reads its samples in place. Either needs a multitrack
      * with a folder: an untitled one outside a project refuses them, saying so.
      *
+     * With `place: false` the files are only the multitrack's sources, on no
+     * track: its list of sources ({@link sourcesPanel}) shows them, to be
+     * placed later with {@link place} or by dragging them onto the tracks.
+     *
      * Resolves to the sources the files became, in order, once they are
      * placed.
      */
     async importAudio(
         paths: string | Iterable<string>,
-        options: { copy?: boolean; at?: number; track?: Track } = {},
+        options: { copy?: boolean; at?: number; track?: Track; place?: boolean } = {},
     ): Promise<number[]> {
         const list = (typeof paths === "string" ? [paths] : [...paths]).map((path) => this.sent(path));
-        const args: Record<string, unknown> = { kind: "audio", paths: list, copy: Boolean(options.copy) };
+        const args: Record<string, unknown> = {
+            kind: "audio",
+            paths: list,
+            copy: Boolean(options.copy),
+            place: options.place ?? true,
+        };
         if (options.at !== undefined) args.at = Number(options.at);
         if (options.track !== undefined) args.track = options.track.ident;
         const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
@@ -491,6 +500,70 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         if (options.track !== undefined) args.track = options.track.ident;
         const answer = ((await this.actFollowed("import", args)) ?? {}) as { sources?: number[] };
         return (answer.sources ?? []).map(Number);
+    }
+
+    // ---- the sources ----
+
+    /**
+     * **Whether the list of the multitrack's sources is shown**, left of the
+     * tracks: every take of its table with how many regions read it and its
+     * shape, and the inspector of the one chosen under it. Its rows are
+     * dragged onto the tracks to place them, and a double click opens the
+     * file in the audio editor. View > Sources shows and hides it, and
+     * setting it is no edit.
+     */
+    async sourcesPanel(): Promise<boolean> {
+        return Boolean((await this.coreCall("sources_panel")).shown ?? false);
+    }
+
+    /** Shows or hides the list of the sources: no edit. */
+    async setSourcesPanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.sourcesPanel())) await this.verb("sources_panel");
+    }
+
+    /**
+     * **Sources of the multitrack placed on the tracks**, as dragging their
+     * rows of the list onto them places them: a region of each source's whole
+     * take starting at `at` (seconds; the window's mark when not given), the
+     * first on `track` and each further one on the track below, a new track
+     * where there is none; with no `track`, each on a new track at the end.
+     * One entry of the history. `sources` are the ids
+     * {@link MultitrackEditor.importAudio} resolves to. Resolves to them.
+     */
+    async place(sources: number | Iterable<number>, options: { at?: number; track?: Track } = {}): Promise<number[]> {
+        const list = typeof sources === "number" ? [sources] : [...sources];
+        const args: Record<string, unknown> = { sources: list.map((s) => Math.trunc(s)) };
+        if (options.at !== undefined) args.at = Number(options.at);
+        if (options.track !== undefined) args.track = options.track.ident;
+        const answer = ((await this.actFollowed("place", args)) ?? {}) as { sources?: number[] };
+        return (answer.sources ?? []).map(Number);
+    }
+
+    /**
+     * **What the inspector shows of `source`**, a take of the multitrack:
+     * `name`, `path`, `container`, `sample_format`, `rate`, `channels`,
+     * `frames`, `seconds`, `size` (bytes on disk; `missing` when the file is
+     * not there), `tags` and `statistics`, what {@link analyze} measured over
+     * the file it reads now, else `null`. Rejects with a `RangeError` for a
+     * source that is no take.
+     */
+    async fileInfo(source: number): Promise<Record<string, any>> {
+        const info = await this.coreCall("file_info", { source: Math.trunc(source) });
+        if ("refused" in info) throw new RangeError(String(info.refused));
+        return { ...info };
+    }
+
+    /**
+     * **The statistics of `source`'s file**, measured -- what Process >
+     * Analyze statistics and the inspector's button measure for the source
+     * chosen in the list: `frames`, `rate`, `channels` (per channel `min`,
+     * `max`, `peak`, `true_peak`, `dc_offset` and `rms`, linear) and
+     * `loudness` (`integrated` in LUFS, `range` in LU, `momentary_max` and
+     * `short_term_max`). The multitrack is left as it was. Resolves to them,
+     * and the inspector shows them.
+     */
+    async analyze(source: number): Promise<Record<string, any>> {
+        return { ...((await this.act("analyze", { source: Math.trunc(source) })) ?? {}).statistics };
     }
 }
 

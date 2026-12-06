@@ -169,7 +169,7 @@ pub fn db_aes17(rms: f64) -> f64 {
 
 /// A number the JSON carries, or `null` for one it cannot (silence's
 /// minus infinity, a loudness under the gate).
-fn number(value: f64) -> Value {
+fn carried(value: f64) -> Value {
     if value.is_finite() {
         json!(value)
     } else {
@@ -191,21 +191,21 @@ impl Report {
             .iter()
             .map(|c| {
                 json!({
-                    "min": number(f64::from(c.min)),
-                    "max": number(f64::from(c.max)),
-                    "peak": number(f64::from(c.peak)),
-                    "true_peak": number(f64::from(c.true_peak)),
-                    "dc_offset": number(c.dc_offset),
-                    "rms": number(c.rms),
+                    "min": carried(f64::from(c.min)),
+                    "max": carried(f64::from(c.max)),
+                    "peak": carried(f64::from(c.peak)),
+                    "true_peak": carried(f64::from(c.true_peak)),
+                    "dc_offset": carried(c.dc_offset),
+                    "rms": carried(c.rms),
                 })
             })
             .collect();
         let loudness = self.loudness.map(|l| {
             json!({
-                "integrated": number(l.integrated),
-                "range": number(l.range),
-                "momentary_max": number(l.momentary_max),
-                "short_term_max": number(l.short_term_max),
+                "integrated": carried(l.integrated),
+                "range": carried(l.range),
+                "momentary_max": carried(l.momentary_max),
+                "short_term_max": carried(l.short_term_max),
             })
         });
         json!({"frames": self.frames, "rate": self.rate, "channels": channels,

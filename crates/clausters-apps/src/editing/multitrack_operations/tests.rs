@@ -2887,3 +2887,188 @@ fn a_save_over_a_multitrack_another_program_changed_asks_first() {
         json!({"empty": true})
     );
 }
+
+impl Fixture {
+    /// The editor of member `self.member`.
+    fn editor(&self) -> &crate::multitrack::editor::MultitrackEditor {
+        let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
+            panic!()
+        };
+        editor
+    }
+    /// A carry let go over the tracks, as the multitrack element reports it.
+    fn drop(&mut self, seq: i64, kind: &str, items: Value, place: Value) -> Ran {
+        self.gesture(
+            40,
+            seq,
+            "dropped",
+            json!([kind, items.to_string(), place.to_string()]),
+        )
+    }
+}
+
+/// **The sources dragged onto the tracks are placed where they were let
+/// go**: two rows of the list, a region each at the second of the drop on
+/// a track of its own, the list's *Used* counting them, and one undo
+/// taking both back.
+#[test]
+fn sources_dropped_on_the_tracks_are_placed_and_one_undo_takes_them() {
+    let mut f = Fixture::new();
+    let measured = f.open("drop", 2);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let shown = f.gesture(39, 1, "sources_panel", json!([]));
+    assert!(
+        shown.effects.iter().any(|e| e["kind"] == "publish"),
+        "the window is drawn again with the list: {shown:?}"
+    );
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(
+        window.contains(&format!(r#""id":{}"#, ids["sources"])),
+        "the list is composed"
+    );
+    let used: Vec<_> = f.editor().source_rows().iter().map(|r| r.used).collect();
+    assert_eq!(used, [Some(0), Some(0)]);
+    let items = json!([{"source": 1, "seconds": 0.1}, {"source": 2, "seconds": 0.1}]);
+    f.drop(2, "sources", items, json!({"at": 1.5, "track": null}));
+    assert_eq!(
+        f.tracks(),
+        [
+            (Some("drop-1".into()), vec![Some(SourceId(1))]),
+            (Some("drop-2".into()), vec![Some(SourceId(2))]),
+        ]
+    );
+    let starts: Vec<f64> = f
+        .editor()
+        .multitrack()
+        .regions()
+        .map(|r| r.position.get())
+        .collect();
+    assert_eq!(starts, [1.5, 1.5]);
+    let used: Vec<_> = f.editor().source_rows().iter().map(|r| r.used).collect();
+    assert_eq!(used, [Some(1), Some(1)]);
+    // a row chosen: the inspector says what its file is
+    let chosen = f.gesture(ids["sources"], 3, "select", json!([1]));
+    let answer = json!(chosen.effects).to_string();
+    assert!(
+        answer.contains(&format!(r#""widget":{}"#, ids[crate::inspector::FILE])),
+        "{answer}"
+    );
+    assert!(answer.contains("drop-2"), "{answer}");
+    assert_eq!(f.editor().inspected_source(), Some(SourceId(2)));
+    f.import(json!({"verb":"undo"}));
+    assert!(f.tracks().is_empty(), "one undo takes both");
+}
+
+/// **A file of the project's tree let go over a track is imported
+/// there**, as the import's verb brings it in at the drop's second.
+#[test]
+fn a_file_dropped_on_the_tracks_is_imported_there() {
+    let mut f = Fixture::new();
+    let measured = f.open("files", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let ran = f.drop(
+        1,
+        "files",
+        json!(["/music/kick.wav"]),
+        json!({"at": 2.0, "track": null}),
+    );
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    let tracks = f.tracks();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].0.as_deref(), Some("kick"));
+    let start = f
+        .editor()
+        .multitrack()
+        .regions()
+        .next()
+        .unwrap()
+        .position
+        .get();
+    assert_eq!(start, 2.0);
+    let mixed = f.drop(
+        2,
+        "files",
+        json!(["/music/kick.wav", "/music/song.mid"]),
+        json!({"at": 0.0, "track": null}),
+    );
+    assert!(
+        json!(mixed.effects)
+            .to_string()
+            .contains("one kind at a time"),
+        "{mixed:?}"
+    );
+}
+
+/// **An import into the sources only places nothing**: the files are the
+/// multitrack's sources, which its list shows to place later.
+#[test]
+fn an_import_into_the_sources_only_places_nothing() {
+    let mut f = Fixture::new();
+    let measured = f.open("pool", 1);
+    f.land(measured.run, Ok(()));
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/pad.wav"], "place": false}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    assert!(f.tracks().is_empty());
+    let names: Vec<_> = f
+        .editor()
+        .source_rows()
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(names, ["pool-1", "pad"]);
+    let placed = f.import(json!({"verb":"place", "sources":[2], "at": 1.0}));
+    assert!(matches!(placed.end, Some(Ok(_))), "{:?}", placed.end);
+    assert_eq!(f.tracks().len(), 1);
+}
+
+/// **Analyze measures a source for the inspector**: the measure is a
+/// render of its statistics, and once it lands the client is answered them
+/// and the file's info carries them.
+#[test]
+fn analyze_measures_a_source_for_the_inspector() {
+    let mut f = Fixture::new();
+    let workspace = f.folder.to_string_lossy().into_owned();
+    let opened: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb":"openMultitrack", "key":"analyzed", "multitrack":{},
+            "workspace": workspace})
+        .to_string(),
+    ))
+    .unwrap();
+    f.member = opened["member"].as_u64().unwrap() as u32;
+    let measured = f.open("stats", 1);
+    f.land(measured.run, Ok(()));
+    let ran = f.import(json!({"verb":"analyze", "source": 1}));
+    assert!(ran.end.is_none(), "the run ends when the measure lands");
+    let render = ran.render.expect("a measure");
+    let Some(Step::Measure { statistics, .. }) = render.steps.first() else {
+        panic!("{:?}", render.steps)
+    };
+    // what the endpoint writes: the statistics of a half-scale square
+    let mut fold = clausters_core::analysis::statistics::Statistics::new(1, 48_000.0);
+    fold.push(&[0.5, -0.5, 0.5, -0.5]);
+    fold.finish().write(statistics).unwrap();
+    let landed = f.land(render.run, Ok(()));
+    let Some(Ok(answer)) = &landed.end else {
+        panic!("{:?}", landed.end)
+    };
+    assert_eq!(answer["statistics"]["channels"][0]["peak"], 0.5);
+    let info: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb": "member", "member": f.member,
+            "call": {"verb": "file_info", "source": 1}})
+        .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(info["statistics"]["channels"][0]["peak"], 0.5);
+    assert_eq!(info["name"], "stats-1");
+}

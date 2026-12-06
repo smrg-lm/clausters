@@ -2767,7 +2767,7 @@ opened it.
   a file dropped on the window, and a list of the session's sources to
   place from.
 
-- ⬜ **X46 - The audio files an editor holds: a list, and an inspector.**
+- ✅ **X46 - The audio files an editor holds: a list, and an inspector.**
   *(Opened 2026-12-05 by the user: the multitrack has no list of the files
   it can place, and the audio editors none of a file's data -- its format,
   samples, channels, rate, metadata and the usual statistics. Decided with
@@ -2776,7 +2776,14 @@ opened it.
   editors' lists are not one list, since they behave differently, but one
   view each derives its own from. It folds in the Future direction "A list
   of the session's sources to place from". Its drags are `G63`'s carry,
-  `crates/clausters-gui/PLAN.md`.)*
+  `crates/clausters-gui/PLAN.md`. Done 2026-12-05: the statistics are
+  `clausters_core::analysis::statistics`, the tags `formats::pcm::tags` and
+  the decoder's; the list is `clausters_apps::file_list`, the inspector
+  `clausters_apps::inspector`, the multitrack's list and its drop
+  `multitrack::editor::sources_panel`, and a placement goes through the
+  import's one `Editing::place`; the import form's choice is *They go: On
+  the tracks, at the mark / In the sources only*; the example pair is
+  `examples/editors/multitrack_sources.py` and `multitrack-sources.html`.)*
   - **One list view, two lists.** `crate::file_list` is a list of sound
     files as a `table`: a row per file with its name and its shape (the
     rate, the depth, the channels and the length, as the field's Info

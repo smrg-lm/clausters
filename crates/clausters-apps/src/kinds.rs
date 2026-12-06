@@ -56,6 +56,23 @@ pub const ABC: FileType = FileType::new("ABC", &["abc"]);
 /// score.
 pub const ROLLS: &[FileType] = &[SMF, CLIP, EVENTS, MEI, MUSICXML, ABC];
 
+/// **The bit depths a sound file is written in**: what the audio editor's
+/// bit-depth field shows and what a list's Info column says, beside the
+/// sample format a save writes -- every depth a file is read in. A take is
+/// processed in 32-bit float whatever its file is; a file is saved in the
+/// depth it was made in, or opened in, until a Save as chooses another.
+pub const FORMATS: [(&str, &str); 6] = [
+    ("64-bit float", "double"),
+    ("32-bit float", FLOAT),
+    ("32-bit", "int32"),
+    ("24-bit", "int24"),
+    ("16-bit", "int16"),
+    ("8-bit", "int8"),
+];
+
+/// The 32-bit float sample format, as a save names it.
+pub const FLOAT: &str = "float";
+
 /// **The kinds of file a score editor opens**: what it reads as text --
 /// MEI, MusicXML and ABC.
 pub const SCORES: &[FileType] = &[MEI, MUSICXML, ABC];

@@ -68,6 +68,12 @@ pub struct Request {
     /// none takes it where the multitrack holds no region yet.
     #[serde(default)]
     pub tempo: Option<bool>,
+    /// **Whether the files are placed on the tracks**, rather than only
+    /// added to the multitrack's sources, where its list shows them to be
+    /// placed later. Sound files only: a sequence no region reads is not
+    /// kept.
+    #[serde(default = "yes")]
+    pub place: bool,
 }
 
 fn yes() -> bool {
@@ -139,6 +145,8 @@ pub struct Importing {
     /// **The tempo map the multitrack takes** with the import, in the same
     /// entry of the history: a MIDI file's, where the import asked for it.
     pub tempo: Option<Vec<clausters_document::multitrack::Tempo>>,
+    /// Whether the files are placed, or only made the multitrack's sources.
+    pub place: bool,
 }
 
 impl Importing {
@@ -215,7 +223,7 @@ pub fn audio(
                     path: to.clone(),
                     peaks: peaks.clone(),
                     statistics: String::new(),
-                    format: crate::audio::dialogs::FLOAT.to_string(),
+                    format: crate::kinds::FLOAT.to_string(),
                     label: "Import".to_string(),
                 };
                 let decode = crate::audio::renders::decode(
@@ -260,6 +268,7 @@ pub fn audio(
         track: request.track.map(NodeId),
         label: "import audio files",
         tempo: None,
+        place: request.place,
     })
 }
 
@@ -349,6 +358,7 @@ pub fn midi(
         track: request.track.map(NodeId),
         label: "import MIDI files",
         tempo,
+        place: true,
     })
 }
 
@@ -446,6 +456,7 @@ pub(crate) mod tests {
             track: None,
             copy,
             split: true,
+            place: true,
             tempo: None,
         }
     }

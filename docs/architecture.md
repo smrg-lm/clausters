@@ -1623,7 +1623,7 @@ cursor bound to that transport.
 
 | Layer | What it is | Modules |
 |---|---|---|
-| 0 | the components every window is composed of, the presentation every view shares, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `marks`, `view`, `samples`, `takes`, `on_disk` |
+| 0 | the components every window is composed of, the presentation every view shares, the list of sound files and the inspector two applications derive theirs from, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `file_list`, `inspector`, `marks`, `view`, `samples`, `takes`, `on_disk` |
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |

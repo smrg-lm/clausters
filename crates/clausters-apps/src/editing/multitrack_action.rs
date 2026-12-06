@@ -68,6 +68,12 @@ pub(super) enum Kind {
     Event(Event),
     /// Files brought in: a client's `import_audio` and `import_midi`.
     Import(crate::multitrack::import::Request),
+    /// The multitrack's own sources placed: a client's `place`.
+    Place(crate::multitrack::editor::Placing),
+    /// A source's statistics measured: a client's `analyze`.
+    Analyze {
+        source: u64,
+    },
     Verb {
         call: crate::multitrack::calls::Call,
     },

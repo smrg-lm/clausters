@@ -89,6 +89,9 @@ pub enum Command {
     /// read carried out, and the takes then the window's, for the import
     /// to be placed ([`super::import`]).
     Import(Box<super::import::Importing>),
+    /// **A source's statistics measured** into a file of the window's
+    /// working folder, for the inspector: the multitrack is as it was.
+    Analyze(SourceId),
 }
 
 #[derive(Debug)]
@@ -100,6 +103,7 @@ enum Change {
     Measure(Vec<(SourceId, TakeFile, String)>),
     Save(Box<Saved>),
     Import(Box<super::import::Importing>),
+    Analyze(SourceId, TakeFile, String),
 }
 
 /// A multitrack delta, unpublished until its dependencies settle.
@@ -150,6 +154,28 @@ impl Application for MultitrackEditor {
                     });
                 }
                 Change::Measure(sources)
+            }
+            Command::Analyze(source) => {
+                let file = self.take(source).ok_or("the measured source is absent")?;
+                let folder = self
+                    .workspace()
+                    .ok_or("a multitrack that measures needs a working folder")?;
+                let to = format!(
+                    "{folder}/source-{}-statistics-{}.json",
+                    source.0,
+                    self.document_binding()
+                );
+                batches.push(Batch {
+                    member: request.target.member,
+                    server: request.target.server,
+                    steps: vec![Step::Measure {
+                        path: file.path.to_string(),
+                        peaks: String::new(),
+                        statistics: to.clone(),
+                        label: crate::audio::renders::operation("analyze"),
+                    }],
+                });
+                Change::Analyze(source, file.clone(), to)
             }
             Command::Import(importing) => {
                 // the files are made before any of them is the window's
@@ -237,6 +263,7 @@ impl Application for MultitrackEditor {
             Change::Measure(sources) => sources
                 .iter()
                 .any(|(id, file, _)| self.take(*id) != Some(file)),
+            Change::Analyze(id, file, _) => self.take(*id) != Some(file),
             Change::New
             | Change::Unbind
             | Change::Open(_)
@@ -280,6 +307,23 @@ impl Application for MultitrackEditor {
                 for (id, mut file, peaks) in sources {
                     file.peaks = Some(peaks.as_str().into());
                     self.set_take(id, file);
+                }
+            }
+            Change::Analyze(id, _, to) => {
+                match clausters_core::analysis::statistics::Report::read(&to) {
+                    Ok(report) => {
+                        outcome.analyzed = Some(Box::new(report.to_json()));
+                        self.set_statistics(id, report);
+                    }
+                    // a report that does not read publishes nothing
+                    Err(_) => {
+                        return Completion {
+                            committed: false,
+                            outcome: Outcome::default(),
+                            recovery: Vec::new(),
+                            returned: Vec::new(),
+                        };
+                    }
                 }
             }
             Change::Save(saved) => {

@@ -37,6 +37,12 @@ pub const FILES: &str = "files";
 pub const REFERENCED: &str = "Read where they are";
 /// Copied into the multitrack's folder, which its file then names.
 pub const COPIED: &str = "Copied into the multitrack's folder";
+/// The audio options' field: whether the files are placed.
+pub const PLACE: &str = "place";
+/// Placed on the tracks, at the mark: an import's default.
+pub const ON_TRACKS: &str = "On the tracks, at the mark";
+/// Only the multitrack's sources, which its list shows to place later.
+pub const SOURCES_ONLY: &str = "In the sources only";
 /// The MIDI options' field: how the file's tracks are placed.
 pub const TRACKS: &str = "tracks";
 /// Each MIDI track that holds notes on a track of its own.
@@ -75,7 +81,7 @@ impl Spec for Form {
 
     fn fields(self) -> Vec<(&'static str, &'static str)> {
         match self {
-            Form::AudioOptions => vec![(FILES, "The files are")],
+            Form::AudioOptions => vec![(FILES, "The files are"), (PLACE, "They go")],
             Form::MidiOptions => vec![(TRACKS, "Its tracks"), (TEMPO, "The ruler follows")],
             _ => Vec::new(),
         }
@@ -97,6 +103,7 @@ impl Spec for Form {
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
         match (self, name) {
             (Form::AudioOptions, FILES) => Some(&[REFERENCED, COPIED]),
+            (Form::AudioOptions, PLACE) => Some(&[ON_TRACKS, SOURCES_ONLY]),
             (Form::MidiOptions, TRACKS) => Some(&[SPLIT, WHOLE]),
             (Form::MidiOptions, TEMPO) => Some(&[KEEP_TEMPO, FILE_TEMPO]),
             _ => None,
@@ -140,7 +147,10 @@ const FORMS: [Form; 7] = [
 /// **Every widget of the dialogs, by name**, for a caller to number.
 #[must_use]
 pub fn names() -> Vec<String> {
-    forms::names(&FORMS)
+    let mut names = forms::names(&FORMS);
+    // the list of the sources and its inspector, numbered with them
+    names.extend(super::editor::sources_panel_names());
+    names
 }
 
 /// The forms the window holds, in the order of their pages.

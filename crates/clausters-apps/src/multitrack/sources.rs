@@ -168,6 +168,13 @@ impl Place {
         parts.join("/")
     }
 
+    /// **Whether `path` is in the multitrack's folder**: never for one
+    /// with no folder yet.
+    #[must_use]
+    pub fn holds(&self, path: &str) -> bool {
+        !self.folder.is_empty() && within(&self.folder, path).is_some()
+    }
+
     /// **Whether a save writes over the sequence's file at `path`**: one the
     /// multitrack wrote. Outside a project that is any file in its folder; in
     /// a project, the ones in `sequences/`, since every other is the user's,

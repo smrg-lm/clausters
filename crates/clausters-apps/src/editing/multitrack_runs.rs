@@ -525,6 +525,19 @@ impl Editing {
             ActionKind::Event(event) => {
                 Ok(self.multitrack_event(member, tracks, event, caller, ids, &mut ran))
             }
+            ActionKind::Place(placing) => {
+                self.place_sources(member, tracks, placing, ids, &mut ran)
+            }
+            ActionKind::Analyze { source } => {
+                match self.analyze_source(member, clausters_document::SourceId(*source), &mut ran) {
+                    // the run ends when the measure lands
+                    Ok(()) => {
+                        tracks.storing = true;
+                        Ok(json!({}))
+                    }
+                    Err(why) => Err(why),
+                }
+            }
             ActionKind::Import(request) => {
                 match self.start_import(member, tracks, request, caller, ids, &mut ran) {
                     // an import that makes files ends when they land
@@ -975,6 +988,14 @@ impl Editing {
         if let Some(source) = outcome.open {
             ran.effects.push(effect("open", json!({"source": source})));
         }
+        // a source of the list double-clicked: its file, in the audio editor
+        if let Some(path) = &outcome.edit_file {
+            ran.effects.push(effect("edit_file", json!({"path": path})));
+        }
+        // the list shown or hidden: the window drawn again
+        if outcome.restructure {
+            ran.effects.push(effect("publish", json!({})));
+        }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
         if outcome.changed {
@@ -1005,6 +1026,19 @@ impl Editing {
                 Err(why) => ran.effects.push(effect("say", json!({"reason":why}))),
             }
             return json!(outcome.changed);
+        }
+        // **The list's rows let go over the tracks**: placed there
+        if let Some(placing) = &outcome.place
+            && let Err(why) = self.place_sources(member, tracks, placing, ids, ran)
+        {
+            ran.effects.push(effect("say", json!({"reason": why})));
+        }
+        // **Analyze**: the chosen source measured, the inspector told when
+        // it lands
+        if let Some(source) = outcome.analyze
+            && let Err(why) = self.analyze_source(member, source, ran)
+        {
+            ran.effects.push(effect("say", json!({"reason": why})));
         }
         // **File > Import**, its forms answered: the files prepared and
         // made, then placed
