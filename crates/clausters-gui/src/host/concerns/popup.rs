@@ -4,6 +4,7 @@ use crate::host::Host;
 use crate::host::menu::{self, Entry};
 use crate::host::menubar::{self, Title};
 use crate::host::popup::*;
+use crate::host::widget;
 use clausters_gui_draw::rect::Rect;
 
 impl Host {
@@ -21,9 +22,66 @@ impl Host {
         self.popups.get_mut(&def_id)?.stack.as_mut()
     }
 
+    /// **Whether a menu is open** over any of the host's windows (the panes
+    /// of a dock among them): a menu, a context menu or a chooser's list,
+    /// which hold the keys and the pointer until they go. While one is,
+    /// nothing passive opens: no tip shows and no rest is told, so no card
+    /// is asked for. An element's own list (a code editor's completions)
+    /// holds neither, and a card the hand asks for replaces it.
+    pub(crate) fn menu_open(&self) -> bool {
+        self.popups.values().any(|p| p.stack.is_some())
+    }
+
+    /// **A list opened, and the last one opened wins**: everything else
+    /// floating over the host's windows goes, whichever window it is over.
+    /// That is every tip and hover card, every list but the stack of window
+    /// `over` (the one opening, which takes its place itself), and what the
+    /// elements float of their own accord but the element `keep` that opened
+    /// it. Answers the windows whose picture changed.
+    pub(crate) fn floated(&mut self, over: Option<i32>, keep: Option<i32>) -> Vec<i32> {
+        let mut changed = Vec::new();
+        for (&id, popups) in &mut self.popups {
+            let mut had = popups.tip.take().is_some();
+            had |= popups.card.take().is_some();
+            if Some(id) != over {
+                had |= popups.stack.take().is_some();
+            }
+            if had {
+                changed.push(id);
+            }
+        }
+        for (&root, tree) in &mut self.window_defs {
+            let mut had = false;
+            tree.walk_mut(&mut |w| {
+                if w.id != keep
+                    && let widget::WidgetKind::Custom(el) = &mut w.kind
+                {
+                    had |= el.close_own_popups();
+                }
+            });
+            if had && !changed.contains(&root) {
+                changed.push(root);
+            }
+        }
+        changed
+    }
+
+    /// What element `id` floats of its own accord goes: a later menu won.
+    pub(crate) fn close_own_popups_of(&mut self, id: i32) {
+        if let Some(root) = self.registry.root_of(id)
+            && let Some(widget) = self.window_defs.get_mut(&root).and_then(|t| t.find_mut(id))
+            && let widget::WidgetKind::Custom(el) = &mut widget.kind
+        {
+            el.close_own_popups();
+        }
+    }
+
     /// Opens `stack` over window `def_id`, in place of whatever was open: one
-    /// stack per window, since a list is modal.
-    pub(crate) fn open_popup(&mut self, def_id: i32, mut stack: Stack) {
+    /// stack per window, since a list is modal, and whatever else floats over
+    /// any window goes ([`Self::floated`]). Answers the other windows whose
+    /// picture changed.
+    #[must_use]
+    pub(crate) fn open_popup(&mut self, def_id: i32, mut stack: Stack) -> Vec<i32> {
         // **A list shows the keys** of the verbs its entries report, read from
         // the table as it opens -- a submenu is opened out of these same
         // entries, so it carries them too.
@@ -35,9 +93,10 @@ impl Host {
             }
             menu::show_keys(&mut level.entries, &|verb| keys.label(verb));
         }
+        let changed = self.floated(Some(def_id), None);
         let popups = self.popups.entry(def_id).or_default();
-        popups.tip = None;
         popups.stack = Some(stack);
+        changed.into_iter().filter(|&id| id != def_id).collect()
     }
 
     /// Closes the stack over window `def_id`, answering whether one was open.

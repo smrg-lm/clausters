@@ -117,9 +117,6 @@ already carry it.
   regions whole, asked of the owner, so fades and curves travel with it.
 - ⬜ **The code editor's File menu: recent projects, and projects before
   saving** *(`crates/clausters-apps/PLAN.md`, Found by use)*.
-- ⬜ **Two floating things open over each other**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. One rule for tips,
-  cards, completions and menus: the last one opened wins.
 - ⬜ **The inspector's Analyze button falls below its scroll**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. At the default window
   size a chosen file's table pushes the button out of view.

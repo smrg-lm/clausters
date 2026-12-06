@@ -2621,3 +2621,58 @@ fn a_file_used_is_said_with_the_window_s_used() {
     assert_eq!(host.recent.lock().unwrap().files(&[]), ["/takes/d.wav"]);
     assert!(host.registry.get(1).unwrap().props.get("used").is_none());
 }
+
+/// **The last floating thing opened wins**: a menu opened over one window
+/// takes down the card another window's code shows, and while the menu is
+/// up a rest there asks nothing; once it is gone, a rest asks again.
+#[test]
+fn a_menu_takes_down_what_floats_over_another_window() {
+    // window 1 has the menu bar, window 2 the code
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"flow":"col",
+        "menu":[{"label":"File","menu":[{"label":"Open","verb":"open"}]}],
+        "children":[{"id":7,"type":"label","text":"the bar's window"}]}"#,
+    );
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![OscType::Int(2), OscType::String(CODE.into())],
+        }),
+        from(),
+    );
+    let mut g = Gestures::default();
+    let mut ctx = GestureCtx::new(2, 600, 400);
+    let at = rest_on_a_name(&mut g, &mut host, &mut ctx, "Return the square root of x.");
+    assert!(card_rect(&host, &ctx).is_some(), "the card is up");
+    // a menu over the other window
+    let mut bar = Gestures::default();
+    let bar_ctx = super::GestureCtx::new(1, 600, 400);
+    let title = bar_title(&host, &bar_ctx, 0);
+    let effects = click(&mut bar, &mut host, &bar_ctx, title);
+    assert!(host.popup(1).is_some(), "the menu is open");
+    assert!(card_rect(&host, &ctx).is_none(), "the card went");
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, GestureEffect::Redraw(2))),
+        "the window it was over is drawn again"
+    );
+    // nothing passive opens while the menu is up
+    let away = (at.0, at.1 + 200.0);
+    g.motion(&mut host, &ctx, away.0, away.1);
+    ctx.now_ms += 1000.0;
+    g.motion(&mut host, &ctx, at.0, at.1);
+    ctx.now_ms += 1000.0;
+    let out = g.elapsed(&mut host, &ctx);
+    assert!(
+        !emitted(&out, 9)
+            .iter()
+            .any(|a| a.first() == Some(&OscType::String("inspect".into()))),
+        "no rest is told under a menu"
+    );
+    // the menu gone, a rest asks again
+    bar.press_key(&mut host, &bar_ctx, Key::Escape, None);
+    assert!(host.popup(1).is_none());
+    rest_on_a_name(&mut g, &mut host, &mut ctx, "Return the square root of x.");
+    assert!(card_rect(&host, &ctx).is_some(), "the card is back");
+}

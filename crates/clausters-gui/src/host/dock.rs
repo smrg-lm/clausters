@@ -123,6 +123,9 @@ pub struct Dirty {
     /// Panes whose open list a press elsewhere took down: the front closes
     /// each one's popups, as a press beside a list does in a window.
     pub dismiss: Vec<i32>,
+    /// The dock's own menu opened: the last floating thing opened wins, so
+    /// the front takes down what the panes float.
+    pub floated: bool,
 }
 
 /// **Which shell** a front means: the dock's, or the floating panel of a
@@ -627,8 +630,14 @@ impl Dock {
 
     /// **Whether a tab's tip is waiting for its time** -- what keeps a
     /// front's clock coming back ([`Dock::elapsed`]).
+    ///
+    /// **Not while a menu is open**, the dock's own or one a pane floats
+    /// over it: nothing passive opens over a menu.
     pub fn waiting(&self) -> bool {
-        self.tip.is_none() && self.rest.is_some_and(|(p, _)| self.tips.contains_key(&p))
+        self.tip.is_none()
+            && self.menu.is_none()
+            && !self.overlays.iter().any(|o| o.keys)
+            && self.rest.is_some_and(|(p, _)| self.tips.contains_key(&p))
     }
 
     /// **The front's clock, at `now_ms`**: a tab rested on long enough shows

@@ -2436,6 +2436,23 @@ pub trait Element: fmt::Debug {
         None
     }
 
+    /// **Whether something of [`own_popups`](Element::own_popups) opened**
+    /// since it was last asked (its list, a note, a card): asked by the host
+    /// after a prop is applied, since an owner's answer is what shows one.
+    /// The last floating thing opened wins, so the others go. `false` by
+    /// default.
+    fn take_opened(&mut self) -> bool {
+        false
+    }
+
+    /// **Another floating thing opened** over the host's windows (a menu, a
+    /// chooser's list, another element's list), and the last one opened
+    /// wins: what this element floats of its own accord goes. Answers
+    /// whether it had something up; nothing by default.
+    fn close_own_popups(&mut self) -> bool {
+        false
+    }
+
     /// Whether this element is told where the pointer **rests** on it
     /// ([`rest`](Element::rest)): a code editor, which asks what the name
     /// there is. `false` by default.

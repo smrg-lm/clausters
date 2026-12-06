@@ -392,6 +392,13 @@ pub(crate) trait Docked: Front {
             };
             let dirty = shell.layout.take_dirty();
             let panes = shell.layout.panes();
+            if dirty.floated {
+                for def in self.host_mut().floated(None, None) {
+                    if self.window_open(def) {
+                        self.redraw(def);
+                    }
+                }
+            }
             if dirty.layout {
                 moved = true;
                 for def in panes.iter().copied() {

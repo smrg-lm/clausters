@@ -103,7 +103,8 @@ fn open_title(
             if walked {
                 stack.key(Walk::Down);
             }
-            host.open_popup(ctx.def_id, stack);
+            let others = host.open_popup(ctx.def_id, stack);
+            out.extend(others.into_iter().map(GestureEffect::Redraw));
         }
         // A title with no list of its own is an entry like any other.
         None => {
@@ -358,11 +359,13 @@ pub(super) fn open_keys(host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect>
         );
     }
     let size = popup::list_size(host.metrics_for(ctx.def_id));
-    host.open_popup(
+    let others = host.open_popup(
         ctx.def_id,
         Stack::new(Owner::Keys, entries, Anchor::Centre, size),
     );
-    vec![GestureEffect::Redraw(ctx.def_id)]
+    let mut out = vec![GestureEffect::Redraw(ctx.def_id)];
+    out.extend(others.into_iter().map(GestureEffect::Redraw));
+    out
 }
 
 /// **A pick in a field's edit menu is the edit itself**, done the way its key
@@ -840,11 +843,12 @@ impl Gestures {
             super::focus::set(host, &mut out, ctx, Some(id));
         }
         let size = popup::list_size(host.metrics_for(def_id));
-        host.open_popup(
+        let others = host.open_popup(
             def_id,
             Stack::new(owner, entries, Anchor::At(cx as f32, cy as f32), size),
         );
         out.push(GestureEffect::Redraw(def_id));
+        out.extend(others.into_iter().map(GestureEffect::Redraw));
         Some(out)
     }
 
@@ -870,8 +874,9 @@ impl Gestures {
         let size = popup::list_size(host.metrics_for(ctx.def_id));
         let mut stack = Stack::new(Owner::Button(id), entries, Anchor::Below(rect), size);
         stack.origin = Some((rect.x, rect.y));
-        host.open_popup(ctx.def_id, stack);
+        let others = host.open_popup(ctx.def_id, stack);
         out.push(GestureEffect::Redraw(ctx.def_id));
+        out.extend(others.into_iter().map(GestureEffect::Redraw));
         true
     }
 }

@@ -301,7 +301,8 @@ pub(super) fn report(
         );
         stack.min_w = request.anchor.w;
         stack.origin = origin;
-        host.open_popup(ctx.def_id, stack);
+        let others = host.open_popup(ctx.def_id, stack);
+        out.extend(others.into_iter().map(GestureEffect::Redraw));
     });
     // ...and the verb, if it named one: a tool is not where its verb is
     // performed, so it is performed as a key bound to it would be.

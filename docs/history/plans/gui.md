@@ -11603,3 +11603,32 @@ module of its own.
   (`clausters_document::multitrack::TRACK_CHANNELS`, stereo), so an empty
   multitrack, and tracks not metered yet, keep the axis where the first
   track leaves it; a wider track still widens it.
+- ✅ **Two floating things open over each other** *(2026-12-06, the user,
+  over the code editor)*. A tip, a hover card, a list of completions with
+  its call's note, a menu and a chooser's list are each a floating thing,
+  and they are kept in three places: a window's popup layer
+  (`host::popup::Popups`: the menu stack, the tip, the card), the dock's
+  own menus and tips (`host::dock::edges`), and the code element's help
+  (`host::elements::code`, which draws the completions and the note
+  itself). The overlap of a name's card over the completions was fixed
+  inside the code element alone (one floating thing at a time while the
+  list is up), so a menu opened from the bar, or a context menu, can still
+  open over a card or a tip. **What is wanted:** one rule, held where every
+  floating thing is asked for, **the last one opened wins**: it closes
+  whatever else floats over the same window or the dock, and nothing
+  opens over it until it goes. What is one thing stays one (a menu and its
+  submenus, the completions and their call's note). The code element's own
+  rule goes into it, so it is written once.
+  **Fixed 2026-12-06:** one rule in the host, `Host::floated`
+  (`host::concerns::popup`): a stack that opens over any window
+  (`open_popup`, the one door for menus, context menus and choosers'
+  lists), the dock's own menu (`Dirty::floated`, carried out by the
+  front's `settle_dock`) and an element's answer that shows something
+  (`Element::take_opened`, asked in `Host::set_props`) take down every
+  other tip, hover card, list and element's own popups
+  (`Element::close_own_popups`) over every window and pane. Nothing
+  passive opens while a menu is up anywhere (`Host::menu_open` gates the
+  tips and the rests, and the dock's tab tip waits), and an answer that
+  arrives under a menu opened after it shows nothing. The code element's
+  own check on a rest is gone into it; what stays its own is that a card
+  the hand asks for replaces the completions, which is the same rule.

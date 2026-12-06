@@ -95,9 +95,10 @@ impl Gestures {
         if at.is_none() {
             changed |= host.set_bar_hover(def_id, None);
         }
-        // **No tip while a list is open**: the list is what is read.
+        // **No tip while a menu is open**, over this window or any other:
+        // the menu is what is read.
         let tip = at_tree
-            .filter(|_| host.popup(def_id).is_none())
+            .filter(|_| !host.menu_open())
             .and_then(|(x, y)| super::pointer::tip_at(host, ctx, x, y));
         // **A tip is the place's**: one widget names a tip per part of it (a
         // roll's notes), so the one up is the same tip only while it says the
@@ -186,8 +187,10 @@ impl Gestures {
         let Some(found) = hit(host, ctx, x, y) else {
             return;
         };
+        // nothing passive opens over a menu, so no rest is told while one is
         if let WidgetKind::Custom(el) = &found.kind
             && el.takes_rests()
+            && !host.menu_open()
         {
             self.rest_on = Some(RestOn {
                 widget: found.id,
@@ -246,6 +249,7 @@ impl Gestures {
     pub fn elapsed(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
         let mut out = Vec::new();
         if let Some(rest) = self.rest.take_if(|r| ctx.now_ms - r.since >= REST_MS)
+            && !host.menu_open()
             && host.set_tip(ctx.def_id, Some(rest.tip))
         {
             out.push(GestureEffect::Redraw(ctx.def_id));
@@ -256,10 +260,11 @@ impl Gestures {
         {
             self.close_card(host, ctx, &mut out);
         }
-        if let Some(r) = self
-            .rest_on
-            .as_mut()
-            .filter(|r| !r.told && ctx.now_ms - r.since >= REST_ON_MS)
+        if !host.menu_open()
+            && let Some(r) = self
+                .rest_on
+                .as_mut()
+                .filter(|r| !r.told && ctx.now_ms - r.since >= REST_ON_MS)
         {
             r.told = true;
             let (widget, at) = (r.widget, r.at);

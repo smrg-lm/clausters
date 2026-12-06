@@ -127,6 +127,9 @@ pub struct CodeView {
     flash: Option<(usize, usize, web_time::Instant)>,
     /// Completions, the call's parameters and what a name is.
     help: Help,
+    /// Something of the help opened since the host last asked
+    /// ([`Element::take_opened`]).
+    opened: bool,
 }
 
 /// Where the parts of the element are, at the scale it is drawn at.
@@ -166,6 +169,7 @@ impl CodeView {
             block: Block::default(),
             flash: None,
             help: Help::default(),
+            opened: false,
         };
         for (key, value) in props {
             view.set(key, value);
@@ -1140,16 +1144,20 @@ impl Element for CodeView {
                     self.widest.set(None);
                 })
                 .is_some(),
+            // an answer that shows something opens it over the others
             "completions" => {
-                self.help.completions(&self.code, v);
+                self.opened |= self.help.completions(&self.code, v)
+                    && self.help.completing.as_ref().is_some_and(|c| c.showing());
                 true
             }
             "signature" => {
-                self.help.signature(v);
+                self.opened |=
+                    self.help.signature(v) && self.help.calling && self.help.signature.is_some();
                 true
             }
             "inspected" => {
-                self.help.inspected(v);
+                self.opened |=
+                    self.help.inspected(v) && matches!(self.help.resting, Some((_, _, Some(_))));
                 true
             }
             "saved" => {
@@ -1617,6 +1625,21 @@ impl Element for CodeView {
 
     fn takes_rests(&self) -> bool {
         true
+    }
+
+    fn take_opened(&mut self) -> bool {
+        std::mem::take(&mut self.opened)
+    }
+
+    /// Another floating thing opened: the completions, the call's note and
+    /// the card go, as Escape and the pointer moving on take them down.
+    fn close_own_popups(&mut self) -> bool {
+        let help = &self.help;
+        let had = help.completing.as_ref().is_some_and(|c| c.showing())
+            || (help.calling && help.signature.is_some())
+            || help.resting.is_some();
+        self.help.clear();
+        had
     }
 
     /// **The pointer rested on a name**: what it is asked of the owner, as

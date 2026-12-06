@@ -266,7 +266,10 @@ impl Dock {
             stack: Stack::new(Owner::Dock, entries, anchor, self.text_size()),
             target,
         });
+        self.rest = None;
+        self.tip = None;
         self.dirty.chrome = true;
+        self.dirty.floated = true;
     }
 
     /// Closes the menu, answering whether one was open.

@@ -205,6 +205,9 @@ impl Host {
         // The extent an authored surface reaches before the props are applied,
         // so a set that *wrote into* it can be told from one that did not.
         let mut span_before = None;
+        // Whether an answer the set carried opened something the element
+        // floats of its own accord (its list, a note, a card).
+        let mut opened = false;
         if let Some(root) = self.registry.root_of(id)
             && let Some(tree) = self.window_defs.get_mut(&root)
         {
@@ -237,6 +240,9 @@ impl Host {
                             || widget::apply_widget(widget, k, v);
                     }
                 }
+                if let widget::WidgetKind::Custom(el) = &mut widget.kind {
+                    opened = el.take_opened();
+                }
             }
             // A style change re-resolves the window's theme references -- the
             // mutation point where a theme group cascades to its subtree.
@@ -256,6 +262,20 @@ impl Host {
                 {
                     effects.push(HostEffect::Retitle(root));
                 }
+            }
+        }
+        // **The last floating thing opened wins**: what the answer opened
+        // takes down whatever else floats over any window, unless a menu
+        // opened after it was asked, which then wins over it.
+        if opened {
+            if self.menu_open() {
+                self.close_own_popups_of(id);
+            } else {
+                effects.extend(
+                    self.floated(None, Some(id))
+                        .into_iter()
+                        .map(HostEffect::Redraw),
+                );
             }
         }
         // What a control shows after a set is the baseline its next gesture

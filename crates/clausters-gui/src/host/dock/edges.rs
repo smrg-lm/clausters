@@ -267,6 +267,11 @@ impl Dock {
             });
         }
         self.overlays = overlays;
+        // a menu a pane opened over the dock takes a tab's tip down
+        if self.overlays.iter().any(|o| o.keys) && self.tip.take().is_some() {
+            self.rest = None;
+            self.dirty.chrome = true;
+        }
         Overlay {
             chrome,
             floats: meshes,
