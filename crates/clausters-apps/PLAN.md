@@ -3086,7 +3086,7 @@ over the opened file) carries over.
       the shared undo order between two windows. Undo and redo are the
       window's event through `do`; the door gained the `actions` and
       `history` queries. A page's editor rejects until the next item.
-    - ⬜ The page: cross-origin isolation, shared memory, the engine in the
+    - ✅ The page: cross-origin isolation, shared memory, the engine in the
       worklet and the application in the host's wasm. **The design**
       *(opened 2026-10-24)*: one program in one wasm module over one
       shared memory, instantiated three ways: the host on the page's main
@@ -3653,5 +3653,12 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-
-Nothing is open here.
+- ⬜ **The inspector's Analyze button falls below its scroll** *(2026-12-05,
+  closing `X46`)*. In a window of 1000 by 560, once a file is chosen its
+  File table fills the inspector's height and the Statistics part, with its
+  button first, is reached only by scrolling the panel; Process > Analyze
+  statistics is the way that is always in view. The panel is
+  `inspector::panel`, two parts of `panels::parted` under the list. What
+  is wanted: the button reachable whatever the File table holds -- in the
+  panel's head, or the File part folded once a measure ran -- decided with
+  how the list and the inspector share the column's height.

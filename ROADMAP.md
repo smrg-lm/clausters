@@ -105,6 +105,9 @@ already carry it.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
   keys and not its hand: no caret placed, no word selected.
+- ⬜ **The inspector's Analyze button falls below its scroll**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. At the default window
+  size a chosen file's table pushes the button out of view.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
