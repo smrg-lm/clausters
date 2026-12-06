@@ -4821,3 +4821,22 @@ nothing.
   and the completions, the call's note and the cards are not asked of the
   session. The rule is the editor's and not the element's: a `code`
   element a script makes with no language still evaluates.
+- ✅ **The code editor's File menu: recent projects, and projects before
+  saving** *(2026-12-06, the user)*. The projects opened are in the host's
+  recent list (`X53`) and no entry lists them: File needs *Open Recent
+  Project*, beside *Open Project...*, listing them as *Open Recent* lists
+  files. And the project's entries come after Save and Save As because
+  `chrome::file_menu` puts a window's own groups after the saves; the
+  opening of a project goes before the saving, with the opening of files,
+  which the shared menu has to give a place for rather than the editor
+  ordering its own. There is no *Save Project*: a project is a folder, and
+  what it holds is files, each saved by its own Save; what the editor
+  remembers of it (its open files, the dock) is kept with no command.
+  **Fixed 2026-12-06.** The host's recent list marks the folders it has
+  been in as projects (`Recent::set_project`, as the host goes to one),
+  and a menu entry with `"recent": "projects"` lists them as an Open
+  Recent lists files, a pick reporting `open_recent_project` and the
+  folder (both clients' `entry` take it). The shared File menu has a
+  place for what else a window opens, `File::opens`, after the files'
+  opening and before the saving: the editor puts Open Project, Open
+  Recent Project, New Project and Close Project there.

@@ -126,6 +126,10 @@ pub struct File<'a> {
     pub scope: &'a [Verb],
     /// Whether the window has a file of its own: New, Open, Close File.
     pub files: bool,
+    /// **What else it opens**, each group between separators: after the
+    /// files' opening and before the saving, so what opens stays together
+    /// (the code editor's projects).
+    pub opens: Vec<Vec<Value>>,
     /// Whether it writes its work itself: Save and Save As.
     pub saves: bool,
     /// **The kinds of file its Open opens**, whose files used recently its
@@ -150,6 +154,7 @@ impl<'a> File<'a> {
         File {
             scope,
             files: false,
+            opens: Vec::new(),
             saves: false,
             recent: None,
             close_file: "close_file",
@@ -219,6 +224,7 @@ pub fn file_menu(file: &File<'_>) -> Value {
         group.push(word(file.close_file));
         groups.push(group);
     }
+    groups.extend(file.opens.iter().cloned());
     if file.saves {
         groups.push(vec![word("save"), word("save_as")]);
     }

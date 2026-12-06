@@ -27,6 +27,7 @@ use crate::settings::{Settings, ThemePref};
 use crate::wire::{self, Link, Said};
 use crate::{config, theme};
 use clausters_apps::forms::{PATH, buttons, caption, field, footer_of, help};
+use clausters_editing::verbs::OPEN_RECENT_PROJECT;
 
 /// What reaches the application's thread.
 pub enum Msg {
@@ -662,6 +663,10 @@ impl App {
                 // a file of Open Recent, which the host lists and names
                 "menu" if wire::text(args, 0) == clausters_apps::chrome::OPEN_RECENT => {
                     self.open_path(Path::new(&wire::text(args, 1)), Read::Open);
+                }
+                // a project of Open Recent Project, which the host lists
+                "menu" if wire::text(args, 0) == OPEN_RECENT_PROJECT => {
+                    self.open_recent_project(Path::new(&wire::text(args, 1)));
                 }
                 "menu" => self.verb(id, &wire::text(args, 0), args.get(1).is_some_and(on)),
                 "save" => self.save(self.file_win(id), false),
@@ -2500,8 +2505,9 @@ impl App {
 
     /// **File**: every application's ([`clausters_apps::chrome::file_menu`]),
     /// its file a tab's, with the files of its language used recently, which
-    /// the host lists, and the preferences, and the program's quit where the
-    /// window has none.
+    /// the host lists, the projects after the files' opening and before the
+    /// saving, and the preferences, and the program's quit where the window
+    /// has none.
     fn file_menu(&self) -> Value {
         use clausters_apps::chrome::{File, file_menu, word};
         use clausters_editing::verbs::{EDITOR, titled};
@@ -2510,7 +2516,8 @@ impl App {
             saves: true,
             recent: Some(self.platform.language().types),
             close_file: "close_tab",
-            own: vec![self.project_words(), vec![word(EDITOR, "preferences")]],
+            opens: vec![self.project_words()],
+            own: vec![vec![word(EDITOR, "preferences")]],
             last: vec![word(EDITOR, "quit")],
             ..File::new(EDITOR)
         }))
@@ -3340,6 +3347,32 @@ mod tests {
     /// **A file in no language of the session is plain text**: its code
     /// element is given no language, nothing of it is run, and a Save As to
     /// another kind of file changes its language.
+    /// **File opens before it saves**: the files' opening, then the
+    /// projects' with the ones the host was in listed, then the saving.
+    #[test]
+    fn the_file_menu_opens_projects_before_it_saves() {
+        let link = Link::new(Box::new(|_| true), Box::new(|| {}));
+        let app = App::new(link, Box::new(Disk::default()), Settings::default());
+        let menu = app.file_menu();
+        let verbs: Vec<&str> = menu["menu"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["verb"].as_str())
+            .collect();
+        let at = |verb: &str| verbs.iter().position(|v| *v == verb).unwrap();
+        assert!(at("open_file") < at("open_project"));
+        assert!(at("open_project") < at(OPEN_RECENT_PROJECT));
+        assert!(at("close_project") < at("save"), "{verbs:?}");
+        let recent = menu["menu"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["verb"] == OPEN_RECENT_PROJECT)
+            .unwrap();
+        assert_eq!(recent["recent"], "projects", "{recent}");
+    }
+
     #[test]
     fn a_file_in_no_language_of_the_session_is_plain_text() {
         let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

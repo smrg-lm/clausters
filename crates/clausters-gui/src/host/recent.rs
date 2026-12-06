@@ -15,7 +15,9 @@
 //!   called by its name and with its folder beside it ([`Recent::entries`]);
 //!   a pick reports `"menu" "open_recent" <path>` to the window's owner,
 //!   which opens it as its Open would, and the entry that clears the list
-//!   is the host's own;
+//!   is the host's own. One that says `"recent": "projects"` lists the
+//!   projects the host has been in ([`Recent::set_project`]) the same way,
+//!   a pick reporting `"menu" "open_recent_project" <folder>`;
 //! - **the file dialog's places**: the folders of what was used
 //!   ([`Recent::folders`]) under the project the host is in, and the folder a
 //!   dialog with nowhere else to start starts in ([`Recent::start`]).
@@ -55,12 +57,26 @@ pub const FILE: &str = "recent.json";
 /// The verb a recent file's pick reports, with its path.
 pub use clausters_editing::verbs::OPEN_RECENT as OPEN;
 
+/// The verb a recent project's pick reports, with its folder.
+pub use clausters_editing::verbs::OPEN_RECENT_PROJECT as OPEN_PROJECT;
+
+/// **What an Open Recent lists**: the files of some kinds (their
+/// extensions, every file for none), or the projects the host has been in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listed {
+    Files(Vec<String>),
+    Projects,
+}
+
 /// **One path used**: a file opened or saved, or a folder chosen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Used {
     pub path: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
+    /// A folder the host has been in as a project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub project: bool,
 }
 
 /// The list as its file holds it.
@@ -165,9 +181,24 @@ impl Recent {
     /// **The host is in the project at `folder`**, or in none: the place a
     /// file dialog lists first, and the one it starts in until the hand uses
     /// another.
+    /// A project is used as it is gone to: first among the projects an
+    /// Open Recent Project lists.
     pub fn set_project(&mut self, folder: Option<String>) {
         self.project = folder.map(|f| normal(&f, true));
         self.here = None;
+        if let Some(path) = self.project.clone() {
+            self.change(|list| {
+                list.retain(|u| u.path != path);
+                list.insert(
+                    0,
+                    Used {
+                        path,
+                        folder: true,
+                        project: true,
+                    },
+                );
+            });
+        }
     }
 
     /// The folder of the project the host is in.
@@ -218,8 +249,17 @@ impl Recent {
             self.here = Some(here);
         }
         self.change(|list| {
+            // a project chosen again as a folder is still a project
+            let project = list.iter().any(|u| u.path == path && u.project);
             list.retain(|u| u.path != path);
-            list.insert(0, Used { path, folder });
+            list.insert(
+                0,
+                Used {
+                    path,
+                    folder,
+                    project,
+                },
+            );
         });
     }
 
@@ -241,10 +281,19 @@ impl Recent {
         });
     }
 
-    /// **The files of `kinds` let go**: what an Open Recent listing them
-    /// clears.
-    pub fn clear(&mut self, kinds: &[String]) {
-        self.change(|list| list.retain(|u| u.folder || !of_kinds(&u.path, kinds)));
+    /// **What an Open Recent lists let go**: the files of its kinds, or the
+    /// projects, which stay as folders used.
+    pub fn clear(&mut self, listed: &Listed) {
+        match listed {
+            Listed::Files(kinds) => {
+                self.change(|list| list.retain(|u| u.folder || !of_kinds(&u.path, kinds)));
+            }
+            Listed::Projects => self.change(|list| {
+                for u in list.iter_mut() {
+                    u.project = false;
+                }
+            }),
+        }
     }
 
     /// The list as it is kept now, without what the storage no longer
@@ -275,6 +324,18 @@ impl Recent {
             .collect()
     }
 
+    /// **The projects the host has been in**, the latest first, at most
+    /// [`LISTED`].
+    #[must_use]
+    pub fn projects(&self) -> Vec<String> {
+        self.list
+            .iter()
+            .filter(|u| u.project)
+            .take(LISTED)
+            .map(|u| u.path.clone())
+            .collect()
+    }
+
     /// **The folders used recently**, the latest first, once each, at most
     /// [`FOLDERS`]: a folder chosen, or the one a file used is in, as the
     /// list is kept now.
@@ -297,23 +358,26 @@ impl Recent {
         out
     }
 
-    /// **The entries an Open Recent of `kinds` lists**: each file, called by
-    /// its name with its folder beside it, then the entry that clears them;
-    /// a disabled line saying there are none when there are none.
-    pub fn entries(&mut self, kinds: &[String]) -> Vec<Entry> {
+    /// **The entries an Open Recent lists**: each file (or project), called
+    /// by its name with its folder beside it, then the entry that clears
+    /// them; a disabled line saying there are none when there are none.
+    pub fn entries(&mut self, listed: &Listed) -> Vec<Entry> {
         self.checked();
-        let files = self.files(kinds);
-        let mut out: Vec<Entry> = if files.is_empty() {
-            let mut none = Entry::action("No Recent Files", "no_recent");
+        let (paths, verb, what) = match listed {
+            Listed::Files(kinds) => (self.files(kinds), OPEN, "Files"),
+            Listed::Projects => (self.projects(), OPEN_PROJECT, "Projects"),
+        };
+        let mut out: Vec<Entry> = if paths.is_empty() {
+            let mut none = Entry::action(&format!("No Recent {what}"), "no_recent");
             none.enabled = false;
             vec![none]
         } else {
-            files.iter().map(|p| file_entry(p)).collect()
+            paths.iter().map(|p| file_entry(p, verb)).collect()
         };
         out.push(Entry::separator());
-        let mut clear = Entry::action("Clear Recent Files", "clear_recent");
-        clear.kind = EntryKind::ClearRecent(kinds.to_vec());
-        clear.enabled = !files.is_empty();
+        let mut clear = Entry::action(&format!("Clear Recent {what}"), "clear_recent");
+        clear.kind = EntryKind::ClearRecent(listed.clone());
+        clear.enabled = !paths.is_empty();
         out.push(clear);
         out
     }
@@ -324,9 +388,9 @@ impl Recent {
         for entry in entries {
             match &mut entry.kind {
                 EntryKind::Submenu(children) => self.fill(children),
-                EntryKind::Recent(kinds) => {
-                    let kinds = kinds.clone();
-                    entry.kind = EntryKind::Submenu(self.entries(&kinds));
+                EntryKind::Recent(listed) => {
+                    let listed = listed.clone();
+                    entry.kind = EntryKind::Submenu(self.entries(&listed));
                 }
                 _ => {}
             }
@@ -344,9 +408,10 @@ pub fn users_folder() -> Option<String> {
     clausters_core::platform::folders::home().map(|home| home.to_string_lossy().into_owned())
 }
 
-/// A recent file as a list shows it: its name, and its folder beside it,
-/// written from `~` under the user's folder.
-fn file_entry(path: &str) -> Entry {
+/// A recent file (or project) as a list shows it: its name, and its folder
+/// beside it, written from `~` under the user's folder; a pick reports
+/// `verb` and the path.
+fn file_entry(path: &str, verb: &str) -> Entry {
     let name = Path::new(path)
         .file_name()
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
@@ -358,7 +423,7 @@ fn file_entry(path: &str) -> Entry {
         },
         _ => dir,
     };
-    let mut entry = Entry::action(&name, OPEN);
+    let mut entry = Entry::action(&name, verb);
     entry.kind = EntryKind::RecentFile(path.to_string());
     entry.aside = (!dir.is_empty()).then_some(dir);
     entry
@@ -468,7 +533,7 @@ mod tests {
         assert_eq!(recent.files(&kinds(&["wav", "flac"])), ["/takes/a.wav"]);
         assert_eq!(recent.files(&kinds(&["PY"])), ["/code/b.py"]);
         assert_eq!(recent.files(&[]), ["/code/b.py", "/takes/a.wav"]);
-        recent.clear(&kinds(&["py"]));
+        recent.clear(&Listed::Files(kinds(&["py"])));
         assert_eq!(recent.files(&[]), ["/takes/a.wav"]);
         assert_eq!(
             recent.folders(),
@@ -504,12 +569,12 @@ mod tests {
     #[test]
     fn the_entries_name_the_files_and_end_in_the_clear() {
         let mut recent = Recent::default();
-        let none = recent.entries(&[]);
+        let none = recent.entries(&Listed::Files(Vec::new()));
         assert_eq!(none[0].label, "No Recent Files");
         assert!(!none[0].enabled);
         assert!(!none.last().unwrap().enabled, "nothing to clear");
         recent.used("/srv/takes/a.wav", false);
-        let listed = recent.entries(&[]);
+        let listed = recent.entries(&Listed::Files(Vec::new()));
         assert_eq!(listed[0].label, "a.wav");
         assert_eq!(listed[0].aside.as_deref(), Some("/srv/takes"));
         assert_eq!(
@@ -519,6 +584,29 @@ mod tests {
         assert_eq!(listed[0].verb.as_deref(), Some(OPEN));
         assert!(listed[1].is_separator());
         assert!(listed[2].enabled);
+    }
+
+    /// **The projects the host was in are listed apart**: the latest
+    /// first, a pick reporting the project's verb, a folder chosen again
+    /// still one, and the clear letting go of them as projects alone.
+    #[test]
+    fn the_projects_are_listed_apart_from_the_files() {
+        let mut recent = Recent::default();
+        recent.used("/work/a.py", false);
+        recent.set_project(Some("/work/one/".into()));
+        recent.set_project(Some("/work/two".into()));
+        recent.used("/work/one", true);
+        assert_eq!(recent.projects(), ["/work/one", "/work/two"]);
+        assert_eq!(recent.files(&[]), ["/work/a.py"]);
+        let listed = recent.entries(&Listed::Projects);
+        assert_eq!(listed[0].label, "one");
+        assert_eq!(listed[0].aside.as_deref(), Some("/work"));
+        assert_eq!(listed[0].verb.as_deref(), Some(OPEN_PROJECT));
+        assert_eq!(listed.last().unwrap().label, "Clear Recent Projects");
+        recent.clear(&Listed::Projects);
+        assert!(recent.projects().is_empty());
+        assert!(recent.folders().contains(&"/work/one".to_string()));
+        assert_eq!(recent.files(&[]), ["/work/a.py"]);
     }
 
     struct Memory(Arc<Mutex<Vec<u8>>>);
@@ -547,7 +635,7 @@ mod tests {
         two.used("/b.wav", false);
         one.used("/gone.py", false);
         assert_eq!(one.files(&[]), ["/gone.py", "/b.wav", "/a.py"]);
-        let entries = two.entries(&[]);
+        let entries = two.entries(&Listed::Files(Vec::new()));
         let names: Vec<&str> = entries.iter().map(|e| e.label.as_str()).collect();
         assert_eq!(&names[..2], ["b.wav", "a.py"], "what is gone is not listed");
         assert_eq!(from_bytes(&bytes.lock().unwrap()).len(), 2, "and leaves");

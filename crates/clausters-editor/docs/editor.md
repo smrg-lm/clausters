@@ -40,7 +40,8 @@ JavaScript, as VS Code and Jupyter write them -- is evaluated a cell at a time:
 ## Projects
 
 A **project** is a folder with a file named `clausters-project.json` in it. File
-→ Open Project opens one, as `clausters-editor <folder>` does, and File → New
+→ Open Project opens one, as `clausters-editor <folder>` does, File → Open
+Recent Project lists the ones opened last, and File → New
 Project makes a folder one, which writes that file and nothing else. The editor
 needs none: File → Close Project goes back to loose files. Changing project
 keeps the open tabs, closes the applications' windows (asking first about

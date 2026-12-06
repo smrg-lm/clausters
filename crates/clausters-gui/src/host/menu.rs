@@ -19,6 +19,7 @@
 //! the scalar wire (`/gui_set`) the whole list rides as its JSON string,
 //! like `theme` and `points`.
 
+use crate::host::recent::Listed;
 use clausters_editing::intake::truthy;
 use serde_json::{Map, Value};
 
@@ -43,15 +44,16 @@ pub enum EntryKind {
     /// keys in [`Entry::key`]. Never on the wire either.
     Note,
     /// **The files used recently of these kinds** (their extensions, every
-    /// file for none): the `recent` prop of an Open Recent, which the host
-    /// fills as a submenu when the list opens (`host::recent`).
-    Recent(Vec<String>),
+    /// file for none), or the projects: the `recent` prop of an Open
+    /// Recent, which the host fills as a submenu when the list opens
+    /// (`host::recent`).
+    Recent(Listed),
     /// **A file used recently**, as the host listed it: a pick reports
     /// `open_recent` and this path. Never on the wire.
     RecentFile(String),
-    /// **The entry that clears the files of these kinds** from the list;
+    /// **The entry that clears what an Open Recent lists** from the list;
     /// the host's own, never reported and never on the wire.
-    ClearRecent(Vec<String>),
+    ClearRecent(Listed),
 }
 
 /// One entry of a menu.
@@ -225,15 +227,19 @@ impl Entry {
             .map_or_else(|| label.clone(), str::to_string);
         let checked = o.get("checked").and_then(truthy);
         let kind = if let Some(kinds) = o.get("recent") {
-            EntryKind::Recent(
-                kinds
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(|k| k.trim_start_matches('.').to_string())
-                    .collect(),
-            )
+            EntryKind::Recent(if kinds.as_str() == Some("projects") {
+                Listed::Projects
+            } else {
+                Listed::Files(
+                    kinds
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(|k| k.trim_start_matches('.').to_string())
+                        .collect(),
+                )
+            })
         } else if let Some(sub) = o.get("menu") {
             EntryKind::Submenu(parse(sub))
         } else if let Some(group) = o.get("group").and_then(Value::as_str) {
@@ -281,8 +287,11 @@ impl Entry {
             EntryKind::Submenu(entries) => {
                 o.insert("menu".into(), to_json(entries));
             }
-            EntryKind::Recent(kinds) => {
+            EntryKind::Recent(Listed::Files(kinds)) => {
                 o.insert("recent".into(), Value::from(kinds.clone()));
+            }
+            EntryKind::Recent(Listed::Projects) => {
+                o.insert("recent".into(), Value::from("projects"));
             }
             EntryKind::Action
             | EntryKind::Separator

@@ -97,9 +97,21 @@ impl App {
         close["enabled"] = json!(self.project.is_some());
         vec![
             word(EDITOR, "open_project"),
+            // the projects the host has been in, which it lists
+            json!({
+                "label": "Open recent project",
+                "verb": OPEN_RECENT_PROJECT,
+                "recent": "projects",
+            }),
             word(EDITOR, "new_project"),
             close,
         ]
+    }
+
+    /// **A project of Open Recent Project**: the host goes to it, asking
+    /// first as Open Project does.
+    pub(super) fn open_recent_project(&mut self, folder: &Path) {
+        self.turn_to(Some(folder));
     }
 
     /// **A verb of the project's**; `false` for one that is not.

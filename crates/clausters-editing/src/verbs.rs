@@ -255,6 +255,10 @@ const fn choice(
 /// as its Open would. No key performs it.
 pub const OPEN_RECENT: &str = "open_recent";
 
+/// What a pick of a project of Open Recent Project reports, with the
+/// project's folder.
+pub const OPEN_RECENT_PROJECT: &str = "open_recent_project";
+
 /// **The window's own verbs**: what every window answers, the host's key
 /// table's own rows. The host performs most of them; `undo`, `redo`, `save`
 /// and `close` it hands to the window's owner.

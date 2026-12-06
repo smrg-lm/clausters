@@ -237,18 +237,22 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
     // Open would, and the clear is the host's own
     match picked.map(|e| e.kind) {
         Some(EntryKind::RecentFile(file)) => {
-            host.used(&file, false);
+            // a project is used as the host goes to it
+            let verb = verb.unwrap_or_else(|| recent::OPEN.to_string());
+            if verb == recent::OPEN {
+                host.used(&file, false);
+            }
             let window = menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id);
             let args = vec![
                 OscType::String(MENU.into()),
-                OscType::String(recent::OPEN.into()),
+                OscType::String(verb),
                 OscType::String(file),
             ];
             return emit(host, out, window, window, args);
         }
-        Some(EntryKind::ClearRecent(kinds)) => {
+        Some(EntryKind::ClearRecent(listed)) => {
             if let Ok(mut held) = host.recent.lock() {
-                held.clear(&kinds);
+                held.clear(&listed);
             }
             return;
         }

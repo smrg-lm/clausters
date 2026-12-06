@@ -3770,14 +3770,3 @@ finished work, where a pending item reads as done.
   offsets kept as the block's shape is today. The host keeps only what is
   its own (where the block lands, the refusal of a block that does not
   fit).
-- ⬜ **The code editor's File menu: recent projects, and projects before
-  saving** *(2026-12-06, the user)*. The projects opened are in the host's
-  recent list (`X53`) and no entry lists them: File needs *Open Recent
-  Project*, beside *Open Project...*, listing them as *Open Recent* lists
-  files. And the project's entries come after Save and Save As because
-  `chrome::file_menu` puts a window's own groups after the saves; the
-  opening of a project goes before the saving, with the opening of files,
-  which the shared menu has to give a place for rather than the editor
-  ordering its own. There is no *Save Project*: a project is a folder, and
-  what it holds is files, each saved by its own Save; what the editor
-  remembers of it (its open files, the dock) is kept with no command.

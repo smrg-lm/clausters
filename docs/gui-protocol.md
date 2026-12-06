@@ -625,7 +625,7 @@ A menu is a **prop value**, not a node of the tree — it is never laid out, it 
 | …with `checked` | a **check** | flips it, and reports the verb and the new state |
 | …with `group` | **one of several**: the entries of one list sharing a group | turns this one on and the rest of its group off, and reports the verb and `1` |
 | …with `menu` | a **submenu**: a list of its own, opened beside the entry | opens it |
-| …with `recent` | an **Open Recent**: a submenu the host fills as the list opens, with the files used recently whose extension is one `recent` lists (every file for an empty list), the latest first and at most ten, each called by its name with its folder `aside`, then **Clear Recent Files**; a disabled **No Recent Files** when there are none | opens it; a file reports `open_recent` and its path, and the clear lets go of those files and reports nothing |
+| …with `recent` | an **Open Recent**: a submenu the host fills as the list opens, with the files used recently whose extension is one `recent` lists (every file for an empty list), the latest first and at most ten, each called by its name with its folder `aside`, then **Clear Recent Files**; a disabled **No Recent Files** when there are none. `"recent": "projects"` lists instead the projects the host has been in (each folder it went to, `/gui_project`), named and cleared the same way (**Clear Recent Projects** lets go of them as projects, and they stay among the folders used) | opens it; a file reports `open_recent` and its path, a project `open_recent_project` and its folder, and the clear lets go of those files and reports nothing |
 | the string `"-"` | a **separator** | nothing |
 | a bare string | the shortest action: its label is its verb | reports it |
 
