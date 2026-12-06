@@ -3,6 +3,7 @@
 //! widgets keep, taken as it goes and laid over it the next time it is
 //! defined.
 
+use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::widget::kept::With;
@@ -88,4 +89,71 @@ impl Host {
             self.set_props(widget, props, effects);
         }
     }
+
+    /// **What window `window` keeps with the document, when it moved since
+    /// its owner was last told**: the `"kept"` event's arguments, the state
+    /// by the names of its widgets as JSON. Asked before the window tells its
+    /// owner a verb of its own (a save, a close), so the owner has what to
+    /// keep with the document when it writes it; `None` while nothing moved,
+    /// and for a window none of whose widgets keeps with the document.
+    pub(crate) fn kept_to_tell(&mut self, window: i32) -> Option<Vec<OscType>> {
+        let state = self.kept_of(window, With::Document);
+        let told = self.told_kept.get(&window);
+        if told.is_none_or(|told| told == &state) {
+            return None;
+        }
+        let text = Value::Object(state.clone()).to_string();
+        self.told_kept.insert(window, state);
+        Some(vec![OscType::String(KEPT.into()), OscType::String(text)])
+    }
+
+    /// **What window `window` keeps with the document as it was defined** is
+    /// what its owner has: only a move from it is told. A redefinition keeps
+    /// what was told.
+    pub(crate) fn kept_from(&mut self, window: i32) {
+        if !self.told_kept.contains_key(&window) {
+            let state = self.kept_of(window, With::Document);
+            self.told_kept.insert(window, state);
+        }
+    }
+
+    /// **Window `window` is handed what its document kept** (its `kept`
+    /// prop, `{name: state}`): each state set on the widget that remembers
+    /// that name with the document, as a `/gui_set` sets it. What it was
+    /// handed is what its owner holds, so it is not told back.
+    pub(crate) fn lay_kept(&mut self, window: i32, kept: &Value, effects: &mut Vec<HostEffect>) {
+        let kept = match kept {
+            Value::String(text) => serde_json::from_str::<Value>(text).unwrap_or(Value::Null),
+            other => other.clone(),
+        };
+        let Value::Object(kept) = kept else {
+            return;
+        };
+        if self.told_kept.get(&window) == Some(&kept) {
+            return;
+        }
+        let Some(tree) = self.window_def(window) else {
+            return;
+        };
+        let sets: Vec<(i32, Vec<(String, Value)>)> = tree
+            .descendants()
+            .filter_map(|widget| {
+                let remember = widget.remember.as_ref()?;
+                if remember.with != With::Document {
+                    return None;
+                }
+                let Value::Object(state) = kept.get(&remember.name)? else {
+                    return None;
+                };
+                Some((widget.id?, state.clone().into_iter().collect()))
+            })
+            .collect();
+        for (widget, props) in sets {
+            self.set_props(widget, props, effects);
+        }
+        self.told_kept.insert(window, kept);
+    }
 }
+
+/// The verb a window tells its owner what it keeps with the document by.
+pub const KEPT: &str = "kept";

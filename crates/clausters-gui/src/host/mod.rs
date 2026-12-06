@@ -652,6 +652,10 @@ pub struct Host {
     /// holds the tree immutably at that point -- and a second implementation at
     /// the two fronts is exactly what the one-gesture-machine rule forbids.
     pub outbox: std::cell::RefCell<ack::Outbox>,
+    /// **What each window last told its owner it keeps with the document**
+    /// (`"kept"`), or was handed (its `kept` prop): told again only once it
+    /// moved ([`concerns::kept`]).
+    pub(crate) told_kept: HashMap<i32, serde_json::Map<String, Value>>,
     /// **What each window has said**: the status bar's lines, per def id (see
     /// [`status`]). Behind a `RefCell` for the reason
     /// [`outbox`](Self::outbox) is -- a line is written where an edit is
@@ -928,6 +932,7 @@ impl Host {
             instance: instance::Playing::default(),
             owns_transport: false,
             outbox: Default::default(),
+            told_kept: HashMap::new(),
             status: Default::default(),
             popups: HashMap::new(),
             popup_areas: HashMap::new(),

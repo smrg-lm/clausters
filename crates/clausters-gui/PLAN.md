@@ -1582,12 +1582,16 @@ does not say what it keeps, or that it keeps nothing.
     defined again finds them as they were, natively and in a page; a
     widget with no `remember` and a key the window does not have are
     left as they are.
-- ⬜ **G68 - The document's layer.** A widget kept `with` the document is
+- ✅ **G68 - The document's layer.** A widget kept `with` the document is
   the window owner's to keep: the host tells it its kept state as it
   changes (`"kept" json`, at the end of the gesture that moved it, never
   per frame), the owner writes it in the document where the format has
   room for it, and hands it back in the window's `kept` prop when it opens
-  the document again. A document whose format has none (a sound file, MEI,
+  the document again. *(Done 2026-12-06: `Host::kept_to_tell`, asked by
+  the front at a release, a key and a wheel's notch and before a verb of
+  the window's own, against what was defined or last told;
+  `Host::lay_kept` reads the `kept` prop at a def and at a set. The
+  applications' side is X57.)* A document whose format has none (a sound file, MEI,
   a MIDI file) has it kept by the project's layer, by its path (G69).
 - ⬜ **G69 - The project's layer.** A store the host keeps for the project
   it is in, by the project's folder, among the user's data (the disk

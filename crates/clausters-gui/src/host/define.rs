@@ -154,6 +154,12 @@ impl Host {
                     if first {
                         self.restore_window(id, effects);
                     }
+                    // and what its document kept, handed by its owner
+                    if let Some(kept) = node.props.get("kept") {
+                        let kept = kept.clone();
+                        self.lay_kept(id, &kept, effects);
+                    }
+                    self.kept_from(id);
                 }
                 Err(e) => diag::warn!("{from}: {GUI_DEF} {id}: cannot build window: {e}"),
             }
@@ -337,6 +343,7 @@ impl Host {
         self.forget_activity(id);
         // what its widgets keep is taken before the window goes
         self.remember_window(id);
+        self.told_kept.remove(&id);
         if self.window_defs.remove(&id).is_some() {
             // The lists it drew go with it, unless another window names them.
             self.sync_lists();

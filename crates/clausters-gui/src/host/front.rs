@@ -501,6 +501,11 @@ pub(crate) trait Front {
                     seq,
                     args,
                 } => {
+                    // **A verb of the window's own goes after what it keeps
+                    // with the document**, when that moved: a save writes it
+                    if widget_id == def_id {
+                        self.tell_kept(def_id);
+                    }
                     // **One message, whoever it goes to**: a host that owns
                     // what it draws is delivered it in memory, and every other
                     // one sends it and waits.
@@ -519,6 +524,21 @@ pub(crate) trait Front {
             }
         }
         self.gesture_effects_end(any);
+    }
+
+    /// **Window `def`'s owner is told what it keeps with the document**
+    /// (`"kept" json`), when a gesture moved it: at the gesture's end (a
+    /// release, a key, a wheel's notch) and before a verb of the window's
+    /// own, never per frame of a drag.
+    fn tell_kept(&mut self, def: i32) {
+        let Some(kept) = self.host_mut().kept_to_tell(def) else {
+            return;
+        };
+        let seq = self.host().outbox.borrow_mut().stamp(def, def);
+        let told = self.host().event_message(def, seq, kept);
+        if !self.host_mut().deliver(def, &told) {
+            self.emit(def, told);
+        }
     }
 
     /// **A client asked for verb `verb` on window `def`** (`/gui_verb`):
@@ -624,6 +644,7 @@ pub(crate) trait Front {
         self.apply_gesture_effects(effects);
         self.repoint(def);
         self.settled(def, Settled::Key);
+        self.tell_kept(def);
         true
     }
 
@@ -786,6 +807,7 @@ pub(crate) trait Front {
         self.apply_gesture_effects(effects);
         self.show_pointer(def);
         self.settled(def, Settled::Release);
+        self.tell_kept(def);
     }
 
     /// The wheel, `steps` notches of it: the machine zooms, scrolls or pans
@@ -799,6 +821,7 @@ pub(crate) trait Front {
         };
         let effects = hand.gestures.wheel(host, &ctx, cx, cy, steps);
         self.apply_gesture_effects(effects);
+        self.tell_kept(def);
     }
 
     /// **The window came back, or went**: an owner that asked is told,

@@ -999,6 +999,68 @@ fn a_timeline_view_finds_its_window_as_it_was_left() {
     assert_eq!(nav(&host), Some((300.0, 100.0)));
 }
 
+/// **What a widget keeps with the document is its owner's**: told as
+/// `"kept" json` once it moved and only then, never kept by the host, and
+/// handed back in the window's `kept` prop (at a def or a set) onto the
+/// widgets of those names, which is then not told back.
+#[test]
+fn what_a_window_keeps_with_its_document_is_told_and_handed_back() {
+    let mut host = Host::new();
+    let doc = r#"{"type":"window","remember":"Audio","children":[
+        {"id":10,"type":"choice","options":["a","b","c"],
+         "remember":{"name":"mode","with":"document"}},
+        {"id":11,"type":"choice","options":["a","b"],"remember":"look"}
+    ]}"#;
+    host.handle_packet(def_msg(1, doc), from());
+    assert_eq!(host.kept_to_tell(1), None, "nothing moved");
+    let mut effects = Vec::new();
+    host.set_props(10, vec![("index".into(), Value::from(2))], &mut effects);
+    host.set_props(11, vec![("index".into(), Value::from(1))], &mut effects);
+    let told = host.kept_to_tell(1).expect("the mode moved");
+    let OscType::String(verb) = &told[0] else {
+        panic!("{told:?}")
+    };
+    assert_eq!(verb, "kept");
+    let OscType::String(text) = &told[1] else {
+        panic!("{told:?}")
+    };
+    let state: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(state["mode"]["index"], 2);
+    assert!(
+        state.get("look").is_none(),
+        "the application's is the host's"
+    );
+    assert_eq!(host.kept_to_tell(1), None, "told once");
+
+    // freed: the host keeps none of it
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_FREE.into(),
+            args: vec![OscType::Int(1)],
+        }),
+        from(),
+    );
+    assert!(!host.remembered.widgets("Audio").contains_key("mode"));
+    host.handle_packet(def_msg(2, doc), from());
+    let index =
+        |host: &Host| host.window_def(2).and_then(|t| t.find(10)).unwrap().kept()["index"].clone();
+    assert_eq!(index(&host), 0, "opened with no document's state");
+
+    // handed back by the owner, at a set and at a def: laid, and not told back
+    let handed = Value::from(r#"{"mode":{"index":1}}"#);
+    host.set_props(2, vec![("kept".into(), handed)], &mut effects);
+    assert_eq!(index(&host), 1);
+    assert_eq!(host.kept_to_tell(2), None);
+    let with_kept = doc.replacen(
+        r#""remember":"Audio","#,
+        r#""remember":"Audio","kept":{"mode":{"index":2}},"#,
+        1,
+    );
+    host.handle_packet(def_msg(2, &with_kept), from());
+    assert_eq!(index(&host), 2);
+    assert_eq!(host.kept_to_tell(2), None);
+}
+
 /// A window asks for what it declared -- and, with `hug`, for what it holds
 /// on the axes its content settles, keeping the declared number on the
 /// others. This is the workaround it retires: a single control in a window

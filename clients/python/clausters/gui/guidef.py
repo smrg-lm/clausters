@@ -1147,7 +1147,7 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
          dock_edge: str | None = None, dock_tab: bool | None = None,
          dock_fold: bool | None = None,
          dock_tip: str | None = None, dock_icon: str | None = None,
-         remember: str | None = None,
+         remember: str | None = None, kept: dict | None = None,
          header: int | None = None,
          closable: bool | None = None, modified: bool | None = None,
          progress: float | None = None, progress_label: str | None = None,
@@ -1270,6 +1270,12 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     their kind, ``Audio``, ``Multitrack``, ``Score``...). With none the
     window opens at what it declares.
 
+    ``kept`` hands the window **what its document kept** of the state of its
+    widgets that keep with the document (``remember={"name": ...,
+    "with": "document"}``), by their names: the ``"kept"`` event the
+    window's owner was told last, as it wrote it with the document. It is
+    laid over those widgets as a set lays it, and is not told back.
+
     ``header`` names the child whose **strip of tools is the window's
     header** -- a ``docs`` element's way back and find, a ``post`` with
     ``tools`` -- drawn in a band along the window's top rather than along
@@ -1345,6 +1351,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
         extra["dock_icon"] = dock_icon
     if remember is not None:
         extra["remember"] = remember
+    if kept is not None:
+        extra["kept"] = kept
     if header is not None:
         extra["header"] = header
     if closable is not None:

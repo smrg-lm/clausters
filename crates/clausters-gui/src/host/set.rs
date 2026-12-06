@@ -143,6 +143,14 @@ impl Host {
                 None => diag::warn!("{GUI_SET}: used is a path"),
             }
         }
+        // `kept` on a window is not a prop either: it is what the window's
+        // document kept, laid over the widgets that keep with it
+        let (props, kept): (Vec<_>, Vec<_>) = props
+            .into_iter()
+            .partition(|(k, _)| k != "kept" || !self.window_defs.contains_key(&id));
+        for (_, state) in kept {
+            self.lay_kept(id, &state, effects);
+        }
         let keys: Vec<&String> = props.iter().map(|(k, _)| k).collect();
         // A key that writes into an element (a post window's text) is applied
         // to it and kept nowhere: the document holds props, not what was
