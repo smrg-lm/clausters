@@ -552,6 +552,10 @@ impl Curve {
 }
 
 impl Element for Curve {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "editable" => {

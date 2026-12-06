@@ -180,6 +180,13 @@ strip) are that same widget configured down.
   is also read over the tabs of the dock's panel that shows it: the gap where
   a tab would open is marked, and the place reported is ``{"tab": i}``, the
   gap's index among the panel's tabs.
+- ``remember`` -- inside a window that names a key, the name this widget's
+  state is kept under: ``"name"``, or ``{"name": ..., "with": "document"}``
+  for a state its window's owner keeps with the document (``"application"``,
+  kept by the host for every document, is the default). What is kept is
+  what the element declares of its state and what every widget has (a
+  view's zoom and scroll, a scroll's view, a panel's fold, a divider's
+  size), restored as a set restores it the next time the window is defined.
 
 **A menu is a tree of entries, and a prop.** `menu` builds the tree and three
 props carry it: ``menu=`` on a `view` is the window's **menu bar**, ``menu=`` on
@@ -1254,13 +1261,14 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     stands in a column of the dock, by a fold mark after the grip; off by
     default, so the panel's bar is what it always was.
 
-    ``remember`` names **the key the host keeps the window's size under**:
-    a window that names one opens at the size it was last left at, closed
-    and opened again or in the next run, over its ``w``/``h`` and its
-    ``hug``. The size is the host's, kept beside its configuration; the key
-    is what the window is (the applications name their kind, ``Audio``,
-    ``Multitrack``, ``Score``...). With none the window opens at what it
-    declares.
+    ``remember`` names **the key the host keeps what the window was left as
+    under**: a window that names one opens at the size it was last left at,
+    closed and opened again or in the next run, over its ``w``/``h`` and its
+    ``hug``, and its widgets that name themselves (their own ``remember``)
+    find their state as it was left. It is the host's, kept beside its
+    configuration; the key is what the window is (the applications name
+    their kind, ``Audio``, ``Multitrack``, ``Score``...). With none the
+    window opens at what it declares.
 
     ``header`` names the child whose **strip of tools is the window's
     header** -- a ``docs`` element's way back and find, a ``post`` with

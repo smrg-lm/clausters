@@ -788,6 +788,16 @@ export interface WidgetOptions {
      * reported is `{ tab: i }`, the gap's index among the panel's tabs.
      */
     takes?: Takes | readonly Takes[];
+    /**
+     * Inside a window that names a key, the name this widget's state is
+     * kept under: `"name"`, or `{ name, with: "document" }` for a state its
+     * window's owner keeps with the document (`"application"`, kept by the
+     * host for every document, is the default). What is kept is what the
+     * element declares of its state and what every widget has (a view's
+     * zoom and scroll, a scroll's view, a panel's fold, a divider's size),
+     * restored as a set restores it the next time the window is defined.
+     */
+    remember?: string | { name: string; with?: "application" | "document" };
     [prop: string]: unknown;
 }
 
@@ -1688,12 +1698,14 @@ export function view(
      */
     dockIcon?: string;
     /**
-     * **The key the host keeps the window's size under**: a window that
-     * names one opens at the size it was last left at, closed and opened
-     * again or in the next run, over its `w`/`h` and its `hug`. The size is
-     * the host's, kept beside its configuration; the key is what the window
-     * is (the applications name their kind, `Audio`, `Multitrack`,
-     * `Score`...). With none the window opens at what it declares.
+     * **The key the host keeps what the window was left as under**: a window
+     * that names one opens at the size it was last left at, closed and
+     * opened again or in the next run, over its `w`/`h` and its `hug`, and
+     * its widgets that name themselves (their own `remember`) find their
+     * state as it was left. It is the host's, kept beside its configuration;
+     * the key is what the window is (the applications name their kind,
+     * `Audio`, `Multitrack`, `Score`...). With none the window opens at what
+     * it declares.
      */
     remember?: string;
     /**

@@ -24,6 +24,10 @@ fn the_wheel_reads_the_same_shape_the_press_does() {
     #[derive(Debug, Clone)]
     struct Dial;
     impl crate::host::widget::Element for Dial {
+        fn kept(&self) -> &'static [&'static str] {
+            &[]
+        }
+
         fn set(&mut self, _key: &str, _v: &serde_json::Value) -> bool {
             false
         }

@@ -554,6 +554,10 @@ fn display(s: &str) -> std::borrow::Cow<'_, str> {
 }
 
 impl Element for PostView {
+    fn kept(&self) -> &'static [&'static str] {
+        &["autoscroll"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         if let Some(kind) = Kind::named(key) {
             let Some(text) = v.as_str() else {

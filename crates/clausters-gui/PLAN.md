@@ -1548,15 +1548,25 @@ version reads a newer state and the other way round. The declaration is a
 required method of `Element`, so the compiler refuses an element that
 does not say what it keeps, or that it keeps nothing.
 
-- ⬜ **G67 - What an element keeps, and the application's layer.**
+- ✅ **G67 - What an element keeps, and the application's layer.**
+  *(Done 2026-12-06: `Element::kept`, required of every element;
+  `host::widget::kept` (the widget's `remember`, a name or `{"name",
+  "with"}`, since `keep` is a `post`'s prop already, and what every widget
+  keeps); `host::remember` replaced `host::sizes`, kept through a `Record`
+  (a file natively, `web::remember` in a page) and read tolerantly; the
+  host takes it in `remember_window` as a window closes, is freed or the
+  host ends, and lays it over a window defined the first time in
+  `restore_window`. A view on a timeline keeps its group's window, and one
+  asked for before the extent it is a window of is known waits in
+  `TimelineGroups::wanted` until it lands.)*
   - **`Element::kept`**, required: the props of its state a hand changes
     and a later run should find, among the ones its query reports
     (`/gui_query`) and its `/gui_set` takes, so keeping and restoring are
     the two doors that exist. The host adds what is every widget's: an
     axis' window (`view_start`, `view_len`, `y_start`, `y_len`), a
     scroll's view, a panel's fold, a divider's size.
-  - **`keep`**, a prop every widget carries: the stable name its state is
-    kept under in its window, `"name"`, or `{"name", "with"}` where
+  - **`remember`**, a prop every widget carries: the stable name its state
+    is kept under in its window, `"name"`, or `{"name", "with"}` where
     `with` is `"application"` (the default) or `"document"` (G68). A
     widget with none keeps nothing.
   - **The application's layer is the window's `remember`**, which keeps
@@ -1565,12 +1575,13 @@ does not say what it keeps, or that it keeps nothing.
     when the host ends, and laid over a window defined with that key the
     first time it is defined, as `/gui_set`s of those props. The file
     reads the older shape (a size alone).
-  - Both clients' `guidef` take `keep`; `docs/gui-protocol.md` says it.
-  - **Acceptance:** a window with `remember` and widgets with `keep`,
+  - Both clients' `guidef` take `remember`; `docs/gui-protocol.md` says
+    it.
+  - **Acceptance:** a window with `remember` and widgets with `remember`,
     zoomed, scrolled, a panel folded and a divider moved, closed and
     defined again finds them as they were, natively and in a page; a
-    widget with no `keep` and a key the window does not have are left
-    as they are.
+    widget with no `remember` and a key the window does not have are
+    left as they are.
 - ⬜ **G68 - The document's layer.** A widget kept `with` the document is
   the window owner's to keep: the host tells it its kept state as it
   changes (`"kept" json`, at the end of the gesture that moved it, never

@@ -104,6 +104,10 @@ impl Number {
 }
 
 impl Element for Number {
+    fn kept(&self) -> &'static [&'static str] {
+        &["value"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "stepper" => crate::host::widget::parse::truthy(v)

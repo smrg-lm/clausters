@@ -208,6 +208,10 @@ fn from_props(props: &Map<String, Value>) -> Button {
 }
 
 impl Element for Button {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "label" => parse::set_label(&mut self.label, v),

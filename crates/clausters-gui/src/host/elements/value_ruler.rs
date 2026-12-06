@@ -62,6 +62,10 @@ fn vertical(dir: RulerDir) -> RulerDir {
 }
 
 impl Element for ValueRuler {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "rules" => v.as_i64().map(|id| self.rules = id as i32).is_some(),

@@ -462,8 +462,9 @@ impl App {
             self.by_winit.remove(&window.id());
         }
         self.unplace_pane(id);
-        // the size it was left at is kept as it closes
-        self.host.sizes.save();
+        // what it was left as is kept as it closes
+        self.host.remember_window(id);
+        self.host.remembered.save();
         // Drop any pending buffer wants this window had, so a finished fetch does
         // not try to fill a window that is gone (or being rebuilt).
         self.fetches.drop_def(id);

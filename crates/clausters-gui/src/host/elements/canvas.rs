@@ -74,6 +74,10 @@ impl Canvas {
 }
 
 impl Element for Canvas {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "shader" => v.as_str().map(|s| self.shader = s.to_string()).is_some(),

@@ -117,6 +117,13 @@ impl Widget {
                 .get("takes")
                 .map(crate::host::widget::takes::parse)
                 .unwrap_or_default(),
+            remember: (node.kind != "window")
+                .then(|| {
+                    props
+                        .get("remember")
+                        .and_then(crate::host::widget::kept::parse)
+                })
+                .flatten(),
             children,
         };
         widget.bind_pane();

@@ -354,6 +354,10 @@ impl Meter {
 }
 
 impl Element for Meter {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "bus" => match v.as_i64() {

@@ -2912,7 +2912,7 @@ opened it.
 - ⬜ **X57 - Each application kept as it was left.** *(Opened 2026-12-06
   by the user; the layers are decided in "Persist an application's
   multi-file workspace", the means are the host's `G67`-`G69`.)* Every
-  application names the widgets whose state it keeps (`keep`) and with
+  application names the widgets whose state it keeps (`remember`) and with
   which layer; the multitrack writes its document's view in its file and
   reads it back; the audio editor, the roll and the score editor have
   theirs kept by the project, by path; the code editor's open files, the

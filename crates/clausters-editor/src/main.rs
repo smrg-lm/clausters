@@ -167,9 +167,9 @@ fn run(cli: Cli) -> Result<(), String> {
     host.headless_scale = cli.scale;
     // a window taken out of the dock opens at the size it was left at
     if !cli.headless
-        && let Some(path) = clausters_gui::host::sizes::default_path()
+        && let Some(path) = clausters_gui::host::remember::default_path()
     {
-        host.sizes = clausters_gui::host::sizes::Sizes::at(path);
+        host.remembered = clausters_gui::host::remember::Remembered::at(path);
     }
     // what a hand used is the host's list, kept where every program of the
     // project keeps it, and a headless editor's hand is a script's

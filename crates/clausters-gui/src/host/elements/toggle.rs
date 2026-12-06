@@ -72,6 +72,10 @@ impl Toggle {
 }
 
 impl Element for Toggle {
+    fn kept(&self) -> &'static [&'static str] {
+        &["value"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             // A number that is the toggle's `on` or its `off` is that state --

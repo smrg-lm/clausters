@@ -862,9 +862,10 @@ pub(super) struct Shown {
 }
 
 impl Drop for Shown {
-    /// The sizes windows were left at outlive the host.
+    /// What the windows were left as outlives the host.
     fn drop(&mut self) {
-        self.app.host.sizes.save();
+        self.app.host.remember_windows();
+        self.app.host.remembered.save();
     }
 }
 

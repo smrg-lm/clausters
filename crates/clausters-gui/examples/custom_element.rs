@@ -12,10 +12,11 @@
 //!
 //! The element here is a **step pad**: a bar of `steps` cells, lit up to
 //! `count`. A press lights the next one and wraps after the last. It answers
-//! the four questions every element is asked -- what a prop means (`set`), how
-//! big it wants to be (`natural`), what it looks like (`draw`) and what a
-//! press does (`press`) -- and reports its count as its value, so whoever
-//! listens to the window hears `/gui_event <id> <count>` at each press.
+//! the five questions every element is asked -- what a prop means (`set`), how
+//! big it wants to be (`natural`), what it looks like (`draw`), what a press
+//! does (`press`) and what of it is kept when its window goes (`kept`) -- and
+//! reports its count as its value, so whoever listens to the window hears
+//! `/gui_event <id> <count>` at each press.
 //!
 //! What it leaves out is everything it does not need, which is the point of
 //! the trait's defaults: no axis, no samples, no keys, no drag.
@@ -117,6 +118,20 @@ impl Element for StepPad {
         Claim::value(OscType::Int(self.count))
     }
 
+    /// What a query reads back beside the value: the count, as the prop
+    /// `set` takes.
+    fn info(&self) -> Vec<(String, Value)> {
+        vec![("count".into(), Value::from(self.count))]
+    }
+
+    /// **What is kept when its window goes**: the count, where the window
+    /// and the pad name themselves (`remember`), so a pad defined again finds
+    /// the cells a hand lit. Required of every element, so one that keeps
+    /// nothing says so (`&[]`).
+    fn kept(&self) -> &'static [&'static str] {
+        &["count"]
+    }
+
     fn clone_box(&self) -> Box<dyn Element> {
         Box::new(self.clone())
     }
@@ -135,9 +150,21 @@ fn main() -> Result<(), String> {
             .prop("w", 420)
             .prop("h", 160)
             .prop("layout", "col")
+            .prop("remember", "step_pads")
             .child(tree::node("label").id(2).prop("text", "press a pad"))
-            .child(tree::node(STEP_PAD).id(3).prop("steps", 4))
-            .child(tree::node(STEP_PAD).id(4).prop("steps", 8).prop("count", 3)),
+            .child(
+                tree::node(STEP_PAD)
+                    .id(3)
+                    .prop("steps", 4)
+                    .prop("remember", "short"),
+            )
+            .child(
+                tree::node(STEP_PAD)
+                    .id(4)
+                    .prop("steps", 8)
+                    .prop("count", 3)
+                    .prop("remember", "long"),
+            ),
     );
 
     // The windowed front wants a socket for the scripts it could be driven by;

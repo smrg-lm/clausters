@@ -229,6 +229,10 @@ fn arrow_glyph() -> char {
 }
 
 impl Element for PathBar {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "path" => v

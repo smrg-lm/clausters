@@ -76,6 +76,7 @@ mod input;
 #[cfg(feature = "midi")]
 mod midi;
 mod recent;
+mod remember;
 mod serverleg;
 mod store;
 mod threads;
@@ -487,6 +488,10 @@ impl WebApp {
         // What a hand used is kept there too, as a native host keeps it in
         // its data directory.
         host.keep_recent(Box::new(recent::PageKeep::open()));
+        // and what its windows were left as, as a native host keeps it beside
+        // its configuration
+        host.remembered =
+            crate::host::remember::Remembered::kept_by(Box::new(remember::PageRecord::open()));
         // Text crosses to the browser's clipboard and back (`clipboard`).
         let clipboard_text = clipboard::Text::default();
         host.clipboard

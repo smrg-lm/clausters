@@ -51,6 +51,7 @@ use super::guidef::GuiNode;
 mod apply;
 mod axes;
 pub mod element;
+pub mod kept;
 pub mod own;
 pub(crate) mod parse;
 mod props;
@@ -189,7 +190,7 @@ pub enum WidgetKind {
         /// by default.
         dock_icon: Option<String>,
         /// The `remember` prop: **the key the host keeps this window's size
-        /// under** ([`sizes`](crate::host::sizes)). A window that names one
+        /// under** ([`remember`](crate::host::remember)). A window that names one
         /// opens at the size it was last left at, wherever its owner opens it
         /// from; one that names none opens at its declared size. None by
         /// default.
@@ -424,6 +425,11 @@ pub struct Widget {
     /// The `takes` prop: the carries it takes anywhere over it, as a target
     /// with no code of its own ([`takes`]). Empty for nearly every widget.
     pub takes: Vec<takes::Takes>,
+    /// The `remember` prop of a widget inside a window: the name its state
+    /// is kept under in its window, and with which layer ([`kept`]). `None`
+    /// for nearly every widget, which keeps nothing; a window's own
+    /// `remember` is its key, on its kind.
+    pub remember: Option<kept::Remember>,
     pub children: Vec<Widget>,
 }
 
@@ -721,6 +727,10 @@ impl Widget {
             }
             "takes" => {
                 self.takes = takes::parse(v);
+                true
+            }
+            "remember" if !matches!(self.kind, WidgetKind::Window { .. }) => {
+                self.remember = kept::parse(v);
                 true
             }
             // a window's own: more outlines for the characters its text uses

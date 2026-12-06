@@ -50,6 +50,10 @@ fn from_props(props: &Map<String, Value>) -> Knob {
 }
 
 impl Element for Knob {
+    fn kept(&self) -> &'static [&'static str] {
+        &["value"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         control::set(&mut self.range, key, v)
     }

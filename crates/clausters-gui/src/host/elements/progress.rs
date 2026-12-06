@@ -91,6 +91,10 @@ impl Progress {
 }
 
 impl Element for Progress {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             // Anything that is not a number takes it back to indeterminate:

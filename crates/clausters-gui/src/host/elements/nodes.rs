@@ -44,6 +44,10 @@ fn from_props(props: &Map<String, Value>) -> Nodes {
 }
 
 impl Element for Nodes {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "group" => v.as_i64().map(|n| self.group = n as i32).is_some(),

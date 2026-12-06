@@ -65,6 +65,16 @@ impl Host {
             .unwrap_or(0)
     }
 
+    /// **Whether group `key` waits for the extent of what it shows**: views
+    /// of data whose length the front registers when it lands, none of it
+    /// registered yet. An authoring group (a lane, a roll) navigates its
+    /// empty axis and waits for nothing.
+    fn awaits_extent(&self, key: GroupKey) -> bool {
+        self.timeline_content(key) == 0
+            && !self.group_has_lane(key)
+            && self.roll_grid(key).is_none()
+    }
+
     /// Whether group `key` holds a view that bounds its axis -- a take.
     fn group_bounded(&self, key: GroupKey) -> bool {
         self.timeline_members()
@@ -387,9 +397,16 @@ impl Host {
         }
         let new_total = self.timeline_total(key);
         let span = self.timeline_span(key);
+        let wanted = (!self.awaits_extent(key))
+            .then(|| self.timelines.wanted.remove(&key))
+            .flatten();
         if let Some(time) = self.timelines.states.get_mut(&key) {
             time.edit(|state| {
-                if refit && Self::showing_everything(state.nav.len, old_total) {
+                if let Some(wanted) = wanted {
+                    // the window asked for before the extent was known
+                    state.nav.len = wanted.len;
+                    state.nav.set_start(wanted.start, span);
+                } else if refit && Self::showing_everything(state.nav.len, old_total) {
                     // It was showing exactly the whole timeline: keep showing it all.
                     state.nav = View::full(new_total);
                 } else {
@@ -491,9 +508,23 @@ impl Host {
         };
         let span = self.timeline_span(key);
         let total = self.timeline_total(key);
+        let unmeasured = self.awaits_extent(key);
         let Some(time) = self.timelines.states.get_mut(&key) else {
             return Vec::new();
         };
+        // **asked for before the extent is known**: it waits for the extent,
+        // and is the window then
+        if unmeasured && len.is_some_and(|len| len > 0.0) {
+            let nav = time.frames().nav;
+            self.timelines.wanted.insert(
+                key,
+                View {
+                    start: start.unwrap_or(nav.start).max(0.0),
+                    len: len.unwrap_or(nav.len).max(1.0),
+                },
+            );
+            return self.timeline_roots(key);
+        }
         time.edit(|state| {
             match len {
                 Some(len) if len <= 0.0 => {
@@ -963,6 +994,9 @@ impl Host {
         self.timelines
             .totals
             .retain(|id, _| members.iter().any(|m| m.id == *id));
+        self.timelines
+            .wanted
+            .retain(|key, _| members.iter().any(|m| m.key == *key));
     }
 
     /// Routes the shared timeline keys of one `/gui_set` on timeline widget

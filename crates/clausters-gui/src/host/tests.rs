@@ -878,7 +878,7 @@ fn a_window_opens_at_the_size_it_was_left_at() {
     // made larger by a person on a display at 2: kept in logical pixels
     host.set_ui_scale(1, 2.0);
     host.window_resized(1, (1800, 1000));
-    assert_eq!(host.sizes.get("mixer"), Some((900, 500)));
+    assert_eq!(host.remembered.size("mixer"), Some((900, 500)));
 
     // freed and opened again, under another id: the key is what is kept
     host.handle_packet(def_msg(2, kept), from());
@@ -891,9 +891,112 @@ fn a_window_opens_at_the_size_it_was_left_at() {
     assert_eq!(host.window_size(3), Some((640, 360)));
 
     // a size smaller than the window's floor opens at the floor
-    host.sizes.set("mixer", (1, 1));
+    host.remembered.set_size("mixer", (1, 1));
     let (w, h) = host.window_size(2).unwrap();
     assert!(w > 1 && h > 1, "lifted to the floor: {w}x{h}");
+}
+
+/// **A window finds its widgets as they were left**: what a widget that
+/// names itself keeps (a choice's index, a scroll's view, a view's
+/// vertical window) is taken as the window is freed and set on the widget
+/// of the same name the next time a window of the same key is defined,
+/// under any id; a widget that names nothing is defined as its def says.
+#[test]
+fn a_window_finds_its_widgets_as_they_were_left() {
+    let mut host = Host::new();
+    let kept = r#"{"type":"window","w":420,"h":300,"remember":"mixer","children":[
+        {"id":10,"type":"choice","options":["a","b","c"],"remember":"mode"},
+        {"id":11,"type":"plane","axis":"both","content_w":2000,"content_h":2000,
+         "remember":"page","children":[{"type":"label","text":"x"}]},
+        {"id":12,"type":"toggle","label":"loose"},
+        {"id":13,"type":"signal","view":"trace","data":[0.0,1.0,0.0,-1.0],
+         "remember":{"name":"take","with":"application"}}
+    ]}"#;
+    host.handle_packet(def_msg(1, kept), from());
+    let set = |host: &mut Host, id: i32, key: &str, value: Value| {
+        let mut effects = Vec::new();
+        assert!(host.set_props(id, vec![(key.into(), value)], &mut effects));
+    };
+    set(&mut host, 10, "index", Value::from(2));
+    set(&mut host, 11, "view_y", Value::from(300.0));
+    set(&mut host, 12, "value", Value::from(1));
+    set(&mut host, 13, "y_start", Value::from(0.25));
+    set(&mut host, 13, "y_len", Value::from(0.5));
+    let state = |host: &Host, window: i32, id: i32| {
+        host.window_def(window)
+            .and_then(|tree| tree.find(id))
+            .map(Widget::kept)
+            .unwrap_or_default()
+    };
+    let before = (
+        state(&host, 1, 10),
+        state(&host, 1, 11),
+        state(&host, 1, 13),
+    );
+    assert_eq!(before.0["index"], 2);
+    assert_eq!(before.2["y_len"], 0.5);
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_FREE.into(),
+            args: vec![OscType::Int(1)],
+        }),
+        from(),
+    );
+    // opened again under another id: the key and the names are what is kept
+    host.handle_packet(def_msg(2, kept), from());
+    assert_eq!(state(&host, 2, 10), before.0, "the choice");
+    assert_eq!(
+        state(&host, 2, 11)["view_y"],
+        before.1["view_y"],
+        "the scroll"
+    );
+    assert_eq!(state(&host, 2, 13), before.2, "the view's window");
+    let loose = host.window_def(2).and_then(|t| t.find(12)).unwrap();
+    let WidgetKind::Custom(el) = &loose.kind else {
+        panic!()
+    };
+    assert_eq!(el.value(), Some(OscType::Int(0)), "it names nothing");
+    // a redefinition keeps what is there now, and lays nothing over it
+    set(&mut host, 10, "index", Value::from(0));
+    host.handle_packet(def_msg(2, kept), from());
+    assert_eq!(state(&host, 2, 10)["index"], 0);
+}
+
+/// **A view on a timeline finds the window over it as it was left**, held
+/// by its group, though the extent it is a window of is known only after
+/// the window is defined again.
+#[test]
+fn a_timeline_view_finds_its_window_as_it_was_left() {
+    let mut host = Host::new();
+    let kept = r#"{"type":"window","remember":"take","children":[
+        {"id":21,"type":"signal","view":"trace","link":1,"remember":"wave",
+         "data":[0.0,1.0,0.0,-1.0]}]}"#;
+    host.handle_packet(def_msg(1, kept), from());
+    host.set_timeline_total(21, 1000);
+    let mut effects = Vec::new();
+    host.set_props(
+        21,
+        vec![
+            ("view_start".into(), Value::from(300.0)),
+            ("view_len".into(), Value::from(100.0)),
+        ],
+        &mut effects,
+    );
+    let nav = |host: &Host| {
+        host.timeline_nav(21)
+            .map(|(view, _)| (view.start, view.len))
+    };
+    assert_eq!(nav(&host), Some((300.0, 100.0)));
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_FREE.into(),
+            args: vec![OscType::Int(1)],
+        }),
+        from(),
+    );
+    host.handle_packet(def_msg(2, kept), from());
+    host.set_timeline_total(21, 1000);
+    assert_eq!(nav(&host), Some((300.0, 100.0)));
 }
 
 /// A window asks for what it declared -- and, with `hug`, for what it holds
@@ -1673,6 +1776,10 @@ fn a_registered_element_defines_through_the_rust_door() {
     #[derive(Debug, Clone)]
     struct Pad(i32);
     impl crate::Element for Pad {
+        fn kept(&self) -> &'static [&'static str] {
+            &[]
+        }
+
         fn set(&mut self, _key: &str, _v: &Value) -> bool {
             false
         }

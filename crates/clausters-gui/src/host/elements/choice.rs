@@ -162,6 +162,10 @@ impl Choice {
 }
 
 impl Element for Choice {
+    fn kept(&self) -> &'static [&'static str] {
+        &["index"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "index" => v

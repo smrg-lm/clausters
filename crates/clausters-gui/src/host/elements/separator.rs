@@ -60,6 +60,10 @@ pub fn line_rect(rect: Rect, m: &Metrics) -> Rect {
 }
 
 impl Element for Separator {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "line" => parse::truthy(v).map(|b| self.line = b).is_some(),

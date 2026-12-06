@@ -171,6 +171,10 @@ impl Score {
 }
 
 impl Element for Score {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         let data = &mut self.data;
         match key {

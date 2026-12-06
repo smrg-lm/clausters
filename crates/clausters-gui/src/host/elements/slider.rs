@@ -72,6 +72,10 @@ impl Slider {
 }
 
 impl Element for Slider {
+    fn kept(&self) -> &'static [&'static str] {
+        &["value"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "vertical" => parse::truthy(v).map(|b| self.vertical = b).is_some(),

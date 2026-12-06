@@ -330,6 +330,10 @@ pub(crate) fn edit_key(
 }
 
 impl Element for Text {
+    fn kept(&self) -> &'static [&'static str] {
+        &["value"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "value" => v

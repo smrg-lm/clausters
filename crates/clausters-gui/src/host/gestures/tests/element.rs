@@ -3,6 +3,10 @@
 use super::*;
 
 impl crate::Element for TestPad {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, _key: &str, _v: &serde_json::Value) -> bool {
         false
     }

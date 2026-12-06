@@ -320,6 +320,12 @@ pub struct TimelineGroups {
     /// nothing (see [`Host::selection_addressee`](crate::host::Host::selection_addressee)). Last selection wins,
     /// because it is the only ordering a window has over its views.
     pub(crate) last_selected: Option<i32>,
+    /// **A window asked for before its group knew its extent**, in frames:
+    /// a view laid over a window defined again (what it was left as) or set
+    /// by a script before the data landed. A window set against no extent
+    /// is clamped to nothing, so it waits here and is the window once the
+    /// first extent is registered, in place of the fit a fresh group takes.
+    pub(crate) wanted: HashMap<GroupKey, View>,
 }
 
 impl TimelineGroups {

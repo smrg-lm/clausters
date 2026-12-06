@@ -894,6 +894,10 @@ impl Files {
 }
 
 impl Element for Files {
+    fn kept(&self) -> &'static [&'static str] {
+        &["sort", "show_hidden"]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "path" => match v.as_str() {

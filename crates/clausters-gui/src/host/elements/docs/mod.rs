@@ -1342,6 +1342,10 @@ pub(crate) fn ink_held(theme: &Theme, ink: Ink, held: Option<usize>) -> Color {
 }
 
 impl Element for DocsView {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "books" => structure(v)

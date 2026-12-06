@@ -142,6 +142,10 @@ impl SignalElement {
 }
 
 impl Element for SignalElement {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         self.apply(key, v)
     }

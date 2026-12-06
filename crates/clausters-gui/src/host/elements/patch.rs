@@ -113,6 +113,10 @@ impl Patch {
 }
 
 impl Element for Patch {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             // The whole patch at once (its parts are arrays, and a `/gui_set`

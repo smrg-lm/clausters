@@ -180,6 +180,10 @@ fn note_args(pitch: i32, velocity: i32, state: i32, channel: i32) -> Vec<OscType
 }
 
 impl Element for Keys {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             // A range change re-normalizes (min white-snapped) and drops held

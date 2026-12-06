@@ -1844,6 +1844,16 @@ pub trait Element: fmt::Debug {
         Vec::new()
     }
 
+    /// **What of its state is kept when its window goes**: the names of the
+    /// props a hand changes and a later run should find as it left them,
+    /// among what its query reports ([`Element::info`], and `value`) and its
+    /// `/gui_set` takes, so keeping and restoring are the two doors that
+    /// already exist. Kept only for a widget its window names (`remember`,
+    /// [`crate::host::widget::kept`]). **Required**, so an element added
+    /// later says what it keeps, or that it keeps nothing (`&[]`): no store
+    /// names a field.
+    fn kept(&self) -> &'static [&'static str];
+
     /// What this element reads from outside itself.
     fn needs(&self) -> Needs {
         Needs::default()
@@ -3467,6 +3477,10 @@ mod tests {
     }
 
     impl Element for Counter {
+        fn kept(&self) -> &'static [&'static str] {
+            &[]
+        }
+
         fn set(&mut self, key: &str, v: &Value) -> bool {
             match key {
                 "count" => v.as_i64().map(|n| self.count = n as i32).is_some(),

@@ -200,9 +200,9 @@ mod define;
 mod dialogs;
 #[cfg(test)]
 mod monitor_tests;
+pub mod remember;
 mod scripted;
 mod set;
-pub mod sizes;
 mod takes;
 #[cfg(test)]
 mod tests;
@@ -776,7 +776,7 @@ pub struct Host {
     /// **The sizes windows were last left at**, by their `remember` key
     /// ([`sizes`]). The native shell points it at its file; elsewhere it
     /// remembers for as long as the host runs.
-    pub sizes: sizes::Sizes,
+    pub remembered: remember::Remembered,
     /// **Where the dock's window opens on the screen**: its outer corner,
     /// in the screen's pixels, as a dock's state answered it (`position`)
     /// -- the place an application left it at. A desktop that does not let
@@ -963,7 +963,7 @@ impl Host {
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             question: None,
             dock_opens: None,
-            sizes: sizes::Sizes::default(),
+            remembered: remember::Remembered::default(),
             dock_at: None,
             follow_block: 0.0,
             resolved_metrics: HashMap::new(),
@@ -1482,7 +1482,7 @@ impl Host {
     /// The size window `id` was last left at, logical, where it names a key
     /// and the host has one under it.
     fn remembered_size(&self, id: i32) -> Option<(u32, u32)> {
-        self.sizes.get(self.window_remember_key(id)?)
+        self.remembered.size(self.window_remember_key(id)?)
     }
 
     /// **Window `id` was made `(w, h)` physical pixels** by a person: kept
@@ -1494,7 +1494,7 @@ impl Host {
             return;
         };
         let logical = |v: u32| ((v as f32) / scale).round().max(1.0) as u32;
-        self.sizes.set(&key, (logical(w), logical(h)));
+        self.remembered.set_size(&key, (logical(w), logical(h)));
     }
 
     /// **The smallest window `id` may be made**, in physical pixels: its

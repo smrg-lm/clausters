@@ -464,6 +464,10 @@ impl boxes::Holder for Multitrack {
 /// four facet doors, so a reader can see *what this element is* without reading
 /// what it does.
 impl Element for Multitrack {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         self.apply_prop(key, v)
     }

@@ -251,9 +251,9 @@ impl Look {
         // a window shown on a screen opens at the size it was left at; a
         // headless host's windows open at what they declare, every run
         if !self.headless
-            && let Some(path) = clausters_gui::host::sizes::default_path()
+            && let Some(path) = clausters_gui::host::remember::default_path()
         {
-            host.sizes = clausters_gui::host::sizes::Sizes::at(path);
+            host.remembered = clausters_gui::host::remember::Remembered::at(path);
         }
         // and what a hand used is kept for the next run, as the sizes are:
         // a headless host's hand is a script's

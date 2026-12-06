@@ -1148,6 +1148,10 @@ fn cells(line: &str) -> usize {
 }
 
 impl Element for CodeView {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "text" => v

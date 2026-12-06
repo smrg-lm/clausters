@@ -484,6 +484,9 @@ impl WebApp {
         // an application's window is the application's to let go
         #[cfg(feature = "apps")]
         self.host.closed_by_user(def);
+        // what it was left as is kept as it closes
+        self.host.remember_window(def);
+        self.host.remembered.save();
         self.drop_own(def);
         self.shells.undocked.remove(&def);
         self.fetches.drop_def(def);

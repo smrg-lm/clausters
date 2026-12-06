@@ -117,6 +117,10 @@ impl Label {
 }
 
 impl Element for Label {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "text" => v.as_str().map(|s| self.text = s.to_string()).is_some(),

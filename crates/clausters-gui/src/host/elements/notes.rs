@@ -880,6 +880,10 @@ fn mark_places(
 }
 
 impl Element for Notes {
+    fn kept(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             // Arrays ride a `/gui_set` as their JSON -- the scalar carrier a set

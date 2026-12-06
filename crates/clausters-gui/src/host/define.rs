@@ -141,12 +141,19 @@ impl Host {
                 }
             }
             let held = self.window_defs.get(&id);
+            let first = held.is_none();
             match self.build_tree(id, &node, blobs, held, &was) {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
                     // A list that was open hung off the tree that just went.
                     self.popups.remove(&id);
                     self.tree_changed(id, effects);
+                    // **a window defined the first time finds what its
+                    // widgets were left as**; a redefinition keeps what
+                    // they are now
+                    if first {
+                        self.restore_window(id, effects);
+                    }
                 }
                 Err(e) => diag::warn!("{from}: {GUI_DEF} {id}: cannot build window: {e}"),
             }
@@ -328,6 +335,8 @@ impl Host {
         }
         self.drawn_clocks.remove(&id);
         self.forget_activity(id);
+        // what its widgets keep is taken before the window goes
+        self.remember_window(id);
         if self.window_defs.remove(&id).is_some() {
             // The lists it drew go with it, unless another window names them.
             self.sync_lists();
