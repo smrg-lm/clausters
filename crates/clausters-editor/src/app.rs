@@ -23,7 +23,7 @@ use crate::arrangement;
 use crate::docs::Book;
 use crate::filedialog::{self, Form};
 use crate::platform::{self, Language, MonoFamily, Offers, Platform, Purpose, Read};
-use crate::settings::{Settings, ThemePref};
+use crate::settings::{Settings, ThemePref, WORKSPACE_KEY, Workspace};
 use crate::wire::{self, Link, Said};
 use crate::{config, theme};
 use clausters_apps::forms::{PATH, buttons, caption, field, footer_of, help};
@@ -406,6 +406,13 @@ pub struct App {
     /// **The files the start opens, still being read**: once the last is
     /// in, the start goes on ([`Self::started`]). `None` once it has.
     opening: Option<usize>,
+    /// **What the editor is left as now** -- its files, the one on screen,
+    /// its dock -- kept in the project's entry, or in the settings outside a
+    /// project ([`Workspace`]).
+    workspace: Workspace,
+    /// The files the command line named, opened once the project's entry
+    /// is read ([`App::start`]).
+    named: Option<Vec<PathBuf>>,
     /// Whether a file the start asked for opened.
     opened: bool,
     /// What the file dialog up was opened for.
@@ -463,6 +470,8 @@ impl App {
             split: false,
             fonts: Vec::new(),
             opening: None,
+            workspace: Workspace::default(),
+            named: None,
             opened: false,
             file_dialog: None,
             dialogs: filedialog::dialogs(),
@@ -509,11 +518,40 @@ impl App {
         self.open_docs();
         self.open_project_panel();
         self.keep_project();
-        // the files of the last run, then the ones the command line names,
-        // the last of them on screen
+        // **what the last run left**: the project's entry, which the host
+        // answers, or the settings' outside a project
+        if self.project.is_some() {
+            self.named = Some(cli);
+            self.link.send(
+                "/gui_keep",
+                vec![
+                    OscType::Int(project::KEPT),
+                    OscType::String(WORKSPACE_KEY.into()),
+                ],
+            );
+            return;
+        }
+        self.workspace = self.settings.workspace.clone();
+        self.reopen(cli);
+    }
+
+    /// **The project's entry is read**: what the last run left of the editor
+    /// over the project, none where it left nothing yet.
+    pub(super) fn kept_read(&mut self, reply: &Value) {
+        let Some(cli) = self.named.take() else {
+            return;
+        };
+        let entry = reply["ok"]["entry"].clone();
+        self.workspace = serde_json::from_value(entry).unwrap_or_default();
+        self.reopen(cli);
+    }
+
+    /// **The files of the last run, then the ones `cli` names**, the last of
+    /// them on screen, read before the start goes on (`started`).
+    fn reopen(&mut self, cli: Vec<PathBuf>) {
         let mut reading = 0;
         if self.settings.reopen_files {
-            for path in self.settings.open_files.clone() {
+            for path in self.workspace.open_files.clone() {
                 reading += usize::from(self.open_path(Path::new(&path), Read::Reopen));
             }
         }
@@ -539,7 +577,7 @@ impl App {
         if !self.opened && self.files.is_empty() {
             self.new_file();
         }
-        if let Some(active) = self.settings.active_file.clone()
+        if let Some(active) = self.workspace.active_file.clone()
             && self.settings.reopen_files
             && let Some(win) = self.file_at(Path::new(&active)).map(|f| f.win)
         {
@@ -656,6 +694,10 @@ impl App {
                 seq: project::OPENED_TO_IMPORT,
                 reply,
             } => self.opened_to_import(&reply),
+            Said::App {
+                seq: project::KEPT,
+                reply,
+            } => self.kept_read(&reply),
             Said::App { reply, .. } => {
                 if let Some(message) = reply["error"]["message"].as_str() {
                     self.post("info", &format!("{message}\n"));
@@ -1780,10 +1822,11 @@ impl App {
         let Some(layout) = post_page(state).map(|p| &p["layout"]) else {
             return;
         };
-        self.settings.layout = arrangement::rename(layout, &|id| {
+        self.workspace.layout = arrangement::rename(layout, &|id| {
             let win = i32::try_from(id.as_i64()?).ok()?;
             self.role_of(win).map(Value::from)
         });
+        self.keep_workspace();
     }
 
     /// **The editor ends**: what it remembers is written, the session is
@@ -1798,16 +1841,41 @@ impl App {
     }
 
     fn remember_files(&mut self) {
-        self.settings.open_files = self
+        // **not before the last run's are read**: what is open then is not
+        // what the editor is left as
+        if self.named.is_some() {
+            return;
+        }
+        self.workspace.open_files = self
             .files
             .iter()
             .filter_map(|f| f.path.as_ref().map(|p| p.to_string_lossy().into_owned()))
             .collect();
-        self.settings.active_file = self
+        self.workspace.active_file = self
             .active
             .and_then(|a| self.files.iter().find(|f| f.win == a))
             .and_then(|f| f.path.as_ref())
             .map(|p| p.to_string_lossy().into_owned());
+        self.keep_workspace();
+    }
+
+    /// **What the editor is left as, kept where it belongs**: the project's
+    /// entry, which the host keeps among the user's data, or the settings
+    /// outside a project.
+    pub(super) fn keep_workspace(&mut self) {
+        if self.project.is_some() {
+            let entry = serde_json::to_value(&self.workspace).unwrap_or(Value::Null);
+            self.link.send(
+                "/gui_keep",
+                vec![
+                    OscType::Int(project::KEPT_WRITTEN),
+                    OscType::String(WORKSPACE_KEY.into()),
+                    OscType::String(entry.to_string()),
+                ],
+            );
+        } else {
+            self.settings.workspace = self.workspace.clone();
+        }
         self.settings.save();
     }
 
@@ -1839,7 +1907,7 @@ impl App {
             return;
         };
         if self.restore_arrangement() {
-            let kept = self.settings.layout.as_ref().map(arrangement::panes);
+            let kept = self.workspace.layout.as_ref().map(arrangement::panes);
             if !kept.is_some_and(|panes| panes.contains(&json!("project"))) {
                 self.place_project();
             }
@@ -1869,13 +1937,13 @@ impl App {
     }
 
     /// **The arrangement of the last run, put back**: what was kept by role
-    /// ([`Settings::layout`]) in this run's ids, and a file it does not name
+    /// ([`Workspace::layout`]) in this run's ids, and a file it does not name
     /// joined to the group of the first file it does. `false`, and nothing
     /// done, when nothing was kept or what was kept misses a pane this run
     /// shows (the post window, the documentation, every file), which the
     /// first arrangement then places.
     fn restore_arrangement(&mut self) -> bool {
-        let Some(saved) = self.settings.layout.clone() else {
+        let Some(saved) = self.workspace.layout.clone() else {
             return false;
         };
         let Some(layout) = arrangement::rename(&saved, &|role| {
@@ -3649,6 +3717,48 @@ mod tests {
             Box::new(|| {}),
         );
         (link, sent)
+    }
+
+    /// **In a project the editor is found as the project left it**: what it
+    /// reopens is the project's entry, which the host answers, never the
+    /// settings' of no project; and what it is left as is written there.
+    #[test]
+    fn a_project_keeps_what_the_editor_was_left_as() {
+        let (link, sent) = heard();
+        let settings = Settings {
+            reopen_files: true,
+            workspace: Workspace {
+                open_files: vec!["/elsewhere.py".into()],
+                ..Workspace::default()
+            },
+            ..Settings::default()
+        };
+        let mut app = App::new(link, Box::new(Disk::default()), settings);
+        app.project = Some(PathBuf::from("/piece"));
+        app.start(Vec::new());
+        let asked = format!("/gui_keep {} {WORKSPACE_KEY}", project::KEPT);
+        assert!(sent.borrow().contains(&asked), "{:?}", sent.borrow());
+        assert_eq!(app.opening, None, "nothing read before the entry is");
+        sent.borrow_mut().clear();
+        let entry = json!({"open_files": ["/piece/a.py"], "active_file": "/piece/a.py"});
+        app.on(Msg::Host(Said::App {
+            seq: project::KEPT,
+            reply: json!({"ok": {"entry": entry}}),
+        }));
+        assert_eq!(app.workspace.open_files, vec!["/piece/a.py".to_string()]);
+        assert_eq!(app.opening, Some(1), "the project's file is read");
+        // what it is left as goes to the project, and the settings keep theirs
+        app.remember_files();
+        let written = format!("/gui_keep {} {WORKSPACE_KEY} ", project::KEPT_WRITTEN);
+        assert!(
+            sent.borrow().iter().any(|l| l.starts_with(&written)),
+            "{:?}",
+            sent.borrow()
+        );
+        assert_eq!(
+            app.settings.workspace.open_files,
+            vec!["/elsewhere.py".to_string()]
+        );
     }
 
     /// **A file let go over the tabs opens in a tab at the gap**, and the

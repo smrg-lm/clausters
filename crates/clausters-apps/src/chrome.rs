@@ -48,7 +48,7 @@
 //! The menus follow the order audio programs keep: File, Edit, View,
 //! Transport, the application's own (Process, Track), Help.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb};
 
@@ -685,6 +685,35 @@ pub fn address(window: &mut Value, main: i32) {
     if let Some(map) = window.as_object_mut() {
         map.insert("main".into(), json!(main));
     }
+}
+
+/// **Which layer a widget's state is kept by** ([`remember`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The application's: the same for every document and project, kept by
+    /// the host under the window's key (a panel folded, its width).
+    Application,
+    /// The document's: the view of what the window works on, kept with the
+    /// document where its file has room for it and by the project, by its
+    /// path, where it has none.
+    Document,
+}
+
+/// **The window's word for what its widgets that keep with the document
+/// were left as**: `"kept" json`, read by every editor's turn
+/// ([`crate::turn`]).
+pub const KEPT: &str = "kept";
+
+/// **`node` keeps its state under `name`**, by the `layer` that keeps it:
+/// what the host takes as its window goes and lays back over it the next
+/// time it is drawn. Which props are kept is the element's to declare, so
+/// an application names the widget and never its fields.
+pub fn remember(node: &mut Map<String, Value>, name: &str, layer: Kept) {
+    let value = match layer {
+        Kept::Application => json!(name),
+        Kept::Document => json!({"name": name, "with": "document"}),
+    };
+    node.insert("remember".into(), value);
 }
 
 /// **A window dressed as `app`**: its menu bar, its toolbar on top, and the

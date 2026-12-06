@@ -33,6 +33,8 @@ pub fn section(title: &str, folded: bool, children: Vec<Value>) -> Map<String, V
     section.insert("collapsed".into(), json!(folded));
     section.insert("hug".into(), json!(true));
     section.insert("children".into(), Value::Array(children));
+    // folded or open as a hand left it, for every document
+    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
     section
 }
 
@@ -44,7 +46,10 @@ pub fn column(sections: Vec<Value>, width: f64) -> Option<Value> {
     if sections.is_empty() {
         return None;
     }
-    Some(json!({
+    // **as wide and as scrolled as a hand left it**, named by its first
+    // section, so two panels of one window are two names
+    let name = format!("{} panel", sections[0]["title"].as_str().unwrap_or(""));
+    let mut column = json!({
         "type": "plane",
         "flow": "col",
         "axis": "y",
@@ -54,7 +59,11 @@ pub fn column(sections: Vec<Value>, width: f64) -> Option<Value> {
         "margin": MARGIN,
         "pack": true,
         "children": sections,
-    }))
+    });
+    if let Some(map) = column.as_object_mut() {
+        crate::chrome::remember(map, &name, crate::chrome::Kept::Application);
+    }
+    Some(column)
 }
 
 /// **A panel of several `parts`, one section under `title`**: it folds

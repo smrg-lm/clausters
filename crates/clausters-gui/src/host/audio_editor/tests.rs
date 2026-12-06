@@ -4441,3 +4441,51 @@ fn a_project_opens_the_windows_it_was_left_with() {
     let _ = std::fs::remove_file(&kept_path);
     let _ = std::fs::remove_dir(&folder);
 }
+
+/// **A take is found as it was left in the project**: the audio editor's
+/// window over the take keeps with the document, and a sound file has no
+/// room for it, so the project keeps it by the file's path; the window
+/// opened over the file again finds its zoom.
+#[test]
+fn an_audio_window_finds_its_zoom_in_the_project() {
+    use crate::host::remember::{HOST_ENTRY, Projects};
+    let folder = std::env::temp_dir().join(format!("host-zoom-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let root = folder.to_string_lossy().into_owned();
+    let path = take("zoom-in-project", 48_000);
+    let mut host = host();
+    host.set_project(Some(clausters_core::formats::project::Project::told(
+        folder.clone(),
+    )));
+    host.keep_projects(Projects::kept_by(Box::new(Shared::default())), false);
+    let window = opened(&mut host, &path);
+    let take_view = widget_of(&host, window);
+    let mut effects = Vec::new();
+    host.set_props(
+        take_view,
+        vec![
+            ("view_start".into(), json!(12_000.0)),
+            ("view_len".into(), json!(6_000.0)),
+        ],
+        &mut effects,
+    );
+    let nav = |host: &Host, id: i32| host.timeline_nav(id).map(|(v, _)| (v.start, v.len));
+    assert_eq!(nav(&host, take_view), Some((12_000.0, 6_000.0)));
+    // the gesture's end tells it, and the project keeps it by the path
+    assert!(host.kept_to_tell(window).is_some(), "the zoom moved");
+    host.closed_by_user(window);
+    until(&mut host, "the window never closed", |h| {
+        !h.owns_audio(window)
+    });
+    let entry = host.projects.entry(&root, HOST_ENTRY).expect("kept");
+    assert_eq!(entry["documents"][&path]["take"]["view_len"], 6_000.0);
+    assert!(entry.get("windows").is_none(), "no window is open over it");
+
+    let again = opened(&mut host, &path);
+    let view = widget_of(&host, again);
+    until(&mut host, "the zoom never came back", |h| {
+        nav(h, view) == Some((12_000.0, 6_000.0))
+    });
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir(&folder);
+}

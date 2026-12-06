@@ -238,6 +238,7 @@ impl Editing {
             self.measure_multitrack(member, measured, ran)?;
         }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            editor.file_mut().opened(&doc);
             editor.file_mut().doc = Some(doc);
             editor.file_mut().disk = path.as_deref().map(crate::on_disk::OnDisk::found);
             editor.file_mut().path = path;

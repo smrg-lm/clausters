@@ -126,6 +126,12 @@ pub struct MultitrackView {
         skip_serializing_if = "clausters_document::value::omit_empty_table"
     )]
     pub take_lanes: BTreeMap<NodeId, TakeLaneView>,
+    /// **What the window's widgets that keep with the document were left
+    /// as**, by the names they keep it under: the host's `"kept"`, carried
+    /// and never read, so a widget the window adds later is kept with
+    /// nothing written here. Laid back over the window as it opens the file.
+    #[serde(default, skip_serializing_if = "Extra::is_empty")]
+    pub kept: Extra,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
     pub extra: Extra,

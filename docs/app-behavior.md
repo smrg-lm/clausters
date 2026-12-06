@@ -502,6 +502,24 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **A window is found as it was left, and what is kept is declared.** Each
+  element names the props of its state that a later run finds
+  (`Element::kept`), each window the widgets whose state it keeps
+  (`remember`) and with which layer, and no store names a field: an element
+  added to an application is kept by declaring it, with nothing written
+  anywhere else. Three layers keep it. **The application's** (a panel
+  folded, its width and scroll, a divider) is the same for every document,
+  kept by the host under the window's key. **The document's** (the view of
+  what the window works on: its zoom, its scroll) goes with the document:
+  in its file where the format has room for it (the multitrack's view), and
+  by the project, by the file's path, where it has none (a sound file, a
+  symbolic score, a sequence). **The project's** is the applications'
+  windows open over it and what each program keeps of it (the code
+  editor's files and arrangement), among the user's data by the project's
+  folder, never in it. Nothing asks to save any of it: it is taken as a
+  gesture ends and as a window closes, and a view is no edit, so it marks
+  nothing unsaved. A redefinition of a window keeps what its widgets are
+  now; a document that is gone is left out of what reopens, and said.
 - **A client reaches every application the same way.** Every application's
   handler answers the same members under the same names, in both clients,
   and an application that does it its own way is the defect: `read()` is a

@@ -143,6 +143,12 @@ export class MultitrackView {
     tracks = new Map<number, TrackView>();
     /** How each lane is drawn, by the lane's id. */
     takeLanes = new Map<number, TakeLaneView>();
+    /**
+     * What the window's widgets that keep with the document were left as, by
+     * the names they keep it under: carried and never read, so a widget the
+     * window adds later is kept with nothing written here.
+     */
+    kept: Extra = {};
     extra: Extra = {};
 
     /** How `track` is drawn, or the default when nobody touched it. */
@@ -235,6 +241,7 @@ export class MultitrackView {
             detail: this.detail,
             tracks: table(this.tracks),
             take_lanes: table(this.takeLanes),
+            kept: { ...this.kept },
         });
     }
 
@@ -260,9 +267,10 @@ export class MultitrackView {
         for (const [id, entry] of Object.entries(whole.take_lanes as Extra)) {
             view.takeLanes.set(Number(id), TakeLaneView.ofWhole(entry as Extra));
         }
+        view.kept = { ...((whole.kept as Extra | undefined) ?? {}) };
         view.extra = unknownFields(whole, "name", "visible", "scroll", "quant",
                           "autofit", "selection", "selected", "focused",
-                          "detail", "tracks", "take_lanes");
+                          "detail", "tracks", "take_lanes", "kept");
         return view;
     }
 }

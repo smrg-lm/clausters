@@ -2224,6 +2224,59 @@ nothing.
     does to a window it opened, are decided here, the same for every
     application.
 
+- ✅ **Persist an application's multi-file workspace** *(ownership audit,
+  2026-10-18)*. Saving an audio file is not saving the open-file set. Define
+  whether file order, focused file and presentation settings belong in a
+  workspace format, how references are resolved across disk/OPFS, and what
+  reopening a missing or changed file means. Do not serialize live resource
+  leases, clipboard contents or pending operations into a GuiDef. The current
+  application-state track keeps this state transient.
+  **Widened by the user, 2026-12-06:** the code editor and each application
+  keep the state of their windows as applications of their kind do by
+  custom, and above all when a project is opened, which brings back what
+  was open in it as it was. Today the code editor keeps its own in
+  `settings.json` (its open files, the dock, the window), one set for every
+  project, and the applications keep none. What is decided first, per
+  application and from the field's conventions (read in the manuals, not
+  invented): what belongs to the **document** and is written in its file
+  (a multitrack's zoom and scroll, a score's view), what to the
+  **project** (the windows open, their documents, the dock's pages), and
+  what to the **application** across projects (its panels shown, its
+  sizes); and what a project opened on another machine, or in a page,
+  makes of what it finds.
+  **Decided with the user, 2026-12-06.** The behavior is the one code
+  editors have for a folder they open, extended to the audio
+  applications: the project is found as it was left the last time, with
+  no command to save it, since a project is a folder and each document is
+  saved by its own Save (`clausters-project.json` stays a marker that
+  holds nothing). The four layers are the ones above, and the manuals of
+  the field agree on where each goes: the view a document is edited in
+  (a multitrack's zoom, scroll and track heights; a score's view) is
+  written in the document when it is saved, as a project's last view is
+  saved with it; what windows are open over the project, with which
+  documents, and the dock's pages and panels, is the project's, kept by
+  the machine (the user's data, by the project's folder) as the folder's
+  workspace is in a code editor, written as it changes and read when the
+  project is opened, so nothing in the folder changes when only a window
+  moved (`docs/app-behavior.md`: what is the user's is written in no
+  project); and an application's own panels and sizes are its settings,
+  for every project. A project opened where no state of it was kept (on
+  another machine, in a page whose storage never held it) opens with the
+  machine's last layout and no window but the documents' own views, which
+  travel in their files, as the field applies the local last view to a
+  project made elsewhere; a document the kept state names that is gone or
+  moved is left out and said, never a window over nothing.
+  **Kept state is declared, never enumerated** (the user, 2026-12-06: the
+  applications keep growing elements whose state has to be kept). No store
+  names a field: each element declares what of it is kept, each window
+  which of its widgets keep theirs and with which layer, and each layer's
+  store holds opaque JSON by stable names, read tolerantly, so an element
+  added later is kept with nothing written anywhere else. The means are
+  the host's, archived in `docs/history/plans/gui.md`, "G67-G69: Kept
+  state, what a window is left as"; the applications' part is `X57`.
+  *(Done 2026-12-06 as `X57`, with the host's G67-G69: the layers are
+  kept as decided above.)*
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

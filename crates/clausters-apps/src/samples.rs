@@ -165,6 +165,8 @@ pub fn window(w: &Window<'_>) -> Value {
     // A take drawn from a summary leaves the host no samples to copy: the
     // editor copies it, naming the takes the span is made of.
     picture.insert("copies".into(), json!("owner"));
+    // the window over the take, kept with it
+    crate::chrome::remember(&mut picture, "take", crate::chrome::Kept::Document);
     if !w.folded.is_empty() {
         picture.insert("folded".into(), json!(w.folded));
     }
@@ -193,6 +195,7 @@ pub fn window(w: &Window<'_>) -> Value {
         lane.insert("takes".into(), takes());
         // A picture of the take, never a surface a hand edits samples on.
         lane.insert("editable".into(), json!(false));
+        crate::chrome::remember(&mut lane, "spectrogram", crate::chrome::Kept::Document);
         if !w.folded.is_empty() {
             lane.insert("folded".into(), json!(w.folded));
         }

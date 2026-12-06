@@ -126,6 +126,10 @@ class MultitrackView:
     tracks: dict = field(default_factory=dict)
     #: How each take lane is drawn, by the take lane's id.
     take_lanes: dict = field(default_factory=dict)
+    #: What the window's widgets that keep with the document were left as,
+    #: by the names they keep it under: carried and never read, so a widget
+    #: the window adds later is kept with nothing written here.
+    kept: dict = field(default_factory=dict)
     extra: dict = field(default_factory=dict)
 
     def track(self, track: "Track") -> TrackView:
@@ -183,6 +187,7 @@ class MultitrackView:
             "focused": self.focused, "detail": self.detail,
             "tracks": {str(id): v._fields() for id, v in self.tracks.items()},
             "take_lanes": {str(id): v._fields() for id, v in self.take_lanes.items()},
+            "kept": dict(self.kept),
         })
 
     @classmethod
@@ -190,7 +195,7 @@ class MultitrackView:
         """A view from the crate's JSON, read by the crate."""
         whole = _read("multitrack_view", written)
         known = ("name", "visible", "scroll", "quant", "autofit", "selection",
-                 "selected", "focused", "detail", "tracks", "take_lanes")
+                 "selected", "focused", "detail", "tracks", "take_lanes", "kept")
         span = lambda v: None if v is None else Span(v["start"], v["end"])  # noqa: E731
         return cls(
             name=whole.get("name"),
@@ -205,5 +210,6 @@ class MultitrackView:
             tracks={int(id): TrackView._of_whole(v) for id, v in whole["tracks"].items()},
             take_lanes={int(id): TakeLaneView._of_whole(v)
                         for id, v in whole["take_lanes"].items()},
+            kept=dict(whole.get("kept", {})),
             extra=_unknown_fields(whole, *known),
         )

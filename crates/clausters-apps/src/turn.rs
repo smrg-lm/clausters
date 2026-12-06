@@ -216,6 +216,12 @@ pub trait Converse {
     ) -> Option<Option<String>> {
         None
     }
+    /// **What the window's widgets that keep with the document were left
+    /// as** (`"kept"`, [`crate::chrome::remember`]), by their names: kept
+    /// with the document where its file has room for it. An editor whose
+    /// file has none leaves it to the project, by path, so by default it
+    /// keeps nothing.
+    fn kept(&mut self, _state: serde_json::Map<String, Value>) {}
     /// **Whether the window is the work's only holder**, so a close with
     /// something unsaved asks first ([`crate::closing`]). A client holds its
     /// own structure and loses nothing by a close, so by default no.
@@ -342,6 +348,24 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
             message.seq,
             out.version(),
             said.flatten(),
+            Vec::new(),
+        ));
+        return out;
+    }
+    // **What the window's widgets that keep with the document were left
+    // as**, by one rule too: the editor keeps it where its file has room
+    if message.addr == "/gui_event" && message.is_window && message.tag == crate::chrome::KEPT {
+        if let Some(Value::Object(state)) = args.get(4).and_then(|v| match v {
+            Value::String(text) => serde_json::from_str(text).ok(),
+            other => Some(other.clone()),
+        }) {
+            editor.kept(state);
+        }
+        out.set_turn(Kind::Route);
+        out.set_answer(conversation::answer(
+            message.seq,
+            out.version(),
+            None,
             Vec::new(),
         ));
         return out;

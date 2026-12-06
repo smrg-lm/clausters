@@ -157,12 +157,17 @@ among the folders the desktop looks in.
   2 spaces or 4 (the default).
 - **Reopening the last session's files** (File → Preferences, off by default):
   at startup each editor opens again the files it had open, and shows the one
-  that was on screen. Started over no file and in no project, it opens the
-  project it was in too.
+  that was on screen, with the panels as they were arranged and the
+  applications' windows that were open over the project. Started over no
+  file and in no project, it opens the project it was in too. **Each project
+  is found as it was left**: in a project, the files, the one on screen and
+  the arrangement are the project's, kept by the GUI host in `projects.json`
+  in the data folder (`$XDG_DATA_HOME/clausters`) by the project's folder and
+  never inside it; outside a project they are in `settings.json`.
 - The environment, the documentation folder and the startup code are kept in
   `~/.config/clausters-editor/config.json`; the theme, the size of the text,
-  the indentation, the panels' arrangement, the open files and the window's
-  size and place in `settings.json` beside it. File → Open Recent's list is
+  the indentation and the window's size and place in `settings.json` beside
+  it. File → Open Recent's list is
   the GUI host's, every program's of the project, kept in `recent.json` in
   the data folder (`$XDG_DATA_HOME/clausters`).
   The folders are the platform's own under the program's name

@@ -44,15 +44,13 @@ pub struct Settings {
     /// At start, the files and the project open when the editor was closed
     /// open again.
     pub reopen_files: bool,
-    /// The files open now, in tab order, kept whether or not `reopen_files`
-    /// is on so that turning it on finds them.
-    pub open_files: Vec<String>,
-    /// The one on screen.
-    pub active_file: Option<String>,
+    /// **What the editor was left as outside any project**: its files, the
+    /// one on screen and the dock. In a project it is the project's, kept by
+    /// the host among the user's data ([`Workspace`]).
+    #[serde(flatten)]
+    pub workspace: Workspace,
     /// The project the editor was in, opened again as the files are.
     pub project: Option<String>,
-    /// The dock's arrangement as it answered it, by the panels' roles.
-    pub layout: Option<Value>,
     /// The window's size, in logical pixels.
     pub window: Option<(u32, u32)>,
     /// Where the window was on the screen, its outer corner in the screen's
@@ -72,16 +70,34 @@ impl Default for Settings {
             indent: "4".into(),
             recent: Vec::new(),
             reopen_files: false,
-            open_files: Vec::new(),
-            active_file: None,
+            workspace: Workspace::default(),
             project: None,
-            layout: None,
             window: None,
             position: None,
             font: None,
         }
     }
 }
+
+/// **What the editor was left as over a project, or over none**: the files
+/// open, the one on screen and the dock's arrangement. Outside a project it
+/// is in the settings; in one it is the editor's entry of the project
+/// (`/gui_keep`, under [`WORKSPACE_KEY`]), so each project opens as it was
+/// left and none of it is written in the project's folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Workspace {
+    /// The files open, in tab order, kept whether or not `reopen_files` is
+    /// on so that turning it on finds them.
+    pub open_files: Vec<String>,
+    /// The one on screen.
+    pub active_file: Option<String>,
+    /// The dock's arrangement as it answered it, by the panels' roles.
+    pub layout: Option<Value>,
+}
+
+/// The key the editor keeps its entry of a project under.
+pub const WORKSPACE_KEY: &str = "clausters-editor";
 
 const NAME: &str = "settings.json";
 

@@ -13,7 +13,7 @@ use std::io;
 use std::path::PathBuf;
 
 use clausters_core::formats::project::{Data, Project};
-use serde_json::json;
+use serde_json::{Map, json};
 
 use super::apps::app_reply;
 use super::protocol::{int_arg, string_arg};
@@ -87,7 +87,7 @@ impl Host {
                 None => Ok(json!({"entry": self.projects.entry(&folder, key)})),
                 Some(Ok(entry)) => {
                     let entry = (!entry.is_null()).then_some(entry);
-                    self.projects.keep(&folder, key, entry);
+                    self.projects.keep(&folder, key, entry, true);
                     Ok(json!({}))
                 }
                 Some(Err(e)) => Err(("value".into(), format!("the entry is no JSON: {e}"))),
@@ -97,14 +97,29 @@ impl Host {
     }
 
     /// **The applications' windows open over the project now**, in the order
-    /// they opened, kept as the host's own entry of it: each its application,
-    /// the file it holds and what its document kept where the file has no
-    /// room for it. A window over no file is not kept, nor one closing as the
-    /// host leaves the project.
+    /// they opened, kept as the host's own entry of it with what their
+    /// documents kept where the files have no room for it, by path. A window
+    /// over no file is not kept, nor one closing as the host leaves the
+    /// project. `save` writes it now; without, it is written with the next
+    /// that does (a window closed, the project left, the host ended).
     pub(crate) fn keep_project_windows(&mut self) {
+        self.note_project_windows(true);
+    }
+
+    /// [`Host::keep_project_windows`], written now or with the next.
+    pub(crate) fn note_project_windows(&mut self, save: bool) {
         let Some(folder) = self.project_folder() else {
             return;
         };
+        let before = self.projects.entry(&folder, HOST_ENTRY);
+        #[cfg_attr(
+            not(any(not(target_arch = "wasm32"), feature = "apps")),
+            allow(unused_mut) // a page with no application adds no document
+        )]
+        let mut documents = before
+            .as_ref()
+            .and_then(|entry| entry["documents"].as_object().cloned())
+            .unwrap_or_default();
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
         let windows: Vec<Value> = self
             .project_windows()
@@ -112,29 +127,45 @@ impl Host {
             .filter(|window| !self.leaving.contains(window))
             .filter_map(|window| {
                 let app = self.app_of(window)?;
-                let path = self
-                    .registry
-                    .get(window)
-                    .and_then(|el| el.props.get("dock_tip"))
-                    .and_then(Value::as_str)
-                    .filter(|path| !path.is_empty())?
-                    .to_string();
-                let mut kept = json!({"app": app, "path": path});
+                let path = self.held_path(window)?;
                 if let Some(state) = self.told_kept.get(&window).filter(|s| !s.is_empty()) {
-                    kept["kept"] = Value::Object(state.clone());
+                    documents.insert(path.clone(), Value::Object(state.clone()));
                 }
-                Some(kept)
+                Some(json!({"app": app, "path": path}))
             })
             .collect();
         #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
         let windows: Vec<Value> = Vec::new();
-        let entry = (!windows.is_empty()).then(|| json!({ "windows": windows }));
-        self.projects.keep(&folder, HOST_ENTRY, entry);
+        let mut entry = Map::new();
+        if !windows.is_empty() {
+            entry.insert("windows".into(), Value::Array(windows));
+        }
+        if !documents.is_empty() {
+            entry.insert("documents".into(), Value::Object(documents));
+        }
+        let entry = (!entry.is_empty()).then_some(Value::Object(entry));
+        self.projects.keep(&folder, HOST_ENTRY, entry, save);
+    }
+
+    /// The file window `window` holds, as its page's tab says it.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    fn held_path(&self, window: i32) -> Option<String> {
+        let path = self.registry.get(window)?.props.get("dock_tip")?.as_str()?;
+        (!path.is_empty()).then(|| path.to_string())
+    }
+
+    /// **What the document at `path` kept in the project**, where its file
+    /// has no room for it: handed to a window drawn over it the first time.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(crate) fn kept_by_path(&mut self, path: &str) -> Option<Value> {
+        let folder = self.project_folder()?;
+        let entry = self.projects.entry(&folder, HOST_ENTRY)?;
+        entry["documents"].get(path).cloned()
     }
 
     /// **The applications' windows that were open over the project, open
-    /// again**, each over its file and handed what its document kept. A file
-    /// that is gone is left out, and said.
+    /// again**, each over its file; what its document kept comes by its path
+    /// as it is drawn. A file that is gone is left out, and said.
     pub(super) fn open_project_windows(&mut self) {
         let Some(folder) = self.project_folder() else {
             return;
@@ -154,13 +185,8 @@ impl Host {
                 diag::warn!("{path} is gone: its {app} window is not opened again");
                 continue;
             }
-            match self.open_app_at(app, path) {
-                Ok(id) => {
-                    if let Some(kept) = window.get("kept").filter(|k| k.is_object()) {
-                        self.pending_kept.insert(id, kept.clone());
-                    }
-                }
-                Err(why) => diag::warn!("{path} did not open in the {app} application: {why}"),
+            if let Err(why) = self.open_app_at(app, path) {
+                diag::warn!("{path} did not open in the {app} application: {why}");
             }
         }
         #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]

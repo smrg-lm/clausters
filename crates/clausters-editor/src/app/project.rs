@@ -47,6 +47,10 @@ pub(super) const PICKED: i32 = 3;
 /// into* names, and of the multitrack opened to import a file into.
 pub(super) const LISTED: i32 = 4;
 pub(super) const OPENED_TO_IMPORT: i32 = 5;
+/// The project's entry of the editor, read ([`App::kept_read`]).
+pub(super) const KEPT: i32 = 6;
+/// The project's entry of the editor, written.
+pub(super) const KEPT_WRITTEN: i32 = 7;
 
 /// The panel's share of the dock's width.
 const SHARE: f64 = 0.18;

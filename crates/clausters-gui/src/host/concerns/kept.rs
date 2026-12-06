@@ -104,6 +104,12 @@ impl Host {
         }
         let text = Value::Object(state.clone()).to_string();
         self.told_kept.insert(window, state);
+        // an application's document with no room for it in its file has it
+        // kept by the project, written with the next save of the entry
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        if self.owns_audio(window) {
+            self.note_project_windows(false);
+        }
         Some(vec![OscType::String(KEPT.into()), OscType::String(text)])
     }
 
@@ -119,8 +125,9 @@ impl Host {
 
     /// **Window `window` is handed what its document kept** (its `kept`
     /// prop, `{name: state}`): each state set on the widget that remembers
-    /// that name with the document, as a `/gui_set` sets it. What it was
-    /// handed is what its owner holds, so it is not told back.
+    /// that name with the document, as a `/gui_set` sets it, once for each
+    /// state handed. What it was handed is what its owner holds, so it is
+    /// not told back.
     pub(crate) fn lay_kept(&mut self, window: i32, kept: &Value, effects: &mut Vec<HostEffect>) {
         let kept = match kept {
             Value::String(text) => serde_json::from_str::<Value>(text).unwrap_or(Value::Null),
@@ -129,9 +136,13 @@ impl Host {
         let Value::Object(kept) = kept else {
             return;
         };
-        if self.told_kept.get(&window) == Some(&kept) {
+        // **what was handed already is not laid again**: an owner hands the
+        // same state with every tree it draws until it opens another document,
+        // and laying it again would undo what a hand did since
+        if self.handed_kept.get(&window) == Some(&kept) {
             return;
         }
+        self.handed_kept.insert(window, kept.clone());
         let Some(tree) = self.window_def(window) else {
             return;
         };

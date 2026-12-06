@@ -218,6 +218,8 @@ pub fn window(w: Window<'_>) -> Value {
     });
     if let (Some(id), Some(map)) = (ids.scroll, scroll.as_object_mut()) {
         map.insert("id".into(), json!(id));
+        // where the page was scrolled to, kept with the score
+        crate::chrome::remember(map, "page", crate::chrome::Kept::Document);
     }
     let line = status.map(|status| {
         let mut line = json!({"type": "label", "text": status, "h": STATUS_H});

@@ -196,6 +196,8 @@ pub fn window(w: &Window<'_>) -> Value {
     multitrack.insert("type".into(), json!("multitrack"));
     multitrack.insert("id".into(), json!(w.widget));
     multitrack.extend(multitrack_props(w));
+    // the window over the tracks, kept in the multitrack's file
+    crate::chrome::remember(&mut multitrack, "tracks", crate::chrome::Kept::Document);
     let mut children = vec![ruler(w), Value::Object(multitrack)];
     let ids = match w.transport {
         Transport::Absent => None,

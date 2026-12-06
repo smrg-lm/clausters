@@ -656,6 +656,9 @@ pub struct Host {
     /// (`"kept"`), or was handed (its `kept` prop): told again only once it
     /// moved ([`concerns::kept`]).
     pub(crate) told_kept: HashMap<i32, serde_json::Map<String, Value>>,
+    /// **What each window's owner last handed it of what its document kept**
+    /// (its `kept` prop): laid once, not again with every tree it draws.
+    pub(crate) handed_kept: HashMap<i32, serde_json::Map<String, Value>>,
     /// **What each window has said**: the status bar's lines, per def id (see
     /// [`status`]). Behind a `RefCell` for the reason
     /// [`outbox`](Self::outbox) is -- a line is written where an edit is
@@ -784,9 +787,6 @@ pub struct Host {
     /// **What each project was left as**, by its folder: the owners'
     /// entries (`/gui_keep`) and the host's own ([`project`]).
     pub projects: remember::Projects,
-    /// **What a window opened again over its document is handed** once it is
-    /// defined: what its document kept, by the window's id ([`project`]).
-    pending_kept: HashMap<i32, Value>,
     /// **The applications' windows closing as the host leaves a project**:
     /// none of them is the project's next entry ([`project`]).
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
@@ -943,6 +943,7 @@ impl Host {
             owns_transport: false,
             outbox: Default::default(),
             told_kept: HashMap::new(),
+            handed_kept: HashMap::new(),
             status: Default::default(),
             popups: HashMap::new(),
             popup_areas: HashMap::new(),
@@ -980,7 +981,6 @@ impl Host {
             dock_opens: None,
             remembered: remember::Remembered::default(),
             projects: Default::default(),
-            pending_kept: HashMap::new(),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             leaving: Default::default(),
             dock_at: None,

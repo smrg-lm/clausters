@@ -236,6 +236,11 @@ impl Converse for MultitrackEditor {
     /// changes, asking first when that loses work. They name no data a
     /// gesture was made against, so they are never stale: a menu picked
     /// after a script's edit is not refused as overtaken.
+    /// Kept in the file's view, written when it is saved.
+    fn kept(&mut self, state: Map<String, Value>) {
+        self.file_mut().kept = state;
+    }
+
     fn window_verb(
         &mut self,
         message: &conversation::Message,
@@ -543,6 +548,23 @@ pub(crate) struct WindowFile {
     pub saved: Option<crate::multitrack::file::MultitrackFile>,
     /// The file as the window last read or wrote it ([`crate::on_disk`]).
     pub disk: Option<crate::on_disk::OnDisk>,
+    /// **What the window's widgets that keep with the multitrack were left
+    /// as**, as the host last told it (`"kept"`): written in the file's view
+    /// when it is saved, and no edit, so it marks nothing unsaved.
+    pub kept: serde_json::Map<String, Value>,
+    /// **What the file kept of them when it was opened**, handed back in the
+    /// window's `kept` until another file is opened.
+    pub handed: serde_json::Map<String, Value>,
+}
+
+impl WindowFile {
+    /// **The file `doc` is the window's now**: what it kept of the window,
+    /// handed back to it.
+    pub(crate) fn opened(&mut self, doc: &crate::multitrack::file::MultitrackFile) {
+        let kept = doc.views.first().map(|view| view.kept.clone());
+        self.handed = kept.unwrap_or_default();
+        self.kept = self.handed.clone();
+    }
 }
 
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
@@ -656,6 +678,13 @@ impl DocumentState {
                     entry
                 });
             }
+        }
+        // what the window was left as, in its view of the file
+        if !self.file.kept.is_empty() {
+            if doc.views.is_empty() {
+                doc.views.push(Default::default());
+            }
+            doc.views[0].kept = self.file.kept.clone();
         }
         doc
     }
@@ -1222,6 +1251,8 @@ impl MultitrackEditor {
             return false;
         };
         let mut current = self.document_snapshot();
+        // how the window looks at the multitrack is no edit
+        current.views.clone_from(&saved.views);
         current.multitrack.version = saved.multitrack.version;
         current.document.version = saved.document.version;
         for (id, source) in &mut current.sources {
@@ -1853,6 +1884,12 @@ impl MultitrackEditor {
         }
         self.compose_sources(&mut def, widget, ruler);
         self.remember_names();
+        // what the file kept of the window, handed back to it
+        if !self.file().handed.is_empty()
+            && let Some(root) = def.as_object_mut()
+        {
+            root.insert("kept".into(), Value::Object(self.file().handed.clone()));
+        }
         def
     }
 
@@ -2788,6 +2825,30 @@ mod tests {
         assert!(editor.unsaved_at(2), "the context moved: read again");
         editor.set_checkpoint(Some(editor.document_snapshot()));
         assert!(!editor.unsaved_at(2), "a new checkpoint is read again");
+    }
+
+    /// **The multitrack's file keeps how its window was left**: what the host
+    /// tells of the widgets that keep with the document is written in the
+    /// file's view, is no edit (nothing unsaved), and a file opened hands it
+    /// back to the window it is drawn in.
+    #[test]
+    fn the_file_keeps_how_its_window_was_left() {
+        let mut left = editor();
+        left.set_checkpoint(Some(left.document_snapshot()));
+        let state = json!({"tracks": {"view_start": 4800.0, "view_len": 9600.0}});
+        let Value::Object(state) = state else {
+            unreachable!()
+        };
+        Converse::kept(&mut left, state.clone());
+        let written = left.document_snapshot();
+        assert_eq!(written.views[0].kept, state);
+        assert!(!left.unsaved_contents(), "a view is no edit");
+
+        let mut reopened = editor();
+        reopened.file_mut().opened(&written);
+        reopened.file_mut().doc = Some(written);
+        let window = reopened.window(10, 11);
+        assert_eq!(window["kept"], Value::Object(state));
     }
 
     #[test]

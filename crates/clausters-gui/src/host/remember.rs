@@ -392,8 +392,8 @@ impl Projects {
     }
 
     /// **`key` keeps `entry` of the project at `folder`**, or nothing more
-    /// (`None`); kept at once.
-    pub fn keep(&mut self, folder: &str, key: &str, entry: Option<Value>) {
+    /// (`None`); written now with `save`, or with the next that is.
+    pub fn keep(&mut self, folder: &str, key: &str, entry: Option<Value>, save: bool) {
         self.read_in();
         let held = self.projects.entry(folder.to_string()).or_default();
         let before = held.get(key).cloned();
@@ -413,8 +413,8 @@ impl Projects {
             .get(folder)
             .and_then(|held| held.get(key))
             .cloned();
-        if after != before {
-            self.changed = true;
+        self.changed |= after != before;
+        if save && self.changed {
             self.save();
         }
     }
@@ -458,13 +458,13 @@ mod project_tests {
     fn a_project_keeps_each_owners_entry() {
         let held = Held::default();
         let mut projects = Projects::kept_by(Box::new(held.clone()));
-        projects.keep("/p", "editor", Some(json!({"open": ["a.py"]})));
-        projects.keep("/p", HOST_ENTRY, Some(json!({"windows": []})));
-        projects.keep("/q", "editor", Some(json!(1)));
+        projects.keep("/p", "editor", Some(json!({"open": ["a.py"]})), true);
+        projects.keep("/p", HOST_ENTRY, Some(json!({"windows": []})), true);
+        projects.keep("/q", "editor", Some(json!(1)), true);
         let mut again = Projects::kept_by(Box::new(held.clone()));
         assert_eq!(again.entry("/p", "editor"), Some(json!({"open": ["a.py"]})));
         assert_eq!(again.entry("/q", "editor"), Some(json!(1)));
-        again.keep("/p", "editor", None);
+        again.keep("/p", "editor", None, true);
         assert_eq!(again.entry("/p", "editor"), None);
         assert!(again.entry("/p", HOST_ENTRY).is_some());
 

@@ -155,9 +155,19 @@ impl Host {
                         self.restore_window(id, effects);
                     }
                     // and what its document kept, handed by its owner
-                    let handed = node.props.get("kept").cloned();
-                    let handed =
-                        handed.or_else(|| first.then(|| self.pending_kept.remove(&id)).flatten());
+                    // or, where its file has no room for it, by the project
+                    // (an application's window drawn over a file the first time)
+                    #[allow(unused_mut)] // only an application's window is handed more
+                    let mut handed = node.props.get("kept").cloned();
+                    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+                    if handed.is_none()
+                        && first
+                        && self.owns_audio(id)
+                        && let Some(path) = node.props.get("dock_tip").and_then(|p| p.as_str())
+                    {
+                        let path = path.to_string();
+                        handed = self.kept_by_path(&path);
+                    }
                     if let Some(kept) = handed {
                         self.lay_kept(id, &kept, effects);
                     }
@@ -352,7 +362,7 @@ impl Host {
         // what its widgets keep is taken before the window goes
         self.remember_window(id);
         self.told_kept.remove(&id);
-        self.pending_kept.remove(&id);
+        self.handed_kept.remove(&id);
         if self.window_defs.remove(&id).is_some() {
             // The lists it drew go with it, unless another window names them.
             self.sync_lists();
