@@ -105,6 +105,10 @@ already carry it.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
   keys and not its hand: no caret placed, no word selected.
+- ⬜ **An application's page tab names its kind, not its document**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. Several score editors,
+  multitracks or rolls read `Score`, `Score 2`: the tab draws the window's
+  title instead, with the application's icon and the path in its tip.
 - ⬜ **The inspector's Analyze button falls below its scroll**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. At the default window
   size a chosen file's table pushes the button out of view.

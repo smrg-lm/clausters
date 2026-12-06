@@ -1707,3 +1707,27 @@ finished work, where a pending item reads as done.
   read by the press too, and `textedit`'s one selection model over it; the
   I-beam follows from the press.
 
+- ⬜ **An application's page tab names its kind, not its document**
+  *(found 2026-12-06 by the user, with several score editors open over
+  different files)*. The dock opens an application on a page named after
+  it, numbered from the second (`Score`, `Score 2`), and the name stays
+  while files are opened and saved in it (`Dock::open_app_page`). With
+  several score editors, multitracks or rolls over different files, the
+  tabs do not say which is which, and the page has to be shown to find
+  out. The audio editor holds many files in one window, so a second one is
+  possible and seldom needed, but the same rule holds for it. **What it
+  takes:** the tab says the document, which the application's window
+  already says in its `title`, kept current with the unsaved mark leading
+  it (`Editing::window_title` in the applications): an application's page
+  tab draws its window's title, and the page's name stays what it is, the
+  identity the dock's calls name a page by (`page_rename`, `page_close`),
+  so a label that follows the document does not move what a script
+  addresses. Around it:
+  - the application's icon before the title, so the kind still reads at a
+    glance without its name;
+  - the tip says the application and the document's whole path;
+  - two documents of the same name in different folders are told apart by
+    the nearest folder that differs, after the name;
+  - the strip's overflow list and the `pages` answer of `/gui_dock` show
+    the same title, beside the page's name in the answer.
+  One rule in `host::dock::pages`, drawn alike natively and in a page.
