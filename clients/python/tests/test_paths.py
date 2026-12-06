@@ -7,6 +7,7 @@ import pytest
 
 from clausters import Buffer, Server, Session, SoundFile
 from clausters._paths import loopback, same, sent
+from clausters.errors import CaptureError
 from clausters.base._oscinterface import OscNrtInterface, OscTcpInterface
 
 
@@ -71,8 +72,16 @@ def test_a_host_started_elsewhere_opens_and_saves_in_the_script_s_folder(
         assert audio.save("louder.wav") == str(tmp_path / "louder.wav")
         audio.open_file(["take.wav"])
         assert audio.file.path == str(tmp_path / "take.wav")
-        picture = audio.capture("window.png")
-        assert picture == str(tmp_path / "window.png") and (tmp_path / "window.png").exists()
+        # A machine with no adapter (CI's) runs the front that draws nothing,
+        # which refuses the picture; the path it names is still the one sent.
+        try:
+            picture = audio.capture("window.png")
+        except CaptureError as refused:
+            assert "this front draws nothing" in str(refused)
+            assert f": {tmp_path / 'window.png'}: " in str(refused)
+        else:
+            assert picture == str(tmp_path / "window.png")
+            assert (tmp_path / "window.png").exists()
     finally:
         audio.close()
     multitrack = MultitrackEditor(Multitrack())
