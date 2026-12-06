@@ -2346,6 +2346,64 @@ fn the_dock_close_is_asked_of_the_client_that_quits() {
     );
 }
 
+/// **A change of project asks about the files of the client that quits the
+/// application**, which go with the project as the applications' windows do:
+/// with none unsaved it goes at once.
+#[test]
+fn a_change_of_project_asks_about_the_quitter_s_files() {
+    use clausters_core::formats::project::Project;
+    let dir = std::env::temp_dir().join(format!("host-turn-asks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let one = Project::create(&dir.join("one")).unwrap();
+    let call = |host: &mut Host, addr: &str, args: Vec<OscType>| {
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: addr.into(),
+                args,
+            }),
+            from(),
+        )
+    };
+    let dock = |host: &mut Host, json: &str| {
+        call(
+            host,
+            GUI_DOCK,
+            vec![OscType::Int(1), OscType::String(json.into())],
+        )
+    };
+    let answered = |fx: &[HostEffect]| {
+        fx.iter().any(|e| {
+            matches!(e, HostEffect::Send { msg, .. } | HostEffect::Reply(msg)
+                if msg.args.first() == Some(&OscType::Int(7)))
+        })
+    };
+    let mut host = Host::new();
+    host.dock = true;
+    dock(&mut host, r#"{"verb": "own_quit"}"#);
+    dock(&mut host, r#"{"verb": "own_unsaved", "unsaved": ["a.py"]}"#);
+    let folder = one.root().to_string_lossy().into_owned();
+    let fx = call(
+        &mut host,
+        GUI_PROJECT,
+        vec![OscType::Int(7), OscType::String(folder.clone())],
+    );
+    assert!(!answered(&fx), "it waits for the hand: {fx:?}");
+    assert!(host.question.is_some(), "the files are asked about");
+    assert_eq!(host.project(), None);
+
+    let mut host = Host::new();
+    host.dock = true;
+    dock(&mut host, r#"{"verb": "own_quit"}"#);
+    let fx = call(
+        &mut host,
+        GUI_PROJECT,
+        vec![OscType::Int(7), OscType::String(folder)],
+    );
+    assert!(answered(&fx), "nothing to lose: {fx:?}");
+    assert_eq!(host.project(), Some(&one));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **A bundle mounted by the host** draws its ids from the host's own
 /// tables (`host::bundle`, the mount).
 mod frame;

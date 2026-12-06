@@ -5,8 +5,12 @@
 //! the editor asks the host to go there (`/gui_project`), which asks first
 //! about work the applications would lose, and follows where it went: the
 //! platform runs the session in that folder from its next start, and the panel
-//! shows it. The editor's own files are files, in a project or not, and stay
-//! open whichever it is in.
+//! shows it. **Its files go with the project**, as a code editor's do: the
+//! ones open, the one on screen and the arrangement are kept as the project
+//! left was left (its entry, or the settings outside a project) before the
+//! host is asked, which asks about the unsaved ones with what its
+//! applications hold; gone there, they are closed and the entry of the
+//! project gone to is opened.
 //!
 //! The panel is the host's `files` element as a tree, so listing the folder,
 //! opening one in place and its tools are the host's: a new file or folder in
@@ -92,7 +96,7 @@ impl App {
     /// go there: a page's, whose storage is read after the host is up.
     pub fn go_in(&mut self, root: PathBuf) {
         self.platform.run_in(Some(&root));
-        self.turn_to(Some(&root));
+        self.ask_turn(Some(&root));
         self.project = Some(root);
     }
 
@@ -213,10 +217,34 @@ impl App {
         self.show_dialog(dialog, DELETE_SPARE);
     }
 
-    /// **The host is asked to go to the project at `folder`**, or to none: it
-    /// asks first about what its applications would lose, and answers where it
-    /// is ([`TURNED`]).
+    /// **The editor goes to the project at `folder`**, or to none: what it
+    /// is left as where it is now is kept first, its arrangement read from
+    /// the dock ([`DockFor::Leave`]), and then the host is asked.
     fn turn_to(&mut self, folder: Option<&Path>) {
+        if self.project.as_deref() == folder {
+            return self.ask_turn(folder);
+        }
+        self.dock(
+            json!({"verb": "layout"}),
+            DockFor::Leave(folder.map(Path::to_path_buf)),
+        );
+    }
+
+    /// **What the editor is left as is kept** where it is now, the
+    /// arrangement from the dock's `state` where it answered, and the host
+    /// asked to go to `folder`.
+    pub(super) fn leave_for(&mut self, folder: Option<&Path>, state: Option<&Value>) {
+        if let Some(state) = state {
+            self.keep_arrangement(state);
+        }
+        self.remember_files();
+        self.ask_turn(folder);
+    }
+
+    /// **The host is asked to go to the project at `folder`**, or to none: it
+    /// asks first about what its applications and the editor's files would
+    /// lose, and answers where it is ([`TURNED`]).
+    fn ask_turn(&mut self, folder: Option<&Path>) {
         let folder = folder.map_or(String::new(), |f| f.to_string_lossy().into_owned());
         self.link.send(
             "/gui_project",
@@ -233,6 +261,15 @@ impl App {
         let root = reply["ok"]["root"].as_str().map(PathBuf::from);
         if reply.get("ok").is_none() || root == self.project {
             return;
+        }
+        // **the files go with the project left**, kept in its entry before
+        // the host was asked, and asked about with its applications' work:
+        // closed now as they are, what is open until the entry of the one
+        // gone to is read being no project's
+        self.named = Some(Vec::new());
+        let files: Vec<i32> = self.files.iter().map(|f| f.win).collect();
+        for win in files {
+            self.close_now(win);
         }
         if self.project_panel() {
             self.link.free(PROJECT_WIN);
@@ -253,6 +290,8 @@ impl App {
         }
         self.menus();
         self.restart();
+        self.again = true;
+        self.read_entry(Vec::new());
     }
 
     /// The project the next run opens again.

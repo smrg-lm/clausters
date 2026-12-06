@@ -302,6 +302,9 @@ enum DockFor {
     MoveTab,
     /// The window's size, before the editor ends.
     Quit,
+    /// The arrangement, kept as the project left was left before the host
+    /// is asked to go to this one, or to none.
+    Leave(Option<PathBuf>),
     /// Put the project's panel beside what there is.
     Project,
     /// Nothing but the state.
@@ -411,8 +414,13 @@ pub struct App {
     /// project ([`Workspace`]).
     workspace: Workspace,
     /// The files the command line named, opened once the project's entry
-    /// is read ([`App::start`]).
+    /// is read ([`App::start`]), and none while the entry of a project gone
+    /// to is read: what is open meanwhile is no project's.
     named: Option<Vec<PathBuf>>,
+    /// **Whether the entry read opens its files again**: at the start as the
+    /// preference says, and always in a project gone to while the editor
+    /// runs.
+    again: bool,
     /// Whether a file the start asked for opened.
     opened: bool,
     /// What the file dialog up was opened for.
@@ -472,6 +480,7 @@ impl App {
             opening: None,
             workspace: Workspace::default(),
             named: None,
+            again: false,
             opened: false,
             file_dialog: None,
             dialogs: filedialog::dialogs(),
@@ -518,8 +527,14 @@ impl App {
         self.open_docs();
         self.open_project_panel();
         self.keep_project();
-        // **what the last run left**: the project's entry, which the host
-        // answers, or the settings' outside a project
+        self.again = self.settings.reopen_files;
+        self.read_entry(cli);
+    }
+
+    /// **What the editor was left as where it is now**: the project's entry,
+    /// which the host answers, or the settings' outside a project; then its
+    /// files and `cli`'s are opened ([`Self::reopen`]).
+    pub(super) fn read_entry(&mut self, cli: Vec<PathBuf>) {
         if self.project.is_some() {
             self.named = Some(cli);
             self.link.send(
@@ -531,6 +546,7 @@ impl App {
             );
             return;
         }
+        self.named = None;
         self.workspace = self.settings.workspace.clone();
         self.reopen(cli);
     }
@@ -550,7 +566,7 @@ impl App {
     /// them on screen, read before the start goes on (`started`).
     fn reopen(&mut self, cli: Vec<PathBuf>) {
         let mut reading = 0;
-        if self.settings.reopen_files {
+        if self.again {
             for path in self.workspace.open_files.clone() {
                 reading += usize::from(self.open_path(Path::new(&path), Read::Reopen));
             }
@@ -578,7 +594,7 @@ impl App {
             self.new_file();
         }
         if let Some(active) = self.workspace.active_file.clone()
-            && self.settings.reopen_files
+            && self.again
             && let Some(win) = self.file_at(Path::new(&active)).map(|f| f.win)
         {
             self.show_file(win);
@@ -918,9 +934,12 @@ impl App {
             return;
         };
         let Some(state) = reply.get("ok") else {
-            // a dock that answered nothing does not keep the editor open
-            if matches!(purpose, DockFor::Quit) {
-                self.quit_now();
+            match purpose {
+                // a dock that answered nothing does not keep the editor open
+                DockFor::Quit => self.quit_now(),
+                // nor in the project it was leaving
+                DockFor::Leave(to) => self.leave_for(to.as_deref(), None),
+                _ => {}
             }
             return;
         };
@@ -959,6 +978,7 @@ impl App {
                 self.keep_arrangement(state);
                 self.quit_now()
             }
+            DockFor::Leave(to) => self.leave_for(to.as_deref(), Some(state)),
             DockFor::Look => {}
             DockFor::Orphans => {
                 // every window not the editor's own is the session's, on
@@ -3759,6 +3779,65 @@ mod tests {
             app.settings.workspace.open_files,
             vec!["/elsewhere.py".to_string()]
         );
+    }
+
+    /// **The files go with the project**: going to another, what the editor
+    /// is left as is kept in the project left before the host is asked, and
+    /// once it went there the files close and the entry of the one gone to
+    /// is read and opened, whatever the preference for the start says.
+    #[test]
+    fn another_project_closes_the_files_and_opens_its_own() {
+        let (link, sent) = heard();
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.project = Some(PathBuf::from("/piece"));
+        app.new_file();
+        assert_eq!(app.files.len(), 1);
+        sent.borrow_mut().clear();
+        app.open_recent_project(Path::new("/other"));
+        assert!(
+            !sent.borrow().iter().any(|l| l.starts_with("/gui_project")),
+            "the arrangement is read first: {:?}",
+            sent.borrow()
+        );
+        let seq = *app.dock_calls.keys().next().expect("the dock asked");
+        app.on(Msg::Host(Said::Dock {
+            seq,
+            reply: json!({"ok": {"layout": {"tabs": [], "active": null}}}),
+        }));
+        let said = sent.borrow().clone();
+        let at = |prefix: &str| said.iter().position(|l| l.starts_with(prefix));
+        let kept = at(&format!(
+            "/gui_keep {} {WORKSPACE_KEY} ",
+            project::KEPT_WRITTEN
+        ))
+        .expect("kept in the project left");
+        let asked = at(&format!("/gui_project {} /other", project::TURNED)).expect("asked");
+        assert!(kept < asked, "{said:?}");
+        assert_eq!(app.files.len(), 1, "nothing closes before the host went");
+
+        sent.borrow_mut().clear();
+        app.on(Msg::Host(Said::App {
+            seq: project::TURNED,
+            reply: json!({"ok": {"root": "/other"}}),
+        }));
+        assert!(app.files.is_empty(), "the files of the project left close");
+        assert_eq!(app.project.as_deref(), Some(Path::new("/other")));
+        let read = format!("/gui_keep {} {WORKSPACE_KEY}", project::KEPT);
+        assert!(sent.borrow().contains(&read), "{:?}", sent.borrow());
+        assert!(
+            !sent
+                .borrow()
+                .iter()
+                .any(|l| l.starts_with(&format!("/gui_keep {} ", project::KEPT_WRITTEN))),
+            "the closing is kept nowhere: {:?}",
+            sent.borrow()
+        );
+        let entry = json!({"open_files": ["/other/b.py"], "active_file": "/other/b.py"});
+        app.on(Msg::Host(Said::App {
+            seq: project::KEPT,
+            reply: json!({"ok": {"entry": entry}}),
+        }));
+        assert_eq!(app.opening, Some(1), "the project's file is read");
     }
 
     /// **A file let go over the tabs opens in a tab at the gap**, and the

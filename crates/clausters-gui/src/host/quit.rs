@@ -156,10 +156,10 @@ impl Host {
     /// applications', in the order of the dock's tabs from the one on screen;
     /// what no tab shows goes last.
     fn would_lose(&self) -> Vec<Unsaved> {
-        // a change of project closes the applications' windows and no
-        // document of a client's
-        let quitter = self.quitter.filter(|_| self.turning.is_none());
-        let own = quitter.map(|_| self.declared.iter());
+        // a change of project closes the applications' windows and the
+        // documents of the client that quits the application, which are the
+        // project's as the windows are (an editor's files); a script's stay
+        let own = self.quitter.map(|_| self.declared.iter());
         let mut work: Vec<Unsaved> = own
             .into_iter()
             .flatten()

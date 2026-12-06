@@ -1120,8 +1120,9 @@ class GuiHost:
         host started; a host is booted in one with `boot`'s ``project``.
 
         The applications' windows close, since they play on the one engine and
-        its defs are the project's. With unsaved work in them the host asks, as
-        a quit does, and this answers once a hand has: the project the host was
+        its defs are the project's, and so do the documents of the client that
+        quits the application (`dock_call` ``own_quit``), as an editor closes
+        its files. With unsaved work in them the host asks, as a quit does, and this answers once a hand has: the project the host was
         in, when it was cancelled. ``timeout`` bounds that wait, which has no
         limit by default.
 

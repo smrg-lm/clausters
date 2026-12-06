@@ -6,8 +6,11 @@
 //! One project at a time, and the applications are in it: they share an
 //! engine, so they share the project's defs. Changing it therefore closes
 //! their windows, and with work unsaved in them it is asked as a quit is
-//! ([`quit`]), over what the applications hold. What a client
-//! holds -- its own windows, and its documents -- is the client's, and stays.
+//! ([`quit`]), over what the applications hold and what the client that
+//! quits the application declared, whose documents go with the project too
+//! (an editor's files: it closes them when it is told where the host went).
+//! What another client holds -- its own windows, and its documents -- is
+//! the client's, and stays.
 //!
 //! **A project is held by one program at a time** ([`holder`]): a host that
 //! holds projects asks to hold one before it starts or goes there, and one

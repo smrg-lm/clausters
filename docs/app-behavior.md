@@ -924,11 +924,15 @@ code that keeps it lives.
   been written beside the applications' file forms and no application used
   it, so the dialog with the path bar was in nobody's File menu).
 - **The code editor's project is its host's.** Opening, making or closing one
-  asks the host (`/gui_project`), which asks first about the work its
-  applications would lose; the editor follows the answer and, where it changed,
-  starts its session again in the folder. Open tabs stay, and with no project
-  the editor is as it is without the feature: no panel, its session where the
-  program was started. The panel is the host's `files` element as a tree, a file
+  keeps the editor's files, the one on screen and the arrangement as the
+  project left was left, then asks the host (`/gui_project`), which asks first
+  about the work its applications and the editor's files would lose; the
+  editor follows the answer and, where it changed, closes its files, opens the
+  ones the project gone to was left with and starts its session again in the
+  folder. A project is open in one program at a time: one another holds is
+  refused, and that one comes to the front. With no project the editor is as
+  it is without the feature: no panel, its session where the program was
+  started. The panel is the host's `files` element as a tree, a file
   picked there opens in what `clausters_apps::kinds::opens` says, one already
   open in an application is shown instead of opened twice, and File > Open opens
   text as ever. Check it with the editor's tests and the `files` element's.

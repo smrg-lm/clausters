@@ -2932,9 +2932,10 @@ opened it.
   host's entry and lays it over the window drawn over that file. The code
   editor's files, the one on screen and its arrangement are its
   `Workspace`, the project's entry (`/gui_keep`) in a project and the
-  settings outside one. Opening another project in a running editor is
-  "Found by use", "Another project opened in a running editor keeps the
-  code files open".)*
+  settings outside one. Opening another project in a running editor
+  closes them and opens that project's, as the entry of "Found by use",
+  "Another project opened in a running editor keeps the code files open",
+  records.)*
 
 ## Closed tracks
 
@@ -3743,17 +3744,6 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **Another project opened in a running editor keeps the code files
-  open** *(2026-12-06, closing `X57`)*. Each project keeps the code
-  editor's files, the one on screen and its arrangement, read as the
-  editor starts in it; but a project opened while it runs (File > Open
-  Project, Open Recent Project) closes only the applications' windows, and
-  the code files of the project it left stay open and are kept from then
-  on as the new project's. What is wanted is the turn the field makes:
-  the files of the project left are kept as its entry and closed, asking
-  about unsaved ones as a quit asks, and the entry of the project gone to
-  opened with its arrangement.
 
 - ⬜ **The inspector's Analyze button falls below its scroll** *(2026-12-05,
   closing `X46`)*. In a window of 1000 by 560, once a file is chosen its

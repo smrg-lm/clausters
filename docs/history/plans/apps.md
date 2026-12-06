@@ -4921,3 +4921,25 @@ nothing.
   whole. The audio editor's part is not this: its peaks of an open file
   are in its session's working folder, beside its renders, and is filed
   on its own.
+- ✅ **Another project opened in a running editor keeps the code files
+  open** *(2026-12-06, closing `X57`)*. Each project keeps the code
+  editor's files, the one on screen and its arrangement, read as the
+  editor starts in it; but a project opened while it runs (File > Open
+  Project, Open Recent Project) closes only the applications' windows, and
+  the code files of the project it left stay open and are kept from then
+  on as the new project's. What is wanted is the turn the field makes:
+  the files of the project left are kept as its entry and closed, asking
+  about unsaved ones as a quit asks, and the entry of the project gone to
+  opened with its arrangement.
+  **Fixed 2026-12-06.** The editor goes to another project in two steps
+  (`app::project`): before the host is asked, the dock's arrangement is
+  read and the files, the one on screen and the arrangement are kept as
+  the project left was left (`DockFor::Leave`, `leave_for`); once the host
+  answers that it went, the files close as they are and the entry of the
+  project gone to is read and opened (`read_entry`, the one read at the
+  start, with its files opened whatever the start's preference says). The
+  unsaved files are asked about by the host's one question over a change
+  of project, which took only the applications' work: it now takes the
+  documents the client that quits the application declared, since they go
+  with the project too (`Host::would_lose`). The editor's book said the
+  tabs stayed and now says what happens.

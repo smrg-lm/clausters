@@ -44,8 +44,11 @@ A **project** is a folder with a file named `clausters-project.json` in it. File
 Recent Project lists the ones opened last, and File → New
 Project makes a folder one, which writes that file and nothing else. The editor
 needs none: File → Close Project goes back to loose files. Changing project
-keeps the open tabs, closes the applications' windows (asking first about
-changes that are not saved) and starts the session again.
+closes the open tabs and the applications' windows (asking first about
+changes that are not saved), opens the tabs the project was left with, as
+they were arranged, and starts the session again. A project is open in one
+program at a time: one that another editor has open is not opened twice,
+and that editor comes to the front instead.
 
 The folder is a tree in a panel of its own (View → Project). A file double
 clicked opens in what edits it: a sound in the audio editor, MIDI in the roll, a
