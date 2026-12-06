@@ -20,9 +20,15 @@ manifest = (apps / "Cargo.toml").read_text().replace(
 manifest = re.sub(r'path = "([^"]+)"',
     lambda match: f'path = "{(apps / match[1]).resolve()}"', manifest)
 # The probe is a workspace of its own, so what the crate inherits from the
-# real one's `[workspace.dependencies]` is carried over as written.
+# real one's `[workspace.dependencies]` is carried over as written: only
+# those entries, since cargo warns of one a workspace declares and no member
+# uses.
 root_text = (apps.parent.parent / "Cargo.toml").read_text()
 shared = re.search(r'^\[workspace\.dependencies\]\n(?:(?!\[).*\n)*', root_text, re.M)[0]
+inherited = set(re.findall(r'^([A-Za-z0-9_-]+)\s*=\s*\{[^}]*workspace\s*=\s*true', manifest, re.M))
+shared = "[workspace.dependencies]\n" + "".join(
+    line + "\n" for line in shared.splitlines()[1:]
+    if line.split("=")[0].strip() in inherited)
 manifest += f'\n[lib]\npath = "{apps / "src/lib.rs"}"\n\n[workspace]\n\n{shared}'
 (probe / "Cargo.toml").write_text(manifest)
 # Preserve the checkout's dependency versions rather than resolving a new set.
