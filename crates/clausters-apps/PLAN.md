@@ -3780,3 +3780,26 @@ finished work, where a pending item reads as done.
   and its range, as a part of the list already names one; samples a script
   computes reach the application through a file it reads, not over the
   wire.
+
+- ⬜ **The notes editor's handler cannot save** *(2026-12-07, the user)*.
+  The roll's window has File > Save and Save As (`notes::editor`'s
+  `FILE_VERBS`, written by `crate::file::save`), and the handler of both
+  clients has `new_file`, `open_file` and `close_file` but no `save`: a
+  script writes the sequence itself (`EventSequence.save`), which is not the
+  window's save: the window's unsaved mark stays, and its Save goes on
+  naming the file it had.
+  **What is wanted:** `save(path=None)` on `NotesEditor` in both clients,
+  asking the window's own verbs as the multitrack's and the score editor's
+  `save` do, and the manual's page using it.
+
+- ⬜ **The score editor selects by one id and answers with another**
+  *(2026-12-07, the user)*. `ScoreEditor.selected` answers the model's item
+  ids (`Score.sheet`'s), and `select` takes the page's element ids as the
+  page reports them; nothing in either client turns an item id into an
+  element id, so a script that found an item in the sheet, or read it from
+  `selected`, cannot select it, and the verbs over the selection are out of
+  its reach for any item it did not get from a hand. **What is wanted:**
+  `select` takes what `selected` answers, the model's items, in both
+  clients, the mapping between an element and its item staying the
+  core's (`item_id`), so a selection read and a selection written are the
+  same value.
