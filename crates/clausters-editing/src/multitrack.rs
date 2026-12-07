@@ -391,7 +391,7 @@ pub fn curves(multitrack: &Multitrack) -> Vec<Value> {
 /// track, then each of its curves that is shown, in the order [`curves`]
 /// lists them: a track's id, and the curve's for a curve's row. What a
 /// sweep's band of rows names.
-pub fn rows(multitrack: &Multitrack) -> Vec<(NodeId, Option<NodeId>)> {
+pub fn stack_rows(multitrack: &Multitrack) -> Vec<(NodeId, Option<NodeId>)> {
     let curves = picture::curves(multitrack);
     let mut out = Vec::new();
     for track in &multitrack.tracks {
@@ -422,7 +422,7 @@ pub fn area(
     let Some((first, last)) = crossed else {
         return Area::range(multitrack, span, &[]);
     };
-    let rects = rows(multitrack)
+    let rects = stack_rows(multitrack)
         .into_iter()
         .skip(first)
         .take(last.saturating_sub(first))
