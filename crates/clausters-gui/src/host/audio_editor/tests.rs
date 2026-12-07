@@ -586,6 +586,41 @@ fn a_multitrack_with_unsaved_work_marks_its_title() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **A multitrack opens no file of another's**: a project's marker is
+/// JSON in the envelope's shape and names no application, and Open on it
+/// is refused, the window keeping its multitrack and its name.
+#[test]
+fn a_multitrack_refuses_a_file_that_names_no_application() {
+    let folder = std::env::temp_dir().join(format!("host-mt-refuses-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut host = host();
+    let multitrack = json!({"tracks": [{"id": 1, "name": "a", "takeLanes": [{"id": 2}]}]});
+    let def_id = host
+        .open_multitrack_over(multitrack, "song", None)
+        .expect("opened");
+    until(&mut host, "the window was never drawn", |h| {
+        h.window_def(def_id).is_some()
+    });
+    let marker = folder.join("clausters-project.json");
+    std::fs::write(&marker, r#"{"format": 1}"#).unwrap();
+    let opened = ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "open", "path": marker.to_str().unwrap()}}),
+    );
+    assert!(opened.get("raised").is_some(), "{opened}");
+    let state = ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "handle", "call": {"verb": "state"}}}),
+    );
+    assert_eq!(state["tracks"][0]["name"], "a", "{state}");
+    assert_eq!(host.window_title(def_id).unwrap(), "song");
+    host.close_audio(def_id);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// **An untitled multitrack's Save asks where**: the window's Save opens
 /// the host's file dialog, whose Save writes the multitrack at the path
 /// typed, and a later Save writes there again without asking.
