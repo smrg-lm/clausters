@@ -1129,75 +1129,114 @@ fn the_headers_automation_toggle_reports_the_tracks() {
     );
 }
 
-/// **A paste needs two coordinates, and they anchor at two different
-/// boxes.** In time the block starts at the **earliest** of them; in rows
-/// it starts at the **topmost**, so the selected track is where the block
-/// begins and everything else lands on it or below it, keeping whatever
-/// gaps the block had.
-///
-/// The defect this pins (found 2026-09-12 by the user, on the multitrack
-/// example): the rows anchored at the earliest box *in time*, so which
-/// track a block landed on depended on the order its boxes happened to be
-/// recorded in -- the same block pasted onto the same track went up or down
-/// according to that, and part of it landed **above** the track the hand
-/// had pointed at. The user's own case: boxes from tracks 2, 4 and 1,
-/// pasted onto track 3, belong on 4, 6 and 3.
-#[test]
-fn a_paste_starts_at_the_selected_track_and_never_above_it() {
+/// A block of regions on the clipboard, `rows` tracks tall, copied from track
+/// `from`: what the owner puts there for a copy of boxes.
+fn regions_block(rows: &[usize], from: usize) -> crate::host::clipboard::Clip {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|track| format!(r#"{{"track": {track}, "regions": []}}"#))
+        .collect();
+    let doc = format!(
+        r#"{{"content": {{"kind": "regions", "rows": [{}], "from": {from}, "origin": "here"}}}}"#,
+        rows.join(", ")
+    );
     let mut clipboard = crate::host::clipboard::Clip::default();
-    let ctrl = Mods {
-        ctrl: true,
-        ..Mods::default()
-    };
-    // Seven tracks, and three boxes whose rows and whose onsets disagree:
-    // the earliest box is on track 2 and the topmost is on track 1.
+    clipboard.put(
+        clausters_document::clipboard::Clipboard::parse(&doc),
+        Vec::new(),
+    );
+    clipboard
+}
+
+/// **A copy and a cut name the boxes held, for the owner**: the regions are
+/// the owner's, whole, and what a box is drawn with is not all a region is.
+/// Neither changes what the window draws: a cut is the owner's edit, drawn
+/// when it answers.
+#[test]
+fn a_copy_and_a_cut_name_the_held_boxes_for_the_owner() {
+    let mut clipboard = crate::host::clipboard::Clip::default();
+    let mut mt = multitrack();
+    let names: Vec<OscType> = mt
+        .clips
+        .iter()
+        .map(|clip| OscType::String(clip.name.clone()))
+        .collect();
+    for (verb, tag) in [(Verb::Copy, "copy"), (Verb::Cut, "cut")] {
+        mt.selected = vec![0, 1];
+        let said = mt
+            .verb(
+                verb,
+                &mut KeyInput {
+                    mods: Mods::default(),
+                    clipboard: &mut clipboard,
+                    cursor: None,
+                    now_ms: 0.0,
+                },
+            )
+            .expect("reported")
+            .into_messages();
+        let mut expected = vec![OscType::String(tag.into())];
+        expected.extend(names.clone());
+        assert_eq!(said, vec![expected]);
+        assert_eq!(mt.clips.len(), 2, "the window draws what the owner answers");
+    }
+    assert!(mt.selected.is_empty(), "a cut lets go of what it took");
+}
+
+/// **A paste names where the block lands, and the block's topmost row lands
+/// on the selected track**: the cursor says when, the header says where, and
+/// with no track selected the owner lands it on the tracks it came from
+/// (`-1`). The defect the anchor pins (found 2026-09-12 by the user): rows
+/// anchored at the earliest box *in time* put part of a block above the
+/// track the hand pointed at.
+#[test]
+fn a_paste_names_where_the_block_lands() {
     let tracks: String = (0..7)
         .map(|i| format!(r#""t{i}", "", 100, 0, 0, 1, 1"#))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut mt = from_props(&props(&format!(
-        r#"{{"tracks": [{tracks}],
-             "clips": ["x", "t2", 200, 100, 0, "", 0,
-                       "y", "t4", 400, 100, 0, "", 0,
-                       "z", "t1", 100, 100, 0, "", 0]}}"#
-    )));
-    let mut keys = |mt: &mut Multitrack, verb: Verb, cursor: Option<f64>| {
+    let mut mt = from_props(&props(&format!(r#"{{"tracks": [{tracks}], "clips": []}}"#)));
+    let mut clipboard = regions_block(&[0, 1, 3], 1);
+    let mut paste = |mt: &mut Multitrack| {
         mt.verb(
-            verb,
+            Verb::Paste,
             &mut KeyInput {
-                mods: ctrl,
+                mods: Mods::default(),
                 clipboard: &mut clipboard,
-                cursor,
+                cursor: Some(0.0),
                 now_ms: 0.0,
             },
         )
+        .expect("reported")
+        .into_messages()
     };
-    mt.selected = vec![0, 1, 2];
-    keys(&mut mt, Verb::Copy, None).expect("copied");
-
     mt.track = Some(3);
-    keys(&mut mt, Verb::Paste, Some(0.0)).expect("pasted");
-    assert_eq!(mt.clips.len(), 6);
-    let landed: Vec<&str> = mt.clips[3..].iter().map(|c| c.track.as_str()).collect();
+    let said = paste(&mut mt);
     assert_eq!(
-        landed,
-        ["t4", "t6", "t3"],
-        "the topmost box is the one on the selected track, and the gap is kept"
+        said[0][..3],
+        [
+            OscType::String("paste".into()),
+            OscType::Double(0.0),
+            OscType::Int(3)
+        ]
     );
-    // The time anchor is the other box: the earliest onset lands on the
-    // cursor, and the rest keep their distances from it.
-    let offsets: Vec<f64> = mt.clips[3..].iter().map(|c| c.place.offset).collect();
-    assert_eq!(offsets, [100.0, 300.0, 0.0]);
-
-    // With no track selected the rows are the ones it came from: a paste
-    // back into the same multitrack is the block where it was.
+    let OscType::String(doc) = &said[0][3] else {
+        panic!("the clipboard travels with the paste");
+    };
+    assert_eq!(
+        clausters_document::clipboard::Clipboard::parse(doc).kind(),
+        "regions"
+    );
     mt.track = None;
-    keys(&mut mt, Verb::Paste, Some(0.0)).expect("pasted");
-    let landed: Vec<&str> = mt.clips[6..].iter().map(|c| c.track.as_str()).collect();
-    assert_eq!(landed, ["t2", "t4", "t1"]);
+    assert_eq!(paste(&mut mt)[0][2], OscType::Int(-1));
+    assert!(
+        mt.clips.is_empty(),
+        "the window draws what the owner answers"
+    );
 }
 
-/// **A block that does not fit is refused, not flattened.**
+/// **A block that does not fit is refused, not flattened**, and so is a
+/// clipboard that holds no boxes.
 ///
 /// It used to clamp every row past the last track onto that track, which
 /// turned a block several tracks tall into a pile on one -- the one thing a
@@ -1206,41 +1245,37 @@ fn a_paste_starts_at_the_selected_track_and_never_above_it() {
 /// pasting into.
 #[test]
 fn a_paste_that_runs_past_the_last_track_says_so() {
-    let mut clipboard = crate::host::clipboard::Clip::default();
-    let ctrl = Mods {
-        ctrl: true,
-        ..Mods::default()
-    };
     let mut mt = multitrack();
-    let mut keys = |mt: &mut Multitrack, verb: Verb, cursor: Option<f64>| {
+    let mut clipboard = regions_block(&[0, 1], 0);
+    let keys = |mt: &mut Multitrack, clipboard: &mut crate::host::clipboard::Clip| {
         mt.verb(
-            verb,
+            Verb::Paste,
             &mut KeyInput {
-                mods: ctrl,
-                clipboard: &mut clipboard,
-                cursor,
+                mods: Mods::default(),
+                clipboard,
+                cursor: Some(100.0),
                 now_ms: 0.0,
             },
         )
     };
     // Two tracks, a block two tracks tall, pasted onto the second: the
     // second half has nowhere to go.
-    mt.selected = vec![0, 1];
-    keys(&mut mt, Verb::Copy, None).expect("copied");
     mt.track = Some(1);
-    let said = refusal(keys(&mut mt, Verb::Paste, Some(100.0)));
+    let said = refusal(keys(&mut mt, &mut clipboard));
     assert_eq!(
         said,
         Some("this block is 2 track(s) tall and needs 3 here; the multitrack has 2".to_string())
     );
-    assert_eq!(mt.clips.len(), 2, "and nothing was pasted");
-
     // Onto the first, the same block fits exactly.
     mt.track = Some(0);
-    keys(&mut mt, Verb::Paste, Some(100.0)).expect("pasted");
-    assert_eq!(mt.clips.len(), 4);
-    assert_eq!(mt.clips[2].track, "noise");
-    assert_eq!(mt.clips[3].track, "tone");
+    assert_eq!(refusal(keys(&mut mt, &mut clipboard)), None);
+    let mut text = crate::host::clipboard::Clip::default();
+    text.set_text("a line of text");
+    let said = refusal(keys(&mut mt, &mut text));
+    assert_eq!(
+        said,
+        Some("the clipboard holds text, not boxes of a multitrack".to_string())
+    );
 }
 
 /// **An automation row's header is the track's picture, not the track.** A
@@ -2085,60 +2120,6 @@ fn refusal(events: Option<Events>) -> Option<String> {
     })
 }
 
-/// **A block travels through the clipboard keeping its own shape**: the
-/// earliest lands on the cursor and the rest keep their distances, which is
-/// what makes a pasted block the same block.
-#[test]
-fn a_block_is_cut_and_pasted_at_the_cursor_with_its_shape() {
-    let mut clipboard = crate::host::clipboard::Clip::default();
-    let mut mt = multitrack();
-    mt.selected = vec![0, 1];
-    let ctrl = Mods {
-        ctrl: true,
-        ..Mods::default()
-    };
-
-    let cut = mt
-        .verb(
-            Verb::Cut,
-            &mut KeyInput {
-                mods: ctrl,
-                clipboard: &mut clipboard,
-                cursor: None,
-                now_ms: 0.0,
-            },
-        )
-        .expect("they left");
-    assert_eq!(cut.into_messages()[0][0], OscType::String("clips".into()));
-    assert!(mt.clips.is_empty());
-
-    let pasted = mt
-        .verb(
-            Verb::Paste,
-            &mut KeyInput {
-                mods: ctrl,
-                clipboard: &mut clipboard,
-                cursor: Some(100.0),
-                now_ms: 0.0,
-            },
-        )
-        .expect("they came back");
-    assert_eq!(
-        pasted.into_messages()[0][0],
-        OscType::String("clips".into())
-    );
-    assert_eq!(mt.clips.len(), 2);
-    assert_eq!(
-        mt.clips[0].place.offset, 100.0,
-        "the earliest on the cursor"
-    );
-    assert_eq!(mt.clips[1].place.offset, 600.0, "and the shape kept");
-    assert_eq!(
-        mt.clips[0].track, "noise",
-        "each on the track it was cut from"
-    );
-    assert_eq!(mt.clips[1].track, "tone");
-}
 /// **A drag over the gap between two tracks must not jump.** The pointer
 /// crosses pixels no track is drawn on, and a hit test that answers
 /// "nowhere" there makes the block snap back to the row the press found --
@@ -2804,7 +2785,8 @@ fn a_boxs_fades_are_read_off_its_fade_layer() {
             "points": ["fade:a", 0, 0, 4, 0, "fade:a", 480, 1, 1, 0,
                        "fade:a", 19040, 1, 5, -3, "fade:a", 20000, 0, 1, 0]}"#,
     ));
-    let (fade_in, fade_out) = mt.fade_edges("a").expect("a fade layer");
+    let (fade_in, fade_out, top) = mt.fade_edges("a").expect("a fade layer");
+    assert_eq!(top, 1.0, "the top is the level");
     assert_eq!((fade_in.length, fade_in.shape), (480.0, 4));
     assert_eq!(
         (fade_out.length, fade_out.shape, fade_out.curve),
@@ -2875,11 +2857,12 @@ fn a_box_paints_its_fades_and_none_under_a_pixel() {
     );
 }
 
-/// **A box's fade corner is a handle**: a press on the corner of its fade
-/// envelope's top takes the `fade:` layer, not the box under it, and one on
-/// the flat top between the corners is the box's.
+/// **A box's fade corner and its flat top are handles**: a press on the
+/// corner of its fade envelope's top, or on the top between the corners
+/// (the region's level), takes the `fade:` layer, not the box under it; a
+/// press below the top is the box's.
 #[test]
-fn a_fade_corner_is_taken_and_the_flat_top_is_the_boxs() {
+fn a_fade_corner_and_the_flat_top_are_the_fade_layer_s() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
     let mt = from_props(&props(
@@ -2907,9 +2890,15 @@ fn a_fade_corner_is_taken_and_the_flat_top_is_the_boxs() {
         "the corner of the fade in"
     );
     assert_eq!(
-        mt.curve_at((x(250.0), layer.y as f64 + 1.0), &input),
+        mt.curve_at((x(250.0), layer.y as f64 + 1.0), &input)
+            .as_deref(),
+        Some("fade:a"),
+        "the flat top, the level"
+    );
+    assert_eq!(
+        mt.curve_at((x(250.0), (layer.y + layer.h / 2.0) as f64), &input),
         None,
-        "the flat top"
+        "below it, the box"
     );
 }
 
@@ -3124,4 +3113,39 @@ fn a_moved_box_is_the_one_box_drawn_again() {
         !stood() || mt.kept.drawn() == 7,
         "new contents are every box's"
     );
+}
+
+/// **An owner that follows the hand is told the boxes held**, once each
+/// time they change, by their names; a hold set from outside is its own and
+/// is not told back.
+#[test]
+fn the_boxes_held_are_told_to_an_owner_that_follows_them() {
+    let mut mt = multitrack();
+    mt.selected = vec![1];
+    assert_eq!(mt.take_marks(), None, "not asked to tell");
+    assert!(mt.set("tell_marks", &Value::from(1)));
+    let name = OscType::String(mt.clips[1].name.clone());
+    assert_eq!(
+        mt.take_marks(),
+        Some(vec![OscType::String("marked".into()), name])
+    );
+    assert_eq!(mt.take_marks(), None, "said once");
+    let first = mt.clips[0].name.clone();
+    assert!(mt.set("selected", &Value::from(format!("[\"{first}\"]"))));
+    assert_eq!(mt.take_marks(), None, "the owner's own hold");
+}
+
+/// **A box of a color of its own** is read from the `colors` pairs; one
+/// that does not parse is drawn in the theme's.
+#[test]
+fn a_box_takes_the_color_its_region_states() {
+    let mut mt = multitrack();
+    let (a, b) = (mt.clips[0].name.clone(), mt.clips[1].name.clone());
+    let pairs = format!("[\"{a}\", \"#336699\", \"{b}\", \"blue-ish\"]");
+    assert!(mt.set("colors", &Value::from(pairs)));
+    assert_eq!(
+        mt.colors.get(&a).copied(),
+        clausters_gui_draw::theme::parse_hex("#336699")
+    );
+    assert!(!mt.colors.contains_key(&b));
 }

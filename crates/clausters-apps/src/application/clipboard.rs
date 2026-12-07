@@ -58,6 +58,13 @@ impl Exchange {
         member: u32,
     ) -> Result<String, String> {
         let mut doc = document;
+        // **A copy of regions names the sources of the multitrack it is of**,
+        // which that multitrack keeps: nothing is held for it.
+        if matches!(doc.content, Content::Regions { .. }) {
+            let raw = doc.to_json();
+            self.published = Some(doc);
+            return Ok(raw);
+        }
         // **A copy of segments names files**, not a buffer: nothing is held
         // for it, and the files it names stay while it does
         // ([`Exchange::files`]).
@@ -135,7 +142,10 @@ impl Exchange {
     ) -> Result<Option<u64>, String> {
         // A copy of segments names files, which stay while the clipboard
         // holds it: a reader needs no lease. Another one is a replacement.
-        if matches!(doc.content, Content::Segments { .. }) {
+        if matches!(
+            doc.content,
+            Content::Segments { .. } | Content::Regions { .. }
+        ) {
             if self.published.as_ref() != Some(&doc) {
                 self.clear(resources);
             }

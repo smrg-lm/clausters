@@ -494,6 +494,22 @@ class MultitrackEditor(Marking, HostedEditor):
         if bool(on) != self.sources_panel:
             self.verb("sources_panel")
 
+    @property
+    def inspector_panel(self) -> bool:
+        """**Whether the inspector of the boxes held is shown**, right of
+        the tracks: where they are and how long, their level, pan, fades,
+        mute and color, each field what the boxes held share or marked as
+        varying. A value typed there moves each box held by what the shown
+        value moved, or with *Relative* off is set on every one, in one
+        entry of the history. View > Inspector shows and hides it, and
+        setting it is no edit: ``editor.inspector_panel = True``."""
+        return bool(self._call("inspector_panel").get("shown", False))
+
+    @inspector_panel.setter
+    def inspector_panel(self, on: bool) -> None:
+        if bool(on) != self.inspector_panel:
+            self.verb("inspector_panel")
+
     def place(self, sources, *, at: "float | None" = None, track=None) -> list:
         """**Sources of the multitrack placed on the tracks**, as dragging
         their rows of the list onto them places them: a region of each

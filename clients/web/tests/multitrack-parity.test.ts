@@ -219,6 +219,12 @@ test("each field is written through the multitrack's own verb", () => {
     assert.equal(r.fadeIn?.length, 0.5);
     assert.equal(r.fadeIn?.shape, "wel");
     assert.deepEqual([r.fadeOut?.shape, r.fadeOut?.curve], ["curve", -4.0]);
+    assert.deepEqual([r.level, r.pan, r.color], [1, 0, null], "unity, centred, the track's");
+    r.level = 0.5;
+    r.pan = -0.25;
+    r.color = "#336699";
+    assert.deepEqual([r.level, r.pan, r.color], [0.5, -0.25, "#336699"]);
+    assert.ok(!("level" in r.extra) && !("color" in r.extra));
     t.name = "drums";
     t.level = 0.7;
     t.soloed = true;

@@ -637,7 +637,7 @@ abstract class Held {
 
 /** The fields a region writes under their own names. */
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
-    "fade_in", "fade_out", "muted", "automation"];
+    "fade_in", "fade_out", "muted", "level", "pan", "color", "automation"];
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
@@ -797,6 +797,42 @@ export class Region extends Held {
 
     set muted(value: boolean) {
         this.#write("muted", Boolean(value), "mute a region");
+    }
+
+    /**
+     * **Its level**, as a linear gain: before the track's fader, so the two
+     * multiply. Unity by default.
+     */
+    get level(): number {
+        const level = this.#fields().level;
+        return level === undefined ? 1 : num(level);
+    }
+
+    set level(value: number) {
+        this.owner.editIntent(
+            { intent: "levelregion", region: this.ident, level: Number(value) },
+            "set a region's level",
+        );
+    }
+
+    /** **Its pan**, -1 (left) to 1 (right), before the track's. */
+    get pan(): number {
+        const pan = this.#fields().pan;
+        return pan === undefined ? 0 : num(pan);
+    }
+
+    set pan(value: number) {
+        this.#write("pan", Number(value), "pan a region");
+    }
+
+    /** The color its box is drawn in, as a CSS color; `null` is the track's. */
+    get color(): string | null {
+        const color = this.#fields().color;
+        return typeof color === "string" ? color : null;
+    }
+
+    set color(value: string | null) {
+        this.#write("color", value, "color a region");
     }
 
     /** Fields a newer writer wrote, carried as they are. */

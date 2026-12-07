@@ -3150,3 +3150,57 @@ fn analyze_measures_a_source_for_the_inspector() {
     assert_eq!(info["statistics"]["channels"][0]["peak"], 0.5);
     assert_eq!(info["name"], "stats-1");
 }
+
+/// **The inspector edits the boxes held, absolutely and relatively**: it
+/// follows what the window says the hand holds, a value typed is written on
+/// every box held in one entry, and with *Relative* on (the default) each box
+/// moves by what the shown value moved.
+#[test]
+fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
+    let mut f = Fixture::new();
+    let measured = f.open("inspect", 2);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}, {"source": 2, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 1.0, "track": null}));
+    f.gesture(39, 2, "inspector_panel", json!([]));
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(
+        window.contains(r#""tell_marks":1"#),
+        "the window tells the hand"
+    );
+    assert!(window.contains(&format!(r#""id":{}"#, ids["region:level"])));
+    let boxes: Vec<String> = f
+        .editor()
+        .multitrack()
+        .regions()
+        .map(|r| r.id.0.to_string())
+        .collect();
+    let levels = |f: &Fixture| -> Vec<i64> {
+        f.editor()
+            .multitrack()
+            .regions()
+            .map(|r| (20.0 * r.level.log10()).round() as i64)
+            .collect()
+    };
+    let shown = f.gesture(40, 3, "marked", json!(boxes));
+    assert!(json!(shown.effects).to_string().contains("Level (dB)"));
+    f.gesture(ids["region:relative"], 4, "0", json!([]));
+    f.gesture(ids["region:level"], 4, "-6", json!([]));
+    assert_eq!(levels(&f), [-6, -6], "both, absolutely");
+    f.gesture(40, 5, "marked", json!([boxes[1]]));
+    f.gesture(ids["region:level"], 6, "-12", json!([]));
+    f.gesture(40, 7, "marked", json!(boxes));
+    let said = json!(f.gesture(ids["region:relative"], 8, "1", json!([])).effects).to_string();
+    assert!(!said.contains("\"reason\""), "{said}");
+    f.gesture(ids["region:level"], 9, "-3", json!([]));
+    assert_eq!(levels(&f), [-3, -9], "each by what the shown one moved");
+    f.gesture(ids["region:mute"], 10, "1", json!([]));
+    assert!(f.editor().multitrack().regions().all(|r| r.muted));
+    f.import(json!({"verb":"undo"}));
+    assert!(
+        f.editor().multitrack().regions().all(|r| !r.muted),
+        "one entry"
+    );
+    assert_eq!(levels(&f), [-3, -9]);
+}

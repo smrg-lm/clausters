@@ -568,6 +568,16 @@ pub fn names_json(multitrack: &str) -> String {
     names(&multitrack).to_string()
 }
 
+/// **The boxes drawn in a color of their own**, as flat `box color` pairs:
+/// the regions that state one. A box not named is drawn in the theme's.
+pub fn colors(multitrack: &Multitrack) -> Vec<Value> {
+    picture::boxes(multitrack)
+        .into_iter()
+        .filter_map(|box_| Some([json!(box_.region.0.to_string()), json!(box_.color?)]))
+        .flatten()
+        .collect()
+}
+
 /// Every prop a multitrack has **from the document alone**, in one object.
 ///
 /// What a caller adds is what is a function of something other than the multitrack:
@@ -587,6 +597,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
+    out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("notes".into(), Value::Array(notes(multitrack, look)));
     out
 }
@@ -871,6 +882,7 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::SetTracks { .. } => "mix a track",
         MultitrackIntent::SplitRegion { .. } => "split a clip",
         MultitrackIntent::JoinRegions { .. } => "join the clips",
+        MultitrackIntent::LevelRegion { .. } => "set a clip's level",
         MultitrackIntent::SetAutomation { .. } => "draw a curve",
         MultitrackIntent::ShowAutomation { visible: true, .. } => "show a curve",
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",

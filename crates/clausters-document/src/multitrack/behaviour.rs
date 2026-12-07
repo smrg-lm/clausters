@@ -1,0 +1,403 @@
+//! **What each verb does to each property of a region**: the behaviour table,
+//! written down where the properties are.
+//!
+//! A region is its facets (identity and presentation, placement, content,
+//! level and image, edges, curves, state), and every verb that changes
+//! regions (a move, a copy, a trim, a split, a join, a glue, a stretch, a
+//! reverse) does something to each property of each facet. Left unstated,
+//! what it does is whatever the verb's code happened to do, which is how a
+//! copy came to keep where a box was and drop everything else it was.
+//!
+//! So each property has a row here, and [`REGION`] is checked against the
+//! type: a test serializes a region with every field set and fails for a key
+//! with no row, and for a row with no key. **A field cannot be added to
+//! [`super::Region`] without deciding what the verbs do to it.** Each verb's
+//! own tests are the proof that it does what its column says.
+//!
+//! The decisions behind three of the rules were taken with the user:
+//!
+//! - **a region's curves under a trim are kept past the edge**, hidden, as
+//!   the window keeps the source past it: a trim changes what is shown, never
+//!   the curve, and pulling the edge back shows the points again;
+//! - **a join of regions that disagree keeps the first's** value of every
+//!   property, and never renders: a glue is the verb that renders;
+//! - **a region's curves scale in time when the region is stretched**.
+
+/// **Which part of a region a property belongs to**, the unit the verbs that
+/// act on "everything" (copy, paste attributes, propagate, inspect) act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Facet {
+    /// Identity and presentation: id, name, color.
+    Identity,
+    /// Where it is: position, length, layer.
+    Placement,
+    /// What it reads: its content.
+    Content,
+    /// Its level and image: level, pan.
+    Level,
+    /// Its edges: the fades.
+    Edges,
+    /// Its own curves.
+    Curves,
+    /// Its state: mute, and what a newer writer added.
+    State,
+}
+
+/// **One property's rule under each verb**, in words: what a reader of the
+/// table and a verb's test both read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Row {
+    /// The property's key, as a region is written.
+    pub field: &'static str,
+    /// The facet it belongs to.
+    pub facet: Facet,
+    /// A move, to another instant, take lane or track.
+    pub moved: &'static str,
+    /// A copy and its paste.
+    pub copied: &'static str,
+    /// A trim of either edge.
+    pub trimmed: &'static str,
+    /// A split at an instant inside the region.
+    pub split: &'static str,
+    /// A join of regions of one take lane.
+    pub joined: &'static str,
+    /// A time stretch of the region.
+    pub stretched: &'static str,
+}
+
+const KEEPS: &str = "keeps";
+const COPIED: &str = "copied";
+const BOTH: &str = "both halves keep it";
+const FIRST: &str = "the first's";
+
+/// **The region's rows**, one per property, in the order a region is written.
+pub const REGION: &[Row] = &[
+    Row {
+        field: "id",
+        facet: Facet::Identity,
+        moved: KEEPS,
+        copied: "a new one",
+        trimmed: KEEPS,
+        split: "both halves get the ids the split names",
+        joined: "the one the join names",
+        stretched: KEEPS,
+    },
+    Row {
+        field: "name",
+        facet: Facet::Identity,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "color",
+        facet: Facet::Identity,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "position",
+        facet: Facet::Placement,
+        moved: "the destination",
+        copied: "the paste's instant plus its place in the block",
+        trimmed: "moves with the left edge",
+        split: "the left half keeps it, the right one starts at the cut",
+        joined: "the earliest's",
+        stretched: KEEPS,
+    },
+    Row {
+        field: "length",
+        facet: Facet::Placement,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: "the edge's",
+        split: "divided at the cut",
+        joined: "spans them all",
+        stretched: "the stretch's",
+    },
+    Row {
+        field: "layer",
+        facet: Facet::Placement,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "fade_in",
+        facet: Facet::Edges,
+        moved: "keeps, or the crossfade the move makes",
+        copied: "copied, or the crossfade the paste makes",
+        trimmed: "keeps; the edge clamps it to the length",
+        split: "the left half keeps it, the right one gets a butt edge",
+        joined: FIRST,
+        stretched: "scales",
+    },
+    Row {
+        field: "fade_out",
+        facet: Facet::Edges,
+        moved: "keeps, or the crossfade the move makes",
+        copied: "copied, or the crossfade the paste makes",
+        trimmed: "keeps; the edge clamps it to the length",
+        split: "the right half keeps it, the left one gets a butt edge",
+        joined: "the last's",
+        stretched: "scales",
+    },
+    Row {
+        field: "muted",
+        facet: Facet::State,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "level",
+        facet: Facet::Level,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "pan",
+        facet: Facet::Level,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+    Row {
+        field: "automation",
+        facet: Facet::Curves,
+        moved: KEEPS,
+        copied: "copied, each curve with a new id",
+        trimmed: "kept past the edge, hidden: a left trim moves the points with the material",
+        split: "cut at the seam, each half its side, the right half's curves with new ids",
+        joined: "concatenated, each one's last value held until the next's first point",
+        stretched: "scaled in time",
+    },
+    Row {
+        field: "content",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: "a left trim slides the window over the source",
+        split: "each half reads its side of the window",
+        joined: "the first's, or the joined source the join mints",
+        stretched: "its playrate changes",
+    },
+    Row {
+        field: "extra",
+        facet: Facet::State,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+    },
+];
+
+/// The row of `field`, if the table has one.
+pub fn row(field: &str) -> Option<&'static Row> {
+    REGION.iter().find(|row| row.field == field)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::multitrack::{Automation, Content, Fade, Region, Second, SourceRef, Window};
+    use crate::{Lifetime, NodeId, Opaque, SourceId};
+
+    /// A region with every field set away from its default, so every key is
+    /// written.
+    pub(crate) fn every_field() -> Region {
+        let window = Window {
+            source: SourceRef {
+                source: SourceId(1),
+                lifetime: Lifetime::Session,
+                generation: 0,
+                range: None,
+            },
+            start: 0.5,
+            duration: 4.0,
+        };
+        let mut region = Region::new(
+            NodeId(10),
+            Second(1.0),
+            Second(2.0),
+            Content::window(window),
+        )
+        .named("take");
+        region.layer = 1;
+        region.fade_in = Some(Fade::of(Second(0.1)));
+        region.fade_out = Some(Fade::of(Second(0.2)));
+        region.muted = true;
+        region.level = 0.5;
+        region.pan = -0.25;
+        region.color = Some("#336699".into());
+        region.automation = vec![Automation::new(
+            NodeId(11),
+            Opaque(serde_json::json!({"port": "gain"})),
+        )];
+        region
+            .extra
+            .insert("written_later".into(), serde_json::json!(true));
+        region
+    }
+
+    /// **The table is the type's**: every key a region is written with has a
+    /// row, and every row is a key, so a new field fails here until its
+    /// rule under each verb is decided.
+    #[test]
+    fn every_field_of_a_region_has_a_rule_under_each_verb() {
+        let written = serde_json::to_value(every_field()).expect("a region writes");
+        let keys: Vec<String> = written
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(|key| {
+                if key == "written_later" {
+                    "extra".into()
+                } else {
+                    key.clone()
+                }
+            })
+            .collect();
+        for key in &keys {
+            assert!(
+                row(key).is_some(),
+                "the region's `{key}` has no row in the behaviour table"
+            );
+        }
+        for row in REGION {
+            assert!(
+                keys.iter().any(|key| key == row.field),
+                "the table's `{}` is not a field a region is written with",
+                row.field
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod verbs {
+    use super::tests::every_field;
+    use crate::NodeId;
+    use crate::intent::{Against, Rules};
+    use crate::multitrack::edit::{MultitrackIntent, apply};
+    use crate::multitrack::{Multitrack, Second, Track};
+
+    fn holding() -> Multitrack {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut region = every_field();
+        let point = |at: f64, value: f64| crate::Point {
+            at: Second(at),
+            value,
+            data: crate::Opaque::none(),
+        };
+        region.automation[0].points = vec![point(0.0, 0.0), point(1.0, 1.0)];
+        track.take_lanes[0].regions.push(region);
+        let mut multitrack = Multitrack::default();
+        multitrack.tracks.push(track);
+        multitrack
+    }
+
+    fn after(intent: MultitrackIntent) -> Multitrack {
+        let mut multitrack = holding();
+        apply(
+            &mut multitrack,
+            &intent,
+            &Against::unstated(),
+            &Rules::none(),
+        );
+        multitrack
+    }
+
+    /// **A left trim moves the curves with the material, and pulling the
+    /// edge back shows them again**: the points behind the edge are kept.
+    #[test]
+    fn a_trim_keeps_a_region_s_curves_past_its_edge() {
+        let trim = |position: f64, length: f64| MultitrackIntent::TrimRegion {
+            region: NodeId(10),
+            position: Second(position),
+            length: Second(length),
+            content: None,
+        };
+        let trimmed = after(trim(1.5, 1.5));
+        let points = &trimmed.tracks[0].take_lanes[0].regions[0].automation[0].points;
+        assert_eq!(points[0].at, Second(-0.5), "the hidden point is kept");
+        assert_eq!(
+            points[1].at,
+            Second(0.5),
+            "the point stays over its material"
+        );
+        let mut back = trimmed.clone();
+        apply(
+            &mut back,
+            &trim(1.0, 2.0),
+            &Against::unstated(),
+            &Rules::none(),
+        );
+        assert_eq!(
+            back.tracks,
+            holding().tracks,
+            "pulled back, it is as it was"
+        );
+    }
+
+    /// **A split gives both halves the region's level, pan, color, mute and
+    /// what a newer writer added; a join keeps the first's.**
+    #[test]
+    fn a_split_keeps_the_state_on_both_halves_and_a_join_the_first_s() {
+        let split = after(MultitrackIntent::SplitRegion {
+            region: NodeId(10),
+            at: Second(2.0),
+            left: NodeId(20),
+            right: NodeId(21),
+            left_content: None,
+            right_content: None,
+        });
+        let original = every_field();
+        for half in &split.tracks[0].take_lanes[0].regions {
+            assert_eq!(half.level, original.level);
+            assert_eq!(half.pan, original.pan);
+            assert_eq!(half.color, original.color);
+            assert_eq!(half.muted, original.muted);
+            assert_eq!(half.extra, original.extra);
+        }
+        let mut multitrack = split.clone();
+        multitrack.tracks[0].take_lanes[0].regions[1].level = 2.0;
+        apply(
+            &mut multitrack,
+            &MultitrackIntent::JoinRegions {
+                regions: vec![NodeId(20), NodeId(21)],
+                into: NodeId(30),
+                content: None,
+                source: None,
+            },
+            &Against::unstated(),
+            &Rules::none(),
+        );
+        assert_eq!(
+            multitrack.tracks[0].take_lanes[0].regions[0].level,
+            original.level
+        );
+    }
+}

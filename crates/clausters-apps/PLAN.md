@@ -2963,17 +2963,20 @@ channel, and the width. The inspector beside the tracks shows every facet of
 the track or the regions selected and edits several at once, relatively by
 default and absolutely with a modifier, as the field does.
 
-- ⬜ **X58 - The copy is the regions whole.** With `O39`. Its first step is
+- ✅ **X58 - The copy is the regions whole.** With `O39`. Its first step is
   the Found by use entry "A copied box loses everything but where it is",
   closed by that list's rule: the window's copy and paste ask the owner for
-  the regions whole (the content rows of the area clipboard), and the host
-  keeps only what is its own (where the block lands, the refusal of a block
-  that does not fit). Then:
+  the regions whole (the clipboard's `regions` kind), and the host keeps
+  only what is its own (where the block lands, the refusal of a block that
+  does not fit). Then:
   - the region's **level** as the top of its fade trapezoid, a vertical grab
-    moving its two corners together, the box drawn at that height (the
-    Future direction `O39` took);
-  - the region's **pan** and **color**, and the **inspector** over the
-    region's facets, several regions at once;
+    moving its two corners together, the box's samples drawn scaled by it
+    (the view's value domain, as the audio editor's vertical zoom);
+  - the region's **pan** and **color** (the box tinted with it), and the
+    **inspector** over the region's facets, several regions at once
+    (View > Inspector, `crate::fields`, which the notes editor's inspector
+    is over notes): relatively by default, absolutely with its *Relative*
+    switch off; the window tells it which boxes the hand holds (`"marked"`);
   - both clients' `regions` carry the new fields, and `copy` and `paste` on
     the handler are the window's.
 
@@ -3895,24 +3898,6 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **A copied box loses everything but where it is** *(2026-12-06, the
-  user)*. The multitrack's copy is the host's: `Verb::Copy` in
-  `host::elements::multitrack::hand` writes the boxes as the `clips` prop's
-  JSON (`structures::clips::clips_json`: the name, the track, the offset,
-  the length, the start in the source, the label and the source), so a
-  paste makes a region with the multitrack's default fades and none of
-  the box's own: its fades, its gain and its curves (`Region::automation`),
-  its mute, its layer, the fields a newer writer added (`Region::extra`).
-  **What is wanted:** a copy of boxes is the regions whole, so whatever a
-  region gains later travels with it with no change to the copy. The
-  document already has the shape, `clipboard::Content::Elements`, whose
-  members are placed and recursive; the copy is asked of the owner, which
-  holds the document, as the multitrack's other verbs are, and a paste
-  gives each region a new identity and keeps everything else, its
-  offsets kept as the block's shape is today. The host keeps only what is
-  its own (where the block lands, the refusal of a block that does not
-  fit).
 
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,

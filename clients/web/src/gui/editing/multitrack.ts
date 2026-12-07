@@ -522,6 +522,23 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Whether the inspector of the boxes held is shown**, right of the
+     * tracks: where they are and how long, their level, pan, fades, mute and
+     * color, each field what the boxes held share or marked as varying. A
+     * value typed there moves each box held by what the shown value moved, or
+     * with *Relative* off is set on every one, in one entry of the history.
+     * View > Inspector shows and hides it.
+     */
+    async inspectorPanel(): Promise<boolean> {
+        return Boolean((await this.coreCall("inspector_panel")).shown ?? false);
+    }
+
+    /** Shows or hides the inspector of the boxes held: no edit. */
+    async setInspectorPanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.inspectorPanel())) await this.verb("inspector_panel");
+    }
+
+    /**
      * **Sources of the multitrack placed on the tracks**, as dragging their
      * rows of the list onto them places them: a region of each source's whole
      * take starting at `at` (seconds; the window's mark when not given), the

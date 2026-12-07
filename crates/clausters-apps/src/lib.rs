@@ -36,6 +36,7 @@ pub mod audio;
 pub mod chrome;
 pub mod closing;
 pub mod editing;
+pub mod fields;
 pub mod file;
 pub mod file_list;
 pub mod files;

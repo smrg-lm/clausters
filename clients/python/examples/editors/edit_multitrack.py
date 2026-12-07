@@ -63,6 +63,15 @@ What to do in the window:
   it, play and it is heard where it now is, and `Ctrl`+`Z` in either window walks
   one history. A box of samples opens nothing on a double click: the multitrack
   edits where things are, never a take.
+- **A box is a region whole.** The top of a box's fade envelope is its
+  **level**: drag it down and the box's samples are drawn and heard turned
+  down, before the track's fader. **Ctrl+C** and **Ctrl+V** copy boxes with
+  everything they are (fades, level, pan, color, curves, mute) onto the
+  track selected at the position cursor, or where they came from with no
+  track selected. **View > Inspector** shows the boxes held as fields: type a
+  value and each box held moves by what the shown value moved, or with
+  *Relative* off every box takes it. The **saw** box is the one this file
+  turns down, pans left and colors.
 - **Watch the meters** while it plays: the strip in each track's header is one
   column per channel, in decibels, over what that track produces *after* its
   clips, its curves and its fader -- with the peak it reached held beside it.
@@ -205,7 +214,12 @@ noise.active_take_lane.regions.add(6.0, TAKE_DUR, window(4), name="pink")
 tone.active_take_lane.regions.add(2.0, TAKE_DUR, window(2), name="glide")
 tone.active_take_lane.regions.add(8.0, TAKE_DUR, window(5), name="comp")
 tone.active_take_lane.regions.add(10.0, TAKE_DUR, window(6), name="loud")
-bass.active_take_lane.regions.add(4.0, TAKE_DUR, window(3), name="saw")
+saw_box = bass.active_take_lane.regions.add(4.0, TAKE_DUR, window(3), name="saw")
+#: **A box's own level, pan and color**: the level before the track's fader,
+#: so the two multiply, and drawn as the top of the box's fade envelope.
+saw_box.level = 0.5
+saw_box.pan = -0.5
+saw_box.color = "#4a78d0"
 #: **A box of notes** is a box like any other: a window onto source 7, which
 #: is the sequence above rather than a take.
 keys_box = keys.active_take_lane.regions.add(12.0, TAKE_DUR, window(7), name="keys")
@@ -270,6 +284,8 @@ print(f"wrote {saved.save(os.path.join(OUT, 'edit_multitrack.clmt'))}")
 session = Session.live()
 session.gui()          # the host, which holds the multitrack
 editor = open_app(saved, title="multitrack")
+#: **The inspector of the boxes held**, right of the tracks: select a box.
+editor.inspector_panel = True
 
 # %% [markdown]
 # ## The script's multitrack is the window's

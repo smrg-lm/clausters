@@ -81,13 +81,14 @@ pub(super) struct BoxKey {
     pub(super) theme: clausters_gui_draw::theme::Theme,
     pub(super) metrics: clausters_gui_draw::metrics::Metrics,
     pub(super) selected: bool,
+    pub(super) color: Option<clausters_gui_draw::theme::Color>,
     pub(super) space: TimeSpace,
     pub(super) contents: u64,
     pub(super) text: u64,
 }
 
 pub(crate) use props::build;
-use props::{TrackMeter, curve_bodies, json_arg, parse_clips, take_body};
+use props::{TrackMeter, curve_bodies, json_arg, take_body};
 
 #[cfg(test)]
 mod tests;
@@ -226,6 +227,14 @@ pub struct Multitrack {
     /// source, on this multitrack's axis: the picture, the edge a hand pulls
     /// and the reader that sounds all cross by this one number.
     pub(super) rates: HashMap<String, f64>,
+    /// **The color a box is drawn in**, by box name: the `colors` prop. A
+    /// box not named is drawn in the theme's.
+    pub(super) colors: HashMap<String, clausters_gui_draw::theme::Color>,
+    /// **Whether its owner follows what the hand holds** (`tell_marks`): the
+    /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
+    pub(super) tell_marks: bool,
+    /// The boxes it last told, by name.
+    pub(super) told: Option<Vec<String>>,
     /// Which layers are **not drawn**, by curve name. What is hidden is not
     /// edited either, so hiding the layer in hand hands it back to the
     /// placement.
@@ -350,6 +359,9 @@ impl Default for Multitrack {
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
+            colors: HashMap::new(),
+            tell_marks: false,
+            told: None,
             meters: HashMap::new(),
             zoom: HashMap::new(),
             curve_zoom: HashMap::new(),
@@ -642,6 +654,22 @@ impl Element for Multitrack {
             &[El, Marquee],
             &[Range],
         ))
+    }
+
+    /// **The boxes held, when they changed since they were last told**, as
+    /// `"marked"` and their names, for an owner that follows them.
+    fn take_marks(&mut self) -> Option<Vec<OscType>> {
+        if !self.tell_marks {
+            return None;
+        }
+        let names = self.held_names();
+        if self.told.as_ref() == Some(&names) {
+            return None;
+        }
+        let mut args = vec![OscType::String("marked".into())];
+        args.extend(names.iter().cloned().map(OscType::String));
+        self.told = Some(names);
+        Some(args)
     }
 
     /// What `/gui_query` overlays: the two structures, each as the string its

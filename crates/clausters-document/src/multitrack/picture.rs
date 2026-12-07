@@ -87,6 +87,10 @@ pub struct Box {
     pub label: String,
     /// Silenced by hand, and the region's own rather than its track's.
     pub muted: bool,
+    /// The color it is drawn in, as the region states it; `None` is the
+    /// track's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Whether the window **wraps**: past the end of the source it begins
     /// again. What a box longer than what it reads means, and the only one of
     /// the three answers to that question which changes what *sounds* -- so it
@@ -188,6 +192,7 @@ pub fn boxes(multitrack: &Multitrack) -> Vec<Box> {
                     .clone()
                     .unwrap_or_else(|| format!("region {}", region.id.0)),
                 muted: region.muted,
+                color: region.color.clone(),
                 looping,
                 playrate,
                 fade_in,
@@ -299,16 +304,23 @@ pub struct Curved {
 pub fn read_points(multitrack: &Multitrack, reported: &[Curved]) -> Vec<MultitrackIntent> {
     reported
         .iter()
-        .filter_map(|curve| {
+        .flat_map(|curve| {
             if let Some(region) = curve.name.strip_prefix(FADE_LAYER) {
                 return read_fades(multitrack, region, &curve.points);
             }
-            let id = curve.name.parse::<u64>().ok().map(NodeId)?;
-            let held = multitrack.automation(id)?;
-            (!same_points(&held.points, &curve.points)).then(|| MultitrackIntent::SetAutomation {
-                automation: id,
-                points: curve.points.clone(),
-            })
+            let Some(id) = curve.name.parse::<u64>().ok().map(NodeId) else {
+                return Vec::new();
+            };
+            let Some(held) = multitrack.automation(id) else {
+                return Vec::new();
+            };
+            (!same_points(&held.points, &curve.points))
+                .then(|| MultitrackIntent::SetAutomation {
+                    automation: id,
+                    points: curve.points.clone(),
+                })
+                .into_iter()
+                .collect()
         })
         .collect()
 }
@@ -321,10 +333,14 @@ pub fn read_points(multitrack: &Multitrack, reported: &[Curved]) -> Vec<Multitra
 pub const FADE_LAYER: &str = "fade:";
 
 /// **A region's fades as the envelope they make over its box**: silence at
-/// its start, full level where the fade in ends, full level where the fade
-/// out begins, silence at its end -- four points in seconds from the box's
-/// start, each carrying the shape of the segment it starts (`shape` and
-/// `curve`, `envshape` numbers), the flat top a straight line.
+/// its start, the region's level where the fade in ends, the same level where
+/// the fade out begins, silence at its end -- four points in seconds from the
+/// box's start, each carrying the shape of the segment it starts (`shape` and
+/// `curve`, `envshape` numbers), the flat top a straight line at the level.
+///
+/// **The top is drawn between silence and unity** ([`TOP`]): a level above
+/// unity, which a script may set, is drawn at the top, and a hand that drags
+/// the top sets a level between the two.
 pub fn fade_points(
     lane: &TakeLane,
     region: &Region,
@@ -338,12 +354,13 @@ pub fn fade_points(
         data: Opaque(json!({ "shape": shape, "curve": curve })),
     };
     let lin = clausters_core::math::envshape::SHAPE_LINEAR;
+    let top = region.level.clamp(0.0, TOP);
     vec![
         point(0.0, 0.0, fade_in.shape, fade_in.curve),
-        point(fade_in.length, 1.0, lin, 0.0),
+        point(fade_in.length, top, lin, 0.0),
         point(
             length - fade_out.length,
-            1.0,
+            top,
             fade_out.shape,
             fade_out.curve,
         ),
@@ -351,19 +368,29 @@ pub fn fade_points(
     ]
 }
 
-/// A region's fades as a hand left its envelope: the fade in is the first
-/// sloped side and the fade out the last, each a length and its shape. A side
-/// that did not move is left exactly as the region states it -- a region
-/// following the multitrack's default keeps following it.
+/// **How high a box's fade envelope is drawn**: its layer's range is from
+/// silence to this, unity.
+pub const TOP: f64 = 1.0;
+
+/// A region's fades and level as a hand left its envelope: the fade in is
+/// the first sloped side and the fade out the last, each a length and its
+/// shape, and the top is the level. A side that did not move is left exactly
+/// as the region states it -- a region following the multitrack's default
+/// keeps following it -- and so is a level the top did not move, one above
+/// unity among them, which is drawn at the top.
 fn read_fades(
     multitrack: &Multitrack,
     region: &str,
     points: &[Point<Second>],
-) -> Option<MultitrackIntent> {
-    let id = NodeId(region.parse().ok()?);
-    let (_, lane, held) = multitrack.locate(id)?;
+) -> Vec<MultitrackIntent> {
+    let Some(id) = region.parse().ok().map(NodeId) else {
+        return Vec::new();
+    };
+    let Some((_, lane, held)) = multitrack.locate(id) else {
+        return Vec::new();
+    };
     let [p0, p1, p2, p3] = points else {
-        return None;
+        return Vec::new();
     };
     let shape_of = |p: &Point<Second>| {
         let data = p.data.0.as_object();
@@ -395,11 +422,23 @@ fn read_fades(
         &was_out,
         &held.fade_out,
     );
-    (fade_in != held.fade_in || fade_out != held.fade_out).then_some(MultitrackIntent::FadeRegion {
-        region: id,
-        fade_in,
-        fade_out,
-    })
+    let mut out = Vec::new();
+    if fade_in != held.fade_in || fade_out != held.fade_out {
+        out.push(MultitrackIntent::FadeRegion {
+            region: id,
+            fade_in,
+            fade_out,
+        });
+    }
+    let drawn = held.level.clamp(0.0, TOP);
+    let top = p1.value.max(p2.value).clamp(0.0, TOP);
+    if (top - drawn).abs() > 1e-6 {
+        out.push(MultitrackIntent::LevelRegion {
+            region: id,
+            level: top,
+        });
+    }
+    out
 }
 
 /// Whether two runs of break-points say the same thing.
@@ -729,7 +768,7 @@ pub fn read(
 /// region, and an overlap made while it was off keeps the fades it has until an
 /// edit touches one of its regions. The regions an edit touches are the ones
 /// it placed, resized or made.
-fn crossfades(before: &Multitrack, intents: &[MultitrackIntent]) -> Vec<MultitrackIntent> {
+pub fn crossfades(before: &Multitrack, intents: &[MultitrackIntent]) -> Vec<MultitrackIntent> {
     if !before.defaults.crossfade || intents.is_empty() {
         return Vec::new();
     }
@@ -1987,5 +2026,47 @@ mod tests {
             }],
         }];
         assert_eq!(read_points(&multitrack, &moved).len(), 1);
+    }
+
+    /// **The top of a box's fade envelope is the region's level**: drawn at
+    /// it, and a report whose top moved sets it, the two corners together. A
+    /// level above unity is drawn at the top, and a fade edited under it
+    /// leaves it as it is.
+    #[test]
+    fn the_top_of_the_fade_envelope_is_the_region_s_level() {
+        let mut multitrack = multitrack();
+        multitrack.tracks[0].take_lanes[0].regions[0].level = 0.5;
+        let region = multitrack.tracks[0].take_lanes[0].regions[0].clone();
+        let name = format!("{FADE_LAYER}{}", region.id.0);
+        let lane = multitrack.tracks[0].take_lanes[0].clone();
+        let mut points = fade_points(&lane, &region, &multitrack.defaults);
+        assert_eq!((points[1].value, points[2].value), (0.5, 0.5));
+        points[1].value = 0.25;
+        points[2].value = 0.25;
+        let read = read_points(
+            &multitrack,
+            &[Curved {
+                name: name.clone(),
+                points,
+            }],
+        );
+        assert_eq!(
+            read,
+            vec![MultitrackIntent::LevelRegion {
+                region: region.id,
+                level: 0.25
+            }]
+        );
+        multitrack.tracks[0].take_lanes[0].regions[0].level = 2.0;
+        let loud = multitrack.tracks[0].take_lanes[0].regions[0].clone();
+        let mut points = fade_points(&lane, &loud, &multitrack.defaults);
+        assert_eq!(points[1].value, TOP, "drawn at the top");
+        points[1].at = Second(0.5);
+        let read = read_points(&multitrack, &[Curved { name, points }]);
+        assert!(
+            read.iter()
+                .all(|intent| !matches!(intent, MultitrackIntent::LevelRegion { .. })),
+            "a fade edited under a loud box keeps its level: {read:?}"
+        );
     }
 }

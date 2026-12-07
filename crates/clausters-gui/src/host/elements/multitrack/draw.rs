@@ -257,6 +257,7 @@ impl Multitrack {
                 theme: d.theme.clone(),
                 metrics: *d.m,
                 selected,
+                color: self.colors.get(&clip.name).copied(),
                 space,
                 contents: self.contents,
                 text: clausters_gui_draw::font::generation(),
@@ -273,7 +274,7 @@ impl Multitrack {
     /// keeps of it.
     fn paint_box(&self, d: &mut Draw, n: usize, cr: Rect, space: &TimeSpace, selected: bool) {
         let clip = &self.clips[n];
-        track::draw_clip(d, cr, selected);
+        track::draw_clip(d, cr, selected, self.colors.get(&clip.name).copied());
         // **The base view is what its contents are.** Samples are the
         // audio editor's view of the take, drawn in the box's own slot
         // over the box's window onto it ([`Self::view_slots`]) -- so they
@@ -298,7 +299,7 @@ impl Multitrack {
             // own fade layer -- the envelope a hand drags -- so the veil moves
             // with the curve while it is dragged, rather than waiting for
             // what the owner answers.
-            if let Some((fade_in, fade_out)) = self.fade_edges(&clip.name) {
+            if let Some((fade_in, fade_out, _)) = self.fade_edges(&clip.name) {
                 track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
             track::draw_clip_label(d, cr, clip.shown());

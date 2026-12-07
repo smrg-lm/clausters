@@ -386,6 +386,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         view.extend([
             sep(),
             entry(app, "sources_panel"),
+            entry(app, "inspector_panel"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);

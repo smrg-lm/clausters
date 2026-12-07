@@ -23,6 +23,13 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   folder. The inspector under the list says what the source chosen is, and
   Process → Analyze statistics measures it. A double click opens the file in
   the audio editor.
+- **The inspector** (View → Inspector), on the right: the boxes held as
+  fields (where they are and how long, their level in dB, pan, fades, mute
+  and color). A field the boxes disagree on says *varies* and shows the
+  first's value. A value typed there moves every box held by what the shown
+  value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
+  at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
+  value typed. Each change is one step of the history.
 
 A box of samples is drawn as the audio editor draws its take, so it can be
 zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
@@ -38,6 +45,7 @@ zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
 | Drag a box | moves it, with the rest of the selection, along the time and across tracks |
 | Drag the edge of a box | trims it: its start or its end, without moving what it plays |
 | Drag the fade drawn at a box's start or end | makes the fade in or out longer or shorter |
+| Drag the top of the fade, between its corners, up or down | sets the box's level: its samples are drawn and heard turned down, before the track's level |
 | Drag on empty space | selects the boxes the rectangle crosses |
 | Click on empty space | places the position cursor, and lets go of the selection |
 | Double click on a box of notes | opens its roll |
@@ -54,9 +62,13 @@ The Edit menu acts on the selected boxes:
 - **Split** (`E`) cuts the boxes under the position cursor in two.
 - **Join** (`J`) makes touching boxes one box again.
 - **Quantize** (`Q`) moves their starts onto the grid.
-- **Cut**, **Copy**, **Paste** and **Delete**. A paste lands at the position
-  cursor, on the selected track; a block of several tracks needs as many
-  tracks from there down.
+- **Cut**, **Copy**, **Paste** and **Delete**. A copy is of the boxes whole:
+  their fades, level, pan, color, curves, mute and layer go with them. A
+  paste lands at the position cursor, on the selected track (with no track
+  selected, on the tracks it came from); a block of several tracks needs as
+  many tracks from there down. Pasted into another multitrack, a box plays
+  the same file there, and the paste is refused when that multitrack does not
+  hold it.
 
 ## Tracks
 

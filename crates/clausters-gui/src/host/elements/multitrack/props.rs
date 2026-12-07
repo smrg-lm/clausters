@@ -97,6 +97,12 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .unwrap_or_default(),
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
+        colors: parse_colors(props),
+        tell_marks: props
+            .get("tell_marks")
+            .and_then(parse::truthy)
+            .unwrap_or(false),
+        told: None,
         meters: parse_meters(props),
         zoom: HashMap::new(),
         curve_zoom: HashMap::new(),
@@ -367,6 +373,26 @@ pub(super) fn parse_rates(props: &Map<String, Value>) -> HashMap<String, f64> {
     out
 }
 
+/// The `colors` prop: the flat `box color` pairs, each color `"#rrggbb"` or
+/// `"#rrggbbaa"`. A color that does not parse is dropped, and the box is
+/// drawn in the theme's.
+pub(super) fn parse_colors(
+    props: &Map<String, Value>,
+) -> HashMap<String, clausters_gui_draw::theme::Color> {
+    let Some(Value::Array(items)) = props.get("colors") else {
+        return HashMap::new();
+    };
+    items
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| {
+            let color = clausters_gui_draw::theme::parse_hex(pair[1].as_str()?)?;
+            Some((pair[0].as_str()?.to_string(), color))
+        })
+        .collect()
+}
+
 /// A name set as a `/gui_set` value: the same space-separated list the prop
 /// takes.
 pub(super) fn names_of(v: &Value) -> Vec<String> {
@@ -484,6 +510,12 @@ impl Multitrack {
                 self.selected = (0..self.clips.len())
                     .filter(|&i| named.contains(&self.clips[i].name))
                     .collect();
+                // a hold set from outside is the owner's own, not told back
+                self.told = Some(self.held_names());
+                true
+            }
+            "tell_marks" => {
+                self.tell_marks = parse::truthy(v).unwrap_or(false);
                 true
             }
             "clips" => {
@@ -584,6 +616,10 @@ impl Multitrack {
             }
             "rates" => {
                 self.rates = parse_rates(&parse::as_array_props("rates", v));
+                true
+            }
+            "colors" => {
+                self.colors = parse_colors(&parse::as_array_props("colors", v));
                 true
             }
             // **The takes drawn from their files**, replaced whole

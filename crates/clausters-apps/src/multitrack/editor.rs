@@ -148,10 +148,17 @@ pub struct Outcome {
     /// **Whether the window is drawn again**: the list shown or hidden.
     #[serde(skip)]
     pub restructure: bool,
+    /// **A copy to publish**: the clipboard document a copy or a cut of
+    /// boxes made, the regions whole, for the holder to put on the
+    /// clipboard.
+    #[serde(skip)]
+    pub clipboard: Option<String>,
 }
 
 pub use crate::closing::{FileChange, Leaving};
 
+mod regions_panel;
+pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
 mod sources_panel;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -277,7 +284,10 @@ impl Converse for MultitrackEditor {
         // so they are never stale either
         if message.addr == "/gui_event" && message.owns && !message.is_window {
             let values = args.get(4..).unwrap_or_default();
-            let answered = self.sources_event(message.widget, &message.tag, values, out);
+            let answered = match self.inspector_event(message.widget, &message.tag, values, out) {
+                Some(answered) => Some(answered),
+                None => self.sources_event(message.widget, &message.tag, values, out),
+            };
             if let Some((reason, corrections)) = answered {
                 out.turn = Kind::Route;
                 out.answer = Some(conversation::answer(
@@ -291,13 +301,18 @@ impl Converse for MultitrackEditor {
         }
         if message.addr == "/gui_event"
             && message.is_window
-            && matches!(message.tag.as_str(), SOURCES_PANEL_VERB | ANALYZE_VERB)
+            && matches!(
+                message.tag.as_str(),
+                SOURCES_PANEL_VERB | INSPECTOR_PANEL_VERB | ANALYZE_VERB
+            )
         {
             out.turn = Kind::Route;
             let (reason, corrections) = if !self.has_document() {
                 (Some("no file is open".into()), Vec::new())
             } else if message.tag == SOURCES_PANEL_VERB {
                 self.toggle_sources(out)
+            } else if message.tag == INSPECTOR_PANEL_VERB {
+                self.toggle_inspector(out)
             } else {
                 self.analyze_chosen(out)
             };
@@ -534,6 +549,16 @@ pub struct MultitrackEditor {
     /// **Whether the list of the sources is shown**, left of the tracks
     /// ([`sources_panel`]).
     sources_panel: bool,
+    /// **Whether the inspector of the boxes held is shown**, right of the
+    /// tracks ([`regions_panel`]).
+    inspector_panel: bool,
+    /// The boxes the hand holds, by their regions' ids, as the window told
+    /// them: what the inspector shows.
+    held: Vec<clausters_document::NodeId>,
+    /// Whether a value typed in the inspector moves each box by what the
+    /// shown value moved, rather than setting it: on unless the inspector's
+    /// switch turned it off, as the field edits several things.
+    relative: bool,
     /// The sources chosen in that list, which the inspector shows the
     /// first of.
     chosen: Vec<SourceId>,
@@ -547,6 +572,9 @@ pub struct MultitrackEditor {
             clausters_core::analysis::statistics::Report,
         ),
     >,
+    /// **This editor's own**, drawn once: what tells its copies of boxes
+    /// from another multitrack's ([`Self::origin`]).
+    seed: u64,
 }
 
 /// The file facts of one multitrack, retained with its contents and history.
@@ -758,9 +786,115 @@ impl MultitrackEditor {
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             sources_panel: false,
+            inspector_panel: false,
+            held: Vec::new(),
+            relative: true,
             chosen: Vec::new(),
             statistics: HashMap::new(),
+            seed: clausters_core::math::rng::entropy_seed(),
         }
+    }
+
+    /// **Which multitrack a copy of boxes is of**: this editor's, and the
+    /// document it holds, since a region names its source by the
+    /// multitrack's own id and a paste reads that table only in the same one.
+    fn origin(&self) -> String {
+        format!("{:016x}-{}", self.seed, self.doc.id)
+    }
+
+    /// **The file source `source` is**: the take's, or the file a sequence
+    /// was read from.
+    fn located(&self, source: SourceId) -> Option<String> {
+        self.doc
+            .takes
+            .get(&source)
+            .map(|take| take.path.to_string())
+            .or_else(|| self.doc.read.get(&source).map(|read| read.path.clone()))
+    }
+
+    /// **The source of this multitrack that is file `path`**, if one is.
+    fn holding(&self, path: &str) -> Option<SourceId> {
+        let mut ids: Vec<SourceId> = self
+            .doc
+            .takes
+            .keys()
+            .chain(self.doc.read.keys())
+            .copied()
+            .collect();
+        ids.sort_by_key(|id| id.0);
+        ids.into_iter()
+            .find(|id| self.located(*id).as_deref() == Some(path))
+    }
+
+    /// **Copy, cut and paste of boxes**: the regions whole, asked of the
+    /// multitrack rather than of the picture, so every property a region has
+    /// travels with it (`clausters_document::multitrack::copy`). A copy and
+    /// a cut name the boxes held; a paste names where the block lands, the
+    /// instant (a frame of the window's axis) and the track the window chose
+    /// (`-1`: the one it came from), and the clipboard it read. The window keeps what is its own: where the
+    /// block lands, and the refusal of one that does not fit.
+    fn clipboard_verb(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        use clausters_document::NodeId;
+        use clausters_document::clipboard::Clipboard;
+        use clausters_document::multitrack::copy;
+        if tag == "paste" {
+            // the window's axis is frames at the editor's rate
+            let at = self.secs_at(values.first().map_or(0.0, number)).max(0.0);
+            let onto = values.get(1).map_or(-1.0, number);
+            let doc = Clipboard::parse(&values.get(2).map(crate::turn::text).unwrap_or_default());
+            let landing = copy::Landing {
+                at: clausters_document::timebase::Second(at),
+                onto: (onto >= 0.0).then_some(onto as usize),
+            };
+            let holding = |path: &str| self.holding(path);
+            let pasted = copy::paste(
+                &self.multitrack(),
+                &doc.content,
+                landing,
+                &self.origin(),
+                &holding,
+            );
+            return match pasted {
+                Ok(intents) => {
+                    let payloads = intents
+                        .iter()
+                        .map(|intent| serde_json::to_value(intent).unwrap_or_default())
+                        .collect();
+                    self.edited(payloads, "paste the clips".into(), out)
+                }
+                Err(why) => (Some(why), self.resync(widget)),
+            };
+        }
+        let held: Vec<NodeId> = values
+            .iter()
+            .filter_map(|v| crate::turn::text(v).parse::<u64>().ok())
+            .map(NodeId)
+            .collect();
+        let located = |source: SourceId| self.located(source);
+        let Some(content) = copy::copy(&self.multitrack(), &held, &self.origin(), &located) else {
+            return (Some("no box is held".into()), Vec::new());
+        };
+        out.clipboard = Some(
+            Clipboard {
+                content,
+                origin: None,
+            }
+            .to_json(),
+        );
+        if tag == "copy" {
+            return (None, Vec::new());
+        }
+        let payloads = copy::cut(&self.multitrack(), &held)
+            .iter()
+            .map(|intent| serde_json::to_value(intent).unwrap_or_default())
+            .collect();
+        self.edited(payloads, "cut the clips".into(), out)
     }
 
     /// **The window's actions as they read now**, by verb: `undo` and `redo`
@@ -792,6 +926,7 @@ impl MultitrackEditor {
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
                 SOURCES_PANEL_VERB => Some(self.sources_panel),
+                INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
                 _ => self.ruler_unit.chosen_by(verb),
             },
         );
@@ -1847,6 +1982,7 @@ impl MultitrackEditor {
                         | IMPORT_AUDIO_VERB
                         | IMPORT_MIDI_VERB
                         | SOURCES_PANEL_VERB
+                        | INSPECTOR_PANEL_VERB
                         | ANALYZE_VERB
                 )
                 || crate::ruler::Unit::of_verb(tag).is_some())
@@ -1903,6 +2039,7 @@ impl MultitrackEditor {
             set_on(&mut def, widget, "lists", &lists);
         }
         self.compose_sources(&mut def, widget, ruler);
+        self.compose_inspector(&mut def, widget, ruler);
         self.remember_names();
         // what the file kept of the window, handed back to it
         if !self.file().handed.is_empty()
@@ -2042,6 +2179,7 @@ impl MultitrackEditor {
         for widget in [self.widget, self.ruler].into_iter().flatten() {
             corrections.extend(self.resync(i64::from(widget)));
         }
+        corrections.extend(self.inspector_corrections());
         conversation::answer(0, version, None, corrections)
     }
 
@@ -2328,6 +2466,13 @@ impl MultitrackEditor {
             out.open = self.roll_source(&named);
             return (None, Vec::new());
         }
+        if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {
+            return self.clipboard_verb(widget, tag, values, out);
+        }
+        // what the hand holds: the inspector follows
+        if tag == "marked" && self.widget.map(i64::from) == Some(widget) {
+            return self.marked(values);
+        }
         if NOT_AN_EDIT.contains(&tag) {
             self.observe(tag, values, out);
             // a selection let go moved the position cursor to its start, and
@@ -2454,6 +2599,10 @@ impl MultitrackEditor {
             }
             _ => Vec::new(),
         };
+        let mut corrections = corrections;
+        if moved {
+            corrections.extend(self.inspector_corrections());
+        }
         (None, corrections)
     }
 
@@ -2922,6 +3071,67 @@ mod tests {
         editor.window(40, 41);
         editor.set_window(Some(39));
         editor
+    }
+
+    /// **A copy of boxes is the regions whole, and a paste keeps all of
+    /// them**: a box with its fades, a level, a pan and a curve copied by the
+    /// hand's verb and pasted on the other track keeps each, with new ids;
+    /// a cut takes the regions out and is one entry of the history.
+    #[test]
+    fn a_copy_of_boxes_carries_the_regions_whole() {
+        let mut ed = editor();
+        {
+            let mut mt = ed.multitrack();
+            let held = &mut mt.tracks[0].take_lanes[0].regions[0];
+            held.level = 0.5;
+            held.pan = 0.25;
+            held.fade_in = Some(clausters_document::multitrack::Fade::of(Second(0.3)));
+            held.muted = true;
+            held.automation
+                .push(clausters_document::multitrack::Automation::new(
+                    NodeId(90),
+                    clausters_document::Opaque(json!({"port": "gain"})),
+                ));
+        }
+        let copied = ed.event(&event(40, 1, 1, "copy", vec![json!("12")]), 1);
+        let doc = copied
+            .clipboard
+            .clone()
+            .expect("a copy puts the regions on the clipboard");
+        assert!(copied.record.is_none(), "a copy is no edit");
+        let pasted = ed.event(
+            &event(
+                40,
+                2,
+                1,
+                "paste",
+                vec![json!(SR * 6.0), json!(1), json!(doc)],
+            ),
+            1,
+        );
+        assert!(pasted.record.is_some(), "a paste is one entry");
+        let mt = ed.multitrack();
+        let original = &mt.tracks[0].take_lanes[0].regions[0];
+        let copy = mt.tracks[1].take_lanes[0]
+            .regions
+            .iter()
+            .find(|r| r.position == Second(6.0))
+            .expect("pasted on the second track at the cursor");
+        assert_ne!(copy.id, original.id);
+        assert_ne!(copy.automation[0].id, original.automation[0].id);
+        assert_eq!(
+            (copy.level, copy.pan, copy.muted, &copy.fade_in),
+            (
+                original.level,
+                original.pan,
+                original.muted,
+                &original.fade_in
+            )
+        );
+        drop(mt);
+        let cut = ed.event(&event(40, 3, 2, "cut", vec![json!("13")]), 2);
+        assert!(cut.clipboard.is_some() && cut.record.is_some());
+        assert!(ed.multitrack().locate(NodeId(13)).is_none());
     }
 
     /// **A gesture lands whole or not at all**: one whose second edit is

@@ -93,6 +93,16 @@ fader down while it plays, or draw a gain curve under it, and the notes follow
 -- its mute and its meter are over them too. What plays a note is the def its
 events name, the built-in <code>default</code> here.
 
+<b>A box is a region whole.</b> The top of a box's fade envelope is its
+<b>level</b>: drag it down and the box's samples are drawn and heard turned
+down, before the track's fader. <b>Ctrl+C</b> and <b>Ctrl+V</b> copy boxes with
+everything they are (fades, level, pan, color, curves, mute) onto the track
+selected at the position cursor, or where they came from with no track
+selected. <b>View &gt; Inspector</b> shows the boxes held as fields: type a value
+and each box held moves by what the shown value moved, or with <i>Relative</i>
+off every box takes it. The <b>saw</b> box is the one this page turns down, pans
+left and colors.
+
 <b>Watch the meters</b> while it plays: the strip in each track's header is one
 column per channel, in decibels, over what that track produces <i>after</i> its
 clips, its curves and its fader -- with the peak it reached held beside it.
@@ -240,7 +250,13 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         tone.activeTakeLane.regions.add(2.0, TAKE_DUR, window(2), { name: "glide" });
         tone.activeTakeLane.regions.add(8.0, TAKE_DUR, window(5), { name: "comp" });
         tone.activeTakeLane.regions.add(10.0, TAKE_DUR, window(6), { name: "loud" });
-        bass.activeTakeLane.regions.add(4.0, TAKE_DUR, window(3), { name: "saw" });
+        const sawBox = bass.activeTakeLane.regions.add(4.0, TAKE_DUR, window(3), { name: "saw" });
+        // **A box's own level, pan and color**: the level before the track's
+        // fader, so the two multiply, and drawn as the top of the box's fade
+        // envelope.
+        sawBox.level = 0.5;
+        sawBox.pan = -0.5;
+        sawBox.color = "#4a78d0";
         // **A box of notes** is a box like any other: a window onto source 7,
         // which is the sequence above rather than a take.
         const keysBox = keysTrack.activeTakeLane.regions.add(12.0, TAKE_DUR, window(7), { name: "keys" });
@@ -299,6 +315,8 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         const session = await Session.embed();
         await session.gui();   // the host, which holds the multitrack
         const editor = await gui.openApp(saved, { title: "multitrack", stage: $("stage") });
+        // **The inspector of the boxes held**, right of the tracks: select a box.
+        await editor.setInspectorPanel(true);
 
         // ---- the page's multitrack is the window's ----
         // A change made here is an edit of the window's: the bass fader moves in

@@ -110,6 +110,9 @@ enum Grab {
         press_y: f64,
         from: f32,
     },
+    /// **A trapezoid's top**, raised or lowered: its two corners together,
+    /// in value only: the region's level, between silence and full level.
+    Top,
 }
 
 pub(super) fn build(
@@ -198,14 +201,15 @@ impl Curve {
             .map(|(i, _)| i)
     }
 
-    /// The segment a press at `at` bends: on a trapezoid, one of its two
-    /// sloped sides and only near its line.
+    /// The segment a press at `at` takes, and only near its line on a
+    /// trapezoid: one of its two sloped sides, which a drag bends, or its top,
+    /// which a drag raises and lowers.
     fn grab_segment(&self, ax: &Axes, at: (f64, f64), m: &Metrics) -> Option<usize> {
         let index = ax.hit_segment(&self.points, at.0)?;
         if !self.trapezoid {
             return Some(index);
         }
-        ((index == 0 || index == 2) && ax.on_line(&self.points, at.0, at.1, m)).then_some(index)
+        (index <= 2 && ax.on_line(&self.points, at.0, at.1, m)).then_some(index)
     }
 
     /// Whether point `i` is a handle: every point, or on a trapezoid the two
@@ -631,6 +635,7 @@ impl Element for Curve {
         } else {
             match self.grab {
                 Some(Grab::Segment { index, .. }) => Some(index),
+                Some(Grab::Top) => Some(1),
                 Some(Grab::Point(_)) => None,
                 None => ctx
                     .world
@@ -799,6 +804,12 @@ impl Element for Curve {
         if (self.trapezoid || self.active(input.time))
             && let Some(index) = self.grab_segment(&ax, at, input.metrics)
         {
+            // **A trapezoid's top is the region's level**, raised and lowered
+            // whole: its corners keep their instants.
+            if self.trapezoid && index == 1 {
+                self.grab = Some(Grab::Top);
+                return Claim::take();
+            }
             self.grab = Some(Grab::Segment {
                 index,
                 press_y: at.1,
@@ -834,6 +845,14 @@ impl Element for Curve {
                 self.move_corner(i, t);
             }
             Some(Grab::Point(i)) => ax.move_point(&mut self.points, *i, at.0, at.1),
+            Some(Grab::Top) => {
+                let value = ax.value(at.1).clamp(self.min, self.max);
+                for corner in [1, 2] {
+                    if let Some(point) = self.points.get_mut(corner) {
+                        point.value = value;
+                    }
+                }
+            }
             Some(Grab::Segment {
                 index,
                 press_y,
@@ -1098,9 +1117,9 @@ mod tests {
     }
 
     /// **A trapezoid moves the corners of its top in time only**, and takes
-    /// nothing else: its ends cannot be grabbed, Ctrl adds and removes no
-    /// point, and its flat top goes back to the box -- while a sloped side is
-    /// bent like any segment.
+    /// nothing else: its ends cannot be grabbed and Ctrl adds and removes no
+    /// point -- while a sloped side is bent like any segment, and its flat top
+    /// is raised and lowered whole, the region's level.
     #[test]
     fn a_trapezoid_moves_its_top_corners_in_time_only() {
         let m = Metrics::default();
@@ -1130,18 +1149,13 @@ mod tests {
         );
 
         // An end is not a handle -- a press there is on the sloped side, and
-        // the end stays where it is -- Ctrl is no edit, the flat top is the
-        // box's.
+        // the end stays where it is -- and Ctrl is no edit.
         let mut c = fresh();
         c.press((x(0.0), bottom), &input(&m, rect, None));
         assert!(!matches!(c.grab, Some(Grab::Point(_))));
         c.drag((x(50.0), top), &input(&m, rect, None));
         assert_eq!((c.points[0].time, c.points[0].value), (0.0, 0.0));
         let mut c = fresh();
-        assert!(matches!(
-            c.press((x(50.0), top), &input(&m, rect, None)),
-            Claim::Decline
-        ));
         let mut ctrl = input(&m, rect, None);
         ctrl.mods.ctrl = true;
         assert!(matches!(c.press((x(20.0), top), &ctrl), Claim::Decline));
@@ -1153,6 +1167,20 @@ mod tests {
         assert!(c.layer_hit((x(10.0), mid), &input(&m, rect, None)));
         c.press((x(10.0), mid), &input(&m, rect, None));
         assert!(matches!(c.grab, Some(Grab::Segment { index: 0, .. })));
+
+        // The flat top is the level: dragged down half way, both corners go
+        // to half, at the instants they had, and the release is one report.
+        let mut c = fresh();
+        c.press((x(50.0), top), &input(&m, rect, None));
+        assert!(matches!(c.grab, Some(Grab::Top)));
+        c.drag((x(70.0), (top + bottom) / 2.0), &input(&m, rect, None));
+        let corners: Vec<(f64, f32)> = c.points[1..3].iter().map(|p| (p.time, p.value)).collect();
+        assert_eq!(corners, [(20.0, 0.5), (80.0, 0.5)]);
+        c.drag((x(70.0), top - 50.0), &input(&m, rect, None));
+        assert_eq!(c.points[1].value, 1.0, "no higher than the layer's top");
+        c.drag((x(70.0), (top + bottom) / 2.0), &input(&m, rect, None));
+        let said = c.release((0.0, 0.0), true, &input(&m, rect, None));
+        assert_eq!(said.into_messages().len(), 1);
     }
 
     /// **A trapezoid marks only its top's corners**: its ends are where the

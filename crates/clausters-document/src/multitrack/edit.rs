@@ -245,6 +245,14 @@ pub enum MultitrackIntent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fade_out: Option<Fade>,
     },
+    /// **A region's level**, a linear gain: the top of its fade trapezoid,
+    /// raised and lowered by a hand, or set by a script.
+    LevelRegion {
+        /// The region.
+        region: NodeId,
+        /// Its level.
+        level: f64,
+    },
     /// What an automation curve holds now, whole.
     ///
     /// [`PointsIntent::SetPoints`](crate::PointsIntent::SetPoints) addressed to
@@ -337,6 +345,7 @@ impl MultitrackIntent {
             Self::SplitRegion { .. } => "splitregion",
             Self::JoinRegions { .. } => "joinregions",
             Self::FadeRegion { .. } => "faderegion",
+            Self::LevelRegion { .. } => "levelregion",
             Self::SetAutomation { .. } => "setautomation",
             Self::ShowAutomation { .. } => "showautomation",
             Self::SetMarker { .. } => "setmarker",
@@ -362,7 +371,8 @@ impl MultitrackIntent {
             Self::PlaceRegion { region, .. }
             | Self::TrimRegion { region, .. }
             | Self::SplitRegion { region, .. }
-            | Self::FadeRegion { region, .. } => Some(*region),
+            | Self::FadeRegion { region, .. }
+            | Self::LevelRegion { region, .. } => Some(*region),
             Self::JoinRegions { into, .. } => Some(*into),
             Self::SetAutomation { automation, .. } | Self::ShowAutomation { automation, .. } => {
                 Some(*automation)
@@ -417,6 +427,7 @@ impl MultitrackIntent {
             Self::SetActiveTakeLane { .. }
             | Self::PlaceRegion { .. }
             | Self::FadeRegion { .. }
+            | Self::LevelRegion { .. }
             | Self::SetAutomation { .. }
             | Self::ShowAutomation { .. }
             | Self::SetMarker { .. }
@@ -539,6 +550,9 @@ fn edit(
             fade_in,
             fade_out,
         } => fade_region(multitrack, *region, fade_in.as_ref(), fade_out.as_ref()),
+        MultitrackIntent::LevelRegion { region, level } => {
+            level_region(multitrack, *region, *level)
+        }
         MultitrackIntent::SetAutomation { automation, points } => {
             set_automation(multitrack, *automation, points)
         }
@@ -608,6 +622,13 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         MultitrackIntent::JoinRegions { regions, .. } => {
             let (_, lane, _) = multitrack.locate(*regions.first()?)?;
             take_lane_state(multitrack, lane.id)
+        }
+        MultitrackIntent::LevelRegion { region, .. } => {
+            let (_, _, held) = multitrack.locate(*region)?;
+            Some(MultitrackIntent::LevelRegion {
+                region: *region,
+                level: held.level,
+            })
         }
         MultitrackIntent::FadeRegion { region, .. } => {
             let (_, _, held) = multitrack.locate(*region)?;
@@ -826,6 +847,19 @@ fn trim_region(
     if held.position == position && held.length == length && !moved_content {
         return Outcome::unchanged(stated(Some(held.content.clone())));
     }
+    // **A region's curves are kept past its edges** (`super::behaviour`): a
+    // trim changes what is shown and never the curve, so a left trim moves the
+    // points with the material they were drawn over (they are measured from
+    // the region's start, which moved), and the ones behind the edge are
+    // hidden, to be shown again when the edge is pulled back.
+    let moved = (position - held.position).0;
+    if moved != 0.0 {
+        for curve in &mut held.automation {
+            for point in &mut curve.points {
+                point.at = Second(point.at.0 - moved);
+            }
+        }
+    }
     held.position = position;
     held.length = length;
     if let Some(content) = content {
@@ -1002,6 +1036,31 @@ fn join_regions(
         .take_lane_mut(lane)
         .expect("located above")
         .place(joined);
+    Outcome::changed(stated)
+}
+
+fn level_region(
+    multitrack: &mut Multitrack,
+    region: NodeId,
+    level: f64,
+) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::LevelRegion { region, level };
+    if !level.is_finite() || level < 0.0 {
+        return Outcome::refused(stated, "a level is a gain of zero or more");
+    }
+    let Some(held) = multitrack
+        .tracks
+        .iter_mut()
+        .flat_map(|t| t.take_lanes.iter_mut())
+        .flat_map(|l| l.regions.iter_mut())
+        .find(|r| r.id == region)
+    else {
+        return Outcome::refused(stated, "no such region");
+    };
+    if held.level == level {
+        return Outcome::unchanged(stated);
+    }
+    held.level = level;
     Outcome::changed(stated)
 }
 

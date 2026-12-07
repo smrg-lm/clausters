@@ -728,6 +728,17 @@ code that keeps it lives.
   typed document and blobs. New external text replaces them as text, even when
   it looks like JSON; it cannot establish a buffer lease. Samples must match
   their declared shape exactly; malformed or truncated payloads refuse.
+- **A copy of a thing is the thing whole, asked of its owner.** What a view
+  draws of a thing is not all it is, so a copy is never made from the
+  picture: the multitrack's boxes are copied by the editor as their regions,
+  with every property each has (fades, level, pan, color, curves, mute,
+  layer, and what a newer writer added), and a paste gives each a new
+  identity and keeps the rest. The element keeps what is its own: where the
+  block lands and the refusal of one that does not fit. A box pasted into
+  another multitrack reads the same file there, and is refused, naming the
+  file, where that multitrack does not hold it. *(Found 2026-12-06: the
+  host copied a box as its picture and a paste lost everything but where
+  it was.)*
 - **A block keeps its rate.** A block pasted from a file at another rate is
   a take at its own rate, read at the ratio; a mix needs one rate and is
   refused across two.

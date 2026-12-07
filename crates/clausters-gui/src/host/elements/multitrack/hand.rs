@@ -815,85 +815,59 @@ impl Multitrack {
                 let held = std::mem::take(&mut self.selected);
                 boxes::discard(self, &held).then(|| self.clips_event())
             }
-            // The clipboard is the host's one string, so a block travels between
-            // multitracks and windows -- and rides it in the same JSON form a
-            // `/gui_set clips` accepts, which is the carrier every non-scalar
-            // here uses.
+            // **A copy is the regions whole, asked of the owner**, which holds
+            // them: the boxes held are named, and the owner puts the regions
+            // on the clipboard with every property they have (and, for a cut,
+            // takes them out). What a box is drawn with is not all it is.
             Verb::Copy | Verb::Cut => {
-                let block: Vec<Clip> = self
+                let names: Vec<OscType> = self
                     .selected
                     .iter()
-                    .filter_map(|&i| self.clips.get(i).cloned())
+                    .filter_map(|&i| self.clips.get(i))
+                    .map(|clip| OscType::String(clip.name.clone()))
                     .collect();
-                if block.is_empty() {
+                if names.is_empty() {
                     return None;
                 }
-                input
-                    .clipboard
-                    .set_text(&model::clips_json(&block).to_string());
-                if verb != Verb::Cut {
-                    // A copy changed nothing, so it reports nothing -- but it
-                    // consumed the key.
-                    return Some(Events::none());
+                if verb == Verb::Cut {
+                    self.selected.clear();
                 }
-                let held = std::mem::take(&mut self.selected);
-                boxes::discard(self, &held);
-                Some(self.clips_event())
+                let tag = if verb == Verb::Cut { "cut" } else { "copy" };
+                let mut args = vec![OscType::String(tag.into())];
+                args.extend(names);
+                Some(Events::message(args))
             }
             Verb::Paste | Verb::Mix => {
-                let mut props = Map::new();
-                props.insert(
-                    "clips".into(),
-                    serde_json::from_str(&input.clipboard.text()).ok()?,
-                );
-                let block = parse_clips(&props);
-                if block.is_empty() {
-                    return None;
-                }
-                // **At the cursor**, and keeping the block's own shape: the
-                // earliest pasted clip lands there and the rest keep their
-                // distances, which is what makes a pasted block the same block.
+                use clausters_document::clipboard::Content;
+                let Some(doc) = input.clipboard.doc() else {
+                    return Some(Events::refused("paste", "the clipboard is empty"));
+                };
+                let Content::Regions { rows, from, .. } = &doc.content else {
+                    return Some(Events::refused(
+                        "paste",
+                        &format!(
+                            "the clipboard holds {}, not boxes of a multitrack",
+                            doc.kind()
+                        ),
+                    ));
+                };
+                // **At the cursor**, keeping the block's own shape: its
+                // earliest box lands there and the rest keep their distances,
+                // which is what makes a pasted block the same block.
                 let at = self.grid().snap(input.cursor.unwrap_or(0.0)).max(0.0);
-                let offsets: Vec<f64> = block.iter().map(|c| c.place.offset).collect();
-                let placed = boxes::rebased(&offsets, at)?;
                 // **A paste needs two coordinates**, and the second is the
-                // selected track: the position cursor says *when* and the
-                // header says *where*. A block pasted onto a track is the same
-                // block, so what is kept is its shape and not the row numbers
-                // it was cut from -- and the two coordinates anchor it at
-                // **two different boxes**, which is the part that was wrong.
-                //
-                // In time the anchor is the **earliest** box: that is what "it
-                // starts here" means on an axis that runs one way. In rows it
-                // is the **topmost**, and for the same reason: a track selected
-                // for a paste is where the block *begins*, so everything lands
-                // on it or below it, keeping whatever gaps the block had. Rows
-                // 2, 4 and 1 pasted onto track 3 are tracks 4, 6 and 3.
-                //
-                // Anchoring the rows at the earliest box instead -- which is
-                // what this did -- made the paste follow a rule nobody could
-                // state: which track the block landed on depended on which of
-                // its boxes happened to be first in *time*, so the same block
-                // pasted onto the same track went up or down according to the
-                // order it was recorded in, and part of it landed above the
-                // track the hand had pointed at.
-                //
-                // With no track selected the rows are the ones it came from,
-                // which is what a paste back into the same multitrack means.
-                let rows: Vec<usize> = block
-                    .iter()
-                    .map(|c| self.track_of(c).unwrap_or(0))
-                    .collect();
-                let base = rows.iter().copied().min().unwrap_or(0);
-                let depth = rows.iter().copied().max().unwrap_or(0) - base;
-                let onto = self.track.unwrap_or(base);
-                // **A block that does not fit is refused, not flattened.** It
-                // used to clamp every row past the last track onto that track,
-                // which silently made a block of four tracks into a pile on
-                // one -- the one thing a paste promises not to do. The multitrack
-                // gains no track here either: making one is a verb of its own
-                // (a double click on a header), reported as `tracks`, and a
-                // paste is not the place to grow the thing it is pasting into.
+                // selected track: the cursor says *when* and the header says
+                // *where*. In rows the anchor is the block's **topmost** row,
+                // since a track selected for a paste is where the block
+                // begins; with none selected the rows are the ones it came
+                // from, which is what a paste back into the same multitrack
+                // means.
+                let depth = rows.iter().map(|row| row.track).max().unwrap_or(0);
+                let onto = self.track.unwrap_or(*from);
+                // **A block that does not fit is refused, not flattened**: a
+                // block of four tracks piled on the last one is the one thing a
+                // paste promises not to do, and making tracks is a verb of its
+                // own (a double click on a header), not a paste's.
                 if onto + depth >= self.tracks.len() {
                     let need = onto + depth + 1;
                     return Some(Events::refused(
@@ -906,17 +880,13 @@ impl Multitrack {
                     ));
                 }
                 self.selected.clear();
-                for (i, mut clip) in block.into_iter().enumerate() {
-                    clip.place.offset = placed[i];
-                    let row = rows[i] - base + onto;
-                    if let Some(track) = self.tracks.get(row) {
-                        clip.track = track.name.clone();
-                    }
-                    clip.name = self.fresh_name(&clip.name);
-                    self.clips.push(clip);
-                    self.selected.push(self.clips.len() - 1);
-                }
-                Some(self.clips_event())
+                let track = self.track.map_or(-1, |t| t as i32);
+                Some(Events::message(vec![
+                    OscType::String("paste".into()),
+                    OscType::Double(at),
+                    OscType::Int(track),
+                    OscType::String(doc.to_json()),
+                ]))
             }
             _ => None,
         }

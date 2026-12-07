@@ -563,16 +563,35 @@ pub fn draw(
 /// A **selected** clip is drawn in the selection's own roles, the same two a
 /// selected note is drawn in (`pianoroll::draw_notes`): one hand holding
 /// several boxes looks the same whichever boxes they are.
-pub fn draw_clip(d: &mut Draw, cr: Rect, selected: bool) {
+/// A box of a **color of its own** (`color`, the region's) is tinted with it.
+pub fn draw_clip(
+    d: &mut Draw,
+    cr: Rect,
+    selected: bool,
+    color: Option<clausters_gui_draw::theme::Color>,
+) {
     let (mesh, m, theme) = d.parts();
     let (fill, edge) = if selected {
         (theme.selected_fill, theme.selected_edge)
     } else {
         (theme.object_fill, theme.object_edge)
     };
+    // **A box of a color of its own** is tinted with it, over the fill the
+    // theme gives the state it is in, so a selection still reads as one and
+    // the contents keep the contrast the theme chose for them.
+    let fill = color.map_or(fill, |color| {
+        clausters_gui_draw::theme::over(
+            clausters_gui_draw::theme::with_alpha(color, CLIP_TINT),
+            fill,
+        )
+    });
     mesh.rect(cr, fill);
     mesh.border(cr, m.divider_w, edge);
 }
+
+/// **How strongly a box's own color tints its fill**: enough to tell the
+/// box apart, little enough to keep its contents legible.
+const CLIP_TINT: f32 = 0.45;
 
 /// One fade as a box draws it: how long, in the box's own frames, and the
 /// envelope segment's shape (`clausters_core::math::envshape` number and curvature).
@@ -1215,6 +1234,7 @@ mod tests {
             &mut Draw::new(&mut m, &metrics, &Theme::default()),
             cr,
             false,
+            None,
         );
         assert!(m.vertex_count() > before);
         // The name is the overlay's, so it is not in that count: drawn with the

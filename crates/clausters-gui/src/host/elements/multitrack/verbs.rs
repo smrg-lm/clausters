@@ -110,15 +110,12 @@ impl Multitrack {
         }
     }
 
-    /// **How many frames of its source one sample of box `name` is** -- what
-    /// the `rates` prop says, or one frame per sample for a box it does not
-    /// name, which is every box over a source written at this multitrack's own
-    /// rate.
-    /// **Box `name`'s two fades**, read off its `fade:` layer: the trapezoid's
-    /// sloped sides, each a length in the box's own frames and the shape of
-    /// the segment it is. `None` for a box with no fade layer, or one that is
-    /// hidden -- what is not drawn is not veiled either.
-    pub(super) fn fade_edges(&self, name: &str) -> Option<(track::FadeEdge, track::FadeEdge)> {
+    /// **Box `name`'s two fades and its level**, read off its `fade:` layer:
+    /// the trapezoid's sloped sides, each a length in the box's own frames
+    /// and the shape of the segment it is, and the height of its top, from 0
+    /// to 1. `None` for a box with no fade layer, or one that is hidden --
+    /// what is not drawn is not veiled either.
+    pub(super) fn fade_edges(&self, name: &str) -> Option<(track::FadeEdge, track::FadeEdge, f32)> {
         let layer = format!("fade:{name}");
         if self.hidden.contains(&layer) {
             return None;
@@ -131,11 +128,26 @@ impl Multitrack {
             shape: from.shape,
             curve: from.curve,
         };
-        Some((edge(p0, p1.time), edge(p2, p3.time)))
+        let top = p1.value.max(p2.value).clamp(0.0, 1.0);
+        Some((edge(p0, p1.time), edge(p2, p3.time), top))
     }
 
+    /// **How many frames of its source one sample of box `name` is** -- what
+    /// the `rates` prop says, or one frame per sample for a box it does not
+    /// name, which is every box over a source written at this multitrack's own
+    /// rate.
     pub(super) fn rate_of(&self, name: &str) -> f64 {
         self.rates.get(name).copied().unwrap_or(1.0)
+    }
+
+    /// **The boxes held, by name**, in the order they are drawn.
+    pub(super) fn held_names(&self) -> Vec<String> {
+        let mut held = self.selected.clone();
+        held.sort_unstable();
+        held.iter()
+            .filter_map(|&i| self.clips.get(i))
+            .map(|clip| clip.name.clone())
+            .collect()
     }
 
     /// **Whether box `name`'s window wraps** -- what the `loops` prop names.

@@ -121,6 +121,26 @@ pub enum Content {
         /// What was copied, in the order it was taken.
         members: Vec<Member>,
     },
+    /// **Regions of a multitrack, whole**: every property each one has, so
+    /// what a region gains later travels with a copy of it with no change
+    /// here. A copy of boxes, and the content rows of an area's copy.
+    Regions {
+        /// The rows, one per track a region was taken from.
+        rows: Vec<RegionRow>,
+        /// The index of the topmost track a region was taken from, so a paste
+        /// with no track chosen lands on the tracks the block came from.
+        #[serde(default)]
+        from: usize,
+        /// **The multitrack it was taken from**: a region names its source by
+        /// the multitrack's own id, so a paste reads that table as it is only
+        /// where it is the same one.
+        #[serde(default)]
+        origin: String,
+        /// **Where each source the regions read is**, so a paste into another
+        /// multitrack finds the same file in its own table.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sources: Vec<CarriedSource>,
+    },
     /// Data at constant rate: an audio block, a control block.
     Samples {
         /// How many channels are interleaved in the blob.
@@ -204,12 +224,34 @@ impl Content {
         match self {
             Content::Text { .. } => "text",
             Content::Elements { .. } => "elements",
+            Content::Regions { .. } => "regions",
             Content::Samples { .. } => "samples",
             Content::Spectral { .. } => "spectral",
             Content::Segments { .. } => "segments",
             Content::Buffer { .. } => "buffer",
         }
     }
+}
+
+/// **One row of a copy of regions**: the regions taken from one track, each
+/// whole, their positions measured from the copy's start.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RegionRow {
+    /// The track, counted from the topmost one taken, so a block keeps its
+    /// gaps between tracks wherever it lands.
+    pub track: usize,
+    /// The regions, whole.
+    pub regions: Vec<crate::multitrack::Region>,
+}
+
+/// **A source a copy of regions reads**, by its id in the multitrack it was
+/// taken from and the file it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CarriedSource {
+    /// Its id where the copy was taken.
+    pub source: crate::SourceId,
+    /// The file it is.
+    pub path: String,
 }
 
 /// The clipboard: one typed document, plus where it came from.
@@ -341,6 +383,7 @@ impl Clipboard {
             }
             Content::Text { .. }
             | Content::Elements { .. }
+            | Content::Regions { .. }
             | Content::Segments { .. }
             | Content::Buffer { .. } => 0,
         }
@@ -357,7 +400,7 @@ impl Clipboard {
             | Content::Spectral { sample_rate, .. }
             | Content::Segments { sample_rate, .. }
             | Content::Buffer { sample_rate, .. } => Some(*sample_rate),
-            Content::Text { .. } | Content::Elements { .. } => None,
+            Content::Text { .. } | Content::Elements { .. } | Content::Regions { .. } => None,
         }
     }
 
@@ -380,6 +423,7 @@ impl Clipboard {
                 .checked_mul(*values_per_bin as usize),
             Content::Text { .. }
             | Content::Elements { .. }
+            | Content::Regions { .. }
             | Content::Segments { .. }
             | Content::Buffer { .. } => None,
         }
@@ -390,6 +434,7 @@ impl Clipboard {
         match &self.content {
             Content::Text { text } => text.is_empty(),
             Content::Elements { members } => members.is_empty(),
+            Content::Regions { rows, .. } => rows.iter().all(|row| row.regions.is_empty()),
             Content::Samples {
                 channels, frames, ..
             } => *channels == 0 || *frames == 0,

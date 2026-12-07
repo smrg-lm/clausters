@@ -161,6 +161,8 @@ pub fn names() -> Vec<String> {
     let mut names = forms::names(&FORMS);
     // the list of the sources and its inspector, numbered with them
     names.extend(super::editor::sources_panel_names());
+    // the inspector of the boxes held
+    names.extend(super::editor::inspector_panel_names());
     names
 }
 

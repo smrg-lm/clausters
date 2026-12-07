@@ -97,7 +97,8 @@ A track also has `name`, `soloed` and `channels`; a take lane has `name`,
 
 A box is a **region**: where it is (`position`, `length`, `layer`), what it
 shows (`content`, a window onto one of the multitrack's sources), its fades,
-its name and whether it is muted. What a hand does to a box is a change to its
+its `level` (a linear gain, before the track's), its `pan`, its `color`, its
+name and whether it is muted. What a hand does to a box is a change to its
 region, and each line below is one step of the window's history:
 
 ```python
@@ -111,6 +112,9 @@ again.place(position=4.0)       # dragged along its track
 again.trim(length=0.5)          # its right edge pulled in
 again.fade_out = Fade(0.1)      # its fade drawn at the corner
 again.name = "short kick"
+again.level = 0.5               # the top of its fade dragged down
+again.pan = -0.25
+again.color = "#4a78d0"
 again.muted = False
 kick.remove()                   # deleted
 ```
@@ -126,6 +130,9 @@ again.place(undefined, { position: 4.0 });     // dragged along its track
 again.trim({ length: 0.5 });            // its right edge pulled in
 again.fadeOut = new Fade(0.1);          // its fade drawn at the corner
 again.name = "short kick";
+again.level = 0.5;                      // the top of its fade dragged down
+again.pan = -0.25;
+again.color = "#4a78d0";
 again.muted = false;
 kick.remove();                          // deleted
 ```
@@ -169,7 +176,8 @@ await editor.paste();                   // at the cursor
 await editor.unselect();
 ```
 
-`join()` joins the marked boxes, and `delete()` and `cut()` take them out.
+`join()` joins the marked boxes, and `delete()` and `cut()` take them out. A
+copy carries the regions whole, and a paste gives each a new identity.
 
 ## Curves, markers and tempo
 
@@ -317,6 +325,7 @@ Beside the members every application shares
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
+| `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |
 | `output` | `output()` | each track's level, and the samples played as silence |

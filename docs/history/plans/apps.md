@@ -5071,3 +5071,29 @@ nothing.
   every render reads (`render_list`) refuses one found gone with
   `audio::editor::GONE`, so an undo past the edit gives a take that
   saves.
+
+- ✅ **A copied box loses everything but where it is** *(2026-12-06, the
+  user)*. The multitrack's copy is the host's: `Verb::Copy` in
+  `host::elements::multitrack::hand` writes the boxes as the `clips` prop's
+  JSON (`structures::clips::clips_json`: the name, the track, the offset,
+  the length, the start in the source, the label and the source), so a
+  paste makes a region with the multitrack's default fades and none of
+  the box's own: its fades, its gain and its curves (`Region::automation`),
+  its mute, its layer, the fields a newer writer added (`Region::extra`).
+  **What is wanted:** a copy of boxes is the regions whole, so whatever a
+  region gains later travels with it with no change to the copy. The
+  document already has the shape, `clipboard::Content::Elements`, whose
+  members are placed and recursive; the copy is asked of the owner, which
+  holds the document, as the multitrack's other verbs are, and a paste
+  gives each region a new identity and keeps everything else, its
+  offsets kept as the block's shape is today. The host keeps only what is
+  its own (where the block lands, the refusal of a block that does not
+  fit).
+  **Fixed 2026-12-07 (`X58`):** the copy and the paste are the owner's.
+  The element reports `"copy"`/`"cut"` with the boxes' names and
+  `"paste"` with where the block lands; the editor puts the regions whole
+  on the clipboard as a kind of their own (`Content::Regions`, since
+  `Elements` is the general tree's), each source with the file it is, and
+  `clausters_document::multitrack::copy::paste` gives each region and
+  curve a new id, keeps everything else, and in another multitrack reads
+  the same file there or refuses naming it.

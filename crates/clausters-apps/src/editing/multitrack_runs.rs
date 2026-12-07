@@ -1050,6 +1050,15 @@ impl Editing {
         if outcome.restructure {
             ran.effects.push(effect("publish", json!({})));
         }
+        // **a copy or a cut of boxes**: the regions whole, on the clipboard
+        if let Some(document) = &outcome.clipboard {
+            match self.exchange_publish(member, document, Default::default()) {
+                Ok(document) => ran
+                    .effects
+                    .push(effect("clipboard", json!({"document": document}))),
+                Err(why) => ran.effects.push(effect("say", json!({"reason": why}))),
+            }
+        }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
         if outcome.changed {

@@ -152,8 +152,11 @@ pub struct PlannedClip {
     /// The slot of its track it is added to -- the source's width picks it,
     /// and a box of notes has one of its own (`mixer::VOICE_SLOT`).
     pub slot: String,
-    /// Its own gain, before the track's.
+    /// Its own gain, before the track's: [`crate::multitrack::Region::level`].
     pub gain: f32,
+    /// Its own pan, before the track's: [`crate::multitrack::Region::pan`].
+    #[serde(default)]
+    pub pan: f32,
     /// `1.0` when this box alone is silenced.
     pub mute: f32,
     /// One per channel of the source. None for a box of notes.
@@ -572,7 +575,8 @@ pub fn plan_voiced(
                 clips.push(PlannedClip {
                     region: region.id,
                     slot: mixer::VOICE_SLOT.to_string(),
-                    gain: 1.0,
+                    gain: region.level as f32,
+                    pan: region.pan as f32,
                     mute: if region.muted { 1.0 } else { 0.0 },
                     readers: Vec::new(),
                     curves: curves(
@@ -649,7 +653,8 @@ pub fn plan_voiced(
             clips.push(PlannedClip {
                 region: region.id,
                 slot: mixer::clip_slot(info.channels.max(1)),
-                gain: 1.0,
+                gain: region.level as f32,
+                pan: region.pan as f32,
                 mute: if region.muted { 1.0 } else { 0.0 },
                 readers,
                 // A box's curves are the box's own time, so they start where it
@@ -812,6 +817,20 @@ mod tests {
             tracks: vec![track],
             ..Multitrack::default()
         }
+    }
+
+    /// **A box's level and pan are its clip strip's**: the gain the track's
+    /// fader multiplies, and the pan before the track's.
+    #[test]
+    fn a_box_s_level_and_pan_are_its_clip_strip_s() {
+        let mut held = multitrack();
+        let region = &mut held.tracks[0].take_lanes[0].regions[0];
+        region.level = 0.5;
+        region.pan = -0.25;
+        let plan = plan(&held, 48_000.0, &sources());
+        let clips = &plan.tracks[0].clips;
+        assert_eq!((clips[0].gain, clips[0].pan), (0.5, -0.25));
+        assert_eq!((clips[1].gain, clips[1].pan), (1.0, 0.0), "unity, centred");
     }
 
     /// **A box lands at its seconds, in frames.** The second box starts two

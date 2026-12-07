@@ -1543,24 +1543,30 @@ Each milestone is the model's half of a phase; the application's half is the
 acceptance needs the model's. The order is the phases': each uses what the
 one before made.
 
-- ⬜ **O39 - A region whole: its facets and the behaviour table.** With
+- ✅ **O39 - A region whole: its facets and the behaviour table.** With
   `X58`. The design's points 4, 5 and 8.
   - `Region` gains the fields that cost nothing in the node tree, since the
     clip's strip already has the ports: **`level`** (a linear gain, unity by
-    default and written only when it is not) and **`pan`**, and a
-    **`color`**. This takes the Future direction "The top of a box's fade
-    trapezoid is the region's level" (proposed by the user 2026-10-08), whose
-    shape is kept: the field, an intent to set it, the reader's multiply, the
-    trapezoid's top as its grab (`X58`), and both clients.
-  - The facets are declared on the region, and the behaviour table is code:
-    each property states its rule under each primitive verb, the intents
-    that exist (`PlaceRegion`, `TrimRegion`, `SplitRegion`, `JoinRegions`)
-    read their rules from it, and a test walks every field and fails for one
-    without a rule. The suites pass unchanged but for the three decided
-    rules, each a commit of its own with its test.
-  - The clipboard's **content row** carries regions whole in
-    `clipboard::Content::Elements`; a paste gives each a new identity and
-    keeps everything else, including `extra`.
+    default and written only when it is not) and **`pan`**, which the node
+    plan hands the clip's strip as its `gain` and `pan`, and a **`color`**.
+    This takes the Future direction "The top of a box's fade trapezoid is
+    the region's level" (proposed by the user 2026-10-08), whose shape is
+    kept: the field, an intent to set it (`LevelRegion`), the reader's
+    multiply, the trapezoid's top as its grab (`X58`), and both clients.
+  - The facets are declared on the region, and the behaviour table is code
+    (`multitrack::behaviour`): each property states its rule under each
+    primitive verb, a test walks every field and fails for one without a
+    rule, and each verb's tests prove its column. The two decided rules a
+    verb here already reaches are tested (a trim keeps a region's curves
+    past its edge, the left edge moving them with the material; a join
+    keeps the first's state); the third, curves scaled with a stretch, is
+    tested with the stretch (`X67`).
+  - The clipboard carries regions whole in a kind of their own,
+    `clipboard::Content::Regions` (not `Elements`, whose members are the
+    general tree's), with the file each source they read is; a paste
+    (`multitrack::copy`) gives each a new identity and keeps everything
+    else, including `extra`, and in another multitrack reads the same file
+    there or is refused naming it.
 
   **Acceptance:** a region with a level, a pan, fades of each shape, curves,
   a mute, a layer and an unknown key copies and pastes with all of them and a

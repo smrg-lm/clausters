@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **A copied box loses everything but where it is**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
-  regions whole, asked of the owner, so fades and curves travel with it.
-  It is the first step of `X58`, below, and is taken first.
 - ⬜ **A script cannot do to a take what a hand does**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The audio editor's
   stroke, moved sample and parts list become members of the handler, with
@@ -250,20 +246,19 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The multitrack, whole: `O39`-`O47` with `X58`-`X67`**
+- ⬜ **The multitrack, whole: `O40`-`O47` with `X59`-`X67`**
   *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
   field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
   multitrack editor, whole")*. The design is in the first: one track over
   three relations, a region's facets and the behaviour table, curves by
   owner and port, the area and the policies, effects as defs in one catalog,
   routing, link sets, render as one verb. **Taken in the phases' order**,
-  each pair closing together: `O39`/`X58` (the region whole, starting with
-  the copy fix above), `O40`/`X59` (every strip port a curve), `O41`/`X60`
-  (the area and the policies), `O42`/`X61` (the standard region verbs),
-  then effects, routing, groups and render (`O43`-`O46` with `X62`-`X65`),
-  then `O47`/`X66`. **Why this order:** the first three are what the
-  multitrack's use asks for first (a box that keeps what it is, pan and the
-  other curves, the standard edits), and each later one stands on the
+  each pair closing together: `O40`/`X59` (every strip port a curve),
+  `O41`/`X60` (the area and the policies), `O42`/`X61` (the standard region
+  verbs), then effects, routing, groups and render (`O43`-`O46` with
+  `X62`-`X65`), then `O47`/`X66`. **Why this order:** the first three are
+  what the multitrack's use asks for first (pan and the other curves, the
+  area, the standard edits), and each later one stands on the
   facets and the policies they make. `X67` (stretch, pitch and resampling)
   opens on its survey and can run beside any of them.
 

@@ -25,6 +25,8 @@ use clausters_editing::conversation::Correction;
 use clausters_editing::events::label_of;
 use clausters_editing::notes::{self as roll, Axis, Editing, Mode, YDomain};
 
+use crate::fields::{self, Field};
+
 /// How wide the panel's column is.
 pub const WIDTH: f64 = 360.0;
 
@@ -38,13 +40,43 @@ pub const INSPECT: &str = "inspect";
 /// The name of the list of events.
 pub const LIST: &str = "events:list";
 
-/// The inspector's fields: a name, a label, the least and the most, a step.
-const FIELDS: [(&str, &str, f64, f64, f64); 5] = [
-    ("at", "Time (beats)", 0.0, 1.0e6, 0.25),
-    ("length", "Length (beats)", 0.0, 1.0e4, 0.25),
-    ("pitch", "Pitch", 0.0, 127.0, 1.0),
-    ("velocity", "Velocity", 1.0, 127.0, 1.0),
-    ("channel", "Channel", 1.0, 16.0, 1.0),
+/// The inspector's fields ([`crate::fields`]).
+const FIELDS: [Field; 5] = [
+    Field {
+        name: "at",
+        label: "Time (beats)",
+        min: 0.0,
+        max: 1.0e6,
+        step: 0.25,
+    },
+    Field {
+        name: "length",
+        label: "Length (beats)",
+        min: 0.0,
+        max: 1.0e4,
+        step: 0.25,
+    },
+    Field {
+        name: "pitch",
+        label: "Pitch",
+        min: 0.0,
+        max: 127.0,
+        step: 1.0,
+    },
+    Field {
+        name: "velocity",
+        label: "Velocity",
+        min: 1.0,
+        max: 127.0,
+        step: 1.0,
+    },
+    Field {
+        name: "channel",
+        label: "Channel",
+        min: 1.0,
+        max: 16.0,
+        step: 1.0,
+    },
 ];
 
 /// **Every widget of the panel, by name**, for a caller to number.
@@ -52,7 +84,7 @@ const FIELDS: [(&str, &str, f64, f64, f64); 5] = [
 pub fn names() -> Vec<String> {
     FIELDS
         .iter()
-        .map(|(name, ..)| format!("{INSPECT}:{name}"))
+        .map(|field| format!("{INSPECT}:{}", field.name))
         .chain(std::iter::once(LIST.to_string()))
         .collect()
 }
@@ -94,27 +126,12 @@ fn drawn(sequence: &EventSequence, domain: &YDomain, axis: &Axis, editing: &Edit
 /// What each field shows of the notes `marked`: the value they share, or the
 /// first's and `true` where they differ. `None` with nothing marked.
 fn shown(notes: &[Drawn], marked: &[u64]) -> Option<[(f64, bool); 5]> {
-    let mut of = notes.iter().filter(|n| marked.contains(&n.id));
-    let first = of.next()?;
-    let mut out = first.values.map(|v| (v, false));
-    for note in of {
-        for (field, value) in out.iter_mut().zip(note.values) {
-            if (field.0 - value).abs() > 1e-6 {
-                field.1 = true;
-            }
-        }
-    }
-    Some(out)
-}
-
-/// The label a field shows: its own, saying so where the notes differ.
-fn label(field: usize, varies: bool) -> String {
-    let own = FIELDS[field].1;
-    if varies {
-        format!("{own} (varies)")
-    } else {
-        own.to_string()
-    }
+    fields::shown(
+        notes
+            .iter()
+            .filter(|n| marked.contains(&n.id))
+            .map(|n| n.values),
+    )
 }
 
 /// **Where a beat is, as a reader counts it**: `bar:beat`, the bar and the
@@ -186,9 +203,7 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
     (rows, ids)
 }
 
-fn round(v: f64) -> f64 {
-    (v * 1000.0).round() / 1000.0
-}
+use fields::round;
 
 /// The list's columns.
 fn columns(editing: &Editing) -> Value {
@@ -219,16 +234,11 @@ fn props(
     let notes = drawn(sequence, domain, axis, editing);
     let fields = shown(&notes, marked);
     let mut out = Vec::new();
-    for (i, (name, ..)) in FIELDS.iter().enumerate() {
-        let Some(id) = ids.get(&format!("{INSPECT}:{name}")) else {
+    for (i, field) in FIELDS.iter().enumerate() {
+        let Some(id) = ids.get(&format!("{INSPECT}:{}", field.name)) else {
             continue;
         };
-        let (value, varies) = fields.map_or((0.0, false), |f| f[i]);
-        let mut props = Map::new();
-        props.insert("value".into(), json!(round(value)));
-        props.insert("label".into(), json!(label(i, varies)));
-        props.insert("enabled".into(), json!(fields.is_some()));
-        out.push((*id, props));
+        out.push((*id, fields::props(field, fields.map(|f| f[i]))));
     }
     if let Some(id) = ids.get(LIST) {
         let (rows, row_ids) = rows(sequence, editing);
@@ -278,17 +288,11 @@ pub fn panel(
                 json!({"type": "table", "multiple": true, "h": 320}),
             )),
             Some(name) => {
-                let field = name.strip_prefix(INSPECT).and_then(|n| n.strip_prefix(':'));
-                let Some((_, _, min, max, step)) = FIELDS.iter().find(|(n, ..)| Some(*n) == field)
-                else {
+                let named = name.strip_prefix(INSPECT).and_then(|n| n.strip_prefix(':'));
+                let Some(field) = FIELDS.iter().find(|f| Some(f.name) == named) else {
                     continue;
                 };
-                fields.push(widget(
-                    *id,
-                    props,
-                    json!({"type": "number", "stepper": true,
-                        "min": min, "max": max, "step": step}),
-                ));
+                fields.push(crate::fields::widget(*id, field, props));
             }
             None => {}
         }

@@ -863,6 +863,10 @@ fn vocabulary() -> Vec<MultitrackIntent> {
             fade_in: Some(Fade::of(Second(1.0))),
             fade_out: None,
         },
+        MultitrackIntent::LevelRegion {
+            region: NodeId(100),
+            level: 0.5,
+        },
         MultitrackIntent::SetAutomation {
             automation: NodeId(22),
             points: vec![Point {
@@ -916,7 +920,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
 }
 
 /// How many verbs the enum has: the slots [`verb`] numbers.
-const VERBS: usize = 16;
+const VERBS: usize = 17;
 
 /// The slot each verb takes in [`vocabulary`]'s check.
 fn verb(intent: &MultitrackIntent) -> usize {
@@ -937,6 +941,7 @@ fn verb(intent: &MultitrackIntent) -> usize {
         MultitrackIntent::SetTempoMap { .. } => 13,
         MultitrackIntent::SetMeterMap { .. } => 14,
         MultitrackIntent::SetDefaults { .. } => 15,
+        MultitrackIntent::LevelRegion { .. } => 16,
     }
 }
 

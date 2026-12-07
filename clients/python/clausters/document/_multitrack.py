@@ -651,6 +651,36 @@ class Region(_Held):
         self._write("muted", bool(value), "mute a region")
 
     @property
+    def level(self) -> float:
+        """**Its level**, as a linear gain: before the track's fader, so the
+        two multiply. Unity by default."""
+        return float(self._fields().get("level", 1.0))
+
+    @level.setter
+    def level(self, value: float) -> None:
+        self._multitrack._edit({"intent": "levelregion", "region": self._id,
+                                "level": float(value)}, "set a region's level")
+
+    @property
+    def pan(self) -> float:
+        """**Its pan**, -1 (left) to 1 (right), before the track's."""
+        return float(self._fields().get("pan", 0.0))
+
+    @pan.setter
+    def pan(self, value: float) -> None:
+        self._write("pan", float(value), "pan a region")
+
+    @property
+    def color(self) -> "str | None":
+        """The color its box is drawn in, as a CSS color; `None` is the
+        track's."""
+        return self._fields().get("color")
+
+    @color.setter
+    def color(self, value: "str | None") -> None:
+        self._write("color", value, "color a region")
+
+    @property
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
         return _unknown_fields(self._fields(), *_REGION_FIELDS)
@@ -713,7 +743,8 @@ class Region(_Held):
 
 
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
-                  "fade_in", "fade_out", "muted", "automation")
+                  "fade_in", "fade_out", "muted", "level", "pan", "color",
+                  "automation")
 
 
 class Regions:

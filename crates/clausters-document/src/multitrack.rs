@@ -48,6 +48,8 @@ use serde_json::{Map, Value};
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
+pub mod behaviour;
+pub mod copy;
 pub mod edit;
 pub mod handle;
 pub mod ids;
@@ -355,6 +357,21 @@ pub struct Region {
     /// Silenced without being removed. The region's own, not its track's.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub muted: bool,
+    /// **The region's level**: a linear gain, unity by default and written
+    /// only when it is not. The clip's strip's `gain`, before the track's
+    /// fader, so the two multiply: the first corrects the take, the second
+    /// mixes it. Drawn as the top of the box's fade trapezoid.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub level: f64,
+    /// **The region's pan**, -1 (left) to 1 (right), before the track's: the
+    /// clip's strip's `pan`, a law over a mono source and a balance over a
+    /// stereo one, as every strip's is.
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero")]
+    pub pan: f64,
+    /// The color the box is drawn in, as a CSS color string; `None` is the
+    /// track's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// The curves that act on **this placement alone** -- its own gain, its pan,
     /// the parameters of whatever fills it.
     ///
@@ -436,6 +453,9 @@ impl Region {
             fade_in: None,
             fade_out: None,
             muted: false,
+            level: 1.0,
+            pan: 0.0,
+            color: None,
             automation: Vec::new(),
             content,
             extra: Extra::new(),

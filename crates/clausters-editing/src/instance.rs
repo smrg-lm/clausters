@@ -888,7 +888,10 @@ impl Instance {
         for clip in planned {
             let id = clip.region.0;
             seen.insert(id);
-            let mut ports = hand_ports(&[("gain", clip.gain), ("mute", clip.mute)], &clip.curves);
+            let mut ports = hand_ports(
+                &[("gain", clip.gain), ("pan", clip.pan), ("mute", clip.mute)],
+                &clip.curves,
+            );
             // **A box of notes reads the bus its voices write**, one port per
             // channel: the bus is this instance's to ask for, and it is asked
             // for before the slot that names it.

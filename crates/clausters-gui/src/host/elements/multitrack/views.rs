@@ -16,6 +16,10 @@
 use super::*;
 use crate::host::frame;
 
+/// The quietest a box's samples are drawn: a box turned all the way down
+/// draws them flat, not out of an empty domain.
+const LEVEL_FLOOR: f32 = 1.0e-3;
+
 /// **One box's view of its take**: the signal element it is drawn through,
 /// under the slot key that addresses its picture, and the take it is of.
 #[derive(Debug, Clone)]
@@ -154,6 +158,12 @@ impl Multitrack {
             };
             let x = |t: f64| cr.x + ((t - local.start) / local.len) as f32 * cr.w;
             let rate = window.frames_per_unit();
+            // **A box turned down draws its samples turned down**: its level,
+            // the top of its fade envelope, scales the view's value domain,
+            // as the audio editor's vertical zoom does.
+            let level = self
+                .fade_edges(&clip.name)
+                .map_or(1.0, |(_, _, top)| top.max(LEVEL_FLOOR));
             for (from, to, source) in
                 window.runs(local.start, local.start + local.len, clip.place.dur, frames)
             {
@@ -209,7 +219,7 @@ impl Multitrack {
                                 body: rect,
                                 layers,
                                 axis,
-                                domain,
+                                domain: (domain.0 / level, domain.1 / level),
                                 y,
                                 overlay,
                                 lanes,

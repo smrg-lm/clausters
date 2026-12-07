@@ -117,6 +117,10 @@ def test_each_field_is_written_through_the_multitrack_s_own_verb():
     assert r.take_lane is other and r.track is other.track
     assert r.fade_in == Fade(0.5) and r.fade_in.shape == "wel"
     assert (r.fade_out.shape, r.fade_out.curve) == ("curve", -4.0)
+    assert (r.level, r.pan, r.color) == (1.0, 0.0, None), "unity, centred, the track's"
+    r.level, r.pan, r.color = 0.5, -0.25, "#336699"
+    assert (r.level, r.pan, r.color) == (0.5, -0.25, "#336699")
+    assert "level" not in r.extra and "color" not in r.extra
     track.name, track.level, track.soloed = "drums", 0.7, True
     assert (track.name, track.level, track.soloed) == ("drums", 0.7, True)
     assert multitrack.crossfade, "on unless turned off"

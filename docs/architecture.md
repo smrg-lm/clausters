@@ -203,6 +203,9 @@ third column is empty is a concept with one implementation.
 | A sound file's tags | `clausters_core::formats::pcm::tags` for a PCM file's INFO list, `dsp::decode::Probed::tags` for a compressed one; carried by `SoundInfo.tags` and a take's `Header.tags` | |
 | A list of sound files in an application (its columns, its marks, its carry) | `clausters_apps::file_list`, which the audio editor's open files and the multitrack's sources are derived from | |
 | What a sound file is, and its statistics, shown beside a list | `clausters_apps::inspector` | |
+| The fields of a selection: what several things held share, and a value typed written on each, absolutely or by what it moved | `clausters_apps::fields`, which the notes editor's inspector of the notes marked and the multitrack's of the boxes held are each over their own things | |
+| A copy, a cut and a paste of regions, whole, and where they land | `clausters_document::multitrack::copy` (the clipboard's `regions` kind); the multitrack element keeps the landing and the fit refusal | |
+| What each verb does to each property of a region | `clausters_document::multitrack::behaviour`, checked against the type by a test | |
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
 | A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |
@@ -1630,7 +1633,7 @@ cursor bound to that transport.
 
 | Layer | What it is | Modules |
 |---|---|---|
-| 0 | the components every window is composed of, the presentation every view shares, the list of sound files and the inspector two applications derive theirs from, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `file_list`, `inspector`, `marks`, `view`, `samples`, `takes`, `on_disk` |
+| 0 | the components every window is composed of, the presentation every view shares, the list of sound files and the inspector two applications derive theirs from, the fields an inspector of several things held shows, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `file_list`, `inspector`, `fields`, `marks`, `view`, `samples`, `takes`, `on_disk` |
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |
