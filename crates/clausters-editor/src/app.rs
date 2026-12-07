@@ -219,6 +219,11 @@ struct File {
     /// What the editor last found there when it came back, `Some(None)` for
     /// a file gone: each change is said once.
     seen: Option<Option<String>>,
+    /// **The number a file never saved is run under**, `0` for any other:
+    /// its tab says `untitled` whatever it is, but the session keeps each
+    /// file's code by the name it ran under, and a traceback names it, so
+    /// two of them must not share one ([`Self::run_as`]).
+    serial: u32,
 }
 
 /// Whether every line of `text` ends in `\r\n`.
@@ -228,6 +233,16 @@ fn is_crlf(text: &str) -> bool {
 }
 
 impl File {
+    /// The name the session runs this file's code under: its path, or for a
+    /// file never saved its name and its number in brackets.
+    fn run_as(&self) -> String {
+        match &self.path {
+            Some(p) => p.to_string_lossy().into_owned(),
+            None if self.serial > 0 => format!("<{} {}>", self.name, self.serial),
+            None => format!("<{}>", self.name),
+        }
+    }
+
     fn code(&self) -> i32 {
         self.win + CODE
     }
@@ -346,6 +361,7 @@ pub struct App {
     active: Option<i32>,
     /// Whether the pane that holds the tabs' place is up: every tab closed.
     empty: bool,
+    /// The numbers handed to new files so far ([`File::serial`]).
     untitled: u32,
     next_base: i32,
     py: Py,
@@ -1181,10 +1197,14 @@ impl App {
 
     // -- files
 
+    /// A tab with nothing in it, named `untitled` however many there are:
+    /// the tab tells it apart. Its number is what its code runs under.
     fn new_file(&mut self) {
         self.untitled += 1;
-        let name = format!("untitled {}", self.untitled);
-        self.open_window(None, name, String::new());
+        self.open_window(None, "untitled".to_string(), String::new());
+        if let Some(file) = self.files.last_mut() {
+            file.serial = self.untitled;
+        }
     }
 
     /// Opens `path` in a tab, or shows the tab that has it: `true` when it
@@ -1312,6 +1332,7 @@ impl App {
             name,
             dirty: false,
             crlf: is_crlf(&text),
+            serial: 0,
         };
         let tree = self.file_tree(&file, &text);
         self.link.def(win, &tree);
@@ -2473,10 +2494,7 @@ impl App {
             .files
             .iter()
             .find(|f| f.win == win)
-            .map(|f| match &f.path {
-                Some(p) => p.to_string_lossy().into_owned(),
-                None => format!("<{}>", f.name),
-            })
+            .map(File::run_as)
             .unwrap_or_default();
         self.eval(code, &file, line);
     }
@@ -3599,6 +3617,7 @@ mod tests {
                 crlf: n == 1,
                 disk: (n != 2).then(|| "as read".to_string()),
                 seen: None,
+                serial: 0,
             });
         }
         app.active = Some(wins[0]);
@@ -3678,6 +3697,7 @@ mod tests {
             crlf: false,
             disk: Some("as read".into()),
             seen: None,
+            serial: 0,
         });
         let text = [("text".to_string(), OscType::String("mine".into()))];
         let theirs = || Ok("theirs".to_string());
@@ -3781,6 +3801,7 @@ mod tests {
             crlf: false,
             disk: None,
             seen: None,
+            serial: 0,
         };
         let language = |app: &App, f: &File| {
             app.file_tree(f, "")["children"][0]["children"][0]["language"].clone()
@@ -4052,6 +4073,22 @@ mod tests {
 
     /// **A file let go over the tabs opens in a tab at the gap**, and the
     /// file's text writes a path dropped on it from the project's folder.
+    /// **A new file's tab says `untitled`, however many there are**, and
+    /// each runs its code under a name of its own: the session keeps a
+    /// file's lines by that name and a traceback reads them back, so two
+    /// tabs sharing one would show each other's lines.
+    #[test]
+    fn new_files_are_untitled_and_run_apart() {
+        let (link, _) = heard();
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.new_file();
+        app.new_file();
+        let names: Vec<&str> = app.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["untitled", "untitled"]);
+        let runs: Vec<String> = app.files.iter().map(File::run_as).collect();
+        assert_eq!(runs, ["<untitled 1>", "<untitled 2>"]);
+    }
+
     #[test]
     fn a_file_dropped_over_the_tabs_opens_at_the_gap() {
         let (link, sent) = heard();
