@@ -415,6 +415,10 @@ pub struct EditorProps {
     /// Off, a drag, a paste, a split and step entry land where the hand put
     /// them; `quantize` still moves onto the grid, which is what it is for.
     pub grid_snap: bool,
+    /// **Whether a box moves by whole grid steps** from where it was, rather
+    /// than landing on a grid line: the relative grid. What a box off the
+    /// grid keeps: its distance from the line before it.
+    pub grid_relative: bool,
     pub sel_start: f64,
     pub sel_len: f64,
     pub playhead_at: f64,
@@ -548,6 +552,7 @@ impl EditorProps {
             bars: Arc::new(props.get("bars").map(parse_bars).unwrap_or_default()),
             grid: number_f64(props, "grid", 0.0).max(0.0),
             grid_snap: props.get("grid_snap").and_then(truthy).unwrap_or(true),
+            grid_relative: props.get("grid_relative").and_then(truthy).unwrap_or(false),
             sel_start: number_f64(props, "sel_start", 0.0),
             sel_len: number_f64(props, "sel_len", 0.0),
             playhead_at: number_f64(props, "playhead_at", -1.0),
@@ -765,6 +770,7 @@ impl EditorProps {
             }
             "grid" => v.as_f64().map(|g| self.grid = g.max(0.0)).is_some(),
             "grid_snap" => truthy(v).map(|on| self.grid_snap = on).is_some(),
+            "grid_relative" => truthy(v).map(|on| self.grid_relative = on).is_some(),
             "autofit" => truthy(v).map(|b| self.autofit = b).is_some(),
             "sel_start" => set_f64(&mut self.sel_start, v),
             "sel_len" => set_f64(&mut self.sel_len, v),

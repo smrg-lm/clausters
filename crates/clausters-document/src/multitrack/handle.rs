@@ -36,6 +36,19 @@ use crate::intent::{Against, Rules};
 ///   shows the one it has ([`super::target::add_curve`]); `null` when there
 ///   is nothing to do. Read only: the caller applies the edit, as a hand's
 ///   menu does.
+/// - `"area"` with `op` (`"delete"`, `"insert"`, `"crop"`), `area` and
+///   `policies`: `{"intents"}`, the edits that do it in one transaction
+///   ([`super::area`]), or `{"error"}` with why it cannot be done. The area
+///   is `{"rects"}`, `{"span": [start, end], "tracks"?}` or `{"regions"}`
+///   ([`super::area::Named`]); the policies are `{"ripple", "overlap",
+///   "follows", "paste"}`, each defaulted. Read only, as `"curve"` is.
+/// - `"copy"` with `area` and `follows`: `{"copied"}`, what a clipboard
+///   holds ([`crate::clipboard::Content`]). An area named by `regions` is a
+///   copy of those regions whole ([`super::copy::copy`]), any other a copy
+///   of the area ([`super::copy::copy_area`]).
+/// - `"paste"` with `copied`, `at` (seconds), `onto` (a track's index, or
+///   the one it came from) and `policies`: `{"intents", "dropped"}`, the
+///   edits and the curve rows that found no curve of their port. Read only.
 /// - `"mint" with `count`: `{"ids": [id]}`, ids nothing in the multitrack
 ///   names, in order. Minted from what is there: an id an undo took away may
 ///   come back, which is safe because recording any edit drops the redo that
@@ -85,6 +98,25 @@ pub enum Request {
     Curve {
         owner: Option<NodeId>,
         port: Option<String>,
+    },
+    Area {
+        op: String,
+        area: Box<super::area::Named>,
+        #[serde(default)]
+        policies: super::area::Policies,
+    },
+    Copy {
+        area: Box<super::area::Named>,
+        #[serde(default)]
+        follows: bool,
+    },
+    Paste {
+        copied: Box<crate::clipboard::Content>,
+        at: crate::timebase::Second,
+        #[serde(default)]
+        onto: Option<usize>,
+        #[serde(default)]
+        policies: super::area::Policies,
     },
     Mint {
         #[serde(default = "one")]
@@ -172,6 +204,45 @@ impl Request {
                 });
                 json!({ "intent": intent })
             }
+            Self::Area { op, area, policies } => {
+                let area = area.area(multitrack);
+                let done = match op.as_str() {
+                    "delete" => super::area::delete(multitrack, &area, policies),
+                    "insert" => super::area::insert(multitrack, &area, policies),
+                    "crop" => super::area::crop(multitrack, &area),
+                    _ => Err(format!("no area verb {op}")),
+                };
+                match done {
+                    Ok(intents) => json!({ "intents": intents }),
+                    Err(error) => json!({ "error": error }),
+                }
+            }
+            Self::Copy { area, follows } => {
+                let none = |_| None;
+                let copied = match &**area {
+                    super::area::Named::Regions { regions } => {
+                        super::copy::copy(multitrack, regions, SCRIPT, &none, *follows)
+                            .ok_or_else(|| "no region named is here".to_string())
+                    }
+                    named => super::copy::copy_area(multitrack, &named.area(multitrack), SCRIPT, &none),
+                };
+                match copied {
+                    Ok(copied) => json!({ "copied": copied }),
+                    Err(error) => json!({ "error": error }),
+                }
+            }
+            Self::Paste {
+                copied,
+                at,
+                onto,
+                policies,
+            } => {
+                let landing = super::copy::Landing { at: *at, onto: *onto };
+                match super::copy::paste(multitrack, copied, landing, SCRIPT, &|_| None, policies) {
+                    Ok(pasted) => json!({ "intents": pasted.intents, "dropped": pasted.dropped }),
+                    Err(error) => json!({ "error": error }),
+                }
+            }
             Self::Mint { count } => {
                 let first = fresh(multitrack);
                 json!({ "ids": (first..first + count).collect::<Vec<_>>() })
@@ -182,6 +253,11 @@ impl Request {
         }
     }
 }
+
+/// **What a copy made through this door says it is of**: a script's
+/// multitrack names no file behind its sources, so its copies are pasted by
+/// the same ids, into the multitrack they name.
+const SCRIPT: &str = "script";
 
 /// Execute one decoded handle request, following [`call_json`]'s contract.
 pub fn call_value(multitrack: &mut Multitrack, request: &Value) -> Value {
@@ -306,6 +382,43 @@ mod tests {
             call(&mut mt, json!({"verb": "state"})),
             json!({"tracks": [{"id": 1}]})
         );
+    }
+
+    /// **The area's verbs answer their edits**, read only: a delete over a
+    /// range, a copy of it and its paste.
+    #[test]
+    fn the_area_verbs_answer_their_edits() {
+        let mut mt = multitrack();
+        let deleted = call(
+            &mut mt,
+            json!({"verb": "area", "op": "delete", "area": {"span": [1.5, 2.0]},
+                   "policies": {"ripple": "all"}}),
+        );
+        let intents = deleted["intents"].as_array().expect("edits");
+        assert!(intents.iter().any(|i| i["intent"] == json!("settakelane")));
+        assert_eq!(
+            mt.tracks[0].take_lanes[0].regions.len(),
+            1,
+            "nothing applied"
+        );
+        let copied = call(
+            &mut mt,
+            json!({"verb": "copy", "area": {"span": [1.0, 2.0], "tracks": [1]}}),
+        );
+        assert_eq!(copied["copied"]["kind"], json!("regions"));
+        assert_eq!(copied["copied"]["span"], json!(1.0));
+        let pasted = call(
+            &mut mt,
+            json!({"verb": "paste", "copied": copied["copied"], "at": 4.0,
+                   "policies": {"paste": "insert"}}),
+        );
+        assert!(pasted["intents"].as_array().is_some_and(|i| !i.is_empty()));
+        assert_eq!(pasted["dropped"], json!([]));
+        let refused = call(
+            &mut mt,
+            json!({"verb": "area", "op": "crop", "area": {"span": [2.0, 2.0]}}),
+        );
+        assert!(refused["error"].is_string());
     }
 
     /// **A curve asked for by its owner and port** answers the edit that

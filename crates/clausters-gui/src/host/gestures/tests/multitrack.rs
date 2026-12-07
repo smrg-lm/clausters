@@ -54,6 +54,47 @@ fn a_click_on_a_multitrack_lets_go_of_its_time_range() {
     }
 }
 
+/// **A time range swept with Alt says the rows it crossed**, the area's
+/// lanes: one track's row, or the two, as the hand went down the stack.
+#[test]
+fn an_alt_sweep_names_the_rows_it_crossed() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
+            {"id":70,"type":"multitrack","link":"a","ruler":"samples",
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1, "two", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,1000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut ctx = GestureCtx::new(1, 800, 400);
+    let rect = placed_rect(&host, &ctx, 70);
+    let x = (rect.x + rect.w * 0.6) as f64;
+    let (top, lower) = (rect.y as f64 + 40.0, rect.y as f64 + 170.0);
+    let mut g = Gestures::default();
+    let mut sweep = |g: &mut Gestures, host: &mut Host, to_y: f64| {
+        ctx.alt = true;
+        g.press(host, &ctx, x, top);
+        g.drag_to(host, &ctx, x + 90.0, to_y);
+        let effects = g.release(host, &ctx, x + 90.0, to_y);
+        ctx.alt = false;
+        emitted(&effects, 70)
+            .into_iter()
+            .rev()
+            .find(|args| args.first() == Some(&OscType::String("selection".into())))
+            .expect("a selection")
+    };
+    let one = sweep(&mut g, &mut host, top);
+    assert_eq!(
+        (&one[3], &one[4]),
+        (&OscType::Double(0.0), &OscType::Double(1.0))
+    );
+    let both = sweep(&mut g, &mut host, lower);
+    assert_eq!(
+        (&both[3], &both[4]),
+        (&OscType::Double(0.0), &OscType::Double(2.0))
+    );
+}
+
 /// **A double click is two presses close in time and in place** -- and the rule
 /// is the machine's, counted from the clock the front hands it, because winit
 /// reports no click count and a browser reports one of its own. Two fronts

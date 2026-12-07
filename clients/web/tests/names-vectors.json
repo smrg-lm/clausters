@@ -1138,6 +1138,7 @@
     "pvTokens"
   ],
   "./document": [
+    "Area",
     "Automation",
     "Content",
     "Curves",

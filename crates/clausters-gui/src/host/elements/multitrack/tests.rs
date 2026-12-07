@@ -1724,8 +1724,8 @@ fn what_comes_back_is_what_a_set_would_take() {
     assert_eq!(args.len(), 1 + 7 * 2, "the tag, then a septuple per clip");
 }
 /// **A marquee catches the clips it covered, of every track it crossed** -- a
-/// selection the stack's sweep made is not one track's. And it writes no
-/// band: the second axis here is the stack, not a value.
+/// selection the stack's sweep made is not one track's. Its band is the rows
+/// it crossed, down the stack: the lanes a time range's area is over.
 #[test]
 fn a_sweep_catches_what_it_covered_across_the_stack() {
     let m = Metrics::default();
@@ -1738,7 +1738,7 @@ fn a_sweep_catches_what_it_covered_across_the_stack() {
     let swept = mt.select_in(from, to, &input(&m, rect, len));
     assert_eq!(mt.selected.len(), 2, "one from each track");
     assert!(swept.changed);
-    assert!(swept.band.is_none(), "the stack is not a value axis");
+    assert_eq!(swept.band, Some((0.0, 2.0)), "the two rows it crossed");
 
     // A sweep over one track's time only catches that track's.
     let a = xy(&mt, &m, rect, 100.0, len, 0);
@@ -3255,4 +3255,36 @@ fn a_box_takes_the_color_its_region_states() {
         clausters_gui_draw::theme::parse_hex("#336699")
     );
     assert!(!mt.colors.contains_key(&b));
+}
+
+/// **With no box held, a time range is the area**: Delete, Copy and Cut ask
+/// the owner, which acts on the area the sweep left; with neither, nothing.
+#[test]
+fn with_no_box_held_the_verbs_ask_for_the_area() {
+    let mut mt = multitrack();
+    let mut clip = crate::host::clipboard::Clip::default();
+    let mut key = |mt: &mut Multitrack, verb| {
+        let mut input = crate::host::widget::element::KeyInput {
+            mods: Default::default(),
+            clipboard: &mut clip,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        mt.verb(verb, &mut input).map(|e| e.into_messages())
+    };
+    assert_eq!(key(&mut mt, Verb::Copy), None, "no area, no box: nothing");
+    mt.editor.sel_min = 0.0;
+    mt.editor.sel_max = 2.0;
+    let tag = |msgs: Option<Vec<Vec<OscType>>>| {
+        msgs.and_then(|m| m.first().cloned())
+            .and_then(|m| m.first().cloned())
+    };
+    assert_eq!(
+        tag(key(&mut mt, Verb::Delete)),
+        Some(OscType::String("delete".into()))
+    );
+    assert_eq!(
+        tag(key(&mut mt, Verb::Copy)),
+        Some(OscType::String("copy".into()))
+    );
 }

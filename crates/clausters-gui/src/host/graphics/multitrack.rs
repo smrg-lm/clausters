@@ -206,6 +206,17 @@ impl Stack {
             .unwrap_or(0)
     }
 
+    /// The **row** a hand is heading for, always: the row under `y`, clamped
+    /// to the stack at both ends: what a sweep's corner names, wherever it
+    /// was let go.
+    pub fn row_toward(&self, rect: Rect, scroll: f32, y: f64) -> usize {
+        if self.entries.is_empty() {
+            return 0;
+        }
+        let at = self.bands().index_of(y as f32 - rect.y + scroll);
+        (at.max(0.0).floor() as usize).min(self.entries.len() - 1)
+    }
+
     /// Where each **track** lands, by track index -- what places the clips.
     pub fn track_rects(&self, rect: Rect, scroll: f32, tracks: usize) -> Vec<Rect> {
         let rects = self.rects(rect, scroll);

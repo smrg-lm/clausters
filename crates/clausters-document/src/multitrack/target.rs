@@ -122,6 +122,25 @@ pub fn snapped(port: &Port, points: &[Point<Second>]) -> Option<Vec<Point<Second
     })
 }
 
+/// **The points with every segment in a shape the port takes**: on a toggle
+/// or a stepped port, a point whose segment would ramp is given the port's
+/// own shape ([`Port::default_shape`], a hold). What a verb that cuts a
+/// curve (`super::area`) writes its new points with, since a cut point says
+/// no shape and would read as a ramp. Unchanged on a continuous port.
+pub fn conformed(port: &Port, points: &mut [Point<Second>]) {
+    for point in points.iter_mut() {
+        if port.admits_shape(shape_of(point)) {
+            continue;
+        }
+        let mut data = match point.data.0.take() {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        };
+        data.insert("shape".into(), Value::from(port.default_shape()));
+        point.data = Opaque(Value::Object(data));
+    }
+}
+
 /// **Whether an intent writes a curve its port refuses**: a ramp on a toggle
 /// or a stepped port, or (written whole, by a script) a value off its steps.
 ///

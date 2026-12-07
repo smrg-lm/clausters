@@ -83,6 +83,17 @@ end in the Transport menu: off, the transport rolls on past the last region
 until it is stopped; on, it stops where the contents end and goes back to the
 mark.
 
+<b>Alt and a drag down the stack is an area</b>: the time range over the rows
+it crossed, a track's boxes and its curves alike, drawn over those rows only.
+With no box selected, <b>Delete</b> takes out what is in it, and <b>Edit &gt;
+Delete time</b> closes the gap too, on every track (curves and markers included) with
+<b>Edit &gt; Ripple &gt; All tracks</b>. <b>Ctrl+C</b> copies the area, its boxes
+cut at its edges and the stretch of each curve, and <b>Ctrl+V</b> writes each
+curve onto the curve of the same port where it lands. <b>Edit &gt; Overlap</b>
+says what a box dropped over another does to it (layer, replace, crossfade), and
+with <b>Edit &gt; Automation follows edits</b> a box moved takes its track's
+curves along.
+
 <b>Double click the box on the keys track</b> to open its <b>roll</b>. That box
 holds notes -- an <code>EventSequence</code> -- and the roll opens over the very
 same sequence, in the multitrack's undo order: drag a note there and the box
@@ -135,12 +146,17 @@ window reaches the page's multitrack after the page's next change, or when the
 window closes: a call to the host is a promise here, where the script reads the
 window's at every read.
 
+<b>area</b> copies the first two seconds of the noise track and its curves
+(an <code>Area</code> over its lanes) and pastes them after the last region,
+overwriting what is there: one entry of the window's history.
+
 <b>roll</b> opens from the page what a double click on the keys box opens
 (<code>editor.openRoll(keysBox)</code>), the box's roll as its notes editor, and
 moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
 
       <button id="run">open the multitrack</button>
       <div id="stage"></div>
+      <button id="area" disabled>area</button>
       <button id="roll" disabled>roll</button>
       <pre id="log"></pre>
     </main>
@@ -170,7 +186,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       import { gui } from "../../dist/index.js";
       import { Synth, SynthDef } from "../../dist/defs/index.js";
       import { line, out, pinkNoise, saw, sine, whiteNoise } from "../../dist/defs/ugens/index.js";
-      import { Content, Multitrack, Source } from "../../dist/document.js";
+      import { Area, Content, Multitrack, Source } from "../../dist/document.js";
       import { MultitrackFile } from "../../dist/gui/editing/index.js";
       import { Event, EventSequence } from "../../dist/seq/index.js";
 
@@ -345,6 +361,19 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         // A change made here is an edit of the window's: the bass fader moves in
         // the window, and Ctrl+Z there takes it back.
         bass.level = 0.5;
+
+        // ---- an area, from the page ----
+        // The first two seconds of the noise track, with the stretch of its
+        // curves, pasted again after the last region over what is there: the
+        // window's policies are the page's arguments, and the paste is one
+        // entry of the window's history.
+        $("area").disabled = false;
+        $("area").onclick = () => {
+          const lanes = [noise, ...noise.automation];
+          const copied = multitrack.copy(Area.lanes(0.0, 2.0, lanes));
+          const end = Math.max(...[...multitrack.tracks].flatMap((t) => [...t.activeTakeLane.regions].map((r) => r.end)));
+          return multitrack.paste(copied, end, { track: noise, mode: "overwrite" });
+        };
 
         // ---- the box's roll, from the page ----
         // What a double click on the keys box opens, `openRoll` opens from

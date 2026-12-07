@@ -3008,15 +3008,33 @@ default and absolutely with a modifier, as the field does.
   sound alike; a mute curve can only step; the header's controls and the
   curves agree after an undo.
 
-- ⬜ **X60 - The area, and the editing policies.** With `O41`. An **area
+- ✅ **X60 - The area, and the editing policies.** With `O41`. An **area
   selection** across tracks, over content lanes and curve lanes
   independently, beside the object selection and the time range; the
-  policies as the window's settings, saved with it and passed to every verb:
+  policies as the window's settings, passed to every verb:
   **snap** (grid absolute or relative, to region edges, markers, the cursor),
   **ripple** (off, per track, all tracks), **overlap** (layer, replace,
   crossfade), **automation follows**; the **paste modes**; delete time,
   insert time and crop in the Edit menu. A script passes the same policies
   as arguments.
+  - The area is the Alt sweep: the host reports the rows it crossed with
+    the span (each shown curve a row, as `Stack::shown` counts them) and
+    draws the span over those rows; with no box held, Delete, Ctrl+X and
+    Ctrl+C go to the owner with no names and act on the area.
+  - The policies are window state (`Edit > Ripple`, `Overlap`, `Paste mode`,
+    `Automation follows edits`; `View > Relative grid`), read back through
+    the `policies` and `grid` calls. **Not saved with the file**, as the
+    grid, the snap and the ruler are not: overlap's layer and crossfade are
+    the multitrack's own default (`Multitrack.crossfade`, an edit, saved),
+    and replace is the window's. Saving a window's settings with its file is
+    a Future direction. The old `crossfade` toggle is replaced by the
+    overlap choice.
+  - Snap reaches region edges, the position cursor and the markers the
+    element draws (the multitrack's markers are not on its ruler yet).
+  - Both clients: `MultitrackEditor.ripple`, `overlap`, `follows`,
+    `paste_mode`, `grid_relative`, `delete_time()`, `insert_time()`,
+    `crop()`; on the structure `Area` and `Multitrack.delete`, `insert`,
+    `crop`, `copy`, `paste`, each one entry.
 
   **Acceptance:** each policy is visible in what a verb does, by the hand and
   by a script with the same arguments; an area over two tracks and their
@@ -3892,6 +3910,14 @@ holds what is open.
   it. It is any document's and not the multitrack's alone. To settle: whether
   it changes the document or writes another, and what a def that exists in the
   project under the same name does.
+
+- ⬜ **A window's settings saved with its file** *(left out of `X60`,
+  2026-12-07)*. The multitrack window's grid, snap, ruler and editing
+  policies (ripple, replace on overlap, automation follows, paste mode) are
+  window state that a reopened file does not find, while its zoom and scroll
+  are kept with it. To settle: which of them are the document's view
+  (kept in its file, like the zoom) and which the application's (the same
+  for every document), and whether a script's verbs default to the window's.
 
 ## Found by use: the running list of fixes
 

@@ -339,11 +339,32 @@ pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end, 
 /// The multitrack window's scope.
 pub const MULTITRACK_SCOPE: &str = "multitrack";
 
-/// **What the multitrack editor adds**: where a pass ends, its rows' own commands, how its boxes of samples are
-/// drawn, and the automatic crossfade.
+/// **What the multitrack editor adds**: where a pass ends, its rows' own
+/// commands, how its boxes of samples are drawn, the verbs over the area a
+/// sweep left, and the policies the window passes to every verb.
 pub const MULTITRACK: &[Verb] = &[
     STOP_AT_END,
-    toggle("crossfade", &[], "Crossfade overlaps, on or off"),
+    // over the time range and the rows a sweep left
+    verb("delete_time", &[], "Delete time"),
+    verb("insert_time", &[], "Insert time"),
+    verb("crop", &[], "Crop to selection"),
+    // what closes up behind a delete and moves for an insert
+    choice("ripple", "ripple_off", &[], "No ripple"),
+    choice("ripple", "ripple_track", &[], "Ripple per track"),
+    choice("ripple", "ripple_all", &[], "Ripple all tracks"),
+    // what a box placed over another does to it: layers and a crossfade
+    // are the multitrack's default, a replace the window's
+    choice("overlap", "overlap_layer", &[], "Layer"),
+    choice("overlap", "overlap_replace", &[], "Replace what is behind"),
+    choice("overlap", "overlap_crossfade", &[], "Crossfade"),
+    // the track's curves under a box go where it goes
+    toggle("follows", &[], "Automation follows edits, on or off"),
+    // a box moves by whole grid steps, keeping how far off a line it sat
+    toggle("grid_relative", &[], "Relative grid, on or off"),
+    // what a paste does to what is under it
+    choice("paste", "paste_merge", &[], "Merge"),
+    choice("paste", "paste_overwrite", &[], "Overwrite"),
+    choice("paste", "paste_insert", &[], "Insert"),
     verb("add_track", &[], "Add track"),
     // files brought in as sources and placed at the mark, File > Import:
     // each asks which files, then what to do with them

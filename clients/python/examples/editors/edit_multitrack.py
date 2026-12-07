@@ -62,6 +62,16 @@ What to do in the window:
   **Shift+L** is the other switch of a pass, Stop at end in the Transport
   menu: off, the transport rolls on past the last region until it is stopped;
   on, it stops where the contents end and goes back to the mark.
+- **Alt and a drag down the stack is an area**: the time range over the rows
+  it crossed, a track's boxes and its curves alike, drawn over those rows
+  only. With no box selected, **Delete** takes out what is in it, and **Edit >
+  Delete time** closes the gap too, on every track (curves and markers included) with
+  **Edit > Ripple > All tracks**. **Ctrl+C** copies the area, its boxes cut
+  at its edges and the stretch of each curve, and **Ctrl+V** writes each curve
+  onto the curve of the same port where it lands. **Edit > Overlap** says what
+  a box dropped over another does to it (layer, replace, crossfade), and with
+  **Edit > Automation follows edits** a box moved takes its track's curves
+  along.
 - **Double click the box on the keys track** to open its **roll**. That box
   holds notes -- an `EventSequence` -- and the roll opens over the very same
   sequence, in the multitrack's undo order: drag a note there and the box redraws
@@ -114,6 +124,10 @@ states it as its parts, and the application reads it from the two files.
 moves the bass track's fader from here, and the window's knob moves with it --
 one edit of the window's, which its Ctrl+Z takes back.
 
+``area()`` copies the first two seconds of the noise track and its curves
+(an `Area` over its lanes) and pastes them after the last region,
+overwriting what is there: one entry of the window's history.
+
 ``roll()`` opens from the script what a double click on the keys box opens
 (``editor.open_roll(keys_box)``), the box's roll as its notes editor, and moves
 its first note an octave up: Ctrl+Z in either window takes it back.
@@ -134,7 +148,7 @@ import sys
 from clausters import Session, SoundFile, Synth, open_app
 from clausters.defs import SynthDef, out
 from clausters.defs.ugens import line, pink_noise, saw, sine, white_noise
-from clausters.document import Content, Multitrack, Source
+from clausters.document import Area, Content, Multitrack, Source
 from clausters.gui.editing import MultitrackFile
 from clausters.seq import EventSequence
 from clausters.seq.event import Event
@@ -315,6 +329,21 @@ editor.inspector_panel = True
 
 # %%
 bass.level = 0.5
+
+# %% [markdown]
+# ## An area, from the script
+# The first two seconds of the noise track, with the stretch of its curves,
+# pasted again after the last region over what is there: the window's policies
+# are the script's arguments, and the paste is one entry of the window's
+# history.
+
+# %%
+def area():
+    """The noise track's first two seconds and its curves, pasted at the end."""
+    lanes = [noise, *noise.automation]
+    copied = multitrack.copy(Area.lanes(0.0, 2.0, lanes))
+    end = max(r.end for t in multitrack.tracks for r in t.active_take_lane.regions)
+    return multitrack.paste(copied, end, track=noise, mode="overwrite")
 
 # %% [markdown]
 # ## The box's roll, from the script

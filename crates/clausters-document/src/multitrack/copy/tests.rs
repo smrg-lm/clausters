@@ -1,5 +1,6 @@
 use super::*;
 use crate::intent::{Against, Rules};
+use crate::multitrack::area::Policies;
 use crate::multitrack::behaviour;
 use crate::multitrack::edit::apply;
 use crate::multitrack::{Defaults, Track};
@@ -51,12 +52,21 @@ fn applied(mut multitrack: Multitrack, intents: &[MultitrackIntent]) -> Multitra
 #[test]
 fn a_pasted_region_is_the_region_whole_with_new_ids() {
     let multitrack = multitrack();
-    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located).expect("copied");
+    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located, false).expect("copied");
     let landing = Landing {
         at: Second(5.0),
         onto: Some(1),
     };
-    let intents = paste(&multitrack, &copied, landing, HERE, &holds_none).expect("pasted");
+    let intents = paste(
+        &multitrack,
+        &copied,
+        landing,
+        HERE,
+        &holds_none,
+        &Policies::default(),
+    )
+    .map(|p| p.intents)
+    .expect("pasted");
     let after = applied(multitrack.clone(), &intents);
     let pasted = &after.tracks[1].take_lanes[0].regions[0];
     let original = &multitrack.tracks[0].take_lanes[0].regions[0];
@@ -81,7 +91,14 @@ fn a_block_keeps_its_shape_and_lands_where_it_came_from() {
     later.automation.clear();
     later.position = Second(4.0);
     multitrack.tracks[1].take_lanes[0].regions.push(later);
-    let copied = copy(&multitrack, &[NodeId(20), NodeId(10)], HERE, &located).expect("copied");
+    let copied = copy(
+        &multitrack,
+        &[NodeId(20), NodeId(10)],
+        HERE,
+        &located,
+        false,
+    )
+    .expect("copied");
     let Content::Regions { rows, from, .. } = &copied else {
         panic!("a copy of regions");
     };
@@ -94,7 +111,16 @@ fn a_block_keeps_its_shape_and_lands_where_it_came_from() {
     };
     let after = applied(
         multitrack.clone(),
-        &paste(&multitrack, &copied, landing, HERE, &holds_none).expect("pasted"),
+        &paste(
+            &multitrack,
+            &copied,
+            landing,
+            HERE,
+            &holds_none,
+            &Policies::default(),
+        )
+        .map(|p| p.intents)
+        .expect("pasted"),
     );
     assert_eq!(
         after.tracks[0].take_lanes[0].regions[1].position,
@@ -111,19 +137,36 @@ fn a_block_keeps_its_shape_and_lands_where_it_came_from() {
 #[test]
 fn a_paste_that_cannot_be_made_is_refused_with_its_reason() {
     let multitrack = multitrack();
-    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located).expect("copied");
+    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located, false).expect("copied");
     let landing = Landing {
         at: Second(0.0),
         onto: Some(2),
     };
-    let why = paste(&multitrack, &copied, landing, HERE, &holds_none).expect_err("does not fit");
+    let why = paste(
+        &multitrack,
+        &copied,
+        landing,
+        HERE,
+        &holds_none,
+        &Policies::default(),
+    )
+    .map(|p| p.intents)
+    .expect_err("does not fit");
     assert!(why.contains("1 track(s) tall"), "{why}");
     let landing = Landing {
         at: Second(0.0),
         onto: None,
     };
-    let why = paste(&multitrack, &copied, landing, "elsewhere", &holds_none)
-        .expect_err("another multitrack");
+    let why = paste(
+        &multitrack,
+        &copied,
+        landing,
+        "elsewhere",
+        &holds_none,
+        &Policies::default(),
+    )
+    .map(|p| p.intents)
+    .expect_err("another multitrack");
     assert_eq!(
         why,
         "these boxes read /takes/one.wav, which this multitrack does not hold"
@@ -135,13 +178,22 @@ fn a_paste_that_cannot_be_made_is_refused_with_its_reason() {
 #[test]
 fn a_paste_into_another_multitrack_reads_the_same_file_there() {
     let multitrack = multitrack();
-    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located).expect("copied");
+    let copied = copy(&multitrack, &[NodeId(10)], HERE, &located, false).expect("copied");
     let landing = Landing {
         at: Second(0.0),
         onto: Some(1),
     };
     let holds = |path: &str| (path == "/takes/one.wav").then_some(SourceId(7));
-    let intents = paste(&multitrack, &copied, landing, "elsewhere", &holds).expect("pasted");
+    let intents = paste(
+        &multitrack,
+        &copied,
+        landing,
+        "elsewhere",
+        &holds,
+        &Policies::default(),
+    )
+    .map(|p| p.intents)
+    .expect("pasted");
     let after = applied(multitrack, &intents);
     let pasted = &after.tracks[1].take_lanes[0].regions[0];
     assert_eq!(pasted.content.source(), Some(SourceId(7)));

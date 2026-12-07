@@ -347,6 +347,15 @@ export class Automation {
         this.#value = null;
     }
 
+    /** This curve as a lane of an {@link Area}: a track's curve only. @internal */
+    areaLane(): Extra {
+        const scope = this.#holder?.[1] as [string, number] | undefined;
+        if (scope === undefined || scope[0] !== "track") {
+            throw new Error("clausters: a lane of an area is a track's content or one of its curves");
+        }
+        return { track: scope[1], curve: this.#id };
+    }
+
     /** @internal */
     get holder(): [CurveHolder, unknown] | null {
         return this.#holder;
@@ -1105,6 +1114,11 @@ export class Track extends Held {
         return "track";
     }
 
+    /** This track's content as a lane of an {@link Area}. @internal */
+    areaLane(): Extra {
+        return { track: this.ident };
+    }
+
     protected get noun(): string {
         return "track";
     }
@@ -1528,6 +1542,61 @@ export class Curves {
     }
 }
 
+const RIPPLES = ["off", "track", "all"];
+const OVERLAPS = ["layer", "replace", "crossfade"];
+const MODES = ["merge", "overwrite", "insert"];
+
+/** The policies a verb of the multitrack is told, as its door reads them. */
+function policiesOf(ripple = "off", follows = false, overlap?: string, mode = "merge"): Extra {
+    const check = (what: string, value: string, among: string[]) => {
+        if (!among.includes(value)) {
+            throw new Error(`clausters: ${what} is one of ${among.join(", ")}, not ${JSON.stringify(value)}`);
+        }
+    };
+    check("ripple", ripple, RIPPLES);
+    if (overlap !== undefined) check("overlap", overlap, OVERLAPS);
+    check("mode", mode, MODES);
+    const out: Extra = { ripple, follows: Boolean(follows), paste: mode };
+    if (overlap !== undefined) out.overlap = overlap;
+    return out;
+}
+
+/**
+ * **An area of a multitrack**: spans of time on its lanes (a track's content,
+ * the take lane that plays, or one of its curves), which the multitrack's area
+ * verbs act on ({@link Multitrack.delete}, {@link Multitrack.insert},
+ * {@link Multitrack.crop}, {@link Multitrack.copy}).
+ *
+ * `new Area(start, end)` is a **time range** over every lane of every track, its
+ * curves included, and `{ tracks }` names the tracks it covers;
+ * {@link Area.of} is the area some regions make, each its span on its track's
+ * content; {@link Area.lanes} names the lanes one by one. Times are seconds.
+ */
+export class Area {
+    /** The area as the multitrack's door names it. @internal */
+    named: Extra;
+
+    constructor(start: number, end: number, options: { tracks?: Track[] } = {}) {
+        this.named = { span: [Number(start), Number(end)], tracks: (options.tracks ?? []).map((t) => t.ident) };
+    }
+
+    /** The area `regions` make: each one's span on its track's content. */
+    static of(regions: Iterable<Region>): Area {
+        const area = new Area(0, 0);
+        area.named = { regions: [...regions].map((r) => r.ident) };
+        return area;
+    }
+
+    /** `[start, end]` on each of `lanes`: a {@link Track} for its content, a track's {@link Automation} for that curve alone. */
+    static lanes(start: number, end: number, lanes: Iterable<Track | Automation>): Area {
+        const area = new Area(0, 0);
+        area.named = {
+            rects: [...lanes].map((lane) => ({ ...lane.areaLane(), start: Number(start), end: Number(end) })),
+        };
+        return area;
+    }
+}
+
 /**
  * **The tracks, and the timeline they are placed on** -- a handle over the
  * multitrack the shared crate holds, which a multitrack editor opened on it
@@ -1727,6 +1796,99 @@ export class Multitrack implements CurveHolder {
      */
     forwardOf(intent: Extra): Extra {
         return intent;
+    }
+
+    // ---- the area's verbs ----
+
+    /**
+     * **Deletes what is in `area`**, one entry of the history. A region across
+     * an edge is cut there, its piece outside keeping its id and reading on from
+     * where it was cut; a curve keeps every value outside the area. `ripple`
+     * says what closes up: `"off"` leaves the gap, `"track"` closes each lane's
+     * own (and, with `follows`, the curves of a track whose content is in the
+     * area with it), `"all"` closes the area's whole span on every lane of every
+     * track and moves the markers after it.
+     */
+    delete(area: Area, options: { ripple?: "off" | "track" | "all"; follows?: boolean } = {}): void {
+        this.#areaVerb("delete", area, policiesOf(options.ripple, options.follows), "delete the area");
+    }
+
+    /**
+     * **Inserts time over `area`**: on each of its lanes, as much time as it is
+     * long opens at its start, a region across that instant cut there and what
+     * is after it moved on; with `follows` the curves of a track whose content
+     * is in it open too, and with `ripple: "all"` every lane and the markers.
+     */
+    insert(area: Area, options: { ripple?: "off" | "track" | "all"; follows?: boolean } = {}): void {
+        this.#areaVerb("insert", area, policiesOf(options.ripple, options.follows), "insert time");
+    }
+
+    /** **Crops to `area`**: on each of its lanes what is outside goes, a region across an edge cut there; nothing moves. */
+    crop(area: Area): void {
+        this.#areaVerb("crop", area, policiesOf(), "crop");
+    }
+
+    /**
+     * **A copy of `what`**, as a clipboard holds it: an {@link Area} (its
+     * regions cut at its edges and its curves' spans, each named by its port)
+     * or regions, each whole, with (`follows`) the spans of their tracks' curves
+     * under them. What {@link Multitrack.paste} takes.
+     */
+    copy(what: Area | Iterable<Region>, options: { follows?: boolean } = {}): Extra {
+        const named = what instanceof Area ? what.named : { regions: [...what].map((r) => r.ident) };
+        const answer = this.call("copy", { area: named, follows: Boolean(options.follows) }) as Extra;
+        return answer.copied as Extra;
+    }
+
+    /**
+     * **Pastes `copied`** ({@link Multitrack.copy}'s) with its start at `at`
+     * seconds and its topmost row on `track` (the one it came from, with none),
+     * one entry of the history. Each region is pasted whole with a new id, and
+     * each curve row is written over its span on the curve of the same port of
+     * its track. `mode` says what happens to what is under it: `"merge"` goes
+     * over it, `"overwrite"` clears the span first, `"insert"` opens time for it
+     * (on every lane, with `ripple: "all"`); `overlap` says what a region placed
+     * over another does to it (`"layer"`, `"replace"`, `"crossfade"`; the
+     * multitrack's own default, `crossfade`, with none). Answers the curve rows
+     * that found no curve of their port where they landed, in words: a row is
+     * never written onto another port.
+     */
+    paste(
+        copied: Extra,
+        at: number,
+        options: {
+            track?: Track;
+            mode?: "merge" | "overwrite" | "insert";
+            ripple?: "off" | "track" | "all";
+            overlap?: "layer" | "replace" | "crossfade";
+        } = {},
+    ): string[] {
+        let onto: number | null = null;
+        if (options.track !== undefined) {
+            onto = [...this.tracks].map((t) => t.ident).indexOf(options.track.ident);
+        }
+        const policies = policiesOf(options.ripple, false, options.overlap, options.mode);
+        const answer = this.call("paste", { copied, at: Number(at), onto, policies }) as Extra;
+        this.#edits(answer.intents as Extra[], "paste");
+        return [...((answer.dropped as string[] | undefined) ?? [])];
+    }
+
+    #areaVerb(op: string, area: Area, policies: Extra, label: string): void {
+        const answer = this.call("area", { op, area: area.named, policies }) as Extra;
+        this.#edits(answer.intents as Extra[], label);
+    }
+
+    /** **Several changes a verb makes, as one**: one entry of the history the multitrack has, or of its window's. */
+    #edits(intents: Extra[], label: string): void {
+        if (intents.length === 0) return;
+        const run = () => {
+            for (const intent of intents) this.editIntent(intent, label);
+        };
+        const window = this.window !== null && !this.window.closed ? this.window : null;
+        const context = contexts.get(this);
+        if (window !== null) window.history.entry(label, run);
+        else if (context !== undefined) context.block(this, label, run);
+        else run();
     }
 
     /**

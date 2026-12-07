@@ -709,11 +709,15 @@ pub struct Placed {
 /// a box a hand made is a window onto its **whole** source, so that is the
 /// duration its window is written with (see [`crate::SegmentRef::duration`]).
 /// Unknown, it falls back to what the box shows.
+///
+/// What the edit does beyond itself is the `policies`' ([`super::area::settle`]):
+/// the curves that follow a region a hand moved, and what its overlaps do.
 pub fn read(
     multitrack: &Multitrack,
     placed: &[Placed],
     next_id: u64,
     reach_of: &dyn Fn(SourceId) -> Option<f64>,
+    policies: &super::area::Policies,
 ) -> Vec<MultitrackIntent> {
     let rows = rows(multitrack);
     let mut out = Vec::new();
@@ -772,9 +776,7 @@ pub fn read(
     out.extend(lane_lists(
         multitrack, &rows, &seen, &fresh, next_id, placed, reach_of,
     ));
-    let crossed = crossfades(multitrack, &out);
-    out.extend(crossed);
-    out
+    super::area::settle(multitrack, out, policies)
 }
 
 /// **The crossfades a hand's edit makes**, as the fades it writes: while the
@@ -789,7 +791,20 @@ pub fn read(
 /// edit touches one of its regions. The regions an edit touches are the ones
 /// it placed, resized or made.
 pub fn crossfades(before: &Multitrack, intents: &[MultitrackIntent]) -> Vec<MultitrackIntent> {
-    if !before.defaults.crossfade || intents.is_empty() {
+    if !before.defaults.crossfade {
+        return Vec::new();
+    }
+    crossfaded(before, intents)
+}
+
+/// **The crossfades an edit makes, whatever the default says**: what
+/// [`crossfades`] writes while the switch is on, and what an edit told to
+/// crossfade (`area::Overlap::Crossfade`) writes either way.
+pub(crate) fn crossfaded(
+    before: &Multitrack,
+    intents: &[MultitrackIntent],
+) -> Vec<MultitrackIntent> {
+    if intents.is_empty() {
         return Vec::new();
     }
     let mut after = before.clone();
@@ -1544,15 +1559,23 @@ mod tests {
             source: held.source,
         };
         // What is already true is no edit at all.
-        let out = read(&multitrack, &[placed(0.0)], fresh_id(&multitrack), &|_| {
-            None
-        });
+        let out = read(
+            &multitrack,
+            &[placed(0.0)],
+            fresh_id(&multitrack),
+            &|_| None,
+            &Default::default(),
+        );
         assert!(out.is_empty(), "nothing moved: {out:?}");
 
         // The window slid: the box reads from two seconds in.
-        let out = read(&multitrack, &[placed(2.0)], fresh_id(&multitrack), &|_| {
-            None
-        });
+        let out = read(
+            &multitrack,
+            &[placed(2.0)],
+            fresh_id(&multitrack),
+            &|_| None,
+            &Default::default(),
+        );
         let [MultitrackIntent::TrimRegion { content, .. }] = &out[..] else {
             panic!("one trim, carrying what it now reads: {out:?}");
         };
@@ -1597,11 +1620,18 @@ mod tests {
             std::slice::from_ref(&made),
             fresh_id(&multitrack),
             &|s| (s == crate::SourceId(1)).then_some(8.0),
+            &Default::default(),
         );
         let window = window_of_new(&known);
         assert_eq!((window.start, window.duration), (1.0, 8.0));
 
-        let unknown = read(&multitrack, &[made], fresh_id(&multitrack), &|_| None);
+        let unknown = read(
+            &multitrack,
+            &[made],
+            fresh_id(&multitrack),
+            &|_| None,
+            &Default::default(),
+        );
         assert_eq!(window_of_new(&unknown).duration, 2.0);
     }
 
@@ -1656,6 +1686,7 @@ mod tests {
             ],
             fresh_id(&multitrack),
             &|_| None,
+            &Default::default(),
         );
         for intent in &out {
             let done = crate::multitrack::edit::apply(
@@ -1736,6 +1767,7 @@ mod tests {
             &[same("3", 0.0, 2.0, 0.0), same("3 2", 2.0, 2.0, 2.0)],
             fresh_id(&multitrack),
             &|_| None,
+            &Default::default(),
         );
         for intent in &out {
             crate::multitrack::edit::apply(

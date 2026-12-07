@@ -529,6 +529,9 @@ impl Element for Multitrack {
     fn select_in(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) -> Swept {
         self.swept(from, to, input)
     }
+    fn range_band(&self, from: (f64, f64), to: (f64, f64), input: &Input) -> Option<(f64, f64)> {
+        self.rows_crossed(from, to, input)
+    }
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         self.dragged(at, input)
     }

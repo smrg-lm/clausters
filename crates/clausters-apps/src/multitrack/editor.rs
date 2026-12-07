@@ -157,6 +157,7 @@ pub struct Outcome {
 
 pub use crate::closing::{FileChange, Leaving};
 
+mod policy;
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
 mod sources_panel;
@@ -489,6 +490,15 @@ pub struct MultitrackEditor {
     /// The time range a sweep left, `[start, end)` in seconds, while there is
     /// one: what the space bar plays.
     range: Option<(f64, f64)>,
+    /// **The rows the sweep crossed**, `[first, end)` down the stack: with
+    /// the range, the area a verb with no box held acts on. `None` is every
+    /// lane of every track.
+    rows: Option<(usize, usize)>,
+    /// **The policies the window passes to every verb**
+    /// ([`clausters_document::multitrack::area::Policies`]): the window's
+    /// own, like its grid. Its overlap is `None`, the multitrack's default
+    /// (a crossfade or layers, which the document saves), or a replace.
+    policies: clausters_document::multitrack::area::Policies,
     window: Option<i32>,
     widget: Option<i32>,
     ruler: Option<i32>,
@@ -552,6 +562,9 @@ pub struct MultitrackEditor {
     /// **Whether the inspector of the boxes held is shown**, right of the
     /// tracks ([`regions_panel`]).
     inspector_panel: bool,
+    /// **Whether a box moves by whole grid steps** from where it was, rather
+    /// than onto a line: the window's own, like the snap switch.
+    grid_relative: bool,
     /// The boxes the hand holds, by their regions' ids, as the window told
     /// them: what the inspector shows.
     held: Vec<clausters_document::NodeId>,
@@ -763,6 +776,8 @@ impl MultitrackEditor {
             size: (0, 0),
             cursor: None,
             range: None,
+            rows: None,
+            policies: Default::default(),
             window: None,
             widget: None,
             ruler: None,
@@ -783,6 +798,7 @@ impl MultitrackEditor {
             bare: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
+            grid_relative: false,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             sources_panel: false,
@@ -859,14 +875,17 @@ impl MultitrackEditor {
                 landing,
                 &self.origin(),
                 &holding,
+                &self.policies,
             );
             return match pasted {
-                Ok(intents) => {
-                    let payloads = intents
-                        .iter()
-                        .map(|intent| serde_json::to_value(intent).unwrap_or_default())
-                        .collect();
-                    self.edited(payloads, "paste the clips".into(), out)
+                Ok(pasted) => {
+                    let payloads = to_payloads(&pasted.intents);
+                    let (reason, corrections) =
+                        self.edited(payloads, "paste the clips".into(), out);
+                    // a curve row with nowhere to land is said, never written
+                    // onto another port
+                    let note = (!pasted.dropped.is_empty()).then(|| pasted.dropped.join("; "));
+                    (reason.or(note), corrections)
                 }
                 Err(why) => (Some(why), self.resync(widget)),
             };
@@ -877,7 +896,43 @@ impl MultitrackEditor {
             .map(NodeId)
             .collect();
         let located = |source: SourceId| self.located(source);
-        let Some(content) = copy::copy(&self.multitrack(), &held, &self.origin(), &located) else {
+        // **No box held: the area a sweep left**, its regions cut at its
+        // edges and its curves' spans; a cut deletes it as the ripple says
+        if held.is_empty() {
+            let Some(area) = self.area() else {
+                return (Some("no box is held".into()), Vec::new());
+            };
+            let multitrack = self.multitrack().clone();
+            let content = match copy::copy_area(&multitrack, &area, &self.origin(), &located) {
+                Ok(content) => content,
+                Err(why) => return (Some(why), Vec::new()),
+            };
+            out.clipboard = Some(
+                Clipboard {
+                    content,
+                    origin: None,
+                }
+                .to_json(),
+            );
+            if tag == "copy" {
+                return (None, Vec::new());
+            }
+            return match clausters_document::multitrack::area::delete(
+                &multitrack,
+                &area,
+                &self.policies,
+            ) {
+                Ok(intents) => self.edited(to_payloads(&intents), "cut the area".into(), out),
+                Err(why) => (Some(why), self.resync(widget)),
+            };
+        }
+        let Some(content) = copy::copy(
+            &self.multitrack(),
+            &held,
+            &self.origin(),
+            &located,
+            self.policies.follows,
+        ) else {
             return (Some("no box is held".into()), Vec::new());
         };
         out.clipboard = Some(
@@ -897,6 +952,46 @@ impl MultitrackEditor {
         self.edited(payloads, "cut the clips".into(), out)
     }
 
+    /// **A verb over the area a sweep left**: delete time (the gap closed,
+    /// per track unless the window ripples over all of them), insert time,
+    /// crop, and the delete a key asks for with no box held (as the ripple
+    /// says). One edit, which one undo puts back.
+    fn area_verb(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        use clausters_document::multitrack::area::{self, Ripple};
+        let Some(area) = self.area() else {
+            return (Some("no time range is selected".into()), Vec::new());
+        };
+        let multitrack = self.multitrack().clone();
+        let (done, label) = match tag {
+            "delete_time" => {
+                let mut policies = self.policies;
+                if policies.ripple == Ripple::Off {
+                    policies.ripple = Ripple::Track;
+                }
+                (area::delete(&multitrack, &area, &policies), "delete time")
+            }
+            "insert_time" => (
+                area::insert(&multitrack, &area, &self.policies),
+                "insert time",
+            ),
+            "crop" => (area::crop(&multitrack, &area), "crop"),
+            _ => (
+                area::delete(&multitrack, &area, &self.policies),
+                "delete the area",
+            ),
+        };
+        match done {
+            Ok(intents) if intents.is_empty() => (None, Vec::new()),
+            Ok(intents) => self.edited(to_payloads(&intents), label.into(), out),
+            Err(why) => (Some(why), self.resync(widget)),
+        }
+    }
+
     /// **The window's actions as they read now**, by verb: `undo` and `redo`
     /// as the context's history reads, the snap switch, the automatic
     /// crossfade, how a box of samples is drawn, and where a pass ends
@@ -908,7 +1003,6 @@ impl MultitrackEditor {
         redo: bool,
         stops_at_end: Option<bool>,
     ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
-        let crossfade = self.multitrack().defaults.crossfade;
         // with no multitrack, what refuses a verb is that nothing is open, not
         // what the history reads: the first reason given is the one kept
         let open = self.has_document();
@@ -920,16 +1014,25 @@ impl MultitrackEditor {
             redo || !open,
             &|verb| match verb {
                 crate::notes::editor::SNAP_VERB => Some(self.snap),
-                CROSSFADE_VERB => Some(crossfade),
+                GRID_RELATIVE_VERB => Some(self.grid_relative),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
                 SOURCES_PANEL_VERB => Some(self.sources_panel),
                 INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
-                _ => self.ruler_unit.chosen_by(verb),
+                _ => policy::chosen(&self.policies(), verb)
+                    .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
         );
+        // **The area's verbs need a time range**
+        if self.range.is_none() {
+            for verb in policy::AREA_VERBS {
+                if let Some(state) = actions.get_mut(verb) {
+                    state.refuse("no time range is selected");
+                }
+            }
+        }
         if !self.has_document() {
             for (verb, state) in &mut actions {
                 if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
@@ -1887,6 +1990,27 @@ impl MultitrackEditor {
 
     pub(super) fn set_range(&mut self, span: Option<(f64, f64)>) {
         self.range = span;
+        self.rows = None;
+    }
+
+    /// **The policies the window passes**, its overlap read as the verbs
+    /// will read it: the multitrack's default where the window states none.
+    pub fn policies(&self) -> clausters_document::multitrack::area::Policies {
+        let mut policies = self.policies;
+        policies.overlap = Some(policies.overlap(&self.multitrack()));
+        policies
+    }
+
+    /// **The area a verb with no box held acts on**: the time range a sweep
+    /// left over the rows it crossed, or every lane of every track where it
+    /// named none. `None` with no range.
+    pub fn area(&self) -> Option<clausters_document::multitrack::area::Area> {
+        let (start, end) = self.range.filter(|(a, b)| b > a)?;
+        Some(projection::area(
+            &self.multitrack(),
+            (start, end),
+            self.rows,
+        ))
     }
 
     /// The time range a sweep left, `[start, end]` in seconds.
@@ -1909,6 +2033,11 @@ impl MultitrackEditor {
     /// Whether a hand snaps to the grid.
     pub fn snap(&self) -> bool {
         self.snap
+    }
+
+    /// Whether a box moves by whole grid steps from where it was.
+    pub fn grid_relative(&self) -> bool {
+        self.grid_relative
     }
 
     /// **Turns the snap-to-grid switch on or off.** The window's own, like
@@ -1975,8 +2104,8 @@ impl MultitrackEditor {
                         | PAUSE_VERB
                         | STOP_VERB
                         | STOP_AT_END_VERB
-                        | CROSSFADE_VERB
                         | crate::notes::editor::SNAP_VERB
+                        | GRID_RELATIVE_VERB
                         | VIEW_WAVE_VERB
                         | VIEW_SPECTROGRAM_VERB
                         | IMPORT_AUDIO_VERB
@@ -1985,7 +2114,8 @@ impl MultitrackEditor {
                         | INSPECTOR_PANEL_VERB
                         | ANALYZE_VERB
                 )
-                || crate::ruler::Unit::of_verb(tag).is_some())
+                || crate::ruler::Unit::of_verb(tag).is_some()
+                || policy::is_verb(tag))
     }
 
     /// **Rewind**: the position cursor back at the top, and a stopped
@@ -2243,6 +2373,7 @@ impl MultitrackEditor {
         let look = Look {
             rate: self.rate,
             sources: &table,
+            policies: Default::default(),
         };
         f(&Window {
             multitrack: &multitrack,
@@ -2264,6 +2395,7 @@ impl MultitrackEditor {
             bare: self.bare,
             grid: self.grid,
             snap: self.snap,
+            grid_relative: self.grid_relative,
         })
     }
 
@@ -2379,20 +2511,55 @@ impl MultitrackEditor {
             out.transport = Some(TransportVerb::StopAtEnd);
             return (None, Vec::new());
         }
-        // **The automatic crossfade, on or off**: the multitrack's own default,
-        // so an edit -- recorded and undone. It moves no fade: it decides what
-        // the edits that follow write.
-        if self.window.map(i64::from) == Some(widget) && tag == CROSSFADE_VERB {
+        // **What an overlap does**: a crossfade or layers is the multitrack's
+        // own default, so an edit (recorded and undone, and saved with it);
+        // a replace is the window's. It moves no fade: it decides what the
+        // edits that follow write.
+        if self.window.map(i64::from) == Some(widget)
+            && let Some(overlap) = policy::overlap_of(tag)
+        {
+            use clausters_document::multitrack::area::Overlap;
+            if overlap == Overlap::Replace {
+                self.policies.overlap = Some(Overlap::Replace);
+                return (None, Vec::new());
+            }
+            self.policies.overlap = None;
             let mut defaults = self.multitrack().defaults.clone();
-            defaults.crossfade = !defaults.crossfade;
+            let crossfade = overlap == Overlap::Crossfade;
+            if defaults.crossfade == crossfade {
+                return (None, Vec::new());
+            }
+            defaults.crossfade = crossfade;
             let payload = serde_json::to_value(MultitrackIntent::SetDefaults { defaults })
                 .unwrap_or_default();
-            return self.edited(vec![payload], "crossfade overlaps".into(), out);
+            let label = if crossfade {
+                "crossfade overlaps"
+            } else {
+                "layer overlaps"
+            };
+            return self.edited(vec![payload], label.into(), out);
         }
-        // **The snap-to-grid switch** (G, the View menu): the window's own
-        // state, so nothing is recorded and the picture is corrected
-        if self.window.map(i64::from) == Some(widget) && tag == crate::notes::editor::SNAP_VERB {
-            self.snap = !self.snap;
+        // **The other policies**: the window's own, so nothing is recorded
+        if self.window.map(i64::from) == Some(widget) && policy::set(&mut self.policies, tag) {
+            return (None, Vec::new());
+        }
+        // **The area's verbs**: over the time range and the rows a sweep left
+        if (self.window.map(i64::from) == Some(widget) && policy::AREA_VERBS.contains(&tag))
+            || (tag == "delete" && self.widget.map(i64::from) == Some(widget))
+        {
+            return self.area_verb(widget, tag, out);
+        }
+        // **The snap-to-grid switch** (G, the View menu) and the relative
+        // grid: the window's own state, so nothing is recorded and the
+        // picture is corrected
+        if self.window.map(i64::from) == Some(widget)
+            && matches!(tag, crate::notes::editor::SNAP_VERB | GRID_RELATIVE_VERB)
+        {
+            if tag == GRID_RELATIVE_VERB {
+                self.grid_relative = !self.grid_relative;
+            } else {
+                self.snap = !self.snap;
+            }
             let corrections = self
                 .widget
                 .map(|id| {
@@ -2492,6 +2659,7 @@ impl MultitrackEditor {
             let look = Look {
                 rate: self.rate,
                 sources: &table,
+                policies: self.policies,
             };
             projection::intake(&self.multitrack(), tag, values, &look)
         };
@@ -2687,11 +2855,14 @@ impl MultitrackEditor {
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
                 let mut selection = json!({ "start": at(0), "len": at(1) });
                 self.range = (at(1) > 0.0).then(|| (at(0), at(0) + at(1)));
-                if values.len() >= 4 {
+                self.rows = None;
+                if values.len() >= 4 && !values[2].is_boolean() {
                     // The sweep restricted the value axis too, carried as it
-                    // came: no unit of this editor's applies to it.
+                    // came: here, the rows of the stack it crossed.
                     selection["value"] =
                         json!({ "min": number(&values[2]), "max": number(&values[3]) });
+                    let (lo, hi) = (number(&values[2]), number(&values[3]));
+                    self.rows = (hi > lo).then_some((lo.max(0.0) as usize, hi.max(0.0) as usize));
                 }
                 out.selection = Some(selection);
                 // **A selection let go puts the cursor at its start**, and the
@@ -2707,6 +2878,14 @@ impl MultitrackEditor {
             _ => {}
         }
     }
+}
+
+/// The edits as the payloads a history records.
+fn to_payloads(intents: &[MultitrackIntent]) -> Vec<Value> {
+    intents
+        .iter()
+        .map(|intent| serde_json::to_value(intent).unwrap_or_default())
+        .collect()
 }
 
 /// The tag the host's space bar reaches a window with.
@@ -2752,11 +2931,9 @@ pub const STOP_VERB: &str = "stop";
 /// **The window's end switch**: whether a pass stops where the contents end
 /// or rolls on -- a key, the Transport menu's entry and the tool beside Loop.
 pub const STOP_AT_END_VERB: &str = "stop_at_end";
-/// **The automatic crossfade, on or off**, as the window asks for it: a flip
-/// of [`Defaults::crossfade`](clausters_document::multitrack::Defaults), the
-/// multitrack's own state, through the same `SetDefaults` edit a client's
-/// `Multitrack.crossfade` makes. The Edit menu's entry is one caller of it.
-pub const CROSSFADE_VERB: &str = "crossfade";
+/// **The relative grid, on or off**: a box moves by whole steps of the grid
+/// from where it was. The View menu's entry is one caller of it.
+pub const GRID_RELATIVE_VERB: &str = "grid_relative";
 
 /// The scope of the key table the multitrack window's own verbs are in.
 pub const KEYS: &str = clausters_editing::verbs::MULTITRACK_SCOPE;
@@ -2918,8 +3095,11 @@ fn built(multitrack: super::Shared, request: New) -> MultitrackEditor {
 ///   the window asks before a close loses work), `grid` (beats, `0` for
 ///   none), `snap` (the snap-to-grid switch): the state a caller holds,
 ///   handed over before the verbs that read it.
-/// - `grid` -- `{"grid": beats, "snap": bool}`: the grid a box lands on, and
-///   whether a hand snaps to it.
+/// - `grid`, answered `{"grid": beats, "snap": bool, "relative": bool}`: the grid a
+///   box lands on, whether a hand snaps to it, and whether a box moves by
+///   whole steps of it.
+/// - `policies`, answered `{"ripple", "overlap", "follows", "paste"}`: the policies
+///   the window passes to every verb, its overlap as the verbs read it.
 /// - `rewind`, `toggle`, `stop` -- `version`: the transport row's verbs, as a
 ///   script calls them, each an [`Outcome`].
 /// - `clock` -- `position` (beats): `{"text"}`, what the clock reads.
@@ -3132,6 +3312,155 @@ mod tests {
         let cut = ed.event(&event(40, 3, 2, "cut", vec![json!("13")]), 2);
         assert!(cut.clipboard.is_some() && cut.record.is_some());
         assert!(ed.multitrack().locate(NodeId(13)).is_none());
+    }
+
+    /// The editor's multitrack with a gain curve on each track, shown: a
+    /// ramp from 0 to 1 over eight seconds on the first, flat at 1 on the
+    /// second. Its rows are the first track, its curve, the second, its
+    /// curve.
+    fn curved() -> MultitrackEditor {
+        let ed = editor();
+        {
+            let mut mt = ed.multitrack();
+            for (t, id, from) in [(0, 90, 0.0), (1, 91, 1.0)] {
+                let mut curve = clausters_document::multitrack::Automation::new(
+                    NodeId(id),
+                    clausters_document::Opaque(json!({"port": "gain"})),
+                );
+                curve.visible = true;
+                curve.points = [(0.0, from), (8.0, 1.0)]
+                    .iter()
+                    .map(|(at, value)| clausters_document::Point {
+                        at: Second(*at),
+                        value: *value,
+                        data: Default::default(),
+                    })
+                    .collect();
+                mt.tracks[t].automation.push(curve);
+            }
+            mt.markers.push(clausters_document::multitrack::Marker::new(
+                NodeId(80),
+                Second(3.0),
+            ));
+        }
+        ed
+    }
+
+    fn menu(ed: &mut MultitrackEditor, verb: &str, seq: i64) -> Outcome {
+        ed.event(&event(39, seq, 1, crate::turn::MENU, vec![json!(verb)]), 1)
+    }
+
+    /// **An area over two tracks and their curves is cut and pasted
+    /// elsewhere**: a sweep across the four rows names the area, a cut with
+    /// no box held takes it, and its paste writes the regions and each
+    /// curve's span onto the curve of the same port where it lands.
+    #[test]
+    fn an_area_swept_over_two_tracks_is_cut_and_pasted_with_its_curves() {
+        let mut ed = curved();
+        let swept = vec![json!(SR), json!(SR), json!(0.0), json!(4.0), json!(true)];
+        ed.event(&event(40, 1, 1, "selection", swept), 1);
+        let area = ed.area().expect("an area");
+        assert_eq!(area.rects.len(), 4, "two contents and two curves");
+        let cut = ed.event(&event(40, 2, 1, "cut", vec![]), 1);
+        let doc = cut.clipboard.clone().expect("the area is on the clipboard");
+        assert!(cut.record.is_some(), "a cut is one entry");
+        {
+            let mt = ed.multitrack();
+            let spans: Vec<f64> = mt.tracks[0].take_lanes[0]
+                .regions
+                .iter()
+                .map(|r| r.position.0)
+                .collect();
+            assert_eq!(spans, [0.0, 4.0], "box 12 cut at the area, the gap left");
+            assert_eq!(mt.tracks[0].take_lanes[0].regions[0].length, Second(1.0));
+        }
+        let pasted = ed.event(
+            &event(
+                40,
+                3,
+                2,
+                "paste",
+                vec![json!(SR * 6.0), json!(0), json!(doc)],
+            ),
+            2,
+        );
+        assert!(pasted.record.is_some());
+        let mt = ed.multitrack();
+        assert!(
+            mt.tracks[1].take_lanes[0]
+                .regions
+                .iter()
+                .any(|r| r.position == Second(6.0)),
+            "the second row landed on the second track"
+        );
+        let gain = &mt.tracks[0].automation[0].points;
+        let at = |t| clausters_document::multitrack::nodes::value_at(gain, Second(t));
+        assert!(
+            (at(6.5) - 0.1875).abs() < 1e-9,
+            "the ramp's span from 1 to 2, at 6"
+        );
+    }
+
+    /// **Delete time closes a gap across all tracks, curves and markers**
+    /// under a ripple over all tracks, which the window's menu chose; one
+    /// entry, which one undo puts back.
+    #[test]
+    fn delete_time_closes_a_gap_across_all_tracks_curves_and_markers() {
+        let mut ed = curved();
+        assert!(menu(&mut ed, "delete_time", 1).answer.is_some());
+        assert!(
+            ed.multitrack().markers[0].at == Second(3.0),
+            "no range, no verb"
+        );
+        menu(&mut ed, "ripple_all", 2);
+        assert_eq!(
+            ed.policies().ripple,
+            clausters_document::multitrack::area::Ripple::All
+        );
+        let actions = ed.actions(true, true, None);
+        assert!(actions["ripple_all"].checked == Some(true));
+        let swept = vec![json!(2.0 * SR), json!(SR), json!(true)];
+        ed.event(&event(40, 3, 1, "selection", swept), 1);
+        let out = menu(&mut ed, "delete_time", 4);
+        let record = out.record.expect("one entry");
+        {
+            let mt = ed.multitrack();
+            assert_eq!(mt.markers[0].at, Second(2.0));
+            assert_eq!(mt.tracks[0].take_lanes[0].regions[1].position, Second(3.0));
+            let gain = &mt.tracks[0].automation[0].points;
+            let at = clausters_document::multitrack::nodes::value_at(gain, Second(4.0));
+            assert!((at - 5.0 / 8.0).abs() < 1e-9, "the curve closed too");
+        }
+        for leg in record.legs.iter().rev() {
+            assert!(ed.apply(&leg.backward).applied);
+        }
+        assert_eq!(ed.multitrack().markers[0].at, Second(3.0), "undone");
+    }
+
+    /// **A box moved while automation follows carries its track's curve
+    /// under it**; without, the curve stays.
+    #[test]
+    fn a_box_moved_while_automation_follows_carries_its_curve() {
+        let mut ed = curved();
+        {
+            let mut mt = ed.multitrack();
+            mt.tracks[1].automation[0].points[0].value = 0.0;
+        }
+        menu(&mut ed, "follows", 1);
+        assert!(ed.policies().follows);
+        let moved = boxes(&[("12", "10", 0.0), ("13", "10", 4.0), ("22", "20", 5.0)]);
+        ed.event(&event(40, 2, 1, "clips", moved), 1);
+        let mt = ed.multitrack();
+        let gain = &mt.tracks[1].automation[0].points;
+        let at = |t| clausters_document::multitrack::nodes::value_at(gain, Second(t));
+        assert!(
+            (at(6.0) - 0.125).abs() < 1e-9,
+            "the span from 0 to 2 is at 5"
+        );
+        assert!(
+            (at(4.0) - 0.5).abs() < 1e-9,
+            "the slope before it unchanged"
+        );
     }
 
     /// **A gesture lands whole or not at all**: one whose second edit is
@@ -3487,7 +3816,7 @@ mod tests {
         let crossed = fade_out(&ed, 12).expect("the move wrote the crossfade");
         assert!(crossed.crossfade && crossed.length.get() > 0.5);
 
-        let menu = event(39, 6, 2, crate::turn::MENU, vec![json!(CROSSFADE_VERB)]);
+        let menu = event(39, 6, 2, crate::turn::MENU, vec![json!("overlap_layer")]);
         let out = ed.event(&menu, 2);
         assert!(!ed.multitrack().defaults.crossfade);
         assert!(out.changed);

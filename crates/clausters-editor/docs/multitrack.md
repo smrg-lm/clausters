@@ -54,11 +54,22 @@ zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
 | Double click on a box of notes | opens its roll |
 
 A box moved or trimmed with **Snap to grid** on (`G`, View → Snap to grid)
-lands on the grid. A box dragged past the edge of the window scrolls it.
+lands on the grid; with **View → Relative grid** on it moves by whole grid
+steps from where it was instead, keeping how far off a line it sat. An edge
+brought near another box's edge, the position cursor or a marker lands on it.
+A box dragged past the edge of the window scrolls it.
 
-When two boxes on a track overlap, the one on top plays, and with **Edit →
-Crossfade overlaps** on (the default) the overlap is crossfaded: each box fades
-over it. Every box also fades in and out over 10 ms unless you set its fades.
+When a box is placed over another, **Edit → Overlap** says what happens:
+**Layer** keeps both, the one on top playing; **Crossfade** (the default)
+fades each box over the overlap; **Replace what is behind** cuts the box
+underneath away where the new one covers it. Layer and Crossfade are saved
+with the multitrack; Replace is the window's. Every box also fades in and out
+over 10 ms unless you set its fades.
+
+With **Edit → Automation follows edits** on, a box that is moved, copied or
+pasted takes the stretch of its track's curves under it: where it lands, the
+curve of the same parameter takes those values, and where it left, the curve
+keeps the values on either side.
 
 The Edit menu acts on the selected boxes:
 
@@ -72,6 +83,29 @@ The Edit menu acts on the selected boxes:
   many tracks from there down. Pasted into another multitrack, a box plays
   the same file there, and the paste is refused when that multitrack does not
   hold it.
+
+## Time ranges and areas
+
+`Alt` and a drag sweeps a **time range** over the rows it crosses, a track's
+boxes and its curves alike: that is the **area** the Edit menu's time verbs
+act on when no box is selected. Swept over every row, it is the whole
+multitrack's.
+
+- **Delete time** takes the area out and closes the gap: on its own rows, or
+  on every track, its curves and the markers with **Ripple all tracks**.
+- **Insert time** opens as much time as the area is long at its start.
+- **Crop to selection** keeps only what is inside it.
+- **Delete** (with no box selected) takes out what is in it; with **No
+  ripple** the gap stays.
+- **Cut**, **Copy** and **Paste**: a copy of an area takes its boxes cut at
+  its edges and the stretch of each curve, and a paste writes each curve onto
+  the curve of the same parameter on the track it lands on, and says on the
+  status line which ones found none.
+
+**Edit → Ripple** says what closes up behind a delete: nothing, each track's
+own rows, or every track. **Edit → Paste mode** says what a paste does to
+what is under it: **Merge** goes over it, **Overwrite** clears the span
+first, **Insert** opens time for it and moves on what is after.
 
 ## Tracks
 

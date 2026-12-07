@@ -86,7 +86,20 @@ The verdict is one of three:
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
-| `multitrack` | `crossfade` | `Multitrack.crossfade` | `Multitrack.crossfade` | **api** — a default of the multitrack, set on the structure |
+| `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |
+| `multitrack` | `insert_time` | `MultitrackEditor.insert_time` | `MultitrackEditor.insertTime` | **api**: on the structure, `Multitrack.insert(area)` |
+| `multitrack` | `crop` | `MultitrackEditor.crop` | `MultitrackEditor.crop` | **api**: on the structure, `Multitrack.crop(area)` |
+| `multitrack` | `ripple_off` | `MultitrackEditor.ripple` | `MultitrackEditor.ripple` | **api**: `ripple = "off"`; on the web `setRipple("off")`; a script's verbs take `ripple=` |
+| `multitrack` | `ripple_track` | `MultitrackEditor.ripple` | `MultitrackEditor.ripple` | **api**: `ripple = "track"`; on the web `setRipple("track")`; a script's verbs take `ripple=` |
+| `multitrack` | `ripple_all` | `MultitrackEditor.ripple` | `MultitrackEditor.ripple` | **api**: `ripple = "all"`; on the web `setRipple("all")`; a script's verbs take `ripple=` |
+| `multitrack` | `overlap_layer` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "layer"`; on the web `setOverlap("layer")`; with `crossfade`, a default of the multitrack (`Multitrack.crossfade`) |
+| `multitrack` | `overlap_replace` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "replace"`; on the web `setOverlap("replace")`; the window's own |
+| `multitrack` | `overlap_crossfade` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "crossfade"`; on the web `setOverlap("crossfade")`; with `layer`, a default of the multitrack (`Multitrack.crossfade`) |
+| `multitrack` | `follows` | `MultitrackEditor.follows` | `MultitrackEditor.follows` | **api**: a switch: `follows = True`; on the web `setFollows(true)`; `Multitrack.copy(regions, follows=)` |
+| `multitrack` | `paste_merge` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "merge"`; on the web `setPasteMode("merge")`; `Multitrack.paste(copied, at, mode=)` |
+| `multitrack` | `paste_overwrite` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "overwrite"`; on the web `setPasteMode("overwrite")`; `Multitrack.paste(copied, at, mode=)` |
+| `multitrack` | `paste_insert` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "insert"`; on the web `setPasteMode("insert")`; `Multitrack.paste(copied, at, mode=)` |
+| `multitrack` | `grid_relative` | `MultitrackEditor.grid_relative` | `MultitrackEditor.gridRelative` | **api**: a switch: `grid_relative = True`; on the web `setGridRelative(true)` |
 | `multitrack` | `add_track` | `Tracks.add` | `Tracks.add` | **api** — on the structure: `multitrack.tracks.add()` |
 | `multitrack` | `import_audio` | `MultitrackEditor.import_audio` | `MultitrackEditor.importAudio` | **api** — `import_audio(paths, copy=, at=, track=)`; in the window, the host's chooser then whether the files are copied into the multitrack's folder |
 | `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |

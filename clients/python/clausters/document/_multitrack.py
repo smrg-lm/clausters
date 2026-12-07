@@ -219,6 +219,12 @@ class Automation:
         self._id = int(id)
         self._value = None
 
+    def _lane(self) -> dict:
+        """This curve as a lane of an `Area`: a track's curve only."""
+        if self._holder is None or self._holder[1][0] != "track":
+            raise ValueError("a lane of an area is a track's content or one of its curves")
+        return {"track": int(self._holder[1][1]), "curve": self._id}
+
     # ---- the fields ----
 
     def _written(self) -> dict:
@@ -960,6 +966,10 @@ class Track(_Held):
     _verb = "track"
     _noun = "track"
 
+    def _lane(self) -> dict:
+        """This track's content as a lane of an `Area`."""
+        return {"track": self._id}
+
     def _field(self, name: str) -> Any:
         """One field, read from the track whole: only what says none is
         absent."""
@@ -1372,6 +1382,63 @@ class Curves:
         return f"<{len(self)} curves>"
 
 
+_RIPPLES = ("off", "track", "all")
+_OVERLAPS = ("layer", "replace", "crossfade")
+_MODES = ("merge", "overwrite", "insert")
+
+
+def _policies(ripple: str = "off", follows: bool = False, overlap: "str | None" = None,
+              mode: str = "merge") -> dict:
+    """The policies a verb of the multitrack is told, as its door reads them."""
+    if ripple not in _RIPPLES:
+        raise ValueError(f"ripple is one of {', '.join(_RIPPLES)}, not {ripple!r}")
+    if overlap is not None and overlap not in _OVERLAPS:
+        raise ValueError(f"overlap is one of {', '.join(_OVERLAPS)}, not {overlap!r}")
+    if mode not in _MODES:
+        raise ValueError(f"mode is one of {', '.join(_MODES)}, not {mode!r}")
+    out = {"ripple": ripple, "follows": bool(follows), "paste": mode}
+    if overlap is not None:
+        out["overlap"] = overlap
+    return out
+
+
+class Area:
+    """**An area of a multitrack**: spans of time on its lanes (a track's
+    content, the take lane that plays, or one of its curves), which the
+    multitrack's area verbs act on (`Multitrack.delete`, `Multitrack.insert`,
+    `Multitrack.crop`, `Multitrack.copy`).
+
+    ``Area(start, end)`` is a **time range** over every lane of every track,
+    its curves included, and ``tracks=`` names the tracks it covers;
+    `Area.of` is the area some regions make, each its span on its track's
+    content; `Area.lanes` names the lanes one by one. Times are seconds.
+    """
+
+    def __init__(self, start: float, end: float, *, tracks=None):
+        self._named: dict = {"span": [float(start), float(end)],
+                             "tracks": [int(t._id) for t in (tracks or [])]}
+
+    @classmethod
+    def of(cls, regions) -> "Area":
+        """The area `regions` make: each one's span on its track's
+        content."""
+        area = cls.__new__(cls)
+        area._named = {"regions": [int(r._id) for r in regions]}
+        return area
+
+    @classmethod
+    def lanes(cls, start: float, end: float, lanes) -> "Area":
+        """``[start, end]`` on each of `lanes`: a `Track` for its content, a
+        track's `Automation` for that curve alone."""
+        area = cls.__new__(cls)
+        area._named = {"rects": [{**lane._lane(), "start": float(start), "end": float(end)}
+                                 for lane in lanes]}
+        return area
+
+    def __repr__(self) -> str:
+        return f"Area({self._named!r})"
+
+
 class Multitrack:
     """**The tracks, and the timeline they are placed on** -- a handle over the
     multitrack the shared crate holds, which is the window's while the
@@ -1508,6 +1575,97 @@ class Multitrack:
         """The edit a redo applies: the intent itself, which already names
         every identity it makes -- the ids are minted before it is sent."""
         return intent
+
+    # ---- the area's verbs ----
+
+    def delete(self, area: Area, *, ripple: str = "off", follows: bool = False) -> None:
+        """**Delete what is in `area`**, one entry of the history. A region
+        across an edge is cut there, its piece outside keeping its id and
+        reading on from where it was cut; a curve keeps every value outside
+        the area. ``ripple`` says what closes up: ``"off"`` leaves the gap,
+        ``"track"`` closes each lane's own (and, with ``follows``, the curves
+        of a track whose content is in the area with it), ``"all"`` closes the
+        area's whole span on every lane of every track and moves the markers
+        after it."""
+        self._area_verb("delete", area, _policies(ripple, follows), "delete the area")
+
+    def insert(self, area: Area, *, ripple: str = "off", follows: bool = False) -> None:
+        """**Insert time over `area`**: on each of its lanes, as much time as
+        it is long opens at its start, a region across that instant cut there
+        and what is after it moved on; with ``follows`` the curves of a track
+        whose content is in it open too, and with ``ripple="all"`` every lane
+        and the markers."""
+        self._area_verb("insert", area, _policies(ripple, follows), "insert time")
+
+    def crop(self, area: Area) -> None:
+        """**Crop to `area`**: on each of its lanes what is outside goes, a
+        region across an edge cut there; nothing moves."""
+        self._area_verb("crop", area, _policies(), "crop")
+
+    def copy(self, what, *, follows: bool = False) -> dict:
+        """**A copy of `what`**, as a clipboard holds it: an `Area` (its
+        regions cut at its edges and its curves' spans, each named by its
+        port) or regions, each whole, with (``follows``) the spans of their
+        tracks' curves under them. What `paste` takes."""
+        named = getattr(what, "_named", None)
+        if named is None:
+            named = {"regions": [int(r._id) for r in what]}
+        answer = self._mt.call("copy", area=named, follows=bool(follows))
+        if "error" in answer:
+            raise ValueError(answer["error"])
+        return answer["copied"]
+
+    def paste(self, copied: dict, at: float, *, track: "Track | None" = None,
+              mode: str = "merge", ripple: str = "off",
+              overlap: "str | None" = None) -> list:
+        """**Paste `copied`** (`copy`'s) with its start at ``at`` seconds and
+        its topmost row on ``track`` (the one it came from, with none), one
+        entry of the history. Each region is pasted whole with a new id, and
+        each curve row is written over its span on the curve of the same
+        port of its track. ``mode`` says what happens to what is under it:
+        ``"merge"`` goes over it, ``"overwrite"`` clears the span first,
+        ``"insert"`` opens time for it (on every lane, with ``ripple="all"``);
+        ``overlap`` says what a region placed over another does to it
+        (``"layer"``, ``"replace"``, ``"crossfade"``; the multitrack's own
+        default, `crossfade`, with none). Answers the curve rows that found
+        no curve of their port where they landed, in words: a row is never
+        written onto another port."""
+        onto = None
+        if track is not None:
+            onto = [t._id for t in self.tracks].index(track._id)
+        answer = self._mt.call("paste", copied=copied, at=float(at), onto=onto,
+                               policies=_policies(ripple, False, overlap, mode))
+        if "error" in answer:
+            raise ValueError(answer["error"])
+        self._edits(answer["intents"], "paste")
+        return list(answer.get("dropped", []))
+
+    def _area_verb(self, op: str, area: Area, policies: dict, label: str) -> None:
+        answer = self._mt.call("area", op=op, area=area._named, policies=policies)
+        if "error" in answer:
+            raise ValueError(answer["error"])
+        self._edits(answer["intents"], label)
+
+    def _edits(self, intents: list, label: str) -> None:
+        """**Several changes a verb makes, as one**: one entry of the history
+        the multitrack has, or of its window's."""
+        if not intents:
+            return
+        from ._history import ATTR
+
+        window = self._window()
+        context = getattr(self, ATTR, None)
+        if window is not None:
+            block = window._block(label)
+        elif context is not None:
+            block = context.block(self, label)
+        else:
+            for intent in intents:
+                self._edit(intent, label)
+            return
+        with block:
+            for intent in intents:
+                self._edit(intent, label)
 
     @property
     def history(self):

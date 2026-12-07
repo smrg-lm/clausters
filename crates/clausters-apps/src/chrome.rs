@@ -348,9 +348,27 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         edit.extend([sep(), entry(app, "monophonic")]);
     }
     if app == App::Multitrack {
-        // the automatic crossfade over an overlap: the multitrack's default,
-        // which a client also sets as `Multitrack.crossfade`
-        edit.extend([sep(), entry(app, "crossfade")]);
+        // the verbs over the area a sweep left, and the policies every verb
+        // is passed: the overlap's crossfade and layers are the multitrack's
+        // default, which a client also sets as `Multitrack.crossfade`
+        edit.push(sep());
+        edit.extend(["delete_time", "insert_time", "crop"].map(|v| entry(app, v)));
+        edit.push(sep());
+        let group =
+            |label: &str, verbs: [&str; 3]| sub(label, verbs.map(|v| entry(app, v)).to_vec());
+        edit.push(group(
+            "Ripple",
+            ["ripple_off", "ripple_track", "ripple_all"],
+        ));
+        edit.push(group(
+            "Overlap",
+            ["overlap_layer", "overlap_replace", "overlap_crossfade"],
+        ));
+        edit.push(group(
+            "Paste mode",
+            ["paste_merge", "paste_overwrite", "paste_insert"],
+        ));
+        edit.push(entry(app, "follows"));
     }
 
     // what the window's time ruler counts in
@@ -377,6 +395,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app != App::Audio {
         // the snap-to-grid switch: a take has no grid
         view.push(entry(app, "snap"));
+    }
+    if app == App::Multitrack {
+        // whether a box moves by whole steps of that grid
+        view.push(entry(app, "grid_relative"));
     }
     if app == App::Notes {
         view.push(entry(app, "events_panel"));

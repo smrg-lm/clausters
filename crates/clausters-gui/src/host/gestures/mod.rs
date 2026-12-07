@@ -257,6 +257,10 @@ enum Drag {
         /// boxes are. `None` for a view with nothing of its own inside it (a
         /// lane, whose contents are the clips the machine places).
         element: Option<element::At>,
+        /// The element under a **range**, which selects nothing in it and is
+        /// asked only which band of its own second axis the range covers
+        /// ([`element::range_band`]): a multitrack's rows.
+        banded: Option<element::At>,
     },
     /// Dragging one **sample** of a navigable trace vertically -- the smallest
     /// destructive edit, and the one that proves the whole route.

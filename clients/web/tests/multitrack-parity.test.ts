@@ -23,7 +23,7 @@ import { Project } from "../src/project.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
-import { Automation, Multitrack, Content, Fade, FrozenSource, Source, Span, Tempo,
+import { Area, Automation, Multitrack, Content, Fade, FrozenSource, Source, Span, Tempo,
          Track, stripPorts } from "../src/document.ts";
 import { MultitrackFile, MultitrackView, TakeLaneView,
          TrackView } from "../src/gui/editing/index.ts";
@@ -272,6 +272,70 @@ test("a track and a region carry curves of their own", () => {
     gain.remove();
     assert.equal(gain.held, false);
     assert.deepEqual([...r.automation], [free]);
+});
+
+/** Two tracks, each with a region over `[0, 4)`, a gain ramp from 0 to 1 over eight seconds on the first and flat on the second, and a marker at 6. */
+function twoTracks(): [Multitrack, Track, Track] {
+    const multitrack = new Multitrack();
+    const a = multitrack.tracks.add("a");
+    const b = multitrack.tracks.add("b");
+    a.activeTakeLane!.regions.add(0, 4, window());
+    b.activeTakeLane!.regions.add(0, 4, window());
+    a.automation.add("gain", { points: [[0, 0], [8, 1]] });
+    b.automation.add("gain", { points: [[0, 1], [8, 1]] });
+    multitrack.markers.add(6);
+    return [multitrack, a, b];
+}
+
+const spans = (t: Track) => [...t.activeTakeLane!.regions].map((r) => [r.position, r.length]);
+
+test("the area's verbs take their policies as arguments", () => {
+    // Delete, insert and crop over an area, each one entry: a delete without
+    // ripple leaves its gap, one over all tracks closes it on every lane and
+    // moves the markers, an insert opens time, a crop keeps what is inside.
+    const [multitrack, a, b] = twoTracks();
+    const history = multitrack.history as { undo(): boolean };
+    multitrack.delete(new Area(1, 2, { tracks: [a] }));
+    assert.deepEqual(spans(a), [[0, 1], [2, 2]]);
+    assert.deepEqual(spans(b), [[0, 4]]);
+    history.undo();
+    assert.deepEqual(spans(a), [[0, 4]], "one entry");
+    multitrack.delete(new Area(1, 2), { ripple: "all" });
+    assert.deepEqual(spans(a), [[0, 1], [1, 2]]);
+    assert.deepEqual(spans(b), spans(a));
+    assert.equal([...multitrack.markers][0].at, 5);
+    history.undo();
+    multitrack.insert(new Area(1, 2, { tracks: [b] }));
+    assert.deepEqual(spans(b), [[0, 1], [2, 3]]);
+    assert.deepEqual(spans(a), [[0, 4]]);
+    history.undo();
+    multitrack.crop(Area.of([[...a.activeTakeLane!.regions][0]]));
+    assert.throws(() => multitrack.delete(new Area(2, 2)));
+    assert.throws(() => multitrack.delete(new Area(1, 2), { ripple: "sideways" as "off" }));
+});
+
+test("an area over two tracks pastes by port and says what it dropped", () => {
+    // A copy of an area takes its regions cut at its edges and its curves'
+    // spans; a paste writes each curve row onto the curve of its port where it
+    // lands, and names the rows that found none.
+    const [multitrack, a, b] = twoTracks();
+    const c = multitrack.tracks.add("c");
+    const lanes = [a, a.automation.find("gain")!, b, b.automation.find("gain")!];
+    const copied = multitrack.copy(Area.lanes(1, 3, lanes));
+    assert.equal(copied.kind, "regions");
+    assert.equal(copied.span, 2);
+    const dropped = multitrack.paste(copied, 5, { track: b });
+    assert.equal(dropped.length, 1, "b's gain lands on c, which has none");
+    assert.ok(dropped[0].includes("gain"));
+    assert.ok(spans(b).some(([at, length]) => at === 5 && length === 2));
+    assert.deepEqual(spans(c), [[5, 2]]);
+    const values = new Set(b.automation.find("gain")!.points.map((p) => Math.round((p as { value: number }).value * 1e6) / 1e6));
+    assert.ok(values.has(0.125) && values.has(0.375));
+    const inserted = multitrack.copy([[...a.activeTakeLane!.regions][0]], { follows: true });
+    assert.equal((inserted.curves as unknown[]).length, 1);
+    multitrack.paste(inserted, 0, { track: c, mode: "insert" });
+    assert.deepEqual(spans(c)[0], [0, 4]);
+    assert.deepEqual(spans(c)[1], [9, 2]);
 });
 
 test("a curve is named by its owner and port", () => {

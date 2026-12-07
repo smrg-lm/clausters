@@ -916,9 +916,45 @@ fn split_region(
     }
     let lane = lane.id;
     let source = held.clone();
-    // **A region's curves are cut where it is**, measured from its start, as
-    // a note's are: each half keeps its side of each curve, measured from
-    // its own start, and neither jumps at the seam.
+    // **The second half's curves are curves of their own**: minted past
+    // everything, the halves included, so a redo of this same intent over the
+    // same multitrack names them the same.
+    let next = super::ids::fresh(multitrack).max(left.0.max(right.0) + 1);
+    let (mut first, mut second) = halves(&source, at, left, right, next);
+    if let Some(content) = left_content {
+        first.content = content.clone();
+    }
+    if let Some(content) = right_content {
+        second.content = content.clone();
+    }
+    take_region(multitrack, region);
+    let held = multitrack
+        .take_lane_mut(lane)
+        .expect("located a moment ago");
+    held.place(first);
+    held.place(second);
+    Outcome::changed(stated)
+}
+
+/// **A region cut in two at `at`**, inside it: the half before under `left`,
+/// the half after under `right`, each reading what the region read (the
+/// caller moves the second's window where it knows how). The one cut a
+/// split and an area's edge make.
+///
+/// **A region's curves are cut where it is**, measured from its start, as a
+/// note's are: each half keeps its side of each curve, measured from its own
+/// start, and neither jumps at the seam. The second half's curves are curves
+/// of their own, numbered from `next`, since a clone would leave two curves
+/// under each id. **A cut where nothing moved is not heard**: the two edges
+/// it makes meet each other, so they are butt edges, stated as a fade of
+/// length 0, since an edge that states none takes the multitrack's default.
+pub(super) fn halves(
+    source: &Region,
+    at: Second,
+    left: NodeId,
+    right: NodeId,
+    next: u64,
+) -> (Region, Region) {
     let into = (at - source.position).0;
     let cuts: Vec<_> = source
         .automation
@@ -933,20 +969,9 @@ fn split_region(
             curve.points.clone_from(head);
         }
     }
-    // **A cut where nothing moved is not heard**: the two edges it makes meet
-    // each other, so they are butt edges -- stated as a fade of length 0, since
-    // an edge that states none takes the multitrack's default.
     first.fade_out = Some(Fade::of(Second(0.0)));
-    if let Some(content) = left_content {
-        first.content = content.clone();
-    }
     let mut second = source.clone();
     second.id = right;
-    // **The second half's curves are curves of their own**: a clone would
-    // leave two curves under each id, and an id names one thing. Minted past
-    // everything, the halves included, so a redo of this same intent over the
-    // same multitrack names them the same.
-    let next = super::ids::fresh(multitrack).max(left.0.max(right.0) + 1);
     for ((id, curve), (_, tail)) in (next..).zip(second.automation.iter_mut()).zip(&cuts) {
         curve.id = NodeId(id);
         if !curve.points.is_empty() {
@@ -956,16 +981,7 @@ fn split_region(
     second.position = at;
     second.length = source.end() - at;
     second.fade_in = Some(Fade::of(Second(0.0)));
-    if let Some(content) = right_content {
-        second.content = content.clone();
-    }
-    take_region(multitrack, region);
-    let held = multitrack
-        .take_lane_mut(lane)
-        .expect("located a moment ago");
-    held.place(first);
-    held.place(second);
-    Outcome::changed(stated)
+    (first, second)
 }
 
 fn join_regions(

@@ -339,9 +339,21 @@ impl Multitrack {
         // an element draws its own, from the same facts (`Ctx::time`).
         if let Some(time) = ctx.time {
             let over = track::track_body(ctx.rect, false, ctx.indent, ctx.metrics);
+            // **Over the rows the sweep crossed**, the area's lanes, and
+            // over the whole stack where it names none
+            let rows = self
+                .area_band(ctx.rect, ctx.metrics)
+                .map_or(over, |(y, h)| {
+                    Rect::new(
+                        over.x,
+                        y.max(over.y),
+                        over.w,
+                        (y + h).min(over.y + over.h) - y.max(over.y),
+                    )
+                });
             crate::host::graphics::selection::draw_span(
                 d,
-                over,
+                rows,
                 &nav,
                 time.sel,
                 1,

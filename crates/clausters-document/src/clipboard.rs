@@ -140,6 +140,17 @@ pub enum Content {
         /// multitrack finds the same file in its own table.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sources: Vec<CarriedSource>,
+        /// **The curve rows**: spans of the tracks' curves, each named by the
+        /// port it drives, so a paste writes each onto the curve of the same
+        /// port where it lands. An area's curve lanes, and the curves under
+        /// a copy of regions while automation follows.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        curves: Vec<CurveRow>,
+        /// **How long the copied area is**, in seconds, for a copy of an
+        /// area: what an overwrite clears and an insert opens where it lands.
+        /// `None` for a copy of regions, which is as long as they are.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<crate::timebase::Second>,
     },
     /// Data at constant rate: an audio block, a control block.
     Samples {
@@ -242,6 +253,29 @@ pub struct RegionRow {
     pub track: usize,
     /// The regions, whole.
     pub regions: Vec<crate::multitrack::Region>,
+}
+
+/// **One curve row of a copy**: a span of one track's curve, named by what
+/// it drives rather than by the curve's id, since a paste lands on another
+/// track's curve of the same port.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CurveRow {
+    /// The track, counted from the topmost one taken, as a region row's.
+    pub track: usize,
+    /// The node inside the track the curve drives a port of; `None` for its
+    /// strip (`multitrack::target::CurveTarget`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// The port.
+    pub port: String,
+    /// Where the span starts, in seconds from the copy's start.
+    pub start: crate::timebase::Second,
+    /// Where it ends.
+    pub end: crate::timebase::Second,
+    /// Its points, measured from the span's start, with a point at each end
+    /// on the value the curve had there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<crate::Point<crate::timebase::Second>>,
 }
 
 /// **A source a copy of regions reads**, by its id in the multitrack it was
@@ -434,7 +468,9 @@ impl Clipboard {
         match &self.content {
             Content::Text { text } => text.is_empty(),
             Content::Elements { members } => members.is_empty(),
-            Content::Regions { rows, .. } => rows.iter().all(|row| row.regions.is_empty()),
+            Content::Regions { rows, curves, .. } => {
+                rows.iter().all(|row| row.regions.is_empty()) && curves.is_empty()
+            }
             Content::Samples {
                 channels, frames, ..
             } => *channels == 0 || *frames == 0,

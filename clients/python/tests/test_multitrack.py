@@ -7,7 +7,7 @@ types against, and the few rules that are the client's own to keep.
 """
 
 import pytest
-from clausters.document import (Multitrack, Automation, Content, Fade,
+from clausters.document import (Area, Multitrack, Automation, Content, Fade,
                                    TakeLane, Marker, Meter, Region, Span, Tempo,
                                    Track, strip_ports)
 
@@ -189,6 +189,67 @@ def test_a_curve_is_named_by_its_owner_and_port():
     assert mute.points[0]["data"]["shape"] == 8, "a hold"
     with pytest.raises(ValueError, match="no port"):
         track.automation.add("volume")
+
+
+def two_tracks() -> tuple:
+    """Two tracks, each with a region over ``[0, 4)`` and a gain ramp from 0
+    at 0 to 1 at 8 on the first, and a marker at 6."""
+    multitrack = Multitrack()
+    a, b = multitrack.tracks.add(name="a"), multitrack.tracks.add(name="b")
+    place(a.active_take_lane, 0.0, 4.0)
+    place(b.active_take_lane, 0.0, 4.0)
+    a.automation.add("gain", [(0.0, 0.0), (8.0, 1.0)])
+    b.automation.add("gain", [(0.0, 1.0), (8.0, 1.0)])
+    multitrack.markers.add(6.0)
+    return multitrack, a, b
+
+
+def spans(track) -> list:
+    return [(r.position, r.length) for r in track.active_take_lane.regions]
+
+
+def test_the_area_s_verbs_take_their_policies_as_arguments():
+    """Delete, insert and crop over an area, each one entry: a delete without
+    ripple leaves its gap, one over all tracks closes it on every lane and
+    moves the markers, an insert opens time, a crop keeps what is inside."""
+    multitrack, a, b = two_tracks()
+    history = multitrack.history
+    multitrack.delete(Area(1.0, 2.0, tracks=[a]))
+    assert spans(a) == [(0.0, 1.0), (2.0, 2.0)] and spans(b) == [(0.0, 4.0)]
+    history.undo()
+    assert spans(a) == [(0.0, 4.0)], "one entry"
+    multitrack.delete(Area(1.0, 2.0), ripple="all")
+    assert spans(a) == [(0.0, 1.0), (1.0, 2.0)] and spans(b) == spans(a)
+    assert multitrack.markers[0].at == 5.0
+    history.undo()
+    multitrack.insert(Area(1.0, 2.0, tracks=[b]))
+    assert spans(b) == [(0.0, 1.0), (2.0, 3.0)] and spans(a) == [(0.0, 4.0)]
+    history.undo()
+    multitrack.crop(Area.of([a.active_take_lane.regions[0]]))
+    with pytest.raises(ValueError):
+        multitrack.delete(Area(2.0, 2.0))
+    with pytest.raises(ValueError):
+        multitrack.delete(Area(1.0, 2.0), ripple="sideways")
+
+
+def test_an_area_over_two_tracks_pastes_by_port_and_says_what_it_dropped():
+    """A copy of an area takes its regions cut at its edges and its curves'
+    spans; a paste writes each curve row onto the curve of its port where it
+    lands, and names the rows that found none."""
+    multitrack, a, b = two_tracks()
+    c = multitrack.tracks.add(name="c")
+    lanes = [a, a.automation.find("gain"), b, b.automation.find("gain")]
+    copied = multitrack.copy(Area.lanes(1.0, 3.0, lanes))
+    assert copied["kind"] == "regions" and copied["span"] == 2.0
+    dropped = multitrack.paste(copied, 5.0, track=b)
+    assert len(dropped) == 1 and "gain" in dropped[0], "b's gain lands on c, which has none"
+    assert (5.0, 2.0) in spans(b) and spans(c) == [(5.0, 2.0)]
+    gain = b.automation.find("gain")
+    assert {round(p["value"], 6) for p in gain.points} >= {0.125, 0.375}
+    inserted = multitrack.copy([a.active_take_lane.regions[0]], follows=True)
+    assert len(inserted["curves"]) == 1
+    multitrack.paste(inserted, 0.0, track=c, mode="insert")
+    assert spans(c)[0] == (0.0, 4.0) and spans(c)[1] == (9.0, 2.0)
 
 
 def test_the_strip_s_ports_are_one_table():

@@ -75,6 +75,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("bars", "bars"),
     ("grid", "grid"),
     ("grid_snap", "grid_snap"),
+    ("grid_relative", "grid_relative"),
     ("autofit", "autofit"),
     ("sample_rate", "sample_rate"),
     ("link", "link"),

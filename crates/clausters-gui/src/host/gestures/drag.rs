@@ -217,6 +217,7 @@ impl Gestures {
                 origin_y,
                 value,
                 element,
+                banded,
             } => {
                 // Against the group's **current** window (the press-time one is
                 // the fallback for a view that is in no group): the axis may
@@ -255,7 +256,18 @@ impl Gestures {
                 // element of its own (a lane, whose contents are widgets)
                 // answers nothing here and is served below.
                 let band = element
-                    .and_then(|at| sweep_element(host, ctx, at, (origin_x, origin_y), (cx, cy)));
+                    .and_then(|at| sweep_element(host, ctx, at, (origin_x, origin_y), (cx, cy)))
+                    .or_else(|| {
+                        banded.and_then(|at| {
+                            super::element::range_band(
+                                host,
+                                ctx,
+                                at,
+                                (origin_x, origin_y),
+                                (cx, cy),
+                            )
+                        })
+                    });
                 set_selection(host, &mut out, def_id, id, anchor, cur, range.or(band));
                 // The span follows the hand; the head does not. A loop set
                 // while the take repeats inside it changes where it wraps and

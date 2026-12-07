@@ -177,6 +177,18 @@ pub(super) fn swept(
     with(host, ctx, at, |el, input| el.select_in(from, to, input)).unwrap_or_default()
 }
 
+/// **Asks the element at `at` which band a time range covers** on its own
+/// second axis ([`Element::range_band`]), selecting nothing.
+pub(super) fn range_band(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    at: At,
+    from: (f64, f64),
+    to: (f64, f64),
+) -> Option<(f64, f64)> {
+    with(host, ctx, at, |el, input| el.range_band(from, to, input)).flatten()
+}
+
 /// **Offers a press to the element `at` addresses, if the point is on it.**
 ///
 /// The one place an element's declared shape ([`Element::hit_area`]) is

@@ -435,16 +435,16 @@ impl MultitrackEditor {
                 _ => {}
             }
         }
-        let mut intents: Vec<MultitrackIntent> = lanes
+        let intents: Vec<MultitrackIntent> = lanes
             .into_iter()
             .map(|(take_lane, mut regions)| {
                 regions.sort_by(|a, b| a.position.0.total_cmp(&b.position.0));
                 MultitrackIntent::SetTakeLane { take_lane, regions }
             })
             .collect();
-        let crossed = clausters_document::multitrack::picture::crossfades(&multitrack, &intents);
-        intents.extend(crossed);
-        intents
+        // what a typed value does beyond itself is the window's policies', as
+        // for a box a hand moved
+        clausters_document::multitrack::area::settle(&multitrack, intents, &self.policies)
             .iter()
             .map(|intent| serde_json::to_value(intent).unwrap_or_default())
             .collect()

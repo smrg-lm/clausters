@@ -151,6 +151,8 @@ pub struct Window<'a> {
     pub grid: f64,
     /// Whether a hand snaps to that grid.
     pub snap: bool,
+    /// Whether a box moves by whole steps of it, rather than onto its lines.
+    pub grid_relative: bool,
 }
 
 impl Window<'_> {
@@ -309,6 +311,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     // is a beat wherever the tempo puts it.
     props.insert("grid".into(), json!(w.grid));
     props.insert("grid_snap".into(), json!(w.snap));
+    props.insert("grid_relative".into(), json!(w.grid_relative));
     props.insert("cursor".into(), json!(w.cursor_units()));
     props.insert("link".into(), json!(w.group()));
     props
@@ -430,6 +433,7 @@ mod tests {
         let look = Look {
             rate: 48_000.0,
             sources: &table,
+            policies: Default::default(),
         };
         let meters = [Meter {
             track: 1,
@@ -456,6 +460,7 @@ mod tests {
             bare: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
+            grid_relative: false,
         })
     }
 

@@ -320,6 +320,85 @@ class MultitrackEditor(Marking, HostedEditor):
         self._editor({"verb": "sync", "snap": bool(on)})
 
     @property
+    def grid_relative(self) -> bool:
+        """**Whether a box the hand moves goes by whole grid steps** from
+        where it was, keeping how far off a line it sat, rather than onto a
+        line: the View menu's ``grid_relative`` (`verb`), the window's own."""
+        return bool(self._editor({"verb": "grid"}).get("relative"))
+
+    @grid_relative.setter
+    def grid_relative(self, on: bool) -> None:
+        if bool(on) != self.grid_relative:
+            self.verb("grid_relative")
+
+    # ---- the area, and the policies every verb is passed ----
+
+    def delete_time(self) -> bool:
+        """**Delete the time range a sweep left**, over the rows it crossed,
+        closing the gap per track, or over every track while the ripple is
+        ``"all"``. The window's ``delete_time`` (`verb`)."""
+        return self.verb("delete_time")
+
+    def insert_time(self) -> bool:
+        """**Insert as much time as the range a sweep left**, at its start,
+        over the rows it crossed: the window's ``insert_time`` (`verb`)."""
+        return self.verb("insert_time")
+
+    def crop(self) -> bool:
+        """**Crop to the range a sweep left**, over the rows it crossed: the
+        window's ``crop`` (`verb`)."""
+        return self.verb("crop")
+
+    def _policies(self) -> dict:
+        return self._editor({"verb": "policies"})
+
+    @property
+    def ripple(self) -> str:
+        """**What closes up behind a delete** and moves for an insert:
+        ``"off"``, ``"track"`` or ``"all"``: the Edit menu's Ripple, the
+        window's own, passed to every verb."""
+        return str(self._policies().get("ripple", "off"))
+
+    @ripple.setter
+    def ripple(self, ripple: str) -> None:
+        self.verb(f"ripple_{ripple}")
+
+    @property
+    def overlap(self) -> str:
+        """**What a box placed over another does to it**: ``"layer"``,
+        ``"replace"`` or ``"crossfade"``, the Edit menu's Overlap. A layer
+        and a crossfade are the multitrack's own default (`Multitrack.crossfade`,
+        an edit); a replace is the window's."""
+        return str(self._policies().get("overlap", "layer"))
+
+    @overlap.setter
+    def overlap(self, overlap: str) -> None:
+        self.verb(f"overlap_{overlap}")
+
+    @property
+    def follows(self) -> bool:
+        """**Whether automation follows the edits**: a box moved, copied or
+        pasted takes the span of its track's curves under it: the Edit
+        menu's entry, the window's own."""
+        return bool(self._policies().get("follows"))
+
+    @follows.setter
+    def follows(self, on: bool) -> None:
+        if bool(on) != self.follows:
+            self.verb("follows")
+
+    @property
+    def paste_mode(self) -> str:
+        """**What a paste does to what is under it**: ``"merge"``,
+        ``"overwrite"`` or ``"insert"``: the Edit menu's Paste mode, the
+        window's own."""
+        return str(self._policies().get("paste", "merge"))
+
+    @paste_mode.setter
+    def paste_mode(self, mode: str) -> None:
+        self.verb(f"paste_{mode}")
+
+    @property
     def ruler(self) -> str:
         """**What the window's time ruler counts in**: ``"beats"`` (bars and
         beats, through the tempo map), ``"time"`` (minutes and seconds) or

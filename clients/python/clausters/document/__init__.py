@@ -56,6 +56,10 @@ The structure the multitrack editor edits, in the field's own vocabulary:
   map, the meter map, the markers, the loop and punch spans. They are on the
   multitrack and not on a track precisely so that no two tracks can disagree
   about them.
+- An `Area` is spans of time on the multitrack's lanes (a track's content or
+  one of its curves), which `Multitrack.delete`, `insert`, `crop`, `copy`
+  and `paste` act on, told their policies (ripple, overlap, automation
+  follows, paste mode) as arguments.
 
 `Region` is the model's word; **clip** is the picture's. A clip, a track row,
 a waveform are what the host draws; a region is what an edit names. Keeping
@@ -113,7 +117,7 @@ from .._native import document_apply as apply_intent
 from .._native import document_resolve as resolve_selection
 from ._format import FIRST_VERSION, DOCUMENT_FORMAT
 from ._history import Editing, UndoHistory
-from ._multitrack import (Automation, Content, Curves, Fade, Marker, Markers,
+from ._multitrack import (Area, Automation, Content, Curves, Fade, Marker, Markers,
                           Multitrack, Region, Regions, TakeLane, TakeLanes, Track,
                           Tracks, strip_ports)
 from ._document_file import FrozenSource, DocumentFile, Source
@@ -137,6 +141,7 @@ __all__ = [
     "domain_edit",
     "domain_edit_all",
     "resolve_selection",
+    "Area",
     "Automation",
     "Content",
     "Curves",

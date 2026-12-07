@@ -508,11 +508,28 @@ impl Multitrack {
         self.selected = boxes::in_rect(self, t0, t1, r0, r1);
         Swept {
             changed: before != self.selected.len() || !self.selected.is_empty(),
-            // **No band.** A multitrack's second axis is the stack of tracks,
-            // not a value, so a rectangle over it restricts no value range --
-            // the vertical half said *which clips*, and nothing else.
-            band: None,
+            band: self.rows_crossed(from, to, input),
         }
+    }
+
+    /// **The rows a sweep from `from` to `to` crossed**, `[first, end)`, a
+    /// track's and a curve's alike, counted down the stack from the top: a
+    /// multitrack's second axis is its stack, so a rectangle over it says
+    /// which lanes the time range is over, the area the owner's verbs act
+    /// on. `None` over an empty stack.
+    pub(super) fn rows_crossed(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+        input: &Input,
+    ) -> Option<(f64, f64)> {
+        let stack = self.stack(input.metrics);
+        let scroll = self.scrolled(input.metrics);
+        let (a, b) = (
+            stack.row_toward(input.rect, scroll, from.1),
+            stack.row_toward(input.rect, scroll, to.1),
+        );
+        (!stack.is_empty()).then(|| (a.min(b) as f64, (a.max(b) + 1) as f64))
     }
 }
 
@@ -579,7 +596,13 @@ impl Multitrack {
                 // The grabbed box lands on the grid and the block moves by
                 // what that took -- a line is a place on the axis, not a
                 // length a box travels by, which is what a beat grid needs.
+                // On the relative grid it moves by whole steps from where it
+                // was, keeping how far off a line it sat.
                 let dt = match self.grid() {
+                    grid if self.editor.grid_relative && grid.is_set() => {
+                        let to = grab.orig.offset + now - grab.grabbed_at;
+                        grid.snap_from(grab.orig.offset, to) - grab.orig.offset
+                    }
                     grid @ boxes::Grid::Beats { .. } => {
                         grid.snap(grab.orig.offset + now - grab.grabbed_at) - grab.orig.offset
                     }
@@ -792,7 +815,11 @@ impl Multitrack {
             self.selected = (0..self.clips.len()).collect();
             return Some(Events::none());
         }
-        if self.selected.is_empty() && !matches!(verb, Verb::Paste | Verb::Mix) {
+        // with no box held, only a paste, or a verb over the area a sweep
+        // left (its rows are the value range), is this widget's
+        let area = self.editor.value_range().is_some()
+            && matches!(verb, Verb::Delete | Verb::Copy | Verb::Cut);
+        if self.selected.is_empty() && !matches!(verb, Verb::Paste | Verb::Mix) && !area {
             return None;
         }
         match verb {
@@ -818,6 +845,11 @@ impl Multitrack {
                 })
             }
             Verb::Join => Some(self.join_event()),
+            // **With no box held, a time range is the area**: the owner
+            // deletes what is in it, as its policies say
+            Verb::Delete if self.selected.is_empty() && self.editor.value_range().is_some() => {
+                Some(Events::message(vec![OscType::String("delete".into())]))
+            }
             Verb::Delete => {
                 let held = std::mem::take(&mut self.selected);
                 boxes::discard(self, &held).then(|| self.clips_event())
@@ -833,7 +865,8 @@ impl Multitrack {
                     .filter_map(|&i| self.clips.get(i))
                     .map(|clip| OscType::String(clip.name.clone()))
                     .collect();
-                if names.is_empty() {
+                // no box held: the owner copies the area a sweep left
+                if names.is_empty() && self.editor.value_range().is_none() {
                     return None;
                 }
                 if verb == Verb::Cut {
@@ -849,7 +882,10 @@ impl Multitrack {
                 let Some(doc) = input.clipboard.doc() else {
                     return Some(Events::refused("paste", "the clipboard is empty"));
                 };
-                let Content::Regions { rows, from, .. } = &doc.content else {
+                let Content::Regions {
+                    rows, from, curves, ..
+                } = &doc.content
+                else {
                     return Some(Events::refused(
                         "paste",
                         &format!(
@@ -869,7 +905,12 @@ impl Multitrack {
                 // begins; with none selected the rows are the ones it came
                 // from, which is what a paste back into the same multitrack
                 // means.
-                let depth = rows.iter().map(|row| row.track).max().unwrap_or(0);
+                let depth = rows
+                    .iter()
+                    .map(|row| row.track)
+                    .chain(curves.iter().map(|row| row.track))
+                    .max()
+                    .unwrap_or(0);
                 let onto = self.track.unwrap_or(*from);
                 // **A block that does not fit is refused, not flattened**: a
                 // block of four tracks piled on the last one is the one thing a

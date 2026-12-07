@@ -180,6 +180,43 @@ await editor.unselect();
 `join()` joins the marked boxes, and `delete()` and `cut()` take them out. A
 copy carries the regions whole, and a paste gives each a new identity.
 
+**The policies the window passes to every verb** are its members:
+`editor.ripple` (`"off"`, `"track"`, `"all"`), `editor.overlap` (`"layer"`,
+`"replace"`, `"crossfade"`), `editor.follows`, `editor.paste_mode`
+(`"merge"`, `"overwrite"`, `"insert"`) and `editor.grid_relative`; on the web
+each is read by the same name and set by `setRipple`, `setOverlap`,
+`setFollows`, `setPasteMode` and `setGridRelative`. `delete_time()`,
+`insert_time()` and `crop()` (`deleteTime`, `insertTime`, `crop`) act on the
+time range and the rows a hand swept.
+
+**A script acts on an area of its own**, with the same policies as
+arguments, on the multitrack:
+
+```python
+from clausters.document import Area
+
+mt.delete(Area(4.0, 6.0), ripple="all")           # every track, and the markers
+mt.insert(Area(8.0, 10.0, tracks=[drums]))
+mt.crop(Area.of(drums.active_take_lane.regions))
+copied = mt.copy(Area.lanes(0.0, 4.0, [drums, drums.automation.find("gain")]))
+missed = mt.paste(copied, 16.0, track=bass, mode="overwrite")
+```
+
+```javascript
+import { Area } from "clausters/document";
+
+mt.delete(new Area(4.0, 6.0), { ripple: "all" });  // every track, and the markers
+mt.insert(new Area(8.0, 10.0, { tracks: [drums] }));
+mt.crop(Area.of(drums.activeTakeLane.regions));
+const copied = mt.copy(Area.lanes(0.0, 4.0, [drums, drums.automation.find("gain")]));
+const missed = mt.paste(copied, 16.0, { track: bass, mode: "overwrite" });
+```
+
+Each is one entry of the history. `copy` of regions instead of an area takes
+them whole, and with `follows` the stretch of their tracks' curves under
+them; `paste` answers, in words, the curve rows that found no curve of their
+parameter where they landed.
+
 ## Curves, markers and tempo
 
 A curve over a track, or over one region, is a list of `(second, value)`

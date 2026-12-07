@@ -48,6 +48,7 @@ use serde_json::{Map, Value};
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
+pub mod area;
 pub mod behaviour;
 pub mod copy;
 pub mod edit;

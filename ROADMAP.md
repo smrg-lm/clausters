@@ -246,19 +246,18 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The multitrack, whole: `O41`-`O47` with `X60`-`X67`**
+- ⬜ **The multitrack, whole: `O42`-`O47` with `X61`-`X67`**
   *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
   field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
   multitrack editor, whole")*. The design is in the first: one track over
   three relations, a region's facets and the behaviour table, curves by
   owner and port, the area and the policies, effects as defs in one catalog,
   routing, link sets, render as one verb. **Taken in the phases' order**,
-  each pair closing together: `O41`/`X60` (the area and the policies),
-  `O42`/`X61` (the standard region verbs), then effects, routing, groups
-  and render (`O43`-`O46` with `X62`-`X65`), then `O47`/`X66`. **Why this
-  order:** the first two are what the multitrack's use asks for next (the
-  area, the standard edits), and each later one stands on the facets and
-  the policies they make. `X67` (stretch, pitch and resampling)
+  each pair closing together: `O42`/`X61` (the standard region verbs),
+  then effects, routing, groups and render (`O43`-`O46` with `X62`-`X65`),
+  then `O47`/`X66`. **Why this order:** the standard edits are what the
+  multitrack's use asks for next, and each later phase stands on the
+  facets they make. `X67` (stretch, pitch and resampling)
   opens on its survey and can run beside any of them.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one

@@ -55,6 +55,10 @@
  *   tempo map, the meter map, the markers, the loop and punch spans. They are
  *   on the multitrack and not on a track precisely so that no two tracks can
  *   disagree about them.
+ * - An {@link Area} is spans of time on the multitrack's lanes (a track's
+ *   content or one of its curves), which `Multitrack.delete`, `insert`,
+ *   `crop`, `copy` and `paste` act on, told their policies (ripple, overlap,
+ *   automation follows, paste mode) as arguments.
  *
  * `Region` is the model's word; **clip** is the picture's. A clip, a track row,
  * a waveform are what the host draws; a region is what an edit names. Keeping
@@ -1220,6 +1224,7 @@ export type {
 } from "./document/history.ts";
 export type { Extra } from "./document/format.ts";
 export {
+    Area,
     Automation,
     Content,
     Curves,

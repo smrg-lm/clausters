@@ -266,6 +266,22 @@ impl Grid {
         }
     }
 
+    /// **The place nearest `v` a whole number of grid steps from `origin`**:
+    /// the relative grid, which keeps what is off the grid as far off it
+    /// as it was. In beats through the map on a beat grid, so a step is a
+    /// step wherever the tempo puts it.
+    pub fn snap_from(&self, origin: f64, v: f64) -> f64 {
+        match self {
+            Grid::None => origin + (v - origin).round(),
+            Grid::Units(step) => origin + snap(v - origin, *step),
+            Grid::Beats { step, map, rate } => {
+                let from = map.beats_at(origin / rate);
+                let steps = ((map.beats_at(v / rate) - from) / step).round();
+                map.secs_at(from + steps * step) * rate
+            }
+        }
+    }
+
     /// **How long one grid step is, starting at the line nearest `v`** --
     /// what a note entered on the grid lasts. Zero with no grid.
     pub fn step_at(&self, v: f64) -> f64 {
@@ -955,5 +971,18 @@ mod tests {
         assert_eq!(stack.placement(0).dur, 50.0);
         assert_eq!(stack.placement(1).dur, 5.0, "held at its floor");
         assert_eq!(stack.placement(1).offset + stack.placement(1).dur, 210.0);
+    }
+
+    /// **The relative grid keeps what is off a line as far off it**: a box
+    /// at 3 on a grid of 10 moves to 23, not to 20; on a beat grid, by whole
+    /// beats of the map.
+    #[test]
+    fn the_relative_grid_moves_by_whole_steps_from_where_it_was() {
+        assert_eq!(Grid::units(10.0).snap_from(3.0, 27.0), 23.0);
+        assert_eq!(Grid::units(10.0).snap(27.0), 30.0);
+        // two beats a second: a beat is 500 units at 1000 a second
+        let map = Arc::new(TempoMap::new(2.0));
+        let beats = Grid::beats(1.0, map, 1000.0);
+        assert!((beats.snap_from(100.0, 1180.0) - 1100.0).abs() < 1e-9);
     }
 }

@@ -162,6 +162,19 @@ impl Multitrack {
         want.clamp(0.0, over)
     }
 
+    /// **Where the area's rows are**, `(y, height)` in device pixels: the
+    /// rows a time sweep crossed (the selection's value range, in rows down
+    /// the stack), or `None` where it named none.
+    pub(super) fn area_band(&self, rect: Rect, m: &Metrics) -> Option<(f32, f32)> {
+        let (lo, hi) = self.editor.value_range()?;
+        let rects = self.stack(m).rects(rect, self.scrolled(m));
+        let last = rects.len().checked_sub(1)?;
+        let first = (lo.max(0.0) as usize).min(last);
+        let end = ((hi as usize).saturating_sub(1)).min(last);
+        let (top, bottom) = (rects[first], rects[end.max(first)]);
+        Some((top.y, bottom.y + bottom.h - top.y))
+    }
+
     /// **What kind of row a y is on** -- a track, an automation row, or nothing
     /// at all past either end of the stack.
     pub(super) fn row_kind(&self, input: &Input, y: f64) -> Option<stack::Row> {
@@ -180,8 +193,8 @@ impl Multitrack {
         (self.time_at(input, f64::from(SNAP_PX)) - self.time_at(input, 0.0)).abs()
     }
 
-    /// **The correction that lands a moving edge on a neighbour's**, or zero
-    /// when nothing is near enough.
+    /// **The correction that lands a moving edge on a neighbour's**, on the
+    /// position cursor or on a marker, or zero when nothing is near enough.
     ///
     /// A snap to **content**, which is what makes two boxes meetable at the
     /// sample: with no quantization a hand never lands one box exactly where
@@ -205,19 +218,24 @@ impl Multitrack {
         if reach <= 0.0 {
             return 0.0;
         }
+        // the neighbours' edges on this row, the position cursor and the
+        // markers: where the music already is, and where the reader put a mark
+        let edges = self
+            .clips
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !held.contains(i) && (self.row(*i) - row).abs() <= f32::EPSILON)
+            .flat_map(|(_, clip)| [clip.place.offset, clip.place.offset + clip.place.dur])
+            .chain(input.time.and_then(|t| t.cursor))
+            .chain(self.editor.markers.iter().map(|m| m.time));
         let mut best = 0.0;
         let mut nearest = f64::INFINITY;
-        for (i, clip) in self.clips.iter().enumerate() {
-            if held.contains(&i) || (self.row(i) - row).abs() > f32::EPSILON {
-                continue;
-            }
-            for edge in [clip.place.offset, clip.place.offset + clip.place.dur] {
-                for m in moving {
-                    let d = edge - m;
-                    if d.abs() <= reach && d.abs() < nearest {
-                        nearest = d.abs();
-                        best = d;
-                    }
+        for edge in edges {
+            for m in moving {
+                let d = edge - m;
+                if d.abs() <= reach && d.abs() < nearest {
+                    nearest = d.abs();
+                    best = d;
                 }
             }
         }

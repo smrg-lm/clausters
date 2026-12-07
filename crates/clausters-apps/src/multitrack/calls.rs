@@ -16,6 +16,8 @@ use crate::{
 pub enum Call {
     Sync(Box<Sync>),
     Grid,
+    /// The policies the window passes to every verb.
+    Policies,
     Dialogs,
     Rewind,
     Toggle,
@@ -101,6 +103,7 @@ impl Call {
                 }))
             }
             "grid" => Self::Grid,
+            "policies" => Self::Policies,
             "dialogs" => Self::Dialogs,
             "rewind" => Self::Rewind,
             "toggle" => Self::Toggle,
@@ -139,6 +142,7 @@ impl Call {
         match self {
             Self::Sync(sync) => sync.multitrack.is_none(),
             Self::Grid
+            | Self::Policies
             | Self::Dialogs
             | Self::Clock(_)
             | Self::Window(_, _)
@@ -201,7 +205,12 @@ impl Call {
                 }
                 json!({})
             }
-            Self::Grid => json!({"grid": editor.grid(), "snap": editor.snap()}),
+            Self::Grid => json!({
+                "grid": editor.grid(),
+                "snap": editor.snap(),
+                "relative": editor.grid_relative(),
+            }),
+            Self::Policies => serde_json::to_value(editor.policies()).unwrap_or(Value::Null),
             Self::Dialogs => json!({"dialogs": super::dialogs::names()}),
             Self::Rewind => serde_json::to_value(editor.rewind(version)).unwrap_or(Value::Null),
             Self::Toggle => serde_json::to_value(editor.toggle(version)).unwrap_or(Value::Null),

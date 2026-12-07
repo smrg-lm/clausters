@@ -783,7 +783,7 @@ fn a_failed_open_keeps_the_binding_and_an_event_from_before_replacement_is_refus
     assert_eq!(f.editing.multitrack_query(f.member, "file"), before);
     let late = f.editing.start(
         f.member,
-        &json!({"verb":"event","addr":"/gui_event", "args":[39,1,version,"crossfade"]}),
+        &json!({"verb":"event","addr":"/gui_event", "args":[39,1,version,"overlap_layer"]}),
         None,
         &mut f.disk,
         &mut f.ids,

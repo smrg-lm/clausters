@@ -2068,6 +2068,17 @@ pub trait Element: fmt::Debug {
         Swept::default()
     }
 
+    /// **The band a time range swept from `from` to `to` covers** on this
+    /// element's own second axis, asked of a range ([`GestureStep::Range`])
+    /// that selects nothing drawn in it: a multitrack's rows, which are the
+    /// lanes the range is over. `None` by default, where the range is over
+    /// the whole of what is drawn.
+    ///
+    /// [`GestureStep::Range`]: super::GestureStep::Range
+    fn range_band(&self, _from: (f64, f64), _to: (f64, f64), _input: &Input) -> Option<(f64, f64)> {
+        None
+    }
+
     /// The cursor moved while this element held the press. It mutates *itself*
     /// -- the drag's state is the element's, because the element is the only
     /// thing that knows what its drag means -- and reports what changed.

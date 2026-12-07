@@ -417,6 +417,70 @@ pub fn join_points<T: Axis>(
     out
 }
 
+/// **A curve's span `[start, end]` read out**, measured from `start`: the
+/// points inside, and a point at each end on the value the curve has there
+/// ([`cut_points`]), so the span says what the whole said over it. A curve
+/// with no points has no span to read, and answers none.
+///
+/// What a copy of an area takes from a curve lane, and what a region that
+/// moves with its track's automation carries.
+pub fn span_points<T: Axis>(
+    points: &[crate::Point<T>],
+    start: f64,
+    end: f64,
+) -> Vec<crate::Point<T>> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let (_, tail) = cut_points(points, start);
+    cut_points(&tail, (end - start).max(0.0)).0
+}
+
+/// **A curve with its span `[start, end]` replaced** by `inside`, measured
+/// from `start` and `length` long: the curve before `start`, then `inside`,
+/// then the curve after `end`, moved to follow `inside`'s end. **The curve
+/// outside the span keeps every value it had**: each side is cut on the
+/// value the curve had at the cut ([`cut_points`]), and where the values
+/// across a seam differ the two points stand at one instant, a step.
+///
+/// The one primitive of the area's curve verbs: an overwrite is `inside`
+/// over a span of its own length; a clear is no `inside` over the span's
+/// length, a line from the value before it to the value after it; a delete
+/// of time is no `inside` and no length, the after side closing up; an
+/// insert of time is an empty span and a length, the value at the cut held
+/// across it. A curve with no points is `inside` alone, moved.
+pub fn splice_points<T: Axis>(
+    points: &[crate::Point<T>],
+    start: f64,
+    end: f64,
+    inside: &[crate::Point<T>],
+    length: f64,
+) -> Vec<crate::Point<T>> {
+    let moved = |p: &crate::Point<T>, by: f64| crate::Point {
+        at: T::at(p.at.number() + by),
+        ..p.clone()
+    };
+    let mut out: Vec<crate::Point<T>> = Vec::new();
+    if !points.is_empty() {
+        out = cut_points(points, start).0;
+    }
+    out.extend(inside.iter().map(|p| moved(p, start)));
+    if !points.is_empty() {
+        let tail = cut_points(points, end).1;
+        out.extend(tail.iter().map(|p| moved(p, start + length)));
+    }
+    // a point said twice at one instant and one value is said once, shaping
+    // what follows as the later one did
+    out.dedup_by(|later, earlier| {
+        let same = earlier.at.number() == later.at.number() && earlier.value == later.value;
+        if same {
+            earlier.data = std::mem::take(&mut later.data);
+        }
+        same
+    });
+    out
+}
+
 /// **A curve as a table on the frame axis**: `value` asked at every `step`
 /// frames from `first` through `last`, the last sample at or past it -- or
 /// the one value at `first` when the span is empty.

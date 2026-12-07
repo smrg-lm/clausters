@@ -1604,21 +1604,35 @@ one before made.
   unchanged; the ports' table is what both clients read for a range and a
   unit.
 
-- ⬜ **O41 - The area, the policies and the area clipboard.** With `X60`. The
+- ✅ **O41 - The area, the policies and the area clipboard.** With `X60`. The
   design's points 7 and 8.
-  - An **area** type: rectangles over content lanes and curve lanes; a time
-    range and a set of regions convert to one.
-  - The policies the model owns are **arguments of the intents**: ripple
-    (off, per track, all tracks), overlap (layer, replace, crossfade),
-    automation follows, paste mode. Snap and the lock are resolved before an
-    intent is stated (snap is the application's arithmetic; a locked region
-    refuses with its reason).
-  - Intents over an area: **delete time** (ripple: everything after moves,
-    curves and markers included), **insert time**, **crop**, and the area's
-    cut, copy and paste. With automation follows, a region's move, copy and
-    paste take the track's curve spans under it, with edge points, and a
-    paste overwrites the destination's span on the curve of the same port.
-  - The clipboard's **curve rows**.
+  - An **area** type (`multitrack::area`): rectangles over content lanes and
+    curve lanes; a time range over some tracks (every lane of each, curves
+    included) and a set of regions convert to one, and the wire names it
+    either way.
+  - The policies the model owns are **arguments of the verbs that produce
+    intents**, not fields of an intent: ripple (off, per track, all tracks),
+    overlap (layer, replace, crossfade), automation follows, paste mode. An
+    intent stays what it was, so its inverse is still one intent; the verb
+    states every change the policy causes (`SetTakeLane`, `SetAutomation`,
+    the markers). `settle` is the one place an overlap or a follows is
+    applied to the intents a gesture produced, and the picture reads
+    through it. Snap is the application's arithmetic, resolved before; the
+    lock is `O42`'s.
+  - Verbs over an area: **delete** (ripple off leaves the gap, track closes
+    each lane's, all closes every lane and moves the markers, removing one
+    inside), **insert**, **crop**, and the area's copy and paste. A region
+    across an edge is cut with `split_region`'s halves, the outside piece
+    keeping its id and a new edge facing the area taking the default fade.
+    With automation follows, a region's move, copy and paste take the
+    track's curve spans under it, with edge points (the curve's value there),
+    and a paste overwrites the destination's span on the curve of the same
+    port; a toggle's span stays steps.
+  - The clipboard's **curve rows** (`CurveRow`: track, owner, port, span,
+    points) and the copied span; an unmatched row is reported in words and
+    never written onto another port. The handle answers the verbs read-only
+    (`area`, `copy`, `paste`), so both clients and the window apply the
+    intents as one entry of their own history.
 
   **Acceptance:** each policy changes each verb as the design states, tested
   verb by verb; a region moved with automation follows carries its track's

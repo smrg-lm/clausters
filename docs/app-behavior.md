@@ -529,6 +529,14 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **An edit's policy is an argument of the verb, never a field of the
+  edit.** What a delete closes up, what an overlap does, whether automation
+  follows and what a paste does to what is under it are passed to the verb
+  that produces the edits, which states every change they cause; the edits
+  themselves carry none, so an undo puts back exactly what was there. A
+  window keeps the policies it passes as window state, which no history
+  records; one that is a default of the document (whether an overlap
+  crossfades) is an edit of the document.
 - **A window is found as it was left, and what is kept is declared.** Each
   element names the props of its state that a later run finds
   (`Element::kept`), each window the widgets whose state it keeps

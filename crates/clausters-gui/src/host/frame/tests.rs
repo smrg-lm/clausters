@@ -288,6 +288,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         bars: Default::default(),
         grid: 0.0,
         grid_snap: true,
+        grid_relative: false,
         autofit: true,
         sel_start: 0.0,
         sel_len: 0.0,

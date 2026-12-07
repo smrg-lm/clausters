@@ -293,6 +293,103 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Whether a box the hand moves goes by whole grid steps** from where it
+     * was, keeping how far off a line it sat, rather than onto a line: the
+     * View menu's `grid_relative`, the window's own.
+     */
+    async gridRelative(): Promise<boolean> {
+        return Boolean((await this.editorVerb({ verb: "grid" })).relative);
+    }
+
+    /** Sets whether a box moves by whole grid steps. */
+    async setGridRelative(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.gridRelative())) {
+            await this.verb("grid_relative");
+        }
+    }
+
+    /**
+     * **Delete the time range a sweep left**, over the rows it crossed,
+     * closing the gap per track, or over every track while the ripple is
+     * `"all"`. The window's `delete_time`.
+     */
+    deleteTime(): Promise<boolean> {
+        return this.verb("delete_time");
+    }
+
+    /** **Insert as much time as the range a sweep left**, at its start, over the rows it crossed: the window's `insert_time`. */
+    insertTime(): Promise<boolean> {
+        return this.verb("insert_time");
+    }
+
+    /** **Crop to the range a sweep left**, over the rows it crossed: the window's `crop`. */
+    crop(): Promise<boolean> {
+        return this.verb("crop");
+    }
+
+    private async policies(): Promise<Record<string, unknown>> {
+        return this.editorVerb({ verb: "policies" });
+    }
+
+    /**
+     * **What closes up behind a delete** and moves for an insert: `"off"`,
+     * `"track"` or `"all"`: the Edit menu's Ripple, the window's own,
+     * passed to every verb.
+     */
+    async ripple(): Promise<string> {
+        return String((await this.policies()).ripple ?? "off");
+    }
+
+    /** Sets the window's ripple. */
+    async setRipple(ripple: "off" | "track" | "all"): Promise<void> {
+        await this.verb(`ripple_${ripple}`);
+    }
+
+    /**
+     * **What a box placed over another does to it**: `"layer"`, `"replace"`
+     * or `"crossfade"`, the Edit menu's Overlap. A layer and a crossfade are
+     * the multitrack's own default (`Multitrack.crossfade`, an edit); a
+     * replace is the window's.
+     */
+    async overlap(): Promise<string> {
+        return String((await this.policies()).overlap ?? "layer");
+    }
+
+    /** Sets what an overlap does. */
+    async setOverlap(overlap: "layer" | "replace" | "crossfade"): Promise<void> {
+        await this.verb(`overlap_${overlap}`);
+    }
+
+    /**
+     * **Whether automation follows the edits**: a box moved, copied or pasted
+     * takes the span of its track's curves under it: the Edit menu's entry,
+     * the window's own.
+     */
+    async follows(): Promise<boolean> {
+        return Boolean((await this.policies()).follows);
+    }
+
+    /** Sets whether automation follows the edits. */
+    async setFollows(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.follows())) {
+            await this.verb("follows");
+        }
+    }
+
+    /**
+     * **What a paste does to what is under it**: `"merge"`, `"overwrite"` or
+     * `"insert"`: the Edit menu's Paste mode, the window's own.
+     */
+    async pasteMode(): Promise<string> {
+        return String((await this.policies()).paste ?? "merge");
+    }
+
+    /** Sets what a paste does to what is under it. */
+    async setPasteMode(mode: "merge" | "overwrite" | "insert"): Promise<void> {
+        await this.verb(`paste_${mode}`);
+    }
+
+    /**
      * **What the window's time ruler counts in**: `"beats"` (bars and beats,
      * through the tempo map), `"time"` (minutes and seconds) or `"samples"` --
      * the View menu's Ruler, the window's own and no edit. The multitrack's ruler is over its tracks, bars and beats

@@ -75,6 +75,10 @@ pub struct Look<'a> {
     /// for draws as a box over nothing, which is honest: a window onto notes,
     /// or samples nobody has read in yet.
     pub sources: &'a dyn Buffers,
+    /// **The policies the window passes to every verb**: what follows a box
+    /// a hand moved and what its overlaps do
+    /// ([`clausters_document::multitrack::area::Policies`]).
+    pub policies: clausters_document::multitrack::area::Policies,
 }
 
 /// **Which server buffer a source was read into.**
@@ -381,6 +385,55 @@ pub fn curves(multitrack: &Multitrack) -> Vec<Value> {
         ]);
     }
     out
+}
+
+/// **The rows of the stack, top to bottom**, as the host lays them out: each
+/// track, then each of its curves that is shown, in the order [`curves`]
+/// lists them: a track's id, and the curve's for a curve's row. What a
+/// sweep's band of rows names.
+pub fn rows(multitrack: &Multitrack) -> Vec<(NodeId, Option<NodeId>)> {
+    let curves = picture::curves(multitrack);
+    let mut out = Vec::new();
+    for track in &multitrack.tracks {
+        out.push((track.id, None));
+        out.extend(
+            curves
+                .iter()
+                .filter(|c| c.owner == track.id && c.visible)
+                .map(|c| (track.id, Some(c.automation))),
+        );
+    }
+    out
+}
+
+/// **The area a time range over rows `[first, end)` is**: the span on the
+/// content of each track row and on each curve row; with no rows named,
+/// every lane of every track ([`Area::range`]). A window's sweep made into
+/// what the document's verbs act on.
+///
+/// [`Area::range`]: clausters_document::multitrack::area::Area::range
+pub fn area(
+    multitrack: &Multitrack,
+    (start, end): (f64, f64),
+    crossed: Option<(usize, usize)>,
+) -> clausters_document::multitrack::area::Area {
+    use clausters_document::multitrack::area::{Area, Rect};
+    let span = clausters_document::multitrack::Span::new(Second(start), Second(end));
+    let Some((first, last)) = crossed else {
+        return Area::range(multitrack, span, &[]);
+    };
+    let rects = rows(multitrack)
+        .into_iter()
+        .skip(first)
+        .take(last.saturating_sub(first))
+        .map(|(track, curve)| Rect {
+            track,
+            curve,
+            start: span.start,
+            end: span.end,
+        })
+        .collect();
+    Area { rects }
 }
 
 /// The **region automations** as flat quintuples: a layer inside the box it
@@ -786,6 +839,7 @@ pub fn props_json(multitrack: &str, rate: f64, sources: &str) -> String {
     let look = Look {
         rate,
         sources: &table,
+        policies: Default::default(),
     };
     Value::Object(props(&multitrack, &look)).to_string()
 }
@@ -991,6 +1045,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                     .filter(|_| rate > 0.0)
                     .map(|frames| frames as f64 / rate)
             },
+            &look.policies,
         )),
         "tracks" => Reading::of(picture::read_rows(multitrack, &strips(values))),
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
@@ -1132,6 +1187,7 @@ pub fn intake_value(
     let look = Look {
         rate,
         sources: &held,
+        policies: Default::default(),
     };
     intake(&multitrack, tag, values, &look)
 }
@@ -1273,6 +1329,7 @@ mod tests {
         let look = Look {
             rate: 1000.0,
             sources: &held,
+            policies: Default::default(),
         };
         // Every note, at its own frame of the sequence: which of them the box
         // holds is its window's, which the host reads them through.
@@ -1298,6 +1355,7 @@ mod tests {
         let look = Look {
             rate: 1000.0,
             sources: &empty,
+            policies: Default::default(),
         };
         assert!(notes(&multitrack, &look).is_empty());
     }
@@ -1411,6 +1469,7 @@ mod tests {
         let look = Look {
             rate: 48_000.0,
             sources: &held,
+            policies: Default::default(),
         };
 
         let rates = rates(&multitrack, &look);
@@ -1463,6 +1522,7 @@ mod tests {
         let look = Look {
             rate: 48_000.0,
             sources: &held,
+            policies: Default::default(),
         };
         assert!(rates(&multitrack, &look).is_empty());
         assert_eq!(clips(&multitrack, &look)[4], json!(24_000.0));
@@ -1498,6 +1558,7 @@ mod tests {
         Look {
             rate: 48_000.0,
             sources,
+            policies: Default::default(),
         }
     }
 
@@ -2047,6 +2108,7 @@ mod tests {
         let known = Look {
             rate: 48_000.0,
             sources: &held,
+            policies: Default::default(),
         };
         let refused = reading(&multitrack, "join", &[json!("10"), json!("11")], &known);
         assert!(refused.intents.is_empty(), "{:?}", refused.intents);
@@ -2157,6 +2219,7 @@ mod tests {
         let look = Look {
             rate: 48_000.0,
             sources: &table,
+            policies: Default::default(),
         };
         let intents = read(&multitrack, "join", &[json!("20"), json!("21")], &look);
         let [

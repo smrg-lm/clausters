@@ -472,6 +472,7 @@ impl Gestures {
                     origin_y: cy,
                     value: value.zip(anchor_v),
                     element: (!range).then_some(element),
+                    banded: range.then_some(element),
                 });
                 out.push(GestureEffect::Redraw(def_id));
                 true
