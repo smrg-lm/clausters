@@ -141,9 +141,11 @@ pub fn quads(points: &[Point]) -> Vec<f64> {
 }
 
 /// **The value range of the parameter a curve automates**, out of its target:
-/// `{"cc": n}` 0 to 127, `{"bend": ...}` 2 semitones either way, `{"pressure":
-/// ...}`, `{"timbre": ...}`, `{"control": name}` and anything else 0 to 1 --
-/// and a `min`/`max` on the target wins, either end alone.
+/// `{"port": name}` the strip's table's range for that port
+/// (`clausters_core::graphs::mixer::ports`), `{"cc": n}` 0 to 127, `{"bend":
+/// ...}` 2 semitones either way, `{"pressure": ...}`, `{"timbre": ...}`,
+/// `{"control": name}` and anything else 0 to 1 -- and a `min`/`max` on the
+/// target wins, either end alone.
 ///
 /// **The document says what a curve automates and never reads it**, so the
 /// range is a fact about the parameter and is stated where the parameter is.
@@ -153,7 +155,14 @@ pub fn range(target: &Value) -> (f64, f64) {
     let target = target.as_object();
     let has = |key: &str| target.is_some_and(|t| t.contains_key(key));
     let read = |key: &str| target.and_then(|t| t.get(key)).and_then(Value::as_f64);
-    let (min, max) = if has("cc") {
+    let strip = target
+        .filter(|t| !t.contains_key("owner"))
+        .and_then(|t| t.get("port"))
+        .and_then(Value::as_str)
+        .and_then(clausters_core::graphs::mixer::ports::strip_port);
+    let (min, max) = if let Some(port) = strip {
+        (port.min, port.max)
+    } else if has("cc") {
         (0.0, 127.0)
     } else if has("bend") {
         (-2.0, 2.0)
@@ -230,6 +239,12 @@ mod tests {
         assert_eq!(range(&json!({"bend": true, "channel": 1})), (-2.0, 2.0));
         assert_eq!(range(&json!({"pressure": true})), (0.0, 1.0));
         assert_eq!(range(&json!({"port": 3})), (0.0, 1.0), "a level, unity");
+        assert_eq!(
+            range(&json!({"port": "pan"})),
+            (-1.0, 1.0),
+            "the strip's table"
+        );
+        assert_eq!(range(&json!({"port": "width"})), (0.0, 2.0));
         assert_eq!(range(&json!({"bend": true, "max": 12.0})), (-2.0, 12.0));
         assert_eq!(range(&json!({"min": -1.0, "max": 1.0})), (-1.0, 1.0));
         assert_eq!(range(&Value::Null), (0.0, 1.0));

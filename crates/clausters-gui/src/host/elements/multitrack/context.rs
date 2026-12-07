@@ -14,6 +14,8 @@ use crate::host::menu::Entry;
 
 /// Shows or hides one curve: `show:<name>:<1|0>`.
 const SHOW: &str = "show";
+/// Asks for a curve over a port of an owner's strip: `curve:<owner>:<port>`.
+const CURVE: &str = "curve";
 /// Adds a track: `add_track:<at>`, or bare for one after the held track.
 const ADD_TRACK: &str = "add_track";
 /// Every row back at the height its multitrack states.
@@ -33,6 +35,7 @@ impl Multitrack {
         if let Some((clip, _)) = self.clip_at(input, at) {
             let owner = &self.clips[clip].name;
             out.extend(self.curve_checks(&self.layers, owner, "No clip automation"));
+            out.extend(self.curve_offers(&self.layers, owner));
             out.push(Entry::separator());
         }
         let track = match self.row_kind(input, at.1) {
@@ -46,6 +49,7 @@ impl Multitrack {
         if let Some(i) = track.filter(|_| out.is_empty()) {
             let owner = &self.tracks[i].name;
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
+            out.extend(self.curve_offers(&self.curves, owner));
             out.push(Entry::separator());
         }
         let at = track.map_or(self.tracks.len(), |i| i + 1);
@@ -83,6 +87,27 @@ impl Multitrack {
         }
     }
 
+    /// **An entry per port of the strip `owner` has no curve over**: every
+    /// port of its strip is a curve target, and the menu offers the ones not
+    /// taken, in the strip's table's order.
+    pub(super) fn curve_offers(&self, curves: &[model::Curve], owner: &str) -> Vec<Entry> {
+        let taken: Vec<&str> = curves
+            .iter()
+            .filter(|c| c.owner == owner)
+            .filter_map(|c| self.targets.get(&c.name).map(String::as_str))
+            .collect();
+        clausters_core::graphs::mixer::ports::STRIP
+            .iter()
+            .filter(|port| !taken.contains(&port.name))
+            .map(|port| {
+                Entry::action(
+                    &format!("Add {} Curve", port_label(port.name)),
+                    &format!("{CURVE}:{owner}:{}", port.name),
+                )
+            })
+            .collect()
+    }
+
     /// **A command an entry named**: `None` for a word that is not this
     /// element's.
     pub(super) fn commanded(&mut self, name: &str) -> Option<Events> {
@@ -91,6 +116,16 @@ impl Multitrack {
             SHOW => {
                 let (curve, on) = rest.rsplit_once(':')?;
                 Some(self.show_curve(curve, on == "1"))
+            }
+            // **A curve asked for**: the owner makes it, as it makes a track,
+            // and answers with the picture that holds it.
+            CURVE => {
+                let (owner, port) = rest.rsplit_once(':')?;
+                Some(Events::message(vec![
+                    OscType::String(CURVE.into()),
+                    OscType::String(owner.to_string()),
+                    OscType::String(port.to_string()),
+                ]))
             }
             ADD_TRACK => {
                 let at = rest
@@ -189,5 +224,17 @@ impl Multitrack {
             .iter()
             .map(|c| (c.name.clone(), c.height))
             .collect();
+    }
+}
+
+/// **What a header and a menu call a port of the strip**: the field's names
+/// for the fader and the image.
+pub(super) fn port_label(port: &str) -> &str {
+    match port {
+        clausters_core::graphs::mixer::GAIN => "Volume",
+        clausters_core::graphs::mixer::PAN => "Pan",
+        clausters_core::graphs::mixer::WIDTH => "Width",
+        clausters_core::graphs::mixer::MUTE => "Mute",
+        other => other,
     }
 }

@@ -48,7 +48,9 @@
  * - A {@link Track} holds several take lanes and **plays one**, which is what
  *   comping is: record six passes into six take lanes, then take from each.
  * - An {@link Automation} is a curve over one parameter, in the multitrack's
- *   time.
+ *   time: a port of its track's or its region's strip, named by the holder
+ *   and the port (`track.automation.find("pan")`). {@link stripPorts} says
+ *   what each port is.
  * - A {@link Multitrack} is the tracks plus what the multitrack has one of: the
  *   tempo map, the meter map, the markers, the loop and punch spans. They are
  *   on the multitrack and not on a track precisely so that no two tracks can
@@ -1231,6 +1233,7 @@ export {
     TakeLanes,
     Track,
     Tracks,
+    stripPorts,
 } from "./document/multitrack.ts";
 export type {
     CurveHolder,

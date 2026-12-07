@@ -305,6 +305,7 @@
         "region 3",
         12
       ],
+      "colors": [],
       "curves": [
         "4",
         "1",
@@ -371,6 +372,7 @@
         0.0
       ],
       "rates": [],
+      "targets": [],
       "tracks": [
         "1",
         "drums",
@@ -378,7 +380,9 @@
         true,
         false,
         0.5,
-        true
+        true,
+        0.0,
+        1.0
       ]
     }
   },
@@ -483,6 +487,7 @@
         "region 3",
         -1
       ],
+      "colors": [],
       "curves": [
         "4",
         "1",
@@ -549,6 +554,7 @@
         0.0
       ],
       "rates": [],
+      "targets": [],
       "tracks": [
         "1",
         "drums",
@@ -556,7 +562,9 @@
         true,
         false,
         0.5,
-        true
+        true,
+        0.0,
+        1.0
       ]
     }
   },
@@ -677,6 +685,7 @@
         "region 3",
         12
       ],
+      "colors": [],
       "curves": [
         "4",
         "1",
@@ -743,6 +752,7 @@
         0.0
       ],
       "rates": [],
+      "targets": [],
       "tracks": [
         "1",
         "drums",
@@ -750,7 +760,9 @@
         true,
         false,
         0.5,
-        true
+        true,
+        0.0,
+        1.0
       ]
     }
   },
@@ -1197,7 +1209,9 @@
         true,
         false,
         0.25,
-        true
+        true,
+        0.0,
+        1.0
       ],
       "state": {
         "version": 1,

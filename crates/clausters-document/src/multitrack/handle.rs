@@ -31,7 +31,12 @@ use crate::intent::{Against, Rules};
 /// - `"automation"` with `id`: `{"track"?, "region"?, "automation"}` -- which
 ///   holds it, and the curve -- or `null`.
 /// - `"marker"` with `id`: the marker, or `null`.
-/// - `"mint"` with `count`: `{"ids": [id]}`, ids nothing in the multitrack
+/// - `"curve"` with `owner` (a track or a region) and `port`: `{"intent"}`,
+///   the edit that gives the owner a curve over that port of its strip, or
+///   shows the one it has ([`super::target::add_curve`]); `null` when there
+///   is nothing to do. Read only: the caller applies the edit, as a hand's
+///   menu does.
+/// - `"mint" with `count`: `{"ids": [id]}`, ids nothing in the multitrack
 ///   names, in order. Minted from what is there: an id an undo took away may
 ///   come back, which is safe because recording any edit drops the redo that
 ///   could have brought the old one back.
@@ -76,6 +81,10 @@ pub enum Request {
     },
     Marker {
         id: Option<NodeId>,
+    },
+    Curve {
+        owner: Option<NodeId>,
+        port: Option<String>,
     },
     Mint {
         #[serde(default = "one")]
@@ -157,6 +166,12 @@ impl Request {
             Self::Automation { id } => id.map_or(Value::Null, |id| automation(multitrack, id)),
             Self::Marker { id } => id.and_then(|id| multitrack.markers.iter().find(|m| m.id == id))
                 .map_or(Value::Null, |m| serde_json::to_value(m).unwrap_or(Value::Null)),
+            Self::Curve { owner, port } => {
+                let intent = owner.zip(port.as_deref()).and_then(|(owner, port)| {
+                    super::target::add_curve(multitrack, owner, port)
+                });
+                json!({ "intent": intent })
+            }
             Self::Mint { count } => {
                 let first = fresh(multitrack);
                 json!({ "ids": (first..first + count).collect::<Vec<_>>() })
@@ -290,6 +305,26 @@ mod tests {
         assert_eq!(
             call(&mut mt, json!({"verb": "state"})),
             json!({"tracks": [{"id": 1}]})
+        );
+    }
+
+    /// **A curve asked for by its owner and port** answers the edit that
+    /// makes it, and applying that edit is the caller's.
+    #[test]
+    fn a_curve_is_asked_for_by_its_owner_and_port() {
+        let mut mt = multitrack();
+        let asked = call(&mut mt, json!({"verb": "curve", "owner": 1, "port": "pan"}));
+        assert_eq!(asked["intent"]["intent"], json!("settracks"));
+        assert!(mt.tracks[0].automation.is_empty(), "nothing applied");
+        let none = call(
+            &mut mt,
+            json!({"verb": "curve", "owner": 1, "port": "nope"}),
+        );
+        assert_eq!(none, json!({"intent": null}));
+        let whole = call(&mut mt, json!({"verb": "track", "id": 1, "whole": true}));
+        assert_eq!(
+            (whole["pan"].clone(), whole["width"].clone()),
+            (json!(0.0), json!(1.0))
         );
     }
 

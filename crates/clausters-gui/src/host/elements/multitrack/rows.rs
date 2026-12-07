@@ -237,6 +237,31 @@ impl Multitrack {
         self.hidden.iter().any(|h| h == name)
     }
 
+    /// **Every curve over a port that only steps edits as steps** (a mute's):
+    /// the body of each curve the `targets` prop names a toggle or a stepped
+    /// port of, by the strip's table.
+    pub(super) fn mark_steps(&mut self) {
+        for (name, body) in &mut self.bodies {
+            let steps = self
+                .targets
+                .get(name)
+                .and_then(|port| clausters_core::graphs::mixer::ports::strip_port(port))
+                .is_some_and(|port| {
+                    port.domain != clausters_core::graphs::mixer::ports::Domain::Continuous
+                });
+            body.set("steps", &Value::from(steps));
+        }
+    }
+
+    /// **The color a box is drawn in**: its own, else its track's, else the
+    /// theme's (`None`).
+    pub(super) fn box_color(&self, clip: &Clip) -> Option<clausters_gui_draw::theme::Color> {
+        self.colors
+            .get(&clip.name)
+            .or_else(|| self.colors.get(&clip.track))
+            .copied()
+    }
+
     /// The track header a track's own props ask for. Presence-driven, like every
     /// header here: a track that carries no mixer state offers no controls.
     pub(super) fn header(&self, track: &TrackRow, indent: f32) -> track::Header {
@@ -244,8 +269,18 @@ impl Multitrack {
             w: (indent > 0.0).then_some(indent),
             mute: Some(track.mute),
             solo: Some(track.solo),
-            level: Some(track.gain),
-            live_level: self.automation_of(track, LEVEL_PORT).is_some(),
+            // **A dial per port of the strip a hand turns**: its volume, its
+            // pan and its width, each over the range the strip's table gives
+            // it, and each drawn live where a curve drives it.
+            dials: DIAL_PORTS
+                .iter()
+                .map(|&port| track::Dial {
+                    port,
+                    fraction: dial_fraction(port, port_value(track, port)),
+                    live: self.automation_of(track, port).is_some(),
+                })
+                .collect(),
+            color: self.colors.get(&track.name).copied(),
             // **Offered on every track, including the ones with nothing to
             // show** *(asked for by the user 2026-09-12)*. The first press on a
             // bare track is what **adds** its gain automation, the way a double
@@ -316,7 +351,8 @@ impl Multitrack {
             return value;
         };
         let at = time.and_then(|t| t.head.or(t.cursor)).unwrap_or(0.0);
-        let read = points::value_at(curve.points(), at).clamp(0.0, 1.0);
+        let (lo, hi) = port_range(port);
+        let read = points::value_at(curve.points(), at).clamp(lo, hi);
         self.read_controls
             .borrow_mut()
             .insert((track.name.clone(), port.to_string()), read);
@@ -328,7 +364,11 @@ impl Multitrack {
     /// meter costs a frame's read rather than a message.
     pub(super) fn live_header(&self, track: &TrackRow, ctx: &Ctx) -> track::Header {
         let mut header = self.header(track, ctx.indent);
-        header.level = Some(self.control_value(track, LEVEL_PORT, track.gain, ctx.time));
+        for dial in &mut header.dials {
+            let value =
+                self.control_value(track, dial.port, port_value(track, dial.port), ctx.time);
+            dial.fraction = dial_fraction(dial.port, value);
+        }
         let Some(meter) = self.meters.get(&track.name) else {
             return header;
         };
@@ -345,4 +385,41 @@ impl Multitrack {
         }
         header
     }
+}
+
+/// **The ports a header's dials control**, in the order they are drawn.
+pub(super) const DIAL_PORTS: [&str; track::MAX_DIALS] = [
+    clausters_core::graphs::mixer::GAIN,
+    clausters_core::graphs::mixer::PAN,
+    clausters_core::graphs::mixer::WIDTH,
+];
+
+/// What a track's own field says of `port`, where no curve drives it.
+pub(super) fn port_value(track: &TrackRow, port: &str) -> f32 {
+    match port {
+        clausters_core::graphs::mixer::PAN => track.pan,
+        clausters_core::graphs::mixer::WIDTH => track.width,
+        _ => track.gain,
+    }
+}
+
+/// **The range a dial of `port` turns through**: the strip's table's.
+pub(super) fn port_range(port: &str) -> (f32, f32) {
+    clausters_core::graphs::mixer::ports::strip_port(port)
+        .map_or((0.0, 1.0), |spec| (spec.min as f32, spec.max as f32))
+}
+
+/// Where `value` stands on a dial of `port`, as a fraction of its range.
+pub(super) fn dial_fraction(port: &str, value: f32) -> f32 {
+    let (lo, hi) = port_range(port);
+    if hi <= lo {
+        return 0.0;
+    }
+    ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+}
+
+/// The value a dial of `port` at `fraction` stands for.
+pub(super) fn dial_value(port: &str, fraction: f32) -> f32 {
+    let (lo, hi) = port_range(port);
+    lo + fraction.clamp(0.0, 1.0) * (hi - lo)
 }

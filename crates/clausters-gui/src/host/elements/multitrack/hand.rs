@@ -52,11 +52,9 @@ pub(super) struct Sizing {
 /// track, the port and the value it holds, and the two alone as it lets go.
 const PORT_HOLD: &str = "port_hold";
 
-/// The parameter of a track's graph its header's level knob is the control of.
-pub(super) const LEVEL_PORT: &str = "gain";
-
-/// A **level knob** the hand is on, kept for the same reason a clip's grab is:
-/// the value is read from the pointer against what the press found.
+/// A **dial** the hand is on (a volume, a pan, a width), kept for the same
+/// reason a clip's grab is: the value is read from the pointer against what
+/// the press found.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Fading {
     pub(super) track: usize,
@@ -64,7 +62,8 @@ pub(super) struct Fading {
     pub(super) port: &'static str,
     /// The knob's own cell -- how far a full turn is, in pixels.
     pub(super) cell: Rect,
-    /// The level the press found: a turn is measured from it.
+    /// Where the dial stood at the press, as a fraction of its range: a turn
+    /// is measured from it.
     pub(super) from: f32,
     /// The y the press landed at, which the drag is measured against.
     pub(super) at: f64,
@@ -209,8 +208,11 @@ impl Multitrack {
                     ..Take::default()
                 })
             }
-            track::HeaderPart::Level => {
-                let Some(cell) = parts.level else {
+            track::HeaderPart::Dial(dial) => {
+                let Some(cell) = parts.dials.get(dial).copied().flatten() else {
+                    return Claim::Decline;
+                };
+                let Some(&port) = rows::DIAL_PORTS.get(dial) else {
                     return Claim::Decline;
                 };
                 // **Relative**: a knob turns by the distance a drag travels,
@@ -223,15 +225,15 @@ impl Multitrack {
                 let from = self
                     .read_controls
                     .borrow()
-                    .get(&(row.name.clone(), LEVEL_PORT.to_string()))
+                    .get(&(row.name.clone(), port.to_string()))
                     .copied()
-                    .filter(|_| self.automation_of(row, LEVEL_PORT).is_some())
-                    .unwrap_or(row.gain);
+                    .filter(|_| self.automation_of(row, port).is_some())
+                    .unwrap_or_else(|| rows::port_value(row, port));
                 self.fading = Some(Fading {
                     track,
-                    port: LEVEL_PORT,
+                    port,
                     cell,
-                    from,
+                    from: rows::dial_fraction(port, from),
                     at: at.1,
                     held: None,
                 });
@@ -543,7 +545,8 @@ impl Multitrack {
             return Events::none();
         }
         if let Some(mut f) = self.fading {
-            let level = track::level_after(f.from, at.1 - f.at, f.cell);
+            let turned = track::level_after(f.from, at.1 - f.at, f.cell);
+            let level = rows::dial_value(f.port, turned);
             let row = &self.tracks[f.track];
             if self.automation_of(row, f.port).is_some() {
                 let name = row.name.clone();
@@ -556,8 +559,12 @@ impl Multitrack {
                     OscType::Float(level),
                 ]);
             }
-            let track = f.track;
-            self.tracks[track].gain = level;
+            let track = &mut self.tracks[f.track];
+            match f.port {
+                clausters_core::graphs::mixer::PAN => track.pan = level,
+                clausters_core::graphs::mixer::WIDTH => track.width = level,
+                _ => track.gain = level,
+            }
             return self.tracks_event();
         }
         let Some(grab) = self.grab else {

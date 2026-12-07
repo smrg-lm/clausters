@@ -98,6 +98,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
         colors: parse_colors(props),
+        targets: parse_targets(props.get("targets")),
         tell_marks: props
             .get("tell_marks")
             .and_then(parse::truthy)
@@ -137,6 +138,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         block: Vec::new(),
         fading: None,
     };
+    made.mark_steps();
     if let Some(lists) = props.get("lists") {
         made.set_lists(parse_lists(lists));
     }
@@ -154,7 +156,7 @@ pub(super) fn parse_tracks(props: &Map<String, Value>) -> Vec<TrackRow> {
         return Vec::new();
     };
     items
-        .as_chunks::<7>()
+        .as_chunks::<9>()
         .0
         .iter()
         .filter_map(|c| {
@@ -166,6 +168,8 @@ pub(super) fn parse_tracks(props: &Map<String, Value>) -> Vec<TrackRow> {
                 solo: truthy(&c[4]).unwrap_or(false),
                 gain: c[5].as_f64().unwrap_or(1.0) as f32,
                 curves: truthy(&c[6]).unwrap_or(true),
+                pan: c[7].as_f64().unwrap_or(0.0) as f32,
+                width: c[8].as_f64().unwrap_or(1.0) as f32,
             })
         })
         .collect()
@@ -376,6 +380,25 @@ pub(super) fn parse_rates(props: &Map<String, Value>) -> HashMap<String, f64> {
 /// The `colors` prop: the flat `box color` pairs, each color `"#rrggbb"` or
 /// `"#rrggbbaa"`. A color that does not parse is dropped, and the box is
 /// drawn in the theme's.
+/// The `targets` prop: flat `curve port` pairs, as a map by curve name.
+pub(super) fn parse_targets(value: Option<&Value>) -> HashMap<String, String> {
+    let Some(value) = value else {
+        return HashMap::new();
+    };
+    let Some(Value::Array(items)) = parse::as_array_props("targets", value)
+        .get("targets")
+        .cloned()
+    else {
+        return HashMap::new();
+    };
+    items
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| Some((pair[0].as_str()?.to_string(), pair[1].as_str()?.to_string())))
+        .collect()
+}
+
 pub(super) fn parse_colors(
     props: &Map<String, Value>,
 ) -> HashMap<String, clausters_gui_draw::theme::Color> {
@@ -579,12 +602,14 @@ impl Multitrack {
                 // to the next point somebody drags.
                 self.zoom_rows();
                 self.bodies = self.rebuilt(&self.curves, &self.layers);
+                self.mark_steps();
                 true
             }
             // **The clip envelopes**: layers inside the boxes they name.
             "layers" => {
                 self.layers = parse_layers(&parse::as_array_props("layers", v));
                 self.bodies = self.rebuilt(&self.curves, &self.layers);
+                self.mark_steps();
                 true
             }
             // The break-points of every curve there is, in one list: a curve
@@ -620,6 +645,11 @@ impl Multitrack {
             }
             "colors" => {
                 self.colors = parse_colors(&parse::as_array_props("colors", v));
+                true
+            }
+            "targets" => {
+                self.targets = parse_targets(Some(v));
+                self.mark_steps();
                 true
             }
             // **The takes drawn from their files**, replaced whole

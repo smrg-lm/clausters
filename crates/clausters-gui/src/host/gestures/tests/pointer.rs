@@ -216,7 +216,7 @@ fn a_multitrack_box_says_which_part_a_press_takes() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1],
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
              "clips":["a","one",0,1000,0,"",-1, "b","one",9000,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -320,7 +320,7 @@ fn on_a_plane() -> Vec<(&'static str, &'static str)> {
         (
             "multitrack",
             r#""type":"multitrack","ruler":"samples","sample_rate":48000,
-               "tracks":["one","",120,0,0,1.0,1],"clips":["a","one",0,1000,0,"",-1]"#,
+               "tracks":["one","",120,0,0,1.0,1, 0, 1],"clips":["a","one",0,1000,0,"",-1]"#,
         ),
         (
             "signal",

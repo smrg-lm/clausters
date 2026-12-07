@@ -435,7 +435,7 @@ fn a_tall_multitracks_meters_stay_inside_it() {
     const TALL: &str = r#"{"type":"window","children":[
             {"id":2,"type":"label","text":"above","h":40},
             {"id":5,"type":"multitrack",
-             "tracks":["one","",250,0,0,1.0,1,"two","",250,0,0,1.0,1,"three","",250,0,0,1.0,1],
+             "tracks":["one","",250,0,0,1.0,1, 0, 1,"two","",250,0,0,1.0,1, 0, 1,"three","",250,0,0,1.0,1, 0, 1],
              "meters":["one",10,12,2,"two",14,16,2,"three",18,20,2],
              "clips":["a","one",0,48000,0,"a",-1]},
             {"id":7,"type":"label","text":"below","h":40}]}"#;
@@ -1233,7 +1233,7 @@ const MOVING: &str = r#"{"type":"window","children":[
         {"id":4,"type":"score","playhead_at":0,"vb":[100,100],"prims":[],
          "cursors":[{"t":0,"x":10,"y0":10,"y1":90},{"t":500,"x":60,"y0":10,"y1":90}]},
         {"id":5,"type":"multitrack","playhead_at":0,
-         "tracks":["one","",100,0,0,1.0,1],"meters":["one",10,12,2],
+         "tracks":["one","",100,0,0,1.0,1, 0, 1],"meters":["one",10,12,2],
          "clips":["a","one",0,48000,0,"a",-1]},
         {"id":6,"type":"meter","bus":20,"rate":"control","h":80},
         {"id":7,"type":"progress","h":30}]}"#;

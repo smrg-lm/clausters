@@ -155,8 +155,11 @@ impl Multitrack {
             if shown(at[i]) && self.meters.contains_key(&track.name) {
                 track::draw_meters(d, at[i], &self.live_header(track, ctx), ctx.indent);
             }
-            if shown(at[i]) && self.automation_of(track, LEVEL_PORT).is_some() {
-                track::draw_level(d, at[i], &self.live_header(track, ctx), ctx.indent);
+            let live = rows::DIAL_PORTS
+                .iter()
+                .any(|port| self.automation_of(track, port).is_some());
+            if shown(at[i]) && live {
+                track::draw_dials(d, at[i], &self.live_header(track, ctx), ctx.indent);
             }
         }
         if let Some(time) = ctx.time
@@ -217,10 +220,8 @@ impl Multitrack {
                         w: (ctx.indent > 0.0).then_some(ctx.indent),
                         mute: None,
                         solo: None,
-                        level: None,
-                        live_level: false,
                         curves: None,
-                        meters: Vec::new(),
+                        ..track::Header::default()
                     },
                     false,
                     ctx.indent,
@@ -257,7 +258,7 @@ impl Multitrack {
                 theme: d.theme.clone(),
                 metrics: *d.m,
                 selected,
-                color: self.colors.get(&clip.name).copied(),
+                color: self.box_color(clip),
                 space,
                 contents: self.contents,
                 text: clausters_gui_draw::font::generation(),
@@ -274,7 +275,7 @@ impl Multitrack {
     /// keeps of it.
     fn paint_box(&self, d: &mut Draw, n: usize, cr: Rect, space: &TimeSpace, selected: bool) {
         let clip = &self.clips[n];
-        track::draw_clip(d, cr, selected, self.colors.get(&clip.name).copied());
+        track::draw_clip(d, cr, selected, self.box_color(clip));
         // **The base view is what its contents are.** Samples are the
         // audio editor's view of the take, drawn in the box's own slot
         // over the box's window onto it ([`Self::view_slots`]) -- so they

@@ -295,8 +295,9 @@ fn a_bar_entry_is_its_verb_performed() {
 /// A multitrack whose one track has two curves, one of them shown.
 const STACK: &str = r#"{"type":"window","margin":0,"flow":"col","children":[
     {"id":70,"type":"multitrack","link":9,"snap":0,"h":300,"sample_rate":48000,
-     "tracks":["10", "bass", 120, 0, 0, 1.0, 1],
+     "tracks":["10", "bass", 120, 0, 0, 1.0, 1, 0, 1],
      "curves":["31","10","gain",0,1,40, "32","10","pan",0,1,40],
+     "targets":["31","gain","32","pan"],
      "hidden":"32",
      "clips":["a","10",0,1000,0,"",-1, "b","10",4000,1000,0,"",-1]}]}"#;
 
@@ -324,6 +325,8 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         [
             "gain",
             "pan",
+            "Add Width Curve",
+            "Add Mute Curve",
             "",
             "Add Track",
             "",
@@ -392,7 +395,7 @@ fn a_box_dragged_past_the_end_lengthens_the_axis() {
     let mut host = host_from(
         r#"{"type":"window","margin":0,"flow":"col","children":[
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":300,"sample_rate":48000,
-             "tracks":["10", "one", 120, 0, 0, 1.0, 1],
+             "tracks":["10", "one", 120, 0, 0, 1.0, 1, 0, 1],
              "clips":["a","10",0,48000,0,"",-1, "b","10",96000,48000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();

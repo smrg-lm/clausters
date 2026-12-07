@@ -455,6 +455,15 @@
   }
  },
  {
+  "builder": "code",
+  "option": "base",
+  "value": "q",
+  "tree": {
+   "type": "code",
+   "base": "q"
+  }
+ },
+ {
   "builder": "curve",
   "option": "points",
   "value": [
@@ -4326,6 +4335,28 @@
  },
  {
   "builder": "table",
+  "option": "fit",
+  "value": true,
+  "tree": {
+   "type": "table",
+   "fit": 1
+  }
+ },
+ {
+  "builder": "table",
+  "option": "carry",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "table",
+   "carry": {
+    "a": "b"
+   }
+  }
+ },
+ {
+  "builder": "table",
   "option": "color",
   "value": "q",
   "tree": {
@@ -4909,11 +4940,33 @@
  },
  {
   "builder": "view",
+  "option": "dock_icon",
+  "value": "q",
+  "tree": {
+   "type": "window",
+   "dock_icon": "q"
+  }
+ },
+ {
+  "builder": "view",
   "option": "remember",
   "value": "q",
   "tree": {
    "type": "window",
    "remember": "q"
+  }
+ },
+ {
+  "builder": "view",
+  "option": "kept",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "window",
+   "kept": {
+    "a": "b"
+   }
   }
  },
  {
@@ -5750,11 +5803,33 @@
  },
  {
   "builder": "window",
+  "option": "dock_icon",
+  "value": "q",
+  "tree": {
+   "type": "window",
+   "dock_icon": "q"
+  }
+ },
+ {
+  "builder": "window",
   "option": "remember",
   "value": "q",
   "tree": {
    "type": "window",
    "remember": "q"
+  }
+ },
+ {
+  "builder": "window",
+  "option": "kept",
+  "value": {
+   "a": "b"
+  },
+  "tree": {
+   "type": "window",
+   "kept": {
+    "a": "b"
+   }
   }
  },
  {

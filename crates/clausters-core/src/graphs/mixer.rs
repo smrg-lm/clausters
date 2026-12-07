@@ -65,6 +65,8 @@ use serde_json::{Value, json};
 
 use crate::math::envshape;
 
+pub mod ports;
+
 /// The prefix every def here is named with. Deliberately not `track` or `clip`
 /// on their own: a def name is global, and those two words are the most
 /// ambiguous ones available.

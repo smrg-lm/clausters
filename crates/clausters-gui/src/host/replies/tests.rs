@@ -861,7 +861,7 @@ fn a_spectral_boxs_columns_are_asked_and_placed_under_its_key() {
     let def = format!(
         r#"{{"type":"window","title":"w","children":[
              {{"id":40,"type":"multitrack","view":"spectrogram",
-               "tracks":["one","",100,0,0,1,1],
+               "tracks":["one","",100,0,0,1,1, 0, 1],
                "clips":["a","one",0,{frames},0,"",1],
                "lists":{{"1":{{"channels":1,"sample_rate":48000,"parts":[
                  {{"path":"{a}","peaks":"{a_peaks}","start":0,"frames":{frames},

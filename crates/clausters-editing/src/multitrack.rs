@@ -292,8 +292,8 @@ fn domain(curve: &picture::Curve) -> (f64, f64) {
     crate::points::range(&curve.target.0)
 }
 
-/// The rows as the widget's flat sextuples: name, label, height, mute, solo,
-/// gain.
+/// The rows as the widget's flat nonuples: name, label, height, mute, solo,
+/// gain, curves shown, pan, width.
 pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
     let mut out = Vec::new();
     for row in picture::rows(multitrack) {
@@ -305,6 +305,8 @@ pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
             json!(row.solo),
             json!(row.gain),
             json!(row.curves),
+            json!(row.pan),
+            json!(row.width),
         ]);
     }
     out
@@ -568,12 +570,33 @@ pub fn names_json(multitrack: &str) -> String {
     names(&multitrack).to_string()
 }
 
-/// **The boxes drawn in a color of their own**, as flat `box color` pairs:
-/// the regions that state one. A box not named is drawn in the theme's.
+/// **The rows and boxes drawn in a color of their own**, as flat `name
+/// color` pairs: the tracks and the regions that state one. A box not named
+/// is drawn in its track's, and a track not named in the theme's.
 pub fn colors(multitrack: &Multitrack) -> Vec<Value> {
-    picture::boxes(multitrack)
+    let rows = picture::rows(multitrack)
         .into_iter()
-        .filter_map(|box_| Some([json!(box_.region.0.to_string()), json!(box_.color?)]))
+        .filter_map(|row| Some([json!(row.track.0.to_string()), json!(row.color?)]));
+    let boxes = picture::boxes(multitrack)
+        .into_iter()
+        .filter_map(|box_| Some([json!(box_.region.0.to_string()), json!(box_.color?)]));
+    rows.chain(boxes).flatten().collect()
+}
+
+/// **Which port of its holder's strip each curve drives**, as flat `curve
+/// port` pairs, rows and layers alike: what a lane is drawn and edited as
+/// (a toggle's only steps, by the strip's table) and which ports of an owner
+/// a menu still offers a curve for. A curve whose target names no port of
+/// the strip is not here.
+pub fn targets(multitrack: &Multitrack) -> Vec<Value> {
+    picture::curves(multitrack)
+        .iter()
+        .chain(&picture::layers(multitrack))
+        .filter_map(|curve| {
+            let target = clausters_document::multitrack::target::CurveTarget::read(&curve.target)?;
+            target.port()?;
+            Some([json!(curve.automation.0.to_string()), json!(target.port)])
+        })
         .flatten()
         .collect()
 }
@@ -598,6 +621,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
+    out.insert("targets".into(), Value::Array(targets(multitrack)));
     out.insert("notes".into(), Value::Array(notes(multitrack, look)));
     out
 }
@@ -773,9 +797,8 @@ pub fn tempo_map(multitrack: &Multitrack) -> TempoMap {
 }
 
 /// What the `tracks` prop takes and reports: flat `name label height mute solo
-/// gain curves` septuples -- the same width the `clips` prop happens to be, and
-/// a different seven fields.
-pub const TRACK_FIELDS: usize = 7;
+/// gain curves pan width` nonuples.
+pub const TRACK_FIELDS: usize = 9;
 
 /// What the `clips` prop takes and reports: flat `name track at duration start
 /// label source` septuples.
@@ -865,6 +888,8 @@ fn strips(values: &[Value]) -> Vec<picture::Strip> {
             solo: number(&group[4]) != 0.0,
             gain: number(&group[5]),
             curves: number(&group[6]) != 0.0,
+            pan: number(&group[7]),
+            width: number(&group[8]),
         })
         .collect()
 }
@@ -899,7 +924,10 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
 /// list was two tags short: a curve dragged in a host with no client attached
 /// reached nobody, and so did a `join`. A caller asks; nobody restates.
 pub fn answers(tag: &str) -> bool {
-    matches!(tag, "clips" | "tracks" | "points" | "join" | "shown")
+    matches!(
+        tag,
+        "clips" | "tracks" | "points" | "join" | "shown" | "curve"
+    )
 }
 
 /// **What a report came to**: the edits, or the reason there are none.
@@ -967,6 +995,24 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         "tracks" => Reading::of(picture::read_rows(multitrack, &strips(values))),
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
         "shown" => Reading::of(shown(multitrack, values)),
+        // **A curve asked for by its owner and port** (`owner port`): the
+        // document's one door for it, which a script's verb is too.
+        "curve" => {
+            let owner = values.first().map(text).and_then(|n| n.parse().ok());
+            let port = values.get(1).map(text).unwrap_or_default();
+            Reading::of(
+                owner
+                    .and_then(|owner| {
+                        clausters_document::multitrack::target::add_curve(
+                            multitrack,
+                            NodeId(owner),
+                            &port,
+                        )
+                    })
+                    .into_iter()
+                    .collect(),
+            )
+        }
         // **The one verb that is stated rather than differenced**, and the one
         // that can be refused on the *material*: a join and a "delete one,
         // lengthen the other" leave a take lane holding the same thing, and a box in
@@ -1051,7 +1097,13 @@ pub fn intake(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look<
     if let Some(why) = reading.refusal {
         return Intake::refused(why);
     }
-    let named = reading.label();
+    // A curve asked for is one edit of the tracks or of a take lane, and
+    // what the hand did is add a curve.
+    let named = if tag == "curve" {
+        "add a curve"
+    } else {
+        reading.label()
+    };
     let payloads = reading
         .intents
         .iter()
@@ -2159,6 +2211,30 @@ mod tests {
     /// its automation as not shown, so asking to see it is asking for one --
     /// and the second press hides what the first made rather than making a
     /// second.
+    /// **A curve asked for by its owner and port** is the document's one
+    /// door, and the props say which port each curve drives.
+    #[test]
+    fn a_curve_report_adds_a_port_s_curve_and_the_props_name_its_port() {
+        let mut multitrack = Multitrack::default();
+        multitrack.tracks.push(Track::new(NodeId(1), NodeId(2)));
+        let sources = HashMap::new();
+        let look = look(&sources);
+        let edits = read(&multitrack, "curve", &[json!("1"), json!("pan")], &look);
+        let [MultitrackIntent::SetTracks { tracks }] = &edits[..] else {
+            panic!("one edit of the tracks: {edits:?}")
+        };
+        multitrack.tracks = tracks.clone();
+        let id = multitrack.tracks[0].automation[0].id.0.to_string();
+        assert_eq!(targets(&multitrack), vec![json!(id), json!("pan")]);
+        assert!(read(&multitrack, "curve", &[json!("1"), json!("pan")], &look).is_empty());
+        let row = &tracks_of(&multitrack);
+        assert_eq!((row[7].clone(), row[8].clone()), (json!(0.0), json!(1.0)));
+    }
+
+    fn tracks_of(multitrack: &Multitrack) -> Vec<Value> {
+        tracks(multitrack)
+    }
+
     /// **One curve at a time**: a menu's check shows or hides the curve it
     /// names and leaves the track's others as they were, and only what moved
     /// is an edit.

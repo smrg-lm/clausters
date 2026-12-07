@@ -375,6 +375,8 @@ size_t clausters_mixer_defs(const uint8_t *widths,
                             uint8_t *out,
                             size_t out_cap);
 
+size_t clausters_mixer_ports(uint8_t *out, size_t out_cap);
+
 struct FfiEventSequence *clausters_document_sequence_new(const uint8_t *json, size_t len);
 
 void clausters_document_sequence_free(struct FfiEventSequence *h);

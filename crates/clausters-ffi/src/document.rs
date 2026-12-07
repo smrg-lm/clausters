@@ -627,6 +627,25 @@ pub unsafe extern "C" fn clausters_mixer_defs(
     unsafe { fill_then(answer.as_bytes(), out, out_cap, || {}) }
 }
 
+/// **The channel strip's ports**, as JSON: a list of `{name, domain, unit,
+/// min, max, initial}` (and `values` on a stepped port), in the order a
+/// header shows them -- `clausters_core::graphs::mixer::ports::strip_json`.
+///
+/// What a curve of each port may be and the range a control of it turns
+/// through, read by every client from the one table rather than written in
+/// each. Sizes with a null `out` and fills with a second call, like the rest
+/// of the JSON surface.
+///
+/// # Safety
+/// `out` must be null or writable for `out_cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_mixer_ports(out: *mut u8, out_cap: usize) -> usize {
+    let answer = clausters_core::graphs::mixer::ports::strip_json().to_string();
+    // SAFETY: forwarded from this function's own contract. A pure read, so
+    // there is nothing to commit.
+    unsafe { fill_then(answer.as_bytes(), out, out_cap, || {}) }
+}
+
 /// **A sequence of events** (`clausters_document::events::EventSequence`): what
 /// a notes editor edits and what a timeline renders into. Free it with
 /// [`clausters_document_sequence_free`].

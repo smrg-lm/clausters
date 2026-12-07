@@ -9,7 +9,7 @@ types against, and the few rules that are the client's own to keep.
 import pytest
 from clausters.document import (Multitrack, Automation, Content, Fade,
                                    TakeLane, Marker, Meter, Region, Span, Tempo,
-                                   Track)
+                                   Track, strip_ports)
 
 
 def window(source: int, start: float = 0.0, duration: float = 4.0) -> dict:
@@ -164,6 +164,39 @@ def test_a_track_and_a_region_carry_curves_of_their_own():
     assert r.automation.add(free) is free and free.held
     gain.remove()
     assert not gain.held and list(r.automation) == [free]
+
+
+def test_a_curve_is_named_by_its_owner_and_port():
+    """Every port of a track's or a region's strip is a curve target: a port's
+    name alone asks for the curve a hand's menu makes, and a curve is found by
+    its holder and its port. A toggle's curve only steps."""
+    multitrack, track, lane = one_lane()
+    r = place(lane, 0.0, 4.0)
+    track.pan, track.width, track.color = -0.5, 0.5, "#cc3300"
+    assert (track.pan, track.width, track.color) == (-0.5, 0.5, "#cc3300")
+    assert "pan" not in track.extra and "color" not in track.extra
+    pan = track.automation.add("pan")
+    assert pan.port == "pan" and pan.visible
+    assert {p["value"] for p in pan.points} == {-0.5}, "flat at the pan it had"
+    assert track.automation.find("pan") is pan
+    assert track.automation.add("pan") is pan, "one curve per port"
+    assert track.automation.find("width") is None
+    drawn = r.automation.add("pan", [(0.0, -1.0), (4.0, 1.0)])
+    assert r.automation.find("pan") is drawn and drawn.target == {"port": "pan"}
+    with pytest.raises(ValueError):
+        track.automation.add("mute", [(0.0, 0.0), (1.0, 1.0)])  # a ramp
+    mute = track.automation.add("mute")
+    assert mute.points[0]["data"]["shape"] == 8, "a hold"
+    with pytest.raises(ValueError, match="no port"):
+        track.automation.add("volume")
+
+
+def test_the_strip_s_ports_are_one_table():
+    ports = {p["name"]: p for p in strip_ports()}
+    assert list(ports) == ["gain", "pan", "width", "mute"]
+    assert (ports["pan"]["min"], ports["pan"]["max"]) == (-1.0, 1.0)
+    assert ports["mute"]["domain"] == "toggle"
+    assert ports["gain"]["initial"] == 1.0
 
 
 def test_the_map_answers_the_entry_in_force_and_nothing_before_the_first():

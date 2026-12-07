@@ -24,7 +24,7 @@ import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
 import { Automation, Multitrack, Content, Fade, FrozenSource, Source, Span, Tempo,
-         Track } from "../src/document.ts";
+         Track, stripPorts } from "../src/document.ts";
 import { MultitrackFile, MultitrackView, TakeLaneView,
          TrackView } from "../src/gui/editing/index.ts";
 import type { TakeLane } from "../src/document.ts";
@@ -272,6 +272,42 @@ test("a track and a region carry curves of their own", () => {
     gain.remove();
     assert.equal(gain.held, false);
     assert.deepEqual([...r.automation], [free]);
+});
+
+test("a curve is named by its owner and port", () => {
+    // Every port of a track's or a region's strip is a curve target: a port's
+    // name alone asks for the curve a hand's menu makes, and a curve is found
+    // by its holder and its port. A toggle's curve only steps.
+    const [, t, lane] = oneLane();
+    const r = lane.regions.add(0, 4, window());
+    t.pan = -0.5;
+    t.width = 0.5;
+    t.color = "#cc3300";
+    assert.deepEqual([t.pan, t.width, t.color], [-0.5, 0.5, "#cc3300"]);
+    assert.ok(!("pan" in t.extra) && !("color" in t.extra));
+    const pan = t.automation.add("pan");
+    assert.equal(pan.port, "pan");
+    assert.ok(pan.visible);
+    assert.deepEqual(new Set(pan.points.map((p) => (p as { value: number }).value)), new Set([-0.5]),
+        "flat at the pan it had");
+    assert.equal(t.automation.find("pan"), pan);
+    assert.equal(t.automation.add("pan"), pan, "one curve per port");
+    assert.equal(t.automation.find("width"), null);
+    const drawn = r.automation.add("pan", { points: [[0, -1], [4, 1]] });
+    assert.equal(r.automation.find("pan"), drawn);
+    assert.deepEqual(drawn.target, { port: "pan" });
+    assert.throws(() => t.automation.add("mute", { points: [[0, 0], [1, 1]] }));
+    const mute = t.automation.add("mute");
+    assert.equal(((mute.points[0] as { data: { shape: number } }).data).shape, 8, "a hold");
+    assert.throws(() => t.automation.add("volume"), /no port/);
+});
+
+test("the strip's ports are one table", () => {
+    const ports = new Map(stripPorts().map((p) => [p.name as string, p]));
+    assert.deepEqual([...ports.keys()], ["gain", "pan", "width", "mute"]);
+    assert.deepEqual([ports.get("pan")!.min, ports.get("pan")!.max], [-1, 1]);
+    assert.equal(ports.get("mute")!.domain, "toggle");
+    assert.equal(ports.get("gain")!.initial, 1);
 });
 
 test("the tempo map is where the beats fall over the seconds", () => {

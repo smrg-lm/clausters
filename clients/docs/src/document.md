@@ -790,7 +790,12 @@ The vocabulary is the field's own:
 - A **take lane** is one of a track's several contents, an ordered list of regions.
 - A **track** holds several take lanes and **plays one**, which is what comping is:
   record six passes into six take lanes, then take from each.
-- An **automation** is a curve over one parameter, in the multitrack's time.
+- An **automation** is a curve over one parameter, in the multitrack's time:
+  a **port** of its track's or its region's strip (`gain`, `pan`, `width`,
+  `mute`), named by its holder and the port
+  (`track.automation.find("pan")`). `{{api strip_ports}}` says what each
+  port is: its range, its unit, and whether its curve only steps, as a mute's
+  does.
 - The **multitrack** is the tracks plus what there is one of: the tempo
   map, the meter map, the markers, the loop. They are there and not on a track
   precisely so that no two tracks can disagree about them.

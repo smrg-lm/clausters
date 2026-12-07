@@ -77,7 +77,7 @@ fn a_take_written_by_another_peer_is_asked_for_again() {
             1,
             r#"{"type":"window","title":"w","children":[
                 {"id":10,"type":"multitrack",
-                 "tracks":["one","",100,0,0,1,1],
+                 "tracks":["one","",100,0,0,1,1, 0, 1],
                  "clips":["j","one",0,10,0,"",3]}]}"#,
         ),
         from(),
@@ -2472,7 +2472,7 @@ mod playhead_repaints {
         // draws into the picture, and its window is drawn whole.
         let tracks = tree(
             r#"{"type":"window","children":[
-                {"id":5,"type":"multitrack","tracks":["one","",100,0,0,1.0,1],
+                {"id":5,"type":"multitrack","tracks":["one","",100,0,0,1.0,1, 0, 1],
                  "meters":["one",10,12,2]},
                 {"id":7,"type":"scope","bus":3,"rate":"control"}]}"#,
         );

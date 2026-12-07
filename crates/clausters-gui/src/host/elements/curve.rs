@@ -86,6 +86,11 @@ pub struct Curve {
     /// point is neither added nor removed, and only the two sloped sides take
     /// a press -- the flat top is the box's, so a press on it moves the box.
     trapezoid: bool,
+    /// **A curve that only steps**: a toggle's (a mute's), off at its
+    /// `min` and on at its `max`. Every segment holds its value until the
+    /// next point (`envshape`'s hold), a point lands on one end or the
+    /// other, and a segment is not bent, since a step has no curvature.
+    steps: bool,
 }
 
 /// The parts of a standalone curve's rectangle ([`Curve::regions`]).
@@ -161,6 +166,7 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         editor: standalone_chrome(props),
         body: false,
         trapezoid: props.get("trapezoid").and_then(truthy).unwrap_or(false),
+        steps: props.get("steps").and_then(truthy).unwrap_or(false),
     }
 }
 
@@ -175,6 +181,33 @@ fn standalone_chrome(props: &Map<String, Value>) -> EditorProps {
 }
 
 impl Curve {
+    /// **A curve that only steps, kept so** ([`Curve::steps`]): each point at
+    /// the nearer end of the range, and each segment a hold. Nothing on a
+    /// curve that is not one.
+    fn stepped(&mut self) {
+        if !self.steps {
+            return;
+        }
+        let middle = 0.5 * (self.min + self.max);
+        for point in &mut self.points {
+            point.value = if point.value >= middle {
+                self.max
+            } else {
+                self.min
+            };
+            if point.shape != clausters_core::math::envshape::SHAPE_STEP {
+                point.shape = clausters_core::math::envshape::SHAPE_HOLD;
+            }
+            point.curve = 0.0;
+        }
+    }
+
+    /// Whether the curve only steps ([`Curve::steps`]).
+    #[cfg(test)]
+    pub(crate) fn steps(&self) -> bool {
+        self.steps
+    }
+
     /// The point a press at `at` takes: any point within reach, or -- on a
     /// trapezoid -- one of the two corners of its top, the nearest of the two
     /// when both are in reach (a short fade puts one over the box's corner).
@@ -581,6 +614,7 @@ impl Element for Curve {
             "max" => set_f(&mut self.max, v),
             "duration" => set_f64(&mut self.duration, v),
             "exp" => truthy(v).map(|b| self.exp = b).is_some(),
+            "steps" => truthy(v).map(|b| self.steps = b).is_some(),
             "label" => set_label(&mut self.label, v),
             // The selected segment, by the point that starts it; a negative
             // index, or one past the last segment, is none.
@@ -777,6 +811,7 @@ impl Element for Curve {
                 Some(_) => return Claim::Decline,
                 None => self.grab = Some(Grab::Point(ax.add_point(&mut self.points, at.0, at.1))),
             }
+            self.stepped();
             // A point added or removed renumbers the segments after it, so
             // the one selected is no longer the one it was.
             let events = self.points_event();
@@ -801,7 +836,7 @@ impl Element for Curve {
         // back to it.
         // A trapezoid's sloped sides are small and always its own, so they
         // take a press whether or not the layer is the active one.
-        if (self.trapezoid || self.active(input.time))
+        if (self.trapezoid || (self.active(input.time) && !self.steps))
             && let Some(index) = self.grab_segment(&ax, at, input.metrics)
         {
             // **A trapezoid's top is the region's level**, raised and lowered
@@ -844,7 +879,10 @@ impl Element for Curve {
                 let (i, t) = (*i, ax.t(at.0));
                 self.move_corner(i, t);
             }
-            Some(Grab::Point(i)) => ax.move_point(&mut self.points, *i, at.0, at.1),
+            Some(Grab::Point(i)) => {
+                ax.move_point(&mut self.points, *i, at.0, at.1);
+                self.stepped();
+            }
             Some(Grab::Top) => {
                 let value = ax.value(at.1).clamp(self.min, self.max);
                 for corner in [1, 2] {
@@ -1252,6 +1290,35 @@ mod tests {
             Claim::Take(_)
         ));
         assert_eq!(c.points.len(), 2);
+    }
+
+    /// **A curve that only steps** lands every point on an end of its range
+    /// and holds each segment: a point added between the two is a step.
+    #[test]
+    fn a_stepped_curve_holds_and_lands_on_its_ends() {
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 120.0, 120.0);
+        let field = controls::body_rect(rect, false, &m);
+        let mut c = ramp();
+        c.steps = true;
+        let mut ctrl = input(&m, rect, None);
+        ctrl.mods = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
+        // A little above the middle, which is on.
+        let at = (
+            field.x as f64 + field.w as f64 * 0.5,
+            field.y as f64 + field.h as f64 * 0.4,
+        );
+        assert!(matches!(c.press(at, &ctrl), Claim::Take(_)));
+        assert_eq!(c.points.len(), 3);
+        assert_eq!(c.points[1].value, c.max, "on");
+        assert!(
+            c.points
+                .iter()
+                .all(|p| p.shape == clausters_core::math::envshape::SHAPE_HOLD)
+        );
     }
 
     /// A segment drag bends it, measured from the press.

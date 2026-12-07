@@ -57,6 +57,7 @@ pub mod import;
 pub mod nodes;
 pub mod picture;
 pub mod read;
+pub mod target;
 
 /// Anything a newer writer wrote that this build has no field for, carried so a
 /// round trip through an older reader does not lose it.
@@ -751,6 +752,21 @@ pub struct Track {
     /// here; what is here is the number.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub level: f64,
+    /// **Where this track's image sits**, `-1` (left) to `1` (right): a pan
+    /// law over a mono track and a balance over a stereo one, as every
+    /// strip's `pan` is (`clausters_core::graphs::mixer::PAN`). Centred by
+    /// default and written only when it is not.
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero")]
+    pub pan: f64,
+    /// **How wide its stereo image is**: `1` as recorded, `0` mono, `2` as
+    /// wide as the strip makes it (`clausters_core::graphs::mixer::WIDTH`).
+    /// As recorded by default and written only when it is not.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub width: f64,
+    /// The color it is drawn in, as a CSS color string: its header, and the
+    /// boxes on it that state none of their own. `None` is the theme's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// **How wide this track is**, in channels.
     ///
     /// A field of its own rather than a line in [`Track::config`], because the
@@ -786,6 +802,9 @@ impl Track {
             muted: false,
             soloed: false,
             level: one(),
+            pan: 0.0,
+            width: one(),
+            color: None,
             channels: stereo(),
             config: Opaque::none(),
             extra: Extra::new(),

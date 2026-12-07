@@ -24,7 +24,7 @@ fn input<'a>(m: &'a Metrics, rect: Rect, len: f64) -> Input<'a> {
 /// multitrack on `noise`, `b` over the second on `tone`.
 fn multitrack() -> Multitrack {
     from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, "tone", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0, "b", "tone", 500, 500, 0, "", 0]}"#,
     ))
 }
@@ -45,7 +45,7 @@ fn props(json: &str) -> Map<String, Value> {
 }
 
 const TWO: &str = r#"{
-    "tracks": ["noise", "", 100, 0, 0, 0.8, 1, "tone", "Lead", 60, 1, 0, 0.5, 1],
+    "tracks": ["noise", "", 100, 0, 0, 0.8, 1, 0, 1, "tone", "Lead", 60, 1, 0, 0.5, 1, 0, 1],
     "clips": ["a", "noise", 0, 48000, 0, "", 0,
               "b", "tone", 96000, 48000, 0, "take 2", 0]
 }"#;
@@ -97,7 +97,7 @@ fn a_metered_track_declares_its_buses_and_reads_them() {
     }
 
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, "two", "", 100, 0, 0, 1.0, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1, "two", "", 100, 0, 0, 1.0, 1, 0, 1],
             "meters": ["one", 10, 12, 2]}"#,
     ));
     assert_eq!(
@@ -157,10 +157,12 @@ fn a_metered_track_declares_its_buses_and_reads_them() {
 #[test]
 fn a_meter_takes_its_width_from_the_channels_and_not_from_the_level() {
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1], "meters": ["one", 10, 12, 2]}"#,
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1], "meters": ["one", 10, 12, 2]}"#,
     ));
     let m = clausters_gui_draw::metrics::Metrics::default();
-    let plain = from_props(&props(r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1]}"#));
+    let plain = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1]}"#,
+    ));
     let none = from_props(&props(r#"{"tracks": []}"#));
     assert_eq!(
         mt.gutter(&m),
@@ -173,7 +175,7 @@ fn a_meter_takes_its_width_from_the_channels_and_not_from_the_level() {
         "and so the axis of a multitrack with no track is where the first leaves it"
     );
     let wide = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1], "meters": ["one", 10, 22, 6]}"#,
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1], "meters": ["one", 10, 22, 6]}"#,
     ));
     assert!(
         wide.gutter(&m) > plain.gutter(&m),
@@ -207,7 +209,7 @@ fn a_meter_takes_its_width_from_the_channels_and_not_from_the_level() {
 fn a_box_of_notes_is_a_roll_and_a_box_of_samples_is_a_take() {
     let mt = from_props(&props(
         r#"{
-        "tracks": ["one", "", 100, 0, 0, 1.0, 1],
+        "tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1],
         "clips": ["a", "one", 0, 48000, 0, "", 0,
                   "b", "one", 96000, 48000, 0, "", -1],
         "notes": ["b", 0.0, 4800.0, 60.0, 100.0, 0.0,
@@ -232,7 +234,7 @@ fn a_spectral_box_is_its_views_spectrogram() {
     use crate::host::widget::element::{SlotFill, SlotFrame};
     let mut mt = from_props(&props(
         r#"{"view": "spectrogram",
-            "tracks": ["one", "", 100, 0, 0, 1.0, 1],
+            "tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1],
             "clips": ["a", "one", 0, 4096, 0, "", 3]}"#,
     ));
     let world = crate::host::world::World::default();
@@ -328,13 +330,13 @@ fn the_lanes_and_the_clips_are_props_of_one_widget() {
 #[test]
 fn a_partial_group_is_dropped_rather_than_half_read() {
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, "two", ""],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1, "two", ""],
             "clips": ["a", "one", 0, 10, 0, ""]}"#,
     ));
     assert_eq!(mt.tracks.len(), 1, "the second group is short");
     assert!(mt.clips.is_empty(), "so is the only clip");
 
-    let unnamed = from_props(&props(r#"{"tracks": [7, "", 100, 0, 0, 1, 1]}"#));
+    let unnamed = from_props(&props(r#"{"tracks": [7, "", 100, 0, 0, 1, 1, 0, 1]}"#));
     assert!(unnamed.tracks.is_empty(), "a track with no name is not one");
 }
 
@@ -365,7 +367,7 @@ fn a_set_reads_what_a_query_reported() {
 #[test]
 fn a_clip_on_a_lane_that_is_gone_is_kept_and_not_placed() {
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 10, 0, "", 0, "b", "vanished", 0, 10, 0, "", 0]}"#,
     ));
     assert_eq!(mt.clips.len(), 2);
@@ -508,7 +510,7 @@ fn a_press_on_bare_lane_declines_rather_than_swallowing_it() {
 /// an envelope inside the box `a`.
 fn curved() -> Multitrack {
     from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, "tone", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0, "b", "tone", 500, 500, 0, "", 0],
             "curves": ["gain", "noise", "Gain", 0, 1, 40],
             "layers": ["env", "a", "", 0, 1],
@@ -726,7 +728,9 @@ fn a_track_is_zoomed_by_its_bottom_edge_and_keeps_it() {
     // the height a hand set is still the height.
     assert!(mt.set(
         "tracks",
-        &serde_json::json!(["noise", "", 100, 0, 0, 0.5, 1, "tone", "", 100, 0, 0, 1, 1]),
+        &serde_json::json!([
+            "noise", "", 100, 0, 0, 0.5, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1
+        ]),
     ));
     assert_eq!(
         mt.tracks[0].height,
@@ -736,7 +740,10 @@ fn a_track_is_zoomed_by_its_bottom_edge_and_keeps_it() {
     assert_eq!(mt.tracks[0].gain, 0.5, "and the payload landed");
 
     // A row that is gone takes its height with it.
-    assert!(mt.set("tracks", &serde_json::json!(["tone", "", 100, 0, 0, 1, 1])));
+    assert!(mt.set(
+        "tracks",
+        &serde_json::json!(["tone", "", 100, 0, 0, 1, 1, 0, 1])
+    ));
     assert!(mt.zoom.is_empty());
 }
 
@@ -860,7 +867,9 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     let tall = (mt.tracks[0].height, mt.curves[0].height);
     assert!(mt.set(
         "tracks",
-        &serde_json::json!(["noise", "", 100, 0, 0, 0.5, 1, "tone", "", 100, 0, 0, 1, 1]),
+        &serde_json::json!([
+            "noise", "", 100, 0, 0, 0.5, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1
+        ]),
     ));
     assert!(mt.set("curves", &Value::from(r#"["c", "noise", "", 0, 1, 40]"#)));
     assert_eq!((mt.tracks[0].height, mt.curves[0].height), tall);
@@ -890,7 +899,7 @@ fn the_toggle_hides_the_row_and_shows_it_again() {
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["10", "noise", 96, 0, 0, 1, 1],
+        r#"{"tracks": ["10", "noise", 96, 0, 0, 1, 1, 0, 1],
             "curves": ["100", "10", "gain", 0, 1, 40],
             "hidden": ""}"#,
     ));
@@ -952,7 +961,7 @@ fn a_track_made_here_shows_the_automation_its_toggle_asked_for() {
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["10", "noise", 96, 0, 0, 1, 0], "clips": []}"#,
+        r#"{"tracks": ["10", "noise", 96, 0, 0, 1, 0, 0, 1], "clips": []}"#,
     ));
     let indent = mt.gutter(&m);
     let inp = Input {
@@ -976,7 +985,9 @@ fn a_track_made_here_shows_the_automation_its_toggle_asked_for() {
     // The owner made the track and named it by its id.
     assert!(mt.set(
         "tracks",
-        &Value::from(r#"["10", "noise", 96, 0, 0, 1, 0, "101", "track 101", 96, 0, 0, 1, 0]"#)
+        &Value::from(
+            r#"["10", "noise", 96, 0, 0, 1, 0, 0, 1, "101", "track 101", 96, 0, 0, 1, 0, 0, 1]"#
+        )
     ));
 
     // `A` on the new row.
@@ -995,12 +1006,14 @@ fn a_track_made_here_shows_the_automation_its_toggle_asked_for() {
         panic!("the header takes it")
     };
     let msgs = take.events.into_messages();
-    assert_eq!(msgs[0][14], OscType::Int(1), "the row asks: {:?}", msgs[0]);
+    assert_eq!(msgs[0][16], OscType::Int(1), "the row asks: {:?}", msgs[0]);
 
     // The owner made the curve and answers with the whole picture.
     assert!(mt.set(
         "tracks",
-        &Value::from(r#"["10", "noise", 96, 0, 0, 1, 0, "101", "track 101", 96, 0, 0, 1, 1]"#)
+        &Value::from(
+            r#"["10", "noise", 96, 0, 0, 1, 0, 0, 1, "101", "track 101", 96, 0, 0, 1, 1, 0, 1]"#
+        )
     ));
     assert!(mt.set(
         "curves",
@@ -1192,7 +1205,7 @@ fn a_copy_and_a_cut_name_the_held_boxes_for_the_owner() {
 #[test]
 fn a_paste_names_where_the_block_lands() {
     let tracks: String = (0..7)
-        .map(|i| format!(r#""t{i}", "", 100, 0, 0, 1, 1"#))
+        .map(|i| format!(r#""t{i}", "", 100, 0, 0, 1, 1, 0, 1"#))
         .collect::<Vec<_>>()
         .join(", ");
     let mut mt = from_props(&props(&format!(r#"{{"tracks": [{tracks}], "clips": []}}"#)));
@@ -1326,7 +1339,7 @@ fn the_headers_level_is_a_knob_and_turns_by_the_drag() {
     let at = mt.track_rects(rect, &Metrics::default());
     let band = crate::host::timeline::gutter_band(at[0], 100.0);
     let parts = track::header_parts(band, &mt.header(&mt.tracks[0], 100.0), &m);
-    let cell = parts.level.expect("the track offers a level");
+    let cell = parts.dials[0].expect("the track offers a level");
     assert!(
         (cell.w - cell.h).abs() < 1.0,
         "a square cell, like the toggles beside it"
@@ -1359,29 +1372,27 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
     let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 0.5, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 0.5, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0],
             "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
             "points": ["5", 0, 0.0, 1, 0.0, "5", 1000, 1.0, 1, 0.0],
             "automated": ["5", "gain"]}"#,
     ));
     let row = mt.tracks[0].clone();
-    assert!(mt.header(&row, 100.0).live_level, "drawn as it moves");
+    assert!(mt.header(&row, 100.0).dials[0].live, "drawn as it moves");
     let at = |head: f64| {
         let mut time = TimeSpace::of(View { start: 0.0, len }, len);
         time.head = Some(head);
         Some(time)
     };
-    let read = |mt: &Multitrack, head: f64| mt.control_value(&row, LEVEL_PORT, row.gain, at(head));
+    let read = |mt: &Multitrack, head: f64| mt.control_value(&row, "gain", row.gain, at(head));
     assert!((read(&mt, 250.0) - 0.25).abs() < 1e-3, "the curve, not 0.5");
     assert!((read(&mt, 750.0) - 0.75).abs() < 1e-3);
 
     let inp = input(&m, rect, len);
     let band =
         crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
-    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m)
-        .level
-        .unwrap();
+    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m).dials[0].unwrap();
     let on = (
         f64::from(cell.x + cell.w * 0.5),
         f64::from(cell.y + cell.h * 0.5),
@@ -1426,19 +1437,17 @@ fn a_curve_over_another_parameter_leaves_the_knob_alone() {
     let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 0.5, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 0.5, 1, 0, 1],
             "curves": ["5", "noise", "pan", 0.0, 1.0, 40],
             "points": ["5", 0, 0.0, 1, 0.0, "5", 1000, 1.0, 1, 0.0],
             "automated": ["5", "pan"]}"#,
     ));
     let row = mt.tracks[0].clone();
-    assert!(!mt.header(&row, 100.0).live_level);
+    assert!(!mt.header(&row, 100.0).dials[0].live);
     let inp = input(&m, rect, len);
     let band =
         crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
-    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m)
-        .level
-        .unwrap();
+    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m).dials[0].unwrap();
     let on = (
         f64::from(cell.x + cell.w * 0.5),
         f64::from(cell.y + cell.h * 0.5),
@@ -1462,7 +1471,7 @@ fn a_drag_meets_the_box_beside_it_and_j_joins_the_two() {
     // The two halves of a cut: `b` reads on from where `a` stops, which is
     // the other half of what a join needs.
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 200, 0, "", 0, "b", "one", 500, 200, 200, "", 0]}"#,
     ));
     let inp = input(&m, rect, len);
@@ -1523,7 +1532,7 @@ fn a_drag_meets_the_box_beside_it_and_j_joins_the_two() {
 #[test]
 fn a_box_that_loops_may_be_pulled_past_its_source_and_one_that_does_not_may_not() {
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 500, 0, "", 0, "b", "one", 500, 500, 0, "", 0],
             "loops": "a"}"#,
     ));
@@ -1614,7 +1623,7 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
     let msgs = take.events.into_messages();
     let args = msgs.first().expect("the rows as they now stand");
     assert_eq!(args[0], OscType::String("tracks".into()));
-    assert_eq!(args.len(), 1 + 3 * 7, "three rows, seven fields each");
+    assert_eq!(args.len(), 1 + 3 * 9, "three rows, nine fields each");
     assert_eq!(mt.tracks.len(), 3);
     assert_eq!(mt.tracks[1].name, "track 1", "a word, never an id");
     assert_eq!(mt.track, Some(1), "and the hand holds what it asked for");
@@ -1831,8 +1840,8 @@ fn the_header_reports_the_lanes_and_never_the_clips() {
     assert!(mt.tracks[0].mute, "and it flipped");
     assert_eq!(
         msgs[0].len(),
-        1 + 7 * 2,
-        "the tag, then seven fields per track"
+        1 + 9 * 2,
+        "the tag, then nine fields per track"
     );
 }
 
@@ -2136,7 +2145,7 @@ fn a_drag_through_the_gap_between_lanes_does_not_jump() {
     let rect = Rect::new(0.0, 0.0, 600.0, 420.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, "two", "", 100, 0, 0, 1, 1, "three", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1, "two", "", 100, 0, 0, 1, 1, 0, 1, "three", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 500, 0, "", 0]}"#,
     ));
     mt.gap = 8.0;
@@ -2285,7 +2294,7 @@ fn a_take_is_asked_for_once_and_again_when_forgotten() {
 
     // A join names a new buffer: the next repaint asks for it and no other.
     let joined = from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0, "j", "noise", 500, 500, 0, "", 3]}"#,
     ));
     mt.clips = joined.clips;
@@ -2306,7 +2315,7 @@ fn a_take_is_asked_for_once_and_again_when_forgotten() {
 #[test]
 fn a_clip_over_buffer_zero_has_a_source() {
     let mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 10, 0, "", 0,
                       "b", "one", 20, 10, 0, "", -1]}"#,
     ));
@@ -2317,7 +2326,7 @@ fn a_clip_over_buffer_zero_has_a_source() {
     // A clip written with no source at all is a window onto nothing, not
     // onto buffer 0.
     let bare = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1], "clips": ["a", "one", 0, 10, 0, ""]}"#,
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1], "clips": ["a", "one", 0, 10, 0, ""]}"#,
     ));
     assert!(bare.clips.is_empty(), "six fields is a partial septuple");
 }
@@ -2404,7 +2413,7 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
     let len = 1000.0;
     // Two 300-frame parts of one file, the second half first.
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 400, 0, "", 5],
             "lists": {"5": {"channels": 1, "sample_rate": 48000.0, "parts": [
                 {"path": "/take.wav", "start": 300, "frames": 300,
@@ -2441,7 +2450,7 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
 fn each_box_is_its_own_view_of_its_take_drawn_at_its_window() {
     use crate::host::widget::element::{Loaded, SlotFill, SlotFrame, SlotKey};
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 400, 100, "", 1,
                       "b", "one", 500, 400, 600, "", 1],
             "lists": {"1": {"channels": 1, "sample_rate": 48000.0, "parts": [
@@ -2546,7 +2555,7 @@ fn an_edge_stops_where_the_samples_do_at_the_sources_own_rate() {
     // 44100 frames of a 44.1 kHz take, drawn on a 48 kHz axis: 0.91875 frames
     // of source per sample of box, so the whole take is 48000 samples long.
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 20000, 0, "", 0],
             "rates": ["a", 0.91875]}"#,
     ));
@@ -2603,7 +2612,7 @@ fn a_double_click_opens_a_box_of_notes_and_no_take() {
     let rect = Rect::new(0.0, 0.0, 800.0, 200.0);
     let len = 1000.0;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, "tone", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0, "b", "tone", 500, 500, 0, "", -1],
             "notes": ["b", 0.0, 100.0, 60.0, 100.0, 0.0]}"#,
     ));
@@ -2642,7 +2651,9 @@ fn the_rows_compact_and_reset_as_a_whole() {
     // a fader moved resends the rows, at the height they always state
     mt.set(
         "tracks",
-        &serde_json::json!(["noise", "", 100, 0, 0, 0.5, 1, "tone", "", 100, 0, 0, 1, 1]),
+        &serde_json::json!([
+            "noise", "", 100, 0, 0, 0.5, 1, 0, 1, "tone", "", 100, 0, 0, 1, 1, 0, 1
+        ]),
     );
     assert!(
         mt.tracks.iter().all(|t| t.height == MIN_LANE_H),
@@ -2652,6 +2663,102 @@ fn the_rows_compact_and_reset_as_a_whole() {
     assert!(mt.tracks.iter().all(|t| t.height == 100.0));
     // and a word that is not the multitrack's is declined
     assert!(mt.commanded("nope").is_none());
+}
+
+/// **Every port of the strip is a curve target**: the menu offers a curve
+/// over each port an owner has none over, and the pick asks the owner for it.
+#[test]
+fn the_menu_offers_a_curve_for_each_port_not_taken() {
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 0],
+            "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
+            "points": ["5", 0, 1.0, 1, 0.0],
+            "targets": ["5", "gain"]}"#,
+    ));
+    let offers: Vec<String> = mt
+        .curve_offers(&mt.curves, "noise")
+        .iter()
+        .filter_map(|entry| entry.verb.clone())
+        .collect();
+    assert_eq!(
+        offers,
+        ["curve:noise:pan", "curve:noise:width", "curve:noise:mute"]
+    );
+    let asked = mt
+        .commanded("curve:noise:pan")
+        .expect("taken")
+        .into_messages();
+    assert_eq!(
+        asked,
+        vec![vec![
+            OscType::String("curve".into()),
+            OscType::String("noise".into()),
+            OscType::String("pan".into()),
+        ]]
+    );
+}
+
+/// **A mute's curve only steps**: the `targets` prop says which port a curve
+/// drives, and a toggle's body edits as steps; a box with no color of its own
+/// is drawn in its track's.
+#[test]
+fn a_mute_curve_steps_and_a_box_takes_its_track_s_color() {
+    let mut mt = from_props(&props(
+        r##"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 0],
+            "curves": ["5", "noise", "mute", 0.0, 1.0, 40, "6", "noise", "pan", -1.0, 1.0, 40],
+            "points": ["5", 0, 0.0, 8, 0.0, "6", 0, 0.0, 1, 0.0],
+            "colors": ["noise", "#ff0000"]}"##,
+    ));
+    assert!(mt.set("targets", &serde_json::json!(["5", "mute", "6", "pan"])));
+    assert!(mt.bodies["5"].steps() && !mt.bodies["6"].steps());
+    let clip = mt.clips[0].clone();
+    assert_eq!(mt.box_color(&clip), mt.colors.get("noise").copied());
+    let header = mt.header(&mt.tracks[0].clone(), 100.0);
+    assert_eq!(
+        header.color,
+        mt.colors.get("noise").copied(),
+        "and the header's strip"
+    );
+}
+
+/// **The pan dial turns the track's pan**, over the strip's `-1..1`, and
+/// reports it with the rows.
+#[test]
+fn the_pan_dial_turns_the_pan() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    // The band as wide as the header asks, which is what the widget's
+    // indent is (the widest header's).
+    let indent = mt.header(&mt.tracks[0], 0.0).width(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, len)
+    };
+    let at = mt.track_rects(rect, &Metrics::default());
+    let band = crate::host::timeline::gutter_band(at[0], indent);
+    let header = mt.header(&mt.tracks[0], indent);
+    assert_eq!(header.dials[1].port, "pan");
+    assert_eq!(
+        header.dials[1].fraction, 0.5,
+        "centred is the middle of the dial"
+    );
+    let cell = track::header_parts(band, &header, &m).dials[1].expect("a pan dial");
+    let on = (
+        f64::from(cell.x + cell.w * 0.5),
+        f64::from(cell.y + cell.h * 0.5),
+    );
+    assert!(matches!(mt.press(on, &inp), Claim::Take(_)));
+    let moved = mt
+        .drag((on.0, on.1 - f64::from(cell.h)), &inp)
+        .into_messages();
+    assert!(mt.tracks[0].pan > 0.0, "up turns it right");
+    assert_eq!(mt.tracks[0].gain, 1.0, "and moves nothing else");
+    assert_eq!(moved[0][0], OscType::String("tracks".into()));
+    assert_eq!(moved[0][8], OscType::Double(f64::from(mt.tracks[0].pan)));
 }
 
 /// **Add track, named where it goes**: the menu's entry carries the place.
@@ -2700,7 +2807,7 @@ fn a_box_of_notes_stops_at_its_start_and_runs_on_past_its_end() {
     let len = 1000.0;
     // the window opens 100 frames into the sequence
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["b", "one", 400, 200, 100, "", -1],
             "notes": ["b", 100.0, 100.0, 60.0, 100.0, 0.0, "b", 200.0, 100.0, 64.0, 100.0, 0.0]}"#,
     ));
@@ -2737,8 +2844,8 @@ fn a_scrolled_stack_paints_inside_its_own_rect() {
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::theme::Theme;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, "two", "", 100, 0, 0, 1, 1,
-                       "three", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1, "two", "", 100, 0, 0, 1, 1, 0, 1,
+                       "three", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 500, 0, "", -1, "b", "two", 0, 500, 0, "", -1]}"#,
     ));
     mt.scroll = 60.0;
@@ -2779,7 +2886,7 @@ fn a_scrolled_stack_paints_inside_its_own_rect() {
 #[test]
 fn a_boxs_fades_are_read_off_its_fade_layer() {
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 20000, 0, "", 0],
             "layers": ["fade:a", "a", "fade", 0, 1],
             "points": ["fade:a", 0, 0, 4, 0, "fade:a", 480, 1, 1, 0,
@@ -2810,7 +2917,7 @@ fn a_box_paints_its_fades_and_none_under_a_pixel() {
     let rect = Rect::new(0.0, 0.0, 800.0, 200.0);
     let painted = |fades: &str| {
         let mt = from_props(&props(&format!(
-            r#"{{"tracks": ["one", "", 100, 0, 0, 1, 1],
+            r#"{{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
                 "clips": ["a", "one", 0, 48000, 0, "", -1],
                 "layers": ["fade:a", "a", "fade", 0, 1],
                 "points": {fades}}}"#
@@ -2866,7 +2973,7 @@ fn a_fade_corner_and_the_flat_top_are_the_fade_layer_s() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
     let mt = from_props(&props(
-        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "noise", 0, 500, 0, "", 0],
             "layers": ["fade:a", "a", "fade", 0, 1],
             "points": ["fade:a", 0, 0, 4, 0, "fade:a", 100, 1, 1, 0,
@@ -2912,8 +3019,8 @@ fn a_scrolled_stacks_meters_paint_inside_its_own_rect() {
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::theme::Theme;
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 300, 0, 0, 1, 1, "two", "", 300, 0, 0, 1, 1,
-                       "three", "", 300, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 300, 0, 0, 1, 1, 0, 1, "two", "", 300, 0, 0, 1, 1, 0, 1,
+                       "three", "", 300, 0, 0, 1, 1, 0, 1],
             "clips": [],
             "meters": ["one", 100, -1, 2, "two", 110, -1, 2, "three", 120, -1, 2]}"#,
     ));
@@ -2960,7 +3067,7 @@ fn a_scrolled_stacks_meters_paint_inside_its_own_rect() {
 #[test]
 fn a_listed_take_is_asked_for_by_its_list_and_its_summary_reaches_its_body() {
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 1000, 0, "", 1],
             "lists": {"1": {"channels": 1, "sample_rate": 48000.0, "parts": [
                 {"path": "/nowhere.wav", "start": 0, "frames": 1000,
@@ -2994,7 +3101,7 @@ fn a_listed_take_is_asked_for_by_its_list_and_its_summary_reaches_its_body() {
 fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
     use crate::host::widget::element::{SlotFill, SlotKind};
     let mut mt = from_props(&props(
-        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1],
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
             "clips": ["a", "one", 0, 1000, 0, "", 1],
             "lists": {"1": {"channels": 1, "sample_rate": 48000.0, "parts": [
                 {"path": "/take.wav", "start": 0, "frames": 1000,
@@ -3073,7 +3180,7 @@ fn a_moved_box_is_the_one_box_drawn_again() {
         )
     };
     let mt = from_props(&props(&format!(
-        r#"{{"tracks": ["one", "", 100, 0, 0, 1, 0, "two", "", 100, 0, 0, 1, 0],
+        r#"{{"tracks": ["one", "", 100, 0, 0, 1, 0, 0, 1, "two", "", 100, 0, 0, 1, 0, 0, 1],
             "clips": {},
             "notes": ["a", 0, 6000, 60, 100, 0, "b", 3000, 6000, 64, 100, 0,
                       "c", 0, 12000, 67, 100, 0],

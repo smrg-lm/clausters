@@ -32,16 +32,21 @@ What to do in the window:
   flat at unity across the multitrack, heard like any other. The same shape the
   double click that adds a track has, the verb making the thing rather than
   asking about it. Try it on **bass**, which this file gives no automation.
-- **A curve moves the control of what it automates.** Press **A** on **bass**
-  and draw its `gain` curve: the header's knob follows the curve at the play
-  cursor, playing or stopped. Turn the knob while it plays and the hand is what
-  is heard while it holds; let go and the curve has it again, with nothing
-  written.
+- **A header has three dials**: the track's volume, its pan and its width,
+  each turned by a vertical drag. **A curve moves the control of what it
+  automates.** Press **A** on **bass** and draw its `gain` curve: the volume
+  dial follows the curve at the play cursor, playing or stopped. Turn the dial
+  while it plays and the hand is what is heard while it holds; let go and the
+  curve has it again, with nothing written. The **tone** track's pan dial
+  follows its pan curve the same way.
 - **The secondary button over a track** opens its **context menu**: each of
   its curves, to show or hide one at a time -- the `A` shows or hides them
   all -- a track added under it, and the rows' heights as a whole: **Reset
   track heights** takes every zoom back, **Compact tracks** fits the stack.
-  Over a box, the menu lists **the box's own curves**.
+  Over a box, the menu lists **the box's own curves**. Below the curves, the
+  menu offers **a curve over each port** the track or the box has none over:
+  *Add Volume Curve*, *Add Pan Curve*, *Add Width Curve*, *Add Mute Curve*. A
+  mute's curve only steps: a point dragged lands on off or on.
 - **The menu bar** names every verb of the window -- File, Edit, View,
   Transport, Track, Help -- with its key beside it, and the **toolbar** under
   it holds the transport and Split, Join and Quantize. A tool acts on what the
@@ -78,7 +83,7 @@ What to do in the window:
 
 **The takes are rendered here and the multitrack is written plainly**, which is all
 this file is: five takes written as files, a join of two of them, a sequence of
-notes, four tracks, seven boxes and two curves, saved as one file. Everything
+notes, four tracks, seven boxes and four curves, saved as one file. Everything
 after that is `open_app`.
 
 **The keys track is notes.** Its box is a window onto an `EventSequence` the
@@ -96,7 +101,10 @@ sit in the green and the amber.
 **The curves are heard.** The row under the first track is a track automation
 and the line inside the first box is a clip envelope; each names the ``gain``
 port of what it sits on -- the same port the header's knob writes -- so a point
-dragged while the multitrack plays is heard where it is drawn.
+dragged while the multitrack plays is heard where it is drawn. Every port of a
+strip is a curve target: the **tone** track's pan curve sweeps it from left to
+right, and the **noise** track's mute curve silences it for a second, in two
+steps.
 
 **The comp box is a join**: a source whose samples are spans of two takes,
 crossfaded at the seam, which is what a comping pass cut by hand is. The multitrack
@@ -234,6 +242,19 @@ noise.automation.add({"port": "gain"}, [(0.0, 1.0), (8.0, 0.2)],
 #: the box does. Its time is the box's own, from zero, and its port is the clip's.
 first.automation.add({"port": "gain"}, [(0.0, 0.2), (TAKE_DUR, 1.0)],
                      name="fade", visible=True)
+
+#: **Every port of the strip is a curve target**, named by its holder and its
+#: port: the tone track's image sweeps from left to right ...
+tone.color = "#d07a4a"
+tone.automation.add("pan", [(2.0, -1.0), (2.0 + TAKE_DUR, 1.0)], name="pan",
+                    visible=True)
+#: ... and the noise track is silenced for a second. A mute is a toggle, and a
+#: toggle's curve only steps: each segment holds its value (shape 8, a hold).
+HOLD = {"shape": 8}
+noise.automation.add("mute", [{"at": 0.0, "value": 0.0, "data": HOLD},
+                              {"at": 1.0, "value": 1.0, "data": HOLD},
+                              {"at": 2.0, "value": 0.0, "data": HOLD}],
+                     name="mute", visible=True)
 
 # %% [markdown]
 # ## The file

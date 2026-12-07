@@ -48,7 +48,10 @@ The structure the multitrack editor edits, in the field's own vocabulary:
   regions.
 - A `Track` holds several take lanes and **plays one**, which is what comping
   is: record six passes into six take lanes, then take from each.
-- An `Automation` is a curve over one parameter, in the multitrack's time.
+- An `Automation` is a curve over one parameter, in the multitrack's time:
+  a port of its track's or its region's strip, named by the holder and the
+  port (``track.automation.find("pan")``). `strip_ports` says what each port
+  is.
 - A `Multitrack` is the tracks plus what the multitrack has one of: the tempo
   map, the meter map, the markers, the loop and punch spans. They are on the
   multitrack and not on a track precisely so that no two tracks can disagree
@@ -112,7 +115,7 @@ from ._format import FIRST_VERSION, DOCUMENT_FORMAT
 from ._history import Editing, UndoHistory
 from ._multitrack import (Automation, Content, Curves, Fade, Marker, Markers,
                           Multitrack, Region, Regions, TakeLane, TakeLanes, Track,
-                          Tracks)
+                          Tracks, strip_ports)
 from ._document_file import FrozenSource, DocumentFile, Source
 from ._timeline import Meter, Span, Tempo
 
@@ -154,4 +157,5 @@ __all__ = [
     "Track",
     "Tracks",
     "UndoHistory",
+    "strip_ports",
 ]

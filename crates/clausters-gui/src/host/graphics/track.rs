@@ -56,11 +56,9 @@ pub struct Header {
     pub mute: Option<bool>,
     /// The solo state, when the track offers the toggle.
     pub solo: Option<bool>,
-    /// The level knob's value over `[0, 1]`, when the track offers one.
-    pub level: Option<f32>,
-    /// Whether the knob is on the live layer ([`draw_level`]) rather than in
-    /// the picture of the description, since a curve moves its parameter.
-    pub live_level: bool,
+    /// **The dials the track offers**, in the order they are drawn: a
+    /// strip's ports a hand turns -- its volume, its pan, its width.
+    pub dials: Vec<Dial>,
     /// **Whether this track's automation rows are shown**, when the track offers
     /// the toggle. `None` on a track with no automation to show or hide -- a
     /// button for rows that do not exist is a button that does nothing.
@@ -75,12 +73,33 @@ pub struct Header {
     /// entries the drawing reads live values into -- otherwise a press would
     /// land on pixels the strip had moved.
     pub meters: Vec<(f32, f32)>,
+    /// The track's own color, drawn as a strip down the band's left edge;
+    /// `None` draws none.
+    pub color: Option<clausters_gui_draw::theme::Color>,
+}
+
+/// **How many dials a header lays out**: the strip's volume, pan and width.
+pub const MAX_DIALS: usize = 3;
+
+/// One dial of a header: a port of the track's strip, and where it stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dial {
+    /// The port it is the control of (`gain`, `pan`, `width`).
+    pub port: &'static str,
+    /// Where it stands, as a fraction of its range over `[0, 1]`.
+    pub fraction: f32,
+    /// Whether it is drawn on the live layer ([`draw_dials`]) rather than in
+    /// the picture of the description, since a curve moves its port.
+    pub live: bool,
 }
 
 impl Header {
     /// Whether the header carries anything below its name row.
     fn has_controls(&self) -> bool {
-        self.mute.is_some() || self.solo.is_some() || self.level.is_some() || self.curves.is_some()
+        self.mute.is_some()
+            || self.solo.is_some()
+            || !self.dials.is_empty()
+            || self.curves.is_some()
     }
 
     /// What the meter strip takes off the right edge of the band, in the
@@ -108,7 +127,7 @@ impl Header {
             .iter()
             .filter(|t| t.is_some())
             .count();
-        let controls = toggles + usize::from(self.level.is_some());
+        let controls = toggles + self.dials.len().min(MAX_DIALS);
         m.header_w
             .max(controls as f32 * (m.box_side + m.pad) + 2.0 * m.pad)
             + self.meter_w(m)
@@ -124,7 +143,8 @@ pub struct HeaderParts {
     pub label: Rect,
     pub mute: Option<Rect>,
     pub solo: Option<Rect>,
-    pub level: Option<Rect>,
+    /// The cell of each of [`Header::dials`], by its index.
+    pub dials: [Option<Rect>; MAX_DIALS],
     /// The automation toggle, when the track offers it.
     pub curves: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
@@ -138,7 +158,8 @@ pub struct HeaderParts {
 pub enum HeaderPart {
     Mute,
     Solo,
-    Level,
+    /// The dial of [`Header::dials`] at this index.
+    Dial(usize),
     /// **The automation toggle**: show or hide the rows under this track.
     ///
     /// A facility rather than a design -- which rows a multitrack shows is the
@@ -195,7 +216,7 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         label,
         mute: None,
         solo: None,
-        level: None,
+        dials: [None; MAX_DIALS],
         curves: None,
         meters,
     };
@@ -221,13 +242,13 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.solo.is_some() {
         parts.solo = square(&mut x);
     }
-    if header.level.is_some() {
-        // **A knob, not a groove.** A header is a narrow band beside a track and
-        // a horizontal groove long enough to be read takes the width the name
-        // needs -- so the level control is a dial, which reads and turns in the
-        // space a header actually has, and it takes a square cell like the two
-        // toggles beside it.
-        parts.level = square(&mut x);
+    // **Knobs, not grooves.** A header is a narrow band beside a track and a
+    // horizontal groove long enough to be read takes the width the name needs
+    // -- so each control of a port is a dial, which reads and turns in the
+    // space a header actually has, and takes a square cell like the toggles
+    // beside it.
+    for (i, _) in header.dials.iter().take(MAX_DIALS).enumerate() {
+        parts.dials[i] = square(&mut x);
     }
     if header.curves.is_some() {
         parts.curves = square(&mut x);
@@ -249,8 +270,8 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Mute)
     } else if over(parts.solo) {
         Some(HeaderPart::Solo)
-    } else if over(parts.level) {
-        Some(HeaderPart::Level)
+    } else if let Some(i) = (0..MAX_DIALS).find(|&i| over(parts.dials[i])) {
+        Some(HeaderPart::Dial(i))
     } else if over(parts.curves) {
         Some(HeaderPart::Curves)
     } else if band.contains(x, y) {
@@ -310,28 +331,36 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     // -- the toggle reads as on when there is something to see, the way the two
     // beside it read as on when they are doing something.
     toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
-    if !header.live_level {
-        draw_level_dial(&mut Draw::new(mesh, m, theme), parts.level, header.level);
+    let mut d = Draw::new(mesh, m, theme);
+    for (dial, cell) in header.dials.iter().zip(parts.dials) {
+        if !dial.live {
+            draw_dial(&mut d, cell, dial.fraction);
+        }
     }
 }
 
-/// The dial of a level. The same one a `knob` widget draws, and deliberately: a
-/// control that read one way here and another way there would be two controls.
-fn draw_level_dial(d: &mut Draw, cell: Option<Rect>, level: Option<f32>) {
-    if let (Some(r), Some(level)) = (cell, level) {
+/// One dial. The same one a `knob` widget draws, and deliberately: a control
+/// that read one way here and another way there would be two controls.
+fn draw_dial(d: &mut Draw, cell: Option<Rect>, fraction: f32) {
+    if let Some(r) = cell {
         let radius = (r.w.min(r.h) * 0.5 - 1.0).max(2.0);
-        super::controls::knob_dial(d, r.x + r.w * 0.5, r.y + r.h * 0.5, radius, level);
+        super::controls::knob_dial(d, r.x + r.w * 0.5, r.y + r.h * 0.5, radius, fraction);
     }
 }
 
-/// **A header's level alone**, for a track whose level moves with what plays.
-pub fn draw_level(d: &mut Draw, rect: Rect, header: &Header, indent: f32) {
+/// **A header's live dials alone**, for the ports whose value moves with
+/// what plays (a curve drives them).
+pub fn draw_dials(d: &mut Draw, rect: Rect, header: &Header, indent: f32) {
     let band = timeline::gutter_band(rect, indent);
-    let cell = {
+    let cells = {
         let (_, m, _) = d.parts();
-        header_parts(band, header, m).level
+        header_parts(band, header, m).dials
     };
-    draw_level_dial(d, cell, header.level);
+    for (dial, cell) in header.dials.iter().zip(cells) {
+        if dial.live {
+            draw_dial(d, cell, dial.fraction);
+        }
+    }
 }
 
 /// **A header's meters alone**, where [`draw`] puts them: what a track draws
@@ -528,6 +557,12 @@ pub fn draw(
     // its own (a name, and the controls it offers).
     let band = timeline::gutter_band(rect, indent);
     mesh.rect(band, theme.header);
+    // **The track's own color**, a strip down the band's left edge: what
+    // finds a track among many, and what its boxes are tinted with.
+    if let Some(color) = header.color {
+        let strip = (m.pad * 0.5).max(m.divider_w);
+        mesh.rect(Rect::new(band.x, band.y, strip.min(band.w), band.h), color);
+    }
     // **A selected track says so on its header**, in the two roles every
     // selection in this host is drawn in: the wash a held clip has, and its
     // edge. It is a wash over the band rather than a replacement of it, so the
@@ -1030,19 +1065,22 @@ mod tests {
         let full = Header {
             mute: Some(false),
             solo: Some(false),
-            level: Some(0.8),
-            live_level: false,
+            dials: vec![Dial {
+                port: "gain",
+                fraction: 0.8,
+                live: false,
+            }],
             ..Header::default()
         };
         assert!(full.width(&m) >= m.header_w);
         let band = Rect::new(0.0, 0.0, full.width(&m), 60.0);
         let parts = header_parts(band, &full, &m);
-        assert!(parts.mute.is_some() && parts.solo.is_some() && parts.level.is_some());
+        assert!(parts.mute.is_some() && parts.solo.is_some() && parts.dials[0].is_some());
         // ...and a compact table sizes it down, not the other way round: the
         // roles move together, so the parts still fit.
         let compact = Metrics::generated(0.8);
         let band = Rect::new(0.0, 0.0, full.width(&compact), 60.0);
-        assert!(header_parts(band, &full, &compact).level.is_some());
+        assert!(header_parts(band, &full, &compact).dials[0].is_some());
         // An explicit width wins over both, even a narrow one.
         let declared = Header {
             w: Some(40.0),
@@ -1057,21 +1095,24 @@ mod tests {
         let header = Header {
             mute: Some(true),
             solo: Some(false),
-            level: Some(0.5),
-            live_level: false,
+            dials: vec![Dial {
+                port: "gain",
+                fraction: 0.5,
+                live: false,
+            }],
             ..Header::default()
         };
         let band = Rect::new(0.0, 0.0, header.width(&m), 60.0);
         let parts = header_parts(band, &header, &m);
-        assert!(parts.mute.is_some() && parts.solo.is_some() && parts.level.is_some());
+        assert!(parts.mute.is_some() && parts.solo.is_some() && parts.dials[0].is_some());
         // A track too short for a second row keeps the name and nothing else.
         let short = header_parts(Rect::new(0.0, 0.0, band.w, 16.0), &header, &m);
-        assert_eq!((short.mute, short.solo, short.level), (None, None, None));
+        assert_eq!((short.mute, short.solo, short.dials[0]), (None, None, None));
         assert!(short.label.h > 0.0);
         // ...and so does one too narrow for the fader, which is dropped rather
         // than drawn as a stub.
         let narrow = header_parts(Rect::new(0.0, 0.0, 60.0, 60.0), &header, &m);
-        assert!(narrow.mute.is_some() && narrow.level.is_none());
+        assert!(narrow.mute.is_some() && narrow.dials[0].is_none());
     }
 
     #[test]

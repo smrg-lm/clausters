@@ -9,6 +9,7 @@
 import {
     JsMultitrack,
     editingDefaultTempo,
+    mixerPorts,
 } from "../core/clausters_core_web.js";
 import { TempoMap } from "../base/time.ts";
 import { quads } from "../defs/ugens/env.ts";
@@ -20,6 +21,21 @@ import { UndoHistory, contexts, keyOf } from "./history.ts";
 import { type Extra, num, readWhole, unknownFields, documentValueOf, writeValue } from "./format.ts";
 import { Meter, Span, Tempo } from "./timeline.ts";
 
+
+/**
+ * **The channel strip's ports** and what each is: a list of `{ name, domain,
+ * unit, min, max, initial }` (and `values` on a stepped port), in the order a
+ * header shows them -- gain, pan, width, mute.
+ *
+ * Every port of a track's or a region's strip is a curve target
+ * ({@link Curves.add}): `domain` says what a curve of it may be (a
+ * `"toggle"`'s only steps), and `min` and `max` the range a control of it turns
+ * through. One table, the shared core's, which every client reads.
+ */
+export function stripPorts(): Extra[] {
+    requireCore("stripPorts");
+    return JSON.parse(mixerPorts()) as Extra[];
+}
 
 /**
  * **The window a multitrack is open in**, as the multitrack sees it: the
@@ -429,6 +445,18 @@ export class Automation {
         this.#write("target", value);
     }
 
+    /**
+     * **The port the curve drives**, on a track or a region: `"gain"`,
+     * `"pan"`, `"width"`, `"mute"` ({@link stripPorts}) -- the target's
+     * `port`, or `null` for a target that names none.
+     */
+    get port(): string | null {
+        const target = this.target;
+        if (target === null || typeof target !== "object") return null;
+        const port = (target as Extra).port;
+        return typeof port === "string" ? port : null;
+    }
+
     /** What a reader calls the curve. */
     get name(): string | undefined {
         return (this.#written().name as string | null | undefined) ?? undefined;
@@ -641,7 +669,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
-    "soloed", "level", "channels", "config"];
+    "soloed", "level", "pan", "width", "color", "channels", "config"];
 
 /**
  * **One placed thing on a take lane**: a span of the timeline, and what fills
@@ -1127,6 +1155,43 @@ export class Track extends Held {
         this.#set("level", Number(value), "set a track's level");
     }
 
+    /**
+     * Where its image sits, `-1` (left) to `1` (right): a pan over a mono
+     * track and a balance over a stereo one. Centred unless it says otherwise.
+     */
+    get pan(): number {
+        return num(this.found(true).pan);
+    }
+
+    set pan(value: number) {
+        this.#set("pan", Number(value), "set a track's pan");
+    }
+
+    /**
+     * How wide its stereo image is: `1` as recorded, `0` mono, `2` as wide as
+     * the strip makes it.
+     */
+    get width(): number {
+        return num(this.found(true).width);
+    }
+
+    set width(value: number) {
+        this.#set("width", Number(value), "set a track's width");
+    }
+
+    /**
+     * The color it is drawn in, as a CSS color: its header, and the boxes on
+     * it that state none. `null` is the theme's.
+     */
+    get color(): string | null {
+        const color = this.found(true).color;
+        return typeof color === "string" ? color : null;
+    }
+
+    set color(value: string | null) {
+        this.#set("color", value === null ? null : String(value), "color a track");
+    }
+
     /** How wide it is, in channels -- two unless it says otherwise. */
     get channels(): number {
         return num(this.found(true).channels);
@@ -1402,14 +1467,43 @@ export class Curves {
     }
 
     /**
+     * **The curve over `port`** of its holder's strip (`"pan"`), or `null`
+     * when it has none: a curve is named by its owner and port.
+     */
+    find(port: string): Automation | null {
+        for (const curve of this) {
+            const target = curve.target;
+            if (target === null || typeof target !== "object") continue;
+            const { port: named, owner } = target as Extra;
+            if (named === port && !owner) return curve;
+        }
+        return null;
+    }
+
+    /**
      * **Adds a curve** and answers it, held: `target` says what it moves, in
      * the client's terms (`{ port: "gain" }`), `points` are `[second, value]`
      * pairs or the document's points, `name` labels it. Or `target` is a free
      * {@link Automation}, which is added as it is and becomes the view.
+     *
+     * **A port's name alone** (`"pan"`) is a curve over that port of the
+     * holder's strip: with `points` it is those, and with none it is the curve
+     * a hand's menu makes, shown and flat at the value the port stands at now
+     * -- or, where the holder has one over that port already, that one, shown.
      */
     add(target: unknown, {
-        points = [], name, visible = false, enabled = true,
+        points, name, visible = false, enabled = true,
     }: { points?: Iterable<PointLike>; name?: string; visible?: boolean; enabled?: boolean } = {}): Automation {
+        const given = points === undefined ? [] : [...points];
+        if (typeof target === "string" && given.length === 0) {
+            const [, id] = this.#scope;
+            const asked = this.#owner.call("curve", { owner: id, port: target }) as { intent: Extra | null };
+            if (asked.intent !== null) this.#owner.editIntent(asked.intent, "add a curve");
+            const found = this.find(target);
+            if (found === null) throw new Error(`clausters: the strip has no port ${JSON.stringify(target)}`);
+            return found;
+        }
+        if (typeof target === "string") target = { port: target };
         let curve: Automation | null = null;
         let written: Extra;
         if (target instanceof Automation) {
@@ -1420,7 +1514,7 @@ export class Curves {
             }
             written = curve.write();
         } else {
-            written = { target, points: documentPoints(points) };
+            written = { target, points: documentPoints(given) };
             if (name !== undefined) written.name = String(name);
             if (visible) written.visible = true;
             if (!enabled) written.enabled = false;

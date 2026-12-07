@@ -64,7 +64,7 @@ mod views;
 
 // The children share one type and see each other's helpers: what one question
 // needs of another's answer is named rather than re-derived.
-use hand::{Block, Fading, Grab, LEVEL_PORT, Sizing};
+use hand::{Block, Fading, Grab, Sizing};
 use views::{BoxView, take_frames};
 
 /// **What a box is drawn from**: where it is and what clips it, in what ink,
@@ -230,6 +230,11 @@ pub struct Multitrack {
     /// **The color a box is drawn in**, by box name: the `colors` prop. A
     /// box not named is drawn in the theme's.
     pub(super) colors: HashMap<String, clausters_gui_draw::theme::Color>,
+    /// **Which port of its owner's strip each curve drives**, by curve name:
+    /// the `targets` prop. What a curve's lane is edited as (a toggle's only
+    /// steps) and which ports of an owner the context menu still offers a
+    /// curve for.
+    pub(super) targets: HashMap<String, String>,
     /// **Whether its owner follows what the hand holds** (`tell_marks`): the
     /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
     pub(super) tell_marks: bool,
@@ -360,6 +365,7 @@ impl Default for Multitrack {
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
             colors: HashMap::new(),
+            targets: HashMap::new(),
             tell_marks: false,
             told: None,
             meters: HashMap::new(),
@@ -798,10 +804,17 @@ impl OnAxis for Multitrack {
             w: None,
             mute: Some(false),
             solo: Some(false),
-            level: Some(1.0),
-            live_level: false,
+            dials: rows::DIAL_PORTS
+                .iter()
+                .map(|&port| track::Dial {
+                    port,
+                    fraction: 0.0,
+                    live: false,
+                })
+                .collect(),
             curves: Some(true),
             meters: vec![(0.0, 0.0); widest],
+            color: None,
         };
         header.width(m)
     }

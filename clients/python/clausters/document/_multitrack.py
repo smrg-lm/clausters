@@ -13,6 +13,18 @@ from ._format import _read, _unknown_fields, _write
 from ._timeline import Meter, Span, Tempo
 
 
+def strip_ports() -> list:
+    """**The channel strip's ports** and what each is: a list of ``{"name",
+    "domain", "unit", "min", "max", "initial"}`` (and ``"values"`` on a stepped
+    port), in the order a header shows them -- gain, pan, width, mute.
+
+    Every port of a track's or a region's strip is a curve target
+    (`Curves.add`): ``domain`` says what a curve of it may be (a ``"toggle"``'s
+    only steps), and ``min`` and ``max`` the range a control of it turns
+    through. One table, the shared core's, which every client reads."""
+    return _native.mixer_ports()
+
+
 
 @dataclass
 class Fade:
@@ -299,6 +311,14 @@ class Automation:
     def target(self):
         """What the curve drives, in its holder's vocabulary."""
         return self._field("target")
+
+    @property
+    def port(self) -> "str | None":
+        """**The port the curve drives**, on a track or a region: ``"gain"``,
+        ``"pan"``, ``"width"``, ``"mute"`` (`strip_ports`) -- the target's
+        ``port``, or ``None`` for a target that names none."""
+        target = self.target
+        return target.get("port") if isinstance(target, dict) else None
 
     @target.setter
     def target(self, value) -> None:
@@ -991,6 +1011,37 @@ class Track(_Held):
         self._set("level", float(value), "set a track's level")
 
     @property
+    def pan(self) -> float:
+        """Where its image sits, ``-1`` (left) to ``1`` (right): a pan over a
+        mono track and a balance over a stereo one. Centred unless it says
+        otherwise."""
+        return float(self._field("pan"))
+
+    @pan.setter
+    def pan(self, value: float) -> None:
+        self._set("pan", float(value), "set a track's pan")
+
+    @property
+    def width(self) -> float:
+        """How wide its stereo image is: ``1`` as recorded, ``0`` mono, ``2``
+        as wide as the strip makes it."""
+        return float(self._field("width"))
+
+    @width.setter
+    def width(self, value: float) -> None:
+        self._set("width", float(value), "set a track's width")
+
+    @property
+    def color(self) -> "str | None":
+        """The color it is drawn in, as a CSS color string: its header, and
+        the boxes on it that state none. ``None`` is the theme's."""
+        return self._field("color")
+
+    @color.setter
+    def color(self, value: "str | None") -> None:
+        self._set("color", None if value is None else str(value), "color a track")
+
+    @property
     def channels(self) -> int:
         """How wide it is, in channels -- two unless it says otherwise."""
         return int(self._field("channels"))
@@ -1076,7 +1127,7 @@ class Track(_Held):
 
 
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
-                 "soloed", "level", "channels", "config")
+                 "soloed", "level", "pan", "width", "color", "channels", "config")
 
 
 class Tracks:
@@ -1259,13 +1310,40 @@ class Curves:
             return [self._multitrack._curve_view(self._scope, n) for n in ids[i]]
         return self._multitrack._curve_view(self._scope, ids[i])
 
+    def find(self, port: str) -> "Automation | None":
+        """**The curve over ``port``** of its holder's strip (``"pan"``), or
+        ``None`` when it has none: a curve is named by its owner and port."""
+        for curve in self:
+            target = curve.target
+            if isinstance(target, dict) and target.get("port") == port \
+                    and not target.get("owner"):
+                return curve
+        return None
+
     def add(self, target, points=(), name: "str | None" = None, *,
             visible: bool = False, enabled: bool = True) -> "Automation":
         """**Add a curve** and answer it, held: ``target`` says what it moves,
         in the client's terms (``{"port": "gain"}``), ``points`` are ``(second,
         value)`` pairs or the document's points, ``name`` labels it. Or
         ``target`` is a free `Automation`, which is added as it is and becomes
-        the view."""
+        the view.
+
+        **A port's name alone** (``"pan"``) is a curve over that port of the
+        holder's strip: with ``points`` it is those, and with none it is the
+        curve a hand's menu makes, shown and flat at the value the port stands
+        at now -- or, where the holder has one over that port already, that
+        one, shown."""
+        if isinstance(target, str) and not points:
+            kind, id = self._scope
+            asked = self._multitrack._mt.call("curve", owner=int(id), port=target)
+            if asked.get("intent") is not None:
+                self._multitrack._edit(asked["intent"], "add a curve")
+            found = self.find(target)
+            if found is None:
+                raise ValueError(f"the strip has no port {target!r}")
+            return found
+        if isinstance(target, str):
+            target = {"port": target}
         if isinstance(target, Automation):
             curve = target
             if curve._holder is not None:

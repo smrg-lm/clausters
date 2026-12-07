@@ -179,6 +179,10 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+fn unity() -> f32 {
+    1.0
+}
+
 /// **A track's own take**, read by whoever holds the multitrack's engine:
 /// the buffer each channel's reader plays, and how long the take lasts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,6 +205,12 @@ pub struct PlannedTrack {
     pub slot: String,
     /// Its fader, linear.
     pub gain: f32,
+    /// Its image: [`Track::pan`].
+    #[serde(default)]
+    pub pan: f32,
+    /// How wide its image is: [`Track::width`].
+    #[serde(default = "unity")]
+    pub width: f32,
     /// `1.0` when the mixer's rule silences it -- its own mute, or somebody
     /// else's solo.
     pub mute: f32,
@@ -228,15 +238,24 @@ pub struct Plan {
     pub widths: Vec<(usize, usize)>,
 }
 
-/// **The port an automation drives**, or `None` for one that names nothing.
+/// **The port of its holder's strip an automation drives**, or `None` for one
+/// that names nothing the plan can drive.
 ///
-/// [`Automation::target`] is opaque -- "in the client's terms and never read
-/// here" -- and that is right: what a curve drives is a name in the surface of
-/// whatever it is on, and the crate does not own that vocabulary either. What it
-/// *does* own is the shape the multitrack editor writes there, which is
-/// `{"port": "gain"}` and nothing else. A target that says something else is a
-/// curve this cannot hear, and it is left out rather than guessed at.
+/// The target is an owner and a port ([`super::target::CurveTarget`]); the
+/// plan drives any port of the holder's own strip -- whichever one the curve
+/// names -- and leaves out a curve whose owner is a node the plan does not
+/// make yet (a send, an effect) or whose target names no port at all, rather
+/// than guessing at it.
 pub fn curve_port<T: Axis>(automation: &Automation<T>) -> Option<&str> {
+    let names_owner = automation
+        .target
+        .0
+        .get("owner")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|owner| !owner.is_empty());
+    if names_owner {
+        return None;
+    }
     automation.target.0.get("port")?.as_str()
 }
 
@@ -476,6 +495,41 @@ pub fn track_mute(multitrack: &Multitrack, track: &Track) -> f32 {
     if silent { 1.0 } else { 0.0 }
 }
 
+/// **One track's strip and curves**, around the clips planned for it.
+///
+/// Its fader, image and mute are its fields, and a curve over any of them
+/// drives that port instead. **A mute curve does not undo a solo**: a track
+/// somebody else's solo silences is silent whatever its own mute curve says,
+/// so that curve is not planned while the solo holds -- the mixer's rule
+/// ([`track_mute`]) over a mute the curve would otherwise own.
+fn planned_track(
+    multitrack: &Multitrack,
+    track: &Track,
+    clips: Vec<PlannedClip>,
+    sample_rate: f64,
+) -> PlannedTrack {
+    let channels = track.channels.max(1);
+    let soloed_away = multitrack.tracks.iter().any(|t| t.soloed) && !track.soloed;
+    // A track's curves are on the timeline, which is the whole difference
+    // between the two places a curve lives.
+    let mut curves = curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate);
+    if soloed_away {
+        curves.retain(|curve| curve.port != mixer::MUTE);
+    }
+    PlannedTrack {
+        track: track.id,
+        channels,
+        slot: mixer::track_slot(channels),
+        gain: track_gain(track),
+        pan: track.pan as f32,
+        width: track.width as f32,
+        mute: track_mute(multitrack, track),
+        clips,
+        curves,
+        feed: None,
+    }
+}
+
 /// The tempo map a multitrack holds, as the shared core holds one: what a
 /// ruler draws its beats and bars from and a snap to them reads. It places
 /// nothing, since a multitrack is in seconds.
@@ -542,16 +596,7 @@ pub fn plan_voiced(
         let channels = track.channels.max(1);
         let mut clips = Vec::new();
         let Some(lane) = track.active_take_lane() else {
-            tracks.push(PlannedTrack {
-                track: track.id,
-                channels,
-                slot: mixer::track_slot(channels),
-                gain: track_gain(track),
-                mute: track_mute(multitrack, track),
-                clips,
-                curves: curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate),
-                feed: None,
-            });
+            tracks.push(planned_track(multitrack, track, clips, sample_rate));
             continue;
         };
         for region in &lane.regions {
@@ -670,18 +715,7 @@ pub fn plan_voiced(
                 edges: None,
             });
         }
-        tracks.push(PlannedTrack {
-            track: track.id,
-            channels,
-            slot: mixer::track_slot(channels),
-            gain: track_gain(track),
-            mute: track_mute(multitrack, track),
-            clips,
-            // A track's curves are on the timeline, which is the whole
-            // difference between the two places a curve lives.
-            curves: curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate),
-            feed: None,
-        });
+        tracks.push(planned_track(multitrack, track, clips, sample_rate));
     }
 
     let channels = multitrack.channels.max(1);
@@ -1279,5 +1313,113 @@ mod curve_tests {
         let plan = plan(&multitrack, 48_000.0, &table);
         let curve = &plan.tracks[0].clips[0].curves[0];
         assert_eq!(curve.at, 2.0 * 48_000.0, "two seconds in, in frames");
+    }
+    /// **Every strip port is a curve target**: a track's pan, width and mute
+    /// curves drive those ports, and its pan and width are its strip's
+    /// otherwise.
+    #[test]
+    fn a_track_s_pan_width_and_mute_curves_drive_their_ports() {
+        let mut multitrack = track_with(vec![
+            curve(
+                10,
+                serde_json::json!({"port": "pan"}),
+                &[(0.0, -1.0), (1.0, 1.0)],
+            ),
+            curve(
+                11,
+                serde_json::json!({"port": "width"}),
+                &[(0.0, 0.0), (1.0, 2.0)],
+            ),
+            curve(
+                12,
+                serde_json::json!({"port": "mute"}),
+                &[(0.0, 0.0), (1.0, 1.0)],
+            ),
+        ]);
+        multitrack.tracks[0].pan = 0.5;
+        multitrack.tracks[0].width = 0.25;
+        let plan = plan(&multitrack, 48_000.0, &HashMap::new());
+        let track = &plan.tracks[0];
+        let ports: Vec<&str> = track.curves.iter().map(|c| c.port.as_str()).collect();
+        assert_eq!(ports, ["pan", "width", "mute"]);
+        assert_eq!((track.pan, track.width), (0.5, 0.25));
+        assert!(
+            (track.curves[0].table[0] + 1.0).abs() < 1e-6,
+            "pan from the left"
+        );
+    }
+
+    /// **A mute curve does not undo a solo**: under another track's solo the
+    /// track is silent, and its mute curve is not planned to open it.
+    #[test]
+    fn a_mute_curve_is_not_planned_under_another_s_solo() {
+        let mut multitrack = track_with(vec![curve(
+            12,
+            serde_json::json!({"port": "mute"}),
+            &[(0.0, 0.0)],
+        )]);
+        let mut other = Track::new(NodeId(5), NodeId(6));
+        other.soloed = true;
+        multitrack.tracks.push(other);
+        let plan = plan(&multitrack, 48_000.0, &HashMap::new());
+        assert!(plan.tracks[0].curves.is_empty());
+        assert_eq!(plan.tracks[0].mute, 1.0);
+    }
+
+    /// **A curve on a node the plan does not make yet is left out**: a send's
+    /// gain is not the strip's.
+    #[test]
+    fn a_curve_owned_by_another_node_is_not_the_strip_s() {
+        let multitrack = track_with(vec![curve(
+            10,
+            serde_json::json!({"owner": "send/0", "port": "gain"}),
+            &[(0.0, 1.0)],
+        )]);
+        assert!(
+            plan(&multitrack, 48_000.0, &HashMap::new()).tracks[0]
+                .curves
+                .is_empty()
+        );
+    }
+
+    /// **A region's pan curve drives its clip's pan**, beside its gain curve.
+    #[test]
+    fn a_region_s_pan_curve_drives_its_clip_s_pan() {
+        let mut multitrack = track_with(Vec::new());
+        let mut region = crate::multitrack::Region::new(
+            NodeId(3),
+            Second(0.0),
+            Second(1.0),
+            Content::window(crate::multitrack::Window {
+                source: crate::SourceRef {
+                    source: crate::SourceId(1),
+                    lifetime: crate::Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.0,
+                duration: 1.0,
+            }),
+        );
+        region.automation = vec![
+            curve(20, serde_json::json!({"port": "gain"}), &[(0.0, 1.0)]),
+            curve(21, serde_json::json!({"port": "pan"}), &[(0.0, -0.5)]),
+        ];
+        multitrack.tracks[0].take_lanes[0].regions = vec![region];
+        let table = HashMap::from([(
+            crate::SourceId(1),
+            SourceInfo {
+                buffer: 5,
+                channels: 1,
+                duration: None,
+            },
+        )]);
+        let plan = plan(&multitrack, 48_000.0, &table);
+        let ports: Vec<&str> = plan.tracks[0].clips[0]
+            .curves
+            .iter()
+            .map(|c| c.port.as_str())
+            .collect();
+        assert_eq!(ports, ["gain", "pan"]);
     }
 }

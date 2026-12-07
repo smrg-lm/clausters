@@ -233,6 +233,15 @@ impl JsMultitrack {
     }
 }
 
+/// **The channel strip's ports**, as JSON: a list of `{name, domain, unit,
+/// min, max, initial}` (and `values` on a stepped port), in the order a
+/// header shows them -- `clausters_core::graphs::mixer::ports::strip_json`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = mixerPorts)]
+pub fn mixer_ports() -> String {
+    clausters_core::graphs::mixer::ports::strip_json().to_string()
+}
+
 /// **The defs a multitrack of these widths is played by** -- `{"synth": [...],
 /// "graph": [...]}`, each list in the order it must be sent, or an empty string
 /// for a width nothing is written for.

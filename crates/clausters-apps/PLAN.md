@@ -2985,12 +2985,24 @@ default and absolutely with a modifier, as the field does.
   too; the level grab is heard; the inspector edits two boxes relatively and
   absolutely; `docs/app-behavior.md` checked with two windows.
 
-- ⬜ **X59 - The strip's ports in the header and as curves.** With `O40`.
+- ✅ **X59 - The strip's ports in the header and as curves.** With `O40`.
   The header's Volume, Pan and width with the names above, the track's
   color; a curve lane offers every port of its owner (gain, pan, width,
   mute, and later a send's and an effect's), a toggle curve drawn and edited
   as steps; a region's pan curve beside its gain curve. Both clients name a
   curve by its owner and port.
+  - The header carries three dials, volume, pan and width, each over the
+    range of the strip's table and each following a curve over its port
+    while it plays; the track's color is a strip down the header's edge and
+    the tint of its boxes that state none (`colors` names tracks too).
+  - The context menu over a track or a box offers *Add Volume*, *Pan*,
+    *Width* and *Mute Curve* for each port it has none over (the `"curve"`
+    report, answered by the document's `add_curve`); the window is told
+    which port each curve drives (`targets`), and a toggle's lane is a
+    `curve` with `steps`: points at off or on, segments held, no bend.
+  - Both clients: `Track.pan`, `width`, `color`; `Automation.port`;
+    `Curves.add("pan")` (the menu's curve) or with points, and
+    `Curves.find(port)`.
 
   **Acceptance:** a pan curve drawn by the hand and one written by a script
   sound alike; a mute curve can only step; the header's controls and the

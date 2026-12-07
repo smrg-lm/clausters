@@ -1574,15 +1574,30 @@ one before made.
   the level is heard and multiplies with the track's fader; the three
   decided rules are each tested.
 
-- ⬜ **O40 - Every strip port is a curve target.** With `X59`. The design's
+- ✅ **O40 - Every strip port is a curve target.** With `X59`. The design's
   point 6.
-  - `Track` gains **`pan`**, **`width`** and **`color`** as fields.
-  - A curve's target is an owner path and a port; `{"port": "gain"}` on a
-    track or a region, as files hold it today, reads as the same target.
-  - The ports' table in `clausters-core`, beside the strip: for each port
-    its domain, unit, range and initial value. A toggle curve admits only
-    the step shape; a stepped one snaps to its values. The node plan drives
-    whichever port a curve names (it already reads any `port`).
+  - `Track` gains **`pan`**, **`width`** and **`color`** as fields, and the
+    node plan hands the track's strip its pan and width.
+  - A curve's target is an owner path and a port
+    (`multitrack::target::CurveTarget`: `{"port": "pan"}`, or `{"owner":
+    "send/0", "port": "gain"}` for a node the holder will hold); `{"port":
+    "gain"}` on a track or a region, as files hold it, reads as the strip's
+    gain. The plan drives any port of the holder's own strip and leaves out
+    a curve whose owner it does not make yet.
+  - The ports' table in `clausters-core`, beside the strip
+    (`graphs::mixer::ports`): for each port its domain, unit, range and
+    initial value. A curve over a toggle or a stepped port refuses a
+    segment that is not a step or a hold (checked before an intent applies,
+    on the curves it changes, so an older file's ramp still takes other
+    edits), and a point's value between its steps snaps to the nearer
+    (`SetAutomation`, transformed). Both clients read the table
+    (`strip_ports`, `stripPorts`).
+  - **A mute curve does not undo a solo**: under another track's solo the
+    track's mute curve is not planned, until the solo function of point 9
+    gives the solo a port of its own (`O44`).
+  - `target::add_curve` is the one door for a port's curve, a hand's menu
+    and a script's `add` alike: flat at the value the port stands at, shown,
+    or the curve the owner has over that port shown.
 
   **Acceptance:** pan, width and mute curves on a track and pan on a region
   are heard; a toggle curve refuses a ramp; an old file's gain curves read

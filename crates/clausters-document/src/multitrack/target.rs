@@ -1,0 +1,394 @@
+//! **What a curve of the multitrack drives**: an owner and a port.
+//!
+//! A curve hangs from a track or a region ([`Automation`]), and what it moves
+//! is a port of a node of that holder's: its strip's `gain`, `pan`, `width`
+//! or `mute`, and later a send's or an effect's. So a target is two names,
+//! the **owner** inside the holder (none for its strip; `send/0`, `fx/1` for
+//! what the holder will hold) and the **port** on it, written in the curve's
+//! target as `{"port": "pan"}` or `{"owner": "send/0", "port": "gain"}`. A
+//! file that says `{"port": "gain"}`, as every multitrack written before this
+//! did, names the strip's gain, and reads as the same target.
+//!
+//! What a port's values are is the strip's table
+//! (`clausters_core::graphs::mixer::ports`), and this module holds the one
+//! rule the document keeps about it: **a toggle or a stepped port's curve
+//! only steps** ([`check`]), and a value written between its steps snaps to
+//! one ([`snapped`]).
+
+use clausters_core::graphs::mixer::{
+    self,
+    ports::{self, Port},
+};
+use serde_json::{Map, Value};
+
+use crate::multitrack::edit::MultitrackIntent;
+use crate::multitrack::{Automation, Multitrack};
+use crate::{Opaque, Point, Second};
+
+/// What a curve drives: a port of its holder's strip, or of a node the holder
+/// holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurveTarget {
+    /// The node inside the holder, as a path (`send/0`, `fx/1`); `None` for
+    /// the holder's own strip.
+    pub owner: Option<String>,
+    /// The port on it.
+    pub port: String,
+}
+
+impl CurveTarget {
+    /// The holder's own strip's `port`.
+    pub fn strip(port: impl Into<String>) -> Self {
+        Self {
+            owner: None,
+            port: port.into(),
+        }
+    }
+
+    /// **What a curve's target says**, or `None` for one that names no port:
+    /// a sequence's `{"cc": 7}`, an opaque table nobody here reads.
+    pub fn read(target: &Opaque) -> Option<Self> {
+        let port = target.0.get("port")?.as_str()?.to_string();
+        let owner = target
+            .0
+            .get("owner")
+            .and_then(Value::as_str)
+            .filter(|owner| !owner.is_empty())
+            .map(str::to_string);
+        Some(Self { owner, port })
+    }
+
+    /// The target as a curve holds it: `{"port": ...}`, and `"owner"` only
+    /// where it is not the strip.
+    pub fn write(&self) -> Opaque {
+        let mut out = Map::new();
+        if let Some(owner) = &self.owner {
+            out.insert("owner".into(), Value::from(owner.clone()));
+        }
+        out.insert("port".into(), Value::from(self.port.clone()));
+        Opaque(Value::Object(out))
+    }
+
+    /// **What the port is**, out of the strip's table: `None` for a port the
+    /// strip has not, and for any owner but the strip, whose ports are not
+    /// written yet.
+    pub fn port(&self) -> Option<&'static Port> {
+        if self.owner.is_some() {
+            return None;
+        }
+        ports::strip_port(&self.port)
+    }
+}
+
+/// The port a curve drives, when its target names one of the strip's.
+pub fn port_of<T: crate::timebase::Axis>(automation: &Automation<T>) -> Option<&'static Port> {
+    CurveTarget::read(&automation.target)?.port()
+}
+
+/// The shape of the segment `point` starts, as a point carries it: `shape`
+/// in its data, and linear where it states none.
+fn shape_of<T: crate::timebase::Axis>(point: &Point<T>) -> i32 {
+    point
+        .data
+        .0
+        .get("shape")
+        .and_then(Value::as_f64)
+        .map_or(clausters_core::math::envshape::SHAPE_LINEAR, |s| s as i32)
+}
+
+/// **Why `points` cannot be a curve of `port`**, or `None` when they can: a
+/// segment of a shape the port does not take. The last point starts no
+/// segment, so its shape is nobody's.
+fn refusal(port: &Port, points: &[Point<Second>]) -> Option<&'static str> {
+    let starts = points.len().saturating_sub(1);
+    points[..starts]
+        .iter()
+        .any(|point| !port.admits_shape(shape_of(point)))
+        .then_some("a curve of a toggle or a stepped port only steps")
+}
+
+/// **The points as the port takes them**, when any value moved: each snapped
+/// to the port's values ([`Port::snap`]). `None` when every value was one.
+pub fn snapped(port: &Port, points: &[Point<Second>]) -> Option<Vec<Point<Second>>> {
+    let moved = points.iter().any(|p| port.snap(p.value) != p.value);
+    moved.then(|| {
+        points
+            .iter()
+            .map(|p| Point {
+                value: port.snap(p.value),
+                ..p.clone()
+            })
+            .collect()
+    })
+}
+
+/// **Whether an intent writes a curve its port refuses**: a ramp on a toggle
+/// or a stepped port, or (written whole, by a script) a value off its steps.
+///
+/// Checked before an intent applies, as its ids are (`ids::check`). Only the
+/// curves the intent *changes* are read, so a multitrack an older build wrote
+/// with a ramp on a mute still takes every other edit; it is the new ramp that
+/// is refused. A curve's points alone ([`MultitrackIntent::SetAutomation`])
+/// are refused for a ramp and snapped for a value, which is what a hand
+/// dragging a point between the steps meant.
+pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &'static str> {
+    let changed = |curve: &Automation<Second>| multitrack.automation(curve.id) != Some(curve);
+    let whole = |curve: &Automation<Second>| -> Result<(), &'static str> {
+        let Some(port) = port_of(curve).filter(|_| changed(curve)) else {
+            return Ok(());
+        };
+        if let Some(reason) = refusal(port, &curve.points) {
+            return Err(reason);
+        }
+        if snapped(port, &curve.points).is_some() {
+            return Err("a curve of a toggle or a stepped port takes only its values");
+        }
+        Ok(())
+    };
+    match intent {
+        MultitrackIntent::SetTracks { tracks } => tracks
+            .iter()
+            .flat_map(|track| &track.automation)
+            .try_for_each(whole),
+        MultitrackIntent::SetTakeLane { regions, .. } => regions
+            .iter()
+            .flat_map(|region| &region.automation)
+            .try_for_each(whole),
+        MultitrackIntent::SetAutomation { automation, points } => {
+            let port = multitrack.automation(*automation).and_then(port_of);
+            match port.and_then(|port| refusal(port, points)) {
+                Some(reason) => Err(reason),
+                None => Ok(()),
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/// **A curve over `port`, flat at `value` from `0` to `span`**, shown: what a
+/// hand asking for a port's curve gets before it draws on it. Its first
+/// segment has the port's shape ([`Port::default_shape`]), so a mute's is a
+/// step from the start.
+pub fn flat_curve(id: crate::NodeId, port: &Port, value: f64, span: f64) -> Automation<Second> {
+    let mut made = Automation::new(id, CurveTarget::strip(port.name).write());
+    made.name = Some(port.name.to_string());
+    made.visible = true;
+    let first = Opaque(serde_json::json!({"shape": port.default_shape()}));
+    made.points = vec![
+        Point {
+            at: Second(0.0),
+            value,
+            data: if port.default_shape() == clausters_core::math::envshape::SHAPE_LINEAR {
+                Opaque::none()
+            } else {
+                first
+            },
+        },
+        Point {
+            at: Second(span.max(f64::MIN_POSITIVE)),
+            value,
+            data: Opaque::none(),
+        },
+    ];
+    made
+}
+
+/// **The edit that gives `owner` a curve over its strip's `port`**: a track's
+/// across the multitrack, a region's across the region, flat at the value the
+/// port stands at now (the track's or the region's own field, the table's
+/// initial value where it has none). Where the owner has a curve over that
+/// port already, the edit only shows it: one curve per port.
+///
+/// `None` for an owner the multitrack does not hold, a port the strip has
+/// not, and a curve already shown. The one door for a hand's menu and a
+/// script's verb, so the two make the same curve.
+pub fn add_curve(
+    multitrack: &Multitrack,
+    owner: crate::NodeId,
+    port: &str,
+) -> Option<MultitrackIntent> {
+    let port = ports::strip_port(port)?;
+    let driving = |curves: &[Automation<Second>]| {
+        curves
+            .iter()
+            .find(|curve| CurveTarget::read(&curve.target) == Some(CurveTarget::strip(port.name)))
+            .map(|curve| (curve.id, curve.visible))
+    };
+    let shown = |(automation, visible): (crate::NodeId, bool)| {
+        (!visible).then_some(MultitrackIntent::ShowAutomation {
+            automation,
+            visible: true,
+        })
+    };
+    let id = crate::NodeId(super::picture::fresh_id(multitrack));
+    if let Some(track) = multitrack.track(owner) {
+        if let Some(held) = driving(&track.automation) {
+            return shown(held);
+        }
+        let value = match port.name {
+            mixer::GAIN => super::picture::level_of(track),
+            mixer::PAN => track.pan,
+            mixer::WIDTH => track.width,
+            mixer::MUTE => f64::from(u8::from(track.muted)),
+            _ => port.initial,
+        };
+        let span = multitrack
+            .tracks
+            .iter()
+            .flat_map(|t| &t.take_lanes)
+            .flat_map(|lane| &lane.regions)
+            .map(|region| region.end().0)
+            .fold(1.0f64, f64::max);
+        let mut tracks = multitrack.tracks.clone();
+        let held = tracks.iter_mut().find(|t| t.id == owner)?;
+        held.automation.push(flat_curve(id, port, value, span));
+        return Some(MultitrackIntent::SetTracks { tracks });
+    }
+    let (_, lane, region) = multitrack.locate(owner)?;
+    if let Some(held) = driving(&region.automation) {
+        return shown(held);
+    }
+    let value = match port.name {
+        mixer::GAIN => region.level,
+        mixer::PAN => region.pan,
+        mixer::MUTE => f64::from(u8::from(region.muted)),
+        _ => port.initial,
+    };
+    let mut regions = lane.regions.clone();
+    let held = regions.iter_mut().find(|r| r.id == owner)?;
+    held.automation
+        .push(flat_curve(id, port, value, region.length.0));
+    Some(MultitrackIntent::SetTakeLane {
+        take_lane: lane.id,
+        regions,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_old_gain_target_is_the_strip_s_gain() {
+        let old = Opaque(json!({"port": "gain"}));
+        let read = CurveTarget::read(&old).expect("a port");
+        assert_eq!(read, CurveTarget::strip("gain"));
+        assert_eq!(read.write(), old, "written back as it was");
+        assert_eq!(read.port().map(|p| p.unit), Some("gain"));
+    }
+
+    #[test]
+    fn an_owner_inside_the_holder_is_kept_and_has_no_strip_port() {
+        let send = Opaque(json!({"owner": "send/0", "port": "gain"}));
+        let read = CurveTarget::read(&send).expect("a port");
+        assert_eq!(read.owner.as_deref(), Some("send/0"));
+        assert_eq!(read.write(), send);
+        assert!(read.port().is_none(), "a send's ports are not written yet");
+        assert!(CurveTarget::read(&Opaque(json!({"cc": 7}))).is_none());
+    }
+    use crate::NodeId;
+    use crate::intent::{Against, Rules};
+    use crate::multitrack::Track;
+    use crate::multitrack::edit::apply;
+
+    fn point(at: f64, value: f64, shape: Option<i32>) -> Point<Second> {
+        Point {
+            at: Second(at),
+            value,
+            data: shape.map_or_else(Opaque::none, |s| Opaque(json!({"shape": s}))),
+        }
+    }
+
+    /// A track 1 with a mute curve 10 that steps.
+    fn muted() -> Multitrack {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut curve = Automation::new(NodeId(10), Opaque(json!({"port": "mute"})));
+        curve.points = vec![point(0.0, 0.0, Some(8)), point(1.0, 1.0, None)];
+        track.automation.push(curve);
+        let mut multitrack = Multitrack::new();
+        multitrack.tracks = vec![track];
+        multitrack
+    }
+
+    fn set(
+        multitrack: &mut Multitrack,
+        intent: MultitrackIntent,
+    ) -> crate::intent::Outcome<MultitrackIntent> {
+        apply(multitrack, &intent, &Against::unstated(), &Rules::none())
+    }
+
+    #[test]
+    fn a_toggle_curve_refuses_a_ramp() {
+        let mut multitrack = muted();
+        let ramp = vec![point(0.0, 0.0, None), point(1.0, 1.0, None)];
+        let outcome = set(
+            &mut multitrack,
+            MultitrackIntent::SetAutomation {
+                automation: NodeId(10),
+                points: ramp.clone(),
+            },
+        );
+        assert!(!outcome.applied);
+        // Written whole, as a script adds one, it is refused too.
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].automation[0].points = ramp;
+        assert!(!set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
+    }
+
+    #[test]
+    fn a_toggle_curve_s_point_between_its_steps_snaps() {
+        let mut multitrack = muted();
+        let outcome = set(
+            &mut multitrack,
+            MultitrackIntent::SetAutomation {
+                automation: NodeId(10),
+                points: vec![point(0.0, 0.7, Some(8)), point(1.0, 0.1, None)],
+            },
+        );
+        assert!(outcome.applied && outcome.reason.is_some(), "transformed");
+        let values: Vec<f64> = multitrack.tracks[0].automation[0]
+            .points
+            .iter()
+            .map(|p| p.value)
+            .collect();
+        assert_eq!(values, [1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_port_s_curve_is_added_flat_at_its_value_and_shown_once() {
+        let mut multitrack = muted();
+        multitrack.tracks[0].pan = -0.5;
+        let intent = add_curve(&multitrack, NodeId(1), "pan").expect("a curve");
+        assert!(set(&mut multitrack, intent).applied);
+        let curve = &multitrack.tracks[0].automation[1];
+        assert_eq!(
+            CurveTarget::read(&curve.target),
+            Some(CurveTarget::strip("pan"))
+        );
+        assert!(curve.visible && curve.points.iter().all(|p| p.value == -0.5));
+        // Asked again, there is nothing to add and nothing to show.
+        assert!(add_curve(&multitrack, NodeId(1), "pan").is_none());
+        assert!(
+            add_curve(&multitrack, NodeId(1), "volume").is_none(),
+            "no such port"
+        );
+        // A mute's curve steps from the start, so it is admitted.
+        let mut fresh = Multitrack::new();
+        fresh.tracks = vec![Track::new(NodeId(1), NodeId(2))];
+        let intent = add_curve(&fresh, NodeId(1), "mute").expect("a curve");
+        assert!(set(&mut fresh, intent).applied);
+    }
+
+    /// A ramp an older build wrote is not this edit's: the other tracks'
+    /// edits still apply over it.
+    #[test]
+    fn an_old_ramp_does_not_block_other_edits() {
+        let mut multitrack = muted();
+        multitrack.tracks[0].automation[0].points[0].data = Opaque::none();
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].pan = -0.5;
+        assert!(set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
+        assert_eq!(multitrack.tracks[0].pan, -0.5);
+    }
+}

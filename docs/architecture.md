@@ -206,6 +206,8 @@ third column is empty is a concept with one implementation.
 | The fields of a selection: what several things held share, and a value typed written on each, absolutely or by what it moved | `clausters_apps::fields`, which the notes editor's inspector of the notes marked and the multitrack's of the boxes held are each over their own things | |
 | A copy, a cut and a paste of regions, whole, and where they land | `clausters_document::multitrack::copy` (the clipboard's `regions` kind); the multitrack element keeps the landing and the fit refusal | |
 | What each verb does to each property of a region | `clausters_document::multitrack::behaviour`, checked against the type by a test | |
+| What a port of the channel strip is (its value domain, unit, range and initial value), which shapes a curve of it takes, and where a value between a stepped port's values lands | `clausters_core::graphs::mixer::ports`, beside the strip it describes; the document's rule over curves (`multitrack::target`), the host's dials and stepped lanes and both clients (`strip_ports`, `stripPorts`) read it | |
+| What a curve of the multitrack drives: an owner inside its holder and a port | `clausters_document::multitrack::target`, which a hand's menu and a script's `add` ask for a port's curve through (`add_curve`) | |
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
 | A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |

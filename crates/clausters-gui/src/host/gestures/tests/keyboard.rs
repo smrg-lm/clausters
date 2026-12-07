@@ -22,7 +22,7 @@ fn the_ruler_of_the_focused_view_does_not_take_its_focus_away() {
             {"id":60,"type":"field","link":9,"h":20},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1],
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -117,7 +117,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         r#"{"type":"window","margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":300,
              "sample_rate":48000,
-             "tracks":["10", "bass", 120, 0, 0, 1.0, 0],
+             "tracks":["10", "bass", 120, 0, 0, 1.0, 0, 0, 1],
              "meters":["10", 0, 2, 2],
              "clips":["a","10",0,1000,0,"",-1]}]}"#,
     );
@@ -141,10 +141,17 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         w: (indent > 0.0).then_some(indent),
         mute: Some(false),
         solo: Some(false),
-        level: Some(1.0),
-        live_level: false,
+        dials: ["gain", "pan", "width"]
+            .into_iter()
+            .map(|port| crate::host::graphics::track::Dial {
+                port,
+                fraction: 0.0,
+                live: false,
+            })
+            .collect(),
         curves: Some(false),
         meters: vec![(0.0, 0.0); 2],
+        color: None,
     };
     let parts = crate::host::graphics::track::header_parts(band, &header, host.metrics_for(1));
     let cell = parts.curves.expect("the cell the `A` is drawn in");

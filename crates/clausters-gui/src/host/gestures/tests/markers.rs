@@ -14,7 +14,7 @@ fn a_marker_is_named_where_it_is_put() {
             {"id":60,"type":"field","link":9,"h":20},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1],
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();

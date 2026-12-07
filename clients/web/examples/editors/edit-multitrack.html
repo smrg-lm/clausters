@@ -51,17 +51,23 @@ time axis'. <b>A</b> in a track's header shows and hides that track's
 <b>automation rows</b> -- and on a track that has none, the first press
 <b>makes</b> one: a <code>gain</code> curve, flat at unity across the multitrack,
 heard like any other. Try it on <b>bass</b>, which this page gives no
-automation. <b>A curve moves the control of what it automates.</b> Press <b>A</b> on <b>bass</b>
-and draw its <code>gain</code> curve: the header's knob follows the curve at the play
-cursor, playing or stopped. Turn the knob while it plays and the hand is what
-is heard while it holds; let go and the curve has it again, with nothing
-written.
+automation. <b>A header has three dials</b>: the track's volume, its pan and
+its width, each turned by a vertical drag. <b>A curve moves the control of what
+it automates.</b> Press <b>A</b> on <b>bass</b> and draw its <code>gain</code>
+curve: the volume dial follows the curve at the play cursor, playing or
+stopped. Turn the dial while it plays and the hand is what is heard while it
+holds; let go and the curve has it again, with nothing written. The
+<b>tone</b> track's pan dial follows its pan curve the same way.
 
 <b>The secondary button over a track</b> opens its <b>context
 menu</b>: each of its curves, to show or hide one at a time -- the <b>A</b>
 shows or hides them all -- a track added under it, and the rows' heights as a
 whole: <b>Reset track heights</b> takes every zoom back, <b>Compact tracks</b>
-fits the stack. Over a box, the menu lists <b>the box's own curves</b>.
+fits the stack. Over a box, the menu lists <b>the box's own curves</b>. Below
+the curves, the menu offers <b>a curve over each port</b> the track or the box
+has none over: <i>Add Volume Curve</i>, <i>Add Pan Curve</i>, <i>Add Width
+Curve</i>, <i>Add Mute Curve</i>. A mute's curve only steps: a point dragged
+lands on off or on.
 <b>The menu bar</b> names every verb of the window -- File, Edit, View,
 Transport, Track, Help -- with its key beside it, and the <b>toolbar</b> under
 it holds the transport and Split, Join and Quantize. A tool acts on what the
@@ -115,6 +121,9 @@ sit in the green and the amber.
 and the line inside the first box is a clip envelope; each names the
 <code>gain</code> port of what it sits on -- the same port the header's knob
 writes -- so a point dragged while the multitrack plays is heard where it is drawn.
+Every port of a strip is a curve target: the <b>tone</b> track's pan curve
+sweeps it from left to right, and the <b>noise</b> track's mute curve silences
+it for a second, in two steps.
 
 <b>The comp box is a join</b>: a source whose samples are spans of two takes,
 crossfaded at the seam, which is what a comping pass cut by hand is. The multitrack
@@ -272,6 +281,20 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         // port is the clip's.
         first.automation.add({ port: "gain" },
                              { points: [[0.0, 0.2], [TAKE_DUR, 1.0]], name: "fade", visible: true });
+
+        // **Every port of the strip is a curve target**, named by its holder
+        // and its port: the tone track's image sweeps from left to right ...
+        tone.color = "#d07a4a";
+        tone.automation.add("pan", { points: [[2.0, -1.0], [2.0 + TAKE_DUR, 1.0]], name: "pan",
+                                     visible: true });
+        // ... and the noise track is silenced for a second. A mute is a toggle,
+        // and a toggle's curve only steps: each segment holds its value (shape
+        // 8, a hold).
+        const HOLD = { shape: 8 };
+        noise.automation.add("mute", { points: [{ at: 0.0, value: 0.0, data: HOLD },
+                                                { at: 1.0, value: 1.0, data: HOLD },
+                                                { at: 2.0, value: 0.0, data: HOLD }],
+                                       name: "mute", visible: true });
 
         // ---- the file ----
         // The multitrack and where its sources are: every take as a file, named

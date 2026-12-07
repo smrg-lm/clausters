@@ -53,6 +53,11 @@ pub struct TrackRow {
     /// statement a *track* makes about them -- the header's toggle -- and it is a
     /// field of the track because that is the row the toggle is drawn on.
     pub curves: bool,
+    /// The image, `-1..1`. Carried, never interpreted: which stage it lands
+    /// on is the strip's.
+    pub pan: f32,
+    /// How wide the image is, `0..2`.
+    pub width: f32,
 }
 
 impl TrackRow {
@@ -69,6 +74,8 @@ impl TrackRow {
             // a row a multitrack meant to be seen, and whether a *curve* is drawn is
             // the `hidden` set's answer, not this one's.
             curves: true,
+            pan: 0.0,
+            width: 1.0,
         }
     }
 
@@ -225,13 +232,13 @@ pub fn layers_json(layers: &[Curve]) -> Value {
     Value::Array(out)
 }
 
-/// The `tracks` wire form: the flat `name label height mute solo gain` sextuple
-/// array.
+/// The `tracks` wire form: the flat `name label height mute solo gain curves
+/// pan width` nonuple array.
 ///
 /// The inverse of the prop's parse, so what a `/gui_query` reports is what a
 /// `/gui_set` would take -- the contract every non-scalar on this wire keeps.
 pub fn tracks_json(tracks: &[TrackRow]) -> Value {
-    let mut out = Vec::with_capacity(tracks.len() * 7);
+    let mut out = Vec::with_capacity(tracks.len() * 9);
     for l in tracks {
         out.push(Value::from(l.name.clone()));
         out.push(Value::from(l.label.clone()));
@@ -240,6 +247,8 @@ pub fn tracks_json(tracks: &[TrackRow]) -> Value {
         out.push(Value::from(i64::from(l.solo)));
         out.push(Value::from(l.gain));
         out.push(Value::from(i64::from(l.curves)));
+        out.push(Value::from(l.pan));
+        out.push(Value::from(l.width));
     }
     Value::Array(out)
 }
@@ -313,7 +322,7 @@ mod tests {
         let Value::Array(written) = tracks_json(&tracks) else {
             panic!("an array");
         };
-        assert_eq!(written.len(), 14, "seven per track");
+        assert_eq!(written.len(), 18, "nine per track");
         assert_eq!(written[0], Value::from("noise"));
         assert_eq!(written[3], Value::from(1), "muted");
         assert_eq!(written[5], Value::from(0.5));

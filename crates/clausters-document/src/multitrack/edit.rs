@@ -473,6 +473,11 @@ pub fn apply(
     if let Err(reason) = super::ids::check(multitrack, intent) {
         return Outcome::refused(intent.clone(), reason);
     }
+    // **And the curves it writes against their ports**: a toggle's curve
+    // only steps (`target::check`).
+    if let Err(reason) = super::target::check(multitrack, intent) {
+        return Outcome::refused(intent.clone(), reason);
+    }
     let before = multitrack.version;
     let outcome = edit(multitrack, intent, rules);
     if outcome.applied && multitrack.version == before {
@@ -1104,10 +1109,24 @@ fn set_automation(
     let Some(curve) = multitrack.automation_mut(automation) else {
         return Outcome::refused(stated, "no such automation");
     };
+    // **A value between a toggle's steps is the nearer step**: what a hand
+    // dragging a point of a mute meant (`target::snapped`).
+    let snapped =
+        super::target::port_of(curve).and_then(|port| super::target::snapped(port, points));
+    let points = snapped.as_deref().unwrap_or(points);
     if curve.points == points {
         return Outcome::unchanged(stated);
     }
     curve.points = points.to_vec();
+    if snapped.is_some() {
+        return Outcome::transformed(
+            MultitrackIntent::SetAutomation {
+                automation,
+                points: points.to_vec(),
+            },
+            "snapped to the port's values",
+        );
+    }
     Outcome::changed(stated)
 }
 

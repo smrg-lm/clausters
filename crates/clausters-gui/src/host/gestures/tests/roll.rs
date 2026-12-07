@@ -107,7 +107,7 @@ fn a_click_on_a_multitrack_locates_and_a_sweep_does_not() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1],
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
              "clips":["a","one",0,1000,0,"",-1, "b","one",9000,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();

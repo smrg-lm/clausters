@@ -781,7 +781,15 @@ impl Instance {
         for track in planned {
             let id = track.track.0;
             seen.insert(id);
-            let ports = hand_ports(&[("gain", track.gain), ("mute", track.mute)], &track.curves);
+            let ports = hand_ports(
+                &[
+                    ("gain", track.gain),
+                    ("pan", track.pan),
+                    ("width", track.width),
+                    ("mute", track.mute),
+                ],
+                &track.curves,
+            );
             // **What a `set` cannot express**: a track of another width is
             // another track graph, in another slot of the tracks' group, so
             // it is made again -- and its clips with it, which are another

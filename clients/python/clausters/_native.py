@@ -815,6 +815,8 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_mixer_defs.argtypes = [
         u8p, ctypes.c_size_t, ctypes.c_size_t, u8p, ctypes.c_size_t,
     ]
+    lib.clausters_mixer_ports.restype = ctypes.c_size_t
+    lib.clausters_mixer_ports.argtypes = [u8p, ctypes.c_size_t]
     lib.clausters_history_new.restype = ctypes.c_void_p
     lib.clausters_history_new.argtypes = [ctypes.c_size_t, ctypes.c_size_t]
     lib.clausters_history_free.restype = None
@@ -2153,6 +2155,14 @@ def mixer_defs(widths, master: int = 2) -> dict:
     answer = _read_json(lib().clausters_mixer_defs,
                         [list(pair) for pair in widths], int(master))
     return answer if isinstance(answer, dict) else {}
+
+
+def mixer_ports() -> list:
+    """**The channel strip's ports** and what each is: a list of ``{"name",
+    "domain", "unit", "min", "max", "initial"}`` (and ``"values"`` on a stepped
+    port), in the order a header shows them -- the shared core's one table."""
+    answer = _read_json(lib().clausters_mixer_ports)
+    return answer if isinstance(answer, list) else []
 
 
 def _read_json(fn, *values):

@@ -61,6 +61,14 @@ pub struct Row {
     /// **Whether this track's automation rows are shown**: true when any of its
     /// curves is visible, which is what one toggle over the set means.
     pub curves: bool,
+    /// Its image: [`Track::pan`].
+    pub pan: f64,
+    /// How wide its image is: [`Track::width`].
+    pub width: f64,
+    /// The color it is drawn in, as the track states it; `None` is the
+    /// theme's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// One box: a region, where it sits and what it is a window onto.
@@ -163,6 +171,9 @@ pub fn rows(multitrack: &Multitrack) -> Vec<Row> {
                 // curve -- so the row says what the header would draw, and the
                 // header says what the whole set becomes.
                 curves: track.automation.iter().any(|a| a.visible),
+                pan: track.pan,
+                width: track.width,
+                color: track.color.clone(),
             })
         })
         .collect()
@@ -498,6 +509,12 @@ pub struct Strip {
     /// spelling it per curve would be a report of a control nobody drew.
     #[serde(default = "yes")]
     pub curves: bool,
+    /// The image, `-1..1`.
+    #[serde(default)]
+    pub pan: f64,
+    /// How wide the image is.
+    #[serde(default = "unity")]
+    pub width: f64,
 }
 
 fn yes() -> bool {
@@ -590,22 +607,17 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
             // parameters) and this is the smallest thing that makes a
             // multitrack with automation editable while that is worked out.
             if track.automation.is_empty() && strip.curves {
-                let mut made = Automation::new(NodeId(next), Opaque(json!({"port": "gain"})));
+                let gain = clausters_core::graphs::mixer::ports::strip_port(
+                    clausters_core::graphs::mixer::GAIN,
+                )
+                .expect("the strip has a gain");
+                track.automation.push(super::target::flat_curve(
+                    NodeId(next),
+                    gain,
+                    1.0,
+                    span.max(1.0),
+                ));
                 next += 1;
-                made.name = Some("gain".into());
-                made.points = vec![
-                    Point {
-                        at: Second(0.0),
-                        value: 1.0,
-                        data: Opaque::none(),
-                    },
-                    Point {
-                        at: Second(span.max(1.0)),
-                        value: 1.0,
-                        data: Opaque::none(),
-                    },
-                ];
-                track.automation.push(made);
             }
             for curve in &mut track.automation {
                 curve.visible = strip.curves;
@@ -622,6 +634,14 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         // A track that never named a level sits at unity, so writing one
         // unconditionally would make a multitrack that changed nothing look edited --
         // which is the same rule, at the precision it has to be read at.
+        // The image, by the same rule: written when it moved at the width the
+        // wire carries it.
+        if strip.pan as f32 != track.pan as f32 {
+            track.pan = strip.pan;
+        }
+        if strip.width as f32 != track.width as f32 {
+            track.width = strip.width.max(0.0);
+        }
         let gain = strip.gain.max(0.0);
         if gain as f32 != level_of(&track) as f32 {
             track.level = gain;
@@ -1836,6 +1856,8 @@ mod tests {
             solo: false,
             gain: f64::from(0.7f32),
             curves: false,
+            pan: 0.0,
+            width: 1.0,
         };
         assert!(
             read_rows(&multitrack, std::slice::from_ref(&held)).is_empty(),
@@ -1861,6 +1883,8 @@ mod tests {
             gain: 1.0,
             // What this multitrack's own row reports: its curve is not visible.
             curves: false,
+            pan: 0.0,
+            width: 1.0,
         };
         // What is already true is no edit at all.
         assert!(read_rows(&multitrack, std::slice::from_ref(&held)).is_empty());
@@ -1925,6 +1949,8 @@ mod tests {
                 solo: false,
                 gain: 1.0,
                 curves: false,
+                pan: 0.0,
+                width: 1.0,
             }],
         );
         assert!(out.is_empty(), "the picture's own label is not a change");
@@ -1947,6 +1973,8 @@ mod tests {
             solo: false,
             gain: 1.0,
             curves: false,
+            pan: 0.0,
+            width: 1.0,
         };
         let mut multitrack = Multitrack::default();
         let names = |multitrack: &Multitrack| -> Vec<String> {

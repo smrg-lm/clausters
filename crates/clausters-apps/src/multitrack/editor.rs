@@ -3856,6 +3856,28 @@ mod tests {
         assert!(ed.multitrack().automation(NodeId(30)).unwrap().visible);
     }
 
+    /// **A curve asked for by its owner and port from the menu** is one edit
+    /// of the multitrack, recorded as adding a curve, and the window is told
+    /// which port it drives.
+    #[test]
+    fn a_curve_asked_for_from_the_menu_is_recorded() {
+        let mut ed = editor();
+        let track = ed.multitrack().tracks[0].id.0.to_string();
+        ed.multitrack().tracks[0].pan = 0.25;
+        let out = ed.event(
+            &event(40, 7, 1, "curve", vec![json!(track), json!("pan")]),
+            1,
+        );
+        let record = out.record.expect("recorded");
+        assert_eq!(record.label, "add a curve");
+        let curve = ed.multitrack().tracks[0].automation[0].clone();
+        assert_eq!(curve.target.0["port"], json!("pan"));
+        assert!(
+            curve.points.iter().all(|p| p.value == 0.25),
+            "at the pan it had"
+        );
+    }
+
     /// **Rewind puts the mark at the top**, cues the transport there, and tells
     /// the host where the cursor now is.
     #[test]

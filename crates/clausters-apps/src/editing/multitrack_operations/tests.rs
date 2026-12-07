@@ -2223,7 +2223,7 @@ fn a_new_multitracks_first_save_after_a_close_form_save_asks_where() {
             40,
             4,
             "tracks",
-            json!(["track 1", "", 100, 0, 0, 1, 0]),
+            json!(["track 1", "", 100, 0, 0, 1, 0, 0, 1]),
         );
         assert!(
             f.editing.can_undo(),

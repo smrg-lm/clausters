@@ -1510,6 +1510,13 @@ export function midinote_to_degree(midinote: number, octave: number, root: numbe
 export function mixerDefs(widths: string, master: number): string;
 
 /**
+ * **The channel strip's ports**, as JSON: a list of `{name, domain, unit,
+ * min, max, initial}` (and `values` on a stepped port), in the order a
+ * header shows them -- `clausters_core::graphs::mixer::ports::strip_json`.
+ */
+export function mixerPorts(): string;
+
+/**
  * A note's starting expression on its member `channel`, flat, three bytes
  * each: the bend in semitones through `range`, the pressure and the timbre
  * (0..1; absent for one the note does not state, which goes back to its

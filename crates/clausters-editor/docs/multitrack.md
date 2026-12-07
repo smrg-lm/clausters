@@ -14,9 +14,12 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 
 - **The tracks**, one row each, with a header on the left. Each track holds
   its boxes on the time axis, under the time ruler.
-- **The header** has the track's name, its **mute** and **solo** switches, its
-  level, and an **A** that shows or hides the track's automation rows under
-  it. A drag on the track's bottom edge makes it taller or shorter.
+- **The header** has the track's name, its **mute** and **solo** switches,
+  three dials for its **volume**, **pan** and **width**, and an **A** that
+  shows or hides the track's automation rows under it. A dial turns with a
+  drag up or down. A track's color is a strip down the left edge of its
+  header, and its boxes that have no color of their own are tinted with it.
+  A drag on the track's bottom edge makes it taller or shorter.
 - **The sources** (View → Sources), a list on the left of every file the
   multitrack holds, whether a box uses it or not, with how many boxes use it.
   A `!` marks a file that is missing and a `*` one outside the multitrack's
@@ -79,17 +82,21 @@ The Edit menu acts on the selected boxes:
 - View → Reset track heights and View → Compact tracks set every track to its
   default height, or all small enough to fit the window.
 - The secondary button over the tracks shows or hides each curve of a box or
-  a track, one at a time, and adds a track.
+  a track, one at a time, adds a curve over each control the box or the track
+  has none over (**Add Volume Curve**, **Add Pan Curve**, **Add Width Curve**,
+  **Add Mute Curve**), and adds a track.
 
 **The wheel** over the tracks zooms the time. With `Shift` it scrolls the
 tracks up and down, and with `Ctrl` it makes the row under the pointer taller
 or shorter.
 
-**Automation** is a curve over one parameter of a track, drawn in a row under
-it. Its points are edited as any curve's ([Curves](curves.md)). The control of
-that parameter, such as the header's level, follows the curve while it plays;
-holding the control takes over while you hold it, and letting go gives it back
-to the curve. Holding a control writes nothing.
+**Automation** is a curve over one control of a track (its volume, pan, width
+or mute), drawn in a row under it, or over one control of a box, drawn inside
+the box. Its points are edited as any curve's ([Curves](curves.md)). A mute's
+curve only steps: a point lands on off or on, and holds until the next one.
+The control a curve moves, such as the header's volume or pan, follows the
+curve while it plays; holding the control takes over while you hold it, and
+letting go gives it back to the curve. Holding a control writes nothing.
 
 ## Bringing files in
 

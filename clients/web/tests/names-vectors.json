@@ -1174,7 +1174,8 @@
     "domainCoalesceKey",
     "domainEdit",
     "domainEditAll",
-    "resolveSelection"
+    "resolveSelection",
+    "stripPorts"
   ],
   "./errors": [
     "AllocationError",
