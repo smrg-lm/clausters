@@ -127,9 +127,23 @@ def blocks(pages=None):
                 for n in DECLARED.finditer(code):
                     made.pop(n.group(1), None)
                 for n in NEW.finditer(code):
-                    made[n.group(1)] = n.group(2)
+                    if constructed(code, n.end()):
+                        made[n.group(1)] = n.group(2)
                 i = end
             i += 1
+
+
+def constructed(code: str, opened: int) -> bool:
+    """Whether the `new Cls(` whose argument list opens just before ``opened``
+    is the whole value: `new Timeline(...).renderEvents()` is what the method
+    answers, not a `Timeline`."""
+    depth = 1
+    i = opened
+    while i < len(code) and depth:
+        depth += {"(": 1, ")": -1}.get(code[i], 0)
+        i += 1
+    after = code[i:].lstrip(" \t")
+    return not after.startswith((".", "?.", "["))
 
 
 def module_of(code: str, made: dict) -> str:
