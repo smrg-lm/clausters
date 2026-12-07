@@ -30,7 +30,7 @@ Plaine & Easie.
 | `Ctrl` and a click | adds a note to the selection, or takes it out |
 | `Shift` and a click | extends the selection to there, across the staves between |
 | Click on a slur, a dynamic, a hairpin, an ornament or a tempo mark | selects it |
-| Double click on a text of the page | types over it, where it is drawn |
+| Double click on a text of the page | types over it, where it is drawn: a click in it places the caret, a double click selects a word, `Shift` and a click or a drag select, and a click elsewhere writes it |
 
 Only notes are dragged. A command acts on what is selected: with a slur
 selected, `Delete` removes the slur and not its notes; with a dynamic

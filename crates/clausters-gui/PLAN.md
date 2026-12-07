@@ -1628,14 +1628,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-- ⬜ **A press inside a score's text being typed over ends the typing**
-  *(found 2026-12-03, reading what each press does while giving every element
-  its pointer)*. A title or a footnote typed over where it is drawn takes the
-  keys of a field and not its hand: a press on the text itself writes it and
-  closes it, as a press anywhere else on the page does, where a field places
-  its caret, selects a word at two clicks and extends with Shift and the drag.
-  So the pointer over it is the arrow, which is true of the press and not of
-  what a reader expects. **What it takes:** the text's box and each
-  character's place, which `score/tess.rs` works out while it draws the caret,
-  read by the press too, and `textedit`'s one selection model over it; the
-  I-beam follows from the press.

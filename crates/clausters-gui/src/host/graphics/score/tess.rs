@@ -12,12 +12,117 @@
 //! glyph's local font units has to be pre-divided by the local scale, or a
 //! notehead flattens to a different smoothness than the staff line beside it.
 
-use super::{Affine, FillOf, Prim, ScoreColors, ScoreData, ScoreDrag, Staff, TextEditing};
+use super::{Affine, Anchor, FillOf, Prim, ScoreColors, ScoreData, ScoreDrag, Staff, TextEditing};
 use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Color;
 
+/// **Where a text of the page is drawn**, in screen pixels: the left of its
+/// string, the top of its capitals, how tall they are and the font scale.
+/// What the drawing puts the text, its selection and its caret at, and what a
+/// press on a text being typed over is read against, so the two never
+/// disagree.
+#[derive(Clone, Copy, Debug)]
+struct TextLine {
+    left: f32,
+    top: f32,
+    cap: f32,
+    scale: f32,
+}
+
+impl TextLine {
+    /// `s` laid out as the engraver placed its text at `x`, `y` (the
+    /// baseline), `size` the em, against `anchor`, through `fit`.
+    fn of(fit: Affine, s: &str, x: f32, y: f32, size: f32, anchor: Anchor) -> TextLine {
+        // **The size is the em, and the host's line is the capitals.** A
+        // font size names the em; the host's scale is set by the body box,
+        // which a face's capitals fill. Taking the one for the other drew a
+        // page's text at 1.4 times the size the engraver laid it out for,
+        // and two lines of a head that the engraver had kept apart ran
+        // together.
+        let cap = (size * fit.sy).abs() * super::CAP_PER_EM;
+        let scale = (cap / clausters_gui_draw::font::GLYPH_H as f32).max(0.5);
+        let [sx, sy] = fit.apply(x, y);
+        // The anchor is resolved here and nowhere earlier, because it takes
+        // the width of the string *in the host's font*, which is the one
+        // thing the engraver could not know.
+        let left = anchor.left(sx, clausters_gui_draw::font::width(s, scale));
+        // baseline -> the body box's top
+        TextLine {
+            left,
+            top: sy - cap,
+            cap,
+            scale,
+        }
+    }
+
+    /// The band a selection and a caret fill, top and height: a quarter of
+    /// the capitals above them and three tenths below, for what descends.
+    fn band(&self) -> (f32, f32) {
+        let (above, below) = (self.cap * 0.25, self.cap * 0.3);
+        (self.top - above, self.cap + above + below)
+    }
+
+    /// Where a caret at byte `at` of `s` stands.
+    fn caret_x(&self, s: &str, at: usize) -> f32 {
+        self.left + clausters_gui_draw::font::caret_x(s, at.min(s.len()), self.scale)
+    }
+
+    /// The byte of `s` whose caret is nearest `x`: the first before the
+    /// text, the last past it.
+    fn byte_at(&self, s: &str, x: f32) -> usize {
+        clausters_gui_draw::font::byte_at(s, x - self.left, self.scale)
+    }
+
+    /// **Whether a press at `at` lands on `s`**: its band, and its run
+    /// widened by the band's margin above, so an empty or a short text is
+    /// still pressed.
+    fn holds(&self, s: &str, at: (f64, f64)) -> bool {
+        let (x, y) = (at.0 as f32, at.1 as f32);
+        let (top, h) = self.band();
+        let slop = self.cap * 0.25;
+        let right = self.left + clausters_gui_draw::font::width(s, self.scale);
+        y >= top && y <= top + h && x >= self.left - slop && x <= right + slop
+    }
+}
+
 impl ScoreData {
+    /// The text being typed over, laid out where it is drawn in `rect`.
+    fn typed_line(&self, rect: Rect) -> Option<(TextLine, &str)> {
+        let edit = self.editing.as_ref()?;
+        let fit = self.fit(rect);
+        self.prims.iter().find_map(|prim| match prim {
+            Prim::Text {
+                x,
+                y,
+                size,
+                anchor,
+                id: Some(id),
+                ..
+            } if *id == edit.id => {
+                let fit = self.prim_fit(fit, Some(id));
+                let line = TextLine::of(fit, &edit.value, *x, *y, *size, *anchor);
+                Some((line, edit.value.as_str()))
+            }
+            _ => None,
+        })
+    }
+
+    /// **The byte of the text being typed over a press at `at` lands on**,
+    /// the page drawn in `rect`: `None` when nothing is typed over or the
+    /// press is off it -- the text where it is drawn, as it stands.
+    pub fn typed_at(&self, rect: Rect, at: (f64, f64)) -> Option<usize> {
+        let (line, s) = self.typed_line(rect)?;
+        line.holds(s, at).then(|| line.byte_at(s, at.0 as f32))
+    }
+
+    /// **The byte of the text being typed over nearest `x`**, wherever the
+    /// pointer is: what a drag that began on it selects to, off it too.
+    pub fn typed_toward(&self, rect: Rect, x: f64) -> Option<usize> {
+        let (line, s) = self.typed_line(rect)?;
+        Some(line.byte_at(s, x as f32))
+    }
+
     /// `fit`, shifted by the drag preview when `id` is the element being
     /// dragged -- the one place the displacement enters the drawing, so every
     /// primitive of a note (notehead, stem, dots) travels with it.
@@ -255,53 +360,26 @@ impl ScoreData {
                         .as_ref()
                         .filter(|edit| id.as_deref() == Some(edit.id.as_str()));
                     let s = editing.map_or(s.as_str(), |edit| edit.value.as_str());
-                    // **The size is the em, and the host's line is the
-                    // capitals.** A font size names the em; the host's scale is
-                    // set by the body box, which a face's capitals fill. Taking
-                    // the one for the other drew a page's text at 1.4 times the
-                    // size the engraver laid it out for, and two lines of a
-                    // head that the engraver had kept apart ran together.
-                    let cap = (size * fit.sy).abs() * super::CAP_PER_EM;
-                    let scale = (cap / clausters_gui_draw::font::GLYPH_H as f32).max(0.5);
-                    let [sx, sy] = fit.apply(*x, *y);
-                    // The anchor is resolved here and nowhere earlier, because
-                    // it takes the width of the string *in the host's font*,
-                    // which is the one thing the engraver could not know.
-                    let left = anchor.left(sx, clausters_gui_draw::font::width(s, scale));
-                    // baseline -> the body box's top
-                    let top = sy - cap;
+                    let line = TextLine::of(fit, s, *x, *y, *size, *anchor);
                     if let Some(edit) = editing {
-                        use clausters_gui_draw::font;
                         // what is selected, behind the text; the caret, over it
-                        let at = |pos: usize| {
-                            let cols = edit.value[..pos.min(edit.value.len())].chars().count();
-                            left + font::prefix_width(&edit.value, cols, scale)
-                        };
-                        let (above, below) = (cap * 0.25, cap * 0.3);
+                        let (top, h) = line.band();
                         if let Some((from, to)) = edit.caret.selection() {
+                            let (a, b) = (line.caret_x(s, from), line.caret_x(s, to));
                             mesh.rect(
-                                Rect::new(
-                                    at(from),
-                                    top - above,
-                                    at(to) - at(from),
-                                    cap + above + below,
-                                ),
+                                Rect::new(a.min(b), top, (b - a).abs(), h),
                                 clausters_gui_draw::theme::with_alpha(colors.selection, 0.45),
                             );
                         }
-                        font::text(mesh, s, left, top, scale, color);
-                        let caret = at(edit.caret.pos).round();
-                        mesh.rect(
-                            Rect::new(
-                                caret,
-                                top - above,
-                                scale.max(1.0).round(),
-                                cap + above + below,
-                            ),
-                            color,
+                        clausters_gui_draw::font::text(
+                            mesh, s, line.left, line.top, line.scale, color,
                         );
+                        let caret = line.caret_x(s, edit.caret.pos).round();
+                        mesh.rect(Rect::new(caret, top, line.scale.max(1.0).round(), h), color);
                     } else {
-                        clausters_gui_draw::font::text(mesh, s, left, top, scale, color);
+                        clausters_gui_draw::font::text(
+                            mesh, s, line.left, line.top, line.scale, color,
+                        );
                     }
                 }
             }

@@ -102,9 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **A press inside a score's text being typed over ends the typing**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
-  keys and not its hand: no caret placed, no word selected.
 - ⬜ **A copied box loses everything but where it is**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
   regions whole, asked of the owner, so fades and curves travel with it.

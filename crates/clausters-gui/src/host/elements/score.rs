@@ -45,6 +45,10 @@ pub struct Score {
     /// step count is measured from, so it is absolute from the snapshot rather
     /// than accumulated. `None` when no drag is in flight.
     origin_y: Option<f64>,
+    /// **What a press inside the text being typed over selected**, and by
+    /// what unit, while it is held: a drag from there extends the selection
+    /// as a field's does.
+    held: Option<((usize, usize), textedit::Unit)>,
     /// **The page's ink as it was last drawn, a staff to a part.** A whole
     /// frame tessellated the page again though nothing on it had moved: a
     /// set elsewhere in the window, a gesture on the toolbar, a resize of
@@ -82,6 +86,7 @@ pub(super) fn build(
     Ok(Box::new(Score {
         data: ScoreData::parse(props),
         origin_y: None,
+        held: None,
         kept: Default::default(),
     }))
 }
@@ -355,8 +360,13 @@ impl Element for Score {
     /// it, anything else is a click, and a press that says nothing is the
     /// container's, which pans the page.
     fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        // the I-beam over the text being typed over, a field's; the arrow off
+        // it, where a press writes the text and ends it
         if self.data.editing.is_some() {
-            return Some(Pointer::Default);
+            return Some(match self.data.typed_at(input.rect, at) {
+                Some(_) => Pointer::Text,
+                None => Pointer::Default,
+            });
         }
         if self.entry_at(at, input).is_some() {
             return Some(Pointer::Draw);
@@ -370,6 +380,9 @@ impl Element for Score {
     }
 
     fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
+        if self.held.is_some() {
+            return Some(Pointer::Text);
+        }
         self.origin_y.map(|_| Pointer::Grabbing)
     }
 
@@ -378,10 +391,29 @@ impl Element for Score {
         // id the client engraved from, so a driver resolves it in its own
         // score. Pressing blank paper clears the selection.
         let picked = self.element_at(at, input).map(str::to_string);
-        // **A press while a text is being typed over ends it**, written: the
-        // hand went elsewhere on the page, and that is all this press says --
-        // it selects nothing and writes no note, unless it is the double
-        // click that takes up another text.
+        // **A press on the text being typed over is a field's**: one places
+        // the caret, two select a word, three the line, Shift extends what
+        // is selected, and holding it selects by the same unit
+        // (`textedit`'s one selection model), where the text is drawn.
+        if let Some(pos) = self.data.typed_at(input.rect, at)
+            && let Some(edit) = self.data.editing.as_mut()
+        {
+            textedit::clamp(&edit.value, &mut edit.caret);
+            let (span, unit) = if input.mods.shift && input.clicks == 1 {
+                let from = edit.caret.anchor.unwrap_or(edit.caret.pos);
+                ((from, from), textedit::Unit::Char)
+            } else {
+                let unit = textedit::Unit::of_clicks(input.clicks);
+                (textedit::unit_at(&edit.value, pos, unit), unit)
+            };
+            edit.caret = textedit::extend_by(&edit.value, span, pos, textedit::Unit::Char);
+            self.held = Some((span, unit));
+            return Claim::take();
+        }
+        // **A press elsewhere while a text is being typed over ends it**,
+        // written: the hand went elsewhere on the page, and that is all this
+        // press says -- it selects nothing and writes no note, unless it is
+        // the double click that takes up another text.
         let typing = self.data.editing.is_some();
         let written = self.finish();
         // **A double click on a text of the page types over it, where it is
@@ -481,6 +513,14 @@ impl Element for Score {
         // redrawn only when the drag crosses one, so the pixels between two
         // pitches cost nothing. Nothing is reported until the release -- what
         // travels is the finished intent.
+        if let Some((span, unit)) = self.held {
+            // off the text too, as a field's selection follows the pointer
+            let pos = self.data.typed_toward(input.rect, at.0);
+            if let (Some(pos), Some(edit)) = (pos, self.data.editing.as_mut()) {
+                edit.caret = textedit::extend_by(&edit.value, span, pos, unit);
+            }
+            return Events::none();
+        }
         let Some(origin_y) = self.origin_y else {
             return Events::none();
         };
@@ -493,6 +533,7 @@ impl Element for Score {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.origin_y = None;
+        self.held = None;
         let Some(drag) = self.data.drag.as_ref() else {
             return Events::none();
         };
@@ -637,6 +678,7 @@ mod tests {
         let score = Score {
             data,
             origin_y: None,
+            held: None,
             kept: Default::default(),
         };
         let parts = score.data.ink_parts();
@@ -693,6 +735,7 @@ mod tests {
         Score {
             data: ScoreData::parse(&page_props(editable)),
             origin_y: None,
+            held: None,
             kept: Default::default(),
         }
     }
@@ -742,6 +785,7 @@ mod tests {
         Score {
             data: ScoreData::parse(&props),
             origin_y: None,
+            held: None,
             kept: Default::default(),
         }
     }
@@ -766,6 +810,7 @@ mod tests {
         Score {
             data: ScoreData::parse(&props),
             origin_y: None,
+            held: None,
             kept: Default::default(),
         }
     }
@@ -886,6 +931,74 @@ mod tests {
         reading.data.editable = false;
         reading.press(on_title, &twice);
         assert!(reading.data.editing.is_none() && !reading.accepts_focus());
+    }
+
+    /// **A press on the text being typed over is a field's**, where it is
+    /// drawn: one places the caret there, two select the word, Shift
+    /// extends from where the caret was, and a drag selects to the pointer,
+    /// off the text too. None of it ends the typing or says anything; the
+    /// pointer over the text is the I-beam, and off it the arrow, where a
+    /// press writes the text.
+    #[test]
+    fn a_press_on_the_text_in_hand_places_the_caret_as_a_field_does() {
+        let metrics = Metrics::default();
+        let once = input(&metrics);
+        let mut twice = input(&metrics);
+        twice.clicks = 2;
+        let mut shift = input(&metrics);
+        shift.mods.shift = true;
+        let rect = once.rect;
+        let mut score = titled();
+        let on_title = at(&score, rect, 500.0, 270.0);
+        score.press(on_title, &twice);
+        assert!(score.data.editing.is_some());
+        // the pixel of the title's row where a caret at `byte` stands
+        let y = on_title.1;
+        let x_of = |score: &Score, byte: usize| {
+            (0..rect.w as i32)
+                .map(f64::from)
+                .find(|x| score.data.typed_at(rect, (*x, y)) == Some(byte))
+                .unwrap_or_else(|| panic!("no pixel places the caret at {byte}"))
+        };
+        let caret = |score: &Score| score.data.editing.as_ref().unwrap().caret;
+        let (x2, x4) = (x_of(&score, 2), x_of(&score, 4));
+        assert_eq!(score.pointer((x4, y), &once), Some(Pointer::Text));
+        assert_eq!(score.pointer((x4, 0.0), &once), Some(Pointer::Default));
+
+        // one press places the caret, and the typing goes on there
+        assert_eq!(score.press((x4, y), &once), Claim::take());
+        score.release((x4, y), true, &once);
+        assert_eq!(
+            caret(&score),
+            textedit::Caret {
+                pos: 4,
+                anchor: None
+            }
+        );
+        typed(&mut score, &[Key::Char('X')]);
+        assert_eq!(score.data.editing.as_ref().unwrap().value, "A tiXtle");
+
+        // two select the word under it
+        score.press((x2, y), &twice);
+        score.release((x2, y), true, &twice);
+        assert_eq!(caret(&score).selection(), Some((2, 8)));
+
+        // Shift extends from where the caret was
+        score.press((x4, y), &once);
+        score.release((x4, y), true, &once);
+        let x1 = x_of(&score, 1);
+        assert_eq!(score.press((x1, y), &shift), Claim::take());
+        score.release((x1, y), true, &shift);
+        assert_eq!(caret(&score).selection(), Some((1, 4)));
+
+        // a drag selects to the pointer, past the text's end too
+        score.press((x2, y), &once);
+        assert_eq!(score.held_pointer(&once), Some(Pointer::Text));
+        assert_eq!(score.drag((rect.w as f64, y), &once), Events::none());
+        score.release((rect.w as f64, y), true, &once);
+        assert_eq!(caret(&score).selection(), Some((2, 8)));
+        assert_eq!(score.held_pointer(&once), None);
+        assert!(score.data.editing.is_some(), "still typed over");
     }
 
     /// A text being typed over is drawn as it stands, with its caret -- and a
@@ -1267,6 +1380,7 @@ mod tests {
         let mut score = Score {
             data: ScoreData::parse(&props),
             origin_y: None,
+            held: None,
             kept: Default::default(),
         };
         // Only the notehead sounds; the dynamic is drawn and named like any
@@ -1351,6 +1465,7 @@ mod tests {
         let mut score = Score {
             data: ScoreData::parse(&props),
             origin_y: None,
+            held: None,
             kept: Default::default(),
         };
         assert_eq!(score.data.staves.len(), 4, "four staves drawn");
