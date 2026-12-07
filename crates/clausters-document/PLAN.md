@@ -1640,7 +1640,7 @@ one before made.
   tracks and their curves pastes onto two other tracks, curve rows matched
   by port, an unmatched one reported.
 
-- ⬜ **O42 - The region's remaining facets, and its relations.** With `X61`.
+- ✅ **O42 - The region's remaining facets, and its relations.** With `X61`.
   - Placement: a **snap point**, a **lock** (position, length, all), the
     **timebase** of point 15 (with `O47` for the track's).
   - Content: **reverse** (a reader property, not a render) and the **channel
@@ -1656,6 +1656,31 @@ one before made.
   a reversed region and a swapped or polarity-inverted one are heard; a move
   of a grouped region moves the group in one undo step; an edit to the
   content of a linked copy reaches the others and not an unlinked one.
+
+  **Decided in landing:**
+  - The facets are fields of the **region**, not of its content: `snap`,
+    `lock`, `timebase`, `reverse`, `matrix`, `group`, `link`. Reverse keeps
+    the window's anchor (`start` is the source second the region's zero
+    reads) and reads backwards from it, so a trim and a split slide by the
+    signed rate (`Region::rate`) with no case of their own.
+  - **The lock has no policy switch**: the one applier refuses an edit that
+    changes what a lock holds (`multitrack::lock::check`), an edit of the
+    lock itself always passes, and a verb over many regions leaves the
+    locked ones out (`lock::editable`). A held position or length still
+    lets a region be removed; everything refuses that too.
+  - **Groups are acted on whole by the verbs and by the hand**
+    (`regions::grouped`, and `picture::read` for a box the hand moved); a
+    paste gives the copies a group of their own and no link.
+  - **A linked copy shares what its content verbs write**: reverse, the
+    channels, the polarity, a slip and a replaced source reach every copy
+    (`regions::linked`). A property a script writes directly is that
+    region's.
+  - **Every writer of the tempo map goes through `beats::retempo`**, which
+    states the map and the moves (and stretches) of the regions fixed on
+    beats as one edit: an import's tempo and both clients' `set_tempo`.
+  - The matrix is `dsp::channel_matrix` in its routing form where it is
+    one; the playback composes it with the region's implicit mapping
+    (`ChannelMatrix::then`) and the core reader sums it per output.
 
 - ⬜ **O43 - Effects in the document.** With `X62`. The design's point 10,
   and the server plan's Future direction "`mt.fx` is a declared empty slot,
@@ -1875,6 +1900,24 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **The server's reader of a multitrack does not apply a region's
+  matrix** *(2026-12-07, landing `O42`)*. `multitrack::nodes` (the reader a
+  client plays a multitrack through on a server) reads a reversed region
+  backwards but sends its channels as recorded: a swap, a mono or a
+  polarity is heard in the applications, whose reader is the core's, and
+  not through the server. **What is wanted:** the node a region plays
+  through takes its matrix, as the core's `RegionCut` does.
+- ⬜ **A join refuses reversed boxes** *(2026-12-07, landing `O42`)*. A
+  join's parts are spans of files read forwards, so `picture` refuses a
+  join over a region read backwards rather than writing a part that plays
+  the other way. **Open:** whether a part carries a direction, or a
+  reversed run is joined by rendering it.
+- ⬜ **Nothing writes a source's time stamp yet** *(2026-12-07, landing
+  `O42`)*. `file::Source::stamp` is what a spot to the original time reads;
+  a recording onto the timeline is what writes it, and imports leave it
+  unset (a file's time of day is no position without an origin), so the
+  verb refuses on every source today.
 
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(found 2026-09-29, with the user, designing

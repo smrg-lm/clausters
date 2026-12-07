@@ -232,6 +232,40 @@ def test_the_area_s_verbs_take_their_policies_as_arguments():
         multitrack.delete(Area(1.0, 2.0), ripple="sideways")
 
 
+def test_a_region_s_facets_and_relations_are_its_own():
+    """A snap point, a lock, a timebase, a group and a link, each written
+    and read back; a locked position refuses a move; a group and a link are
+    one entry each; a tempo change moves a region fixed on its beat in the
+    same entry."""
+    multitrack, a, b = two_tracks()
+    history = multitrack.history
+    first, second = a.active_take_lane.regions[0], b.active_take_lane.regions[0]
+    first.snap = 0.5
+    assert first.snap == 0.5
+    first.lock = {"position": True}
+    assert first.lock == {"position": True, "length": False, "everything": False}
+    with pytest.raises(ValueError):
+        first.position = 2.0
+    first.lock = {}
+    assert not any(first.lock.values())
+    multitrack.group([first, second])
+    assert first.group is not None and first.group == second.group
+    history.undo()
+    assert first.group is None, "one entry"
+    multitrack.link([first, second])
+    assert first.link == second.link and first.link is not None
+    multitrack.unique([second])
+    assert second.link is None
+    assert not first.reverse and first.matrix is None
+    later = place(b.active_take_lane, 4.0, 1.0)
+    later.timebase = "beats"
+    multitrack.set_tempo(Tempo(0.0, 1.0))
+    multitrack.set_tempo(Tempo(0.0, 2.0))
+    assert later.position == 2.0 and first.position == 0.0, "beat 4 is at 2 s now"
+    history.undo()
+    assert later.position == 4.0, "the tempo and the move are one entry"
+
+
 def test_an_area_over_two_tracks_pastes_by_port_and_says_what_it_dropped():
     """A copy of an area takes its regions cut at its edges and its curves'
     spans; a paste writes each curve row onto the curve of its port where it

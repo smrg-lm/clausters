@@ -39,8 +39,10 @@ pub enum Facet {
     Edges,
     /// Its own curves.
     Curves,
-    /// Its state: mute, and what a newer writer added.
+    /// Its state: mute, its lock, and what a newer writer added.
     State,
+    /// What it is related to: its region group and its linked copies.
+    Relations,
 }
 
 /// **One property's rule under each verb**, in words: what a reader of the
@@ -63,6 +65,8 @@ pub struct Row {
     pub joined: &'static str,
     /// A time stretch of the region.
     pub stretched: &'static str,
+    /// A reverse: the region read the other way.
+    pub reversed: &'static str,
 }
 
 const KEEPS: &str = "keeps";
@@ -81,6 +85,7 @@ pub const REGION: &[Row] = &[
         split: "both halves get the ids the split names",
         joined: "the one the join names",
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "name",
@@ -91,6 +96,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "color",
@@ -101,6 +107,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "position",
@@ -111,6 +118,7 @@ pub const REGION: &[Row] = &[
         split: "the left half keeps it, the right one starts at the cut",
         joined: "the earliest's",
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "length",
@@ -121,6 +129,7 @@ pub const REGION: &[Row] = &[
         split: "divided at the cut",
         joined: "spans them all",
         stretched: "the stretch's",
+        reversed: KEEPS,
     },
     Row {
         field: "layer",
@@ -131,6 +140,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "fade_in",
@@ -141,6 +151,7 @@ pub const REGION: &[Row] = &[
         split: "the left half keeps it, the right one gets a butt edge",
         joined: FIRST,
         stretched: "scales",
+        reversed: "becomes its fade out",
     },
     Row {
         field: "fade_out",
@@ -151,6 +162,7 @@ pub const REGION: &[Row] = &[
         split: "the right half keeps it, the left one gets a butt edge",
         joined: "the last's",
         stretched: "scales",
+        reversed: "becomes its fade in",
     },
     Row {
         field: "muted",
@@ -161,6 +173,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "level",
@@ -171,6 +184,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
     Row {
         field: "pan",
@@ -181,6 +195,84 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "snap",
+        facet: Facet::Placement,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: "stays over its material: a left trim moves it with the edge",
+        split: "each half keeps it over its material",
+        joined: FIRST,
+        stretched: "scaled",
+        reversed: "mirrored",
+    },
+    Row {
+        field: "lock",
+        facet: Facet::State,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "timebase",
+        facet: Facet::Placement,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "reverse",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: "turned over",
+    },
+    Row {
+        field: "matrix",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "group",
+        facet: Facet::Relations,
+        moved: "keeps, and its group moves with it",
+        copied: "the copies of a group are a group of their own",
+        trimmed: KEEPS,
+        split: "both halves are in it",
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "link",
+        facet: Facet::Relations,
+        moved: KEEPS,
+        copied: "none: a copy is independent unless linking is asked for",
+        trimmed: "keeps: a trim is this copy's alone",
+        split: "both halves stay linked",
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: "keeps, and its linked copies are reversed with it",
     },
     Row {
         field: "automation",
@@ -191,6 +283,7 @@ pub const REGION: &[Row] = &[
         split: "cut at the seam, each half its side, the right half's curves with new ids",
         joined: "concatenated, each one's last value held until the next's first point",
         stretched: "scaled in time",
+        reversed: "mirrored",
     },
     Row {
         field: "content",
@@ -201,6 +294,7 @@ pub const REGION: &[Row] = &[
         split: "each half reads its side of the window",
         joined: "the first's, or the joined source the join mints",
         stretched: "its playrate changes",
+        reversed: "its window opens at the other end of what it shows",
     },
     Row {
         field: "extra",
@@ -211,6 +305,7 @@ pub const REGION: &[Row] = &[
         split: BOTH,
         joined: FIRST,
         stretched: KEEPS,
+        reversed: KEEPS,
     },
 ];
 
@@ -252,6 +347,13 @@ pub(crate) mod tests {
         region.level = 0.5;
         region.pan = -0.25;
         region.color = Some("#336699".into());
+        region.snap = Second(0.5);
+        region.lock = crate::multitrack::Lock::ALL;
+        region.timebase = Some(crate::multitrack::Timebase::Beats);
+        region.reverse = true;
+        region.matrix = Some(crate::multitrack::Matrix::Routing(vec![1, 0]));
+        region.group = Some(1);
+        region.link = Some(2);
         region.automation = vec![Automation::new(
             NodeId(11),
             Opaque(serde_json::json!({"port": "gain"})),
@@ -307,6 +409,10 @@ mod verbs {
     fn holding() -> Multitrack {
         let mut track = Track::new(NodeId(1), NodeId(2));
         let mut region = every_field();
+        // unlocked and unlinked, so the verbs reach it
+        region.lock = crate::multitrack::Lock::OPEN;
+        region.reverse = false;
+        region.snap = Second(0.0);
         let point = |at: f64, value: f64| crate::Point {
             at: Second(at),
             value,

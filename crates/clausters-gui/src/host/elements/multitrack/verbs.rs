@@ -107,6 +107,7 @@ impl Multitrack {
             // every box is a window onto something that begins: a take, or a
             // sequence of notes, whose end is the only one left open
             begins: true,
+            snap: self.snaps.get(&clip.name).copied().unwrap_or(0.0),
         }
     }
 

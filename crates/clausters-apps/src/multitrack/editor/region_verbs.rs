@@ -1,0 +1,679 @@
+//! **The standard verbs over the boxes held**: each one the document's
+//! (`clausters_document::multitrack::regions`) over the regions the hand
+//! holds, with what the window knows -- the position cursor, the time range,
+//! the grid, the nudge value, the policies, the sources' widths and time
+//! stamps, and for the verbs that read samples the peaks the window already
+//! has of each take ([`clausters_core::analysis::envelope`]). One edit each,
+//! which one undo puts back.
+
+use clausters_core::analysis::envelope::Envelope;
+use clausters_document::multitrack::area::Policies;
+use clausters_document::multitrack::behaviour::Facet;
+use clausters_document::multitrack::regions::{self, Edge, Kin};
+use clausters_document::multitrack::{Content, Lock, Region, Timebase};
+use clausters_document::timebase::Second;
+use clausters_document::{NodeId, SourceId};
+use clausters_editing::conversation::Correction;
+
+use super::{MultitrackEditor, Outcome};
+
+/// **The verbs over the boxes held**, by name: what a menu, a key and a
+/// client's member call. `repeat` and `strip_silence` ask their numbers in a
+/// form first.
+pub const VERBS: &[&str] = &[
+    "nudge_earlier",
+    "nudge_later",
+    "spot",
+    "spot_stamp",
+    "duplicate",
+    "repeat",
+    "fill",
+    "mute_regions",
+    "lock_position",
+    "lock_length",
+    "lock_all",
+    "unlock",
+    "trim_to_range",
+    "trim_start",
+    "trim_end",
+    "slip_earlier",
+    "slip_later",
+    "align_start",
+    "align_end",
+    "align_snap",
+    "snap_point",
+    "split_grid",
+    "split_transients",
+    "strip_silence",
+    "reverse",
+    "channels_normal",
+    "channels_swap",
+    "channels_mono",
+    "channels_left",
+    "channels_right",
+    "polarity",
+    "normalize",
+    "paste_attributes",
+    "propagate",
+    "replace_source",
+    "replace_source_all",
+    "group",
+    "ungroup",
+    "regroup",
+    "link",
+    "unique",
+    "timebase_time",
+    "timebase_beats",
+    "timebase_stretched",
+];
+
+/// Whether `tag` is a verb over regions: one of [`VERBS`], or a script's
+/// `nudge`, `slip` and `align`, which name their distance or edge.
+pub fn is_verb(tag: &str) -> bool {
+    VERBS.contains(&tag) || matches!(tag, "nudge" | "slip" | "align")
+}
+
+/// **What a verb over regions is handed by a script**, beside its name: the
+/// numbers the window would otherwise ask or read from what it shows.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct Args {
+    /// The regions to act on; the boxes held when none are named.
+    #[serde(default)]
+    pub regions: Option<Vec<u64>>,
+    /// Seconds: a nudge's or a slip's distance (signed), a spot's or an
+    /// align's instant.
+    #[serde(default)]
+    pub at: Option<f64>,
+    /// A repeat's count.
+    #[serde(default)]
+    pub times: Option<usize>,
+    /// Whether a repeat's copies are linked.
+    #[serde(default)]
+    pub linked: bool,
+    /// A strip of silence's threshold, in decibels.
+    #[serde(default)]
+    pub threshold: Option<f64>,
+    /// A strip of silence's shortest silence, in seconds.
+    #[serde(default)]
+    pub shortest: Option<f64>,
+    /// A strip of silence's pad, in seconds, kept at each edge of what stays.
+    #[serde(default)]
+    pub pad: Option<f64>,
+    /// A normalize's target peak, in decibels.
+    #[serde(default)]
+    pub target: Option<f64>,
+    /// A polarity's channel; every channel when none.
+    #[serde(default)]
+    pub channel: Option<usize>,
+    /// The facets paste attributes and propagate write.
+    #[serde(default)]
+    pub facets: Option<Vec<String>>,
+    /// Propagate's kin: `"source"` or `"name"`.
+    #[serde(default)]
+    pub kin: Option<String>,
+    /// The source a replacement reads.
+    #[serde(default)]
+    pub source: Option<u64>,
+    /// An align's edge, `"start"`, `"end"` or `"snap"`, for the `align` verb.
+    #[serde(default)]
+    pub edge: Option<String>,
+}
+
+/// A strip of silence's threshold when none is said, in decibels.
+pub const SILENCE_THRESHOLD: f64 = -48.0;
+/// Its shortest silence, in seconds.
+pub const SILENCE_SHORTEST: f64 = 0.1;
+/// Its pad, in seconds.
+pub const SILENCE_PAD: f64 = 0.01;
+/// A normalize's target when none is said, in decibels: full scale.
+pub const NORMALIZE_TARGET: f64 = 0.0;
+/// How far an onset rises over what was before it, in decibels.
+const ONSET_RISE: f32 = 9.0;
+/// The quietest an onset is, in decibels.
+const ONSET_FLOOR: f64 = -40.0;
+/// The closest two onsets are, in seconds.
+const ONSET_GAP: f64 = 0.05;
+/// The facets the window's paste attributes and propagate write: the
+/// clip's strip and edges and curves, never what it reads or where it is.
+const ATTRIBUTES: [Facet; 3] = [Facet::Level, Facet::Edges, Facet::Curves];
+
+fn linear(db: f64) -> f64 {
+    10f64.powf(db / 20.0)
+}
+
+impl MultitrackEditor {
+    /// **The nudge value** the window states, in seconds: `0` for one step
+    /// of its grid.
+    #[must_use]
+    pub fn nudge_value(&self) -> f64 {
+        self.nudge.unwrap_or(0.0)
+    }
+
+    /// **States the nudge value**, in seconds; `0` (or less) is one step of
+    /// the grid.
+    pub fn set_nudge(&mut self, seconds: f64) {
+        self.nudge = (seconds > 0.0).then_some(seconds);
+    }
+
+    /// **A verb over the boxes held**, from the window or a script: `None`
+    /// for a tag that is none of them.
+    pub(super) fn region_verb(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        args: &Args,
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        if !is_verb(tag) {
+            return None;
+        }
+        let ids: Vec<NodeId> = match &args.regions {
+            Some(named) => named.iter().copied().map(NodeId).collect(),
+            None => self.held.clone(),
+        };
+        let done = self.region_edits(tag, &ids, args);
+        Some(match done {
+            Ok((intents, _)) if intents.is_empty() => (None, Vec::new()),
+            Ok((intents, label)) => {
+                let payloads = intents
+                    .iter()
+                    .map(|i| serde_json::to_value(i).unwrap_or_default())
+                    .collect();
+                let answer = self.edited(payloads, label.into(), out);
+                if tag == "ungroup" {
+                    self.ungrouped = ids;
+                }
+                answer
+            }
+            Err(why) => (Some(why), self.resync(widget)),
+        })
+    }
+
+    /// The edits a verb makes, and the words its entry in the history has.
+    fn region_edits(
+        &self,
+        tag: &str,
+        ids: &[NodeId],
+        args: &Args,
+    ) -> Result<
+        (
+            Vec<clausters_document::multitrack::edit::MultitrackIntent>,
+            &'static str,
+        ),
+        String,
+    > {
+        let multitrack = self.multitrack().clone();
+        let m = &multitrack;
+        let policies: Policies = self.policies;
+        let cursor = Second(args.at.or(self.cursor).unwrap_or(0.0));
+        let width = |source: SourceId| self.take(source).map(|t| t.channels as usize);
+        Ok(match tag {
+            "nudge" | "nudge_earlier" | "nudge_later" => {
+                let by = match (tag, args.at) {
+                    ("nudge", Some(by)) => by,
+                    _ => {
+                        let step = self.nudge_step(m, ids);
+                        if tag == "nudge_earlier" { -step } else { step }
+                    }
+                };
+                (regions::nudge(m, ids, by, &policies)?, "nudge")
+            }
+            "spot" => (regions::spot(m, ids, cursor, &policies)?, "spot"),
+            "spot_stamp" => {
+                let stamp = |source: SourceId| self.stamp(source);
+                (
+                    regions::spot_stamped(m, ids, &stamp, &policies)?,
+                    "spot to the original time",
+                )
+            }
+            "duplicate" => (regions::repeat(m, ids, 1, false, &policies)?, "duplicate"),
+            "repeat" => {
+                let times = args.times.unwrap_or(1).max(1);
+                (
+                    regions::repeat(m, ids, times, args.linked, &policies)?,
+                    "repeat",
+                )
+            }
+            "fill" => {
+                let (_, end) = self.range.ok_or("no time range is selected to fill")?;
+                (
+                    regions::fill(m, ids, Second(end), &policies)?,
+                    "fill the range",
+                )
+            }
+            "mute_regions" => (regions::mute(m, ids, None)?, "mute"),
+            "lock_position" => (
+                regions::lock(
+                    m,
+                    ids,
+                    Lock {
+                        position: true,
+                        ..Lock::OPEN
+                    },
+                )?,
+                "lock the position",
+            ),
+            "lock_length" => (
+                regions::lock(
+                    m,
+                    ids,
+                    Lock {
+                        length: true,
+                        ..Lock::OPEN
+                    },
+                )?,
+                "lock the length",
+            ),
+            "lock_all" => (regions::lock(m, ids, Lock::ALL)?, "lock"),
+            "unlock" => (regions::lock(m, ids, Lock::OPEN)?, "unlock"),
+            "trim_to_range" => {
+                let (start, end) = self.range.ok_or("no time range is selected")?;
+                (
+                    regions::trim_to(m, ids, Some(Second(start)), Some(Second(end)))?,
+                    "trim to the range",
+                )
+            }
+            "trim_start" => (
+                regions::trim_to(m, ids, Some(cursor), None)?,
+                "trim the start",
+            ),
+            "trim_end" => (
+                regions::trim_to(m, ids, None, Some(cursor))?,
+                "trim the end",
+            ),
+            "slip" | "slip_earlier" | "slip_later" => {
+                let by = match (tag, args.at) {
+                    ("slip", Some(by)) => by,
+                    _ => {
+                        let step = self.nudge_step(m, ids);
+                        if tag == "slip_earlier" { -step } else { step }
+                    }
+                };
+                (regions::slip(m, ids, by)?, "slip the content")
+            }
+            "align" | "align_start" | "align_end" | "align_snap" => {
+                let edge = match tag {
+                    "align_start" => Edge::Start,
+                    "align_end" => Edge::End,
+                    "align_snap" => Edge::Snap,
+                    _ => Edge::named(args.edge.as_deref().unwrap_or("start"))?,
+                };
+                (regions::align(m, ids, edge, cursor, &policies)?, "align")
+            }
+            "snap_point" => {
+                let first = *ids.first().ok_or("no box is held")?;
+                (regions::snap_point(m, first, cursor)?, "set the snap point")
+            }
+            "split_grid" => {
+                let instants = self.grid_lines(m, ids);
+                (regions::split_at(m, ids, &instants)?, "split at the grid")
+            }
+            "split_transients" => {
+                let instants = self.onsets(m, ids)?;
+                (
+                    regions::split_at(m, ids, &instants)?,
+                    "split at the transients",
+                )
+            }
+            "strip_silence" => {
+                let threshold = linear(args.threshold.unwrap_or(SILENCE_THRESHOLD)) as f32;
+                let shortest = args.shortest.unwrap_or(SILENCE_SHORTEST);
+                let pad = args.pad.unwrap_or(SILENCE_PAD);
+                let silent = |id: NodeId| self.silences(m, id, threshold, shortest, pad);
+                (regions::strip(m, ids, &silent)?, "strip silence")
+            }
+            "reverse" => {
+                if ids.iter().any(|id| self.is_notes(*id)) {
+                    return Err("a box of notes is not read backwards".into());
+                }
+                (regions::reverse(m, ids)?, "reverse")
+            }
+            "channels_normal" | "channels_swap" | "channels_mono" | "channels_left"
+            | "channels_right" => {
+                let mode = &tag["channels_".len()..];
+                (regions::channels(m, ids, mode, &width)?, "channels")
+            }
+            "polarity" => (
+                regions::polarity(m, ids, args.channel, &width)?,
+                "invert the polarity",
+            ),
+            "normalize" => {
+                let target = linear(args.target.unwrap_or(NORMALIZE_TARGET));
+                let peak = |id: NodeId| self.peak(m, id);
+                (regions::normalize(m, ids, &peak, target)?, "normalize")
+            }
+            "paste_attributes" => {
+                let from = self.copied_region().ok_or("the clipboard holds no box")?;
+                let facets = facets(args.facets.as_deref())?;
+                (
+                    regions::paste_attributes(m, ids, &from, &facets)?,
+                    "paste attributes",
+                )
+            }
+            "propagate" => {
+                let first = *ids.first().ok_or("no box is held")?;
+                let facets = facets(args.facets.as_deref())?;
+                let kin = match args.kin.as_deref() {
+                    None | Some("source") => Kin::Source,
+                    Some("name") => Kin::Name,
+                    Some(other) => return Err(format!("no region is kin by {other:?}")),
+                };
+                (regions::propagate(m, first, &facets, kin)?, "propagate")
+            }
+            "replace_source" | "replace_source_all" => {
+                let source = args
+                    .source
+                    .map(SourceId)
+                    .or_else(|| self.chosen.first().copied())
+                    .ok_or("no source is chosen in the list to read instead")?;
+                let take = self.take(source).ok_or("the source chosen is no take")?;
+                let reference = self
+                    .source_ref(source)
+                    .ok_or("the source chosen is not the multitrack's")?;
+                let duration = take.frames as f64 / take.rate.max(1.0);
+                (
+                    regions::replace_source(
+                        m,
+                        ids,
+                        &reference,
+                        duration,
+                        tag == "replace_source_all",
+                    )?,
+                    "replace the source",
+                )
+            }
+            "group" => (regions::group(m, ids)?.0, "group"),
+            "ungroup" => (regions::ungroup(m, ids)?, "ungroup"),
+            "regroup" => {
+                if self.ungrouped.is_empty() {
+                    return Err("no group was undone to make again".into());
+                }
+                (regions::group(m, &self.ungrouped)?.0, "regroup")
+            }
+            "link" => (regions::link(m, ids)?, "link the copies"),
+            "unique" => (regions::unique(m, ids)?, "make unique"),
+            "timebase_time" => (regions::timebase(m, ids, None)?, "fix in time"),
+            "timebase_beats" => (
+                regions::timebase(m, ids, Some(Timebase::Beats))?,
+                "fix on the beats",
+            ),
+            "timebase_stretched" => (
+                regions::timebase(m, ids, Some(Timebase::BeatsStretched))?,
+                "fix on the beats, stretched",
+            ),
+            _ => return Err(format!("no verb over regions is called {tag}")),
+        })
+    }
+
+    /// **The nudge value**, in seconds: what the window states, or one step
+    /// of its grid where the earliest of `ids` is, read through the tempo map
+    /// -- the field's default, the nudge linked to the grid.
+    fn nudge_step(&self, m: &clausters_document::multitrack::Multitrack, ids: &[NodeId]) -> f64 {
+        if let Some(nudge) = self.nudge.filter(|n| *n > 0.0) {
+            return nudge;
+        }
+        let at = ids
+            .iter()
+            .filter_map(|id| m.locate(*id))
+            .map(|(_, _, r)| r.position.get())
+            .fold(f64::INFINITY, f64::min);
+        let at = if at.is_finite() { at } else { 0.0 };
+        let grid = if self.grid > 0.0 {
+            self.grid
+        } else {
+            crate::DEFAULT_GRID
+        };
+        let tempo = clausters_editing::multitrack::tempo_map(m);
+        let from = tempo.beats_at(at);
+        tempo.span_secs(from, from + grid)
+    }
+
+    /// **The grid's lines inside the regions of `ids`**, in seconds.
+    fn grid_lines(
+        &self,
+        m: &clausters_document::multitrack::Multitrack,
+        ids: &[NodeId],
+    ) -> Vec<Second> {
+        let grid = if self.grid > 0.0 {
+            self.grid
+        } else {
+            crate::DEFAULT_GRID
+        };
+        let tempo = clausters_editing::multitrack::tempo_map(m);
+        let mut out = Vec::new();
+        for (_, _, r) in ids.iter().filter_map(|id| m.locate(*id)) {
+            let first = (tempo.beats_at(r.position.get()) / grid).ceil();
+            let last = tempo.beats_at(r.end().get()) / grid;
+            let mut k = first;
+            while k <= last {
+                out.push(Second(tempo.secs_at(k * grid)));
+                k += 1.0;
+            }
+        }
+        out
+    }
+
+    /// **The envelope of what region `id` shows**, read off its take's peaks,
+    /// with how to put a frame of it back on the timeline; `None` for a box
+    /// that is no window onto a take with peaks.
+    fn envelope(
+        &self,
+        m: &clausters_document::multitrack::Multitrack,
+        id: NodeId,
+    ) -> Option<(Envelope, impl Fn(f64) -> f64)> {
+        let (_, _, r) = m.locate(id)?;
+        let Content::Window { window, .. } = &r.content else {
+            return None;
+        };
+        let take = self.take(window.source.source)?;
+        let peaks = take.peaks.as_deref()?;
+        let pyramid = clausters_core::analysis::peaks::MultiPyramid::read_cache(peaks).ok()??;
+        let rate = r.rate();
+        let src = take.rate.max(1.0);
+        let (a, b) = (window.start, window.start + r.length.get() * rate);
+        let envelope = Envelope::of(&pyramid, a.min(b) * src, a.max(b) * src);
+        let (position, start) = (r.position.get(), window.start);
+        // a frame of the source, on the timeline: where the region reads it
+        let back = move |frame: f64| position + (frame / src - start) / rate;
+        Some((envelope, back))
+    }
+
+    /// The loudest sample region `id` shows, at a level of one.
+    fn peak(&self, m: &clausters_document::multitrack::Multitrack, id: NodeId) -> Option<f64> {
+        self.envelope(m, id).map(|(e, _)| f64::from(e.peak()))
+    }
+
+    /// **The silent spans of region `id`** on the timeline, each at least
+    /// `shortest` seconds and pulled in by `pad` at both ends.
+    fn silences(
+        &self,
+        m: &clausters_document::multitrack::Multitrack,
+        id: NodeId,
+        threshold: f32,
+        shortest: f64,
+        pad: f64,
+    ) -> Vec<(Second, Second)> {
+        let Some((envelope, back)) = self.envelope(m, id) else {
+            return Vec::new();
+        };
+        let Some(take) = m
+            .locate(id)
+            .and_then(|(_, _, r)| r.content.source())
+            .and_then(|s| self.take(s))
+        else {
+            return Vec::new();
+        };
+        let frames = shortest * take.rate.max(1.0);
+        envelope
+            .silences(threshold, frames)
+            .into_iter()
+            .map(|(a, b)| {
+                let (a, b) = (back(a), back(b));
+                (Second(a.min(b) + pad), Second(a.max(b) - pad))
+            })
+            .filter(|(a, b)| b > a)
+            .collect()
+    }
+
+    /// **Where something starts in the regions of `ids`**, on the timeline.
+    fn onsets(
+        &self,
+        m: &clausters_document::multitrack::Multitrack,
+        ids: &[NodeId],
+    ) -> Result<Vec<Second>, String> {
+        let mut out = Vec::new();
+        let mut measured = false;
+        for id in ids {
+            let Some((envelope, back)) = self.envelope(m, *id) else {
+                continue;
+            };
+            measured = true;
+            let rate = m
+                .locate(*id)
+                .and_then(|(_, _, r)| r.content.source())
+                .and_then(|s| self.take(s))
+                .map_or(1.0, |t| t.rate.max(1.0));
+            out.extend(
+                envelope
+                    .onsets(ONSET_RISE, linear(ONSET_FLOOR) as f32, ONSET_GAP * rate)
+                    .into_iter()
+                    .map(|f| Second(back(f))),
+            );
+        }
+        if !measured {
+            return Err("none of these boxes is a take whose peaks are measured".into());
+        }
+        Ok(out)
+    }
+
+    /// Whether region `id` is a box of notes.
+    fn is_notes(&self, id: NodeId) -> bool {
+        self.multitrack()
+            .locate(id)
+            .and_then(|(_, _, r)| r.content.source())
+            .is_some_and(|s| self.doc.sequences.contains_key(&s))
+    }
+
+    /// **The time stamp of `source`**: the instant of the timeline it was
+    /// recorded at, as the file's source table says.
+    fn stamp(&self, source: SourceId) -> Option<f64> {
+        self.file().doc.as_ref()?.file.sources.get(&source)?.stamp
+    }
+
+    /// The reference a region over `source` names it by: the one a region
+    /// already reading it has, or a new one of the session.
+    fn source_ref(&self, source: SourceId) -> Option<clausters_document::SourceRef> {
+        let m = self.multitrack();
+        if let Some(r) = m.regions().find(|r| r.content.source() == Some(source)) {
+            return r.content.as_window().map(|w| w.source.clone());
+        }
+        self.take(source)?;
+        Some(clausters_document::SourceRef {
+            source,
+            lifetime: clausters_document::Lifetime::Session,
+            generation: 0,
+            range: None,
+        })
+    }
+
+    /// The first region the clipboard holds, when it holds boxes.
+    fn copied_region(&self) -> Option<Region> {
+        let clipboard = self.copied.as_ref()?;
+        let doc = clausters_document::clipboard::Clipboard::parse(clipboard);
+        match doc.content {
+            clausters_document::clipboard::Content::Regions { rows, .. } => {
+                rows.into_iter().flat_map(|row| row.regions).next()
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The facets a word list names; the window's (the clip's strip, edges and
+/// curves) when none.
+fn facets(names: Option<&[String]>) -> Result<Vec<Facet>, String> {
+    let Some(names) = names else {
+        return Ok(ATTRIBUTES.to_vec());
+    };
+    names
+        .iter()
+        .map(|name| match name.as_str() {
+            "identity" => Ok(Facet::Identity),
+            "placement" => Ok(Facet::Placement),
+            "content" => Ok(Facet::Content),
+            "level" => Ok(Facet::Level),
+            "edges" => Ok(Facet::Edges),
+            "curves" => Ok(Facet::Curves),
+            "state" => Ok(Facet::State),
+            other => Err(format!("a region has no facet called {other:?}")),
+        })
+        .collect()
+}
+
+/// **The form a verb from the window asks its numbers in**, if it asks.
+pub fn asks(tag: &str) -> Option<super::dialogs::Form> {
+    match tag {
+        "repeat" => Some(super::dialogs::Form::Repeat),
+        "strip_silence" => Some(super::dialogs::Form::Strip),
+        _ => None,
+    }
+}
+
+/// **The verb a form answered, and its numbers**.
+pub fn answered(open: &crate::forms::Open<super::dialogs::Form>) -> (&'static str, Args) {
+    use super::dialogs::{COPIES, Form, LINKED, PAD, SHORTEST, THRESHOLD, TIMES};
+    let number = |name: &str| open.value(name).trim().parse::<f64>().ok();
+    match open.form {
+        Form::Repeat => (
+            "repeat",
+            Args {
+                times: number(TIMES).map(|n| n.round().max(1.0) as usize),
+                linked: open.value(COPIES) == LINKED,
+                ..Args::default()
+            },
+        ),
+        _ => (
+            "strip_silence",
+            Args {
+                threshold: number(THRESHOLD),
+                shortest: number(SHORTEST).map(|ms| ms / 1000.0),
+                pad: number(PAD).map(|ms| ms / 1000.0),
+                ..Args::default()
+            },
+        ),
+    }
+}
+
+impl MultitrackEditor {
+    /// **A verb's form, up**, holding what it asks when nobody said.
+    pub(super) fn ask_region(
+        &mut self,
+        form: super::dialogs::Form,
+    ) -> (Option<String>, Vec<Correction>) {
+        use super::dialogs::{COPIES, INDEPENDENT, PAD, SHORTEST, THRESHOLD, TIMES};
+        if self.held.is_empty() {
+            return (Some("no box is held".into()), Vec::new());
+        }
+        if !self.dialogs.numbered(super::dialogs::forms()) {
+            return (Some("this window has no dialogs".into()), Vec::new());
+        }
+        let values: std::collections::BTreeMap<String, String> = match form {
+            super::dialogs::Form::Repeat => {
+                [(TIMES, "2".to_string()), (COPIES, INDEPENDENT.into())]
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v))
+                    .collect()
+            }
+            _ => [
+                (THRESHOLD, format!("{SILENCE_THRESHOLD}")),
+                (SHORTEST, format!("{}", SILENCE_SHORTEST * 1000.0)),
+                (PAD, format!("{}", SILENCE_PAD * 1000.0)),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        };
+        let shown = self.dialogs.open(form, values);
+        (None, crate::forms::corrections(shown))
+    }
+}

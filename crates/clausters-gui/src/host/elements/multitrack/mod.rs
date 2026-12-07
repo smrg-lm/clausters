@@ -227,6 +227,9 @@ pub struct Multitrack {
     /// source, on this multitrack's axis: the picture, the edge a hand pulls
     /// and the reader that sounds all cross by this one number.
     pub(super) rates: HashMap<String, f64>,
+    /// **Where each box's snap point is**, in samples from its start, by box
+    /// name: the `snaps` prop. A box not named snaps by its start.
+    pub(super) snaps: HashMap<String, f64>,
     /// **The color a box is drawn in**, by box name: the `colors` prop. A
     /// box not named is drawn in the theme's.
     pub(super) colors: HashMap<String, clausters_gui_draw::theme::Color>,
@@ -364,6 +367,7 @@ impl Default for Multitrack {
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
+            snaps: HashMap::new(),
             colors: HashMap::new(),
             targets: HashMap::new(),
             tell_marks: false,

@@ -1779,7 +1779,7 @@ impl SourceWindow {
         if self.fit {
             return (dur > 0.0).then(|| (t / dur * total).clamp(0.0, total));
         }
-        let s = self.start + t * self.frames_per_unit();
+        let s = self.start + t * self.signed_rate();
         if self.looping {
             return Some(s.rem_euclid(total));
         }
@@ -1793,16 +1793,32 @@ impl SourceWindow {
         match self.fit {
             true if total > 0.0 => source / total * dur,
             true => 0.0,
-            false => (source - self.start) / self.frames_per_unit(),
+            false => (source - self.start) / self.signed_rate(),
         }
     }
 
-    /// [`rate`](Self::rate), never zero or negative: a window that states one
-    /// reads its samples backwards or not at all, and neither is a picture. A
-    /// bad number is one frame per unit, which is what a window that states
+    /// [`rate`](Self::rate), never zero or negative: how many frames one unit
+    /// of the placement's time covers, whichever way they are read. A bad
+    /// number is one frame per unit, which is what a window that states
     /// nothing means.
     pub fn frames_per_unit(&self) -> f64 {
-        if self.rate > 0.0 { self.rate } else { 1.0 }
+        self.signed_rate().abs()
+    }
+
+    /// [`rate`](Self::rate) **with its sign**: negative for a window read
+    /// backwards, from its `start` toward the samples' first frame (a region
+    /// reversed). Never zero: a bad number is one frame per unit.
+    pub fn signed_rate(&self) -> f64 {
+        if self.rate.is_finite() && self.rate != 0.0 {
+            self.rate
+        } else {
+            1.0
+        }
+    }
+
+    /// Whether the window reads its samples backwards.
+    pub fn backwards(&self) -> bool {
+        self.signed_rate() < 0.0
     }
 
     /// The **runs** a placement's `[from, to]` local span breaks into, each one
@@ -1823,11 +1839,14 @@ impl SourceWindow {
         if self.fit {
             return vec![(from, to, self.source_at(from, dur, total).unwrap_or(0.0))];
         }
-        let rate = self.frames_per_unit();
+        let rate = self.signed_rate();
         if !self.looping {
-            // The part of the window that is on the samples, and nothing else.
-            let lo = from.max(-self.start / rate);
-            let hi = to.min((total - self.start) / rate);
+            // The part of the window that is on the samples, and nothing else:
+            // between the times it reads frame zero and the last, whichever
+            // way it reads.
+            let (a, b) = (-self.start / rate, (total - self.start) / rate);
+            let lo = from.max(a.min(b));
+            let hi = to.min(a.max(b));
             return if hi > lo {
                 vec![(lo, hi, self.start + lo * rate)]
             } else {
@@ -1840,8 +1859,14 @@ impl SourceWindow {
         // count is bounded by the pixels the caller will draw it into, since a
         // run thinner than a pixel is still one run.
         while t < to && runs.len() < MAX_LOOP_RUNS {
-            let source = (self.start + t * rate).rem_euclid(total);
-            let end = (t + (total - source) / rate).min(to);
+            let mut source = (self.start + t * rate).rem_euclid(total);
+            // backwards, a lap runs down to frame zero, and one that stands
+            // on it begins again at the end
+            if rate < 0.0 && source == 0.0 {
+                source = total;
+            }
+            let left = if rate > 0.0 { total - source } else { source };
+            let end = (t + left / rate.abs()).min(to);
             runs.push((t, end, source));
             t = end;
         }
@@ -1938,6 +1963,36 @@ mod window_tests {
                 (0.0, 100.0, 900.0),
                 (100.0, 1100.0, 0.0),
                 (1100.0, 2100.0, 0.0)
+            ]
+        );
+    }
+
+    /// **A window read backwards** reads from its start toward frame zero:
+    /// its runs are the stretches between the times it reads the samples'
+    /// two ends, each starting at the frame its beginning reads, and a
+    /// looping one begins again at the end.
+    #[test]
+    fn a_window_read_backwards_runs_toward_frame_zero() {
+        let back = SourceWindow {
+            start: 300.0,
+            rate: -1.0,
+            ..SourceWindow::default()
+        };
+        assert_eq!(back.source_at(100.0, 500.0, 1000.0), Some(200.0));
+        assert_eq!(
+            back.runs(0.0, 500.0, 500.0, 1000.0),
+            vec![(0.0, 300.0, 300.0)]
+        );
+        let looped = SourceWindow {
+            looping: true,
+            ..back
+        };
+        assert_eq!(
+            looped.runs(0.0, 1500.0, 1500.0, 1000.0),
+            vec![
+                (0.0, 300.0, 300.0),
+                (300.0, 1300.0, 1000.0),
+                (1300.0, 1500.0, 1000.0)
             ]
         );
     }

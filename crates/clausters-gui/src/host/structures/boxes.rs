@@ -109,6 +109,10 @@ pub struct Contents {
     /// hand likes. A note inside a roll has no contents of this kind, and its
     /// front edge is bounded by nothing but its domain.
     pub begins: bool,
+    /// **The box's snap point**, in its own units from its start: the
+    /// instant of it a body drag and a quantize put on the grid, rather than
+    /// its start. Zero, the start, for a box that names none.
+    pub snap: f64,
 }
 
 impl Default for Contents {
@@ -118,6 +122,7 @@ impl Default for Contents {
             looping: false,
             rate: 1.0,
             begins: false,
+            snap: 0.0,
         }
     }
 }
@@ -130,18 +135,44 @@ impl Contents {
         self.looping || self.total.is_none()
     }
 
-    /// [`rate`](Self::rate), never zero or negative -- the same floor the
-    /// window's own ratio takes, and for the same reason.
-    fn frames_per_unit(&self) -> f64 {
-        if self.rate > 0.0 { self.rate } else { 1.0 }
+    /// [`rate`](Self::rate) with its sign, never zero -- the same floor the
+    /// window's own ratio takes, and for the same reason. Negative for a box
+    /// read backwards.
+    fn signed_rate(&self) -> f64 {
+        if self.rate.is_finite() && self.rate != 0.0 {
+            self.rate
+        } else {
+            1.0
+        }
     }
 
     /// **How much box** the frames behind it can fill, from the frame its zero
-    /// reads: the bound an end edge stops at, in the box's own units.
+    /// reads: the bound an end edge stops at, in the box's own units -- what
+    /// is after that frame, or before it for a box read backwards.
     fn reach(&self, start: f64) -> Option<f64> {
-        self.total
-            .filter(|_| !self.unbounded())
-            .map(|total| (total - start) / self.frames_per_unit())
+        let rate = self.signed_rate();
+        self.total.filter(|_| !self.unbounded()).map(|total| {
+            if rate > 0.0 {
+                (total - start) / rate
+            } else {
+                start / -rate
+            }
+        })
+    }
+
+    /// **How far before the box's zero the frames reach**, in its own units:
+    /// the bound a start edge stops at -- what is before its frame, or after
+    /// it for a box read backwards. `None` where nothing bounds it.
+    fn behind(&self, start: f64) -> Option<f64> {
+        let rate = self.signed_rate();
+        if self.looping {
+            return None;
+        }
+        if rate > 0.0 {
+            (self.begins || self.total.is_some()).then(|| start / rate)
+        } else {
+            self.total.map(|total| (total - start) / -rate)
+        }
     }
 }
 
@@ -347,8 +378,13 @@ pub fn drag(
     // nobody asked for is an edit of its own. It simply cannot shrink further.
     let floor = bounds.min_dur.min(orig.dur.max(0.0));
     match part {
+        // the box's snap point is what lands on the grid
         Part::Body => Placement {
-            offset: place_body(bounds.grid.snap(target), orig.dur, bounds.limit),
+            offset: place_body(
+                bounds.grid.snap(target + contents.snap) - contents.snap,
+                orig.dur,
+                bounds.limit,
+            ),
             ..orig
         },
         Part::End => {
@@ -378,8 +414,8 @@ pub fn drag(
             // contents does -- a take's first frame, a sequence's start, known
             // length or not -- unless the box loops, where what lies before
             // frame zero is the tail of the iteration before it.
-            if !contents.looping && (contents.begins || contents.total.is_some()) {
-                new_off = new_off.max(orig.offset - orig.start / contents.frames_per_unit());
+            if let Some(behind) = contents.behind(orig.start) {
+                new_off = new_off.max(orig.offset - behind);
             }
             Placement {
                 offset: new_off,
@@ -388,7 +424,7 @@ pub fn drag(
                 // what makes an edge drag a trim and not a squeeze -- by as
                 // many frames as the travel is worth, which is the travel
                 // itself only while one unit is one frame.
-                start: orig.start + (new_off - orig.offset) * contents.frames_per_unit(),
+                start: orig.start + (new_off - orig.offset) * contents.signed_rate(),
             }
         }
     }
@@ -666,8 +702,8 @@ pub fn resize_block<P: Placements + ?Sized>(
     }
 }
 
-/// Quantize box onsets to the `grid`: each offset snaps to the nearest grid
-/// line, durations untouched. `indices` picks the boxes (the selection); empty
+/// Quantize box onsets to the `grid`: each box's snap point (its start, for a
+/// box that names none) snaps to the nearest grid line, durations untouched. `indices` picks the boxes (the selection); empty
 /// quantizes them all. No grid is a no-op. Returns whether anything moved.
 pub fn quantize<P: Placements + ?Sized>(p: &mut P, indices: &[usize], grid: &Grid) -> bool {
     if !grid.is_set() {
@@ -679,7 +715,8 @@ pub fn quantize<P: Placements + ?Sized>(p: &mut P, indices: &[usize], grid: &Gri
             return;
         }
         let b = p.placement(i);
-        let offset = grid.snap(b.offset).max(0.0);
+        let snap = p.contents(i).snap;
+        let offset = (grid.snap(b.offset + snap) - snap).max(0.0);
         if offset != b.offset {
             moved = true;
             p.set_placement(i, Placement { offset, ..b });
@@ -868,6 +905,49 @@ mod tests {
                 self.boxes.remove(i);
             }
         }
+    }
+
+    /// **A box quantizes by its snap point**, not its start: the instant of
+    /// it that names lands on the grid, the box around it.
+    #[test]
+    fn a_box_quantizes_by_its_snap_point() {
+        struct Snapped(Stack);
+        impl Placements for Snapped {
+            fn len(&self) -> usize {
+                self.0.len()
+            }
+            fn placement(&self, i: usize) -> Placement {
+                self.0.placement(i)
+            }
+            fn set_placement(&mut self, i: usize, p: Placement) {
+                self.0.set_placement(i, p);
+            }
+            fn row(&self, i: usize) -> f32 {
+                self.0.row(i)
+            }
+            fn set_row(&mut self, i: usize, r: f32) {
+                self.0.set_row(i, r);
+            }
+            fn contents(&self, _i: usize) -> Contents {
+                Contents {
+                    snap: 3.0,
+                    ..Contents::default()
+                }
+            }
+        }
+        let mut held = Snapped(Stack {
+            boxes: vec![(
+                Placement {
+                    offset: 18.0,
+                    dur: 10.0,
+                    start: 0.0,
+                },
+                0.0,
+                'a',
+            )],
+        });
+        assert!(quantize(&mut held, &[], &Grid::Units(10.0)));
+        assert_eq!(held.placement(0).offset, 17.0, "its snap point at 20");
     }
 
     fn stack() -> Stack {

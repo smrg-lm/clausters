@@ -190,6 +190,7 @@ pub fn motion(t: f32, rect: Rect, from: Option<Rect>, slide: f32) -> Motion {
         scale: FROM_SCALE + (1.0 - FROM_SCALE) * t,
         shift: [toward[0] * slide * left, toward[1] * slide * left],
         alpha: t,
+        mirrored: false,
     }
 }
 

@@ -503,6 +503,12 @@ pub struct Source {
     /// The destructive edit open over it, if one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editing: Option<OpenEdit>,
+    /// **Its time stamp**: the instant of the timeline it was recorded at, in
+    /// seconds, when it was recorded onto one -- what a spot to the original
+    /// time puts a region over it back at. Not a file's time of day: that is
+    /// a position only against an origin the multitrack does not have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<f64>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
     pub extra: Extra,
@@ -520,6 +526,7 @@ impl Source {
             sample_rate: None,
             provenance: None,
             editing: None,
+            stamp: None,
             extra: Extra::new(),
         }
     }

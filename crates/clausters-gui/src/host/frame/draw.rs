@@ -750,6 +750,18 @@ pub(super) fn draw_timeline_meshes(
         let measures = look.layers.measures();
         let mut above_texture = false;
         let mut loudness_drawn = false;
+        // **A box read backwards is drawn forwards and mirrored**: every
+        // layer by the code that draws it, under the mirror of the clip it
+        // is cut to, then turned about the body's middle
+        let middle = body.x + body.w * 0.5;
+        let mirror =
+            |clip: Option<Rect>| clip.map(|c| Rect::new(2.0 * middle - c.x - c.w, c.y, c.w, c.h));
+        let marks = item.mirrored.then(|| {
+            let kept = (mesh.clip(), over.clip());
+            mesh.set_clip(mirror(kept.0));
+            over.set_clip(mirror(kept.1));
+            (mesh.mark(), over.mark(), kept)
+        });
         for layer in look.layers.drawn() {
             match layer.paint {
                 // The texture is uploaded and drawn by the frame's own pass
@@ -835,6 +847,13 @@ pub(super) fn draw_timeline_meshes(
                     }
                 }
             }
+        }
+        if let Some((under, above, (mesh_clip, over_clip))) = marks {
+            let turned = clausters_gui_draw::paint::Motion::mirror(middle);
+            mesh.move_since(under, turned);
+            over.move_since(above, turned);
+            mesh.set_clip(mesh_clip);
+            over.set_clip(over_clip);
         }
         for ch in 1..rows {
             let row = look.lanes.rect(body, rows, ch);

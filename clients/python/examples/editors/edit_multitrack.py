@@ -128,6 +128,10 @@ one edit of the window's, which its Ctrl+Z takes back.
 (an `Area` over its lanes) and pastes them after the last region,
 overwriting what is there: one entry of the window's history.
 
+``regions()`` reads the saw box backwards and repeats it twice, the copies
+linked to it: the Region menu's verbs, each one entry of the window's
+history, over the box named rather than the boxes held.
+
 ``roll()`` opens from the script what a double click on the keys box opens
 (``editor.open_roll(keys_box)``), the box's roll as its notes editor, and moves
 its first note an octave up: Ctrl+Z in either window takes it back.
@@ -344,6 +348,18 @@ def area():
     copied = multitrack.copy(Area.lanes(0.0, 2.0, lanes))
     end = max(r.end for t in multitrack.tracks for r in t.active_take_lane.regions)
     return multitrack.paste(copied, end, track=noise, mode="overwrite")
+
+# %% [markdown]
+# ## The Region menu, from the script
+# The saw box read backwards, then repeated twice with its copies linked: a
+# reverse of one copy now reaches the others. Each verb is one entry of the
+# window's history.
+
+# %%
+def regions():
+    """The saw box reversed, and two linked copies after it."""
+    editor.reverse(regions=[saw_box])
+    editor.repeat(2, linked=True, regions=[saw_box])
 
 # %% [markdown]
 # ## The box's roll, from the script

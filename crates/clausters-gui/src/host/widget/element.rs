@@ -924,6 +924,10 @@ pub enum SlotFrame {
         /// nothing else -- the rulers, the selection and the playhead are the
         /// container's, drawn around it.
         placed: Option<crate::viewport::View>,
+        /// **Whether the picture is drawn mirrored**, its first frame at the
+        /// body's right: a box read backwards shows its samples in the order
+        /// they sound. Only a placed picture is ever mirrored.
+        mirrored: bool,
     },
 }
 

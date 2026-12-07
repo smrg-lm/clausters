@@ -322,12 +322,27 @@ impl MultitrackEditor {
     /// **The window told which boxes the hand holds**: the inspector
     /// follows.
     pub(super) fn marked(&mut self, values: &[Value]) -> (Option<String>, Vec<Correction>) {
-        self.held = values
+        let told: Vec<NodeId> = values
             .iter()
             .filter_map(|v| crate::turn::text(v).parse::<u64>().ok())
             .map(NodeId)
             .collect();
-        (None, self.inspector_corrections())
+        // **a region group is held whole**: a member taken takes the others,
+        // and the window is told to hold them too
+        let whole = clausters_document::multitrack::regions::grouped(&self.multitrack(), &told);
+        let mut corrections = Vec::new();
+        if whole.len() > told.len()
+            && let Some(widget) = self.widget
+        {
+            let names: Vec<String> = whole.iter().map(|id| id.0.to_string()).collect();
+            corrections.push(Correction {
+                widget: i64::from(widget),
+                props: serde_json::json!({ "selected": names }),
+            });
+        }
+        self.held = whole;
+        corrections.extend(self.inspector_corrections());
+        (None, corrections)
     }
 
     /// **A widget of the inspector spoke**: the switch, or a value written

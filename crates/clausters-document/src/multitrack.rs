@@ -45,19 +45,24 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use clausters_core::dsp::channel_matrix::ChannelMatrix;
+
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
 pub mod area;
+pub mod beats;
 pub mod behaviour;
 pub mod copy;
 pub mod edit;
 pub mod handle;
 pub mod ids;
 pub mod import;
+pub mod lock;
 pub mod nodes;
 pub mod picture;
 pub mod read;
+pub mod regions;
 pub mod target;
 
 /// Anything a newer writer wrote that this build has no field for, carried so a
@@ -374,6 +379,47 @@ pub struct Region {
     /// track's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// **The region's snap point**: the instant inside it that lands on a
+    /// grid line, an edge or a marker when it is moved, in seconds from its
+    /// start, rather than its start. Over the material it was set on, as a
+    /// curve's points are: a left trim moves it with the material, and a
+    /// reverse mirrors it. Its start (0) unless it says otherwise.
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero_second")]
+    pub snap: Second,
+    /// **What of the region is held where it is**: its position, its length,
+    /// or everything ([`Lock`]). An edit that changes what a lock holds is
+    /// refused ([`lock::check`]); a verb over several regions leaves a locked
+    /// one as it is.
+    #[serde(default, skip_serializing_if = "Lock::is_open")]
+    pub lock: Lock,
+    /// **Which axis the region is fixed on** when the tempo map changes
+    /// ([`Timebase`]); `None` is time, until a track states one of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timebase: Option<Timebase>,
+    /// **Read backwards**: the window is read from its `start` toward the
+    /// source's beginning, a property of the reading and not a render. The
+    /// window's `start` is then the second of the source the region's own
+    /// zero reads, as it always is, so a trim and a split slide it the same
+    /// way at a reading speed that is negative ([`Region::rate`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub reverse: bool,
+    /// **How the source's channels become the region's** ([`Matrix`]): the
+    /// field's channel modes (swap, mono, left or right only) and a polarity
+    /// inverted, as one matrix of the core's
+    /// (`clausters_core::dsp::channel_matrix`). `None` is the source's
+    /// channels as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matrix: Option<Matrix>,
+    /// **The region group it belongs to**: regions, on one track or on
+    /// several, selected and edited as one. A number the regions of one group
+    /// share, and nothing else names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u64>,
+    /// **The linked copies it is one of**: an edit to what one of them reads
+    /// (its content, its reverse, its matrix) is made to all of them. A copy
+    /// is independent unless linking is asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<u64>,
     /// The curves that act on **this placement alone** -- its own gain, its pan,
     /// the parameters of whatever fills it.
     ///
@@ -400,6 +446,180 @@ pub struct Region {
 
 fn is_zero_u32(n: &u32) -> bool {
     crate::value::omits() && *n == 0
+}
+
+/// **What of a region is held where it is**: three locks the field keeps
+/// apart, each its own switch. A lock refuses an edit that would change
+/// what it holds ([`lock::check`]), and is itself changed by an edit like
+/// any other property: an edit that states a different lock is the lock
+/// being changed, and may change what it held with it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lock {
+    /// Where it is: its position, its take lane and its track.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub position: bool,
+    /// How long it is.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub length: bool,
+    /// **Everything**: where it is, how long it is, what it reads and how it
+    /// sounds. A region locked so is not edited at all.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub everything: bool,
+}
+
+impl Lock {
+    /// No lock: every edit reaches the region.
+    pub const OPEN: Lock = Lock {
+        position: false,
+        length: false,
+        everything: false,
+    };
+
+    /// Every lock.
+    pub const ALL: Lock = Lock {
+        position: false,
+        length: false,
+        everything: true,
+    };
+
+    /// Whether its position is held.
+    pub fn holds_position(&self) -> bool {
+        self.position || self.everything
+    }
+
+    /// Whether its length is held.
+    pub fn holds_length(&self) -> bool {
+        self.length || self.everything
+    }
+
+    /// Whether anything is held.
+    pub fn holds_any(&self) -> bool {
+        self.position || self.length || self.everything
+    }
+
+    fn is_open(&self) -> bool {
+        crate::value::omits() && !self.holds_any()
+    }
+}
+
+/// **Which axis a region is fixed on** when the tempo map changes, as the
+/// field has it: on the timeline's seconds, which no tempo moves, or on its
+/// beats, the region moving with them, and stretched with them where it
+/// says so ([`beats::retempo`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Timebase {
+    /// Fixed in time: a tempo change moves nothing.
+    Time,
+    /// Its position is fixed on a beat: a tempo change moves it, and its
+    /// length in seconds stays.
+    Beats,
+    /// Its position and its length are fixed on beats: a tempo change moves
+    /// it and stretches it, its playrate following so it still reads the
+    /// same span of its source.
+    BeatsStretched,
+}
+
+/// **How a source's channels become a region's**: a gain for each channel of
+/// the source in each channel of the region, a matrix of the core's
+/// ([`ChannelMatrix`]).
+///
+/// Written in the core's **routing** form where it is one (each channel of
+/// the region reads one channel of the source at unity, `-1` none), so the
+/// picture can still be made of the source's peaks a channel at a time;
+/// otherwise as its rows, one per channel of the region, a gain per channel
+/// of the source. The field's channel modes are matrices of it
+/// ([`Matrix::mode`]), and a polarity inverted is a row times -1
+/// ([`Matrix::inverted`]): neither is a property of its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Matrix {
+    /// Channel `c` of the region reads channel `map[c]` of the source.
+    Routing(Vec<i32>),
+    /// Channel `c` of the region is the sum of the source's channels each
+    /// times `rows[c][i]`.
+    Gains(Vec<Vec<f64>>),
+}
+
+impl Matrix {
+    /// **The matrix the core applies**, from a source `inputs` channels
+    /// wide; the region is as wide as the matrix has rows.
+    pub fn core(&self, inputs: usize) -> ChannelMatrix {
+        match self {
+            Matrix::Routing(map) => ChannelMatrix::routing(map, inputs, map.len()),
+            Matrix::Gains(rows) => {
+                let mut m = ChannelMatrix::silent(inputs, rows.len());
+                for (output, row) in rows.iter().enumerate() {
+                    for (input, gain) in row.iter().enumerate().take(inputs) {
+                        m.set(output, input, *gain as f32);
+                    }
+                }
+                m
+            }
+        }
+    }
+
+    /// **A core matrix written as a region writes it**: its routing form
+    /// where it is one, its rows otherwise.
+    pub fn of(m: &ChannelMatrix) -> Matrix {
+        match m.as_routing() {
+            Some(map) => Matrix::Routing(map),
+            None => Matrix::Gains(
+                (0..m.outputs())
+                    .map(|o| (0..m.inputs()).map(|i| f64::from(m.gain(o, i))).collect())
+                    .collect(),
+            ),
+        }
+    }
+
+    /// How many channels the region it is stated on has.
+    pub fn outputs(&self) -> usize {
+        match self {
+            Matrix::Routing(map) => map.len(),
+            Matrix::Gains(rows) => rows.len(),
+        }
+    }
+
+    /// **One of the field's channel modes** over a source `channels` wide,
+    /// the region as wide as its source: `"normal"` (no matrix), `"swap"`
+    /// (the channels in the other order), `"mono"` (every channel the
+    /// average of all), `"left"` and `"right"` (the first or the second
+    /// channel on every one). `None` for `"normal"`, and `Err` for a mode it
+    /// does not know or one the source is too narrow for.
+    pub fn mode(name: &str, channels: usize) -> Result<Option<Matrix>, String> {
+        let n = channels.max(1);
+        let m = match name {
+            "normal" => return Ok(None),
+            "swap" if n >= 2 => {
+                let map: Vec<i32> = (0..n).rev().map(|c| c as i32).collect();
+                ChannelMatrix::routing(&map, n, n)
+            }
+            "mono" => ChannelMatrix::mix(n, n),
+            "left" => ChannelMatrix::routing(&vec![0; n], n, n),
+            "right" if n >= 2 => ChannelMatrix::routing(&vec![1; n], n, n),
+            "swap" | "right" => return Err(format!("a source of one channel has no {name}")),
+            other => return Err(format!("no channel mode is called {other:?}")),
+        };
+        Ok(Some(Matrix::of(&m)))
+    }
+
+    /// **The same matrix with the polarity of channel `channel` of the
+    /// region inverted** (every channel, for `None`): its row times -1.
+    pub fn inverted(matrix: Option<&Matrix>, channels: usize, channel: Option<usize>) -> Matrix {
+        let mut m = match matrix {
+            Some(matrix) => matrix.core(channels.max(1)),
+            None => ChannelMatrix::implicit(channels.max(1), channels.max(1)),
+        };
+        for output in 0..m.outputs() {
+            if channel.is_some_and(|c| c != output) {
+                continue;
+            }
+            for input in 0..m.inputs() {
+                m.set(output, input, -m.gain(output, input));
+            }
+        }
+        Matrix::of(&m)
+    }
 }
 
 impl Region {
@@ -458,10 +678,30 @@ impl Region {
             level: 1.0,
             pan: 0.0,
             color: None,
+            snap: Second::ZERO,
+            lock: Lock::default(),
+            timebase: None,
+            reverse: false,
+            matrix: None,
+            group: None,
+            link: None,
             automation: Vec::new(),
             content,
             extra: Extra::new(),
         }
+    }
+
+    /// **How fast the region reads its source, signed**: its playrate, and
+    /// negative when it reads backwards. One box second is this many source
+    /// seconds, so the window's start a trim or a split slides is
+    /// `start + by * rate`, forwards or backwards alike. `1.0` for a fill
+    /// that is not a window.
+    pub fn rate(&self) -> f64 {
+        let playrate = match &self.content {
+            Content::Window { playrate, .. } => *playrate,
+            Content::Unknown(_) => 1.0,
+        };
+        if self.reverse { -playrate } else { playrate }
     }
 
     /// Names it. A label, never an identity.

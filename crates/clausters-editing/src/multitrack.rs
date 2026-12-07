@@ -54,13 +54,10 @@ pub const ROW_H: f64 = 96.0;
 /// How tall an automation's own row under a track is drawn.
 pub const CURVE_H: f64 = 40.0;
 
-/// **The tempo a multitrack that states none is drawn at**, in beats per
-/// second: one, so a beat of its ruler is a second.
-///
-/// The reader's default and not the document's: a multitrack that said no
-/// tempo did not say one. It only reaches a ruler -- nothing a multitrack
-/// places is in beats.
-pub const DEFAULT_TEMPO: f64 = 1.0;
+/// **The tempo a multitrack that states none is drawn at**: the document's
+/// ([`clausters_document::multitrack::beats::DEFAULT_TEMPO`]), which a region
+/// fixed on beats is placed by too.
+pub use clausters_document::multitrack::beats::DEFAULT_TEMPO;
 
 /// What a caller knows that the document does not.
 ///
@@ -328,7 +325,12 @@ pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
 pub fn box_rate(box_: &picture::Box, look: &Look<'_>) -> f64 {
     let axis = if look.rate > 0.0 { look.rate } else { 1.0 };
     let rate = look.source_rate(box_.source) * box_.playrate / axis;
-    if rate > 0.0 { rate } else { 1.0 }
+    // negative for a box read backwards, which the host draws mirrored
+    if rate.is_finite() && rate != 0.0 {
+        rate
+    } else {
+        1.0
+    }
 }
 
 /// The boxes whose samples are **not** one frame per sample, as flat
@@ -345,6 +347,26 @@ pub fn rates(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
         let rate = box_rate(&box_, look);
         if (rate - 1.0).abs() > f64::EPSILON {
             out.extend([json!(box_.region.0.to_string()), json!(rate)]);
+        }
+    }
+    out
+}
+
+/// **Where each box's snap point is**, as flat `name samples` pairs from
+/// its start on the view's axis: a box not named snaps by its start.
+pub fn snaps(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    let mut out = Vec::new();
+    for track in &multitrack.tracks {
+        for region in track
+            .active_take_lane()
+            .into_iter()
+            .flat_map(|l| &l.regions)
+        {
+            let snap = region.snap.get();
+            if snap != 0.0 {
+                let at = look.frames_over(region.position.get(), snap);
+                out.extend([json!(region.id.0.to_string()), json!(at)]);
+            }
         }
     }
     out
@@ -673,6 +695,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
+    out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));
     out.insert("notes".into(), Value::Array(notes(multitrack, look)));
@@ -714,8 +737,10 @@ pub fn placed_notes(
         let Some(sequence) = box_.source.and_then(|s| sources.sequence(s)) else {
             continue;
         };
-        let rate = if box_.playrate > 0.0 {
-            box_.playrate
+        // a box of notes plays its notes forwards: what a reverse turns is a
+        // window onto samples
+        let rate = if box_.playrate != 0.0 {
+            box_.playrate.abs()
         } else {
             1.0
         };

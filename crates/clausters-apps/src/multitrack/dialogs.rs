@@ -1,6 +1,6 @@
 //! **The multitrack editor's dialogs**: the path a multitrack is saved under,
-//! the multitrack to open, and the files an import brings in and what it does
-//! with them -- forms of the shared mechanism ([`crate::forms`]), the audio
+//! the multitrack to open, the files an import brings in and what it does
+//! with them, and the numbers a repeat and a strip of silence ask -- forms of the shared mechanism ([`crate::forms`]), the audio
 //! editor's Save as and Open for a multitrack.
 
 use crate::forms::{self, FileRequest, Spec};
@@ -33,7 +33,28 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// **How many times the boxes held are repeated**, and whether the
+    /// copies are linked.
+    Repeat,
+    /// **What a strip of silence takes as silent**: the threshold, the
+    /// shortest silence and the pad kept at each edge of what stays.
+    Strip,
 }
+
+/// The repeat's fields: how many copies, and whether they are linked.
+pub const TIMES: &str = "times";
+/// The repeat's field of what the copies are.
+pub const COPIES: &str = "copies";
+/// Copies of their own.
+pub const INDEPENDENT: &str = "Independent";
+/// Copies linked to the boxes they repeat.
+pub const LINKED: &str = "Linked";
+/// The strip's threshold, in decibels.
+pub const THRESHOLD: &str = "threshold";
+/// The strip's shortest silence, in milliseconds.
+pub const SHORTEST: &str = "shortest";
+/// The strip's pad, in milliseconds.
+pub const PAD: &str = "pad";
 
 /// The audio options' field: where the files are read from.
 pub const FILES: &str = "files";
@@ -71,6 +92,8 @@ impl Spec for Form {
             Form::MidiOptions => "import_midi",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Repeat => "repeat",
+            Form::Strip => "strip_silence",
         }
     }
 
@@ -82,6 +105,8 @@ impl Spec for Form {
             Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Repeat => "Repeat",
+            Form::Strip => "Strip silence",
         }
     }
 
@@ -89,6 +114,12 @@ impl Spec for Form {
         match self {
             Form::AudioOptions => vec![(FILES, "The files are"), (PLACE, "They go")],
             Form::MidiOptions => vec![(TRACKS, "Its tracks"), (TEMPO, "The ruler follows")],
+            Form::Repeat => vec![(TIMES, "Times"), (COPIES, "The copies are")],
+            Form::Strip => vec![
+                (THRESHOLD, "Threshold (dB)"),
+                (SHORTEST, "Shortest silence (ms)"),
+                (PAD, "Pad (ms)"),
+            ],
             _ => Vec::new(),
         }
     }
@@ -102,7 +133,12 @@ impl Spec for Form {
             Form::SaveAs => FileRequest::save(MULTITRACKS),
             Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
             Form::ImportMidi => FileRequest::open(MIDI, true),
-            Form::AudioOptions | Form::MidiOptions | Form::Over | Form::Changed => return None,
+            Form::AudioOptions
+            | Form::MidiOptions
+            | Form::Over
+            | Form::Changed
+            | Form::Repeat
+            | Form::Strip => return None,
         })
     }
 
@@ -112,6 +148,7 @@ impl Spec for Form {
             (Form::AudioOptions, PLACE) => Some(&[ON_TRACKS, SOURCES_ONLY]),
             (Form::MidiOptions, TRACKS) => Some(&[SPLIT, WHOLE]),
             (Form::MidiOptions, TEMPO) => Some(&[KEEP_TEMPO, FILE_TEMPO]),
+            (Form::Repeat, COPIES) => Some(&[INDEPENDENT, LINKED]),
             _ => None,
         }
     }
@@ -131,6 +168,8 @@ impl Spec for Form {
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
             Form::Over | Form::Changed => "OK",
+            Form::Repeat => "Repeat",
+            Form::Strip => "Strip",
         }
     }
 }
@@ -144,7 +183,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 8] = [
+const FORMS: [Form; 10] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -153,6 +192,8 @@ const FORMS: [Form; 8] = [
     Form::MidiOptions,
     Form::Over,
     Form::Changed,
+    Form::Repeat,
+    Form::Strip,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

@@ -145,6 +145,52 @@ kick.remove();                          // deleted
 - A `Fade` has a `length` in seconds and a `shape` (`"wel"`, equal power, by
   default; `"lin"`, `"exp"`, `"sin"`...).
 - `layer` says which of two overlapping boxes is on top.
+- `snap` is the box's snap point, in seconds from its start; `lock` holds
+  its `position`, its `length` or `everything`; `timebase` says what a tempo
+  change does to it (`"time"`, `"beats"`, `"beats_stretched"`). `reverse`,
+  `matrix`, `group` and `link` are read here and changed by the Region
+  menu's verbs below.
+- `multitrack.group(regions)`, `ungroup`, `link` and `unique` relate boxes
+  to each other, each one step.
+
+## The Region menu
+
+Each entry of the Region menu is a member of the handler. Called with no
+regions, a verb acts on the boxes the window holds; `regions=` names others.
+The numbers a hand's menu reads off the window (the position cursor, the
+nudge value, a form) are arguments here:
+
+```python
+editor.select([again])
+editor.nudge()                       # one nudge value later
+editor.nudge(earlier=True)
+editor.nudge(0.25)                   # by a quarter of a second
+editor.repeat(3, linked=True)
+editor.reverse(regions=[kick])
+editor.channels("swap")
+editor.polarity(channel=1)
+editor.strip_silence(-40.0, shortest=0.2)
+editor.normalize(-1.0)
+editor.group()
+editor.timebase("beats")
+editor.nudge_value = 0.05            # seconds; 0 is one grid step
+```
+
+```javascript
+await editor.select([again]);
+await editor.nudge();                       // one nudge value later
+await editor.nudge(undefined, { earlier: true });
+await editor.nudge(0.25);                   // by a quarter of a second
+await editor.repeat(3, { linked: true });
+await editor.reverse({ regions: [kick] });
+await editor.channels("swap");
+await editor.polarity(1);
+await editor.stripSilence(-40, 0.2);
+await editor.normalize(-1);
+await editor.group();
+await editor.timebase("beats");
+await editor.setNudgeValue(0.05);           // seconds; 0 is one grid step
+```
 
 ## Selecting and the Edit menu
 
@@ -368,6 +414,13 @@ Beside the members every application shares
 | `transport.play(start, end, looping=...)`, `pause()`, `stop(mark)`, `locate(at)`, `wait()` | `transport.play(start, end, { looping })`, ... | the transport, in seconds |
 | `selected`, `select(regions)`, `unselect()` | `selected()`, ... | the boxes the hand holds |
 | `split()`, `join()`, `quantize()`, `stop_at_end()` | `split()`, ... | the Edit and Transport menus |
+| `nudge`, `spot`, `spot_stamp`, `duplicate`, `repeat`, `fill`, `mute_regions`, `lock`, `unlock` | `nudge`, `spot`, `spotStamp`, ... | the Region menu: where the boxes are, copies of them, what holds them |
+| `trim_to_range`, `trim_start`, `trim_end`, `slip`, `align`, `snap_point` | `trimToRange`, ... | the Region menu: their edges and what they show |
+| `split_grid`, `split_transients`, `strip_silence` | `splitGrid`, ... | the Region menu: cuts |
+| `reverse`, `channels`, `polarity`, `normalize` | the same | the Region menu: how they sound |
+| `paste_attributes`, `propagate`, `replace_source` | `pasteAttributes`, ... | the Region menu: from one box to others |
+| `group`, `ungroup`, `regroup`, `link`, `unique`, `timebase` | the same | the Region menu: relations, and the timebase |
+| `nudge_value` | `nudgeValue()`, `setNudgeValue(seconds)` | how far a nudge and a slip move |
 | `grid`, `snap_to_grid`, `ruler` | `grid()`, `setGrid`, ... | the grid, in beats, and the ruler |
 | `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |

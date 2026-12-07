@@ -1,0 +1,508 @@
+use super::*;
+use crate::intent::{Against, Rules};
+use crate::multitrack::edit::apply;
+use crate::multitrack::{Automation, Track, Window};
+use crate::{Lifetime, Opaque, Point};
+
+fn source(id: u64) -> SourceRef {
+    SourceRef {
+        source: SourceId(id),
+        lifetime: Lifetime::Session,
+        generation: 0,
+        range: None,
+    }
+}
+
+fn region(id: u64, at: f64, length: f64) -> Region {
+    let window = Window {
+        source: source(1),
+        start: 1.0,
+        duration: 10.0,
+    };
+    Region::new(
+        NodeId(id),
+        Second(at),
+        Second(length),
+        Content::window(window),
+    )
+}
+
+/// Two tracks: regions 10 (0 to 2) and 11 (4 to 6) on the first, 20 (1 to
+/// 3) on the second.
+fn holding() -> Multitrack {
+    let mut a = Track::new(NodeId(1), NodeId(2));
+    a.take_lanes[0].regions = vec![region(10, 0.0, 2.0), region(11, 4.0, 2.0)];
+    let mut b = Track::new(NodeId(3), NodeId(4));
+    b.take_lanes[0].regions = vec![region(20, 1.0, 2.0)];
+    Multitrack {
+        tracks: vec![a, b],
+        ..Multitrack::default()
+    }
+}
+
+fn run(m: &Multitrack, edits: Edits) -> Multitrack {
+    let mut out = m.clone();
+    for intent in edits.expect("the verb is done") {
+        let done = apply(&mut out, &intent, &Against::unstated(), &Rules::none());
+        assert!(done.applied, "{intent:?}: {:?}", done.reason);
+    }
+    out
+}
+
+fn get(m: &Multitrack, id: u64) -> Region {
+    m.locate(NodeId(id)).expect("there").2.clone()
+}
+
+fn plain() -> Policies {
+    Policies::default()
+}
+
+fn ids(list: &[u64]) -> Vec<NodeId> {
+    list.iter().map(|i| NodeId(*i)).collect()
+}
+
+/// **A nudge moves the regions, a group whole, and stops at the start.**
+#[test]
+fn a_nudge_moves_a_group_whole_and_stops_at_the_start() {
+    let mut m = holding();
+    let grouped = run(&m, group(&m, &ids(&[10, 20])).map(|(e, _)| e));
+    m = grouped;
+    let after = run(&m, nudge(&m, &ids(&[10]), 0.5, &plain()));
+    assert_eq!(get(&after, 10).position, Second(0.5));
+    assert_eq!(get(&after, 20).position, Second(1.5), "its group with it");
+    assert_eq!(get(&after, 11).position, Second(4.0), "not in it");
+    let back = run(&m, nudge(&m, &ids(&[10]), -5.0, &plain()));
+    assert_eq!(
+        get(&back, 10).position,
+        Second(0.0),
+        "no earlier than the start"
+    );
+}
+
+/// **A locked region is left where it is**, and an edit naming it is
+/// refused; an edit that changes the lock may move it.
+#[test]
+fn a_lock_holds_what_it_says_and_is_itself_an_edit() {
+    let m = holding();
+    let locked = run(
+        &m,
+        lock(
+            &m,
+            &ids(&[10]),
+            Lock {
+                position: true,
+                ..Lock::OPEN
+            },
+        ),
+    );
+    assert!(nudge(&locked, &ids(&[10]), 1.0, &plain()).is_err());
+    let after = run(&locked, nudge(&locked, &ids(&[10, 11]), 1.0, &plain()));
+    assert_eq!(get(&after, 10).position, Second(0.0), "locked: left");
+    assert_eq!(get(&after, 11).position, Second(5.0), "the other moved");
+    let mut direct = locked.clone();
+    let refused = apply(
+        &mut direct,
+        &MultitrackIntent::PlaceRegion {
+            region: NodeId(10),
+            track: NodeId(1),
+            take_lane: NodeId(2),
+            position: Second(3.0),
+            layer: 0,
+        },
+        &Against::unstated(),
+        &Rules::none(),
+    );
+    assert!(!refused.applied);
+    assert!(refused.reason.unwrap().contains("locked"));
+    // a length lock lets it move and not be trimmed
+    let trimmed = trim_to(&locked, &ids(&[10]), None, Some(Second(1.0)));
+    assert_eq!(
+        run(&locked, trimmed).locate(NodeId(10)).unwrap().2.length,
+        Second(1.0)
+    );
+    // the lock undone by the edit before it puts back what it held
+    let open = run(&locked, lock(&locked, &ids(&[10]), Lock::OPEN));
+    assert_eq!(open.tracks, m.tracks);
+}
+
+/// **A spot lands the earliest snap point on the instant**; a spot to the
+/// time stamp puts the material where it was recorded.
+#[test]
+fn a_spot_lands_the_snap_point() {
+    let m = holding();
+    let snapped = run(&m, snap_point(&m, NodeId(11), Second(4.5)));
+    assert_eq!(get(&snapped, 11).snap, Second(0.5));
+    let after = run(&snapped, spot(&snapped, &ids(&[11]), Second(8.0), &plain()));
+    assert_eq!(get(&after, 11).position, Second(7.5));
+    let stamped = run(&m, spot_stamped(&m, &ids(&[11]), &|_| Some(20.0), &plain()));
+    assert_eq!(
+        get(&stamped, 11).position,
+        Second(21.0),
+        "the stamp plus the window's start"
+    );
+    assert!(spot_stamped(&m, &ids(&[11]), &|_| None, &plain()).is_err());
+}
+
+/// **A snap point stays over its material, in the half that has it**, and
+/// goes back to the start once a trim or a split leaves its material out; a
+/// region that names none snaps by the start of each piece.
+#[test]
+fn a_snap_point_follows_its_material() {
+    let m = holding();
+    // region 11 runs 4 to 6; its snap point at 4.5
+    let snapped = run(&m, snap_point(&m, NodeId(11), Second(4.5)));
+    let split = run(&snapped, split_at(&snapped, &ids(&[11]), &[Second(5.0)]));
+    let halves: Vec<Second> = split.tracks[0].take_lanes[0]
+        .regions
+        .iter()
+        .filter(|r| r.position.0 >= 4.0)
+        .map(|r| r.snap)
+        .collect();
+    assert_eq!(halves, [Second(0.5), Second::ZERO], "the first half has it");
+    let plain_split = run(&m, split_at(&m, &ids(&[11]), &[Second(5.0)]));
+    assert!(
+        plain_split.tracks[0].take_lanes[0]
+            .regions
+            .iter()
+            .all(|r| r.snap == Second::ZERO),
+        "no snap point, none made"
+    );
+    let trimmed = run(
+        &snapped,
+        trim_to(&snapped, &ids(&[11]), Some(Second(4.25)), None),
+    );
+    assert_eq!(
+        get(&trimmed, 11).snap,
+        Second(0.25),
+        "over the same instant"
+    );
+    let past = run(
+        &snapped,
+        trim_to(&snapped, &ids(&[11]), Some(Second(4.75)), None),
+    );
+    assert_eq!(
+        get(&past, 11).snap,
+        Second::ZERO,
+        "its material trimmed away"
+    );
+}
+
+/// **Repeat lays copies end to end; linked, they share what they read.**
+#[test]
+fn a_repeat_lays_copies_end_to_end_and_links_them_when_asked() {
+    let m = holding();
+    let after = run(&m, repeat(&m, &ids(&[11]), 2, false, &plain()));
+    let lane = &after.tracks[0].take_lanes[0].regions;
+    let at: Vec<f64> = lane.iter().map(|r| r.position.get()).collect();
+    assert_eq!(at, vec![0.0, 4.0, 6.0, 8.0]);
+    assert!(lane.iter().all(|r| r.link.is_none()), "independent");
+    let linked_copies = run(&m, repeat(&m, &ids(&[11]), 2, true, &plain()));
+    let links: Vec<Option<u64>> = linked_copies.tracks[0].take_lanes[0]
+        .regions
+        .iter()
+        .map(|r| r.link)
+        .collect();
+    assert_eq!(links[0], None);
+    assert!(links[1].is_some() && links[1..].iter().all(|l| *l == links[1]));
+    // **an edit of what one reads reaches the others, and not an unlinked one**
+    let copy = linked_copies.tracks[0].take_lanes[0].regions[2].id;
+    let reversed = run(&linked_copies, reverse(&linked_copies, &[copy]));
+    assert!(
+        reversed.tracks[0].take_lanes[0].regions[1..]
+            .iter()
+            .all(|r| r.reverse)
+    );
+    assert!(!get(&reversed, 10).reverse);
+    let slid = run(&linked_copies, slip(&linked_copies, &[copy], 0.25));
+    assert!(
+        slid.tracks[0].take_lanes[0].regions[1..].iter().all(|r| r
+            .content
+            .as_window()
+            .unwrap()
+            .start
+            == 0.75)
+    );
+    // made unique, it is edited alone
+    let alone = run(&linked_copies, unique(&linked_copies, &[copy]));
+    let alone_reversed = run(&alone, reverse(&alone, &[copy]));
+    assert_eq!(
+        alone_reversed.tracks[0].take_lanes[0]
+            .regions
+            .iter()
+            .filter(|r| r.reverse)
+            .count(),
+        1
+    );
+}
+
+/// **Duplicate is a repeat of one**, and **fill** repeats until the range
+/// ends, the last copy cut there.
+#[test]
+fn a_fill_cuts_the_last_copy_at_the_range_end() {
+    let m = holding();
+    let after = run(&m, fill(&m, &ids(&[11]), Second(9.0), &plain()));
+    let lane = &after.tracks[0].take_lanes[0].regions;
+    let spans: Vec<(f64, f64)> = lane
+        .iter()
+        .map(|r| (r.position.get(), r.end().get()))
+        .collect();
+    assert_eq!(spans, vec![(0.0, 2.0), (4.0, 6.0), (6.0, 8.0), (8.0, 9.0)]);
+}
+
+/// **Mute toggles the set**: muted unless all are.
+#[test]
+fn mute_mutes_unless_every_one_is() {
+    let m = holding();
+    let once = run(&m, mute(&m, &ids(&[10, 11]), None));
+    assert!(get(&once, 10).muted && get(&once, 11).muted);
+    let twice = run(&once, mute(&once, &ids(&[10, 11]), None));
+    assert!(!get(&twice, 10).muted && !get(&twice, 11).muted);
+}
+
+/// **A trim to a range pulls both edges in**, the window sliding with the
+/// left one.
+#[test]
+fn a_trim_to_a_range_slides_the_window_with_the_left_edge() {
+    let m = holding();
+    let after = run(
+        &m,
+        trim_to(&m, &ids(&[11]), Some(Second(4.5)), Some(Second(5.5))),
+    );
+    let r = get(&after, 11);
+    assert_eq!((r.position, r.length), (Second(4.5), Second(1.0)));
+    assert_eq!(r.content.as_window().unwrap().start, 1.5);
+}
+
+/// **Quantize puts snap points on the grid**; **align** puts an edge at an
+/// instant.
+#[test]
+fn quantize_and_align_move_what_they_name() {
+    let mut m = holding();
+    m.tracks[0].take_lanes[0].regions[1].position = Second(4.3);
+    let after = run(&m, quantize(&m, &ids(&[11]), &|t| t.round(), &plain()));
+    assert_eq!(get(&after, 11).position, Second(4.0));
+    let ends = run(
+        &m,
+        align(&m, &ids(&[11, 20]), Edge::End, Second(10.0), &plain()),
+    );
+    assert_eq!(get(&ends, 11).end(), Second(10.0));
+    assert_eq!(get(&ends, 20).end(), Second(10.0));
+}
+
+/// **A split at instants cuts each region at the ones inside it**, the
+/// pieces reading on from each other.
+#[test]
+fn a_split_at_instants_cuts_inside_only() {
+    let m = holding();
+    let after = run(
+        &m,
+        split_at(&m, &ids(&[11]), &[Second(4.5), Second(5.0), Second(9.0)]),
+    );
+    let lane = &after.tracks[0].take_lanes[0].regions;
+    assert_eq!(lane.len(), 4);
+    let starts: Vec<f64> = lane[1..]
+        .iter()
+        .map(|r| r.content.as_window().unwrap().start)
+        .collect();
+    assert_eq!(starts, vec![1.0, 1.5, 2.0]);
+}
+
+/// **Strip takes the silent spans out**, what is left reading what it read.
+#[test]
+fn strip_takes_the_silent_spans_out() {
+    let m = holding();
+    let after = run(
+        &m,
+        strip(&m, &ids(&[11]), &|_| vec![(Second(4.5), Second(5.0))]),
+    );
+    let pieces: Vec<(f64, f64, f64)> = after.tracks[0].take_lanes[0].regions[1..]
+        .iter()
+        .map(|r| {
+            (
+                r.position.get(),
+                r.end().get(),
+                r.content.as_window().unwrap().start,
+            )
+        })
+        .collect();
+    assert_eq!(pieces, vec![(4.0, 4.5, 1.0), (5.0, 6.0, 2.0)]);
+}
+
+/// **A reverse reads the same span the other way**, mirrors the curves and
+/// the snap point, swaps the fades, and twice is nothing; a split of it
+/// reads on backwards.
+#[test]
+fn a_reverse_reads_the_same_span_backwards() {
+    let mut m = holding();
+    {
+        let r = &mut m.tracks[0].take_lanes[0].regions[1];
+        r.snap = Second(0.5);
+        r.fade_in = Some(crate::multitrack::Fade::of(Second(0.1)));
+        let mut curve = Automation::new(NodeId(50), Opaque(serde_json::json!({"port": "gain"})));
+        curve.points = vec![
+            Point {
+                at: Second(0.0),
+                value: 0.0,
+                data: Opaque::none(),
+            },
+            Point {
+                at: Second(0.5),
+                value: 1.0,
+                data: Opaque::none(),
+            },
+        ];
+        r.automation.push(curve);
+    }
+    let after = run(&m, reverse(&m, &ids(&[11])));
+    let r = get(&after, 11);
+    assert!(r.reverse);
+    assert_eq!(
+        r.content.as_window().unwrap().start,
+        3.0,
+        "from the end of what it shows"
+    );
+    assert_eq!(r.rate(), -1.0);
+    assert_eq!(r.snap, Second(1.5));
+    assert_eq!(r.fade_out.as_ref().unwrap().length, Second(0.1));
+    let at: Vec<f64> = r.automation[0].points.iter().map(|p| p.at.get()).collect();
+    assert_eq!(at, vec![1.5, 2.0]);
+    let split = run(&after, split_at(&after, &ids(&[11]), &[Second(5.0)]));
+    let second = &split.tracks[0].take_lanes[0].regions[2];
+    assert_eq!(
+        second.content.as_window().unwrap().start,
+        2.0,
+        "reads on backwards"
+    );
+    let twice = run(&after, reverse(&after, &ids(&[11])));
+    assert_eq!(twice.tracks, m.tracks);
+}
+
+/// **The channel modes are matrices, and polarity is a row times -1.**
+#[test]
+fn channel_modes_and_polarity_are_matrices() {
+    let m = holding();
+    let stereo = |_: SourceId| Some(2);
+    let swapped = run(&m, channels(&m, &ids(&[10]), "swap", &stereo));
+    assert_eq!(get(&swapped, 10).matrix, Some(Matrix::Routing(vec![1, 0])));
+    let mono = run(&m, channels(&m, &ids(&[10]), "mono", &stereo));
+    assert_eq!(
+        get(&mono, 10).matrix,
+        Some(Matrix::Gains(vec![vec![0.5, 0.5], vec![0.5, 0.5]]))
+    );
+    let inverted = run(&m, polarity(&m, &ids(&[10]), Some(0), &stereo));
+    assert_eq!(
+        get(&inverted, 10).matrix,
+        Some(Matrix::Gains(vec![vec![-1.0, 0.0], vec![0.0, 1.0]]))
+    );
+    let back = run(
+        &inverted,
+        polarity(&inverted, &ids(&[10]), Some(0), &stereo),
+    );
+    assert_eq!(get(&back, 10).matrix, None, "inverted twice, as it was");
+    let normal = run(&swapped, channels(&swapped, &ids(&[10]), "normal", &stereo));
+    assert_eq!(get(&normal, 10).matrix, None);
+    assert!(channels(&m, &ids(&[10]), "swap", &|_| Some(1)).is_err());
+}
+
+/// **Normalize writes the level** its peak reaches the target with.
+#[test]
+fn normalize_writes_the_level() {
+    let m = holding();
+    let after = run(
+        &m,
+        normalize(
+            &m,
+            &ids(&[10, 11]),
+            &|id| (id == NodeId(10)).then_some(0.25),
+            1.0,
+        ),
+    );
+    assert_eq!(get(&after, 10).level, 4.0);
+    assert_eq!(get(&after, 11).level, 1.0, "not measured: as it was");
+}
+
+/// **Paste attributes writes the facets chosen**; **propagate** writes a
+/// region's onto the others of its source.
+#[test]
+fn attributes_are_pasted_by_facet() {
+    let m = holding();
+    let mut from = region(99, 0.0, 1.0);
+    from.level = 0.5;
+    from.pan = 0.25;
+    from.name = Some("lead".into());
+    let after = run(
+        &m,
+        paste_attributes(&m, &ids(&[11]), &from, &[Facet::Level]),
+    );
+    let r = get(&after, 11);
+    assert_eq!((r.level, r.pan), (0.5, 0.25));
+    assert_eq!(r.name, None, "only the facet chosen");
+    let mut m2 = m.clone();
+    m2.tracks[0].take_lanes[0].regions[0].level = 2.0;
+    let spread = run(
+        &m2,
+        propagate(&m2, NodeId(10), &[Facet::Level], Kin::Source),
+    );
+    assert_eq!(get(&spread, 11).level, 2.0);
+    assert_eq!(get(&spread, 20).level, 2.0);
+}
+
+/// **Replace the source** of a region, or of every region of its source.
+#[test]
+fn replace_source_names_another() {
+    let m = holding();
+    let one = run(&m, replace_source(&m, &ids(&[10]), &source(7), 3.0, false));
+    assert_eq!(get(&one, 10).content.source(), Some(SourceId(7)));
+    assert_eq!(get(&one, 11).content.source(), Some(SourceId(1)));
+    let all = run(&m, replace_source(&m, &ids(&[10]), &source(7), 3.0, true));
+    assert!(
+        all.regions()
+            .all(|r| r.content.source() == Some(SourceId(7)))
+    );
+}
+
+/// **A group is acted on whole, and undone whole**; a paste of a group is
+/// a group of its own.
+#[test]
+fn a_group_is_acted_on_whole() {
+    let m = holding();
+    let (edits, number) = group(&m, &ids(&[10, 20])).unwrap();
+    let grouped_m = run(&m, Ok(edits));
+    assert_eq!(get(&grouped_m, 20).group, Some(number));
+    let muted = run(&grouped_m, mute(&grouped_m, &ids(&[20]), Some(true)));
+    assert!(get(&muted, 10).muted, "the group whole");
+    let copied =
+        super::super::copy::copy(&grouped_m, &ids(&[10, 20]), "", &|_| None, false).unwrap();
+    let pasted = super::super::copy::paste(
+        &grouped_m,
+        &copied,
+        super::super::copy::Landing {
+            at: Second(10.0),
+            onto: None,
+        },
+        "",
+        &|_| None,
+        &plain(),
+    )
+    .unwrap();
+    let after = run(&grouped_m, Ok(pasted.intents));
+    let copies: Vec<Option<u64>> = after
+        .regions()
+        .filter(|r| r.position.get() >= 10.0)
+        .map(|r| r.group)
+        .collect();
+    assert_eq!(copies.len(), 2);
+    assert!(copies[0].is_some() && copies[0] == copies[1] && copies[0] != Some(number));
+    let ungrouped = run(&grouped_m, ungroup(&grouped_m, &ids(&[10])));
+    assert!(ungrouped.regions().all(|r| r.group.is_none()));
+}
+
+/// **The timebase is set per region**, time written as none.
+#[test]
+fn a_timebase_is_set_and_time_is_none() {
+    let m = holding();
+    let beats = run(&m, timebase(&m, &ids(&[10]), Some(Timebase::Beats)));
+    assert_eq!(get(&beats, 10).timebase, Some(Timebase::Beats));
+    let time = run(&beats, timebase(&beats, &ids(&[10]), Some(Timebase::Time)));
+    assert_eq!(get(&time, 10).timebase, None);
+}

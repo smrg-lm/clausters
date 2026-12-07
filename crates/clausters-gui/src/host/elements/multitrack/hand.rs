@@ -603,8 +603,10 @@ impl Multitrack {
                         let to = grab.orig.offset + now - grab.grabbed_at;
                         grid.snap_from(grab.orig.offset, to) - grab.orig.offset
                     }
+                    // the box's snap point is what lands on a line
                     grid @ boxes::Grid::Beats { .. } => {
-                        grid.snap(grab.orig.offset + now - grab.grabbed_at) - grab.orig.offset
+                        let anchor = grab.orig.offset + self.contents_of(grab.clip).snap;
+                        grid.snap(anchor + now - grab.grabbed_at) - anchor
                     }
                     _ => boxes::snap(now - grab.grabbed_at, self.snap),
                 };

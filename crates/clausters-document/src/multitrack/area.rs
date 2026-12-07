@@ -248,24 +248,23 @@ impl Mint {
 }
 
 /// **A region's window moved on by `by` seconds of the timeline**: what the
-/// second half of a cut reads from. A playrate scales the timeline against
-/// the source's own seconds.
-fn advanced(content: &mut Content, by: f64) {
-    if let Content::Window {
-        window, playrate, ..
-    } = content
-    {
-        window.start += by * *playrate;
+/// second half of a cut reads from. The region's signed rate scales the
+/// timeline against the source's own seconds ([`Region::rate`]), so a
+/// region read backwards moves its window back.
+pub(super) fn advanced(region: &mut Region, by: f64) {
+    let rate = region.rate();
+    if let Content::Window { window, .. } = &mut region.content {
+        window.start += by * rate;
     }
 }
 
 /// A region cut at `at`, inside it: the half before keeps its id, the half
 /// after is a region of its own, reading on from where the first stops.
-fn cut(region: &Region, at: Second, mint: &mut Mint) -> (Region, Region) {
+pub(super) fn cut(region: &Region, at: Second, mint: &mut Mint) -> (Region, Region) {
     let right = mint.next();
     let next = mint.reserve(region.automation.len());
     let (first, mut second) = edit::halves(region, at, region.id, right, next);
-    advanced(&mut second.content, (at - region.position).0);
+    advanced(&mut second, (at - region.position).0);
     (first, second)
 }
 
@@ -275,7 +274,7 @@ fn cut(region: &Region, at: Second, mint: &mut Mint) -> (Region, Region) {
 /// multitrack's default fade. **One piece of a region keeps its id**: the
 /// inside one when `inside_keeps` (a crop keeps what it keeps), else the
 /// first outside one (a delete keeps what it leaves).
-fn split_lane(
+pub(super) fn split_lane(
     regions: &[Region],
     start: Second,
     end: Second,

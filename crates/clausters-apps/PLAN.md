@@ -3041,7 +3041,7 @@ default and absolutely with a modifier, as the field does.
   curves cut and pasted elsewhere; delete time closes a gap across all
   tracks, curves and markers.
 
-- ⬜ **X61 - The standard region verbs.** With `O42`. Nudge (by a nudge
+- ✅ **X61 - The standard region verbs.** With `O42`. Nudge (by a nudge
   value), spot (to a typed time or to the source's time stamp), duplicate,
   repeat, fill a range, mute, lock, trim to the range or the cursor, slip the
   content, quantize to the grid, align, split at the grid and at transients,
@@ -3054,6 +3054,27 @@ default and absolutely with a modifier, as the field does.
   **Acceptance:** each verb by the hand and by a script, tested; the
   behaviour table's rows hold for each; the manual's chapter lists them with
   their keys.
+
+  **Decided in landing:**
+  - The verbs are the document's (`multitrack::regions`); the window's
+    **Region** menu, after Track, calls them over the boxes held
+    (`multitrack::editor::region_verbs`), and a script sends the same verb
+    as the window's event with its numbers in one object (`regions`, `at`,
+    `times`, `threshold`...), so the hand and a script are one door. Repeat
+    and strip silence ask theirs in a form; a script's call never opens one.
+  - **The nudge value** is window state, one grid step where the regions are
+    until one is stated (`nudge_value`), as the grid and the snap are.
+  - A box of a group is **held with its group**: the window corrects the
+    host's selection when one member is taken.
+  - **Quantize and a body drag put the snap point on the grid**: the host
+    reads each box's from the `snaps` prop, so the quantize stays the
+    host's verb.
+  - The verbs that read samples (normalize, split at transients, strip
+    silence) read the take's **peaks** (`analysis::envelope`), at the
+    pyramid's finest level, which the window already has; no step waits on
+    a measure.
+  - **Insert silence** is `X60`'s insert time over the area; no verb of its
+    own. A spot's typed time is the position cursor, as the clock types it.
 
 - ⬜ **X62 - The effects: the browser, the chain and the panel.** With `O43`.
   The **browser** over the one catalog, by kind, then tag, with the family
@@ -3936,6 +3957,18 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A box does not draw its channel matrix** *(2026-12-07, landing
+  `X61`)*. A swapped, mono or polarity-inverted box sounds as its matrix
+  says and is drawn with its take's channels as recorded, since the picture
+  is the take's view over its peaks. **What is wanted:** the box's view
+  composes the matrix in its routing form (a swap, a channel alone), as the
+  design of `O42` asks, and says a gain form it cannot draw.
+- ⬜ **The text inside a reversed box is mirrored** *(2026-12-07, landing
+  `X61`)*. A box read backwards mirrors every layer of its picture, and the
+  glyphs a layer draws (a curve's label, a note's name) go with them.
+  **What is wanted:** the mirror moves the geometry and leaves text reading
+  forwards.
 
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,

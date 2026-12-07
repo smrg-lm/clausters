@@ -30,6 +30,7 @@
 
 use std::sync::Arc;
 
+use crate::dsp::channel_matrix::ChannelMatrix;
 use crate::dsp::resample::Interpolator;
 use crate::math::envshape::shape_value;
 use crate::takes::segments::{FadeShape, channel_map};
@@ -78,7 +79,8 @@ pub struct RegionCut {
     /// The frame of its source its own zero reads.
     pub start: f64,
     /// **Frames of the source per frame of the track**: the source's rate
-    /// over the track's, times the region's playrate.
+    /// over the track's, times the region's playrate; negative for a region
+    /// read backwards, from `start` toward the source's first frame.
     pub step: f64,
     /// Whether it wraps around the end of its source.
     pub looping: bool,
@@ -91,6 +93,11 @@ pub struct RegionCut {
     pub fade_out_shape: FadeShape,
     /// Track channel -> source channel; a negative entry is silence.
     pub map: Vec<i32>,
+    /// **The region's channel matrix, where it is not a routing**: each
+    /// channel of the track a sum of the source's channels at a gain
+    /// ([`ChannelMatrix`], the track's width by the source's), read in place
+    /// of `map`. A mono sum and a polarity inverted are this.
+    pub mix: Option<ChannelMatrix>,
     /// Its gain curve, when it has one; unity otherwise.
     pub gain: Option<Curve>,
 }
@@ -206,29 +213,46 @@ impl RegionSpan {
         if gain == 0.0 {
             return 0.0;
         }
-        let Some(&src_ch) = self.cut.map.get(channel) else {
-            return 0.0;
-        };
-        if src_ch < 0 || self.src_frames == 0 {
+        if self.src_frames == 0 {
             return 0.0;
         }
-        let src_ch = src_ch as usize;
         let pos = self.position(k);
         let f0 = (pos as usize).min(self.src_frames - 1);
         let frac = pos - f0 as f64;
-        let value = if frac == 0.0 {
-            frame(f0, src_ch)
+        let f1 = if f0 + 1 < self.src_frames {
+            f0 + 1
+        } else if self.cut.looping {
+            0
         } else {
-            let f1 = if f0 + 1 < self.src_frames {
-                f0 + 1
-            } else if self.cut.looping {
-                0
-            } else {
-                f0
-            };
-            Interpolator::played(frame(f0, src_ch), frame(f1, src_ch), frac)
+            f0
         };
-        value * gain
+        let mut read = |src_ch: usize| {
+            if frac == 0.0 {
+                frame(f0, src_ch)
+            } else {
+                Interpolator::played(frame(f0, src_ch), frame(f1, src_ch), frac)
+            }
+        };
+        if let Some(mix) = &self.cut.mix {
+            if channel >= mix.outputs() {
+                return 0.0;
+            }
+            let mut sum = 0.0;
+            for src_ch in 0..mix.inputs() {
+                let g = mix.gain(channel, src_ch);
+                if g != 0.0 {
+                    sum += g * read(src_ch);
+                }
+            }
+            return sum * gain;
+        }
+        let Some(&src_ch) = self.cut.map.get(channel) else {
+            return 0.0;
+        };
+        if src_ch < 0 {
+            return 0.0;
+        }
+        read(src_ch as usize) * gain
     }
 
     /// **Where a run of the track from `k` reads its source without
@@ -236,14 +260,22 @@ impl RegionSpan {
     /// position wraps around the source -- `to` when none does. A reader
     /// fetches a run's source frames in one read ([`Self::source_span`]).
     pub fn run_end(&self, k: u64, to: u64) -> u64 {
-        if !self.cut.looping || self.src_frames == 0 || self.cut.step <= 0.0 || k >= to {
+        if !self.cut.looping || self.src_frames == 0 || self.cut.step == 0.0 || k >= to {
             return to;
         }
         let frames = self.src_frames as f64;
         let raw = (k as f64 - self.cut.at) * self.cut.step + self.cut.start;
-        let next = ((raw / frames).floor() + 1.0) * frames;
-        let at = self.cut.at + (next - self.cut.start) / self.cut.step;
-        (at.ceil().max(k as f64 + 1.0) as u64).min(to)
+        // the next lap's edge in the direction it reads: past the source's
+        // end forwards, below its first frame backwards
+        let lap = (raw / frames).floor() * frames;
+        let first = if self.cut.step > 0.0 {
+            // the first frame that reads at or past the lap's end
+            (self.cut.at + (lap + frames - self.cut.start) / self.cut.step).ceil()
+        } else {
+            // the first frame that reads below the lap's first
+            (self.cut.at + (lap - self.cut.start) / self.cut.step).floor() + 1.0
+        };
+        (first.max(k as f64 + 1.0) as u64).min(to)
     }
 
     /// **The source frames frames `lo..hi` of the track read**, as a
@@ -280,6 +312,7 @@ mod tests {
             fade_in_shape: FadeShape::LINEAR,
             fade_out_shape: FadeShape::LINEAR,
             map: vec![0],
+            mix: None,
             gain: None,
         }
     }
@@ -344,6 +377,44 @@ mod tests {
         let region = RegionSpan::new(c, 10);
         assert_eq!(region.read_with(1, 0, |f, _| f as f32), 1.0);
         assert_eq!(region.read_with(1, 1, |f, _| f as f32), 1.0);
+    }
+
+    /// **A region read backwards** reads from its start toward the source's
+    /// first frame, one frame a frame; looping, its run ends where it wraps
+    /// below the first.
+    #[test]
+    fn a_region_reads_backwards() {
+        let mut c = cut(0.0, 4.0);
+        c.start = 6.0;
+        c.step = -1.0;
+        let region = RegionSpan::new(c, 10);
+        let src = |f: usize, _| f as f32;
+        let read: Vec<f32> = (0..4).map(|k| region.read_with(k, 0, src)).collect();
+        assert_eq!(read, vec![6.0, 5.0, 4.0, 3.0]);
+        let mut c = cut(0.0, 20.0);
+        c.start = 2.0;
+        c.step = -1.0;
+        c.looping = true;
+        let looped = RegionSpan::new(c, 10);
+        assert_eq!(looped.read_with(3, 0, src), 9.0, "wrapped to the end");
+        assert_eq!(looped.run_end(0, 20), 3, "the lap ends below frame 0");
+    }
+
+    /// **A matrix that is not a routing is a sum**: a mono sum and a
+    /// polarity inverted.
+    #[test]
+    fn a_matrix_mixes_and_inverts() {
+        let mut c = cut(0.0, 4.0);
+        let mut m = ChannelMatrix::silent(2, 2);
+        m.set(0, 0, -1.0);
+        m.set(1, 0, 0.5);
+        m.set(1, 1, 0.5);
+        c.mix = Some(m);
+        let region = RegionSpan::new(c, 10);
+        let src = |_: usize, ch: usize| if ch == 0 { 2.0 } else { 4.0 };
+        assert_eq!(region.read_with(1, 0, src), -2.0);
+        assert_eq!(region.read_with(1, 1, src), 3.0);
+        assert_eq!(region.read_with(1, 2, src), 0.0, "past its rows");
     }
 
     /// The gain curve holds its ends and is a line between its values.

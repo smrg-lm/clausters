@@ -674,11 +674,23 @@ abstract class Held {
 
 /** The fields a region writes under their own names. */
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
-    "fade_in", "fade_out", "muted", "level", "pan", "color", "automation"];
+    "fade_in", "fade_out", "muted", "level", "pan", "color", "automation",
+    "snap", "lock", "timebase", "reverse", "matrix", "group", "link",
+];
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config"];
+
+/** **What a region's lock holds** ({@link Region.lock}). */
+export interface RegionLock {
+    /** Where it is: its position, its take lane and its track. */
+    position: boolean;
+    /** How long it is. */
+    length: boolean;
+    /** Everything: a region locked so is not edited at all. */
+    everything: boolean;
+}
 
 /**
  * **One placed thing on a take lane**: a span of the timeline, and what fills
@@ -870,6 +882,84 @@ export class Region extends Held {
 
     set color(value: string | null) {
         this.#write("color", value, "color a region");
+    }
+
+    /**
+     * **Its snap point**, in seconds from its start: the instant of it a move
+     * and a quantize put on the grid, rather than its start. `0` is the
+     * start.
+     */
+    get snap(): number {
+        const snap = this.#fields().snap;
+        return snap === undefined ? 0 : num(snap);
+    }
+
+    set snap(value: number) {
+        this.#write("snap", Number(value) || undefined, "set the snap point");
+    }
+
+    /**
+     * **What its lock holds**: `position`, `length` and `everything`, each a
+     * boolean. A held position or length refuses an edit that would move
+     * it; everything refuses any edit but the lock's own.
+     */
+    get lock(): RegionLock {
+        const lock = (this.#fields().lock ?? {}) as Extra;
+        return {
+            position: lock.position === true,
+            length: lock.length === true,
+            everything: lock.everything === true,
+        };
+    }
+
+    set lock(value: Partial<RegionLock>) {
+        const lock: Extra = {};
+        for (const key of ["position", "length", "everything"] as const) {
+            if (value[key]) lock[key] = true;
+        }
+        const any = Object.keys(lock).length > 0;
+        this.#write("lock", any ? lock : undefined, any ? "lock" : "unlock");
+    }
+
+    /**
+     * **What a tempo change does to it**: `"time"` (nothing), `"beats"` (it
+     * moves with its beat) or `"beats_stretched"` (it moves and stretches),
+     * or `null` for fixed in time, the default.
+     */
+    get timebase(): string | null {
+        const timebase = this.#fields().timebase;
+        return typeof timebase === "string" ? timebase : null;
+    }
+
+    set timebase(value: string | null) {
+        this.#write("timebase", value, "set the timebase");
+    }
+
+    /** **Whether it reads its source backwards.** Changed by the editor's `reverse`, which keeps what it shows. */
+    get reverse(): boolean {
+        return this.#fields().reverse === true;
+    }
+
+    /**
+     * **How its source's channels reach its outputs**, or `null` for as
+     * recorded: a list of source channels per output (`-1` silent), or a list
+     * of gains per output (a negative gain inverts the polarity). Changed by
+     * the editor's `channels` and `polarity`.
+     */
+    get matrix(): number[] | number[][] | null {
+        return (this.#fields().matrix ?? null) as number[] | number[][] | null;
+    }
+
+    /** The group it is acted on whole with, or `null` ({@link Multitrack.group}). */
+    get group(): number | null {
+        const group = this.#fields().group;
+        return group === undefined || group === null ? null : num(group);
+    }
+
+    /** The copies it is linked with, or `null` ({@link Multitrack.link}). */
+    get link(): number | null {
+        const link = this.#fields().link;
+        return link === undefined || link === null ? null : num(link);
     }
 
     /** Fields a newer writer wrote, carried as they are. */
@@ -1873,6 +1963,44 @@ export class Multitrack implements CurveHolder {
         return [...((answer.dropped as string[] | undefined) ?? [])];
     }
 
+    // ---- what regions are to each other ----
+
+    #relate(op: string, regions: Iterable<Region>, label: string): void {
+        const ids = [...regions].map((r) => r.ident);
+        const answer = this.call("relate", { op, regions: ids }) as Extra;
+        if (typeof answer.error === "string") throw new Error(`clausters: ${answer.error}`);
+        this.#edits(answer.intents as Extra[], label);
+    }
+
+    /**
+     * **Make `regions` one group**, acted on whole: a move, a copy, a delete
+     * or a selection of one member is of all of them. A member of another
+     * group leaves it. One edit.
+     */
+    group(regions: Iterable<Region>): void {
+        this.#relate("group", regions, "group");
+    }
+
+    /** **Undo the groups `regions` belong to**: their members are regions of their own again. One edit. */
+    ungroup(regions: Iterable<Region>): void {
+        this.#relate("ungroup", regions, "ungroup");
+    }
+
+    /**
+     * **Link `regions` as copies of one another**: an edit to the content of
+     * one (reversed, its channels, its polarity, slipped, its source
+     * replaced) reaches the others. Copies are independent until linked. One
+     * edit.
+     */
+    link(regions: Iterable<Region>): void {
+        this.#relate("link", regions, "link the copies");
+    }
+
+    /** **Make `regions` independent of the copies they were linked to.** One edit. */
+    unique(regions: Iterable<Region>): void {
+        this.#relate("unique", regions, "make unique");
+    }
+
     #areaVerb(op: string, area: Area, policies: Extra, label: string): void {
         const answer = this.call("area", { op, area: area.named, policies }) as Extra;
         this.#edits(answer.intents as Extra[], label);
@@ -2086,7 +2214,9 @@ export class Multitrack implements CurveHolder {
     setTempo(tempo: Tempo): void {
         const entries = [...this.tempo.filter((t) => t.at !== tempo.at), tempo]
             .sort((a, b) => a.at - b.at);
-        this.editIntent({ intent: "settempomap", tempo: entries.map((t) => t.write()) }, "set the tempo");
+        // the regions fixed on beats move with it, in the same edit
+        const answer = this.call("retempo", { tempo: entries.map((t) => t.write()) }) as Extra;
+        this.#edits(answer.intents as Extra[], "set the tempo");
     }
 
     /** Adds a meter entry, on the same rule. */

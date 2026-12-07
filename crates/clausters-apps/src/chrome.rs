@@ -253,6 +253,71 @@ pub fn menu(app: App, files: bool, saves: bool) -> Value {
     verbs::titled(entries(app, files, saves))
 }
 
+/// **The multitrack's Region menu**: the verbs over the boxes held, in
+/// the order of use -- where they are, copies of them, what holds them, what
+/// they show and read, and what they are related to.
+fn region_menu(app: App) -> Vec<Value> {
+    let entries = |verbs: &[&str]| verbs.iter().map(|v| entry(app, v)).collect::<Vec<_>>();
+    let mut menu = entries(&["nudge_earlier", "nudge_later", "spot", "spot_stamp"]);
+    menu.push(sep());
+    menu.extend(entries(&["duplicate", "repeat", "fill"]));
+    menu.push(sep());
+    menu.push(entry(app, "mute_regions"));
+    menu.push(sub(
+        "Lock",
+        entries(&["lock_position", "lock_length", "lock_all", "unlock"]),
+    ));
+    menu.push(sep());
+    menu.extend(entries(&[
+        "trim_to_range",
+        "trim_start",
+        "trim_end",
+        "slip_earlier",
+        "slip_later",
+    ]));
+    menu.push(sep());
+    menu.extend(entries(&[
+        "align_start",
+        "align_end",
+        "align_snap",
+        "snap_point",
+    ]));
+    menu.push(sep());
+    menu.extend(entries(&[
+        "split_grid",
+        "split_transients",
+        "strip_silence",
+    ]));
+    menu.push(sep());
+    menu.push(entry(app, "reverse"));
+    menu.push(sub(
+        "Channels",
+        entries(&[
+            "channels_normal",
+            "channels_swap",
+            "channels_mono",
+            "channels_left",
+            "channels_right",
+            "polarity",
+        ]),
+    ));
+    menu.push(entry(app, "normalize"));
+    menu.push(sep());
+    menu.extend(entries(&[
+        "paste_attributes",
+        "propagate",
+        "replace_source",
+        "replace_source_all",
+    ]));
+    menu.push(sep());
+    menu.extend(entries(&["group", "ungroup", "regroup", "link", "unique"]));
+    menu.push(sub(
+        "Timebase",
+        entries(&["timebase_time", "timebase_beats", "timebase_stretched"]),
+    ));
+    menu
+}
+
 /// The menu bar's entries, in the verb table's words.
 fn entries(app: App, files: bool, saves: bool) -> Value {
     // a conversion opens a copy in another format in a roll of its own
@@ -449,6 +514,9 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     }
     if app == App::Multitrack {
         bar.push(sub("Track", vec![entry(app, "add_track")]));
+        // the verbs over the boxes held, after the tracks, as the field
+        // keeps its clip menu
+        bar.push(sub("Region", region_menu(app)));
         // the statistics of the source chosen in the list
         bar.push(sub("Process", vec![entry(app, "analyze")]));
     }
@@ -803,6 +871,7 @@ pub(crate) mod tests {
                 "View",
                 "Transport",
                 "Track",
+                "Region",
                 "Process",
                 "Help"
             ]

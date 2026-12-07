@@ -105,7 +105,8 @@ pub struct Box {
     /// is the multitrack's and travels with the box.
     pub looping: bool,
     /// **How fast the box reads its source**, as a factor over the source's own
-    /// pitch: the region's `playrate`. One box second is `playrate` source
+    /// pitch: the region's `playrate`, negative when it is read backwards
+    /// ([`Region::rate`]). One box second is `playrate` source
     /// seconds, so it is half of what puts the samples on the box's axis -- the
     /// other half is the source's own rate against the one the box is measured
     /// in, which is a fact about the samples rather than about the box and so
@@ -187,7 +188,7 @@ pub fn boxes(multitrack: &Multitrack) -> Vec<Box> {
             continue;
         };
         for region in &lane.regions {
-            let (source, start, content, looping, playrate) = window_of(region);
+            let (source, start, content, looping, _) = window_of(region);
             let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
             let (fade_in, fade_out) = (edge_in.length, edge_out.length);
             out.push(Box {
@@ -205,7 +206,7 @@ pub fn boxes(multitrack: &Multitrack) -> Vec<Box> {
                 muted: region.muted,
                 color: region.color.clone(),
                 looping,
-                playrate,
+                playrate: region.rate(),
                 fade_in,
                 fade_out,
                 fade_shapes: [
@@ -773,6 +774,51 @@ pub fn read(
             });
         }
     }
+    // **A region group moves whole** (`super::regions::grouped`): a member
+    // the hand moved takes the others of its group the same way in time,
+    // each on its own track, in the same edit
+    let mut followers = Vec::new();
+    for intent in &out {
+        let MultitrackIntent::PlaceRegion {
+            region, position, ..
+        } = intent
+        else {
+            continue;
+        };
+        let Some((_, _, held)) = multitrack.locate(*region) else {
+            continue;
+        };
+        let Some(group) = held.group else {
+            continue;
+        };
+        let by = *position - held.position;
+        let moved: Vec<NodeId> = out
+            .iter()
+            .chain(followers.iter())
+            .filter_map(|i| match i {
+                MultitrackIntent::PlaceRegion { region, .. } => Some(*region),
+                _ => None,
+            })
+            .collect();
+        let members: Vec<NodeId> = multitrack
+            .regions()
+            .filter(|r| r.group == Some(group) && !moved.contains(&r.id))
+            .map(|r| r.id)
+            .collect();
+        for member in super::lock::editable(multitrack, &members, super::lock::Held::Position) {
+            let Some((track, lane, r)) = multitrack.locate(member) else {
+                continue;
+            };
+            followers.push(MultitrackIntent::PlaceRegion {
+                region: member,
+                track: track.id,
+                take_lane: lane.id,
+                position: (r.position + by).max(crate::timebase::Second::ZERO),
+                layer: r.layer,
+            });
+        }
+    }
+    out.extend(followers);
     out.extend(lane_lists(
         multitrack, &rows, &seen, &fresh, next_id, placed, reach_of,
     ));
@@ -998,6 +1044,9 @@ pub fn read_join(
         if looping {
             return Err("a box that wraps cannot be one span of a join");
         }
+        if region.reverse {
+            return Err("a box read backwards cannot be one span of a join");
+        }
         // **What the box shows, not what its window claims.** A trim slides the
         // window's start and leaves its duration as the multitrack had it (`read`),
         // so after a left-hand trim or a split a window claims more of its
@@ -1135,6 +1184,7 @@ pub fn read_join(
                 sample_rate: Some(rate),
                 provenance: None,
                 editing: None,
+                stamp: None,
                 extra: Default::default(),
             },
         }),
@@ -2127,6 +2177,77 @@ mod tests {
             read.iter()
                 .all(|intent| !matches!(intent, MultitrackIntent::LevelRegion { .. })),
             "a fade edited under a loud box keeps its level: {read:?}"
+        );
+    }
+
+    /// **A region group moves whole**: the hand moves one member, the others
+    /// move the same way in the same edit, each on its own track, and a
+    /// member whose lock holds its position stays.
+    #[test]
+    fn a_hand_moving_one_member_moves_its_group() {
+        let window = |at: f64| {
+            Content::window(Window {
+                source: SourceRef {
+                    source: SourceId(1),
+                    lifetime: Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: at,
+                duration: 8.0,
+            })
+        };
+        let mut a = Track::new(NodeId(1), NodeId(2));
+        let mut b = Track::new(NodeId(3), NodeId(4));
+        let mut first = Region::new(NodeId(10), Second(0.0), Second(1.0), window(0.0));
+        first.group = Some(1);
+        let mut second = Region::new(NodeId(20), Second(2.0), Second(1.0), window(0.0));
+        second.group = Some(1);
+        let mut third = Region::new(NodeId(21), Second(4.0), Second(1.0), window(0.0));
+        third.group = Some(1);
+        third.lock.position = true;
+        a.take_lanes[0].regions = vec![first];
+        b.take_lanes[0].regions = vec![second, third];
+        let mut m = Multitrack {
+            tracks: vec![a, b],
+            ..Multitrack::default()
+        };
+        let report: Vec<Placed> = boxes(&m)
+            .into_iter()
+            .map(|b| Placed {
+                name: b.region.0.to_string(),
+                row: b.row,
+                position: if b.region == NodeId(10) {
+                    Second(1.5)
+                } else {
+                    b.position
+                },
+                length: b.length,
+                start: b.start,
+                content: b.content,
+                source: b.source,
+            })
+            .collect();
+        let intents = read(&m, &report, fresh_id(&m), &|_| None, &Default::default());
+        for intent in &intents {
+            let done = edit::apply(&mut m, intent, &Against::unstated(), &Rules::none());
+            assert!(done.applied, "{intent:?}: {:?}", done.reason);
+        }
+        assert_eq!(m.locate(NodeId(10)).unwrap().2.position, Second(1.5));
+        assert_eq!(
+            m.locate(NodeId(20)).unwrap().2.position,
+            Second(3.5),
+            "with it"
+        );
+        assert_eq!(
+            m.locate(NodeId(20)).unwrap().0.id,
+            NodeId(3),
+            "on its own track"
+        );
+        assert_eq!(
+            m.locate(NodeId(21)).unwrap().2.position,
+            Second(4.0),
+            "locked: stays"
         );
     }
 }

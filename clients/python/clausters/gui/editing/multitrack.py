@@ -349,6 +349,210 @@ class MultitrackEditor(Marking, HostedEditor):
         window's ``crop`` (`verb`)."""
         return self.verb("crop")
 
+    # ---- the verbs over regions ----
+
+    def _region_verb(self, verb: str, regions=None, **numbers) -> bool:
+        """**One verb over regions**, as the window's menu entry would do it
+        over the boxes held, or over ``regions`` when named, with the numbers
+        the window would otherwise ask or read off what it shows. Answers
+        whether anything changed."""
+        if not self._has_window():
+            return False
+        args = {key: value for key, value in numbers.items() if value is not None}
+        if regions is not None:
+            args["regions"] = [int(r._id) for r in regions]
+        answer = self._do("event", addr="/gui_event",
+                          args=[int(self._window), 0, 0, verb, args])
+        self._taken()
+        return bool(answer)
+
+    @property
+    def nudge_value(self) -> float:
+        """**How far a nudge and a slip move**, in seconds; ``0`` is one step
+        of the grid where the regions are, the default. The window's own."""
+        return float(self._editor({"verb": "grid"}).get("nudge", 0.0))
+
+    @nudge_value.setter
+    def nudge_value(self, seconds: float) -> None:
+        self._editor({"verb": "sync", "nudge": float(seconds)})
+
+    def nudge(self, by: "float | None" = None, *, earlier: bool = False,
+              regions=None) -> bool:
+        """**Move the regions** by ``by`` seconds (signed), or by the nudge
+        value, later or ``earlier``: the window's ``nudge_later`` and
+        ``nudge_earlier`` (Alt+Right, Alt+Left). A group moves whole and a
+        region whose position is locked stays."""
+        if by is not None:
+            return self._region_verb("nudge", regions, at=float(by))
+        return self._region_verb("nudge_earlier" if earlier else "nudge_later", regions)
+
+    def spot(self, at: "float | None" = None, *, regions=None) -> bool:
+        """**Put the regions' start at** ``at`` seconds, or at the position
+        cursor, keeping how they lie to one another: the window's ``spot``."""
+        return self._region_verb("spot", regions, at=at)
+
+    def spot_stamp(self, *, regions=None) -> bool:
+        """**Put each region back where its source was recorded**, by the
+        source's time stamp: the window's ``spot_stamp``."""
+        return self._region_verb("spot_stamp", regions)
+
+    def duplicate(self, *, regions=None) -> bool:
+        """**A copy of the regions right after them**: the window's
+        ``duplicate`` (Ctrl+D)."""
+        return self._region_verb("duplicate", regions)
+
+    def repeat(self, times: int = 1, *, linked: bool = False, regions=None) -> bool:
+        """**``times`` copies of the regions, one after another**, independent
+        or ``linked`` to them: the window's ``repeat``."""
+        return self._region_verb("repeat", regions, times=int(times), linked=bool(linked))
+
+    def fill(self, *, regions=None) -> bool:
+        """**Copies of the regions up to the end of the time range**: the
+        window's ``fill``."""
+        return self._region_verb("fill", regions)
+
+    def mute_regions(self, *, regions=None) -> bool:
+        """**Mute the regions, or unmute them** if all are muted: the window's
+        ``mute_regions`` (M)."""
+        return self._region_verb("mute_regions", regions)
+
+    def lock(self, what: str = "all", *, regions=None) -> bool:
+        """**Lock the regions'** ``"position"``, ``"length"`` or ``"all"``:
+        the window's ``lock_position``, ``lock_length`` and ``lock_all``."""
+        return self._region_verb(f"lock_{what}", regions)
+
+    def unlock(self, *, regions=None) -> bool:
+        """**Unlock the regions**: the window's ``unlock``."""
+        return self._region_verb("unlock", regions)
+
+    def trim_to_range(self, *, regions=None) -> bool:
+        """**Trim the regions to the time range**: the window's
+        ``trim_to_range``."""
+        return self._region_verb("trim_to_range", regions)
+
+    def trim_start(self, at: "float | None" = None, *, regions=None) -> bool:
+        """**Trim the regions' start to** ``at``, or to the position cursor:
+        the window's ``trim_start``."""
+        return self._region_verb("trim_start", regions, at=at)
+
+    def trim_end(self, at: "float | None" = None, *, regions=None) -> bool:
+        """**Trim the regions' end to** ``at``, or to the position cursor:
+        the window's ``trim_end``."""
+        return self._region_verb("trim_end", regions, at=at)
+
+    def slip(self, by: "float | None" = None, *, earlier: bool = False,
+             regions=None) -> bool:
+        """**Slide what the regions show under them** by ``by`` seconds
+        (signed), or by the nudge value, later or ``earlier``, the regions
+        staying where they are: the window's ``slip_later`` and
+        ``slip_earlier`` (Alt+Shift+Right, Alt+Shift+Left)."""
+        if by is not None:
+            return self._region_verb("slip", regions, at=float(by))
+        return self._region_verb("slip_earlier" if earlier else "slip_later", regions)
+
+    def align(self, edge: str = "start", at: "float | None" = None, *,
+              regions=None) -> bool:
+        """**Put each region's** ``"start"``, ``"end"`` or ``"snap"`` point at
+        ``at``, or at the position cursor: the window's ``align_start``,
+        ``align_end`` and ``align_snap``."""
+        return self._region_verb(f"align_{edge}" if at is None else "align", regions,
+                                 at=at, edge=edge)
+
+    def snap_point(self, at: "float | None" = None, *, regions=None) -> bool:
+        """**Set the first region's snap point at** ``at``, or at the
+        position cursor: the window's ``snap_point``."""
+        return self._region_verb("snap_point", regions, at=at)
+
+    def split_grid(self, *, regions=None) -> bool:
+        """**Split the regions at every line of the grid**: the window's
+        ``split_grid``."""
+        return self._region_verb("split_grid", regions)
+
+    def split_transients(self, *, regions=None) -> bool:
+        """**Split the regions where something starts in them**, read off
+        their takes' peaks: the window's ``split_transients``."""
+        return self._region_verb("split_transients", regions)
+
+    def strip_silence(self, threshold: float = -48.0, shortest: float = 0.1,
+                      pad: float = 0.01, *, regions=None) -> bool:
+        """**Take out of the regions what is under ``threshold`` dB** for at
+        least ``shortest`` seconds, keeping ``pad`` seconds at each edge of
+        what stays: the window's ``strip_silence``."""
+        return self._region_verb("strip_silence", regions, threshold=float(threshold),
+                                 shortest=float(shortest), pad=float(pad))
+
+    def reverse(self, *, regions=None) -> bool:
+        """**Read the regions backwards**, or forwards again; linked copies
+        follow. The window's ``reverse``."""
+        return self._region_verb("reverse", regions)
+
+    def channels(self, mode: str, *, regions=None) -> bool:
+        """**How the regions' channels reach their outputs**: ``"normal"``,
+        ``"swap"``, ``"mono"``, ``"left"`` or ``"right"``; linked copies
+        follow. The window's ``channels_*``."""
+        return self._region_verb(f"channels_{mode}", regions)
+
+    def polarity(self, channel: "int | None" = None, *, regions=None) -> bool:
+        """**Invert the polarity** of the regions' ``channel``, or of every
+        channel: the window's ``polarity``."""
+        return self._region_verb("polarity", regions, channel=channel)
+
+    def normalize(self, target: float = 0.0, *, regions=None) -> bool:
+        """**Set each region's level so its peak reaches ``target`` dB**,
+        read off its take's peaks: the window's ``normalize``."""
+        return self._region_verb("normalize", regions, target=float(target))
+
+    def paste_attributes(self, facets=None, *, regions=None) -> bool:
+        """**Write the copied box's attributes onto the regions**: by default
+        its level, edges and curves; ``facets`` names others. The window's
+        ``paste_attributes``."""
+        return self._region_verb("paste_attributes", regions,
+                                 facets=None if facets is None else list(facets))
+
+    def propagate(self, facets=None, kin: str = "source", *, regions=None) -> bool:
+        """**Write the first region's attributes onto its kin**: the regions
+        over the same ``"source"``, or of the same ``"name"``. The window's
+        ``propagate``."""
+        return self._region_verb("propagate", regions, kin=kin,
+                                 facets=None if facets is None else list(facets))
+
+    def replace_source(self, source: "int | None" = None, *, everywhere: bool = False,
+                       regions=None) -> bool:
+        """**Read ``source`` instead**, or the source chosen in the list: in
+        the regions, or ``everywhere`` their source is read. The window's
+        ``replace_source`` and ``replace_source_all``."""
+        verb = "replace_source_all" if everywhere else "replace_source"
+        return self._region_verb(verb, regions, source=source)
+
+    def group(self, *, regions=None) -> bool:
+        """**Make the regions one group**: the window's ``group`` (Ctrl+G)."""
+        return self._region_verb("group", regions)
+
+    def ungroup(self, *, regions=None) -> bool:
+        """**Undo the regions' groups**: the window's ``ungroup``
+        (Ctrl+Shift+G)."""
+        return self._region_verb("ungroup", regions)
+
+    def regroup(self) -> bool:
+        """**Make the group last undone one group again**: the window's
+        ``regroup``."""
+        return self._region_verb("regroup")
+
+    def link(self, *, regions=None) -> bool:
+        """**Link the regions as copies of one another**: the window's
+        ``link``."""
+        return self._region_verb("link", regions)
+
+    def unique(self, *, regions=None) -> bool:
+        """**Make the regions independent of their copies**: the window's
+        ``unique``."""
+        return self._region_verb("unique", regions)
+
+    def timebase(self, base: str, *, regions=None) -> bool:
+        """**What a tempo change does to the regions**: ``"time"``,
+        ``"beats"`` or ``"stretched"``. The window's ``timebase_*``."""
+        return self._region_verb(f"timebase_{base}", regions)
+
     def _policies(self) -> dict:
         return self._editor({"verb": "policies"})
 

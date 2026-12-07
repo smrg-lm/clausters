@@ -75,7 +75,8 @@ The Edit menu acts on the selected boxes:
 
 - **Split** (`E`) cuts the boxes under the position cursor in two.
 - **Join** (`J`) makes touching boxes one box again.
-- **Quantize** (`Q`) moves their starts onto the grid.
+- **Quantize** (`Q`) moves their snap points onto the grid: a box's start,
+  unless **Region → Set the snap point** put it elsewhere.
 - **Cut**, **Copy**, **Paste** and **Delete**. A copy is of the boxes whole:
   their fades, level, pan, color, curves, mute and layer go with them. A
   paste lands at the position cursor, on the selected track (with no track
@@ -106,6 +107,52 @@ multitrack's.
 own rows, or every track. **Edit → Paste mode** says what a paste does to
 what is under it: **Merge** goes over it, **Overwrite** clears the span
 first, **Insert** opens time for it and moves on what is after.
+
+## The Region menu
+
+The **Region** menu acts on the selected boxes. A box of a group is selected
+with its group, so every verb acts on the group whole, and each verb is one
+step of the undo history.
+
+- **Nudge earlier**, **Nudge later** (`Alt+Left`, `Alt+Right`) move the boxes
+  by one step of the grid. **Spot to the cursor** puts their start at the
+  position cursor; **Spot to the original time** puts each one back where its
+  recording was made, when the file says when that was.
+- **Duplicate** (`Ctrl+D`) puts a copy right after the boxes; **Repeat...**
+  asks how many copies, and whether they are linked to the boxes; **Fill the
+  range** repeats them up to the end of the time range.
+- **Mute or unmute** (`M`).
+- **Lock** holds a box's position, its length, or everything: a locked box
+  refuses what would change what it holds, and the verbs over many boxes
+  leave it out. **Unlock** lets go.
+- **Trim to the range**, **Trim the start to the cursor**, **Trim the end to
+  the cursor**. **Slip the content earlier**, **later** (`Alt+Shift+Left`,
+  `Alt+Shift+Right`) slide what a box plays under it, the box staying where
+  it is.
+- **Align the starts**, **the ends** or **the snap points to the cursor**.
+  **Set the snap point at the cursor** marks the instant of the box that
+  lands on the grid when it is moved or quantized.
+- **Split at the grid**, **Split at the transients** (where something starts
+  in its samples) and **Strip silence...**, which asks what is silent: a
+  threshold, the shortest silence and a pad kept at each edge of what stays.
+- **Reverse** plays the box backwards, and draws it mirrored.
+  **Channels** chooses how its channels reach the track: as recorded,
+  swapped, both into one, the left only or the right only; **Invert the
+  polarity** turns its samples upside down. **Normalize** sets its level so
+  its loudest sample reaches full scale.
+- **Paste attributes** writes the level, the fades and the curves of the box
+  copied last onto the selected ones; **Propagate to the same source** writes
+  them onto every box that plays the same file. **Replace the source** makes
+  the boxes play the file chosen in the sources list instead;
+  **everywhere**, every box that played theirs.
+- **Group** (`Ctrl+G`) makes the boxes one group, **Ungroup**
+  (`Ctrl+Shift+G`) undoes it and **Regroup** makes the group last undone
+  again. **Link the copies** makes an edit to what one box plays (reverse,
+  channels, polarity, slip, its source) reach the others; **Make unique**
+  undoes it. A copy is independent until it is linked.
+- **Timebase** says what a change of tempo does to the boxes: nothing
+  (**Fixed in time**), move them with their beat (**Fixed on the beats**), or
+  move and stretch them (**Fixed on the beats, stretched**).
 
 ## Tracks
 
@@ -149,6 +196,11 @@ of the list dragged onto the tracks place their whole files there.
 | `Home`, `End` | go to start, go to end |
 | `R` | zoom to fit |
 | `E`, `J`, `Q` | split, join, quantize |
+| `Alt+Left`, `Alt+Right` | nudge the boxes earlier, later |
+| `Alt+Shift+Left`, `Alt+Shift+Right` | slip what the boxes play earlier, later |
+| `Ctrl+D` | duplicate the boxes |
+| `M` | mute or unmute the boxes |
+| `Ctrl+G`, `Ctrl+Shift+G` | group, ungroup the boxes |
 | `G` | snap to grid on or off |
 | `W`, `S` | boxes of samples as waveform, as spectrogram |
 | `Ctrl+Shift+I` | import audio files |

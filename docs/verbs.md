@@ -100,6 +100,50 @@ The verdict is one of three:
 | `multitrack` | `paste_overwrite` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "overwrite"`; on the web `setPasteMode("overwrite")`; `Multitrack.paste(copied, at, mode=)` |
 | `multitrack` | `paste_insert` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "insert"`; on the web `setPasteMode("insert")`; `Multitrack.paste(copied, at, mode=)` |
 | `multitrack` | `grid_relative` | `MultitrackEditor.grid_relative` | `MultitrackEditor.gridRelative` | **api**: a switch: `grid_relative = True`; on the web `setGridRelative(true)` |
+| `multitrack` | `nudge_earlier` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge(earlier=True)`; `nudge(by)` moves by `by` seconds; the distance is `nudge_value`, one grid step when `0` |
+| `multitrack` | `nudge_later` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge()`; on the web `nudge()`, `nudge(by)` |
+| `multitrack` | `spot` | `MultitrackEditor.spot` | `MultitrackEditor.spot` | **api**: `spot(at)`, the position cursor when none |
+| `multitrack` | `spot_stamp` | `MultitrackEditor.spot_stamp` | `MultitrackEditor.spotStamp` | **api**: by the source's time stamp |
+| `multitrack` | `duplicate` | `MultitrackEditor.duplicate` | `MultitrackEditor.duplicate` | **api** |
+| `multitrack` | `repeat` | `MultitrackEditor.repeat` | `MultitrackEditor.repeat` | **api**: `repeat(times, linked=)`; in the window, a form asks both |
+| `multitrack` | `fill` | `MultitrackEditor.fill` | `MultitrackEditor.fill` | **api**: up to the end of the time range |
+| `multitrack` | `mute_regions` | `MultitrackEditor.mute_regions` | `MultitrackEditor.muteRegions` | **api**: on the structure, `Region.muted` |
+| `multitrack` | `lock_position` | `MultitrackEditor.lock` | `MultitrackEditor.lock` | **api**: `lock("position")`; on the structure, `Region.lock` |
+| `multitrack` | `lock_length` | `MultitrackEditor.lock` | `MultitrackEditor.lock` | **api**: `lock("length")` |
+| `multitrack` | `lock_all` | `MultitrackEditor.lock` | `MultitrackEditor.lock` | **api**: `lock("all")` |
+| `multitrack` | `unlock` | `MultitrackEditor.unlock` | `MultitrackEditor.unlock` | **api** |
+| `multitrack` | `trim_to_range` | `MultitrackEditor.trim_to_range` | `MultitrackEditor.trimToRange` | **api** |
+| `multitrack` | `trim_start` | `MultitrackEditor.trim_start` | `MultitrackEditor.trimStart` | **api**: `trim_start(at)`, the position cursor when none |
+| `multitrack` | `trim_end` | `MultitrackEditor.trim_end` | `MultitrackEditor.trimEnd` | **api**: `trim_end(at)`, the position cursor when none |
+| `multitrack` | `slip_earlier` | `MultitrackEditor.slip` | `MultitrackEditor.slip` | **api**: `slip(earlier=True)`; `slip(by)` slides by `by` seconds |
+| `multitrack` | `slip_later` | `MultitrackEditor.slip` | `MultitrackEditor.slip` | **api**: `slip()` |
+| `multitrack` | `align_start` | `MultitrackEditor.align` | `MultitrackEditor.align` | **api**: `align("start", at)` |
+| `multitrack` | `align_end` | `MultitrackEditor.align` | `MultitrackEditor.align` | **api**: `align("end", at)` |
+| `multitrack` | `align_snap` | `MultitrackEditor.align` | `MultitrackEditor.align` | **api**: `align("snap", at)` |
+| `multitrack` | `snap_point` | `MultitrackEditor.snap_point` | `MultitrackEditor.snapPoint` | **api**: `snap_point(at)`; on the structure, `Region.snap` |
+| `multitrack` | `split_grid` | `MultitrackEditor.split_grid` | `MultitrackEditor.splitGrid` | **api** |
+| `multitrack` | `split_transients` | `MultitrackEditor.split_transients` | `MultitrackEditor.splitTransients` | **api**: read off the takes' peaks |
+| `multitrack` | `strip_silence` | `MultitrackEditor.strip_silence` | `MultitrackEditor.stripSilence` | **api**: `strip_silence(threshold, shortest, pad)`; in the window, a form asks them |
+| `multitrack` | `reverse` | `MultitrackEditor.reverse` | `MultitrackEditor.reverse` | **api**: on the structure, `Region.reverse` reads it |
+| `multitrack` | `channels_normal` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("normal")`; on the structure, `Region.matrix` reads it |
+| `multitrack` | `channels_swap` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("swap")` |
+| `multitrack` | `channels_mono` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("mono")` |
+| `multitrack` | `channels_left` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("left")` |
+| `multitrack` | `channels_right` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("right")` |
+| `multitrack` | `polarity` | `MultitrackEditor.polarity` | `MultitrackEditor.polarity` | **api**: `polarity(channel)`, every channel when none |
+| `multitrack` | `normalize` | `MultitrackEditor.normalize` | `MultitrackEditor.normalize` | **api**: `normalize(target)`, in dB, full scale when none; writes the level |
+| `multitrack` | `paste_attributes` | `MultitrackEditor.paste_attributes` | `MultitrackEditor.pasteAttributes` | **api**: `paste_attributes(facets)`, from the boxes the window copied last |
+| `multitrack` | `propagate` | `MultitrackEditor.propagate` | `MultitrackEditor.propagate` | **api**: `propagate(facets, kin)`, `kin` `"source"` or `"name"` |
+| `multitrack` | `replace_source` | `MultitrackEditor.replace_source` | `MultitrackEditor.replaceSource` | **api**: `replace_source(source)`, the source chosen in the list when none |
+| `multitrack` | `replace_source_all` | `MultitrackEditor.replace_source` | `MultitrackEditor.replaceSource` | **api**: `replace_source(source, everywhere=True)` |
+| `multitrack` | `group` | `MultitrackEditor.group` | `MultitrackEditor.group` | **api**: on the structure, `Multitrack.group(regions)` |
+| `multitrack` | `ungroup` | `MultitrackEditor.ungroup` | `MultitrackEditor.ungroup` | **api**: on the structure, `Multitrack.ungroup(regions)` |
+| `multitrack` | `regroup` | `MultitrackEditor.regroup` | `MultitrackEditor.regroup` | **api**: the group last undone in the window |
+| `multitrack` | `link` | `MultitrackEditor.link` | `MultitrackEditor.link` | **api**: on the structure, `Multitrack.link(regions)` |
+| `multitrack` | `unique` | `MultitrackEditor.unique` | `MultitrackEditor.unique` | **api**: on the structure, `Multitrack.unique(regions)` |
+| `multitrack` | `timebase_time` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("time")`; on the structure, `Region.timebase` |
+| `multitrack` | `timebase_beats` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("beats")` |
+| `multitrack` | `timebase_stretched` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("stretched")` |
 | `multitrack` | `add_track` | `Tracks.add` | `Tracks.add` | **api** — on the structure: `multitrack.tracks.add()` |
 | `multitrack` | `import_audio` | `MultitrackEditor.import_audio` | `MultitrackEditor.importAudio` | **api** — `import_audio(paths, copy=, at=, track=)`; in the window, the host's chooser then whether the files are copied into the multitrack's folder |
 | `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |

@@ -1644,11 +1644,16 @@ fn upload_heavy(
                 view.set_shaping(look.normalize, look.interpolate, look.tuning);
                 view.set_alpha(alpha);
                 view.set_freq_window(item.look.y.0, item.look.y.1);
-                view.set_framing(framing_of(
+                let mut framing = framing_of(
                     space.to(item.look.lanes.rect(body, rows, ch.min(rows - 1))),
                     fb_w,
                     fb_h,
-                ));
+                );
+                // a box read backwards: the texture turned about its middle
+                if item.mirrored {
+                    framing.scale[0] = -framing.scale[0];
+                }
+                view.set_framing(framing);
                 view.upload(
                     &gpu.device,
                     &gpu.queue,

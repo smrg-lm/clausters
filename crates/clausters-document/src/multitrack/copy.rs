@@ -329,6 +329,9 @@ pub fn paste(
     let mut after = multitrack.clone();
     let mut mint = Mint::new(multitrack);
     area::make_room(&mut after, &lanes, landing.at, length, policies, &mut mint);
+    // **the copies of a group are a group of their own**, and a copy is
+    // independent of what it copies: linking is asked for (`regions::link`)
+    let mut groups = super::regions::Groups::new(multitrack);
     for row in rows {
         let Some(lane) = after.tracks[onto + row.track].active_take_lane_mut() else {
             return Err("a track to paste on has no take lane".into());
@@ -345,6 +348,8 @@ pub fn paste(
             for curve in &mut pasted.automation {
                 curve.id = mint.next();
             }
+            pasted.group = pasted.group.map(|g| groups.instead_of(g));
+            pasted.link = None;
             pasted.position = landing.at + region.position;
             lane.regions.push(pasted);
         }

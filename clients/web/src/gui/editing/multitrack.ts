@@ -70,6 +70,12 @@ interface Snapshot {
  */
 const snapshots = new WeakMap<Multitrack, Snapshot>();
 
+/** **Which regions a verb over regions acts on**: the boxes held, unless named. */
+export interface RegionVerbOptions {
+    /** The regions to act on, instead of the boxes held. */
+    regions?: Iterable<Region>;
+}
+
 /**
  * **The multitrack the GUI host holds, and this page its handler.**
  *
@@ -325,6 +331,237 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /** **Crop to the range a sweep left**, over the rows it crossed: the window's `crop`. */
     crop(): Promise<boolean> {
         return this.verb("crop");
+    }
+
+    // ---- the verbs over regions ----
+
+    /**
+     * **One verb over regions**, as the window's menu entry would do it over
+     * the boxes held, or over `regions` when named, with the numbers the
+     * window would otherwise ask or read off what it shows. Answers whether
+     * anything changed.
+     */
+    private async regionVerb(
+        verb: string,
+        regions?: Iterable<Region>,
+        numbers: Record<string, unknown> = {},
+    ): Promise<boolean> {
+        if (this.closed) return false;
+        const args: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(numbers)) {
+            if (value !== undefined && value !== null) args[key] = value;
+        }
+        if (regions !== undefined) args.regions = [...regions].map((r) => r.ident);
+        const answer = await this.actFollowed("event", {
+            addr: "/gui_event",
+            args: [this.opened().id, 0, 0, verb, args],
+        });
+        return Boolean(answer);
+    }
+
+    /** **How far a nudge and a slip move**, in seconds; `0` is one step of the grid where the regions are, the default. The window's own. */
+    async nudgeValue(): Promise<number> {
+        return Number((await this.editorVerb({ verb: "grid" })).nudge ?? 0);
+    }
+
+    /** Sets the nudge value, in seconds; `0` is one step of the grid. */
+    async setNudgeValue(seconds: number): Promise<void> {
+        await this.editorVerb({ verb: "sync", nudge: Number(seconds) });
+    }
+
+    /**
+     * **Move the regions** by `by` seconds (signed), or by the nudge value,
+     * later or `earlier`: the window's `nudge_later` and `nudge_earlier`
+     * (Alt+Right, Alt+Left). A group moves whole and a region whose position
+     * is locked stays.
+     */
+    nudge(by?: number, { earlier = false, regions }: RegionVerbOptions & { earlier?: boolean } = {}): Promise<boolean> {
+        if (by !== undefined) return this.regionVerb("nudge", regions, { at: Number(by) });
+        return this.regionVerb(earlier ? "nudge_earlier" : "nudge_later", regions);
+    }
+
+    /** **Put the regions' start at** `at` seconds, or at the position cursor, keeping how they lie to one another: the window's `spot`. */
+    spot(at?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("spot", regions, { at });
+    }
+
+    /** **Put each region back where its source was recorded**, by the source's time stamp: the window's `spot_stamp`. */
+    spotStamp({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("spot_stamp", regions);
+    }
+
+    /** **A copy of the regions right after them**: the window's `duplicate` (Ctrl+D). */
+    duplicate({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("duplicate", regions);
+    }
+
+    /** **`times` copies of the regions, one after another**, independent or `linked` to them: the window's `repeat`. */
+    repeat(times = 1, { linked = false, regions }: RegionVerbOptions & { linked?: boolean } = {}): Promise<boolean> {
+        return this.regionVerb("repeat", regions, { times: Math.trunc(times), linked: Boolean(linked) });
+    }
+
+    /** **Copies of the regions up to the end of the time range**: the window's `fill`. */
+    fill({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("fill", regions);
+    }
+
+    /** **Mute the regions, or unmute them** if all are muted: the window's `mute_regions` (M). */
+    muteRegions({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("mute_regions", regions);
+    }
+
+    /** **Lock the regions'** `"position"`, `"length"` or `"all"`: the window's `lock_position`, `lock_length` and `lock_all`. */
+    lock(what: "position" | "length" | "all" = "all", { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb(`lock_${what}`, regions);
+    }
+
+    /** **Unlock the regions**: the window's `unlock`. */
+    unlock({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("unlock", regions);
+    }
+
+    /** **Trim the regions to the time range**: the window's `trim_to_range`. */
+    trimToRange({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("trim_to_range", regions);
+    }
+
+    /** **Trim the regions' start to** `at`, or to the position cursor: the window's `trim_start`. */
+    trimStart(at?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("trim_start", regions, { at });
+    }
+
+    /** **Trim the regions' end to** `at`, or to the position cursor: the window's `trim_end`. */
+    trimEnd(at?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("trim_end", regions, { at });
+    }
+
+    /**
+     * **Slide what the regions show under them** by `by` seconds (signed),
+     * or by the nudge value, later or `earlier`, the regions staying where
+     * they are: the window's `slip_later` and `slip_earlier`
+     * (Alt+Shift+Right, Alt+Shift+Left).
+     */
+    slip(by?: number, { earlier = false, regions }: RegionVerbOptions & { earlier?: boolean } = {}): Promise<boolean> {
+        if (by !== undefined) return this.regionVerb("slip", regions, { at: Number(by) });
+        return this.regionVerb(earlier ? "slip_earlier" : "slip_later", regions);
+    }
+
+    /**
+     * **Put each region's** `"start"`, `"end"` or `"snap"` point at `at`, or
+     * at the position cursor: the window's `align_start`, `align_end` and
+     * `align_snap`.
+     */
+    align(edge: "start" | "end" | "snap" = "start", at?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb(at === undefined ? `align_${edge}` : "align", regions, { at, edge });
+    }
+
+    /** **Set the first region's snap point at** `at`, or at the position cursor: the window's `snap_point`. */
+    snapPoint(at?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("snap_point", regions, { at });
+    }
+
+    /** **Split the regions at every line of the grid**: the window's `split_grid`. */
+    splitGrid({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("split_grid", regions);
+    }
+
+    /** **Split the regions where something starts in them**, read off their takes' peaks: the window's `split_transients`. */
+    splitTransients({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("split_transients", regions);
+    }
+
+    /**
+     * **Take out of the regions what is under `threshold` dB** for at least
+     * `shortest` seconds, keeping `pad` seconds at each edge of what stays:
+     * the window's `strip_silence`.
+     */
+    stripSilence(threshold = -48, shortest = 0.1, pad = 0.01, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("strip_silence", regions, {
+            threshold: Number(threshold),
+            shortest: Number(shortest),
+            pad: Number(pad),
+        });
+    }
+
+    /** **Read the regions backwards**, or forwards again; linked copies follow. The window's `reverse`. */
+    reverse({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("reverse", regions);
+    }
+
+    /**
+     * **How the regions' channels reach their outputs**: `"normal"`,
+     * `"swap"`, `"mono"`, `"left"` or `"right"`; linked copies follow. The
+     * window's `channels_*`.
+     */
+    channels(mode: "normal" | "swap" | "mono" | "left" | "right", { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb(`channels_${mode}`, regions);
+    }
+
+    /** **Invert the polarity** of the regions' `channel`, or of every channel: the window's `polarity`. */
+    polarity(channel?: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("polarity", regions, { channel });
+    }
+
+    /** **Set each region's level so its peak reaches `target` dB**, read off its take's peaks: the window's `normalize`. */
+    normalize(target = 0, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("normalize", regions, { target: Number(target) });
+    }
+
+    /**
+     * **Write the copied box's attributes onto the regions**: by default its
+     * level, edges and curves; `facets` names others. The window's
+     * `paste_attributes`.
+     */
+    pasteAttributes(facets?: string[], { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("paste_attributes", regions, { facets });
+    }
+
+    /**
+     * **Write the first region's attributes onto its kin**: the regions over
+     * the same `"source"`, or of the same `"name"`. The window's
+     * `propagate`.
+     */
+    propagate(facets?: string[], kin: "source" | "name" = "source", { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("propagate", regions, { facets, kin });
+    }
+
+    /**
+     * **Read `source` instead**, or the source chosen in the list: in the
+     * regions, or `everywhere` their source is read. The window's
+     * `replace_source` and `replace_source_all`.
+     */
+    replaceSource(source?: number, { everywhere = false, regions }: RegionVerbOptions & { everywhere?: boolean } = {}): Promise<boolean> {
+        return this.regionVerb(everywhere ? "replace_source_all" : "replace_source", regions, { source });
+    }
+
+    /** **Make the regions one group**: the window's `group` (Ctrl+G). */
+    group({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("group", regions);
+    }
+
+    /** **Undo the regions' groups**: the window's `ungroup` (Ctrl+Shift+G). */
+    ungroup({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("ungroup", regions);
+    }
+
+    /** **Make the group last undone one group again**: the window's `regroup`. */
+    regroup(): Promise<boolean> {
+        return this.regionVerb("regroup");
+    }
+
+    /** **Link the regions as copies of one another**: the window's `link`. */
+    link({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("link", regions);
+    }
+
+    /** **Make the regions independent of their copies**: the window's `unique`. */
+    unique({ regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("unique", regions);
+    }
+
+    /** **What a tempo change does to the regions**: `"time"`, `"beats"` or `"stretched"`. The window's `timebase_*`. */
+    timebase(base: "time" | "beats" | "stretched", { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb(`timebase_${base}`, regions);
     }
 
     private async policies(): Promise<Record<string, unknown>> {

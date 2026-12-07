@@ -79,7 +79,8 @@ pub struct PlannedReader {
     /// Whether the window wraps past the end of the source.
     pub looping: bool,
     /// **How fast it reads its source**, as a factor over the source's own
-    /// pitch -- the region's `playrate` and nothing else. The rest of the
+    /// pitch -- the region's `playrate`, negative when it reads backwards,
+    /// and nothing else. The rest of the
     /// reading speed is the source's rate against the engine's, which the
     /// reader takes off the buffer (`mixer::RATE`).
     pub rate: f64,
@@ -725,7 +726,13 @@ pub fn plan_voiced(
                 && !*looping
                 && *playrate > 0.0
             {
-                span = span.min(frames((duration - window.start).max(0.0) / *playrate));
+                // backwards, what is left is what is before the start
+                let left = if region.reverse {
+                    window.start
+                } else {
+                    duration - window.start
+                };
+                span = span.min(frames(left.max(0.0) / *playrate));
             }
             // **The region's fades**, at its edges -- not its window's: a box
             // cut short of its source fades where it is cut. Its own, or the
@@ -748,7 +755,8 @@ pub fn plan_voiced(
                     // buffer's own rate, which is the reader's to ask.
                     start: window.start,
                     looping: *looping,
-                    rate: *playrate,
+                    // signed: a region read backwards reads its buffer back
+                    rate: region.rate(),
                     fade_in,
                     fade_out,
                     fade_in_shape: (edge_in.shape, edge_in.curve),

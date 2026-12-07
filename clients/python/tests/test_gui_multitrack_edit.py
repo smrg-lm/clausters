@@ -257,6 +257,45 @@ def test_the_grid_is_the_windows():
     assert host.calls[-1][2] == {"do": {"verb": "verb", "call": {"verb": "sync", "snap": False}}}
 
 
+def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
+    """Each verb over regions is the window's event, its tag the verb's and
+    its numbers in one object; a region named is its id, and what is not
+    said is left for the window to read."""
+    host = FakeHost({"event": True, "verb": {"nudge": 0.125}})
+    editor = edit(Multitrack(), host=host)
+    assert editor.nudge_value == 0.125
+    editor.nudge_value = 0.5
+    assert host.calls[-1][2] == {"do": {"verb": "verb", "call": {"verb": "sync", "nudge": 0.5}}}
+
+    def sent():
+        do = host.calls[-1][2]["do"]
+        assert do["verb"] == "event" and do["addr"] == "/gui_event"
+        return do["args"][3], do["args"][4]
+
+    assert editor.nudge(earlier=True)
+    assert sent() == ("nudge_earlier", {})
+    editor.nudge(0.25)
+    assert sent() == ("nudge", {"at": 0.25})
+    editor.repeat(3, linked=True)
+    assert sent() == ("repeat", {"times": 3, "linked": True})
+    editor.strip_silence(-40.0)
+    assert sent() == ("strip_silence", {"threshold": -40.0, "shortest": 0.1, "pad": 0.01})
+    editor.channels("swap")
+    assert sent() == ("channels_swap", {})
+    editor.polarity()
+    assert sent() == ("polarity", {})
+    editor.align("end", 2.0)
+    assert sent() == ("align", {"at": 2.0, "edge": "end"})
+    editor.align("snap")
+    assert sent() == ("align_snap", {"edge": "snap"})
+    editor.replace_source(4, everywhere=True)
+    assert sent() == ("replace_source_all", {"source": 4})
+    editor.timebase("stretched")
+    assert sent() == ("timebase_stretched", {})
+    editor.lock("position")
+    assert sent() == ("lock_position", {})
+
+
 def test_what_the_hand_holds_is_the_windows():
     host = FakeHost({"selected": {"selected": []}})
     multitrack = Multitrack()

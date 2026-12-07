@@ -780,6 +780,7 @@ impl SignalElement {
                 loudness: self.loudness.frame(),
                 look: self.look(),
                 placed: None,
+                mirrored: false,
             }),
             _ => None,
         }

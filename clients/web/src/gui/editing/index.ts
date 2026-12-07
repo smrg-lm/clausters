@@ -76,7 +76,7 @@ export type { NotesEditorOptions } from "./events.ts";
 export { MultitrackEditor, MultitrackTransport } from "./multitrack.ts";
 export { MultitrackFile } from "./multitrack-file.ts";
 export { MultitrackView, TakeLaneView, TrackView } from "./multitrack-view.ts";
-export type { MultitrackEditorOptions } from "./multitrack.ts";
+export type { MultitrackEditorOptions, RegionVerbOptions } from "./multitrack.ts";
 export { Marking } from "./marking.ts";
 export type { Marks } from "./marking.ts";
 export type { End, Pass, RenderStep, Step, StepArg } from "./playback.ts";

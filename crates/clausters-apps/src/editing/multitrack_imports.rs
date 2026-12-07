@@ -5,7 +5,7 @@
 //! the peaks nobody had measured.
 
 use clausters_core::wire::ids::IdSpaces;
-use clausters_document::multitrack::edit::{MultitrackIntent, payload};
+use clausters_document::multitrack::edit::payload;
 use clausters_document::multitrack::handle;
 use clausters_document::timebase::Second;
 use clausters_editing::apply::Step;
@@ -55,10 +55,16 @@ impl Editing {
                     return false;
                 }
             };
-            // the tracks, and the tempo map the import brings, one entry
+            // the tracks, and the tempo map the import brings, one entry:
+            // what is fixed on beats moves with the map
+            // (`clausters_document::multitrack::beats::retempo`)
             let mut intents = vec![intent];
             if let Some(tempo) = tempo {
-                intents.push(MultitrackIntent::SetTempoMap { tempo });
+                let mut placed = multitrack.clone();
+                handle::apply(&mut placed, &intents[0], false);
+                intents.extend(clausters_document::multitrack::beats::retempo(
+                    &placed, &tempo,
+                ));
             }
             let (mut legs, mut undo) = (Vec::new(), Vec::new());
             for intent in &intents {

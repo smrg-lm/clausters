@@ -150,6 +150,10 @@ window's at every read.
 (an <code>Area</code> over its lanes) and pastes them after the last region,
 overwriting what is there: one entry of the window's history.
 
+<b>regions</b> reads the saw box backwards and repeats it twice, the copies
+linked to it: the Region menu's verbs, each one entry of the window's
+history, over the box named rather than the boxes held.
+
 <b>roll</b> opens from the page what a double click on the keys box opens
 (<code>editor.openRoll(keysBox)</code>), the box's roll as its notes editor, and
 moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
@@ -157,6 +161,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       <button id="run">open the multitrack</button>
       <div id="stage"></div>
       <button id="area" disabled>area</button>
+      <button id="regions" disabled>regions</button>
       <button id="roll" disabled>roll</button>
       <pre id="log"></pre>
     </main>
@@ -373,6 +378,16 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
           const copied = multitrack.copy(Area.lanes(0.0, 2.0, lanes));
           const end = Math.max(...[...multitrack.tracks].flatMap((t) => [...t.activeTakeLane.regions].map((r) => r.end)));
           return multitrack.paste(copied, end, { track: noise, mode: "overwrite" });
+        };
+
+        // ---- the Region menu, from the page ----
+        // The saw box read backwards, then repeated twice with its copies
+        // linked: a reverse of one copy now reaches the others. Each verb is
+        // one entry of the window's history.
+        $("regions").disabled = false;
+        $("regions").onclick = async () => {
+          await editor.reverse({ regions: [sawBox] });
+          await editor.repeat(2, { linked: true, regions: [sawBox] });
         };
 
         // ---- the box's roll, from the page ----

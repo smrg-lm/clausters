@@ -164,6 +164,26 @@ impl ChannelMatrix {
             .collect()
     }
 
+    /// **This matrix, then `next`**: one matrix that does what the two do one
+    /// after the other, from this one's inputs to `next`'s outputs (`next`
+    /// reading as many inputs as this one has outputs).
+    pub fn then(&self, next: &ChannelMatrix) -> ChannelMatrix {
+        let mut m = Self::silent(self.inputs, next.outputs);
+        for output in 0..next.outputs {
+            for middle in 0..next.inputs.min(self.outputs) {
+                let g = next.gain(output, middle);
+                if g == 0.0 {
+                    continue;
+                }
+                for input in 0..self.inputs {
+                    let was = m.gain(output, input);
+                    m.set(output, input, was + g * self.gain(middle, input));
+                }
+            }
+        }
+        m
+    }
+
     /// **One frame through the matrix**: `input` holds `inputs` samples and
     /// `output` receives `outputs`.
     pub fn apply(&self, input: &[f32], output: &mut [f32]) {
@@ -177,6 +197,19 @@ impl ChannelMatrix {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Two matrices one after the other are their product**: a swap then
+    /// a duplicate of the first channel reads the source's second.
+    #[test]
+    fn a_matrix_then_another_is_their_product() {
+        let swap = ChannelMatrix::routing(&[1, 0], 2, 2);
+        let first = ChannelMatrix::routing(&[0, 0, 0], 2, 3);
+        assert_eq!(swap.then(&first).as_routing(), Some(vec![1, 1, 1]));
+        let mut invert = ChannelMatrix::routing(&[0, 1], 2, 2);
+        invert.set(0, 0, -1.0);
+        let both = invert.then(&ChannelMatrix::mix(2, 1));
+        assert_eq!((both.gain(0, 0), both.gain(0, 1)), (-0.5, 0.5));
+    }
 
     /// A wider width folds onto the first outputs, and a narrower one is a
     /// copy of its channels.

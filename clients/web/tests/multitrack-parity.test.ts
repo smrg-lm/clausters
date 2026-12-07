@@ -314,6 +314,42 @@ test("the area's verbs take their policies as arguments", () => {
     assert.throws(() => multitrack.delete(new Area(1, 2), { ripple: "sideways" as "off" }));
 });
 
+test("a region's facets and relations are its own", () => {
+    // A snap point, a lock, a timebase, a group and a link, each written and
+    // read back; a locked position refuses a move; a group and a link are
+    // one entry each; a tempo change moves a region fixed on its beat in the
+    // same entry.
+    const [multitrack, a, b] = twoTracks();
+    const history = multitrack.history as { undo(): boolean };
+    const first = [...a.activeTakeLane!.regions][0]!;
+    const second = [...b.activeTakeLane!.regions][0]!;
+    first.snap = 0.5;
+    assert.equal(first.snap, 0.5);
+    first.lock = { position: true };
+    assert.deepEqual(first.lock, { position: true, length: false, everything: false });
+    assert.throws(() => { first.position = 2; });
+    first.lock = {};
+    assert.ok(!Object.values(first.lock).some(Boolean));
+    multitrack.group([first, second]);
+    assert.ok(first.group !== null && first.group === second.group);
+    history.undo();
+    assert.equal(first.group, null, "one entry");
+    multitrack.link([first, second]);
+    assert.ok(first.link !== null && first.link === second.link);
+    multitrack.unique([second]);
+    assert.equal(second.link, null);
+    assert.equal(first.reverse, false);
+    assert.equal(first.matrix, null);
+    const later = b.activeTakeLane!.regions.add(4, 1, window());
+    later.timebase = "beats";
+    multitrack.setTempo(new Tempo({ at: 0, tempo: 1 }));
+    multitrack.setTempo(new Tempo({ at: 0, tempo: 2 }));
+    assert.equal(later.position, 2, "beat 4 is at 2 s now");
+    assert.equal(first.position, 0);
+    history.undo();
+    assert.equal(later.position, 4, "the tempo and the move are one entry");
+});
+
 test("an area over two tracks pastes by port and says what it dropped", () => {
     // A copy of an area takes its regions cut at its edges and its curves'
     // spans; a paste writes each curve row onto the curve of its port where it

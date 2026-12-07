@@ -311,6 +311,47 @@ test("the grid is the window's", async () => {
     assert.deepEqual(host.last(), { do: { verb: "verb", call: { verb: "sync", snap: false } } });
 });
 
+test("a verb over regions is the window's event with its numbers", async () => {
+    // Each verb over regions is the window's event, its tag the verb's and
+    // its numbers in one object; what is not said is left for the window to
+    // read.
+    const host = new FakeHost({ event: true, verb: { nudge: 0.125 } });
+    const editor = await edit(new Multitrack(), { host: host as unknown as GuiHost });
+    assert.equal(await editor.nudgeValue(), 0.125);
+    await editor.setNudgeValue(0.5);
+    assert.deepEqual(host.last(), { do: { verb: "verb", call: { verb: "sync", nudge: 0.5 } } });
+    const sent = () => {
+        const call = host.calls
+            .map((c) => c[2] as { do?: { verb?: string; addr?: string; args?: unknown[] } })
+            .filter((c) => c.do?.verb === "event")
+            .at(-1) as { do: { addr: string; args: unknown[] } };
+        assert.equal(call.do.addr, "/gui_event");
+        return [call.do.args[3], call.do.args[4]];
+    };
+    assert.ok(await editor.nudge(undefined, { earlier: true }));
+    assert.deepEqual(sent(), ["nudge_earlier", {}]);
+    await editor.nudge(0.25);
+    assert.deepEqual(sent(), ["nudge", { at: 0.25 }]);
+    await editor.repeat(3, { linked: true });
+    assert.deepEqual(sent(), ["repeat", { times: 3, linked: true }]);
+    await editor.stripSilence(-40);
+    assert.deepEqual(sent(), ["strip_silence", { threshold: -40, shortest: 0.1, pad: 0.01 }]);
+    await editor.channels("swap");
+    assert.deepEqual(sent(), ["channels_swap", {}]);
+    await editor.polarity();
+    assert.deepEqual(sent(), ["polarity", {}]);
+    await editor.align("end", 2);
+    assert.deepEqual(sent(), ["align", { at: 2, edge: "end" }]);
+    await editor.align("snap");
+    assert.deepEqual(sent(), ["align_snap", { edge: "snap" }]);
+    await editor.replaceSource(4, { everywhere: true });
+    assert.deepEqual(sent(), ["replace_source_all", { source: 4 }]);
+    await editor.timebase("stretched");
+    assert.deepEqual(sent(), ["timebase_stretched", {}]);
+    await editor.lock("position");
+    assert.deepEqual(sent(), ["lock_position", {}]);
+});
+
 test("what the hand holds is the window's", async () => {
     const host = new FakeHost({ selected: { selected: [] } });
     const multitrack = new Multitrack();

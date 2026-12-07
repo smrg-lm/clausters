@@ -707,6 +707,71 @@ class Region(_Held):
         self._write("color", value, "color a region")
 
     @property
+    def snap(self) -> float:
+        """**Its snap point**, in seconds from its start: the instant of it a
+        move and a quantize put on the grid, rather than its start. ``0`` is
+        the start."""
+        return float(self._fields().get("snap", 0.0))
+
+    @snap.setter
+    def snap(self, value: float) -> None:
+        self._write("snap", float(value) or None, "set the snap point")
+
+    @property
+    def lock(self) -> dict:
+        """**What its lock holds**: ``position``, ``length`` and
+        ``everything``, each a bool. A held position or length refuses an
+        edit that would move it; everything refuses any edit but the lock's
+        own."""
+        lock = self._fields().get("lock") or {}
+        return {key: bool(lock.get(key, False))
+                for key in ("position", "length", "everything")}
+
+    @lock.setter
+    def lock(self, value: dict) -> None:
+        lock = {key: True for key in ("position", "length", "everything")
+                if value.get(key)}
+        self._write("lock", lock or None, "lock" if lock else "unlock")
+
+    @property
+    def timebase(self) -> "str | None":
+        """**What a tempo change does to it**: ``"time"`` (nothing),
+        ``"beats"`` (it moves with its beat) or ``"beats_stretched"`` (it moves
+        and stretches), or ``None`` for fixed in time, the default."""
+        return self._fields().get("timebase")
+
+    @timebase.setter
+    def timebase(self, value: "str | None") -> None:
+        self._write("timebase", value, "set the timebase")
+
+    @property
+    def reverse(self) -> bool:
+        """**Whether it reads its source backwards.** Changed by the
+        editor's ``reverse``, which keeps what it shows."""
+        return bool(self._fields().get("reverse", False))
+
+    @property
+    def matrix(self):
+        """**How its source's channels reach its outputs**, or ``None`` for
+        as recorded: a list of source channels per output (``-1`` silent), or
+        a list of gains per output (a negative gain inverts the polarity).
+        Changed by the editor's ``channels`` and ``polarity``."""
+        return self._fields().get("matrix")
+
+    @property
+    def group(self) -> "int | None":
+        """The group it is acted on whole with, or ``None``
+        (`Multitrack.group`)."""
+        group = self._fields().get("group")
+        return None if group is None else int(group)
+
+    @property
+    def link(self) -> "int | None":
+        """The copies it is linked with, or ``None`` (`Multitrack.link`)."""
+        link = self._fields().get("link")
+        return None if link is None else int(link)
+
+    @property
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
         return _unknown_fields(self._fields(), *_REGION_FIELDS)
@@ -770,7 +835,8 @@ class Region(_Held):
 
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
                   "fade_in", "fade_out", "muted", "level", "pan", "color",
-                  "automation")
+                  "automation", "snap", "lock", "timebase", "reverse", "matrix",
+                  "group", "link")
 
 
 class Regions:
@@ -1640,6 +1706,38 @@ class Multitrack:
         self._edits(answer["intents"], "paste")
         return list(answer.get("dropped", []))
 
+    # ---- what regions are to each other ----
+
+    def _relate(self, op: str, regions, label: str) -> None:
+        ids = [int(r._id) for r in regions]
+        answer = self._mt.call("relate", op=op, regions=ids)
+        if "error" in answer:
+            raise ValueError(answer["error"])
+        self._edits(answer["intents"], label)
+
+    def group(self, regions) -> None:
+        """**Make ``regions`` one group**, acted on whole: a move, a copy, a
+        delete or a selection of one member is of all of them. A member of
+        another group leaves it. One edit."""
+        self._relate("group", regions, "group")
+
+    def ungroup(self, regions) -> None:
+        """**Undo the groups ``regions`` belong to**: their members are
+        regions of their own again. One edit."""
+        self._relate("ungroup", regions, "ungroup")
+
+    def link(self, regions) -> None:
+        """**Link ``regions`` as copies of one another**: an edit to the
+        content of one (reversed, its channels, its polarity, slipped, its
+        source replaced) reaches the others. Copies are independent until
+        linked. One edit."""
+        self._relate("link", regions, "link the copies")
+
+    def unique(self, regions) -> None:
+        """**Make ``regions`` independent of the copies they were linked
+        to.** One edit."""
+        self._relate("unique", regions, "make unique")
+
     def _area_verb(self, op: str, area: Area, policies: dict, label: str) -> None:
         answer = self._mt.call("area", op=op, area=area._named, policies=policies)
         if "error" in answer:
@@ -1850,8 +1948,9 @@ class Multitrack:
         beat -- two tempos at one position is a state the map should not hold."""
         entries = [t for t in self.tempo if t.at != tempo.at] + [tempo]
         entries.sort(key=lambda t: t.at)
-        self._edit({"intent": "settempomap", "tempo": [t.write() for t in entries]},
-                   "set the tempo")
+        # the regions fixed on beats move with it, in the same edit
+        answer = self._mt.call("retempo", tempo=[t.write() for t in entries])
+        self._edits(answer["intents"], "set the tempo")
 
     def set_meter(self, meter: Meter) -> None:
         """Adds a meter entry, on the same rule."""

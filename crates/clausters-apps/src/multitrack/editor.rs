@@ -158,6 +158,8 @@ pub struct Outcome {
 pub use crate::closing::{FileChange, Leaving};
 
 mod policy;
+mod region_verbs;
+pub use region_verbs::{Args as RegionArgs, VERBS as REGION_VERBS};
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
 mod sources_panel;
@@ -566,8 +568,18 @@ pub struct MultitrackEditor {
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
     /// The boxes the hand holds, by their regions' ids, as the window told
-    /// them: what the inspector shows.
+    /// them: what the inspector shows, and what the verbs over regions act
+    /// on.
     held: Vec<clausters_document::NodeId>,
+    /// **The nudge value**, in seconds: how far a nudge and a slip move.
+    /// `None` is one step of the grid, the field's default.
+    nudge: Option<f64>,
+    /// The members of the last region group undone, which a regroup makes
+    /// one group again.
+    ungrouped: Vec<clausters_document::NodeId>,
+    /// **The boxes this window copied last**, as the clipboard holds them:
+    /// what paste attributes reads.
+    copied: Option<String>,
     /// Whether a value typed in the inspector moves each box by what the
     /// shown value moved, rather than setting it: on unless the inspector's
     /// switch turned it off, as the field edits several things.
@@ -804,6 +816,9 @@ impl MultitrackEditor {
             sources_panel: false,
             inspector_panel: false,
             held: Vec::new(),
+            nudge: None,
+            ungrouped: Vec::new(),
+            copied: None,
             relative: true,
             chosen: Vec::new(),
             statistics: HashMap::new(),
@@ -942,6 +957,7 @@ impl MultitrackEditor {
             }
             .to_json(),
         );
+        self.copied.clone_from(&out.clipboard);
         if tag == "copy" {
             return (None, Vec::new());
         }
@@ -1025,6 +1041,22 @@ impl MultitrackEditor {
                     .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
         );
+        // **The verbs over regions need a box held** (a regroup, a group
+        // undone), and a fill and a trim to the range a time range too
+        for verb in REGION_VERBS {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            if *verb == "regroup" {
+                if self.ungrouped.is_empty() {
+                    state.refuse("no group was undone to make again");
+                }
+            } else if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if matches!(*verb, "fill" | "trim_to_range") && self.range.is_none() {
+                state.refuse("no time range is selected");
+            }
+        }
         // **The area's verbs need a time range**
         if self.range.is_none() {
             for verb in policy::AREA_VERBS {
@@ -1227,6 +1259,17 @@ impl MultitrackEditor {
                 (None, crate::forms::corrections(self.dialogs.hide()))
             }
             Said::Accept if open.form == dialogs::Form::Open => self.open_chosen(open.paths(), out),
+            // a verb over the boxes held, its numbers answered
+            Said::Accept if matches!(open.form, dialogs::Form::Repeat | dialogs::Form::Strip) => {
+                let hidden = crate::forms::corrections(self.dialogs.hide());
+                let (tag, args) = region_verbs::answered(&open);
+                let widget = self.window.map_or(-1, i64::from);
+                let (reason, mut corrections) = self
+                    .region_verb(widget, tag, &args, out)
+                    .unwrap_or_default();
+                corrections.splice(0..0, hidden);
+                (reason, corrections)
+            }
             Said::Accept
                 if matches!(
                     open.form,
@@ -2115,7 +2158,8 @@ impl MultitrackEditor {
                         | ANALYZE_VERB
                 )
                 || crate::ruler::Unit::of_verb(tag).is_some()
-                || policy::is_verb(tag))
+                || policy::is_verb(tag)
+                || region_verbs::is_verb(tag))
     }
 
     /// **Rewind**: the position cursor back at the top, and a stopped
@@ -2542,6 +2586,23 @@ impl MultitrackEditor {
         // **The other policies**: the window's own, so nothing is recorded
         if self.window.map(i64::from) == Some(widget) && policy::set(&mut self.policies, tag) {
             return (None, Vec::new());
+        }
+        // **The verbs over the boxes held** (`region_verbs`), from the
+        // window's menu or keys, or a script naming its regions and numbers;
+        // a repeat and a strip of silence from the window ask theirs first
+        if self.window.map(i64::from) == Some(widget) {
+            let args: Option<RegionArgs> = values
+                .first()
+                .filter(|v| v.is_object())
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            if args.is_none()
+                && let Some(form) = region_verbs::asks(tag)
+            {
+                return self.ask_region(form);
+            }
+            if let Some(done) = self.region_verb(widget, tag, &args.unwrap_or_default(), out) {
+                return done;
+            }
         }
         // **The area's verbs**: over the time range and the rows a sweep left
         if (self.window.map(i64::from) == Some(widget) && policy::AREA_VERBS.contains(&tag))
@@ -3435,6 +3496,70 @@ mod tests {
             assert!(ed.apply(&leg.backward).applied);
         }
         assert_eq!(ed.multitrack().markers[0].at, Second(3.0), "undone");
+    }
+
+    /// **The verbs over the boxes held, by the window and by a script**: a
+    /// nudge by one grid step, a group taken whole by the hand and moved
+    /// whole, a linked repeat whose reverse reaches every copy and not the
+    /// box it was not linked to, and each one entry an undo puts back.
+    #[test]
+    fn the_region_verbs_act_on_the_boxes_held() {
+        let mut ed = editor();
+        ed.event(&event(40, 1, 1, "marked", vec![json!("12")]), 1);
+        let out = menu(&mut ed, "nudge_later", 2);
+        let step = crate::DEFAULT_GRID;
+        assert_eq!(
+            ed.multitrack().tracks[0].take_lanes[0].regions[0].position,
+            Second(step)
+        );
+        let record = out.record.expect("one entry");
+        for leg in record.legs.iter().rev() {
+            assert!(ed.apply(&leg.backward).applied);
+        }
+        assert_eq!(
+            ed.multitrack().tracks[0].take_lanes[0].regions[0].position,
+            Second(0.0)
+        );
+        // a group: held whole once one member is taken
+        ed.event(
+            &event(40, 3, 1, "marked", vec![json!("12"), json!("22")]),
+            1,
+        );
+        menu(&mut ed, "group", 4);
+        let taken = ed.event(&event(40, 5, 1, "marked", vec![json!("22")]), 1);
+        assert!(
+            serde_json::to_string(&taken.answer)
+                .unwrap()
+                .contains("selected"),
+            "the window told to hold the group"
+        );
+        assert_eq!(ed.held.len(), 2);
+        // a script names its numbers: a repeat of box 13, linked
+        ed.event(
+            &event(
+                39,
+                6,
+                1,
+                "repeat",
+                vec![json!({"regions": [13], "times": 2, "linked": true})],
+            ),
+            1,
+        );
+        let copies: Vec<NodeId> = ed.multitrack().tracks[0].take_lanes[0]
+            .regions
+            .iter()
+            .filter(|r| r.link.is_some())
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(copies.len(), 3, "the box and its two copies, linked");
+        ed.event(
+            &event(39, 7, 1, "reverse", vec![json!({"regions": [copies[2].0]})]),
+            1,
+        );
+        let mt = ed.multitrack();
+        let lane = &mt.tracks[0].take_lanes[0].regions;
+        assert!(lane.iter().filter(|r| r.link.is_some()).all(|r| r.reverse));
+        assert!(!lane[0].reverse, "box 12 is linked to nothing");
     }
 
     /// **A box moved while automation follows carries its track's curve

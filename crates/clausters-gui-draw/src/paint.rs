@@ -1078,8 +1078,9 @@ impl Mesh {
         }
         fn moved(verts: &mut [f32], stride: usize, m: Motion) {
             let [ox, oy] = m.origin;
+            let sx = if m.mirrored { -m.scale } else { m.scale };
             for v in verts.chunks_exact_mut(stride) {
-                v[0] = ox + (v[0] - ox) * m.scale + m.shift[0];
+                v[0] = ox + (v[0] - ox) * sx + m.shift[0];
                 v[1] = oy + (v[1] - oy) * m.scale + m.shift[1];
                 v[stride - 1] *= m.alpha;
             }
@@ -1131,13 +1132,16 @@ pub struct Mark {
 
 /// **How a run of a batch is moved** ([`Mesh::move_since`]): every point
 /// taken to `origin + (point - origin) * scale + shift`, every alpha
-/// multiplied by `alpha`.
+/// multiplied by `alpha`; **mirrored** about the vertical line through
+/// `origin` first, where it says so (a picture of samples read backwards,
+/// drawn forwards and turned).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Motion {
     pub origin: [f32; 2],
     pub scale: f32,
     pub shift: [f32; 2],
     pub alpha: f32,
+    pub mirrored: bool,
 }
 
 impl Motion {
@@ -1147,11 +1151,21 @@ impl Motion {
         scale: 1.0,
         shift: [0.0, 0.0],
         alpha: 1.0,
+        mirrored: false,
     };
+
+    /// **The mirror about the vertical line at `x`**, and nothing else.
+    pub fn mirror(x: f32) -> Self {
+        Self {
+            origin: [x, 0.0],
+            mirrored: true,
+            ..Self::REST
+        }
+    }
 
     /// Whether it moves nothing.
     pub fn is_rest(&self) -> bool {
-        self.scale == 1.0 && self.shift == [0.0, 0.0] && self.alpha == 1.0
+        self.scale == 1.0 && self.shift == [0.0, 0.0] && self.alpha == 1.0 && !self.mirrored
     }
 }
 
@@ -1622,6 +1636,7 @@ mod tests {
                 scale: 0.5,
                 shift: [0.0, -4.0],
                 alpha: 0.5,
+                mirrored: false,
             },
         );
         let points: Vec<(f32, f32)> = m.positions().collect();
@@ -1637,6 +1652,12 @@ mod tests {
         let before: Vec<(f32, f32)> = m.positions().collect();
         m.move_since(Mark::default(), Motion::REST);
         assert_eq!(before, m.positions().collect::<Vec<_>>());
+        // mirrored about a line, a point stands as far on its other side
+        let mut m = Mesh::new();
+        m.rect(Rect::new(10.0, 0.0, 10.0, 10.0), [1.0; 4]);
+        m.move_since(Mark::default(), Motion::mirror(30.0));
+        let xs: Vec<f32> = m.positions().map(|(x, _)| x).collect();
+        assert!(xs.iter().all(|x| (40.0..=50.0).contains(x)), "{xs:?}");
     }
 
     /// A rounded box is the same box with its corners cut: it never leaves its

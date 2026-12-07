@@ -157,7 +157,9 @@ impl Multitrack {
                 ..SourceWindow::default()
             };
             let x = |t: f64| cr.x + ((t - local.start) / local.len) as f32 * cr.w;
-            let rate = window.frames_per_unit();
+            // **A box read backwards is drawn mirrored**: each run shows the
+            // span of the take it reads, its first frame at the run's right
+            let rate = window.signed_rate();
             // **A box turned down draws its samples turned down**: its level,
             // the top of its fade envelope, scales the view's value domain,
             // as the audio editor's vertical zoom does.
@@ -226,9 +228,10 @@ impl Multitrack {
                                 loudness,
                                 look,
                                 placed: Some(View {
-                                    start: source,
-                                    len: (to - from) * rate,
+                                    start: source.min(source + (to - from) * rate),
+                                    len: (to - from) * rate.abs(),
                                 }),
+                                mirrored: rate < 0.0,
                             },
                         ));
                     }

@@ -54,6 +54,11 @@ pub fn omit_zero(value: &f64) -> bool {
     omits() && *value == 0.0
 }
 
+/// An instant left out when it is the origin.
+pub fn omit_zero_second(value: &crate::timebase::Second) -> bool {
+    omits() && value.get() == 0.0
+}
+
 /// A number left out when one.
 pub fn omit_one(value: &f64) -> bool {
     omits() && *value == 1.0

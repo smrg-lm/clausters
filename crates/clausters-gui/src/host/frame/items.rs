@@ -104,6 +104,9 @@ pub(super) struct TimelineItem {
     /// own frames ([`SlotFrame::Signal`]'s `placed`); `None` draws at the
     /// group's window, with the view's chrome.
     pub(super) placed: Option<View>,
+    /// Whether the picture is drawn mirrored ([`SlotFrame::Signal`]'s
+    /// `mirrored`): a box read backwards.
+    pub(super) mirrored: bool,
 }
 
 /// A placed `canvas` widget, copied out of the host tree: its viewport body, the
@@ -293,7 +296,10 @@ pub(super) fn collect_widgets(
                     // A timeline slot is half an item: the element said where
                     // its picture goes and at what vertical window, the axis
                     // says the rest (the chrome every group member shares).
-                    let mut timeline = |body: Rect, look: TimelineLook, window: Option<View>| {
+                    let mut timeline = |body: Rect,
+                                        look: TimelineLook,
+                                        window: Option<View>,
+                                        mirrored: bool| {
                         el.note_width(body.w);
                         if let Some(editor) = p.widget.kind.editor() {
                             timeline_items.push(TimelineItem {
@@ -323,6 +329,7 @@ pub(super) fn collect_widgets(
                                 }),
                                 y_ruler: layout::value_ruler_of(placed, i),
                                 placed: window,
+                                mirrored,
                             });
                         }
                     };
@@ -349,6 +356,7 @@ pub(super) fn collect_widgets(
                             loudness,
                             look,
                             placed: window,
+                            mirrored,
                         } => timeline(
                             body,
                             TimelineLook {
@@ -362,6 +370,7 @@ pub(super) fn collect_widgets(
                                 look,
                             },
                             window,
+                            mirrored,
                         ),
                     }
                 }

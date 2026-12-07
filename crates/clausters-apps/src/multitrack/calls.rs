@@ -58,6 +58,7 @@ pub struct Sync {
     dialogs: Option<crate::forms::Ids>,
     grid: Option<f64>,
     snap: Option<bool>,
+    nudge: Option<f64>,
 }
 
 impl Call {
@@ -100,6 +101,7 @@ impl Call {
                     }),
                     grid: get("grid").as_f64(),
                     snap: get("snap").as_bool(),
+                    nudge: get("nudge").as_f64(),
                 }))
             }
             "grid" => Self::Grid,
@@ -203,12 +205,16 @@ impl Call {
                 if let Some(snap) = sync.snap {
                     editor.set_snap(snap);
                 }
+                if let Some(nudge) = sync.nudge {
+                    editor.set_nudge(nudge);
+                }
                 json!({})
             }
             Self::Grid => json!({
                 "grid": editor.grid(),
                 "snap": editor.snap(),
                 "relative": editor.grid_relative(),
+                "nudge": editor.nudge_value(),
             }),
             Self::Policies => serde_json::to_value(editor.policies()).unwrap_or(Value::Null),
             Self::Dialogs => json!({"dialogs": super::dialogs::names()}),

@@ -13,10 +13,13 @@
 //! **A track is as wide as its widest region**: a region plays by the
 //! implicit map, a mono source on every channel of its track and a wider one
 //! channel by channel, so the track is as many channels as the widest source
-//! it plays ([`track_width`]).
+//! it plays ([`track_width`]); a region that states a channel matrix is as
+//! wide as the matrix, and reads its source through it first. A region read
+//! backwards reads its window from its start toward the source's beginning.
 
 use std::collections::HashMap;
 
+use clausters_core::dsp::channel_matrix::ChannelMatrix;
 use clausters_core::graphs::mixer;
 use clausters_core::takes::regions::{Curve, RegionCut};
 use clausters_core::takes::segments::FadeShape;
@@ -71,10 +74,14 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
         .into_iter()
         .flat_map(|lane| &lane.regions)
         .filter_map(|region| match &region.content {
-            Content::Window { window, .. } => shapes.get(&window.source.source),
+            Content::Window { window, .. } => shapes.get(&window.source.source).map(|shape| {
+                region
+                    .matrix
+                    .as_ref()
+                    .map_or(shape.channels.max(1), |m| m.outputs().max(1))
+            }),
             _ => None,
         })
-        .map(|shape| shape.channels.max(1))
         .max()
         .unwrap_or_else(|| track.channels.max(1))
 }
@@ -124,11 +131,33 @@ pub fn track_reads(
                     let mut span = frames(region.length.get()).max(0.0);
                     // **The window ends where the source does**, when it does
                     // not loop: what is left past the window's start, read at
-                    // the playrate, is as long as the region may sound.
+                    // the playrate, is as long as the region may sound -- and
+                    // what is left before it, for a region read backwards.
                     if !*looping && *playrate > 0.0 {
-                        let left = (shape.frames as f64 / source_rate - window.start).max(0.0);
+                        let left = if region.reverse {
+                            window.start.max(0.0)
+                        } else {
+                            (shape.frames as f64 / source_rate - window.start).max(0.0)
+                        };
                         span = span.min(frames(left / *playrate));
                     }
+                    // **Its channels**: the source's through the region's
+                    // matrix where it states one, then onto the track's width
+                    // by the implicit conversion; a routing where the two are
+                    // one, a mix where they are not.
+                    let inputs = shape.channels.max(1);
+                    let (map, mix) = match &region.matrix {
+                        None => (RegionCut::implicit_map(inputs, channels), None),
+                        Some(matrix) => {
+                            let own = matrix.core(inputs);
+                            let whole = own.then(&ChannelMatrix::implicit(own.outputs(), channels));
+                            match whole.as_routing() {
+                                Some(map) => (map, None),
+                                None => (Vec::new(), Some(whole)),
+                            }
+                        }
+                    };
+                    let direction = if region.reverse { -1.0 } else { 1.0 };
                     let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
                     let gain = crate::multitrack::nodes::curves(
                         &region.automation,
@@ -147,7 +176,7 @@ pub fn track_reads(
                         at,
                         span,
                         start: window.start * source_rate,
-                        step: source_rate / rate * *playrate,
+                        step: direction * source_rate / rate * *playrate,
                         looping: *looping,
                         fade_in: frames(edge_in.length).min(span),
                         fade_out: frames(edge_out.length).min(span),
@@ -159,7 +188,8 @@ pub fn track_reads(
                             shape: edge_out.shape,
                             curve: edge_out.curve as f32,
                         },
-                        map: RegionCut::implicit_map(shape.channels.max(1), channels),
+                        map,
+                        mix,
                         gain,
                     };
                     regions.push(PlacedRegion {
@@ -260,6 +290,41 @@ mod tests {
         assert_eq!(stereo.start, 22_050.0);
         assert!((stereo.step - 44_100.0 / 48_000.0).abs() < 1e-12);
         assert_eq!(read.frames, 192_000);
+    }
+
+    /// **A region read backwards reads toward the source's start, and one
+    /// with a matrix through it**: a swap is a routing, an inverted channel a
+    /// mix.
+    #[test]
+    fn a_reversed_and_a_matrixed_region_read_as_they_say() {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut backwards = region(3, 2, 0.0, 2.0);
+        backwards.reverse = true;
+        let mut swapped = region(4, 2, 4.0, 2.0);
+        swapped.matrix = Some(crate::multitrack::Matrix::Routing(vec![1, 0]));
+        let mut inverted = region(5, 2, 8.0, 2.0);
+        inverted.matrix = Some(crate::multitrack::Matrix::Gains(vec![
+            vec![-1.0, 0.0],
+            vec![0.0, 1.0],
+        ]));
+        track.take_lanes[0] = TakeLane {
+            regions: vec![backwards, swapped, inverted],
+            ..TakeLane::new(NodeId(2))
+        };
+        let multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let reads = track_reads(&multitrack, 44_100.0, &shapes(), &Default::default());
+        let [back, swap, inv] = &reads[0].regions[..] else {
+            panic!("three regions");
+        };
+        assert_eq!(back.cut.step, -1.0);
+        assert_eq!(back.cut.span, 22_050.0, "half a second before its start");
+        assert_eq!(swap.cut.map, [1, 0]);
+        assert!(swap.cut.mix.is_none());
+        let mix = inv.cut.mix.as_ref().expect("a mix");
+        assert_eq!((mix.gain(0, 0), mix.gain(1, 1)), (-1.0, 1.0));
     }
 
     /// A track of mono regions is mono.

@@ -97,6 +97,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .unwrap_or_default(),
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
+        snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
         tell_marks: props
@@ -355,23 +356,34 @@ pub(super) fn parse_names(props: &Map<String, Value>, key: &str) -> Vec<String> 
 }
 
 /// The `rates` prop: the flat `box rate` pairs -- how many frames of its source
-/// one sample of that box is.
+/// one sample of that box is, negative for a box read backwards (which is
+/// drawn mirrored).
 ///
 /// A box not named reads one frame per sample, which is every box over a source
-/// written at the rate the multitrack is measured in. A rate that is zero or
-/// negative is dropped rather than read: it would draw the samples backwards or
-/// not at all, and a box whose rate nobody stated is the ordinary box.
+/// written at the rate the multitrack is measured in. A rate of zero is
+/// dropped rather than read: it would read nothing, and a box whose rate
+/// nobody stated is the ordinary box.
 pub(super) fn parse_rates(props: &Map<String, Value>) -> HashMap<String, f64> {
-    let Some(Value::Array(items)) = props.get("rates") else {
+    parse_pairs(props, "rates", |rate| rate != 0.0)
+}
+
+/// **A prop of flat `box number` pairs**, each number `keep` keeps by box
+/// name: the `rates` and the `snaps`.
+pub(super) fn parse_pairs(
+    props: &Map<String, Value>,
+    key: &str,
+    keep: fn(f64) -> bool,
+) -> HashMap<String, f64> {
+    let Some(Value::Array(items)) = props.get(key) else {
         return HashMap::new();
     };
     let mut out = HashMap::new();
     for pair in items.as_chunks::<2>().0 {
-        let (Some(name), Some(rate)) = (pair[0].as_str(), pair[1].as_f64()) else {
+        let (Some(name), Some(n)) = (pair[0].as_str(), pair[1].as_f64()) else {
             continue;
         };
-        if rate > 0.0 {
-            out.insert(name.to_string(), rate);
+        if n.is_finite() && keep(n) {
+            out.insert(name.to_string(), n);
         }
     }
     out
@@ -641,6 +653,10 @@ impl Multitrack {
             }
             "rates" => {
                 self.rates = parse_rates(&parse::as_array_props("rates", v));
+                true
+            }
+            "snaps" => {
+                self.snaps = parse_pairs(&parse::as_array_props("snaps", v), "snaps", |n| n != 0.0);
                 true
             }
             "colors" => {

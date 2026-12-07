@@ -478,6 +478,11 @@ pub fn apply(
     if let Err(reason) = super::target::check(multitrack, intent) {
         return Outcome::refused(intent.clone(), reason);
     }
+    // **And against the regions' locks** (`lock`): an edit that would change
+    // what a lock holds is refused, naming the region.
+    if let Err(reason) = super::lock::check(multitrack, intent) {
+        return Outcome::refused(intent.clone(), reason);
+    }
     let before = multitrack.version;
     let outcome = edit(multitrack, intent, rules);
     if outcome.applied && multitrack.version == before {
@@ -858,6 +863,7 @@ fn trim_region(
     // the region's start, which moved), and the ones behind the edge are
     // hidden, to be shown again when the edge is pulled back.
     let moved = (position - held.position).0;
+    held.snap = carried(held.snap, moved, length);
     if moved != 0.0 {
         for curve in &mut held.automation {
             for point in &mut curve.points {
@@ -981,7 +987,26 @@ pub(super) fn halves(
     second.position = at;
     second.length = source.end() - at;
     second.fade_in = Some(Fade::of(Second(0.0)));
+    // the snap point stays over its material, in the half that has it
+    first.snap = carried(source.snap, 0.0, first.length);
+    second.snap = carried(source.snap, into, second.length);
     (first, second)
+}
+
+/// **Where a snap point lands once a region's start moved by `moved`
+/// seconds** and it is `length` long: over the same material while that
+/// material is still in the region, and back at the start (zero, which is
+/// what a region that names none snaps by) once it is not.
+fn carried(snap: Second, moved: f64, length: Second) -> Second {
+    if snap == Second::ZERO {
+        return Second::ZERO;
+    }
+    let at = snap.0 - moved;
+    if (0.0..=length.0).contains(&at) {
+        Second(at)
+    } else {
+        Second::ZERO
+    }
 }
 
 fn join_regions(

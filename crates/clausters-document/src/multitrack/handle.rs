@@ -49,6 +49,13 @@ use crate::intent::{Against, Rules};
 /// - `"paste"` with `copied`, `at` (seconds), `onto` (a track's index, or
 ///   the one it came from) and `policies`: `{"intents", "dropped"}`, the
 ///   edits and the curve rows that found no curve of their port. Read only.
+/// - `"relate"` with `op` (`"group"`, `"ungroup"`, `"link"`, `"unique"`) and
+///   `regions`: `{"intents"}`, the edits that make those regions one region
+///   group, undo their groups, make them linked copies of one another or
+///   each read on its own ([`super::regions`]), or `{"error"}`. Read only.
+/// - `"retempo"` with `tempo`: `{"intents"}`, the edits that make `tempo`
+///   the tempo map, each region fixed on beats moved with them
+///   ([`super::beats::retempo`]). Read only.
 /// - `"mint" with `count`: `{"ids": [id]}`, ids nothing in the multitrack
 ///   names, in order. Minted from what is there: an id an undo took away may
 ///   come back, which is safe because recording any edit drops the redo that
@@ -117,6 +124,13 @@ pub enum Request {
         onto: Option<usize>,
         #[serde(default)]
         policies: super::area::Policies,
+    },
+    Relate {
+        op: String,
+        regions: Vec<NodeId>,
+    },
+    Retempo {
+        tempo: Vec<super::Tempo>,
     },
     Mint {
         #[serde(default = "one")]
@@ -242,6 +256,22 @@ impl Request {
                     Ok(pasted) => json!({ "intents": pasted.intents, "dropped": pasted.dropped }),
                     Err(error) => json!({ "error": error }),
                 }
+            }
+            Self::Relate { op, regions } => {
+                let done = match op.as_str() {
+                    "group" => super::regions::group(multitrack, regions).map(|(intents, _)| intents),
+                    "ungroup" => super::regions::ungroup(multitrack, regions),
+                    "link" => super::regions::link(multitrack, regions),
+                    "unique" => super::regions::unique(multitrack, regions),
+                    _ => Err(format!("no relation verb {op}")),
+                };
+                match done {
+                    Ok(intents) => json!({ "intents": intents }),
+                    Err(error) => json!({ "error": error }),
+                }
+            }
+            Self::Retempo { tempo } => {
+                json!({ "intents": super::beats::retempo(multitrack, tempo) })
             }
             Self::Mint { count } => {
                 let first = fresh(multitrack);

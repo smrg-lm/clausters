@@ -1243,6 +1243,7 @@ export {
 export type {
     CurveHolder,
     PointLike,
+    RegionLock,
     WindowHistory,
     WindowOver,
 } from "./document/multitrack.ts";

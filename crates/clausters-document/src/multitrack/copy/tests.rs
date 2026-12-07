@@ -74,10 +74,16 @@ fn a_pasted_region_is_the_region_whole_with_new_ids() {
     assert_ne!(pasted.automation[0].id, original.automation[0].id);
     assert_ne!(pasted.automation[0].id, pasted.id);
     assert_eq!(pasted.position, Second(5.0));
+    // a copy of a grouped region is in a group of the copies', and a copy
+    // is linked to nothing
+    assert!(pasted.group.is_some() && pasted.group != original.group);
+    assert_eq!(pasted.link, None);
     let mut same = pasted.clone();
     same.id = original.id;
     same.position = original.position;
     same.automation[0].id = original.automation[0].id;
+    same.group = original.group;
+    same.link = original.link;
     assert_eq!(&same, original, "every property travels");
 }
 
@@ -203,7 +209,14 @@ fn a_paste_into_another_multitrack_reads_the_same_file_there() {
 /// **A cut takes the regions out of their take lanes**, and nothing else.
 #[test]
 fn a_cut_states_the_take_lanes_without_the_regions() {
-    let multitrack = multitrack();
+    let mut multitrack = multitrack();
+    // a region locked whole is not cut
+    assert!(
+        cut(&multitrack, &[NodeId(10)])
+            .iter()
+            .any(|i| crate::multitrack::lock::check(&multitrack, i).is_err())
+    );
+    multitrack.tracks[0].take_lanes[0].regions[0].lock = crate::multitrack::Lock::OPEN;
     let after = applied(multitrack.clone(), &cut(&multitrack, &[NodeId(10)]));
     assert!(after.tracks[0].take_lanes[0].regions.is_empty());
     assert_eq!(after.tracks[1], multitrack.tracks[1]);
