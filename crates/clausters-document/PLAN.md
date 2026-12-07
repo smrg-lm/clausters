@@ -312,7 +312,8 @@ inventing our own would cost every reader the translation.
   times in the host in two senses, one of which has to be renamed to `channel` -
   are in `docs/decisions.md`, "A track's contents are a lane, not a playlist".)*
 - **Track** - identity, name, colour, kind (audio / MIDI / bus / folder /
-  master), its lanes, its **automation** curves, its routing (inputs, outputs,
+  master) *(revised 2026-12-07: not a kind but three relations, feed,
+  containment and control; "The multitrack whole" below)*, its lanes, its **automation** curves, its routing (inputs, outputs,
   sends) and its authored state (gain, pan, mute, solo, arm). A **folder** track
   contains tracks, which is the only recursion at the top level.
 - **Automation** - a curve per addressable target (a track's parameter, a
@@ -1370,6 +1371,370 @@ The order is leaves before trunk: a projection is a function of a structure and 
   client and by the host names and writes the same files, natively and in a
   page.
 
+## The multitrack whole: what the field's editors agree on
+
+*Opened 2026-12-07 by the user. The Found by use entry "A copied box loses
+everything but where it is" (`crates/clausters-apps/PLAN.md`) showed that a
+region's properties have no stated behaviour under the verbs, and behind it
+that most of what a multitrack editor is (its strip, its routing, its
+effects, its groups, its standard edits, its renders) was never designed as
+a whole. The design below was made with the user the same day, from an
+analysis of the reference manuals of three established multitrack editors
+read against the node tree a multitrack sounds as
+(`clausters_core::graphs::mixer`); every decision in it was taken with the
+user. The application's half is `crates/clausters-apps/PLAN.md`, "The
+multitrack editor, whole" (`X58`-`X67`).*
+
+### Why one design before the features
+
+The field's editors agree on almost everything and name it differently: a
+dozen track types, a hundred edit commands, five kinds of grouping, eight
+names for a render. Read against each other they are a small number of
+**elements**, each with **properties**, a few **operands** a hand or a script
+points at, a few **verbs**, and a few **policies** that change what a verb
+does. Built one feature at a time they disagree where they meet, as the copy
+did; built from the generalization, a feature is a row in a table this
+track writes once, and two features cannot disagree because they are one
+verb with different arguments.
+
+### The standing design
+
+1. **One track, three relations** *(decided with the user)*. The field's
+   track types (audio, instrument, bus, aux, group, effect return, folder,
+   master, VCA) are one `Track` that differs in three relations: its
+   **feed** (regions of samples, regions of notes with the instrument that
+   plays them, a bus, an input, nothing), its **containment** (a track may
+   hold tracks, for display, selection and edits) and **control** (a VCA
+   scales other tracks' values and carries no audio). So `Track` carries a
+   `feed` and an optional `children` list, never a class or a kind per type.
+   The global rows the field draws as tracks (tempo, meter, markers,
+   sections) are the session's structures, drawn as rows; they are not
+   tracks in the model. This revises "What the model is" above, which listed
+   a track's kind.
+2. **Containment carries no signal.** A group is an empty channel other
+   tracks send to, with its effects and automation on it: a track whose feed
+   is a bus. What some editors call a folder that sums its children is a
+   folder whose children's outputs go, by default, to a bus track; the
+   signal path is the routing, and the folder only sets a default for it.
+   All three editors read have it, with different defaults.
+3. **The node tree is the ground.** Everything that sounds is a node of the
+   multitrack's graph, and everything a curve drives is a port of one. The
+   container that holds both ends of a connection allocates its bus and
+   hands it to both, as the master hands each track its mix bus today. The
+   order is the server's auto-sort, its parallel stages come from the same
+   bus analysis (`/group_parallel`), delay compensation is the server's, and
+   an NRT render is sample-identical to what was heard. A design here keeps
+   those properties: a track reads only what it is handed and writes only
+   its own buses, and no routing computes a bus index from a signal.
+4. **A region is its facets.** Identity and presentation (name, color,
+   notes); placement (position, length, layer, snap point, lock, timebase);
+   content (the window, playrate, pitch, loop, reverse, channel matrix);
+   level and image (gain, pan); edges (the fades); region curves; region
+   effects; state (mute, group, link, `extra`). Every verb that acts on
+   "everything" (copy, paste attributes, propagate, duplicate, inspect) acts
+   on facets, so a new property is picked up by declaring its facet.
+5. **The behaviour table.** Every property states its rule under each
+   primitive verb: move, copy and paste, trim either edge, split, join,
+   glue, stretch, reverse, delete. It is written as code beside the
+   property, and a test walks every field of `Region` and fails for one
+   without a rule, so a property cannot be added without deciding what the
+   verbs do to it. Decided with the user: a **copy** keeps every facet with
+   a new id; a **region curve under a trim** is kept past the edge, hidden,
+   as the window keeps the source; a **join** of regions that disagree keeps
+   the first's value of every property and never bakes (a glue is the verb
+   that renders); **region curves scale in time** with a stretched region;
+   the **track's curves** under a region follow it only by a policy.
+6. **Curves.** A curve's target is an **owner path and a port**
+   (`track/<id>/gain`, `track/<id>/send/<n>/gain`, `track/<id>/fx/<n>/<control>`,
+   `region/<id>/gain`); adding a parameter is adding a port, and its curve,
+   its header control and its mixer control follow. A port declares its
+   value domain (continuous, stepped, toggle: a toggle only steps), its unit,
+   its range and its initial value, written once in `clausters-core` beside
+   the strip. Levels combine by the stage order (a region's gain and a
+   track's multiply). A **trim curve** adds to a curve on the same port. A
+   **curve region** is a span of a curve that is an object; a copy of one,
+   as a copy of a region, is **independent by default, and linking copies is
+   an edit** over selected copies *(decided with the user)*.
+7. **Operands and policies.** The general operand is an **area**: spans on
+   chosen lanes, content lanes and curve lanes independently; a time range
+   and an object selection are ways of building one. The policies are
+   **arguments of the verbs**, never state hidden in a gesture: snap
+   (absolute, relative, to objects), ripple (off, per track, all tracks),
+   overlap (layer, replace, crossfade), **automation follows** (selectable:
+   an edit ignores the track's curves or carries them, decided with the
+   user), group, lock, paste mode (overwrite, insert, merge).
+8. **The clipboard is an area snapshot**: content rows (regions whole,
+   positions relative to the span) and curve rows (points relative to the
+   span, edge points kept so the slope outside is unchanged). A paste matches
+   a curve row to the destination's curve of the same port, and never writes
+   one into another port silently. It is the shape `clipboard::Content::Elements`
+   already has.
+9. **The strip** is the field's: input trim, polarity, pre-fader inserts,
+   fader and mute, pan and width (a law over mono, a mode over stereo),
+   post-fader inserts, sends at three taps (pre-effects, pre-fader,
+   post-fader), output. **Solo is not a port**: one function, written once in
+   the shared core, computes it over the routing graph into a port of its own
+   (`solo_mute`) multiplied with `mute`, so a hand's mute is never
+   overwritten *(decided with the user)*. The path of a soloed track,
+   downstream and upstream, is never muted, so a return or a group stays
+   heard whichever convention the routing follows; **solo safe** is left for
+   tracks off the path.
+10. **Effects are defs, and to the server a def is a plugin** *(the user)*.
+    A SynthDef, a FaustDef or a GraphDef declares its inputs and outputs and
+    their types as a hosted plugin does, so there is **one catalog** for
+    both, the one that exists (`graphs::plugin_catalog`): a def is read into
+    the same kind (instrument, effect, note effect, analyzer) and tags, from
+    its declared inputs and outputs and, where they do not decide, from
+    metadata its author states. An effect has a contract: it reads its bus
+    and replaces it, declares its width and latency, optionally a sidechain
+    input, and names its controls with ranges and units.
+11. **Routing.** Buses are the session's, named and of a width, allocated by
+    the multitrack's graph; a destination is named by **identity** (a track,
+    a bus), never by a bus number; a cycle is allowed, as the server allows it
+    (one block of feedback delay, `docs/auto-order.md`). The master is
+    the root strip and is as wide as the user chooses, the server configured
+    and rebooted for it *(decided with the user)*; a width converts through
+    `clausters_core::dsp::channel_matrix`, the one rule for it.
+12. **Link sets.** Edit groups, mix groups (relative or absolute), quick
+    links and the VCA are one mechanism: a set of tracks and the attributes
+    they share. A VCA has no node; the plan resolves it into each member's
+    effective gain as a stage of its own, so a member's fader keeps its value.
+13. **Render is one verb**, with a scope (session, range, area, tracks,
+    regions), a tap (the source, the clip's strip, a track before or after
+    its strip, a track through the master, the master), a result (files per
+    track, per region, per area or one; new sources in place, on a new track
+    or as a lane) and what becomes of the originals (kept, muted, inactive,
+    removed; restorable for a freeze). Bounce, freeze, commit, render in
+    place, glue, consolidate, stems, mixdown and offline processing are
+    points of that space, planned by one planner and sounded by the server's
+    render. **Stretch, pitch and resampling have two tiers** *(the user)*: a
+    real-time one for the reader and an offline one for a render, chosen per
+    use; a render that uses the offline tier is knowingly not sample-identical
+    to what was heard, and says so.
+14. **A region keeps the list of processes applied to it** *(decided with the
+    user)*: each a def and its port values over the original source, so one
+    can be changed or removed and the rest rendered again; a verb clears the
+    list, keeping the last render and dropping the recipe and the
+    intermediate sources.
+15. **Time.** The tempo map converts between seconds and beats, as it does
+    for an event sequence; a track and a region have the field's timebase
+    (fixed in time, or fixed in beats with or without stretching on a tempo
+    change) *(decided with the user)*.
+16. **What is reusable is a module of its own** *(the user)*. The offline
+    algorithms (stretch, pitch, resampling, a process applied to a source),
+    the catalog of defs and plugins, the effects panel generated from a def,
+    the process list and the render planner are not the multitrack's: each
+    is written as a module the audio editor uses as well, and a milestone
+    here that builds one says which other application takes it. It is
+    "What is built is adapted, never written again" (`AGENTS.md`) applied
+    before the second caller exists.
+17. **Both clients, one Rust.** The behaviour table, the clipboard's shape,
+    the solo function, the routing and render planners are in the shared
+    crates; both clients bind them and add nothing.
+
+**Out of this track, decided with the user:** a region whose content is other
+regions (the field's parts and nested items) is not wanted now; region
+groups and linked copies cover what it is used for.
+
+### The milestones
+
+Each milestone is the model's half of a phase; the application's half is the
+`X` milestone it names, and the two close together where the application's
+acceptance needs the model's. The order is the phases': each uses what the
+one before made.
+
+- ⬜ **O39 - A region whole: its facets and the behaviour table.** With
+  `X58`. The design's points 4, 5 and 8.
+  - `Region` gains the fields that cost nothing in the node tree, since the
+    clip's strip already has the ports: **`level`** (a linear gain, unity by
+    default and written only when it is not) and **`pan`**, and a
+    **`color`**. This takes the Future direction "The top of a box's fade
+    trapezoid is the region's level" (proposed by the user 2026-10-08), whose
+    shape is kept: the field, an intent to set it, the reader's multiply, the
+    trapezoid's top as its grab (`X58`), and both clients.
+  - The facets are declared on the region, and the behaviour table is code:
+    each property states its rule under each primitive verb, the intents
+    that exist (`PlaceRegion`, `TrimRegion`, `SplitRegion`, `JoinRegions`)
+    read their rules from it, and a test walks every field and fails for one
+    without a rule. The suites pass unchanged but for the three decided
+    rules, each a commit of its own with its test.
+  - The clipboard's **content row** carries regions whole in
+    `clipboard::Content::Elements`; a paste gives each a new identity and
+    keeps everything else, including `extra`.
+
+  **Acceptance:** a region with a level, a pan, fades of each shape, curves,
+  a mute, a layer and an unknown key copies and pastes with all of them and a
+  new id; a field added to `Region` without a rule fails the walking test;
+  the level is heard and multiplies with the track's fader; the three
+  decided rules are each tested.
+
+- ⬜ **O40 - Every strip port is a curve target.** With `X59`. The design's
+  point 6.
+  - `Track` gains **`pan`**, **`width`** and **`color`** as fields.
+  - A curve's target is an owner path and a port; `{"port": "gain"}` on a
+    track or a region, as files hold it today, reads as the same target.
+  - The ports' table in `clausters-core`, beside the strip: for each port
+    its domain, unit, range and initial value. A toggle curve admits only
+    the step shape; a stepped one snaps to its values. The node plan drives
+    whichever port a curve names (it already reads any `port`).
+
+  **Acceptance:** pan, width and mute curves on a track and pan on a region
+  are heard; a toggle curve refuses a ramp; an old file's gain curves read
+  unchanged; the ports' table is what both clients read for a range and a
+  unit.
+
+- ⬜ **O41 - The area, the policies and the area clipboard.** With `X60`. The
+  design's points 7 and 8.
+  - An **area** type: rectangles over content lanes and curve lanes; a time
+    range and a set of regions convert to one.
+  - The policies the model owns are **arguments of the intents**: ripple
+    (off, per track, all tracks), overlap (layer, replace, crossfade),
+    automation follows, paste mode. Snap and the lock are resolved before an
+    intent is stated (snap is the application's arithmetic; a locked region
+    refuses with its reason).
+  - Intents over an area: **delete time** (ripple: everything after moves,
+    curves and markers included), **insert time**, **crop**, and the area's
+    cut, copy and paste. With automation follows, a region's move, copy and
+    paste take the track's curve spans under it, with edge points, and a
+    paste overwrites the destination's span on the curve of the same port.
+  - The clipboard's **curve rows**.
+
+  **Acceptance:** each policy changes each verb as the design states, tested
+  verb by verb; a region moved with automation follows carries its track's
+  curve span and leaves the slope outside it unchanged; an area over two
+  tracks and their curves pastes onto two other tracks, curve rows matched
+  by port, an unmatched one reported.
+
+- ⬜ **O42 - The region's remaining facets, and its relations.** With `X61`.
+  - Placement: a **snap point**, a **lock** (position, length, all), the
+    **timebase** of point 15 (with `O47` for the track's).
+  - Content: **reverse** (a reader property, not a render) and the **channel
+    matrix** (`clausters_core::dsp::channel_matrix`, in its routing form
+    where it is one, so the picture still composes from a file's peaks):
+    the field's channel modes are matrices of it, and **polarity** is a -1
+    entry, with no property of its own.
+  - Relations: **region groups** (regions on several tracks edited as one)
+    and **linked copies** (a copy is independent by default; linking selected
+    copies is an edit, and so is making one unique).
+
+  **Acceptance:** each new facet has its behaviour table row and its test;
+  a reversed region and a swapped or polarity-inverted one are heard; a move
+  of a grouped region moves the group in one undo step; an edit to the
+  content of a linked copy reaches the others and not an unlinked one.
+
+- ⬜ **O43 - Effects in the document.** With `X62`. The design's point 10,
+  and the server plan's Future direction "`mt.fx` is a declared empty slot,
+  and what an effect *is* as a document is unspecified" (named 2026-09-11),
+  which moves here and is answered:
+  - An **effect** is a def named by its identity in the def store (or a
+    plugin reference, `graphs::plugin_catalog::PluginReference`), its port
+    values, and for a plugin its opaque state: that is also its **preset**.
+    A chain is a list on a track, a region and the master; its order is the
+    order the server's sort keeps on one bus. The relation to the def a file
+    plays is the Future direction "A document file names the defs it plays,
+    and can carry them", which this uses and does not settle.
+  - **Bypass** is the effect's state, and is a pause (decided 2026-09-23 for
+    the audio editor's chain, `crates/clausters-apps/PLAN.md`), ramped so it
+    does not click; **removing** is a free. The **tail** of a paused or
+    removed effect stops where it is; a tail that rings out is a later
+    choice. **Latency** is the def's and the server compensates it.
+  - Effect parameters are curve targets (`fx/<n>/<control>`).
+  - **The catalog**: a def is read into the plugin catalog's kind and tags
+    from its declared inputs and outputs, and from metadata its author
+    states where those do not decide. The catalog is a module the audio
+    editor's effects use as well (point 16).
+
+  **Acceptance:** an effect on a track, on a region and on the master is
+  heard, saved and reopened with its values; a bypass and a removal behave as
+  stated; a parameter curve is heard; a SynthDef, a FaustDef, a GraphDef and
+  a plugin appear in one catalog under their kinds.
+
+- ⬜ **O44 - Routing: feed, children, buses, sends and the master.** With
+  `X63`. The design's points 1, 2, 3, 9 and 11, and four entries that move
+  here: the server plan's Future directions "Free routing: a track's output
+  is any bus, and a track can feed another", "Sends: pre- or post-fader is
+  the send's choice, and a meter can read either side" and "A track wider
+  than stereo, and the downmix between widths", and this plan's "The
+  multitrack has no master in its view".
+  - `Track` gains `feed` and `children`. Regions are the feed of a track that
+    has take lanes; a bus feed makes a group (an empty channel tracks send
+    to); a folder's children default their output to a bus track when the
+    folder says so.
+  - The session's **buses**, named, of a width; a track's **output** and its
+    **sends** name their destination by identity; a send has a tap
+    (pre-effects, pre-fader, post-fader; the pre-fader one reads the strip's
+    mix bus rather than its `post`), a level, a pan and a mute, and a meter
+    may read either side of the fader. **A cycle is allowed** *(the user,
+    2026-12-07, replacing the refusal the server plan's routing entry had
+    written before the server's auto-sort kept feedback)*: the sort keeps
+    the cycle's members in their relative order, one block of feedback
+    delay, as a return send in any mixer. What the document guarantees: the
+    plan creates the tracks in the document's order, so which member runs
+    first is the same at every reopening; a feedback path and the sums that
+    depend on it are not delay-compensated (the server's rule); a loop whose
+    gain reaches unity grows, and that is the routing's author's, as in any
+    mixer.
+  - **The master is the document's root strip**: its gain, pan, curves,
+    effects and meter, as wide as the user chooses (the server configured
+    and rebooted); a narrower destination takes a wider signal through the
+    channel matrix, the standard table (ITU-R BS.775 for 5.1 to stereo)
+    written once in `clausters-core`.
+  - **The instrument of a notes track**: the apps Future direction "A box of
+    notes chooses its synth" moves here; the track whose feed is notes names
+    the def its notes play with, and the rule for a note that names its own
+    is decided when the milestone opens.
+  - **Solo** as point 9: the function over the routing graph, the
+    `solo_mute` port, solo safe, exclusive solo.
+  - **The tracks' group is parallel** (`/group_parallel`), each track a
+    stage unit, measured before and after on a session of many tracks.
+
+  **Acceptance:** a group with a reverb receives two tracks' sends at each
+  tap and is heard; a track's output to a group, the group to the master;
+  a two-track feedback loop sounds the same after a save and a reopen;
+  soloing a track keeps its group and its
+  return heard and mutes the rest, and a hand's mute survives a solo; the
+  master's level, pan and curve are heard and its meter moves; a session at
+  a master of four channels plays a stereo and a mono track into it; the
+  parallel stages measured.
+
+- ⬜ **O45 - Link sets and the VCA.** With `X64`. The design's point 12: a
+  link set, its edit attributes and its mix attributes (relative or
+  absolute), quick links not stored, and the VCA as a stage the plan
+  resolves (nestable, its curve multiplying its members').
+
+  **Acceptance:** a fader moved on a member of a relative mix group moves the
+  others by the same offset; an edit group splits all its members at once; a
+  VCA scales its members without moving their faders, and its curve is
+  heard.
+
+- ⬜ **O46 - Render, one verb, and a region's processes.** With `X65`. The
+  design's points 13, 14 and 16.
+  - The **render planner** in the shared crates: from a scope, a tap, a
+    result, the originals' fate, the tail, the format and the tier, the
+    subtree to render, the bus to write and the span, sounded by the server's
+    offline render. Freeze, render in place, glue, stems, mixdown and an
+    offline process are calls of it.
+  - A region's **process list**, re-editable, and the verb that clears it.
+  - Both are modules the audio editor uses too (its processing is a render
+    of its take through a process, and its list is the same list).
+
+  **Acceptance:** each of the named renders produces what its row says,
+  checked against a real-time capture where the tier is the same; a process
+  changed in the middle of a list re-renders the rest; clearing the list
+  keeps the sound and drops the intermediate sources.
+
+- ⬜ **O47 - Time, curve regions and the rest of the model.** With `X66`.
+  The **timebase** of a track (a region's is `O42`'s); **sections** (named
+  spans and the chain that plays them in an order); **curve regions** (point
+  6) and **trim curves**; **mix snapshots**; **track templates**; a track's
+  **counts of input and output channels** for recording, since what is
+  recorded (which inputs, how many) is not the playback's width question.
+
+  **Acceptance:** a tempo change moves a beat-fixed region and leaves a
+  time-fixed one; a curve region copied twice and linked once edits as
+  stated; a trim curve adds to its curve and coalesces into it; a snapshot
+  recalled is one undo step.
+
 ## What stays out of the crate
 
 **The gesture**, in every form - the drag machine, the draw stroke, the lasso, the marquee, hit-testing, the pending overlay's drawing, the visible refusal when a zoom cannot express an edit. Those are the GUI host's and stay in `crates/clausters-gui/PLAN.md`'s D and H tracks, which are reformulated as the view halves they always were.
@@ -1426,28 +1791,6 @@ holds what is open.
 - ⬜ **Staleness per node rather than per document** *(named while closing O4)*. Today one counter guards everything: an edit is stale if *anything* moved since the picture it was made against, even something in another lane it could not collide with. That is deliberately conservative and it is right for one owner, where the counter moves only for edits the owner itself just applied and a refusal costs one redone gesture. It becomes wrong the moment two hands edit at once, where unrelated work would refuse each other constantly. The refinement is a per-node revision, so an edit is stale only against the node it names - cheap to carry, and it needs the log (O5) to be worth anything, since without an inverse a refused edit is a lost one either way. Opening it early would buy precision nothing can currently observe, which is why it is here and not in a milestone. It shares its seam with the entry below.
 
 - ⬜ **More than one owner of the same document.** Everything here assumes one authoritative owner per resource, which is what makes a version counter enough and what keeps operational transformation and CRDTs out of the design - an order of magnitude of machinery for a problem the system does not have. Two people editing one composition at once would be that problem, and it would be a track of its own rather than a milestone: the point of recording it is that the current design is a deliberate floor, not an oversight, and the version is the seam it would grow from.
-
-- ⬜ **The multitrack has no master in its view** *(the user, 2026-09-24, hearing
-  the master's freeze fixed: "There is no master meter; there never was a mixer
-  or a master track")*. The master is on the server -- a strip, a meter slot
-  (`mixer::METER_SLOT` on the multitrack's graph) and its way out -- and nothing
-  above it: no endpoint fills the master's meter slot, the view draws no master
-  row or mixer, and the master's gain is the playback's `gain` argument, set by
-  nobody a hand reaches. What a master is in the document (a track of its own,
-  or the multitrack's own strip), where it is drawn (a row under the tracks, a
-  mixer view) and which of its controls are automated is the design; the meter
-  is the smallest part of it, since the slot and the rule for its buses are
-  already the tracks'.
-
-- ⬜ **The top of a box's fade trapezoid is the region's level** *(proposed
-  2026-10-08 by the user)*. The trapezoid's middle segment, between its two
-  corners, is a line a hand could raise and lower to set the region's gain,
-  and the box would then draw its top at that height. A region has no level
-  today -- `Track::level` is the fader, and a region's only gain is its two
-  fades -- so this is a field (`Region.level`, a linear gain, unity by
-  default and written only when it is not), an intent to set it, the reader's
-  multiply, the trapezoid's top made a grab in the curve element (vertical
-  only, its two corners moving together) and `Region.level` in both clients.
 
 - ⬜ **A model of instruments** *(named by the user, 2026-11-08, while the
   parts of `O35` were planned)*. The rules that follow from an instrument's

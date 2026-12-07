@@ -105,6 +105,7 @@ already carry it.
 - ⬜ **A copied box loses everything but where it is**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
   regions whole, asked of the owner, so fades and curves travel with it.
+  It is the first step of `X58`, below, and is taken first.
 - ⬜ **A script cannot do to a take what a hand does**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The audio editor's
   stroke, moved sample and parts list become members of the handler, with
@@ -249,6 +250,23 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **The multitrack, whole: `O39`-`O47` with `X58`-`X67`**
+  *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
+  field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
+  multitrack editor, whole")*. The design is in the first: one track over
+  three relations, a region's facets and the behaviour table, curves by
+  owner and port, the area and the policies, effects as defs in one catalog,
+  routing, link sets, render as one verb. **Taken in the phases' order**,
+  each pair closing together: `O39`/`X58` (the region whole, starting with
+  the copy fix above), `O40`/`X59` (every strip port a curve), `O41`/`X60`
+  (the area and the policies), `O42`/`X61` (the standard region verbs),
+  then effects, routing, groups and render (`O43`-`O46` with `X62`-`X65`),
+  then `O47`/`X66`. **Why this order:** the first three are what the
+  multitrack's use asks for first (a box that keeps what it is, pan and the
+  other curves, the standard edits), and each later one stands on the
+  facets and the policies they make. `X67` (stretch, pitch and resampling)
+  opens on its survey and can run beside any of them.
+
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
 
@@ -319,9 +337,7 @@ Named, not enumerated: each is written where it belongs and is read there.
   played out of the pool -- a seek, and a join over files; a play that
   runs backwards; per-output
   and intra-SynthDef latency; the def selector over persistent plugin
-  bindings; what an effect is, behind `mt.fx`; the mixer's free routing,
-  pre- or post-fader sends, tracks wider than stereo and a silent track that
-  costs nothing; MIDI 2.0 from outside the server; a GraphDef that carries
+  bindings; a silent track that costs nothing; MIDI 2.0 from outside the server; a GraphDef that carries
   its buffers; plugin formats and platforms after the Linux reference host;
   a generic editor that carries the node's own verbs; a buffer position
   wider than a signal, which `Phasor` into `BufRd` and `BufWr` still needs),
@@ -331,15 +347,13 @@ Named, not enumerated: each is written where it belongs and is read there.
   that could make tracks), the web client's (type-safe GuiDef/def schemas, a
   remote-server standalone page, native plugins and the in-page engine), the
   Python client's three open questions, the document crate's (an interpreter
-  inside a standalone host; a region's level on the top of its fade
-  trapezoid; what replaces the refused join over overlapping boxes; the host
-  keeping the pile; a master in the multitrack's view; a document file that
+  inside a standalone host; what replaces the refused join over overlapping
+  boxes; the host keeping the pile; a document file that
   names the defs it plays and can carry them; and, among its open
   decisions, what a version means across a load), and the applications'
   (a process edited in a panel of its own, the gain envelope first, which
-  needs planning to be general; time-stretch from a clip's edge; what a bare
-  window leaves to its handle;
-  a box of notes that chooses its synth; a roll's tempo and barlines as
+  needs planning to be general; what a bare window leaves to its handle; a
+  roll's tempo and barlines as
   parameters; the score
   editor's editing rules as modules; what a score editor's hand expects and
   this one has not; dynamics as a model of the instrument and of hearing; a

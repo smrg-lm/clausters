@@ -2937,6 +2937,180 @@ opened it.
   "Another project opened in a running editor keeps the code files open",
   records.)*
 
+## The multitrack editor, whole
+
+*Opened 2026-12-07 by the user, with `crates/clausters-document/PLAN.md`'s
+"The multitrack whole: what the field's editors agree on" (`O39`-`O47`),
+which holds the standing design these milestones build on: one track over
+three relations, a region's facets and the behaviour table, curves by owner
+and port, the area and the policies, the area clipboard, the strip and the
+solo, effects as defs in one catalog with plugins, routing over the session's
+buses, link sets, render as one verb, a region's process list, and the rule
+that what is reusable is a module the audio editor uses too. Each milestone
+here is the application's half of one there: the verbs both clients' handler
+calls, the views, the header and the menus that call them, the manual's
+chapter, an example. The multitrack's earlier continuation, `X9`, stays
+where it is.*
+
+**The header's names**, taken from the field, so a hand finds what it
+expects: the track's number, color and name; **M** Mute, **S** Solo (with
+solo safe and exclusive as modifiers), **R** Record arm, **I** Input monitor
+(off, auto, on), **A** the automation mode (off, read, touch, latch, write,
+trim), Show automation, Show lanes, Lock, Time or beats, Freeze; Volume (a
+fader or a field in dB), Pan (its law and mode on the context menu), the
+meter, Input and Output selectors, Inserts and Sends indicators, Polarity per
+channel, and the width. The inspector beside the tracks shows every facet of
+the track or the regions selected and edits several at once, relatively by
+default and absolutely with a modifier, as the field does.
+
+- ⬜ **X58 - The copy is the regions whole.** With `O39`. Its first step is
+  the Found by use entry "A copied box loses everything but where it is",
+  closed by that list's rule: the window's copy and paste ask the owner for
+  the regions whole (the content rows of the area clipboard), and the host
+  keeps only what is its own (where the block lands, the refusal of a block
+  that does not fit). Then:
+  - the region's **level** as the top of its fade trapezoid, a vertical grab
+    moving its two corners together, the box drawn at that height (the
+    Future direction `O39` took);
+  - the region's **pan** and **color**, and the **inspector** over the
+    region's facets, several regions at once;
+  - both clients' `regions` carry the new fields, and `copy` and `paste` on
+    the handler are the window's.
+
+  **Acceptance:** a box with fades, a level, a pan, curves and a mute copied
+  by the hand and by a script pastes with all of them, in a second window
+  too; the level grab is heard; the inspector edits two boxes relatively and
+  absolutely; `docs/app-behavior.md` checked with two windows.
+
+- ⬜ **X59 - The strip's ports in the header and as curves.** With `O40`.
+  The header's Volume, Pan and width with the names above, the track's
+  color; a curve lane offers every port of its owner (gain, pan, width,
+  mute, and later a send's and an effect's), a toggle curve drawn and edited
+  as steps; a region's pan curve beside its gain curve. Both clients name a
+  curve by its owner and port.
+
+  **Acceptance:** a pan curve drawn by the hand and one written by a script
+  sound alike; a mute curve can only step; the header's controls and the
+  curves agree after an undo.
+
+- ⬜ **X60 - The area, and the editing policies.** With `O41`. An **area
+  selection** across tracks, over content lanes and curve lanes
+  independently, beside the object selection and the time range; the
+  policies as the window's settings, saved with it and passed to every verb:
+  **snap** (grid absolute or relative, to region edges, markers, the cursor),
+  **ripple** (off, per track, all tracks), **overlap** (layer, replace,
+  crossfade), **automation follows**; the **paste modes**; delete time,
+  insert time and crop in the Edit menu. A script passes the same policies
+  as arguments.
+
+  **Acceptance:** each policy is visible in what a verb does, by the hand and
+  by a script with the same arguments; an area over two tracks and their
+  curves cut and pasted elsewhere; delete time closes a gap across all
+  tracks, curves and markers.
+
+- ⬜ **X61 - The standard region verbs.** With `O42`. Nudge (by a nudge
+  value), spot (to a typed time or to the source's time stamp), duplicate,
+  repeat, fill a range, mute, lock, trim to the range or the cursor, slip the
+  content, quantize to the grid, align, split at the grid and at transients,
+  strip silence, insert silence, reverse, the channel matrix and polarity,
+  normalize (writing the level), paste attributes (chosen facets), propagate,
+  replace the source, region groups (group, ungroup, regroup), and link or
+  make unique. Each is a verb of the handler in both clients before it is a
+  menu entry or a key.
+
+  **Acceptance:** each verb by the hand and by a script, tested; the
+  behaviour table's rows hold for each; the manual's chapter lists them with
+  their keys.
+
+- ⬜ **X62 - The effects: the browser, the chain and the panel.** With `O43`.
+  The **browser** over the one catalog, by kind, then tag, with the family
+  (SynthDef, FaustDef, GraphDef, plugin) as a filter; the **chain** of a
+  track, a region and the master in the header and the inspector (insert,
+  remove, move, copy to another track, bypass); the **effect's panel**
+  generated from the def's controls, ranges and units; presets; a
+  parameter's curve. The browser and the panel are modules the audio
+  editor's effects use too (`O43`, the design's point 16), and the Future
+  direction "An effect heard live before it is applied" is read with this
+  one.
+
+  **Acceptance:** an equalizer and a reverb inserted by the hand on a track
+  and on a region and by a script are heard, bypassed without a click, saved
+  and reopened; the same browser and panel open from the audio editor.
+
+- ⬜ **X63 - The mixer, the routing and the master.** With `O44`. A **mixer
+  view** of the strips in columns (input, inserts, sends, pan, fader, meter,
+  output, name), the same state as the headers; the **master** as a strip
+  and a row, with its meter; **group tracks** made from a send ("new group
+  from this send"); sends at their taps in the header and the mixer; the
+  **output** and **input** selectors; a **routing view** (sources against
+  destinations); **folders** (contain, collapse, default output to a group);
+  **solo** modes; and the tracks' group parallel, measured.
+
+  **Acceptance:** the example builds two tracks, a reverb group fed by sends
+  and the master, by the hand and by a script, and the two are the same
+  session; soloing keeps the return heard; the mixer and the headers agree
+  with two windows open.
+
+- ⬜ **X64 - Groups and the VCA.** With `O45`. The groups list, a group's
+  attributes, quick links from the selection, a VCA strip in the mixer and
+  its row; both clients.
+
+  **Acceptance:** each attribute of a group honoured by the hand and by a
+  script; a VCA's fader and curve scale its members.
+
+- ⬜ **X65 - Render, and a region's processes.** With `O46`. Freeze and
+  unfreeze in the header; render in place, glue, stems and mixdown from the
+  File and Edit menus with one dialog over the render's axes; an offline
+  process applied to regions, its **list** in the inspector (change one,
+  remove one, clear the list). The dialog and the list are modules the audio
+  editor's Process menu uses too, which settles its Future directions "A
+  process edited in a panel of its own: the gain envelope first" and "The
+  audio editor's Edit menu names one entry per kind of edit" where they meet
+  this, and is read with them.
+
+  **Acceptance:** each render by the hand and by a script; a frozen track
+  plays its render and unfreezes; a process list edited in the middle
+  re-renders; the audio editor applies a process through the same module.
+
+- ⬜ **X66 - Takes, time and the rest.** With `O47`. Comping completed
+  (promote a span from a lane, move a seam, explode lanes to tracks, collapse
+  tracks to lanes, crop to the comp, match alternates); the timebase toggle;
+  sections and their chain; the **automation modes** and writing from a
+  control moved while the transport rolls (touch, latch, write, trim);
+  trim curves and curve regions (independent copies, linked by an edit);
+  snapshots and track templates; a loudness meter on the master; a track's
+  inputs for recording.
+
+  **Acceptance:** each by the hand and by a script; a touch pass written
+  over a curve returns to it on release; a section copied with everything it
+  covers.
+
+- ⬜ **X67 - Stretch, pitch and resampling: a survey, then two tiers.**
+  *(The user, 2026-12-07: the algorithms are the state of the art, read in
+  its literature and implemented from it; the best for a render may be unfit
+  for real time.)* It takes this plan's Future direction "Time-stretch: an
+  edge that changes the material rather than the window" (moved here from
+  the GUI plan 2026-10-04), whose questions it answers: the gesture (a
+  modifier on the edge), the result (a region property the reader plays in
+  real time, and a render in the offline tier), the drawing before a render.
+  - **The survey first**, written as the module's own documentation with its
+    bibliography: the phase vocoder with phase locking and its
+    phase-reconstruction successors, time-domain overlap-add with waveform
+    similarity, transient preservation, formant preservation, and
+    resampling (windowed sinc, polyphase), each read for quality, cost,
+    latency and whether it can locate anywhere.
+  - **Two tiers**: a real-time one for a region's reader and an offline one
+    for a render, implemented in the server (the one place audio is
+    processed), with their server milestones written in
+    `crates/clausters-server/PLAN.md` when the survey ends.
+  - The region's facets they serve (`O42`): playrate with pitch kept or not,
+    pitch, formants kept, and later stretch markers.
+  - Modules the audio editor uses too.
+
+  **Acceptance:** the survey's document; a region stretched by its edge is
+  heard at pitch in real time and rendered in the offline tier, the render's
+  dialog saying which tier it used.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),
@@ -3572,19 +3746,6 @@ holds what is open.
   *(2026-11-08: the meter half, the bars on the ruler read from the page's
   grid, is `X35.1`; the tempo half stays here.)*
 
-- ⬜ **Time-stretch: an edge that changes the material rather than the window**
-  *(moved here from `crates/clausters-gui/PLAN.md` by the user, 2026-10-04: it is the
-  multitrack application's)*. An edge drag is a **trim** and the material
-  stands still; the other answer a multitrack has is to change the material's
-  *length* -- resampling it, or stretching it at pitch -- which is a rendering
-  on demand (an NRT pass over the source, its result a new take) and not a
-  placement edit. The host already draws the picture such a stretch produces
-  (`fit` draws a placement's span over the whole of its material). What is
-  undecided: which gesture asks for it (a modifier on the edge, or a verb like
-  the split's), what the document does with the result (a new source, or a
-  source that remembers it was stretched), and whether the drawing shows the
-  stretch before the render lands.
-
 - ⬜ **What a bare window leaves to its handle** *(left by the entry above,
   2026-10-06)*. The reason a verb was refused is on the status line and not on
   the handle, so a client reading the answer cannot tell a refusal it could
@@ -3696,16 +3857,6 @@ holds what is open.
     enclosure, their emission and reading, an `Op`, the palette entries, the
     interpreter's join, the render's items, the helpers in both clients and
     their tests.
-
-- ⬜ **A box of notes chooses its synth** *(noted 2026-10-06, closing "A
-  track's gain automation does not reach its notes")*. What plays a box is
-  what its events name -- their `instrument`, the server's `default` when
-  they name none -- so one sequence on two tracks sounds the same on both,
-  and changing a track's instrument means rewriting its notes. A box, or
-  its track, naming the def its notes play with (and the events' own key
-  winning or not) is the instrument track every multitrack has; it needs a
-  field of the document, a control in the header and a rule for the notes
-  that already name one.
 
 - ⬜ **Working on one channel of a take** *(decided with the user,
   2026-10-28, settling how a paste fits a take of another width)*. An audio
