@@ -747,12 +747,19 @@ try {
     // a project already in the storage, opened again: a folder at its root
     await host(`host.verb(${BAR}, "close_project")`);
     check(await until(async () => (await tree()) !== "/piece"), "Close Project leaves the folder");
+    from = (await post()).length;
     await host(`host.verb(${BAR}, "open_project")`);
     await sleep(1000);
     await goTo("/piece");
     await press("Tab");
     await press("Return");
     check(await until(async () => (await tree()) === "/piece"), "and Open Project opens it again");
+    check(await waitFor("JavaScript worker ready", from, 20000), "with the session started again in it");
+    from = await run(
+      `import { Session as Live } from "clausters"; ((await (await Live.live()).server.queryDefs(["piece_tone"]))[0]).exists`,
+      await codeTab(),
+    );
+    check(await waitFor("-> true", from), "on the engine, where the project's defs are known again");
 
     // out of the page: the folder as a zip, unpacked on the disk
     const disk = mkdtempSync(join(tmpdir(), "editor-page-project-"));
