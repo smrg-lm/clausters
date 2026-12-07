@@ -105,13 +105,9 @@ pub fn names() -> Vec<String> {
         .collect()
 }
 
-/// A gain as the level field shows it.
-fn db(gain: f64) -> f64 {
-    if gain <= 0.0 {
-        FLOOR_DB
-    } else {
-        (20.0 * gain.log10()).max(FLOOR_DB)
-    }
+/// A gain as the level field shows it: the core's decibels, floored.
+fn level_db(gain: f64) -> f64 {
+    clausters_core::analysis::statistics::db(gain).max(FLOOR_DB)
 }
 
 /// The gain a level field writes.
@@ -172,7 +168,7 @@ impl MultitrackEditor {
                     [
                         region.position.0,
                         region.length.0,
-                        db(region.level),
+                        level_db(region.level),
                         region.pan,
                         fade_in.length,
                         fade_out.length,
