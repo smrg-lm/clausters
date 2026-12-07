@@ -4490,3 +4490,84 @@ fn an_audio_window_finds_its_zoom_in_the_project() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_dir(&folder);
 }
+
+/// **The working folder deleted under an open editor**: the peaks of the
+/// file it opened are a cache, measured again as the window comes back,
+/// the folder made again; the samples an edit wrote there went for good,
+/// so a save over them refuses and says why, and an undo past the edit
+/// gives back a take that saves.
+#[test]
+fn a_working_folder_deleted_under_the_window() {
+    let path = take("folder-gone", 48_000);
+    let out = std::env::temp_dir().join(format!(
+        "host-audio-folder-gone-out-{}.wav",
+        std::process::id()
+    ));
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let reverse = host.event_message(
+        widget_of(&host, def_id),
+        1,
+        vec![
+            OscType::String("reverse".into()),
+            OscType::Double(0.0),
+            OscType::Double(12_000.0),
+        ],
+    );
+    assert!(host.deliver(def_id, &reverse));
+    until(&mut host, "the reverse never landed", |h| {
+        parts(h, def_id).len() > 1
+    });
+    settled(&mut host, def_id);
+    let edited = parts(&mut host, def_id);
+    let render = edited[0]["path"].as_str().unwrap().to_string();
+    let peaks = edited[1]["peaks"].as_str().unwrap().to_string();
+    assert_eq!(edited[1]["path"], json!(path), "the file opened, after it");
+    let folder = std::path::Path::new(&peaks).parent().unwrap().to_path_buf();
+    assert!(folder.starts_with(crate::host::workspace::root()));
+    // the editor's own folder, which it made
+    std::fs::remove_dir_all(&folder).unwrap();
+    let back = host.event_message(
+        def_id,
+        3,
+        vec![
+            OscType::String(clausters_apps::on_disk::BACK.into()),
+            OscType::Int(1),
+        ],
+    );
+    assert!(host.deliver(def_id, &back));
+    until(&mut host, "the peaks were never measured again", |_| {
+        std::path::Path::new(&peaks).is_file()
+    });
+    assert!(
+        !std::path::Path::new(&render).exists(),
+        "a render is no cache"
+    );
+    let save = |host: &mut Host| {
+        ask(
+            host,
+            def_id,
+            json!({"do": {"verb": "save", "request": {"path": out.to_string_lossy()}}}),
+        )
+    };
+    let refused = save(&mut host);
+    assert_eq!(
+        refused["why"],
+        json!(clausters_apps::audio::editor::GONE),
+        "{refused}"
+    );
+    assert!(!out.exists());
+    let undo = host.event_message(def_id, 4, vec![OscType::String("undo".into())]);
+    assert!(host.deliver(def_id, &undo));
+    until(&mut host, "the undo never landed", |h| {
+        parts(h, def_id).len() == 1
+    });
+    let saved = save(&mut host);
+    assert_eq!(
+        saved["destination"]["path"],
+        json!(out.to_string_lossy()),
+        "{saved}"
+    );
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&out);
+}

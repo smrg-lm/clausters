@@ -105,9 +105,6 @@ already carry it.
 - ⬜ **A press inside a score's text being typed over ends the typing**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The text takes a field's
   keys and not its hand: no caret placed, no word selected.
-- ⬜ **The audio editor's working folder deleted while it is open**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A test first; its
-  peaks measured again as the multitrack's are.
 - ⬜ **A copied box loses everything but where it is**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
   regions whole, asked of the owner, so fades and curves travel with it.

@@ -5046,3 +5046,28 @@ nothing.
   part titled `""` as one with no heading, which makes a first one the
   head, and the button says *Analyze statistics*, as the Process menu
   does, now that it stands apart from the Statistics heading.
+- ✅ **The audio editor's working folder deleted while it is open**
+  *(2026-12-06, split from the multitrack's `peaks/` deleted, which was
+  fixed)*. The audio editor keeps the peaks of an open file in its
+  session's working folder (`host::workspace`, under the user's cache;
+  `audio::editor::sources::peaks_for_opened`), beside the renders its
+  edits wrote. The host draws a take whose peaks went from its samples,
+  as it does for a multitrack, but nothing measures them again, and a
+  folder deleted takes the renders with it, which are samples and no
+  cache: the takes over them have nothing to read. **What is wanted:**
+  first a test that deletes the folder under an open editor, to say
+  what happens; the peaks measured again when the window comes back, as
+  the multitrack's are (`Editing::measure_gone_peaks`), by a measure the
+  editor's operations do not have yet; and what a take over a render
+  that went says, decided once the test shows it.
+  **Fixed 2026-12-06:** the test (`a_working_folder_deleted_under_the_window`,
+  in the host) showed that the window coming back did nothing and that a
+  save over the render that went raised the operating system's error.
+  Now a window coming back asks its editor what went from the files it
+  keeps (`Converse::came_back`, beside the rule that reads a changed file
+  again): the audio editor measures the peaks of each file still there
+  whose peaks went, through the same step an open measures with, the
+  folder made again; a render the take reads is said once, and the list
+  every render reads (`render_list`) refuses one found gone with
+  `audio::editor::GONE`, so an undo past the edit gives a take that
+  saves.

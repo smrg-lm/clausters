@@ -283,6 +283,13 @@ pub trait Converse {
     fn read_changed(&mut self, path: &str, out: &mut Self::Outcome) {
         self.change_now(crate::closing::FileChange::Open(path.into()), out);
     }
+    /// **What went from where the editor keeps files of its own**, looked at
+    /// as the window comes back, after the files it holds: a cache measured
+    /// again (`out` carries the renders that make it), and what cannot be
+    /// made again said, once. Nothing for an editor that keeps none.
+    fn came_back(&mut self, _out: &mut Self::Outcome) -> Option<String> {
+        None
+    }
     /// **The question of which to keep** of the file at `path`, which another
     /// program changed while the window had unsaved work in it
     /// ([`crate::on_disk::CHANGED`]): only said, for a window with no form to
@@ -381,6 +388,11 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
                     .flatten()
                     .reduce(|a, b| format!("{a}; {b}"));
             }
+            let gone = editor.came_back(&mut out);
+            said = [said, gone]
+                .into_iter()
+                .flatten()
+                .reduce(|a, b| format!("{a}; {b}"));
         }
         out.set_turn(Kind::Route);
         out.set_answer(conversation::answer(

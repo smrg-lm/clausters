@@ -3745,20 +3745,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The audio editor's working folder deleted while it is open**
-  *(2026-12-06, split from the multitrack's `peaks/` deleted, which was
-  fixed)*. The audio editor keeps the peaks of an open file in its
-  session's working folder (`host::workspace`, under the user's cache;
-  `audio::editor::sources::peaks_for_opened`), beside the renders its
-  edits wrote. The host draws a take whose peaks went from its samples,
-  as it does for a multitrack, but nothing measures them again, and a
-  folder deleted takes the renders with it, which are samples and no
-  cache: the takes over them have nothing to read. **What is wanted:**
-  first a test that deletes the folder under an open editor, to say
-  what happens; the peaks measured again when the window comes back, as
-  the multitrack's are (`Editing::measure_gone_peaks`), by a measure the
-  editor's operations do not have yet; and what a take over a render
-  that went says, decided once the test shows it.
 - ⬜ **A copied box loses everything but where it is** *(2026-12-06, the
   user)*. The multitrack's copy is the host's: `Verb::Copy` in
   `host::elements::multitrack::hand` writes the boxes as the `clips` prop's

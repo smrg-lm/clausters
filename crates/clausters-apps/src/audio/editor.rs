@@ -99,6 +99,31 @@ pub const DEFAULT_CHUNK: usize = 8192;
 /// while it is heard; stopping it is what makes it editable again.
 pub(crate) const PLAYING: &str = "the file is playing: stop it to edit";
 
+/// **Why an operation over a render that went is refused**: the working
+/// folder was deleted under the window, and the samples an edit wrote went
+/// with it, which nothing makes again; the take before that edit is whole.
+pub const GONE: &str =
+    "the samples an edit wrote went with the working folder: undo past that edit";
+
+/// **The step that measures the whole of `file` into its peaks**: what an
+/// open does, and a window coming back for peaks that went.
+fn measured(file: &FileSource, label: &str) -> Step {
+    let whole = SegmentPart {
+        path: file.path.clone(),
+        start: 0,
+        frames: file.frames,
+        fade_in: 0,
+        fade_out: 0,
+        fade_in_shape: Default::default(),
+        fade_out_shape: Default::default(),
+        channels: None,
+        source_channels: file.channels,
+        source_frames: file.frames,
+        source_rate: file.rate,
+    };
+    renders::measure(&whole, &file.peaks, label)
+}
+
 /// **The frames one piece of a reverse reads**, 2^23: about three minutes
 /// at 48 kHz, 64 MiB of stereo float held while it renders.
 const REVERSE_PIECE: u64 = 1 << 23;
@@ -396,6 +421,46 @@ impl Converse for AudioEditor {
         if let Some(file) = self.file_on_disk(path) {
             out.read_again.push((file.id.0, path.to_string()));
         }
+    }
+
+    /// **What went with the working folder**, deleted while the window was
+    /// open: the peaks of a file still there are a cache, measured again as
+    /// an open measures them, the folder made again, and the host draws the
+    /// take from its samples until they land; a render is samples, which
+    /// nothing makes again, so a take that reads one is said, once, and an
+    /// operation over it refuses ([`GONE`]) until an undo goes past it.
+    fn came_back(&mut self, out: &mut Outcome) -> Option<String> {
+        use clausters_core::platform::files;
+        if !self.open_files.open {
+            return None;
+        }
+        let held = std::iter::once(&self.file).chain(self.open_files.parked.values());
+        let mut lost = Vec::new();
+        for file in held {
+            let read = file.contents.parts.sources();
+            for (id, source) in &file.sources {
+                if !files::exists(&source.path) {
+                    if source.render
+                        && read.contains(id)
+                        && self.window_state.gone.insert(source.path.clone())
+                    {
+                        lost.push(file.take_name().unwrap_or_else(|| "untitled".into()));
+                    }
+                    continue;
+                }
+                if source.frames > 0 && !files::exists(&source.peaks) {
+                    out.planned_steps
+                        .push(measured(source, &renders::operation("open_file")));
+                }
+            }
+        }
+        if !out.planned_steps.is_empty()
+            && let Some(folder) = &self.window_state.workspace
+        {
+            let _ = files::create_dir_all(folder);
+        }
+        lost.dedup();
+        (!lost.is_empty()).then(|| format!("{}: {GONE}", lost.join(", ")))
     }
 
     /// **The question of which to keep**, asked of the file in view: one the
@@ -930,6 +995,10 @@ struct AudioWindowState {
     /// The files with changes the hand said to let go of, on the way out of a
     /// close that goes through them in turn.
     let_go: std::collections::BTreeSet<i64>,
+    /// **The renders found gone** as the window came back, by path: said
+    /// once, as a file gone is ([`crate::on_disk`]), and refused by every
+    /// render that would read one ([`GONE`]).
+    gone: BTreeSet<String>,
     conversation: Conversation,
     files_widget: Option<i32>,
     files_visible: bool,
@@ -1039,6 +1108,7 @@ impl AudioEditor {
                 asks: false,
                 leaving: None,
                 let_go: std::collections::BTreeSet::new(),
+                gone: BTreeSet::new(),
                 conversation: Conversation::new(version),
                 files_widget: None,
                 files_visible: true,
@@ -1124,6 +1194,16 @@ impl AudioEditor {
     /// The list a render reads: the span `from..to` of the take, at its rate.
     fn render_list(&self, from: u64, to: u64) -> Result<renders::List, String> {
         let span = self.file.contents.parts.span(from, to, &self.rates_of())?;
+        // **a render reads no render that went**, found gone as the window
+        // came back: said for what it is, not as the error a read raises
+        let gone = span
+            .sources()
+            .iter()
+            .filter_map(|id| self.file.sources.get(id))
+            .any(|source| self.window_state.gone.contains(&source.path));
+        if gone {
+            return Err(GONE.to_string());
+        }
         Ok(sources::list(
             &span.to_vec(),
             &self.file.sources,
@@ -1561,24 +1641,7 @@ impl AudioEditor {
             return Ok(steps);
         }
         if let Some(file) = opened.filter(|f| f.frames > 0) {
-            let whole = SegmentPart {
-                path: file.path.clone(),
-                start: 0,
-                frames: file.frames,
-                fade_in: 0,
-                fade_out: 0,
-                fade_in_shape: Default::default(),
-                fade_out_shape: Default::default(),
-                channels: None,
-                source_channels: file.channels,
-                source_frames: file.frames,
-                source_rate: file.rate,
-            };
-            steps.push(renders::measure(
-                &whole,
-                &file.peaks,
-                &renders::operation("open_file"),
-            ));
+            steps.push(measured(&file, &renders::operation("open_file")));
         }
         Ok(steps)
     }
@@ -2042,6 +2105,44 @@ mod layer_tests {
         assert_eq!(call(&mut editor, json!({"verb":"layer"}))["layer"], "take");
         assert_eq!(editor.length(), 1000);
         assert_eq!(editor.layers(), json!(["peak", "rms"]));
+    }
+
+    /// **The working folder gone, the window back**: the peaks of a file
+    /// still there are measured again, the folder made again; a render the
+    /// take reads went for good, said once, and an operation over it
+    /// refuses with why.
+    #[test]
+    fn a_window_back_measures_what_went_and_says_a_render_once() {
+        let dir = std::env::temp_dir().join(format!("clausters-came-back-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("take.wav").to_string_lossy().into_owned();
+        std::fs::write(&wav, b"a file that is there").unwrap();
+        let work = dir.join("work").to_string_lossy().into_owned();
+        let mut editor =
+            new_json(&json!({"path": wav, "workspace": work, "frames": 1000}).to_string()).unwrap();
+        let render = editor.add_source(FileSource {
+            path: format!("{work}/1-2-reversed-0.w64"),
+            peaks: format!("{work}/1-2-reversed-0.peaks"),
+            frames: 1000,
+            channels: 1,
+            rate: 48_000.0,
+            render: true,
+        });
+        editor.file.contents.parts =
+            parts::Tree::from_parts(&[part(render, 0, 1000)], &editor.rates_of()).unwrap();
+        let mut out = Outcome::default();
+        let said = editor.came_back(&mut out).expect("the render said");
+        assert!(said.ends_with(GONE) && said.contains("take"), "{said}");
+        assert_eq!(out.planned_steps.len(), 1, "the peaks of the file opened");
+        assert!(
+            std::path::Path::new(&work).is_dir(),
+            "the folder made again"
+        );
+        assert_eq!(editor.render_list(0, 1000).unwrap_err(), GONE);
+        let mut again = Outcome::default();
+        assert_eq!(editor.came_back(&mut again), None, "said once");
+        // the test's own folder
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
