@@ -2402,7 +2402,7 @@ impl App {
             }
             "out" | "err" | "result" | "info" => self.post(kind, text),
             "sys" => self.post("out", text),
-            "hidden" => {
+            "shadowed" => {
                 let names: Vec<&str> = m["data"]
                     .as_array()
                     .into_iter()
@@ -2410,11 +2410,7 @@ impl App {
                     .filter_map(Value::as_str)
                     .collect();
                 if !names.is_empty() {
-                    let says = format!(
-                        "Names that now hide {}: {}\n",
-                        self.lang.own_names,
-                        names.join(", ")
-                    );
+                    let says = format!("Shadowed {}: {}\n", self.lang.own_names, names.join(", "));
                     self.post("info", &says);
                 }
             }
@@ -3590,10 +3586,10 @@ mod tests {
         assert_eq!(codes(), ["s", "a", "b", "c", "e"]);
     }
 
-    /// **A name the session's evaluation hid is a notice**, in the words of
+    /// **A name the session's evaluation shadowed is a notice**, in the words of
     /// the session's language, and an empty list says nothing.
     #[test]
-    fn the_names_an_evaluation_hid_are_a_notice() {
+    fn the_names_an_evaluation_shadowed_are_a_notice() {
         use std::cell::RefCell;
         use std::rc::Rc;
         let notices = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -3611,17 +3607,17 @@ mod tests {
             Box::new(|| {}),
         );
         let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
-        app.on_py(json!({"type": "hidden", "id": 1, "data": ["sum", "min"]}));
-        app.on_py(json!({"type": "hidden", "id": 2, "data": []}));
-        let hides = |n: &String| n.starts_with("Names that now hide");
+        app.on_py(json!({"type": "shadowed", "id": 1, "data": ["sum", "min"]}));
+        app.on_py(json!({"type": "shadowed", "id": 2, "data": []}));
+        let shadows = |n: &String| n.starts_with("Shadowed");
         let said: Vec<String> = notices
             .borrow()
             .iter()
-            .filter(|n| hides(n))
+            .filter(|n| shadows(n))
             .cloned()
             .collect();
         let own = app.lang.own_names;
-        assert_eq!(said, [format!("Names that now hide {own}: sum, min\n")]);
+        assert_eq!(said, [format!("Shadowed {own}: sum, min\n")]);
     }
 
     /// **A quit saves the file it names**: shown as it is written, one with

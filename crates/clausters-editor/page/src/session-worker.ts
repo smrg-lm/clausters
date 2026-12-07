@@ -16,8 +16,8 @@
 //                   {op: "eval", id, code, file, line}
 //                   {op: "interrupt"}
 //   worker -> page  {type: "ready" | "out" | "err" | "result" | "done", id, text}
-//                   {type: "hidden", id, data}  the platform's globals the
-//                                               evaluation hid (names)
+//                   {type: "shadowed", id, data}  the platform's globals the
+//                                                 evaluation shadowed (names)
 //                   {type: "interrupted"}  the interrupt was taken
 
 import { parse } from "acorn";
@@ -28,7 +28,7 @@ const HOOK = "__clausters_editor__";
 
 /** **The platform's globals**, as the worker had them before any of its own
  *  or any evaluation's: one an evaluation binds to something else is
- *  reported (`hidden`), so an `Object.assign(globalThis, ...)` that brings its
+ *  reported (`shadowed`), so an `Object.assign(globalThis, ...)` that brings its
  *  own `Event` says so. Only the values of data properties are kept: an
  *  accessor (`onmessage`) is never read. */
 const PLATFORM = new Map<string, unknown>();
@@ -508,9 +508,9 @@ async function drain() {
         post("err", req.id, describeError(error));
       }
     } finally {
-      // what ran before an error may have hidden one too
-      const hidden = platform.filter((name) => !Object.is((globalThis as Record<string, unknown>)[name], PLATFORM.get(name)));
-      if (hidden.length) self.postMessage({ type: "hidden", id: req.id, data: hidden });
+      // what ran before an error may have shadowed one too
+      const shadowed = platform.filter((name) => !Object.is((globalThis as Record<string, unknown>)[name], PLATFORM.get(name)));
+      if (shadowed.length) self.postMessage({ type: "shadowed", id: req.id, data: shadowed });
       post("done", req.id);
     }
   }

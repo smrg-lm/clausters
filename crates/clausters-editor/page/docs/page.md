@@ -82,8 +82,8 @@ the page's storage, `/.config/clausters-editor/startup.mjs`, made from the
 page's the first time; saved, it runs from the session's next start.
 
 A name the library shares with the platform is the library's from then on:
-the startup code hides the platform's `Event` with the clausters `Event`,
-and the post window says so after it runs. Any evaluation that binds a
+the startup code shadows the platform's `Event` with the clausters `Event`,
+and the post window says so after it runs (`Shadowed globals: Event`). Any evaluation that binds a
 global of the platform to something else is told the same way.
 
 **There is no server to boot**: the page's engine is up before the session

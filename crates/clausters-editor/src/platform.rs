@@ -31,7 +31,7 @@ pub struct Language {
     /// What the session is when no environment is chosen.
     pub system: &'static str,
     /// **What the names the session starts with are called**, in the notice
-    /// that an evaluation hid some of them (a built-in, a global of the
+    /// that an evaluation shadowed some of them (a built-in, a global of the
     /// platform) by binding them to something else.
     pub own_names: &'static str,
 }
@@ -46,7 +46,7 @@ pub const PYTHON: Language = Language {
         clausters_apps::forms::ALL_FILES,
     ],
     system: "System Python",
-    own_names: "Python's built-ins",
+    own_names: "built-ins",
 };
 
 /// A page's session: JavaScript in a worker.
@@ -59,7 +59,7 @@ pub const JAVASCRIPT: Language = Language {
         clausters_apps::forms::ALL_FILES,
     ],
     system: "The page's worker",
-    own_names: "the platform's globals",
+    own_names: "globals",
 };
 
 /// **What a platform has beside what every one has**: what the menus and

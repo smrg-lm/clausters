@@ -356,7 +356,7 @@ try {
   const order = await post();
   check(order.indexOf("Startup code") >= 0 && order.indexOf("Startup code") < order.indexOf("-> 2"), "after the startup code");
   check(!order.includes("-> GuiHost"), "the default startup code shows no value");
-  check(order.includes("Names that now hide the platform's globals: Event"), "the default startup code says it hides the platform's Event");
+  check(order.includes("Shadowed globals: Event"), "the default startup code says it shadows the platform's Event");
   await sleep(1000);
 
   at = await run('const greeting = (name) => `Hello, ${name}`;\ngreeting("world")');
