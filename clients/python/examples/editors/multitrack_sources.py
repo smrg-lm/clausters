@@ -87,7 +87,7 @@ CHORD = gentake("chord", (sine(523.25) + sine(659.25) + sine(783.99)) * 0.2)
 
 # %%
 saved = MultitrackFile()
-saved.save(os.path.join(OUT, "multitrack_sources.json"))
+saved.save(os.path.join(OUT, "multitrack_sources.clmt"))
 
 session = Session.live()
 session.gui()          # the host, which holds the multitrack

@@ -25,7 +25,7 @@ program would.
   window holds is not opened twice: that window comes forward.
 
 **What it needs:** run ``edit_multitrack.py`` once first, which saves
-``clients/python/examples/out/edit_multitrack.json`` and its takes. A display
+``clients/python/examples/out/edit_multitrack.clmt`` and its takes. A display
 and a GPU adapter for the window.
 
 Run it from the repository root, where the path below starts -- as a script, or
@@ -46,7 +46,7 @@ from clausters.gui.editing import MultitrackFile
 # The multitrack and its table, as the file says them.
 
 # %%
-saved = MultitrackFile.open("clients/python/examples/out/edit_multitrack.json")
+saved = MultitrackFile.open("clients/python/examples/out/edit_multitrack.clmt")
 
 for id, source in sorted(saved.sources.items()):
     print(f"  source {id}: {source.location['at']}")

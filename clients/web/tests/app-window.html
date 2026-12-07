@@ -130,18 +130,18 @@
         const saved = new MultitrackFile();
         saved.multitrack = multitrack;
         saved.sources.set(1, Source.file("app_window.wav").shaped(1, frames, rate));
-        await saved.save("out/app_window_session.json");
+        await saved.save("out/app_window_session.clmt");
         const sessionEditor = await gui.edit(saved, { title: "stored session" });
         await until(async () => {
           try {
-            await sessionEditor.save("out/app_window_again.json");
+            await sessionEditor.save("out/app_window_again.clmt");
             return true;
           } catch (error) {
             if (!String(error?.message ?? error).includes("pending work")) throw error;
             return false;
           }
         }, "source measurement and session storage");
-        const reopened = await MultitrackFile.open("out/app_window_again.json");
+        const reopened = await MultitrackFile.open("out/app_window_again.clmt");
         if (reopened.sources.get(1)?.location.path !== "app_window.wav" || reopened.multitrack.tracks.length !== 1) {
           throw new Error("the stored session did not retain its track and relative source");
         }
@@ -151,14 +151,14 @@
         track.name = "after close";
         await sessionEditor.open();
         await until(async () => {
-          try { await sessionEditor.save("out/app_window_retained.json"); return true; }
+          try { await sessionEditor.save("out/app_window_retained.clmt"); return true; }
           catch (error) {
             if (!String(error?.message ?? error).includes("pending work")) throw error;
             return false;
           }
         }, "reopened source measurement and session storage");
         if (sessionEditor.multitrack !== multitrack) throw new Error("reopening retargeted the client object");
-        const retained = await MultitrackFile.open("out/app_window_retained.json");
+        const retained = await MultitrackFile.open("out/app_window_retained.clmt");
         if ([...retained.multitrack.tracks][0]?.name !== "after close" || retained.sources.get(1)?.location.path !== "app_window.wav") {
           throw new Error("reopening lost the retained contents or source location");
         }
@@ -184,14 +184,14 @@
         if (untitled.empty || untitled.path) {
           throw new Error(`the window did not open over a new session: ${JSON.stringify(untitled)}`);
         }
-        await empty.openFile("out/app_window_retained.json");
+        await empty.openFile("out/app_window_retained.clmt");
         const opened = await empty.query("file");
-        if (opened.path !== "out/app_window_retained.json" || empty.closed) {
+        if (opened.path !== "out/app_window_retained.clmt" || empty.closed) {
           throw new Error(`the window did not open the stored session: ${JSON.stringify(opened)}`);
         }
         const rival = new gui.editing.MultitrackEditor(null, { title: "rival" });
         await rival.open();
-        const refused = await rival.openFile("out/app_window_retained.json").then(() => null, (error) => error);
+        const refused = await rival.openFile("out/app_window_retained.clmt").then(() => null, (error) => error);
         if (!String(refused?.message ?? refused).includes("open in another window")) {
           throw new Error(`a session open in a window was opened twice: ${refused}`);
         }

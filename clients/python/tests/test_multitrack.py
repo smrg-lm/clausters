@@ -312,7 +312,8 @@ def test_a_file_keeps_where_a_pass_ends():
     takes it: none for a pass that rolls on -- which is not written --
     ``"contents"``, and a number of seconds for an end marker."""
     assert "end" not in MultitrackFile().write()
-    assert MultitrackFile.read({"format": DOCUMENT_FORMAT}).end is None
+    assert MultitrackFile.read({"format": DOCUMENT_FORMAT,
+                                "metadata": {"application": "multitrack"}}).end is None
     for end in ("contents", 12.5):
         written = MultitrackFile(end=end).write()
         assert written["end"] == end
@@ -334,7 +335,7 @@ def test_a_file_round_trips_with_its_table():
 def test_an_absent_arrangement_reads_as_an_empty_one_rather_than_as_nothing():
     # The crate's own rule, mirrored: a file always has a multitrack, possibly
     # empty, so nothing downstream has to ask whether there is one.
-    file = MultitrackFile.read({"format": DOCUMENT_FORMAT})
+    file = MultitrackFile.read({"format": DOCUMENT_FORMAT, "metadata": {"application": "multitrack"}})
     assert len(file.multitrack.tracks) == 0
     assert file.write() == {"format": DOCUMENT_FORMAT, "metadata": {"application": "multitrack"}}
 
@@ -409,7 +410,7 @@ def test_a_sequence_is_saved_as_a_file_and_the_user_s_is_never_written(tmp_path)
     folder.mkdir()
     file = MultitrackFile(sources={1: Source.events(opened), 2: Source.events(built),
                                          3: Source.events(events)})
-    path = file.save(folder / "s.json")
+    path = file.save(folder / "s.clmt")
     import json as _json
 
     written = _json.loads(open(path).read())["sources"]
@@ -450,8 +451,8 @@ def test_a_multitrack_in_a_project_names_and_writes_its_files_there(tmp_path):
         written = _json.loads(open(path).read())["sources"]
         return [written[id]["location"]["path"] for id in ("1", "2")]
 
-    file.path = str(project.path("old.json"))
-    assert saved(file.save(project.path("multitrack", "a.json"))) == [
+    file.path = str(project.path("old.clmt"))
+    assert saved(file.save(project.path("multitrack", "a.clmt"))) == [
         "../roll/lead.mid", "../audio/take.wav"]
     opened.events.add(1.0, Event(midinote=64, sustain=1.0))
     assert saved(file.save()) == ["../sequences/lead.mid", "../audio/take.wav"]
@@ -478,10 +479,11 @@ def test_a_file_field_a_newer_writer_added_survives():
 
 
 def test_a_file_names_its_application_and_another_s_is_refused():
-    # The file says whose it is, since every application's file is JSON: a
-    # file with no metadata is the multitrack's, another's is refused.
+    # The file says whose it is: a file that names no application is no
+    # application's, and one that names another is refused.
     assert MultitrackFile().write()["metadata"] == {"application": "multitrack"}
-    assert MultitrackFile.read({"format": DOCUMENT_FORMAT}).metadata["application"] == "multitrack"
+    with pytest.raises(ValueError):
+        MultitrackFile.read({"format": DOCUMENT_FORMAT})
     with pytest.raises(ValueError, match="roll"):
         MultitrackFile.read({"format": DOCUMENT_FORMAT, "metadata": {"application": "roll"}})
 
@@ -489,7 +491,7 @@ def test_a_file_names_its_application_and_another_s_is_refused():
 def test_a_format_2_file_opens_in_seconds():
     """An older file is read through the crate's migration: its beats go to
     seconds through the tempo map it saved, and it is written back current."""
-    old = {"format": 2, "multitrack": {
+    old = {"format": 2, "metadata": {"application": "multitrack"}, "multitrack": {
         "tempo": [{"at": 0.0, "bpm": 120.0}],
         "markers": [{"id": 1, "at": 8.0}],
         "tracks": [{"id": 1, "lanes": [{"id": 2, "regions": [{
@@ -660,7 +662,9 @@ def test_a_document_value_is_read_as_the_crate_reads_it():
     for kind, value in refused:
         with pytest.raises(ValueError):
             kind.read(value)
-    assert DocumentFile.read({"metadata": {}}).format == DOCUMENT_FORMAT
+    assert DocumentFile.read({"metadata": {"application": "multitrack"}}).format == DOCUMENT_FORMAT
+    with pytest.raises(ValueError):
+        DocumentFile.read({"metadata": {}})
     # A window the crate cannot read is carried whole, as a fill it does not
     # know, rather than refused.
     broken = {"fill": "window", "window": {"source": {"source": 1}}}
@@ -680,6 +684,7 @@ def test_a_source_the_general_tree_names_is_dangling_too():
     so one the table does not hold is reported, as the crate reads it."""
     file = MultitrackFile.read({
         "format": DOCUMENT_FORMAT,
+        "metadata": {"application": "multitrack"},
         "document": {"version": 1, "root": {
             "id": 5, "kind": "vector",
             "source": {"source": 9, "lifetime": "external", "generation": 0,

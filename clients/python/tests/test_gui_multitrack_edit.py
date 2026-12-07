@@ -37,7 +37,7 @@ class FakeHost:
         self.released_handler = None
         self.answers = {
             "playing": True,
-            "save": {"destination": "/songs/song.json"},
+            "save": {"destination": "/songs/song.clmt"},
             "output": {"tracks": {"1": [0.5]}, "starved": 0},
             "history": {"canUndo": True, "canRedo": False, "undoLabel": "rename",
                         "redoLabel": None},
@@ -144,7 +144,7 @@ class FakeHost:
         self.released_handler = (window, func)
 
 
-def a_file(path="/songs/song.json") -> MultitrackFile:
+def a_file(path="/songs/song.clmt") -> MultitrackFile:
     file = MultitrackFile()
     file.path = path
     return file
@@ -155,7 +155,7 @@ def test_open_app_opens_a_saved_file_in_the_multitrack_application():
     application = open_app(a_file(), host=host)
     assert isinstance(application, MultitrackEditor)
     assert host.calls[0] == ("open", "multitrack",
-                             {"title": "song.json", "path": "/songs/song.json",
+                             {"title": "song.clmt", "path": "/songs/song.clmt",
                               "keeps": True})
     assert application.window is not None and not application.closed
     assert open_app(a_file(), host=host) is application, "a second call finds it"
@@ -171,8 +171,8 @@ def test_open_app_opens_an_application_over_nothing_and_edit_the_view():
     with pytest.raises(ValueError, match="not both"):
         open_app(a_file(), app="multitrack", host=host)
     view = edit(a_file(), host=host)
-    assert host.calls[-1] == ("open", "multitrack", {"title": "song.json",
-                                                     "path": "/songs/song.json",
+    assert host.calls[-1] == ("open", "multitrack", {"title": "song.clmt",
+                                                     "path": "/songs/song.clmt",
                                                      "chrome": False, "keeps": True})
     assert not view.chrome
 
@@ -228,7 +228,7 @@ def test_the_scripts_multitrack_is_the_windows_while_it_is_open():
 
 def test_the_transport_and_the_save_are_calls_to_the_application():
     host = FakeHost()
-    editor = MultitrackEditor(a_file("/songs/other.json"), title="mix")
+    editor = MultitrackEditor(a_file("/songs/other.clmt"), title="mix")
     editor.open(host)
     editor.transport.play(1.0, 2.0, looping=True)
     assert host.calls[-1][2] == {"do": {"verb": "play", "looping": True,
@@ -239,8 +239,8 @@ def test_the_transport_and_the_save_are_calls_to_the_application():
     assert host.calls[-1][2] == {"do": {"verb": "locate", "at": 3.0}}
     assert editor.transport.playing
     assert editor.output["starved"] == 0
-    assert editor.save("/songs/song.json") == "/songs/song.json"
-    assert host.calls[-1][2] == {"do": {"verb": "save", "path": "/songs/song.json"}}
+    assert editor.save("/songs/song.clmt") == "/songs/song.clmt"
+    assert host.calls[-1][2] == {"do": {"verb": "save", "path": "/songs/song.clmt"}}
     # an undo is a step of the window's history, carried to its end
     host.answers["undo"] = True
     assert editor.undo() and host.calls[-1][2] == {"do": {"verb": "undo"}}
@@ -283,7 +283,7 @@ def test_a_window_that_lets_go_of_the_file_hands_the_multitrack_back():
     track.name = "edited in the window"
     replacement = Multitrack()
     replacement.tracks.add("replacement")
-    host.release(replacement.write(), "/songs/next.json")
+    host.release(replacement.write(), "/songs/next.clmt")
     assert not editor.closed, "the handler still holds the window"
     assert editor.multitrack is original
     assert track.name == "edited in the window", "what the window left it as"
@@ -327,8 +327,8 @@ def test_the_windows_file_verbs_hand_the_file_back():
     editor.new_file()
     assert host.calls[-1][2] == {"do": {"verb": "new_file"}}
     assert not editor.closed and editor.multitrack is original
-    editor.open_file("/songs/next.json")
-    assert host.calls[-1][2] == {"do": {"verb": "open", "path": "/songs/next.json"}}
+    editor.open_file("/songs/next.clmt")
+    assert host.calls[-1][2] == {"do": {"verb": "open", "path": "/songs/next.clmt"}}
     assert not editor.closed, "the window is still the handler's"
     editor.close_file()
     assert host.calls[-1][2] == {"do": {"verb": "close_file"}}
@@ -339,7 +339,7 @@ def test_a_window_a_file_left_goes_on_answering_its_own_verbs(gui_host, tmp_path
     """A window opened over nothing, on a real host: it holds a new, untitled
     file, opens one from a file, Close file hands that back and leaves the
     window empty, and its own close closes it."""
-    path = str(tmp_path / "kept.json")
+    path = str(tmp_path / "kept.clmt")
     MultitrackFile().save(path)
     editor = MultitrackEditor(None, title="empty")
     editor.open(gui_host)
@@ -381,21 +381,21 @@ def test_the_file_of_a_sequence_for_the_server_is_imported_and_opened(gui_host, 
     from clausters.seq.event import Event
 
     notes = EventSequence([(0.0, Event(instrument="pluck", midinote=72, sustain=0.4, pan=0.5))])
-    path = notes.save(tmp_path / "line.json")
+    path = notes.save(tmp_path / "line.clseq")
     file = MultitrackFile()
-    file.save(str(tmp_path / "work.json"))
+    file.save(str(tmp_path / "work.clmt"))
     editor = MultitrackEditor(file, title="work")
     editor.open(gui_host)
     [source] = editor.import_midi(path)
     editor.save()
     editor.close()
-    saved = MultitrackFile.open(str(tmp_path / "work.json"))
-    assert saved.sources[source].path == "line.json"
+    saved = MultitrackFile.open(str(tmp_path / "work.clmt"))
+    assert saved.sources[source].path == "line.clseq"
     roll = NotesEditor(EventSequence())
     roll.open(gui_host)
     roll.open_file(path)
     with pytest.raises(Exception, match="multitrack application"):
-        roll.open_file(tmp_path / "work.json")
+        roll.open_file(tmp_path / "work.clmt")
     roll.close()
 
 
@@ -423,7 +423,7 @@ def test_a_box_of_notes_opens_its_roll_for_the_script(gui_host, tmp_path):
     file = MultitrackFile()
     file.multitrack = multitrack
     file.sources[7] = Source.events(notes)
-    file.save(str(tmp_path / "notes.json"))
+    file.save(str(tmp_path / "notes.clmt"))
     editor = MultitrackEditor(file, title="notes")
     editor.open(gui_host)
     with pytest.raises(ValueError):

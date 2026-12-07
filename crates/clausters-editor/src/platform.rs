@@ -112,9 +112,6 @@ pub enum Read {
     Open,
     /// Opened again at start, as the last run left it.
     Reopen,
-    /// Picked in the project's tree: a document opens in its application, and
-    /// any other as a hand opens one.
-    Pick,
     /// Read again before the save of the window `win` writes over it, to
     /// know whether another program changed it.
     Check(i32),

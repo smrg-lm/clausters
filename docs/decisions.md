@@ -328,6 +328,7 @@ quoted title lands here, on the link to the entry.
 - [A window is found as it was left, and what it keeps is declared (2026-12-06)](decisions/apps.md#a-window-is-found-as-it-was-left-and-what-it-keeps-is-declared-2026-12-06)
 - [A file another program changed is read again when the window comes back (2026-12-06)](decisions/apps.md#a-file-another-program-changed-is-read-again-when-the-window-comes-back-2026-12-06)
 - [A project is open in one program at a time (2026-12-06)](decisions/apps.md#a-project-is-open-in-one-program-at-a-time-2026-12-06)
+- [An application's file has an extension of its own (2026-12-06)](decisions/apps.md#an-applications-file-has-an-extension-of-its-own-2026-12-06)
 
 ## [Notation](decisions/notation.md)
 

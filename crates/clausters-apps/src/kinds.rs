@@ -31,13 +31,18 @@ pub const AUDIO: &[FileType] = &[
 /// **The kinds of file an audio editor writes**: a take is saved as WAV.
 pub const AUDIO_WRITES: &[FileType] = &[WAV];
 
-/// **The kind of file a multitrack opens and saves**: its own, written
-/// as JSON.
-pub const MULTITRACKS: &[FileType] = &[FileType::new("Multitrack", &["json"])];
+/// **A multitrack's file**: its own, JSON in the envelope every
+/// application's file is, under an extension of its own so a dialog, Open
+/// Recent and the desktop tell it from any other JSON.
+pub const MULTITRACK: FileType = FileType::new("Multitrack", &["clmt"]);
 
-/// A sequence for the server in its own file, JSON: what one is written as,
-/// since no file of the field says its defs and their keys.
-pub const EVENTS: FileType = FileType::new("Sequence of events", &["json"]);
+/// **The kind of file a multitrack opens and saves.**
+pub const MULTITRACKS: &[FileType] = &[MULTITRACK];
+
+/// A sequence for the server in its own file: what one is written as, since
+/// no file of the field says its defs and their keys. JSON in the envelope,
+/// under an extension of its own, as a multitrack's.
+pub const EVENTS: FileType = FileType::new("Sequence of events", &["clseq"]);
 /// A Standard MIDI File: what MIDI 1.0 and MPE are written as, and a score
 /// exported for MIDI 1.0.
 pub const SMF: FileType = FileType::new("MIDI file", &["mid", "midi", "smf"]);
@@ -107,10 +112,10 @@ pub fn imported() -> Vec<FileType> {
 }
 
 /// **The kinds of file an application opens** ([`opens`]): sound, a score,
-/// MIDI. Every other file is text, or a document whose contents say.
+/// MIDI, a multitrack and a sequence of events. Every other file is text.
 #[must_use]
 pub fn applications() -> Vec<FileType> {
-    [AUDIO, SCORES, MIDI].concat()
+    [AUDIO, SCORES, MIDI, MULTITRACKS, &[EVENTS]].concat()
 }
 
 /// **What a surface that takes files of `kinds` declares** (the host's
@@ -169,41 +174,26 @@ pub fn renamed(path: &str, written: &[FileType]) -> String {
 pub enum Opens {
     /// The application of this name.
     App(String),
-    /// Any JSON: a document's says which application it belongs to
-    /// ([`application_of`]), and any other is text.
-    Json,
     /// A text editor, as everything no application opens.
     Text,
 }
 
 /// **What opens the file at `path`**, by its extension: sound the audio
-/// editor, a score the score editor (which a roll opens too), MIDI the roll.
+/// editor, a score the score editor (which a roll opens too), MIDI and a
+/// sequence of events the roll, a multitrack's file the multitrack.
 #[must_use]
 pub fn opens(path: &str) -> Opens {
+    let app = |name: &str| Opens::App(name.into());
     if is_of(path, AUDIO) {
-        Opens::App("audio".into())
+        app("audio")
     } else if is_of(path, SCORES) {
-        Opens::App("score".into())
-    } else if is_of(path, MIDI) {
-        Opens::App("notes".into())
-    } else if is_of(path, &[FileType::new("JSON", &["json"])]) {
-        Opens::Json
+        app("score")
+    } else if is_of(path, MIDI) || is_of(path, &[EVENTS]) {
+        app("notes")
+    } else if is_of(path, MULTITRACKS) {
+        app("multitrack")
     } else {
         Opens::Text
-    }
-}
-
-/// **The application the JSON document in `text` belongs to**, `None` for one
-/// that is no application's. The envelope is read and not the document, so an
-/// application's file it cannot read still opens there, which says why.
-#[must_use]
-pub fn application_of(text: &str) -> Option<String> {
-    let file: serde_json::Value = serde_json::from_str(text).ok()?;
-    file["format"].as_u64()?;
-    match file["metadata"]["application"].as_str() {
-        Some(application) => Some(application.to_string()),
-        // written before the envelope named it: the one there was
-        None => file["multitrack"].is_object().then(|| "multitrack".into()),
     }
 }
 
@@ -240,24 +230,14 @@ mod tests {
             ("/w/line.midi2", app("notes")),
             ("/w/page.mei", app("score")),
             ("/w/tune.abc", app("score")),
-            ("/w/song.json", Opens::Json),
+            ("/w/song.clmt", app("multitrack")),
+            ("/w/line.clseq", app("notes")),
+            ("/w/song.json", Opens::Text),
+            ("/w/clausters-project.json", Opens::Text),
             ("/w/main.py", Opens::Text),
             ("/w.mid/README", Opens::Text),
         ] {
             assert_eq!(opens(path), what, "{path}");
         }
-        let notes = crate::notes::file::write(&clausters_document::EventSequence::default());
-        let notes = String::from_utf8(notes.unwrap()).unwrap();
-        assert_eq!(application_of(&notes).as_deref(), Some("notes"));
-        assert_eq!(
-            application_of(r#"{"format": 4, "multitrack": {}}"#).as_deref(),
-            Some("multitrack")
-        );
-        assert_eq!(
-            application_of(r#"{"format": 1}"#),
-            None,
-            "a project's marker"
-        );
-        assert_eq!(application_of("[1, 2]"), None);
     }
 }

@@ -69,7 +69,7 @@ b = mt.tracks.add("two").active_take_lane.regions.add(
 saved = MultitrackFile(multitrack=mt)
 saved.sources[1] = Source.file("span_selected-660.wav").shaped(1, frames, rate)
 saved.sources[2] = Source.file("span_selected-990.wav").shaped(1, frames, rate)
-saved.save(out / "span_selected.json")
+saved.save(out / "span_selected.clmt")
 m = open_app(saved, title="multitrack")
 mtt = m.transport
 mtt.play()                # 660 then 990, the line moves

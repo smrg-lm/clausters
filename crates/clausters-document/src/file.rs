@@ -668,21 +668,13 @@ impl<'de> Deserialize<'de> for End {
     }
 }
 
-/// The application a file written before [`Metadata::application`] existed
-/// belongs to: the multitrack, the one application that had a document file
-/// then.
-fn unnamed_application() -> String {
-    "multitrack".to_string()
-}
-
 /// **What a document file says about itself**, beside what it holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Metadata {
-    /// The application the file belongs to. A file is opened by the
-    /// application it belongs to, so the name is written into it rather than
-    /// read off its extension, which every application's JSON shares. A file
-    /// written before it was named belongs to the multitrack.
-    #[serde(default = "unnamed_application")]
+    /// The application the file belongs to, which reads it and refuses a
+    /// file that names another or none. Its extension says the same to the
+    /// desktop and to a file dialog (`.clmt`, `.clseq`); this is what the
+    /// application checks.
     pub application: String,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
@@ -715,8 +707,7 @@ pub struct DocumentFile {
     /// The format this was written in. See [`FORMAT`].
     pub format: u32,
     /// What the file says about itself: the application it belongs to
-    /// ([`Metadata`]). Absent, it is the multitrack's.
-    #[serde(default = "default_metadata")]
+    /// ([`Metadata`]). A file without it is no application's.
     pub metadata: Metadata,
     /// The general tree, for what no application's contents hold.
     ///
@@ -744,10 +735,6 @@ pub struct DocumentFile {
     /// carried. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Extra::is_empty")]
     pub contents: Extra,
-}
-
-fn default_metadata() -> Metadata {
-    Metadata::of(&unnamed_application())
 }
 
 impl DocumentFile {

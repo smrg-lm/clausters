@@ -534,8 +534,6 @@ impl App {
     fn pick(&mut self, path: &str) {
         match kinds::opens(path) {
             Opens::App(app) => self.show_in(&app, path),
-            // its contents say which application it belongs to, if any
-            Opens::Json => self.platform.read(PathBuf::from(path), Read::Pick),
             Opens::Text => {
                 self.open_path(Path::new(path), Read::Open);
             }

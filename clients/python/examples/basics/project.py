@@ -64,7 +64,7 @@ melody = EventSequence([
     (beat, Event(instrument="project_chime", midinote=note, dur=0.5, amp=0.1, has_gate=True))
     for beat, note in [(0.0, 76), (0.5, 79), (1.0, 83), (1.5, 81), (2.0, 79)]
 ])
-melody.save(project.path("melody.json"))
+melody.save(project.path("melody.clseq"))
 session.close()
 
 # %% [markdown]
@@ -76,7 +76,7 @@ session.close()
 session = Session.live(project=project).activate()
 [chime] = session.server.query_defs("project_chime")
 print(chime.name, "is there" if chime.exists else "is not there")
-opened = EventSequence.open(project.path("melody.json"))
+opened = EventSequence.open(project.path("melody.clseq"))
 play(opened)
 
 # %%

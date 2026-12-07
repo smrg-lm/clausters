@@ -381,7 +381,7 @@ fn the_host_owns_a_multitrack_opened_from_a_file() {
             ..Multitrack::default()
         })
         .with_source(SourceId(1), Source::file("take.wav", Lifetime::Session));
-    let path = folder.join("song.json");
+    let path = folder.join("song.clmt");
     std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
 
     let mut host = host();
@@ -521,7 +521,7 @@ fn a_handed_multitrack_opens_untitled_and_its_handle_edits_it() {
         true
     );
     assert_eq!(name(&mut host), "a");
-    let path = folder.join("untitled.json");
+    let path = folder.join("untitled.clmt");
     let saved = ask(
         &mut host,
         def_id,
@@ -567,7 +567,7 @@ fn a_multitrack_with_unsaved_work_marks_its_title() {
     until(&mut host, "the edit never marked the title", |host| {
         title(host) == "*song"
     });
-    let path = folder.join("song.json");
+    let path = folder.join("song.clmt");
     let saved = ask(
         &mut host,
         def_id,
@@ -576,11 +576,11 @@ fn a_multitrack_with_unsaved_work_marks_its_title() {
     assert!(saved.get("raised").is_none(), "{saved}");
     // saved, it names its file
     until(&mut host, "the save never took the mark away", |host| {
-        title(host) == "song.json - song"
+        title(host) == "song.clmt - song"
     });
     ask(&mut host, def_id, json!({"do": {"verb": "undo"}}));
     until(&mut host, "the undo never marked the title", |host| {
-        title(host) == "*song.json - song"
+        title(host) == "*song.clmt - song"
     });
     host.close_audio(def_id);
     let _ = std::fs::remove_dir_all(&folder);
@@ -609,7 +609,7 @@ fn an_untitled_multitrack_is_saved_through_the_save_as_form() {
     assert!(!up(&host), "no dialog is up");
     let save = host.event_message(def_id, 1, vec![OscType::String("save".into())]);
     assert!(host.deliver(def_id, &save));
-    let path = folder.join("named.json");
+    let path = folder.join("named.clmt");
     choose_in(&mut host, def_id, dialog, &path.display().to_string());
     until(&mut host, "the dialog never went", |h| !up(h));
     // the file is on the disk before the save lands, and the multitrack is
@@ -644,7 +644,7 @@ fn an_empty_window_opens_a_multitrack_from_its_file_menu() {
     let folder = std::env::temp_dir().join(format!("host-file-menu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("chosen.json");
+    let path = folder.join("chosen.clmt");
     std::fs::write(
         &path,
         serde_json::to_string(&MultitrackFile::new(Document::empty())).unwrap(),
@@ -753,7 +753,7 @@ fn a_multitrack_with_a_box_of_notes(folder: &std::path::Path) -> std::path::Path
             ..Multitrack::default()
         })
         .with_source(SourceId(5), source);
-    let path = folder.join("notes.json");
+    let path = folder.join("notes.clmt");
     std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     path
 }
@@ -2116,7 +2116,7 @@ fn a_multitrack_already_open_brings_its_window_forward() {
     let folder = std::env::temp_dir().join(format!("host-mt-held-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("song.json");
+    let path = folder.join("song.clmt");
     std::fs::write(
         &path,
         serde_json::to_string(&MultitrackFile::new(Document::empty())).unwrap(),
@@ -2151,7 +2151,7 @@ fn a_multitrack_already_open_brings_its_window_forward() {
             .any(|e| matches!(e, HostEffect::Raise(id) if *id == window));
         (answer, raised)
     };
-    let options = json!({"path": format!("{}/./song.json", folder.display())}).to_string();
+    let options = json!({"path": format!("{}/./song.clmt", folder.display())}).to_string();
     let open = |host: &mut Host, seq: i32, client: ClientId| {
         door(
             host,
@@ -3297,7 +3297,7 @@ fn song_file(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
             ..Multitrack::default()
         })
         .with_source(SourceId(1), Source::file("take.wav", Lifetime::Session));
-    let path = folder.join("song.json");
+    let path = folder.join("song.clmt");
     std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
     (folder, path)
 }
@@ -3690,12 +3690,12 @@ fn a_save_all_waits_for_each_place_and_stops_at_one_not_given() {
     // again, a place given to each
     save_all(&mut host);
     for (n, &w) in windows.iter().enumerate() {
-        let path = folder.join(format!("{n}.json"));
+        let path = folder.join(format!("{n}.clmt"));
         choose_in(&mut host, w, dialogs[n], &path.display().to_string());
     }
     until(&mut host, "the quit never ended", |h| h.quit.is_none());
     assert!(host.at_risk.is_empty());
-    assert!(folder.join("0.json").exists() && folder.join("1.json").exists());
+    assert!(folder.join("0.clmt").exists() && folder.join("1.clmt").exists());
     let _ = std::fs::remove_dir_all(&folder);
 }
 

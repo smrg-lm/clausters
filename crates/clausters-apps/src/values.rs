@@ -181,6 +181,7 @@ mod tests {
         let written = answer(&json!({ "sequence_write": read }))["value"].clone();
         assert_eq!(written["extension"], "mid");
         let doc = json!({"format": clausters_document::file::FORMAT,
+            "metadata": {"application": "multitrack"},
             "sources": {"1": {"location": {"at": "events", "sequence": read},
                               "lifetime": "session", "generation": 0},
                         "2": {"location": {"at": "events", "sequence": read},
@@ -214,6 +215,7 @@ mod tests {
         // in a project, its sequences are the project's; a name read in
         // another folder is written from this one
         let doc = json!({"format": clausters_document::file::FORMAT,
+            "metadata": {"application": "multitrack"},
             "sources": {"1": {"location": {"at": "events", "sequence": read},
                               "lifetime": "session", "generation": 0},
                         "2": {"location": {"at": "file", "path": "take.wav"},
@@ -239,6 +241,7 @@ mod tests {
     fn a_multitrack_names_what_its_tree_and_its_regions_name() {
         let doc = json!({
             "format": clausters_document::file::FORMAT,
+            "metadata": {"application": "multitrack"},
             "document": {"version": 1, "root": {"id": 5, "kind": "vector",
                 "source": {"source": 9, "lifetime": "external", "generation": 0,
                            "range": {"start": 0, "end": 48000}},

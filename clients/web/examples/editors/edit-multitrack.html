@@ -132,7 +132,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       same files, the same sequence of notes, the same multitrack written
       plainly, the same multitrack, and the same one `openApp` over it. The files
       are in the page's own storage (the origin private file system, `opfs`),
-      out/edit_multitrack.json beside its takes, where load-multitrack.html
+      out/edit_multitrack.clmt beside its takes, where load-multitrack.html
       opens it again.
 
       The multitrack runs over memory the page shares with its threads, which a
@@ -291,7 +291,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
 
         saved.sources.set(7, Source.events(keys));
 
-        log(`wrote ${await saved.save("out/edit_multitrack.json")}`);
+        log(`wrote ${await saved.save("out/edit_multitrack.clmt")}`);
 
         // ---- one verb ----
         // A saved multitrack opens in the GUI host's multitrack editor,

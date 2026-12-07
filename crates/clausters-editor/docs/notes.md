@@ -102,7 +102,9 @@ curves, and which lanes are offered.
 
 A roll opened over a file has a file of its own: New, Open..., Close File,
 Save and Save As... Save writes the format's file: MEI for notation, a
-Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0. A roll over
+Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0, and a
+`.clseq` file for a sequence of events, whose notes name the def they play and
+every key they give it, which no MIDI file says. A roll over
 a multitrack's box, or opened beside another window over the same sequence, is
 a view of that document and has no file verbs.
 

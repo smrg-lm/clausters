@@ -1319,7 +1319,7 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     let out = e.event(&window_verb("save"), 1);
     assert!(out.save.is_none());
     let told = serde_json::to_string(&out.answer).unwrap();
-    assert!(told.contains("untitled.json"), "{told}");
+    assert!(told.contains("untitled.clseq"), "{told}");
     let said = |e: &mut NotesEditor, name: &str, tag: &str| {
         let event = Event {
             addr: "/gui_event".into(),
@@ -1341,17 +1341,17 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
     let out = e.event(&chosen, 1);
     assert_eq!(out.save.as_deref(), Some("/tmp/a roll.mid"));
     // a path the host said: Save names it at once
-    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.json"}"#);
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.clseq"}"#);
     let out = e.event(&window_verb("save"), 1);
-    assert_eq!(out.save.as_deref(), Some("/tmp/b.json"));
+    assert_eq!(out.save.as_deref(), Some("/tmp/b.clseq"));
     // a file of another format is not saved over: it asks, offering the name
     // the sequence is written under
     call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/c.mid"}"#);
     let out = e.event(&window_verb("save"), 1);
     assert!(out.save.is_none());
     let told = serde_json::to_string(&out.answer).unwrap();
-    assert!(told.contains("/tmp/c.json"), "{told}");
-    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.json"}"#);
+    assert!(told.contains("/tmp/c.clseq"), "{told}");
+    call_json(&mut e, r#"{"verb": "sync", "path": "/tmp/b.clseq"}"#);
     // a change the file does not hold, and a close
     assert!(!e.unsaved());
     sequence.lock().unwrap().events.pop();
@@ -1368,7 +1368,7 @@ fn a_roll_with_a_file_saves_and_asks_before_a_close_loses_work() {
 fn a_save_over_a_file_another_program_changed_asks_first() {
     let dir = std::env::temp_dir().join(format!("clausters-roll-over-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("held.json");
+    let path = dir.join("held.clseq");
     let at = path.to_str().unwrap().to_string();
     std::fs::write(&path, b"as read").unwrap();
     let (mut e, ids) = holder(shared());
@@ -1411,7 +1411,7 @@ fn a_save_over_a_file_another_program_changed_asks_first() {
 fn a_file_changed_on_disk_is_read_again_or_asked_about() {
     let dir = std::env::temp_dir().join(format!("clausters-roll-back-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("held.json");
+    let path = dir.join("held.clseq");
     let at = path.to_str().unwrap().to_string();
     std::fs::write(&path, b"as read").unwrap();
     let sequence = shared();

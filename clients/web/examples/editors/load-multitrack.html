@@ -43,7 +43,7 @@ window left it (<code>editor.closed</code> turns true), and the window goes on
 as the host's own, asking before it loses unsaved work. A multitrack another
 window holds is not opened twice: that window comes forward.
 <b>What it needs:</b> open <code>edit-multitrack.html</code> once first, on the
-same origin, which saves <code>out/edit_multitrack.json</code> and its takes.</div>
+same origin, which saves <code>out/edit_multitrack.clmt</code> and its takes.</div>
       <button id="run">reopen the multitrack</button>
       <div id="stage"></div>
       <pre id="log"></pre>
@@ -78,7 +78,7 @@ same origin, which saves <code>out/edit_multitrack.json</code> and its takes.</d
 
         // ---- open ----
         // The multitrack and its table, as the file says them.
-        const saved = await MultitrackFile.open("out/edit_multitrack.json");
+        const saved = await MultitrackFile.open("out/edit_multitrack.clmt");
         for (const [id, source] of [...saved.sources].sort(([a], [b]) => a - b)) {
           log(`  source ${id}: ${source.location.at}`);
         }

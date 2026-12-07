@@ -130,7 +130,7 @@ beside the multitrack, and the file this page wrote stays as it was.</div>
         // A multitrack with a file of its own, so an import has a folder to copy
         // into.
         const saved = new MultitrackFile();
-        await saved.save("out/import_multitrack.json");
+        await saved.save("out/import_multitrack.clmt");
 
         const session = await Session.embed();
         await session.gui();   // the host, which holds the multitrack

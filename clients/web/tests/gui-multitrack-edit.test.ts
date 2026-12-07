@@ -42,7 +42,7 @@ class FakeHost {
     left: unknown = null;
     answers: Record<string, unknown> = {
         playing: true,
-        save: { destination: "/songs/song.json" },
+        save: { destination: "/songs/song.clmt" },
         output: { tracks: { "1": [0.5] }, starved: 0 },
         history: { canUndo: true, canRedo: false, undoLabel: "rename", redoLabel: null },
     };
@@ -69,7 +69,7 @@ class FakeHost {
     }
 
     async appWindows(): Promise<{ window: number; app: string; title: string; held: boolean; path: string | null }[]> {
-        return [{ window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.json" }];
+        return [{ window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.clmt" }];
     }
 
     async callApp(window: number | { id: number }, call: Call): Promise<unknown> {
@@ -189,7 +189,7 @@ class FakeHost {
     }
 }
 
-function aFile(path = "/songs/song.json"): MultitrackFile {
+function aFile(path = "/songs/song.clmt"): MultitrackFile {
     const file = new MultitrackFile();
     file.path = path;
     return file;
@@ -199,12 +199,12 @@ test("openApp opens a saved file in the multitrack application", async () => {
     const host = new FakeHost();
     const editor = await openApp(aFile(), { host: host as unknown as GuiHost });
     assert.ok(editor instanceof MultitrackEditor);
-    assert.deepEqual(host.calls[0], ["open", "multitrack", { title: "song.json", path: "/songs/song.json", keeps: true }]);
+    assert.deepEqual(host.calls[0], ["open", "multitrack", { title: "song.clmt", path: "/songs/song.clmt", keeps: true }]);
     assert.ok(editor.window !== null && !editor.closed);
     assert.equal(await openApp(aFile(), { host: host as unknown as GuiHost }), editor, "a second call finds it");
     const view = await edit(aFile(), { host: host as unknown as GuiHost });
     assert.deepEqual(host.calls.filter((c) => c[0] === "open").at(-1), [
-        "open", "multitrack", { title: "song.json", path: "/songs/song.json", chrome: false, keeps: true },
+        "open", "multitrack", { title: "song.clmt", path: "/songs/song.clmt", chrome: false, keeps: true },
     ]);
     assert.equal(view.chrome, false);
 });
@@ -280,7 +280,7 @@ test("what a hand does in the window reaches the page's multitrack", async () =>
 
 test("the transport and the save are calls to the application", async () => {
     const host = new FakeHost();
-    const editor = new MultitrackEditor(aFile("/songs/other.json"), { title: "mix" });
+    const editor = new MultitrackEditor(aFile("/songs/other.clmt"), { title: "mix" });
     await editor.open(host as unknown as GuiHost);
     await editor.transport.play(1.0, 2.0, { looping: true });
     assert.deepEqual(host.last(), { do: { verb: "play", looping: true, range: [1.0, 2.0] } });
@@ -290,8 +290,8 @@ test("the transport and the save are calls to the application", async () => {
     assert.deepEqual(host.last(), { do: { verb: "locate", at: 3.0 } });
     assert.equal(await editor.transport.playing(), true);
     assert.equal((await editor.output()).starved, 0);
-    assert.equal(await editor.save("/songs/song.json"), "/songs/song.json");
-    assert.deepEqual(host.last(), { do: { verb: "save", path: "/songs/song.json" } });
+    assert.equal(await editor.save("/songs/song.clmt"), "/songs/song.clmt");
+    assert.deepEqual(host.last(), { do: { verb: "save", path: "/songs/song.clmt" } });
     // an undo is a step of the window's history, carried to its end
     host.answers.undo = true;
     assert.equal(await editor.undo(), true);
@@ -339,7 +339,7 @@ test("a window that lets go of the file hands the multitrack back", async () => 
     await editor.output();
     const replacement = new Multitrack();
     replacement.tracks.add("replacement");
-    host.release(replacement.write(), "/songs/next.json");
+    host.release(replacement.write(), "/songs/next.clmt");
     assert.ok(!editor.closed, "the handler still holds the window");
     assert.equal(editor.multitrack, original);
     assert.equal(track.name, "edited in the window", "what the window left it as");
@@ -386,8 +386,8 @@ test("the window's file verbs hand the file back", async () => {
     assert.deepEqual(host.last(), { do: { verb: "new_file" } });
     assert.ok(!editor.closed);
     assert.equal(editor.multitrack, original);
-    await editor.openFile("/songs/next.json");
-    assert.deepEqual(host.last(), { do: { verb: "open", path: "/songs/next.json" } });
+    await editor.openFile("/songs/next.clmt");
+    assert.deepEqual(host.last(), { do: { verb: "open", path: "/songs/next.clmt" } });
     assert.ok(!editor.closed, "the window is still the handler's");
     await editor.closeFile();
     assert.deepEqual(host.last(), { do: { verb: "close_file" } });
@@ -434,7 +434,7 @@ test("a window open already is listed and taken by its id", async () => {
     const { appWindows } = await import("../src/gui/editing/index.ts");
     const [listed] = await appWindows(host as unknown as GuiHost);
     assert.deepEqual(listed, {
-        window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.json",
+        window: 9, app: "multitrack", title: "raw", held: false, path: "/songs/raw.clmt",
     });
     const editor = await openApp(null, { window: listed!, host: host as unknown as GuiHost });
     assert.ok(editor instanceof MultitrackEditor);

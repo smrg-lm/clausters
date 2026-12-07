@@ -44,13 +44,17 @@ fn a_file_keeps_where_a_pass_ends() {
     use clausters_document::End;
     assert_eq!(saved().end, End::Contents, "as the client wrote it");
     let read = |end: &str| {
-        serde_json::from_str::<MultitrackFile>(&format!(r#"{{"format": 5, "end": {end}}}"#))
-            .map(|doc| doc.end)
+        serde_json::from_str::<MultitrackFile>(&format!(
+            r#"{{"format": 5, "metadata": {{"application": "multitrack"}}, "end": {end}}}"#
+        ))
+        .map(|doc| doc.end)
     };
     assert_eq!(read("null").unwrap(), End::Open);
     assert_eq!(read("12.5").unwrap(), End::At(12.5));
     assert!(read(r#""later""#).is_err());
-    let open: MultitrackFile = serde_json::from_str(r#"{"format": 5}"#).unwrap();
+    let open: MultitrackFile =
+        serde_json::from_str(r#"{"format": 5, "metadata": {"application": "multitrack"}}"#)
+            .unwrap();
     assert_eq!(open.end, End::Open);
     assert!(
         serde_json::to_value(&open).unwrap().get("end").is_none(),

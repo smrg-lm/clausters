@@ -33,14 +33,14 @@ What it shows, in the order the cells run:
 **Handing it to a host with no language attached** is the other half, and it
 does not need this script: what it writes is the format, so ::
 
-    clausters-gui --multitrack examples/out/multitrack.json
+    clausters-gui --multitrack examples/out/multitrack.clmt
 
 opens the same multitrack in a window with no Python behind it -- the tracks, the
 boxes and their curves, edited and saved by the host itself. It is worth doing
 once after a change to the editing path, because it is the configuration where
 anything the client fills in for the host stops being filled in.
 
-The two files it writes go to ``examples/out/`` (``multitrack.json`` and
+The two files it writes go to ``examples/out/`` (``multitrack.clmt`` and
 ``multitrack-take.wav``), the git-ignored directory every generator in this tree
 writes to.
 
@@ -206,7 +206,7 @@ saved.sources[TAKE] = Source.file(os.path.basename(take_path)).shaped(
 #: rather than pretending.
 saved.sources[2] = Source.volatile()
 
-path = saved.save(os.path.join(OUT, "multitrack.json"))
+path = saved.save(os.path.join(OUT, "multitrack.clmt"))
 print(f"wrote {path} ({os.path.getsize(path)} B)")
 
 # %% [markdown]

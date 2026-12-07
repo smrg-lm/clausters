@@ -365,13 +365,13 @@ def test_a_sequence_for_the_server_has_a_file_of_its_own(tmp_path):
     seq = EventSequence(tempo_map=TempoMap(1.5))
     seq.events.add(0.0, {"instrument": "pluck", "midinote": 60, "sustain": 1.0, "pan": -0.25})
     seq.automation.add({"control": "cutoff"}, [(0.0, 0.5), (2.0, 1.0)])
-    path = tmp_path / "line.json"
+    path = tmp_path / "line.clseq"
     assert seq.save(path) == str(path)
     assert "".join(path.read_text().split()) == OWN_FILE
     back = EventSequence.open(path)
     assert back.format == "events"
     assert back.data() == seq.data()
-    other = tmp_path / "other.json"
+    other = tmp_path / "other.clseq"
     other.write_text('{"format": 5, "metadata": {"application": "multitrack"}}')
     with pytest.raises(ValueError, match="multitrack application"):
         EventSequence.open(other)

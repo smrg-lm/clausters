@@ -1822,7 +1822,8 @@ switch of mode.
 - **The flags name the applications**: `--multitrack`, `--score`, `--audio`
   and `--roll`. `--session` is gone, with no alias: the project is before
   1.0 and no client launches the host with it.
-- **A session file stays `.json`, and says whose it is.** Every
+- **A session file stays `.json`, and says whose it is.** *(Superseded:
+  see "An application's file has an extension of its own (2026-12-06)" below; the metadata stays and the default went.)* Every
   application's file is JSON, so the extension cannot tell them apart; the
   file's `metadata` names the application (`{"application": "multitrack"}`).
   The three writers (the crate, both clients) write it, every reader defaults
@@ -2441,3 +2442,30 @@ second instance of a code editor does, unless the project was only the
 one its last run was in, and then it starts in none; a standalone host
 ends with the reason. A running host asked to go to it stays where it
 is and answers why.
+
+## An application's file has an extension of its own (2026-12-06)
+
+**Context.** The multitrack's file and the roll's sequence of events were
+both `.json`, told apart only by the `metadata` inside. Open Recent filters by
+extension, so the multitrack and the roll listed every JSON a program had
+opened (`clausters-project.json`, a configuration, a file of the code
+editor), and a reader that took a file without metadata as the multitrack's
+opened the project's marker as an empty multitrack, under its name.
+
+**Decision** (the user's).
+
+- **Each application's file has an extension of its own**, its contents still
+  JSON in the envelope every application's file is: `.clmt` for a multitrack,
+  `.clseq` for a sequence of events. A dialog, Open Recent and the desktop
+  tell them from any other JSON, and the code editor opens each in its
+  application by its name, as it opens a sound file or a score; a `.json` is
+  text.
+- **The metadata stays, as what the application checks**, and it has no
+  default: a file that names no application is no application's, and every
+  reader refuses it as it refuses one that names another.
+- **No file written before is read.** The project is before 1.0: a `.json`
+  multitrack or sequence is not opened by its application, and one without
+  metadata is refused.
+- `clausters-project.json` keeps its name: it is a folder's marker, read by
+  name, and no application opens it.
+

@@ -6,7 +6,7 @@ window onto a sound file or a sequence (its **source**), and moving, trimming or
 fading the box changes only where and how much of the source is heard. Six
 boxes over one sound file are six regions and one source.
 
-A multitrack is saved as a `.json` file, which names its sources where they
+A multitrack is saved as a `.clmt` file, which names its sources where they
 are. In a project its `audio/`, `sequences/` and `peaks/` folders are the
 project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 
@@ -116,7 +116,7 @@ the window.
 from clausters import open_app
 from clausters.gui.editing import MultitrackFile
 
-file = MultitrackFile.open("song.json")
+file = MultitrackFile.open("song.clmt")
 multitrack = file.multitrack
 editor = open_app(file)
 drums = multitrack.tracks.add("drums")
@@ -131,7 +131,7 @@ editor.save()
 import { openApp } from "clausters";
 import { MultitrackFile } from "clausters/gui/editing";
 
-const file = await MultitrackFile.open("song.json");
+const file = await MultitrackFile.open("song.clmt");
 const multitrack = file.multitrack;
 const editor = await openApp(file);
 const drums = multitrack.tracks.add("drums");

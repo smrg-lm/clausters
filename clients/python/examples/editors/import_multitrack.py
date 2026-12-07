@@ -91,7 +91,7 @@ MELODY_FILE = MELODY.save(os.path.join(OUT, "import_multitrack-melody.mid"))
 
 # %%
 saved = MultitrackFile()
-saved.save(os.path.join(OUT, "import_multitrack.json"))
+saved.save(os.path.join(OUT, "import_multitrack.clmt"))
 
 session = Session.live()
 session.gui()          # the host, which holds the multitrack

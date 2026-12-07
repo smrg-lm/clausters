@@ -115,7 +115,7 @@ fn a_source_only_a_region_names_is_still_reported_missing() {
 
 #[test]
 fn a_top_level_field_a_newer_writer_added_survives_a_save() {
-    let json = r#"{"format":1,"document":{"version":1,"root":{"id":1,"kind":"clang"}},
+    let json = r#"{"format":1,"metadata":{"application":"multitrack"},"document":{"version":1,"root":{"id":1,"kind":"clang"}},
                    "mixer":{"buses":[{"id":1,"name":"reverb"}]}}"#;
     let doc: MultitrackFile = serde_json::from_str(json).unwrap();
     assert!(doc.contents.contains_key("mixer"));
@@ -277,6 +277,7 @@ fn a_format_2_file_is_migrated_through_its_own_tempo_map() {
     use serde_json::json;
     let old = json!({
         "format": 2,
+        "metadata": {"application": "multitrack"},
         "multitrack": {
             "tempo": [{"at": 0.0, "bpm": 120.0}, {"at": 4.0, "bpm": 60.0}],
             "markers": [{"id": 9, "at": 8.0}],
@@ -353,9 +354,9 @@ fn a_file_names_its_application_and_another_s_is_refused() {
     let written = serde_json::to_value(MultitrackFile::new(Document::empty())).unwrap();
     assert_eq!(written["metadata"]["application"], APPLICATION);
 
-    let older = serde_json::json!({"format": FORMAT});
-    let doc = MultitrackFile::read(older).expect("a file with no metadata reads");
-    assert_eq!(doc.metadata.application, APPLICATION);
+    // a file that names no application is no application's
+    let nameless = serde_json::json!({"format": FORMAT});
+    assert!(MultitrackFile::read(nameless).is_err());
 
     let other = serde_json::json!({"format": FORMAT, "metadata": {"application": "roll"}});
     let refused = MultitrackFile::read(other).unwrap_err().to_string();

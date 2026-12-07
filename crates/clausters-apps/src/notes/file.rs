@@ -75,7 +75,7 @@ pub fn extension(format: Format) -> &'static str {
         Format::Notation => "mei",
         Format::Midi(MidiSpec::Midi2) => "midi2",
         Format::Midi(_) => "mid",
-        Format::Events => "json",
+        Format::Events => "clseq",
     }
 }
 
@@ -416,7 +416,7 @@ mod tests {
         let bytes = write(&sequence).unwrap();
         assert!(is_sequence(&bytes) && !is_midi(&bytes));
         assert_eq!(read(&bytes, None).unwrap(), sequence);
-        assert_eq!(extension(Format::Events), "json");
+        assert_eq!(extension(Format::Events), "clseq");
         assert_eq!(written(Format::Events), [EVENTS]);
         let refused = crate::multitrack::file::MultitrackFile::read_slice(&bytes).unwrap_err();
         assert!(

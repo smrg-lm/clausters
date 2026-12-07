@@ -87,11 +87,11 @@ def test_a_host_started_elsewhere_opens_and_saves_in_the_script_s_folder(
     multitrack = MultitrackEditor(Multitrack())
     multitrack.open(gui_host)
     try:
-        assert multitrack.save("piece.json") == str(tmp_path / "piece.json")
+        assert multitrack.save("piece.clmt") == str(tmp_path / "piece.clmt")
         multitrack.import_audio("take.wav")
         multitrack.save()
-        multitrack.open_file("piece.json")
-        assert (tmp_path / "piece.json").exists()
+        multitrack.open_file("piece.clmt")
+        assert (tmp_path / "piece.clmt").exists()
     finally:
         multitrack.close()
 

@@ -515,7 +515,7 @@ test("the multitrack inside the file is the same multitrack", async () => {
 });
 
 test("an absent multitrack reads as an empty one rather than as nothing", () => {
-    const file = MultitrackFile.read({ format: DOCUMENT_FORMAT });
+    const file = MultitrackFile.read({ format: DOCUMENT_FORMAT, metadata: { application: "multitrack" } });
     assert.equal(file.multitrack.tracks.length, 0);
     assert.deepEqual(file.write(),
         { format: DOCUMENT_FORMAT, metadata: { application: "multitrack" } });
@@ -535,7 +535,7 @@ test("a file keeps where a pass ends", () => {
     // takes it: none for a pass that rolls on -- which is not written --
     // "contents", and a number of seconds for an end marker.
     assert.ok(!("end" in new MultitrackFile().write()));
-    assert.equal(MultitrackFile.read({ format: DOCUMENT_FORMAT }).end, null);
+    assert.equal(MultitrackFile.read({ format: DOCUMENT_FORMAT, metadata: { application: "multitrack" } }).end, null);
     for (const end of ["contents", 12.5] as const) {
         const file = new MultitrackFile();
         file.end = end;
@@ -553,10 +553,10 @@ test("a file field a newer writer added survives", () => {
 });
 
 test("a file names its application and another's is refused", () => {
-    // The file says whose it is, since every application's file is JSON: a
-    // file with no metadata is the multitrack's, another's is refused.
+    // The file says whose it is: a file that names no application is no
+    // application's, and one that names another is refused.
     assert.deepEqual(new MultitrackFile().write().metadata, { application: "multitrack" });
-    assert.equal(MultitrackFile.read({ format: DOCUMENT_FORMAT }).metadata.application, "multitrack");
+    assert.throws(() => MultitrackFile.read({ format: DOCUMENT_FORMAT }));
     assert.throws(
         () => MultitrackFile.read({ format: DOCUMENT_FORMAT, metadata: { application: "roll" } }),
         /roll/);
@@ -566,7 +566,7 @@ test("a format 2 file opens in seconds", async () => {
     // An older file is read through the crate's migration: its beats go to
     // seconds through the tempo map it saved, and it is written back current.
     await loadCore();
-    const old = { format: 2, multitrack: {
+    const old = { format: 2, metadata: { application: "multitrack" }, multitrack: {
         tempo: [{ at: 0.0, bpm: 120.0 }],
         markers: [{ id: 1, at: 8.0 }],
         tracks: [{ id: 1, lanes: [{ id: 2, regions: [{
@@ -733,7 +733,7 @@ test("a source the general tree names is dangling too", () => {
     // A node of the file's general tree names a source as a region does,
     // so one the table does not hold is reported, as the crate reads it.
     const file = MultitrackFile.read({
-        format: DOCUMENT_FORMAT,
+        format: DOCUMENT_FORMAT, metadata: { application: "multitrack" },
         document: {
             version: 1,
             root: {

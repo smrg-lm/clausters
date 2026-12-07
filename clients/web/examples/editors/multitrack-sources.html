@@ -123,7 +123,7 @@ only, a row of the list on no track.</div>
         // Both files brought in as sources only: no track yet, the list shows
         // them.
         const saved = new MultitrackFile();
-        await saved.save("out/multitrack_sources.json");
+        await saved.save("out/multitrack_sources.clmt");
 
         const session = await Session.embed();
         await session.gui();   // the host, which holds the multitrack

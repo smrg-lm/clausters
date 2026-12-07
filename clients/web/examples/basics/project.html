@@ -91,10 +91,10 @@ between the two: the second finds the project as the first left it.</div>
             new Event({ instrument: "project_chime", midinote: note, dur: 0.5, amp: 0.1, hasGate: true }),
           ]),
         );
-        await melody.save(project.path("melody.json"));
+        await melody.save(project.path("melody.clseq"));
         await session.close();
         session = null;
-        log("sent project_chime and saved melody.json, both in the project");
+        log("sent project_chime and saved melody.clseq, both in the project");
       }
 
       // ---- the second program ----
@@ -104,7 +104,7 @@ between the two: the second finds the project as the first left it.</div>
         session = (await Session.embed({ project })).activate();
         const [chime] = await session.server.queryDefs(["project_chime"]);
         log(`${chime.name} ${chime.exists ? "is there" : "is not there"}`);
-        const opened = await EventSequence.open(project.path("melody.json"));
+        const opened = await EventSequence.open(project.path("melody.clseq"));
         await play(opened);
       }
 

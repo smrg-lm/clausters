@@ -230,7 +230,11 @@ mod tests {
     /// A file reads whole, migrated, and writes as the crate writes it.
     #[test]
     fn a_file_is_migrated_and_read_whole() {
-        let doc = read("file", json!({"metadata": {}}));
+        // a file that names no application is no application's
+        for nameless in [json!({}), json!({"metadata": {}})] {
+            assert!(read("file", nameless)["error"].is_string());
+        }
+        let doc = read("file", json!({"metadata": {"application": "multitrack"}}));
         assert_eq!(doc["value"]["format"], json!(crate::file::FORMAT));
         assert_eq!(doc["value"]["metadata"]["application"], json!("multitrack"));
         assert_eq!(doc["value"]["sources"], json!({}));

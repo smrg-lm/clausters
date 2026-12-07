@@ -362,7 +362,7 @@ mod tests {
         let mut saved = doc(vec![inside(1, events(60.0)), inside(2, events(62.0))]);
         let written = externalized(&mut saved, &Place::at("/s", None), &read, &|_| false);
         let paths: Vec<_> = written.iter().map(|w| w.path.as_str()).collect();
-        assert_eq!(paths, ["/s/sequences/b.json"]);
+        assert_eq!(paths, ["/s/sequences/b.clseq"]);
         assert_eq!(
             location(&saved, 1),
             &Location::File {

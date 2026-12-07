@@ -1220,15 +1220,6 @@ impl App {
             }
             _ => {}
         }
-        // one picked in the project's tree: its application's, if it has one
-        if why == Read::Pick
-            && let Some(app) = text
-                .as_deref()
-                .ok()
-                .and_then(clausters_apps::kinds::application_of)
-        {
-            return self.show_in(&app, &path.to_string_lossy());
-        }
         match text {
             // a tab opened for it meanwhile is the one it has
             Ok(_) if self.file_at(&path).is_some() => self.opened = true,
