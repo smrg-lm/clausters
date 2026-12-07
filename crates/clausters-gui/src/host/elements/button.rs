@@ -184,14 +184,16 @@ fn from_props(props: &Map<String, Value>) -> Button {
         icon: props.get("icon").and_then(crate::host::menu::icon_of),
         flat: props.get("flat").and_then(parse::truthy).unwrap_or(false),
         verb: verb_of(props.get("verb")),
-        // **a button naming no variant is a quiet one**, the `secondary`
-        // fill: what a script's row of buttons has always looked like, so
-        // the primary fill is a choice the owner makes for its one action
+        // **a button naming no variant is an outlined one**: its edge and
+        // its shadow read on any ground the host draws, where the
+        // `secondary` fill is the `panel` ground's own colour and left a
+        // button with no relief in every layout outside a dialog; the
+        // primary fill stays a choice the owner makes for its one action
         variant: props
             .get("variant")
             .and_then(Value::as_str)
             .and_then(controls::Variant::from_str)
-            .unwrap_or(controls::Variant::Secondary),
+            .unwrap_or(controls::Variant::Outline),
         size: props
             .get("size")
             .and_then(Value::as_str)
@@ -515,6 +517,21 @@ mod tests {
             "on once the reading is"
         );
         assert!(!b.active(None));
+    }
+
+    /// **A button naming no variant is an outlined one**, whose edge reads
+    /// on the panel ground every layout is filled with; a variant named
+    /// is kept.
+    #[test]
+    fn a_button_naming_no_variant_is_outlined() {
+        assert_eq!(
+            from_props(&props(r#"{"label":"go"}"#)).variant,
+            controls::Variant::Outline
+        );
+        assert_eq!(
+            from_props(&props(r#"{"label":"go","variant":"secondary"}"#)).variant,
+            controls::Variant::Secondary
+        );
     }
 
     /// The bang: one value at the press, and a release that is worth nothing

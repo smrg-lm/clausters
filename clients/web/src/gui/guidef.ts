@@ -2343,8 +2343,9 @@ export interface ButtonOptions extends WidgetOptions {
     default?: boolean;
     /**
      * What the button is for, as the design system's: `"default"` (the
-     * primary fill: what a form is for), `"outline"`, `"secondary"` (the
-     * quiet fill a button naming none has), `"ghost"` (no fill until the
+     * primary fill: what a form is for), `"outline"` (an edge and a shadow,
+     * what a button naming none is), `"secondary"` (the quiet fill, the
+     * panel's own ground), `"ghost"` (no fill until the
      * pointer is over it, as `flat`), `"destructive"` or `"link"`.
      */
     variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
