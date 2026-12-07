@@ -717,6 +717,16 @@ try {
     check(await until(() => gone()), "and its Delete deletes the folder selected");
     check((await held("piece")) === inside, "and nothing else of the project");
 
+    // a project already in the storage, opened again: a folder at its root
+    await host(`host.verb(${BAR}, "close_project")`);
+    check(await until(async () => (await tree()) !== "/piece"), "Close Project leaves the folder");
+    await host(`host.verb(${BAR}, "open_project")`);
+    await sleep(1000);
+    await goTo("/piece");
+    await press("Tab");
+    await press("Return");
+    check(await until(async () => (await tree()) === "/piece"), "and Open Project opens it again");
+
     // out of the page: the folder as a zip, unpacked on the disk
     const disk = mkdtempSync(join(tmpdir(), "editor-page-project-"));
     const dirs = JSON.parse(await evaluate(`(async () => {

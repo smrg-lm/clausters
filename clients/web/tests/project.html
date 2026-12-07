@@ -75,6 +75,8 @@
         if (!crossOriginIsolated) throw new Error("the page is not cross-origin isolated");
         for (const folder of ["songs", "defs", "sequences"]) await opfs.removeDirectory(folder, true);
         const project = await Project.create("/songs/first");
+        // the storage's root is a folder a listing names, as any other
+        if (!(await opfs.listDirectory("/")).includes("songs")) throw new Error("the root lists no songs/");
         {
           const tune = (note) => {
             const sequence = new EventSequence([[0, new Event({ midinote: note, sustain: 1 })]]);

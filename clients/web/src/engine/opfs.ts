@@ -15,12 +15,21 @@
 // division the native server makes: file work belongs to the thread that owes
 // neither audio nor the interface.
 
-/** Splits a `/`-separated path, rejecting anything that could leave the root. */
-function parts(path: string): string[] {
+/**
+ * Splits a `/`-separated path, rejecting anything that could leave the root.
+ * None for the root itself, which is a directory a listing may name.
+ */
+function segments(path: string): string[] {
     const out = path.split("/").filter((p) => p.length > 0 && p !== ".");
     if (out.some((p) => p === "..")) {
         throw new Error(`${path}: a path may not climb out of the origin's root`);
     }
+    return out;
+}
+
+/** {@link segments} of a path that names a file: never the root's. */
+function parts(path: string): string[] {
+    const out = segments(path);
     if (out.length === 0) throw new Error("an empty path names no file");
     return out;
 }
@@ -279,12 +288,12 @@ export async function sizeOf(path: string): Promise<number> {
 
 /**
  * **The names directory `path` holds**, files and directories alike; none
- * for a directory that is not there.
+ * for a directory that is not there. `/` (or `""`) is the storage's root.
  */
 export async function listDirectory(path: string): Promise<string[]> {
     try {
         let dir = await navigator.storage.getDirectory();
-        for (const segment of parts(path)) {
+        for (const segment of segments(path)) {
             dir = await dir.getDirectoryHandle(segment);
         }
         const names: string[] = [];
