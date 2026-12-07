@@ -106,64 +106,8 @@ or, with the loop on (`L`), over and over. One note selected is where the play
 starts. With nothing selected it plays from the cursor to the end. Stop at end
 is on, since a score ends with its last bar.
 
+
 ## From a script
 
-`open_app` over a symbolic `Score` opens the score editor and answers a
-`ScoreEditor`. The editor edits that very score: `score.sheet()` and
-`score.mei()` read every edit, made by hand or by the script.
-
-```python
-from clausters import open_app
-from clausters.notation import Score
-
-score = Score.read("song.mei")
-editor = open_app(score)
-editor.set_text("title", "Eight bars")
-editor.entry = True             # note entry
-editor.value = (1, 8)           # eighths
-for pitch in "CEGC":
-    editor.write(pitch)
-editor.transform("transpose", semitones=12)
-editor.play()
-editor.save()
-editor.export("song.mid")
-```
-
-```javascript
-import { notation, openApp } from "clausters";
-
-const score = await notation.Score.read("song.mei");
-const editor = await openApp(score);
-await editor.setText("title", "Eight bars");
-await editor.setEntry(true);    // note entry
-await editor.setValue([1, 8]);  // eighths
-for (const pitch of "CEGC") await editor.write(pitch);
-await editor.transform("transpose", { semitones: 12 });
-await editor.play();
-await editor.save();
-await editor.export("song.mid");
-```
-
-Each menu entry and palette entry is a member of the handler. Over the
-selection: `move`, `scale`, `articulation`, `dynamic`, `ornament`, `grace`,
-`accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`,
-`lyric`, `beat_repeat`, `control`, `set_clef` and `spanner`. Over the measures
-the selection covers: `insert_measures`, `remove_measures`, `set_barline`,
-`set_break`, `set_meter`, `set_key`, `set_ending`, `navigation` and
-`measure_repeat`; over its staves, `set_staff` and `group`. The page:
-`set_page`, `layout`, `set_text`. Note entry: `entry`, `value`, `dotted`,
-`rest`, `write`, `chord`, `enter_rest`, `entry_voice` and the cursor's moves.
-The file: `new_file`, `open_file`, `close_file`, `save`, `export`, `unsaved`.
-JavaScript spells them in camelCase, and sets a property with `setX(v)`.
-
-`selected` is what is selected, as the score's item ids, and `select(ids)`
-selects from the script by the page's element ids. `refused` says why the
-last command was refused.
-
-`open_app(sequence, view="score")` (`{ view: "score" }`) opens a sequence of
-notes on a page: the score editor over the sequence, which an edit on the page
-changes only where it changed the page.
-
-The client books go further:
-[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
-[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html).
+Everything this chapter shows a hand doing, a script does too:
+[The score editor from a script](score-script.md).

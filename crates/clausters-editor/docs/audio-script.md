@@ -1,0 +1,235 @@
+# The audio editor from a script
+
+`open_app` over a `SoundFile` opens the audio editor and answers its handler,
+an `AudioEditor`. Each member of the handler is one call to the application:
+an edit returns once it is made, renders and all, and a read asks the
+application again each time. The take is a list of spans of files that are
+never written over, so an edit renders new samples into the application's
+working folder, an undo goes back to the list before, and the file on the disk
+changes only when it is saved.
+
+The examples are given in Python and in JavaScript. JavaScript spells every
+name in camelCase, awaits every member, and sets a property with `setX(v)`.
+
+## Opening
+
+```python
+from clausters import SoundFile, open_app
+
+editor = open_app(SoundFile.open("take.wav"))
+blank = open_app(SoundFile.empty(2, 0, 48000.0))    # stereo silence, written on its first save
+empty = open_app(app="audio")                       # no file yet
+```
+
+```javascript
+import { SoundFile, openApp } from "clausters";
+
+const editor = await openApp(await SoundFile.open("take.wav"));
+const blank = await openApp(SoundFile.empty(2, 0, 48000.0));   // stereo silence, written on its first save
+const empty = await openApp(null, { app: "audio" });           // no file yet
+```
+
+The editor keeps a list of open files and shows one, the file in focus; every
+member acts on that one.
+
+```python
+editor.open_file(["other.wav", "third.flac"])     # added to the list, the last in focus
+editor.focus_file(0)
+print([f.path for f in editor.files])
+editor.close_file(2)
+editor.new_file(1, 44100.0)                       # File → New
+```
+
+```javascript
+await editor.openFile(["other.wav", "third.flac"]);   // added to the list, the last in focus
+await editor.focusFile(0);
+console.log((await editor.files()).map((f) => f.path));
+await editor.closeFile(2);
+await editor.newFile(1, 44100.0);                     // File → New
+```
+
+## Reading what it holds
+
+```python
+print(editor.sample_rate, editor.cursor)
+print(editor.file_info())       # the inspector: format, rate, channels, length
+stats = editor.analyze()        # Process → Analyze statistics
+print(stats["loudness"]["integrated"], "LUFS")
+for part in editor.parts:       # what the take is made of now
+    print(part["path"], part["start"], part["frames"])
+take, version = editor.read()   # the take as it is now, as a sound file
+```
+
+```javascript
+console.log(await editor.sampleRate(), await editor.cursor());
+console.log(await editor.fileInfo());   // the inspector: format, rate, channels, length
+const stats = await editor.analyze();   // Process → Analyze statistics
+console.log(stats.loudness.integrated, "LUFS");
+for (const part of await editor.parts()) {  // what the take is made of now
+  console.log(part.path, part.start, part.frames);
+}
+const [take, version] = await editor.read();   // the take as it is now, as a sound file
+```
+
+`read()` leaves the document as it was: its file, its dirty mark and its
+history.
+
+## Selecting and editing
+
+What a hand selects with a drag, the script sets as the transport's span, in
+seconds; the Edit and Process menus act on it:
+
+```python
+editor.transport.span = (1.0, 2.5)      # from 1 s to 2.5 s, every channel
+editor.copy()
+editor.transport.locate(6.0)
+editor.paste()                  # at the cursor, which goes to its end
+editor.transport.span = (0.0, 0.5)
+editor.mix()                    # what was copied, added to what is there
+editor.reverse()
+editor.transport.span = (3.0, 3.2)
+editor.delete()
+editor.select_all()
+editor.cut()
+editor.undo()
+```
+
+```javascript
+await editor.transport.setSpan([1.0, 2.5]);   // from 1 s to 2.5 s, every channel
+await editor.copy();
+await editor.transport.locate(6.0);
+await editor.paste();           // at the cursor, which goes to its end
+await editor.transport.setSpan([0.0, 0.5]);
+await editor.mix();             // what was copied, added to what is there
+await editor.reverse();
+await editor.transport.setSpan([3.0, 3.2]);
+await editor.delete();
+await editor.selectAll();
+await editor.cut();
+await editor.undo();
+```
+
+What was copied stays available in every audio editor of the program, so a
+copy in one file and a paste in another moves samples between them; a paste
+needs the same number of channels, and a mix the same sample rate too.
+`selected` reads the selection as a `Segment` over the file (its `start` a
+frame), and `select(segment)` sets it.
+
+**Two gestures have no member yet**: a freehand stroke (`Alt` and a drag) and
+a sample moved (`Ctrl` and a drag) are only the hand's.
+
+## The gain curve
+
+The gain curve is a flat list of points, four numbers each: the time in
+seconds, the gain (one is unity), the shape of the segment that leaves the
+point (`1` is linear) and its curvature. It changes nothing until it is
+applied, which renders it into the samples and puts the curve back at unity:
+
+```python
+editor.show_envelope()
+editor.set_envelope([0.0, 0.0, 1, 0, 0.5, 1.0, 1, 0, 4.0, 0.25, 1, 0])
+print(editor.envelope)
+editor.apply_envelope()         # one step of the history
+```
+
+```javascript
+await editor.showEnvelope();
+await editor.setEnvelope([0.0, 0.0, 1, 0, 0.5, 1.0, 1, 0, 4.0, 0.25, 1, 0]);
+console.log(await editor.envelope());
+await editor.applyEnvelope();   // one step of the history
+```
+
+## Playing
+
+```python
+editor.transport.play()         # from the cursor
+editor.transport.pause()
+editor.transport.play(2.0)      # from 2 s
+editor.transport.loop(1.0, 3.0)
+editor.transport.unloop()
+editor.transport.stop()
+editor.transport.wait()         # until it stops
+```
+
+```javascript
+await editor.transport.play();  // from the cursor
+await editor.transport.pause();
+await editor.transport.play(2.0);   // from 2 s
+await editor.transport.loop(1.0, 3.0);
+await editor.transport.unloop();
+await editor.transport.stop();
+await editor.transport.wait();  // until it stops
+```
+
+A file is not edited while it plays: an edit is refused, and the status line
+says so.
+
+## The view
+
+None of these is an edit:
+
+```python
+editor.view_both()              # the waveform, and the spectrogram under it
+editor.set_spectrogram(window=2048, shape="hann")
+editor.show_spectrogram_settings()
+editor.fold_channel(1)          # the second channel as a strip
+editor.solo_channel(0)
+editor.show_all_channels()
+editor.ruler = "samples"        # or "time", "beats"
+editor.show_files()
+```
+
+```javascript
+await editor.viewBoth();        // the waveform, and the spectrogram under it
+await editor.setSpectrogram({ window: 2048, shape: "hann" });
+await editor.showSpectrogramSettings();
+await editor.foldChannel(1);    // the second channel as a strip
+await editor.soloChannel(0);
+await editor.showAllChannels();
+await editor.setRuler("samples");   // or "time", "beats"
+await editor.showFiles();
+```
+
+`layers` says what the picture measures, innermost last (`("peak", "rms")`
+by default), and `show_layer`, `hide_layer`, `solo_layer` and `layer_alpha`
+change one of them.
+
+## Saving
+
+```python
+print(editor.dirty)             # edits the file does not hold
+editor.save()                   # over the file it was opened from
+editor.save("take-edited.wav", sample_format="int24")   # Save As, and from then on that file
+```
+
+```javascript
+console.log(await editor.dirty());   // edits the file does not hold
+await editor.save();                 // over the file it was opened from
+await editor.save({ path: "take-edited.wav", sampleFormat: "int24" });   // Save As, and from then on that file
+```
+
+`sample_format` is `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or
+`"int8"`.
+
+## The handler's members
+
+Beside the members every application shares
+([Applications from a script](applications-script.md)):
+
+| Python | JavaScript | What it does |
+|---|---|---|
+| `files`, `file`, `parts`, `dirty` | `files()`, `file()`, ... | the open files, the one shown as a `SoundFile`, what its take is made of |
+| `open_file(paths)`, `focus_file(i)`, `close_file(i)`, `new_file(channels, rate)` | `openFile`, `focusFile`, ... | the file list |
+| `show_files()`, `hide_files()`, `file_info()` | `showFiles()`, ... | the list and its inspector |
+| `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
+| `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
+| `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
+| `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
+| `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler` | `viewWave()`, ... | the View menu |
+| `spectrogram`, `set_spectrogram(...)`, `show_spectrogram_settings()` | `spectrogram()`, ... | the spectrogram's settings |
+| `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
+| `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |
+| `save(path, sample_format=...)`, `read(...)` | `save({ path, sampleFormat })`, `read(...)` | Save and Save As, and the take as a sound file |
+
+The example `clients/python/examples/editors/edit_audio.py` edits a take from a
+script.

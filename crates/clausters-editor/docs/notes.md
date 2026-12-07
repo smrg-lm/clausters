@@ -133,73 +133,8 @@ at once.
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo, redo |
 | `F1` | the key sheet |
 
+
 ## From a script
 
-`open_app` over an `EventSequence` opens the notes editor and answers a
-`NotesEditor`. A `Timeline` is rendered into a sequence first. The sequence the
-script holds is the one the window edits: an edit by hand is in it at once, and
-an edit through its objects is drawn in the window and undone with `Ctrl+Z`.
-
-```python
-from clausters import open_app
-from clausters.seq import Timeline
-from clausters.seq.event import Event
-
-notes = Timeline([
-    (0.0, Event(midinote=60, dur=1.0)),
-    (1.0, Event(midinote=64, dur=1.0)),
-    (2.0, Event(midinote=67, dur=2.0)),
-]).render_events()
-roll = open_app(notes)
-roll.select_all()
-roll.step_up()                  # one step of the history
-roll.monophonic = True
-print(roll.selected)            # the events marked on the roll
-roll.play()
-page = open_app(notes, view="score")    # the same sequence as a page
-```
-
-```javascript
-import { openApp } from "clausters";
-import { Event, Timeline } from "clausters/seq";
-
-const notes = await new Timeline([
-  [0.0, new Event({ midinote: 60, dur: 1.0 })],
-  [1.0, new Event({ midinote: 64, dur: 1.0 })],
-  [2.0, new Event({ midinote: 67, dur: 2.0 })],
-]).renderEvents();
-const roll = await openApp(notes);
-await roll.selectAll();
-await roll.stepUp();            // one step of the history
-await roll.setMonophonic(true);
-console.log(await roll.selected());     // the events marked on the roll
-await roll.play();
-const page = await openApp(notes, { view: "score" });   // the same sequence as a page
-```
-
-What else the handler has, beside the members every application shares. Where
-Python reads or sets a property, JavaScript calls `x()` to read and `setX(v)`
-to set:
-
-| Python | What it does |
-|---|---|
-| `sequence`, `mode` | what the roll edits, and whether it is `"midi"` or `"notation"` |
-| `play(beat)`, `pause()`, `resume()`, `stop()`, `locate(beat)`, `playing`, `end` | the transport, in beats |
-| `selected`, `select(events)`, `unselect()` | the notes marked |
-| `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel` | how a hand edits |
-| `split()`, `join()`, `unjoin()`, `quantize()` | the Edit menu |
-| `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
-| `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |
-| `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |
-| `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
-| `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
-| `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)` | the conversions, as copies |
-| `events_panel`, `display_panel`, `display`, `set_display(...)` | the panels and the display settings |
-
-`open_app(notes, midi_in=True)` (`{ midiIn: true }`) writes the notes played on
-a MIDI keyboard into the roll. `y_axis="hz"` (`yAxis: "hz"`) draws the pitch in
-hertz instead of on keys.
-
-The client books explain sequences and their events:
-[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
-[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html).
+Everything this chapter shows a hand doing, a script does too:
+[The notes editor from a script](notes-script.md).

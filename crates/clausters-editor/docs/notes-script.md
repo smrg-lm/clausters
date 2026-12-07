@@ -1,0 +1,291 @@
+# The notes editor from a script
+
+A script drives the notes editor through two objects. The **sequence**
+(`EventSequence`) holds the notes as events, each with its own identity; while
+a window is open over it, every change made through its events is an edit of
+that window, drawn on the roll and undone with `Ctrl+Z`, and every edit by hand
+is in the sequence at once. The **handler** (`NotesEditor`) is the window: its
+menus, its tools, its transport and what it marks.
+
+The examples are given in Python and in JavaScript. JavaScript spells every
+name in camelCase, awaits the handler's members, and sets a handler's property
+with `setX(v)`; the sequence's own objects answer at once in both.
+
+## Opening
+
+`open_app` over an `EventSequence` opens the notes editor. A `Timeline` is
+rendered into a sequence first:
+
+```python
+from clausters import open_app
+from clausters.seq import EventSequence, Timeline
+from clausters.seq.event import Event
+
+notes = Timeline([
+    (0.0, Event(midinote=60, dur=1.0)),
+    (1.0, Event(midinote=64, dur=1.0)),
+    (2.0, Event(midinote=67, dur=2.0)),
+]).render_events()
+roll = open_app(notes)
+played = open_app(EventSequence(), midi_in=True)    # a MIDI keyboard writes into it
+page = open_app(notes, view="score")                # the same sequence as a page
+```
+
+```javascript
+import { openApp } from "clausters";
+import { Event, EventSequence, Timeline } from "clausters/seq";
+
+const notes = await new Timeline([
+  [0.0, new Event({ midinote: 60, dur: 1.0 })],
+  [1.0, new Event({ midinote: 64, dur: 1.0 })],
+  [2.0, new Event({ midinote: 67, dur: 2.0 })],
+]).renderEvents();
+const roll = await openApp(notes);
+const played = await openApp(new EventSequence(), { midiIn: true });   // a MIDI keyboard writes into it
+const page = await openApp(notes, { view: "score" });                 // the same sequence as a page
+```
+
+`y_axis="hz"` (`yAxis: "hz"`) draws the pitch in hertz, on a log scale,
+instead of on keys. `roll.sequence` is the sequence the window edits.
+
+## Reading what it holds
+
+Times are in beats. Each event is a `SeqEvent`: where it is (`at`) and its
+keys (`midinote`, `dur`, `amp`, `instrument`...):
+
+```python
+for note in notes.events:
+    print(note.at, note["midinote"], note["dur"])
+first_bar = notes.events.range(0.0, 4.0)    # the events in [0, 4)
+print(notes.duration(), "beats")
+```
+
+```javascript
+for (const note of notes.events) {
+  console.log(note.at, note.get("midinote"), note.get("dur"));
+}
+const firstBar = notes.events.range(0.0, 4.0);   // the events in [0, 4)
+console.log(notes.duration(), "beats");
+```
+
+`events.at(beat)` answers the events that start exactly there.
+
+## Notes
+
+A note on the roll is an event of the sequence, so what a hand does to a note
+is a change to its event. Each line below is one step of the window's history:
+
+```python
+note = notes.events.add(3.0, {"midinote": 72, "dur": 1.0})  # drawn with the pencil
+note.at = 3.5                   # dragged later
+note["midinote"] = 71           # dragged down a step
+note["dur"] = 0.5               # its right edge pulled in
+note["amp"] = 0.3               # its velocity
+notes.events[0].remove()        # erased
+```
+
+```javascript
+const note = notes.events.add(3.0, { midinote: 72, dur: 1.0 });  // drawn with the pencil
+note.at = 3.5;                  // dragged later
+note.set("midinote", 71);       // dragged down a step
+note.set("dur", 0.5);           // its right edge pulled in
+note.set("amp", 0.3);           // its velocity
+notes.events.item(0).remove();  // erased
+```
+
+Moving `midinote` moves the `freq` the event holds with it, as a drag does.
+`notes.split(events, at)` cuts notes in two at a beat, and `notes.join(events)`
+makes notes of one line go on into each other with no new attack.
+
+A note names the def it plays with in `instrument` (`default` when it names
+none). The applications' engine has the defs kept in the project and in the
+user's folder, so a def the script sent to its own server on this machine
+plays; a name that is nowhere is said on the window's status line.
+
+## Selecting and the Edit menu
+
+What the hand holds is the handler's: `select` marks events as a click marks
+them, and the menus' verbs act on what is marked.
+
+```python
+roll.select([note])
+print(roll.selected)            # the events marked, in beat order
+roll.step_up()                  # a semitone, or a step of the key in notation mode
+roll.octave_down()
+roll.select_pitch()             # every note of the same pitch
+roll.quantize()                 # onto the grid
+roll.locate(2.5)
+roll.split()                    # what is held at the cursor, in two
+roll.copy()
+roll.unselect()
+```
+
+```javascript
+await roll.select([note]);
+console.log(await roll.selected());     // the events marked, in beat order
+await roll.stepUp();            // a semitone, or a step of the key in notation mode
+await roll.octaveDown();
+await roll.selectPitch();       // every note of the same pitch
+await roll.quantize();          // onto the grid
+await roll.locate(2.5);
+await roll.split();             // what is held at the cursor, in two
+await roll.copy();
+await roll.unselect();
+```
+
+`join()`, `unjoin()`, `select_channel()`, `select_voice()` and
+`select_staff()` are the Edit menu's too, and `paste()`, `cut()` and
+`delete()` the clipboard's.
+
+## Curves
+
+A curve over the sequence moves a control of the notes on a channel; a curve
+over one note is that note's own, as MPE gives a note its bend:
+
+```python
+level = notes.automation.add({"control": "amp", "channel": 0}, [(0.0, 0.02), (4.0, 0.4)])
+note.automation.add({"bend": True}, [(0.0, 0.0), (0.4, 2.0)])
+roll.add_curve("cc1")           # the modulation wheel, in a lane under the roll
+roll.lane = "velocity"          # the lane shown
+```
+
+```javascript
+const level = notes.automation.add({ control: "amp", channel: 0 }, { points: [[0.0, 0.02], [4.0, 0.4]] });
+note.automation.add({ bend: true }, { points: [[0.0, 0.0], [0.4, 2.0]] });
+await roll.addCurve("cc1");     // the modulation wheel, in a lane under the roll
+await roll.setLane("velocity"); // the lane shown
+```
+
+`add_note_curve(kind)` gives each marked note a curve of its own, and
+`remove_curve()` takes away the one shown.
+
+## Notation mode
+
+A sequence written as a page (its notes on staves and voices, with written
+values) opens in notation mode, where the Notation menu writes on what is
+marked:
+
+```python
+print(roll.mode)                        # "midi" or "notation"
+written = roll.to_notation(meter="3/4", division=16)   # a copy, as a page
+roll.slur()
+roll.staccato()
+roll.dynamic("mf")
+roll.voice = (0, 1)                     # staff 0, voice 1: where a drawn note goes
+```
+
+```javascript
+console.log(await roll.mode());         // "midi" or "notation"
+const written = roll.toNotation({ meter: "3/4", division: 16 });   // a copy, as a page
+await roll.slur();
+await roll.staccato();
+await roll.dynamic("mf");
+await roll.setVoice([0, 1]);            // staff 0, voice 1: where a drawn note goes
+```
+
+`tie()`, `slur_join()`, `tenuto()`, `accent()`, `marcato()`, `breath()` and
+`pedal()` are its other entries; `writing` says whether the parts write their
+polyphony in `"voices"` or with `"ties"`; `to_midi(spec)` is a copy as a
+performance for MIDI 1.0, MPE or 2.0.
+
+## Playing
+
+The transport counts in beats:
+
+```python
+roll.play(0.0)
+roll.pause()
+roll.resume()
+roll.stop()                     # and back to where it started
+roll.transport.span = (0.0, 4.0)    # the band the space bar plays
+roll.transport.loop()           # over the span
+roll.end = "contents"           # a pass stops where the notes end
+```
+
+```javascript
+await roll.play(0.0);
+await roll.pause();
+await roll.resume();
+await roll.stop();              // and back to where it started
+await roll.transport.setSpan([0.0, 4.0]);   // the band the space bar plays
+await roll.transport.loop();    // over the span
+await roll.setEnd("contents");  // a pass stops where the notes end
+```
+
+## How a hand edits, and the view
+
+None of these is an edit:
+
+```python
+roll.tool = "draw"              # "select", "draw", "erase", "split" or "stretch"
+roll.grid = 0.5                 # an eighth
+roll.snap_to_grid = True
+roll.monophonic = True          # one note at a time in a line
+roll.channel = 0                # the channel a drawn note lands on
+roll.events_panel = True        # the inspector and the list of events
+```
+
+```javascript
+await roll.setTool("draw");     // "select", "draw", "erase", "split" or "stretch"
+await roll.setGrid(0.5);        // an eighth
+await roll.setSnapToGrid(true);
+await roll.setMonophonic(true); // one note at a time in a line
+await roll.setChannel(0);       // the channel a drawn note lands on
+await roll.setEventsPanel(true);   // the inspector and the list of events
+```
+
+`display_panel` and `set_display(...)` say how the roll draws what the
+sequence holds beyond its boxes (slurs, marks, the lanes under it).
+
+## Files and history
+
+```python
+with notes.history("a line"):   # one step for the whole block
+    for beat in range(4):
+        notes.events.add(4.0 + beat, {"midinote": 60 + beat, "dur": 1.0})
+roll.undo()
+notes.save("line.json")         # a sequence for the server is JSON, one written for MIDI a MIDI file
+```
+
+```javascript
+notes.history.entry("a line", () => {   // one step for the whole block
+  for (let beat = 0; beat < 4; beat++) {
+    notes.events.add(4.0 + beat, { midinote: 60 + beat, dur: 1.0 });
+  }
+});
+await roll.undo();
+await notes.save("line.json");  // a sequence for the server is JSON, one written for MIDI a MIDI file
+```
+
+`new_file()`, `open_file(path)` and `close_file()` are the File menu's:
+`open_file` reads a Standard MIDI File, a MIDI 2.0 Clip File, a sequence's own
+file or MEI.
+
+## The handler's members
+
+Beside the members every application shares
+([Applications from a script](applications-script.md)):
+
+| Python | What it does |
+|---|---|
+| `sequence`, `mode` | what the roll edits, and whether it is `"midi"` or `"notation"` |
+| `play(beat)`, `pause()`, `resume()`, `stop()`, `locate(beat)`, `playing`, `end`, `transport` | the transport, in beats |
+| `selected`, `select(events)`, `unselect()` | the notes marked |
+| `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel`, `ruler` | how a hand edits |
+| `split()`, `join()`, `unjoin()`, `quantize()`, `stop_at_end()` | the Edit and Transport menus |
+| `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
+| `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |
+| `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |
+| `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
+| `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
+| `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)` | the conversions, as copies |
+| `events_panel`, `display_panel`, `display`, `set_display(...)` | the panels and the display settings |
+| `new_file()`, `open_file(path)`, `close_file()` | the File menu |
+
+JavaScript calls `x()` to read a property and `setX(v)` to set it.
+
+The client books explain sequences and their events at length:
+[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
+[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html). The
+example `clients/python/examples/editors/edit_notes.py` builds a sequence and
+edits it on a roll.

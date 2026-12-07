@@ -108,55 +108,9 @@ folder, and the file on the disk changes only when you save.
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | new, open, save, save as |
 | `F1` | the key sheet |
 
+
 ## From a script
 
-`open_app` over a `SoundFile` opens the audio editor over it, and answers an
-`AudioEditor`. The transport is `editor.transport`; a selection is its `span`,
-in seconds.
-
-```python
-from clausters import SoundFile, open_app
-
-editor = open_app(SoundFile.open("take.wav"))
-editor.view_spectrogram()
-editor.transport.span = (1.0, 2.5)      # select from 1 s to 2.5 s
-editor.reverse()                        # one step of the history
-stats = editor.analyze()
-print(stats["loudness"]["integrated"], "LUFS")
-editor.transport.play()
-editor.save("take-reversed.wav", sample_format="int24")
-```
-
-```javascript
-import { SoundFile, openApp } from "clausters";
-
-const editor = await openApp(await SoundFile.open("take.wav"));
-await editor.viewSpectrogram();
-await editor.transport.setSpan([1.0, 2.5]);      // select from 1 s to 2.5 s
-await editor.reverse();                          // one step of the history
-const stats = await editor.analyze();
-console.log(stats.loudness.integrated, "LUFS");
-await editor.transport.play();
-await editor.save({ path: "take-reversed.wav", sampleFormat: "int24" });
-```
-
-What else the handler has, beside the members every application shares:
-
-| Python | JavaScript | What it does |
-|---|---|---|
-| `files`, `file` | `files()`, `file()` | the open files, and the one shown, as `SoundFile`s |
-| `open_file(paths)`, `focus_file(i)`, `close_file(i)` | `openFile`, `focusFile`, `closeFile` | the file list |
-| `new_file(channels, rate)` | `newFile` | adds an empty file |
-| `view_wave()`, `view_spectrogram()`, `view_both()` | `viewWave()`, ... | the View menu |
-| `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, `setSpectrogram` | the spectrogram's settings |
-| `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()` | `foldChannel`, ... | the rows |
-| `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve, as time, value, shape and curve per point |
-| `reverse()`, `mix()`, `analyze()`, `file_info()` | `reverse()`, ... | the Process menu and the inspector |
-| `save(path, sample_format=...)` | `save({ path, sampleFormat })` | Save and Save As |
-
-`read()` writes the file shown, as it is now, to a sound file and answers it;
-the document is left as it was.
-
-The client books go further:
-[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
-[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html).
+A script does what this chapter shows a hand doing, except a freehand
+stroke and a sample moved by hand:
+[The audio editor from a script](audio-script.md).

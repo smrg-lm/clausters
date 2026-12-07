@@ -1,0 +1,329 @@
+# The multitrack from a script
+
+A script drives the multitrack through two objects. The **multitrack** itself
+(`Multitrack`) holds tracks, take lanes, regions, curves, markers and the
+tempo; while a window is open over it, every change made through its objects
+is an edit of that window, drawn there and undone with `Ctrl+Z`. The
+**handler** (`MultitrackEditor`) is the window: its menus, its transport, its
+files and what it imports.
+
+The examples are given in Python and in JavaScript. JavaScript spells every
+name in camelCase, awaits the handler's members, and sets a handler's property
+with `setX(v)`; the multitrack's own objects answer at once in both.
+
+## Opening
+
+`open_app` opens the multitrack over a saved file (`MultitrackFile.open`), over
+a `Multitrack` the script built, or empty:
+
+```python
+from clausters import open_app
+from clausters.document import Multitrack
+from clausters.gui.editing import MultitrackFile
+
+file = MultitrackFile.open("song.clmt")
+multitrack = file.multitrack
+editor = open_app(file)
+
+sketch = open_app(Multitrack())         # untitled until it is saved
+empty = open_app(app="multitrack")      # no multitrack yet
+```
+
+```javascript
+import { openApp } from "clausters";
+import { Multitrack } from "clausters/document";
+import { MultitrackFile } from "clausters/gui/editing";
+
+const file = await MultitrackFile.open("song.clmt");
+const multitrack = file.multitrack;
+const editor = await openApp(file);
+
+const sketch = await openApp(new Multitrack());          // untitled until it is saved
+const empty = await openApp(null, { app: "multitrack" });  // no multitrack yet
+```
+
+`editor.multitrack` is the multitrack the window edits, and `editor.path` the
+file it was opened from or last saved to.
+
+## Reading what it holds
+
+What the script reads is what the window shows now, whoever changed it:
+
+```python
+for region in multitrack.regions():
+    print(region.track.name, region.position, region.length, region.name)
+print(len(multitrack.tracks), "tracks, ending at", multitrack.end, "s")
+```
+
+```javascript
+for (const region of multitrack.regions()) {
+  console.log(region.track.name, region.position, region.length, region.name);
+}
+console.log(multitrack.tracks.length, "tracks, ending at", multitrack.end, "s");
+```
+
+Times are in seconds. `regions()` walks every take lane, the ones that do not
+play included.
+
+## Tracks and take lanes
+
+A track is added under the others with one empty take lane. A track with
+several take lanes plays one of them, the active one: choosing it is comping.
+
+```python
+drums = multitrack.tracks.add("drums")
+bass = multitrack.tracks.add("bass", level=0.8)
+drums.muted = True
+drums.level = 0.5
+second = drums.take_lanes.add("take 2")
+drums.active = 1                        # the second take lane plays
+bass.remove()
+```
+
+```javascript
+const drums = multitrack.tracks.add("drums");
+const bass = multitrack.tracks.add("bass", { level: 0.8 });
+drums.muted = true;
+drums.level = 0.5;
+const second = drums.takeLanes.add("take 2");
+drums.active = 1;                       // the second take lane plays
+bass.remove();
+```
+
+A track also has `name`, `soloed` and `channels`; a take lane has `name`,
+`regions` and `remove()`.
+
+## Boxes
+
+A box is a **region**: where it is (`position`, `length`, `layer`), what it
+shows (`content`, a window onto one of the multitrack's sources), its fades,
+its name and whether it is muted. What a hand does to a box is a change to its
+region, and each line below is one step of the window's history:
+
+```python
+from clausters.document import Fade
+
+editor.import_audio(["kick.wav"], at=0.0, track=drums)
+lane = drums.active_take_lane
+kick = lane.regions[0]          # the box the import placed
+again = lane.regions.add(2.0, kick.length, kick.content)   # the same take, placed again
+again.place(position=4.0)       # dragged along its track
+again.trim(length=0.5)          # its right edge pulled in
+again.fade_out = Fade(0.1)      # its fade drawn at the corner
+again.name = "short kick"
+again.muted = False
+kick.remove()                   # deleted
+```
+
+```javascript
+import { Fade } from "clausters/document";
+
+await editor.importAudio(["kick.wav"], { at: 0, track: drums });
+const lane = drums.activeTakeLane;
+const kick = lane.regions.item(0);      // the box the import placed
+const again = lane.regions.add(2.0, kick.length, kick.content);   // the same take, placed again
+again.place(undefined, { position: 4.0 });     // dragged along its track
+again.trim({ length: 0.5 });            // its right edge pulled in
+again.fadeOut = new Fade(0.1);          // its fade drawn at the corner
+again.name = "short kick";
+again.muted = false;
+kick.remove();                          // deleted
+```
+
+- `place(lane, position=..., layer=...)` moves a box to another take lane, of
+  its track or of another, in one step.
+- `trim(position=...)` is the left edge: it moves the start, the length and
+  the window into the source together.
+- A `Fade` has a `length` in seconds and a `shape` (`"wel"`, equal power, by
+  default; `"lin"`, `"exp"`, `"sin"`...).
+- `layer` says which of two overlapping boxes is on top.
+
+## Selecting and the Edit menu
+
+What the hand holds is the handler's: `select` marks regions as a click marks
+them, and the Edit menu's verbs act on what is marked.
+
+```python
+editor.select([again])
+print(editor.selected)          # the regions marked, in drawing order
+editor.transport.locate(4.25)
+editor.split()                  # the box under the cursor, in two
+editor.select_all()
+editor.quantize()               # onto the grid
+editor.copy()
+editor.transport.locate(16.0)
+editor.paste()                  # at the cursor
+editor.unselect()
+```
+
+```javascript
+await editor.select([again]);
+console.log(await editor.selected());   // the regions marked, in drawing order
+await editor.transport.locate(4.25);
+await editor.split();                   // the box under the cursor, in two
+await editor.selectAll();
+await editor.quantize();                // onto the grid
+await editor.copy();
+await editor.transport.locate(16.0);
+await editor.paste();                   // at the cursor
+await editor.unselect();
+```
+
+`join()` joins the marked boxes, and `delete()` and `cut()` take them out.
+
+## Curves, markers and tempo
+
+A curve over a track, or over one region, is a list of `(second, value)`
+points and the control it moves. Markers are named points of the timeline, and
+the tempo map says where the beats fall.
+
+```python
+from clausters.document import Meter, Tempo
+
+fade = drums.automation.add({"port": "gain"}, [(0.0, 1.0), (8.0, 0.2)])
+fade.visible = True             # drawn in a row under the track
+swell = again.automation.add({"port": "gain"}, [(0.0, 0.2), (0.5, 1.0)])
+multitrack.markers.add(8.0, "chorus")
+multitrack.set_tempo(Tempo(at=0.0, tempo=1.6))       # 96 beats a minute
+multitrack.set_meter(Meter(at=0.0, beats=3, unit=4))
+```
+
+```javascript
+import { Meter, Tempo } from "clausters/document";
+
+const fade = drums.automation.add({ port: "gain" }, { points: [[0.0, 1.0], [8.0, 0.2]] });
+fade.visible = true;            // drawn in a row under the track
+const swell = again.automation.add({ port: "gain" }, { points: [[0.0, 0.2], [0.5, 1.0]] });
+multitrack.markers.add(8.0, "chorus");
+multitrack.setTempo(new Tempo({ at: 0.0, tempo: 1.6 }));    // 96 beats a minute
+multitrack.setMeter(new Meter({ at: 0.0, beats: 3, unit: 4 }));
+```
+
+A region's curve counts its seconds from the region's start. A curve is taken
+away with `remove()`, and switched off without taking it away with
+`enabled = False`.
+
+## Bringing files in
+
+`import_audio` and `import_midi` do what File → Import does: each file becomes a
+source of the multitrack and a box of its whole length, on `track` or on new
+tracks. With `place=False` the files are only sources, listed in the sources
+panel, and `place` puts them on the tracks later. `copy=True` copies a sound
+file into the multitrack's `audio/` folder first.
+
+```python
+sources = editor.import_audio(["pad.wav", "voice.wav"], place=False)
+editor.sources_panel = True
+editor.place(sources, at=16.0)          # each on a new track
+editor.import_midi(["line.mid"], at=0.0)
+print(editor.file_info(sources[0]))     # what the inspector shows
+print(editor.analyze(sources[0]))       # Process → Analyze statistics
+```
+
+```javascript
+const sources = await editor.importAudio(["pad.wav", "voice.wav"], { place: false });
+await editor.setSourcesPanel(true);
+await editor.place(sources, { at: 16.0 });       // each on a new track
+await editor.importMidi(["line.mid"], { at: 0.0 });
+console.log(await editor.fileInfo(sources[0]));  // what the inspector shows
+console.log(await editor.analyze(sources[0]));   // Process → Analyze statistics
+```
+
+A box of notes opens in the notes editor with `open_roll(region)`
+(`openRoll(region)`), as a double click opens it, in the multitrack's history.
+
+## Playing
+
+The transport counts in seconds:
+
+```python
+editor.transport.play(0.0, 8.0, looping=True)   # over and over
+editor.transport.pause()
+editor.transport.play()                 # on from where it paused
+editor.transport.stop(0.0)              # and back to the start
+print(editor.output)                    # each track's level
+```
+
+```javascript
+await editor.transport.play(0.0, 8.0, { looping: true });   // over and over
+await editor.transport.pause();
+await editor.transport.play();          // on from where it paused
+await editor.transport.stop(0.0);       // and back to the start
+console.log(await editor.output());     // each track's level
+```
+
+`stop_at_end()` switches whether a pass stops where the boxes end, and
+`transport.wait()` blocks until it stops.
+
+## The view
+
+None of these is an edit:
+
+```python
+editor.grid = 1.0               # a beat
+editor.snap_to_grid = True
+editor.ruler = "time"           # or "beats", "samples"
+editor.view_spectrogram()       # boxes of samples as spectrograms
+editor.compact_tracks()         # every track in the window
+```
+
+```javascript
+await editor.setGrid(1.0);      // a beat
+await editor.setSnapToGrid(true);
+await editor.setRuler("time");  // or "beats", "samples"
+await editor.viewSpectrogram(); // boxes of samples as spectrograms
+await editor.compactTracks();   // every track in the window
+```
+
+## Files and history
+
+```python
+with multitrack.history("tidy"):        # one step for the whole block
+    for track in multitrack.tracks:
+        track.muted = False
+editor.undo()
+editor.redo()
+editor.save()                   # over its file
+editor.save("song-2.clmt")      # Save As
+```
+
+```javascript
+multitrack.history.entry("tidy", () => {   // one step for the whole block
+  for (const track of multitrack.tracks) track.muted = false;
+});
+await editor.undo();
+await editor.redo();
+await editor.save();            // over its file
+await editor.save("song-2.clmt");  // Save As
+```
+
+`new_file()`, `open_file(path)` and `close_file()` are the File menu's: the
+window lets go of the multitrack it had, which keeps what the window left it
+as.
+
+## The handler's members
+
+Beside the members every application shares
+([Applications from a script](applications-script.md)):
+
+| Python | JavaScript | What it does |
+|---|---|---|
+| `multitrack`, `file`, `path` | the same | what the window edits, and its file |
+| `transport.play(start, end, looping=...)`, `pause()`, `stop(mark)`, `locate(at)`, `wait()` | `transport.play(start, end, { looping })`, ... | the transport, in seconds |
+| `selected`, `select(regions)`, `unselect()` | `selected()`, ... | the boxes the hand holds |
+| `split()`, `join()`, `quantize()`, `stop_at_end()` | `split()`, ... | the Edit and Transport menus |
+| `grid`, `snap_to_grid`, `ruler` | `grid()`, `setGrid`, ... | the grid, in beats, and the ruler |
+| `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
+| `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
+| `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
+| `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
+| `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
+| `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |
+| `output` | `output()` | each track's level, and the samples played as silence |
+| `save(path)`, `new_file()`, `open_file(path)`, `close_file()` | the same, in camelCase | the File menu |
+
+The structure of a multitrack is explained at length in the client books:
+[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
+[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html). The
+example `clients/python/examples/editors/edit_multitrack.py` builds one and
+edits it in a window.

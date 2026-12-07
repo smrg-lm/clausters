@@ -104,65 +104,8 @@ of the list dragged onto the tracks place their whole files there.
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo, redo |
 | `F1` | the key sheet |
 
+
 ## From a script
 
-`open_app` over a saved multitrack (`MultitrackFile.open(path)`) or over a
-`Multitrack` opens the multitrack editor and answers a `MultitrackEditor`. Its
-`multitrack` is the multitrack the window edits, as objects: tracks, take
-lanes, regions, curves and markers. A change made through them is an edit of
-the window.
-
-```python
-from clausters import open_app
-from clausters.gui.editing import MultitrackFile
-
-file = MultitrackFile.open("song.clmt")
-multitrack = file.multitrack
-editor = open_app(file)
-drums = multitrack.tracks.add("drums")
-editor.import_audio(["kick.wav"], at=0.0, track=drums)
-with multitrack.history("quiet drums"):
-    drums.muted = True
-editor.transport.play(0.0, 8.0, looping=True)
-editor.save()
-```
-
-```javascript
-import { openApp } from "clausters";
-import { MultitrackFile } from "clausters/gui/editing";
-
-const file = await MultitrackFile.open("song.clmt");
-const multitrack = file.multitrack;
-const editor = await openApp(file);
-const drums = multitrack.tracks.add("drums");
-await editor.importAudio(["kick.wav"], { at: 0, track: drums });
-multitrack.history.entry("quiet drums", () => {
-  drums.muted = true;
-});
-await editor.transport.play(0, 8, { looping: true });
-await editor.save();
-```
-
-What else the handler has, beside the members every application shares:
-
-| Python | JavaScript | What it does |
-|---|---|---|
-| `multitrack`, `file`, `path` | the same | what the window edits, and its file |
-| `transport.play(start, end, looping=...)`, `pause()`, `stop(mark)`, `locate(at)` | `transport.play(start, end, { looping })`, ... | the transport, in seconds |
-| `selected`, `select(regions)`, `unselect()` | `selected()`, ... | the boxes the hand holds |
-| `split()`, `join()`, `quantize()`, `stop_at_end()` | `split()`, ... | the Edit and Transport menus |
-| `grid`, `snap_to_grid` | `grid()`, `setGrid`, `snapToGrid()`, `setSnapToGrid` | the grid, in beats |
-| `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
-| `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
-| `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
-| `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
-| `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
-| `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |
-| `output` | `output()` | each track's level, and the samples played as silence |
-| `save(path)` | `save(path)` | Save and Save As |
-
-`open_app(app="multitrack")` (`openApp(null, { app: "multitrack" })`) opens
-an empty, untitled one. The structure of a multitrack (its tracks, take lanes, regions, fades, automation,
-tempo and markers) is explained in the client books:
-[Python](https://clausters-python.readthedocs.io/en/latest/document.html) and
-[JavaScript](https://clausters-web.readthedocs.io/en/latest/document.html).
+Everything this chapter shows a hand doing, a script does too:
+[The multitrack from a script](multitrack-script.md).
