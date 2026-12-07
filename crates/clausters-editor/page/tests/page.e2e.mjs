@@ -331,6 +331,14 @@ try {
     return from;
   };
   const interrupt = () => key(".", "ctrl");
+  /** The code tab on screen: the active one of the dock's part that holds
+   *  the editor's files. A change of project closes the files of the one
+   *  left and opens those of the one gone to, so `FILE` is gone after it. */
+  const codeTab = async () => {
+    const parts = (node) => (node.parts ? node.parts.flatMap(parts) : [node]);
+    const { layout } = await host(`return await host.dockCall({ verb: "layout" })`);
+    return parts(layout).find((part) => part.tabs.some((id) => id >= FILE))?.active;
+  };
   /** The panes of the page's dock that are not the editor's own. */
   const sessionPanes = () =>
     host(`return (await host.dockCall({ verb: "layout" })).members.filter((id) => id < ${IDS});`);
@@ -683,6 +691,7 @@ try {
         `const s = await Session.live(); await new SynthDef("piece_tone", out(0, sine(660).mul(control("amp", 0)))).send(s.server); ` +
         `await FaustDef.fromSource("piece_faust", "process = 0;").send(s.server); ` +
         `(await Project.find()).root`,
+      await codeTab(),
     );
     check(await waitFor('-> "/piece"', from, 30000), "is in the project");
     const inside = await held("piece");
@@ -784,7 +793,10 @@ try {
     from = (await post()).length;
     await host(`host.verb(${BAR}, "close_project")`);
     check(await waitFor("JavaScript worker ready", from, 20000), "Close Project starts the session again, in none");
-    from = await run(`import { Session as Live } from "clausters"; ((await (await Live.live()).server.queryDefs(["piece_tone"]))[0]).exists`);
+    from = await run(
+      `import { Session as Live } from "clausters"; ((await (await Live.live()).server.queryDefs(["piece_tone"]))[0]).exists`,
+      await codeTab(),
+    );
     check(await waitFor("-> false", from), "where the project's defs are not known");
   }
 
@@ -825,7 +837,7 @@ try {
       const bar = typeof menu === "string" ? JSON.parse(menu) : menu;
       return bar.find((m) => m.label === "File").menu.map((e) => e.label ?? e).join(" ");
     };
-    check((await fileMenu(BAR)).includes("Save As... - OPFS - Open Project..."), "the editor's File menu has OPFS over the project");
+    check((await fileMenu(BAR)).includes("Save As... - OPFS - Preferences..."), "the editor's File menu has OPFS, after saving");
     check((await fileMenu(notes)).includes(" - OPFS - "), "and so has an application's");
     const root = () =>
       evaluate(`(async () => {
@@ -861,8 +873,8 @@ try {
     check(await shownTool(true), "and are back on the editor's page");
   }
 
-  // Closing the last tab, its changes let go in the close form, empties it
-  // in place: the editor's panel stays where it is, with a new empty tab.
+  // Closing the last tab, its changes let go in the close form, closes it as
+  // any other: a pane saying no file is open holds its place in the dock.
   {
     const files = async () =>
       (await host(`return (await host.dockCall({ verb: "layout" })).panes`)).filter((p) => p.id >= FILE);
@@ -877,13 +889,12 @@ try {
       await sleep(800);
     };
     for (let open = await files(); open.length > 1; open = await files()) await closeTab(open[open.length - 1].id);
-    const before = await host(`return (await host.dockCall({ verb: "layout" })).layout`);
     const [last] = await files();
     await closeTab(last.id);
-    const after = await files();
-    check(after.length === 1 && after[0].title.startsWith("untitled"), "closing the last tab leaves a new empty one");
-    const layout = await host(`return (await host.dockCall({ verb: "layout" })).layout`);
-    check(JSON.stringify(layout) === JSON.stringify(before), "in the same panel, the dock as it was");
+    const panes = await host(`return (await host.dockCall({ verb: "layout" })).panes`);
+    const held = panes.find((p) => p.title === "No file open");
+    check((await files()).length === 0 && Boolean(held), "closing the last tab leaves no file open, and says so");
+    check(JSON.stringify(held?.rect) === JSON.stringify(last.rect), "in the tab's place, the dock as it was");
   }
 
   // A window's canvas pastes without asking the browser for its clipboard:

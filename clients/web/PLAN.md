@@ -178,18 +178,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-
-- ⬜ **Six checks of the editor page's e2e fail, in both browsers**
-  *(found 2026-12-06)*. `crates/clausters-editor/page/tests/page.e2e.mjs`
-  fails "is in the project", "and keeps its defs of both families in it",
-  "where the project's defs are not known", "the editor's File menu has OPFS
-  over the project", "closing the last tab leaves a new empty one" and "in the
-  same panel, the dock as it was", in Firefox and in Chrome, at `9a3a9f7fa`
-  and after it. The first is the run that boots `Session.live()`, sends a
-  `SynthDef` and a `FaustDef.fromSource` and prints `(await
-  Project.find()).root`: the post window shows nothing after the line before
-  it, so the evaluation never answers; the defs the next check looks for are
-  the ones that run sends. Whether the later four follow from it or fail on
-  their own is not known yet. Found while adding the check that a project of
-  the storage opens again, which passes.

@@ -5535,3 +5535,21 @@ sound.
   runs of the case in a row passed locally with fourteen cores busy. The
   instrumentation stays: a timeout again names the step it stopped at,
   and is a new entry with that output.
+
+- ✅ **Six checks of the editor page's e2e fail, in both browsers**
+  *(found 2026-12-06)*. `crates/clausters-editor/page/tests/page.e2e.mjs`
+  failed "is in the project", "and keeps its defs of both families in it",
+  "where the project's defs are not known", "the editor's File menu has OPFS
+  over the project", "closing the last tab leaves a new empty one" and "in the
+  same panel, the dock as it was", in Firefox and in Chrome. **The test was
+  stale, not the editor**: three changes of the same days had moved what it
+  assumed. A change of project closes the files of the one left and opens
+  those of the one gone to, so the first tab the e2e typed into was gone and
+  its runs reached no window (the defs checks only followed); File lists the
+  projects before saving, so OPFS comes after Save As rather than before Open
+  Project; and the last tab closed goes as any other, a pane saying no file is
+  open holding its place, rather than becoming a new untitled tab. The e2e
+  runs in the code tab on screen after a change of project, checks OPFS after
+  saving and the pane in the closed tab's place; `docs/app-behavior.md`,
+  which still said the last tab became a new empty one, says what it does.
+  **Fixed 2026-12-06**; both browsers pass the whole e2e.

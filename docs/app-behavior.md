@@ -102,8 +102,9 @@ code that keeps it lives.
   a client opened without keeping the work (a sound file the window alone
   writes). Only a client that takes the work back says it keeps it.
   **The code editor's last tab never takes its panel with it.** Closed,
-  its changes saved or let go, it becomes a new empty tab in place: the
-  same window defined again, so the dock does not move. A window the
+  its changes saved or let go, it goes as any other tab, and a pane saying
+  that no file is open holds its place, so the dock does not move and the
+  next file opened or made goes where the tabs were. A window the
   editor frees is answered by no `/gui_closed`, so the editor forgets its
   file when it frees it, not when the host would say so.
   **A document is open once in a host.** Opening a multitrack's file a window

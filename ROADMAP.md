@@ -108,9 +108,6 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
-- ⬜ **Six checks of the editor page's e2e fail, in both browsers**
-  *(`clients/web/PLAN.md`, Found by use)*. The suite is how the editor as a
-  page is checked, so it is green again before more of the page is built.
 
 ## 2. Tests and reviews pending
 
