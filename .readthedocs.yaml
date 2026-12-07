@@ -3,8 +3,11 @@
 #
 # Its companions are the Python and web client books and the editor's manual,
 # each a Read the Docs project of its own with its own .readthedocs.yaml
-# (clients/python/, clients/web/, crates/clausters-editor/), cross-linked. Read the Docs has no native mdBook builder,
-# so the build is driven with build.commands.
+# (clients/python/, clients/web/, crates/clausters-editor/), cross-linked.
+# This file is the one the add-project wizard reads; each companion's
+# project points at its own afterwards, in "Settings > Path for
+# .readthedocs.yaml". Read the Docs has no native mdBook builder, so the
+# build is driven with build.commands.
 version: 2
 
 build:

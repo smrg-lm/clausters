@@ -1,8 +1,9 @@
 # Read the Docs build for the Clausters web client documentation.
 #
-# This repository hosts four documentation sites; each is a
-# separate Read the Docs project pointing at its own config file via the
-# project's "Settings > Advanced > Path to configuration file":
+# This repository hosts four documentation sites; each is a separate Read
+# the Docs project pointing at its own config file through the project's
+# "Settings > Path for .readthedocs.yaml", set after the project is added
+# (the add-project wizard reads only the root file):
 #   - the server/workspace book -> repo-root .readthedocs.yaml      (builds docs/)
 #   - the Python client book    -> clients/python/.readthedocs.yaml
 #   - this web client book      -> clients/web/.readthedocs.yaml    (this file)
