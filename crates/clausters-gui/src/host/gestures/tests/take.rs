@@ -500,6 +500,52 @@ fn wheel_zooms_the_time_axis_and_emits_the_view() {
     assert!(has_emit_tag(&effects, 60, "view"));
 }
 
+/// **A panel beside the axis keeps its wheel when it has nothing to
+/// scroll.** The window has one time axis, so the wheel over its slack
+/// zooms it. A column beside it that does not hold it (an application's
+/// panels, short enough to fit, or a list and the panel under it) is a
+/// region of its own, and neither its wheel nor a Shift+drag on it reaches
+/// the axis.
+#[test]
+fn a_panel_that_cannot_scroll_keeps_the_wheel_from_the_axis_beside_it() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"flow":"row","children":[
+            {"type":"layout","flow":"col","margin":0,"gap":40,"w":200,"children":[
+                {"id":82,"type":"label","text":"a list's place"},
+                {"id":83,"type":"label","text":"under it"}]},
+            {"id":60,"type":"signal","view":"trace","data":[0.0,0.5,-0.5,1.0],
+             "base_bucket":2},
+            {"id":80,"type":"plane","flow":"col","axis":"y","zoom":false,"w":200,
+             "margin":10,"pack":true,"children":[
+                {"id":81,"type":"label","text":"a short panel"}]}]}"#,
+    );
+    host.set_timeline_total(60, 1000);
+    let mut g = Gestures::default();
+    let mut ctx = GestureCtx::new(1, 800, 300);
+    let len = |host: &Host| host.timeline_nav(60).unwrap().0.len;
+    let before = len(&host);
+    // over the panel's label and its empty foot, and over the column on the
+    // left: its labels and the gap between them
+    for (x, y) in [(620.0, 20.0), (700.0, 250.0), (50.0, 10.0), (50.0, 140.0)] {
+        let effects = g.wheel(&mut host, &ctx, x, y, 1.0);
+        assert_eq!(len(&host), before, "the panel at ({x}, {y}) kept the wheel");
+        assert!(!has_emit_tag(&effects, 60, "view"));
+    }
+    ctx.shift = true;
+    g.press(&mut host, &ctx, 700.0, 250.0);
+    g.drag_to(&mut host, &ctx, 600.0, 250.0);
+    g.release(&mut host, &ctx, 600.0, 250.0);
+    assert_eq!(
+        host.timeline_nav(60).unwrap().0.start,
+        0.0,
+        "no pan from the panel"
+    );
+    ctx.shift = false;
+    // the axis itself still zooms
+    g.wheel(&mut host, &ctx, 400.0, 150.0, 1.0);
+    assert!(len(&host) < before, "the wheel over the trace zooms it");
+}
+
 /// The lane count is two halves of one answer: the front knows how many
 /// channels reached the card, the widget knows what it does with them. An
 /// overlaid trace draws one lane out of four channels, a stacked one four --

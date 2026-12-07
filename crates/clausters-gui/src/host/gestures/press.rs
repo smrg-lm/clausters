@@ -193,7 +193,7 @@ impl Gestures {
             // A press on empty space drops the focus (a caret disappears).
             Under::Nothing => {
                 focus::on_press(host, &mut out, ctx, None);
-                self.pan_sole_axis(host, ctx, cx);
+                self.pan_sole_axis(host, ctx, &[], cx);
                 return out;
             }
             Under::Tree(hit) => *hit,
@@ -328,15 +328,23 @@ impl Gestures {
             }
         }
         // Nobody took it.
-        self.pan_sole_axis(host, ctx, cx);
+        self.pan_sole_axis(host, ctx, &hit.chain, cx);
         out
     }
 
     /// Shift+drag means "pan the axis" wherever it starts, so in a window with
     /// **one** navigation group it means that off the lanes too -- the gap
     /// between them, the slack under the last one, a container's margin, the
-    /// window's own edge. Returns whether it grabbed.
-    fn pan_sole_axis(&mut self, host: &Host, ctx: &GestureCtx, cx: f64) -> bool {
+    /// window's own edge. Not inside a column beside the axis, though:
+    /// `chain` is the containers over the press (`SoleAxis::reaches`).
+    /// Returns whether it grabbed.
+    fn pan_sole_axis(
+        &mut self,
+        host: &Host,
+        ctx: &GestureCtx,
+        chain: &[interact::Frame],
+        cx: f64,
+    ) -> bool {
         if !ctx.shift {
             return false;
         }
@@ -344,6 +352,7 @@ impl Gestures {
             interact::sole_time_axis(host, ctx.def_id, ctx.fb_w, ctx.fb_h, &|id, kind| {
                 ctx.rows(id, kind)
             })
+            .filter(|sole| sole.reaches(chain))
         else {
             return false;
         };

@@ -174,9 +174,31 @@ fn ruled_by(placed: &[layout::Placed], i: usize) -> Option<usize> {
 /// container's margin. In a window built around one axis those pixels are not a
 /// third thing the user meant: they are the axis with nothing drawn on them.
 /// With two groups there is no such answer, so there is no fallback either.
+///
+/// **Those pixels are the axis' only inside the containers that hold it.** A
+/// column beside it (an application's panels, a list and its inspector) is
+/// a region of its own, whose gaps, frames and slack are that column's
+/// even where it has nothing to scroll: [`SoleAxis::reaches`] says which
+/// pixels the fallback may claim.
 pub(crate) struct SoleAxis {
     pub id: i32,
     pub axis: TimeAxis,
+    /// The placements that hold the axis, its own included: the containers
+    /// whose empty pixels are the axis'.
+    holders: Vec<usize>,
+}
+
+impl SoleAxis {
+    /// Whether a point whose containers are `chain` (window first) is the
+    /// axis' to claim: the innermost container over it holds the axis. A
+    /// label or a gap beside the lanes is, in the container the lanes share;
+    /// anything inside a column of its own beside them is not, so a panel's
+    /// wheel goes nowhere when it has nothing to scroll rather than across to
+    /// the axis. Off every widget (an empty `chain`) is the window's edge,
+    /// which is the axis'.
+    pub fn reaches(&self, chain: &[Frame]) -> bool {
+        chain.last().is_none_or(|f| self.holders.contains(&f.at))
+    }
 }
 
 pub(crate) fn sole_time_axis(
@@ -188,8 +210,8 @@ pub(crate) fn sole_time_axis(
 ) -> Option<SoleAxis> {
     let placed = host.layout_window(def_id, fb_w, fb_h)?;
     let mut key = None;
-    let mut found: Option<(i32, TimeAxis)> = None;
-    for p in &placed {
+    let mut found: Option<(i32, TimeAxis, Vec<usize>)> = None;
+    for (i, p) in placed.iter().enumerate() {
         let (Some(id), true) = (p.widget.id, p.widget.is_timeline()) else {
             continue;
         };
@@ -203,11 +225,17 @@ pub(crate) fn sole_time_axis(
             None => key = Some(this),
         }
         if found.is_none() {
-            found = time_axis(host, def_id, p, p.indent, rows, None).map(|axis| (id, axis));
+            found = time_axis(host, def_id, p, p.indent, rows, None)
+                .map(|axis| (id, axis, holders(&placed, i)));
         }
     }
-    let (id, axis) = found?;
-    Some(SoleAxis { id, axis })
+    let (id, axis, holders) = found?;
+    Some(SoleAxis { id, axis, holders })
+}
+
+/// The placements from `i` out to the window, `i` itself first.
+fn holders(placed: &[layout::Placed], i: usize) -> Vec<usize> {
+    std::iter::successors(Some(i), |&j| placed[j].parent).collect()
 }
 
 /// The containers from the window down to `i`, `i` itself included when it is
@@ -247,6 +275,7 @@ fn chain_of(
                 map: map_for(host, def_id, &p, y),
                 ruler: on_ruler(host, def_id, &p, y),
                 coords,
+                at: j,
             });
         }
         at = p.parent;

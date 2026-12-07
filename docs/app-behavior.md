@@ -304,6 +304,21 @@ code that keeps it lives.
   too. A view that is not drawn (a window closed, a canvas off screen) asks
   for nothing.
 
+- **The wheel goes to what is under the pointer, and out through what holds
+  it, never across.** An element with a wheel of its own takes it, then the
+  scrolled area it sits in, then the time axis of the view it is part of. A
+  window's one time axis also claims its empty pixels (the gap between
+  lanes, the slack under the last one, a margin), since there they are that
+  axis, and a Shift+drag there pans it. A column beside the axis is not one
+  of those pixels: an application's panels, a list and the inspector under
+  it keep the wheel and the Shift+drag when they have nothing to scroll or
+  are already at their end, and nothing else moves (`SoleAxis::reaches`, in
+  the host's hit test). Check it on every application with a panel open and
+  short enough to fit: the wheel over it, over its frames and over the gaps
+  between its sections moves no axis. *(Found 2026-12-07: the wheel over the
+  multitrack's panels, with nothing to scroll there, zoomed the tracks'
+  time.)*
+
 - **Every scroll bar is the host's one bar.** Whatever scrolls -- a plane,
   the code, the post window, the documentation's page and its code blocks,
   a table, a list, a hover card -- shows `controls::ScrollBar`: its thumb is

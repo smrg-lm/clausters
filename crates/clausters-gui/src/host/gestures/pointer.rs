@@ -87,7 +87,7 @@ impl Gestures {
                 return Pointer::Default;
             }
             Under::Chrome(found) => return found.pointer(),
-            Under::Nothing => return self.sole_axis_pointer(host, ctx),
+            Under::Nothing => return self.sole_axis_pointer(host, ctx, &[]),
             Under::Tree(hit) => *hit,
         };
         if let Some((_, pointer)) = under::pane_body(host, ctx, &found, x, y) {
@@ -100,7 +100,7 @@ impl Gestures {
             None => {}
         }
         self.plans_pointer(host, ctx, &found, x, y)
-            .unwrap_or_else(|| self.sole_axis_pointer(host, ctx))
+            .unwrap_or_else(|| self.sole_axis_pointer(host, ctx, &found.chain))
     }
 
     /// **What the plans over `found` would do with a press**, walked as the
@@ -137,13 +137,18 @@ impl Gestures {
     }
 
     /// Off everything with a plan: Shift pans the window's one axis, if it
-    /// has exactly one ([`Gestures::press`]).
-    fn sole_axis_pointer(&self, host: &Host, ctx: &GestureCtx) -> Pointer {
+    /// has exactly one and `chain` is in its region ([`Gestures::press`]).
+    fn sole_axis_pointer(
+        &self,
+        host: &Host,
+        ctx: &GestureCtx,
+        chain: &[interact::Frame],
+    ) -> Pointer {
         let sole = ctx.shift
             && interact::sole_time_axis(host, ctx.def_id, ctx.fb_w, ctx.fb_h, &|id, kind| {
                 ctx.rows(id, kind)
             })
-            .is_some();
+            .is_some_and(|sole| sole.reaches(chain));
         if sole {
             Pointer::Grab
         } else {

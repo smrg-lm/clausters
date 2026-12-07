@@ -138,6 +138,10 @@ pub(crate) struct Frame {
     /// else.
     pub ruler: bool,
     pub coords: Coords,
+    /// The container's index in the layout pass that found it
+    /// ([`super::super::layout::Placed::parent`] counts the same way), which
+    /// names a container with no id too.
+    pub at: usize,
 }
 
 /// What a press, a wheel or a move landed on: the deepest interactive widget

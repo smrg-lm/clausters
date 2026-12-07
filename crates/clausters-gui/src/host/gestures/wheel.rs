@@ -317,12 +317,19 @@ impl Gestures {
         // Over an element that draws a picture of its own and simply has no
         // wheel, they are not empty: the reader pointed at that element (it was
         // asked above and declined). The press path shares the mechanism and
-        // means it differently -- Shift+drag pans the axis from anywhere at all,
-        // over any element -- so the question is asked here and not there.
+        // means it differently (Shift+drag pans the axis over any element), so
+        // the question is asked here and not there.
+        //
+        // **Both only where the axis lives**: a column beside it (an
+        // application's panels, a list and its inspector) keeps the wheel when
+        // it has nothing to scroll, as a scrolled area does in every program --
+        // the wheel goes out through what holds the pointer, never across to a
+        // neighbour (`SoleAxis::reaches`, in the hit test).
         let sole = |host: &Host| {
             interact::sole_time_axis(host, def_id, ctx.fb_w, ctx.fb_h, &|id, kind| {
                 ctx.rows(id, kind)
             })
+            .filter(|sole| sole.reaches(&chain))
         };
         // **Ctrl+wheel that nothing here took is the size of the text**: the
         // window's `zoom_in` and `zoom_out`, as its keys are, where no time
