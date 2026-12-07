@@ -323,7 +323,8 @@ Named, not enumerated: each is written where it belongs and is read there.
   Python client's three open questions, the document crate's (an interpreter
   inside a standalone host; a region's level on the top of its fade
   trapezoid; what replaces the refused join over overlapping boxes; the host
-  keeping the pile; a master in the multitrack's view; and, among its open
+  keeping the pile; a master in the multitrack's view; a document file that
+  names the defs it plays and can carry them; and, among its open
   decisions, what a version means across a load), and the applications'
   (a process edited in a panel of its own, the gain envelope first, which
   needs planning to be general; time-stretch from a clip's edge; what a bare

@@ -1459,6 +1459,27 @@ holds what is open.
   string); until then nothing refuses a note for what an instrument cannot
   play.
 
+- ⬜ **A document file names the defs it plays, and can carry them**
+  *(named by the user, 2026-12-07, weighing what projects left open in
+  treating defs as plugins)*. What exists: the applications' engine reads the
+  def store in layers, the project's over the user's, looks a def up at each
+  play and says which one nobody keeps; the audio editor, which keeps no
+  file, has every kept def at hand. What does not: a multitrack's file, a
+  roll's or a score's holds only the `instrument` text of its notes, with no
+  reference to a def and no copy of one, so a def removed from `defs/` leaves
+  the file silent and is told only at play. The direction is a table of defs
+  in the document file beside the table of sources: each entry a name, a
+  kind and a hash, and a copy of the spec, marked as following the store
+  (the copy used, and the window saying so, when the kept one changed or is
+  gone, with a verb to take the new one) or as the file's own (the store
+  never read over it). A file opened from another project plays with the
+  defs of the host's project, not of its own (`host/project.rs`,
+  `data_folders`), and the table is where that is answered. Two documents in
+  one engine sharing a name is **not** part of this: defs that share a
+  server share its names, and a name is chosen unique as a plugin's is.
+  Nothing is decided: the format change, a Faust def's record travelling in
+  the file, and which verbs both clients get.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
