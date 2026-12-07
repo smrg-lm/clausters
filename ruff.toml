@@ -12,3 +12,9 @@ select = ["F", "B"]
 # where lengths differ), so each site would be a decision about its data, not
 # a fix; the rule is left out rather than answered by rote.
 ignore = ["B905"]
+
+[lint.per-file-ignores]
+# The editor's default startup code is a session's namespace, not a module:
+# its imports are there to be names of the session, star imports included,
+# and what it uses comes from them.
+"crates/clausters-editor/python/startup.py" = ["F401", "F403", "F405"]

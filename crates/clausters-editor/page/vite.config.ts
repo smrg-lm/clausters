@@ -7,7 +7,8 @@
 // modules are. Beside the page go the editor's own book (`docs/`: the
 // chapters its `docs/SUMMARY.md` lists, with the list of its pages),
 // TypeScript's library declarations (`typescript/`),
-// which the code intelligence reads, and the licenses (`licenses/`,
+// which the code intelligence reads, the startup code a session runs where
+// its user has none (`startup.mjs`), and the licenses (`licenses/`,
 // `COPYING`).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 /** The crate, which holds the editor's book and its licenses. */
 const EDITOR = "../";
 
-/** The editor's book, TypeScript's library and the licenses, copied beside the page. */
+/** The editor's book, TypeScript's library, the startup code and the licenses, copied beside the page. */
 function besideThePage(): Plugin {
   let write = true;
   return {
@@ -48,6 +49,7 @@ function besideThePage(): Plugin {
         cpSync(existsSync(own) ? own : here(`${EDITOR}docs/${page}`), `${out}/docs/${page}`);
       }
       writeFileSync(`${out}/docs/pages.json`, `${JSON.stringify(pages)}\n`);
+      cpSync(here("./startup.mjs"), `${out}/startup.mjs`);
       mkdirSync(`${out}/typescript`, { recursive: true });
       const lib = here("./node_modules/typescript/lib");
       for (const name of readdirSync(lib)) {

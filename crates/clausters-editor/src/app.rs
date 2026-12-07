@@ -72,6 +72,10 @@ pub enum Msg {
         code: i32,
         done: Result<(), String>,
     },
+    /// The startup code to run, or why it could not be read.
+    Startup(Result<String, String>),
+    /// The user's startup file made, or why it could not be.
+    StartupMade(Result<(), String>),
 }
 
 /// Every book and every document.
@@ -146,8 +150,7 @@ const PREFS_DOCS_DIR: i32 = IDS + 25;
 const PREFS_DOCS_CHOOSE: i32 = IDS + 27;
 const PREFS_DOCS_BUNDLED: i32 = IDS + 28;
 const PREFS_STARTUP: i32 = IDS + 30;
-const PREFS_SAVE: i32 = IDS + 32;
-const PREFS_SAVE_RESTART: i32 = IDS + 33;
+const PREFS_STARTUP_EDIT: i32 = IDS + 32;
 const PREFS_CLOSE: i32 = IDS + 35;
 
 /// The environments' dialog.
@@ -166,6 +169,9 @@ const ENVS_KEEP: i32 = IDS + 78;
 const ENVS_ROWS: i32 = IDS + 300;
 /// Where the nodes of the two dialogs with no role of their own are
 /// numbered from.
+/// What the startup code's evaluation names as its file, which the page's
+/// session tells its code intelligence by.
+const STARTUP_FILE: &str = "<startup code>";
 const PREFS_SPARE: i32 = IDS + 100;
 /// The nodes with no role of the project's panel.
 const PROJECT_SPARE: i32 = IDS + 200;
@@ -402,9 +408,12 @@ pub struct App {
     /// A help asked before the documentation was read.
     help_waiting: Option<Value>,
     quitting: bool,
-    /// The startup code is being read back to be saved, and whether the
-    /// session restarts after.
-    saving_startup: Option<bool>,
+    /// **The evaluations waiting for the startup code**, held from when the
+    /// session is asked to start (or is ready) until its startup code is
+    /// sent, so that it runs first; `None` once it is.
+    held: Option<Vec<Value>>,
+    /// The user's startup file is being made, to be opened in a tab.
+    editing_startup: bool,
     /// Whether the files are in more than one group, as the dock last said.
     split: bool,
     /// The system's monospaced families, once found.
@@ -477,7 +486,8 @@ impl App {
             fields: HashMap::new(),
             help_waiting: None,
             quitting: false,
-            saving_startup: None,
+            held: None,
+            editing_startup: false,
             split: false,
             fonts: Vec::new(),
             opening: None,
@@ -525,6 +535,7 @@ impl App {
         self.platform.read_docs();
         self.open_bar();
         self.migrate_recent();
+        self.migrate_startup();
         self.open_footer();
         self.open_post();
         self.open_docs();
@@ -617,7 +628,9 @@ impl App {
             Msg::PyStart { generation, env } => {
                 self.py.generation = generation;
                 self.py.env = env;
-                self.py.busy.clear();
+                // a new process runs nothing yet; what is held is still to run
+                let held: HashSet<u64> = self.held_ids().collect();
+                self.py.busy.retain(|id| held.contains(id));
                 self.platform.read_docs();
                 self.say_session();
             }
@@ -630,6 +643,12 @@ impl App {
                 let code = code.map_or_else(|| "?".to_string(), |c| c.to_string());
                 let says = format!("{} session ended (code {code})\n", self.lang.name);
                 self.post("info", &says);
+                let dropped = self.held.take().map_or(0, |held| held.len());
+                if dropped > 0 {
+                    let says =
+                        format!("{dropped} evaluation(s) waiting for the session were not run.\n");
+                    self.post("info", &says);
+                }
                 self.say_session();
                 self.free_session_windows();
             }
@@ -669,6 +688,8 @@ impl App {
             Msg::Project { folder, found } => self.on_project(&folder, found),
             Msg::PlaceProject => self.place_project(),
             Msg::Written { path, code, done } => self.on_written(path, code, done),
+            Msg::Startup(code) => self.on_startup(code),
+            Msg::StartupMade(made) => self.on_startup_made(made),
         }
     }
 
@@ -788,8 +809,10 @@ impl App {
             }
             PREFS_DOCS_CHOOSE if tag == "click" => self.choose_docs_folder(),
             PREFS_DOCS_BUNDLED if tag == "click" => self.set_docs_dir(None),
-            PREFS_SAVE if tag == "click" => self.ask_startup_code(false),
-            PREFS_SAVE_RESTART if tag == "click" => self.ask_startup_code(true),
+            PREFS_STARTUP_EDIT if tag == "click" => {
+                self.close_dialog();
+                self.edit_startup();
+            }
             PREFS_CLOSE if tag == "click" => self.close_dialog(),
             // the close button, Escape and the scrim ask a dialog to go
             PREFS_DIALOG | ENVS_DIALOG if tag == "cancel" => self.close_dialog(),
@@ -1022,16 +1045,6 @@ impl App {
             }
             return;
         };
-        if id == PREFS_STARTUP {
-            if let Some(and_restart) = self.saving_startup.take() {
-                match config::update(|c| c.startup_code = text) {
-                    Ok(_) if and_restart => self.restart(),
-                    Ok(_) => {}
-                    Err(e) => self.post("info", &format!("{e}\n")),
-                }
-            }
-            return;
-        }
         let Some(path) = self.saving.remove(&id) else {
             return;
         };
@@ -1118,6 +1131,7 @@ impl App {
                 self.open_app(verb.trim_start_matches("app:"), &json!({}));
             }
             "restart" => self.restart(),
+            "edit_startup" => self.edit_startup(),
             "environments" => self.open_envs(),
             "clear_post" => self.link.set(POST, &[("clear", json!(1))]),
             "show_docs" => {
@@ -2353,7 +2367,9 @@ impl App {
                 let says = format!("{} {} ready\n", self.lang.name, self.py.version);
                 self.post("info", &says);
                 self.say_session();
-                self.run_startup_code();
+                // what is asked from now on waits for the startup code
+                self.held.get_or_insert_with(Vec::new);
+                self.platform.read_startup();
             }
             "done" => {
                 if let Some(id) = id {
@@ -2465,27 +2481,107 @@ impl App {
         self.eval(code, &file, line);
     }
 
+    /// **One evaluation**: sent, or held until the session has run its
+    /// startup code -- started first if it is not running -- so that the
+    /// startup code runs before it, on every platform.
     fn eval(&mut self, code: &str, file: &str, line: i64) {
         let id = self.next_request;
         self.next_request += 1;
         self.py.busy.insert(id);
         self.say_session();
         let request = json!({"id": id, "op": "eval", "code": code, "file": file, "line": line});
-        if let Err(e) = self.platform.send(&request) {
-            self.py.busy.remove(&id);
+        if !self.py.alive {
+            if let Err(e) = self.platform.start_session() {
+                self.py.busy.remove(&id);
+                self.post("err", &format!("{e}\n"));
+                self.say_session();
+                return;
+            }
+            self.held.get_or_insert_with(Vec::new).push(request);
+        } else if let Some(held) = self.held.as_mut() {
+            held.push(request);
+        } else {
+            self.send_eval(&request);
+        }
+    }
+
+    fn send_eval(&mut self, request: &Value) {
+        if let Err(e) = self.platform.send(request) {
+            if let Some(id) = request["id"].as_u64() {
+                self.py.busy.remove(&id);
+            }
             self.post("err", &format!("{e}\n"));
             self.say_session();
         }
     }
 
-    fn run_startup_code(&mut self) {
-        let code = config::get().startup_code;
-        if code.trim().is_empty() {
+    /// The ids of the evaluations held for the startup code.
+    fn held_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.held.iter().flatten().filter_map(|r| r["id"].as_u64())
+    }
+
+    /// **The startup code read**, for the session that is ready: it runs,
+    /// shown in the post window, and then what waited for it. One read for
+    /// a session that ended meanwhile waits for the next to be ready.
+    fn on_startup(&mut self, code: Result<String, String>) {
+        if !self.py.alive {
             return;
         }
-        self.post("info", &format!("Startup code ({}):\n", self.lang.name));
-        self.post("out", &format!("{}\n", code.trim_end()));
-        self.eval(&code, "<startup code>", 1);
+        let Some(held) = self.held.take() else {
+            return;
+        };
+        match code {
+            Ok(code) if !code.trim().is_empty() => {
+                self.post("info", &format!("Startup code ({}):\n", self.lang.name));
+                self.post("out", &format!("{}\n", code.trim_end()));
+                let id = self.next_request;
+                self.next_request += 1;
+                self.py.busy.insert(id);
+                self.say_session();
+                let request =
+                    json!({"id": id, "op": "eval", "code": code, "file": STARTUP_FILE, "line": 1});
+                self.send_eval(&request);
+            }
+            Ok(_) => {}
+            Err(e) => self.post("err", &format!("The startup code could not be read: {e}\n")),
+        }
+        for request in held {
+            self.send_eval(&request);
+        }
+    }
+
+    /// **The user's startup code, in a tab**: their file, made from the
+    /// editor's own first if they have none.
+    fn edit_startup(&mut self) {
+        self.editing_startup = true;
+        self.platform.make_startup(None);
+    }
+
+    fn on_startup_made(&mut self, made: Result<(), String>) {
+        let open = std::mem::take(&mut self.editing_startup);
+        match made {
+            Ok(()) if open => {
+                let file = self.platform.startup_file();
+                self.open_path(&file, Read::Open);
+            }
+            Ok(()) => {}
+            Err(e) => self.post("err", &format!("The startup file could not be made: {e}\n")),
+        }
+    }
+
+    /// **The startup code the configuration kept**, before it was a file of
+    /// the user's: written to that file, unless there is one, and dropped
+    /// from the configuration, once.
+    fn migrate_startup(&mut self) {
+        let Some(code) = config::get().startup_code else {
+            return;
+        };
+        if let Err(e) = config::update(|c| c.startup_code = None) {
+            self.post("info", &format!("{e}\n"));
+        }
+        if !code.trim().is_empty() {
+            self.platform.make_startup(Some(code));
+        }
     }
 
     /// **An application of `kind`**, over what `options` say or empty, which
@@ -2683,6 +2779,7 @@ impl App {
                 "-",
                 {"label": "Interrupt", "verb": "interrupt"},
                 {"label": "Restart Session", "verb": "restart"},
+                {"label": "Edit Startup Code", "verb": "edit_startup"},
                 {"label": "Python Environments...", "verb": "environments"},
                 "-",
                 {"label": "Clear Post Window", "verb": "clear_post"},
@@ -2867,16 +2964,12 @@ impl App {
                 ]),
                 field(&[
                     caption("Startup code"),
-                    json!({"id": PREFS_STARTUP, "type": "code", "text": config.startup_code,
-                        "language": "python", "h": 112, "line_numbers": 0,
-                        "indent": self.settings.indent_prop(),
-                        "text_size": self.settings.text_size()}),
-                    help("Runs every time the session starts (when it is first needed, when it is restarted or when its environment changes) and is shown in the post window."),
+                    json!({"id": PREFS_STARTUP, "type": "label", "variant": "path",
+                        "text": self.platform.startup_file().to_string_lossy()}),
+                    help("Runs every time the session starts (when it is first needed, when it is restarted or when its environment changes) and is shown in the post window. Until the file is made, the editor's own runs: every name of the clausters library, and its session as session, server and host."),
                     buttons(&[
-                        json!({"id": PREFS_SAVE, "type": "button", "label": "Save",
+                        json!({"id": PREFS_STARTUP_EDIT, "type": "button", "label": "Edit...",
                             "variant": "outline"}),
-                        json!({"id": PREFS_SAVE_RESTART, "type": "button",
-                            "label": "Save and restart session", "variant": "ghost"}),
                     ]),
                 ]),
                 footer_of(&[json!({"id": PREFS_CLOSE, "type": "button", "label": "Close", "default": 1,
@@ -2891,12 +2984,6 @@ impl App {
         }
         self.prefs_open = true;
         self.show_dialog(dialog, PREFS_SPARE);
-    }
-
-    /// The startup code is read back from its editor, then saved.
-    fn ask_startup_code(&mut self, and_restart: bool) {
-        self.saving_startup = Some(and_restart);
-        self.link.query(PREFS_STARTUP);
     }
 
     fn open_envs(&mut self) {
@@ -3348,11 +3435,13 @@ mod tests {
     }
 
     /// A platform with one thing to say: what it was asked to write.
-    /// The paths written or deleted, and the texts written.
+    /// The paths written or deleted, the texts written, and the requests
+    /// sent to the session.
     #[derive(Default)]
     struct Disk(
         std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>,
         std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+        std::rc::Rc<std::cell::RefCell<Vec<Value>>>,
     );
 
     impl Platform for Disk {
@@ -3370,7 +3459,8 @@ mod tests {
         fn start_session(&self) -> Result<(), String> {
             Ok(())
         }
-        fn send(&self, _: &Value) -> Result<(), String> {
+        fn send(&self, request: &Value) -> Result<(), String> {
+            self.2.borrow_mut().push(request.clone());
             Ok(())
         }
         fn ask(&self, _: &Value) -> Result<(), String> {
@@ -3383,6 +3473,11 @@ mod tests {
             Ok(())
         }
         fn stop(&self) {}
+        fn startup_file(&self) -> PathBuf {
+            PathBuf::from("/config/startup.py")
+        }
+        fn read_startup(&self) {}
+        fn make_startup(&self, _: Option<String>) {}
         fn find_project(&self, _: PathBuf, _: bool) {}
         fn delete_env(&self, name: String) -> Result<(), String> {
             self.0.borrow_mut().push(PathBuf::from(name));
@@ -3413,6 +3508,54 @@ mod tests {
         fn later(&self, _: u32, _: Msg) {}
     }
 
+    /// **The startup code runs first**: what is evaluated before the
+    /// session is ready, or once it is but before its startup code was
+    /// read, waits for it; then the startup code goes, and what waited
+    /// after it in order. A session that ends drops what still waited.
+    #[test]
+    fn the_startup_code_runs_before_what_waited() {
+        let link = Link::new(Box::new(|_| true), Box::new(|| {}));
+        let disk = Disk::default();
+        let sent = disk.2.clone();
+        let mut app = App::new(link, Box::new(disk), Settings::default());
+        let codes = || -> Vec<String> {
+            sent.borrow()
+                .iter()
+                .map(|r| r["code"].as_str().unwrap_or_default().to_string())
+                .collect()
+        };
+        app.eval("a", "<a>", 1);
+        app.on_py(json!({"type": "ready", "text": "3.12.0 (main)"}));
+        app.eval("b", "<b>", 1);
+        assert!(codes().is_empty(), "nothing goes before the startup code");
+        app.on(Msg::Startup(Ok("s".into())));
+        assert_eq!(codes(), ["s", "a", "b"]);
+        assert_eq!(sent.borrow()[0]["file"], STARTUP_FILE);
+        app.eval("c", "<c>", 1);
+        assert_eq!(codes(), ["s", "a", "b", "c"], "after it, at once");
+        // a second session: ended before its startup code was read
+        app.on(Msg::PyExit {
+            generation: 0,
+            code: Some(0),
+        });
+        app.eval("d", "<d>", 1);
+        app.on(Msg::PyExit {
+            generation: 0,
+            code: Some(1),
+        });
+        app.on(Msg::Startup(Ok("s".into())));
+        assert_eq!(
+            codes(),
+            ["s", "a", "b", "c"],
+            "d is dropped with its session"
+        );
+        // an empty startup code lets what waited go
+        app.eval("e", "<e>", 1);
+        app.on_py(json!({"type": "ready", "text": "3.12.0 (main)"}));
+        app.on(Msg::Startup(Ok(String::new())));
+        assert_eq!(codes(), ["s", "a", "b", "c", "e"]);
+    }
+
     /// **A quit saves the file it names**: shown as it is written, one with
     /// no place asked where, and the host told once it was written, or was
     /// not, with it in view.
@@ -3439,7 +3582,7 @@ mod tests {
         );
         let mut app = App::new(
             link,
-            Box::new(Disk(wrote.clone(), texts.clone())),
+            Box::new(Disk(wrote.clone(), texts.clone(), Default::default())),
             Settings::default(),
         );
         let wins = [
@@ -3524,7 +3667,7 @@ mod tests {
     fn a_save_over_a_file_another_program_changed_asks_first() {
         let link = Link::new(Box::new(|_| true), Box::new(|| {}));
         let wrote = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let disk = Disk(wrote.clone(), Default::default());
+        let disk = Disk(wrote.clone(), Default::default(), Default::default());
         let mut app = App::new(link, Box::new(disk), Settings::default());
         let win = FILE_BASE;
         app.files.push(File {
@@ -4016,7 +4159,7 @@ mod tests {
         let gone = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let mut app = App::new(
             link,
-            Box::new(Disk(gone.clone(), Default::default())),
+            Box::new(Disk(gone.clone(), Default::default(), Default::default())),
             Settings::default(),
         );
         app.envs_ask("work".into());

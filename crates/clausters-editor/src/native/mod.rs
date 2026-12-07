@@ -21,6 +21,36 @@ use crate::app::Msg;
 use crate::platform::{self, EnvInfo, Language, Offers, Platform, Read};
 use session::Session;
 
+/// The startup code the editor comes with (`paths::shipped`).
+const SHIPPED_STARTUP: &str = "python/startup.py";
+
+/// **`file` made from `text`**, or from the startup code the editor comes
+/// with; one already there is left as it is.
+fn make_startup(file: &Path, text: Option<String>) -> Result<(), String> {
+    use std::io::Write;
+    let text = match text {
+        Some(text) => text,
+        None => {
+            let shipped = paths::shipped(SHIPPED_STARTUP);
+            std::fs::read_to_string(&shipped).map_err(|e| format!("{}: {e}", shipped.display()))?
+        }
+    };
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let made = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file);
+    match made {
+        Ok(mut out) => out
+            .write_all(text.as_bytes())
+            .map_err(|e| format!("{}: {e}", file.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(format!("{}: {e}", file.display())),
+    }
+}
+
 /// The desktop's platform, telling the application on `tx`.
 pub struct Native {
     tx: Sender<Msg>,
@@ -118,6 +148,26 @@ impl Platform for Native {
 
     fn home(&self) -> PathBuf {
         clausters_core::platform::folders::home().unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    fn startup_file(&self) -> PathBuf {
+        paths::startup_file()
+    }
+
+    fn read_startup(&self) {
+        let user = paths::startup_file();
+        let file = if user.exists() {
+            user
+        } else {
+            paths::shipped(SHIPPED_STARTUP)
+        };
+        let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()));
+        let _ = self.tx.send(Msg::Startup(text));
+    }
+
+    fn make_startup(&self, text: Option<String>) {
+        let made = make_startup(&paths::startup_file(), text);
+        let _ = self.tx.send(Msg::StartupMade(made));
     }
 
     fn find_project(&self, folder: PathBuf, make: bool) {

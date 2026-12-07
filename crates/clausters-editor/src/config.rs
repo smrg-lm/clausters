@@ -1,6 +1,6 @@
 //! **The application's persistent configuration** (`config.json`, kept by
 //! [`store`](crate::store)): the active environment, the pip install source,
-//! the documentation folder and the startup code.
+//! the documentation folder.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -16,30 +16,19 @@ pub struct Config {
     pub install_source: String,
     /// Markdown documentation folder; `None` = the one that comes with the editor.
     pub docs_dir: Option<String>,
-    /// Code run at the start of every session (e.g. default imports).
-    pub startup_code: String,
+    /// **The startup code as it was kept before it was a file of its own**
+    /// (`startup.py`, `startup.mjs`): read once, written to that file and
+    /// dropped (`App::migrate_startup`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub startup_code: Option<String>,
 }
 
 static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
 
 const NAME: &str = "config.json";
 
-/// **The startup code a page's session starts with** until the preferences
-/// say otherwise: the page's engine and host, ready to use. A desktop's
-/// session starts with none, since its Python may not have the client.
-#[cfg(target_arch = "wasm32")]
-const STARTUP: &str = "import { Session } from \"clausters\";\n\
-    const session = (await Session.live()).activate();\n\
-    const server = session.server;\n\
-    const host = await session.gui();\n";
-#[cfg(not(target_arch = "wasm32"))]
-const STARTUP: &str = "";
-
 fn load() -> Config {
-    crate::store::kept_parsed(NAME).unwrap_or_else(|| Config {
-        startup_code: STARTUP.into(),
-        ..Config::default()
-    })
+    crate::store::kept_parsed(NAME).unwrap_or_default()
 }
 
 fn save(config: &Config) -> Result<(), String> {

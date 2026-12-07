@@ -25,8 +25,11 @@ cargo run -p clausters-editor --release -- piece/               # a folder: the 
 cargo run -p clausters-editor --release -- --help
 ```
 
-`python/driver.py` is the session's driver, compiled into the binary, and
-`python/test_driver.py` speaks to it as a subprocess:
+`python/driver.py` is the session's driver and `python/startup.py` the
+startup code a session runs where its user has none; neither is compiled into
+the binary, which reads them where it is installed (`src/native/paths.rs`,
+`shipped`), or from the crate when run from the repository.
+`python/test_driver.py` speaks to the driver as a subprocess:
 
 ```sh
 python3 -m unittest discover -s crates/clausters-editor/python -p 'test_*.py'
@@ -79,7 +82,8 @@ them as they are.
 
 Options: `--prefix DIR` (another destination), `--no-build` (use the binary
 already built), `-y` (no confirmation). See `./install.sh --help`. The book
-goes to `share/clausters-editor/docs`, where the binary finds it.
+goes to `share/clausters-editor/docs` and the driver and the default startup
+code to `share/clausters-editor/python`, where the binary finds them.
 
 ## The Python package
 
@@ -160,7 +164,11 @@ among the folders the desktop looks in.
   group, so the key also stops what a package is still doing on its own (the
   clausters client stops every session's sound this way). A package that is not
   imported is never imported by it.
-- **Startup code** (File → Preferences): runs at the start of every session.
+- **Startup code** (Session → Edit Startup Code, or File → Preferences): runs
+  at the start of every session, before anything evaluated meanwhile. Until
+  it is edited it is the editor's own (`python/startup.py`): every name of the
+  library, and the session as `session`, `server` and `host`. Edited, it is
+  `startup.py` in `~/.config/clausters-editor`.
 - **Indentation** (File → Preferences): what `Tab` inserts -- a tab character,
   2 spaces or 4 (the default).
 - **Reopening the last session's files** (File → Preferences, off by default):
@@ -177,7 +185,7 @@ among the folders the desktop looks in.
   that was only going back to its last project starts in none), and Open
   Project over it says so and stays (the lock is in `held/` in the data
   folder).
-- The environment, the documentation folder and the startup code are kept in
+- The environment and the documentation folder are kept in
   `~/.config/clausters-editor/config.json`; the theme, the size of the text,
   the indentation and the window's size and place in `settings.json` beside
   it. File → Open Recent's list is

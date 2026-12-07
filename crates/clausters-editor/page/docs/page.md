@@ -60,15 +60,26 @@ The page keeps the engine and the GUI host, and the session reaches them with
 no address named, as a Python session reaches the local server. The engine is
 the host's applications' engine: what the session plays and what the
 applications opened in the window play sound through one engine. The **startup
-code** (File → Preferences) makes the session's clausters session, and is where
-that changes:
+code** makes the session's clausters session, and runs before anything
+evaluated meanwhile. Until it is edited it is the page's own:
 
 ```javascript
-import { Session } from "clausters";
+import * as clausters from "clausters";
+import { ugens as ugn, signals as sig, boxes as box } from "clausters/defs";
+import { builtins as bi } from "clausters";
+Object.assign(globalThis, clausters, clausters.seq);
+
 const session = (await Session.live()).activate();
 const server = session.server;
 const host = await session.gui();
 ```
+
+`Object.assign(globalThis, ...)` is how JavaScript writes Python's `from
+clausters import *`: every name of the library, and of `seq`, is a name of
+the session, as in the desktop's startup code. **Session → Edit Startup
+Code** (or **Edit...** in File → Preferences) opens it in a tab, as a file of
+the page's storage, `/.config/clausters-editor/startup.mjs`, made from the
+page's the first time; saved, it runs from the session's next start.
 
 **There is no server to boot**: the page's engine is up before the session
 starts, and `Session.live()` attaches to it, so `server` is already that
@@ -78,7 +89,8 @@ session's server if none is; `boot()` refuses, since the engine is the page's
 and already running, as a Python `boot()` refuses where a server answers.
 `host` is the page's GUI host, which the editor itself is drawn by: a window
 the session opens there is a pane of the editor's window. Names the startup
-code defines are known to completions and hover help in every document.
+code defines, and the ones it assigns to `globalThis`, are known to
+completions and hover help in every document.
 
 After it, `play`, a `Synth` or a pattern sound with nothing else named, and so
 does a routine:

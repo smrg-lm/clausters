@@ -17,8 +17,34 @@ evaluation shares the same namespace, as in a console.
   and the servers and windows it launches are in the project too.
 - `input()` is not available: standard input is used by the editor.
 - **Restart** creates a new process and clears every variable.
-- The **startup code** (File → Preferences) runs every time the session starts,
-  for instance for the usual `import`s, and is shown in the post window.
+- The **startup code** runs every time the session starts, before anything
+  evaluated meanwhile, and is shown in the post window.
+
+## The startup code
+
+Until it is edited, the startup code is the editor's own, which imports every
+name of the library and makes the session the editor's engine and window:
+
+```python
+from clausters import *
+from clausters.seq import *
+from clausters.defs import ugens as ugn
+from clausters.defs import signals as sig
+from clausters.defs import boxes as box
+from clausters import builtins as bi
+
+session = Session.live().activate()
+server = session.server
+host = session.gui()
+```
+
+So `play`, a `Synth` or a pattern sound with nothing else written, and
+`session`, `server` and `host` are there to use. **Session → Edit Startup
+Code** (or **Edit...** in File → Preferences) opens the startup code in a tab,
+as a file of your own, `startup.py` in the editor's configuration folder
+(`~/.config/clausters-editor` on Linux), made from the editor's the first
+time. Save it, and it runs from the session's next start (Session → Restart
+Session).
 
 To use another interpreter (for instance, one in a virtual environment), start
 the editor with the `CLAUSTERS_EDITOR_PYTHON` variable:

@@ -1,13 +1,14 @@
 """setuptools shim that stages the editor's build into the wheel.
 
 Configuration lives in ``pyproject.toml``; this file builds the editor with
-``cargo build -p clausters-editor --release`` from the repository's root (the
-driver of its session is compiled into the binary) and stages, inside
-``clausters_editor/``:
+``cargo build -p clausters-editor --release`` from the repository's root and
+stages, inside ``clausters_editor/``:
 
 - ``bin/clausters-editor``, the binary;
 - ``share/clausters-editor/{docs,licenses}``, its book (which the binary
   finds at ``../share/clausters-editor/docs``) and the third-party notices;
+- ``share/clausters-editor/python/{driver,startup}.py``, its session's
+  driver and the startup code a session runs where its user has none;
 - ``_libs/libverovio.so`` and its SMuFL data (``_libs/verovio/``), the
   engraver the binary links (its run path names ``$ORIGIN/../_libs``), on
   Linux.
@@ -122,6 +123,9 @@ def stage():
     share = os.path.join(PKG, "share", NAME)
     shutil.copytree(os.path.join(CRATE, "docs"), os.path.join(share, "docs"))
     shutil.copytree(os.path.join(CRATE, "licenses"), os.path.join(share, "licenses"))
+    os.makedirs(os.path.join(share, "python"))
+    for name in ("driver.py", "startup.py"):
+        shutil.copy2(os.path.join(CRATE, "python", name), os.path.join(share, "python", name))
     _stage_verovio(built)
 
 

@@ -24,10 +24,8 @@ use std::path::{Path, PathBuf};
 pub const SUMMARY: &str = "SUMMARY.md";
 
 /// The editor's own documentation: the configured folder, else
-/// `CLAUSTERS_EDITOR_DOCS`, else where an installed binary has it -- a
-/// `docs` folder beside it, or `../share/clausters-editor/docs` from it, as
-/// `install.sh` and the wheel lay it out -- else the crate's own, which a
-/// binary run from the repository reads.
+/// `CLAUSTERS_EDITOR_DOCS`, else the `docs` folder the editor comes with
+/// (`paths::shipped`).
 #[cfg(not(target_arch = "wasm32"))]
 fn docs_dir() -> Result<PathBuf, String> {
     let dir = if let Some(custom) = crate::config::get().docs_dir {
@@ -35,13 +33,7 @@ fn docs_dir() -> Result<PathBuf, String> {
     } else if let Some(env) = std::env::var_os("CLAUSTERS_EDITOR_DOCS") {
         PathBuf::from(env)
     } else {
-        let installed = std::env::current_exe().ok().and_then(|exe| {
-            let bin = exe.parent()?;
-            [bin.join("docs"), bin.join("../share/clausters-editor/docs")]
-                .into_iter()
-                .find(|d| d.is_dir())
-        });
-        installed.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("docs"))
+        crate::native::paths::shipped("docs")
     };
     dir.canonicalize()
         .map_err(|e| format!("Documentation folder not found: {e}"))

@@ -2,7 +2,7 @@
 //! (`clausters_core::platform::folders`) under the program's name --
 //! `$XDG_CONFIG_HOME/clausters-editor`, `$XDG_DATA_HOME/clausters-editor` and
 //! `$XDG_CACHE_HOME/clausters-editor` on Linux, and what each platform names
-//! elsewhere.
+//! elsewhere; and where it finds what it comes with ([`shipped`]).
 //!
 //! The webview application kept them under a reverse-domain identifier its
 //! framework asked for; the first start after it moves them here
@@ -36,9 +36,26 @@ pub fn data_dir() -> PathBuf {
     base(folders::data()).join(NAME)
 }
 
-/// What is written again at every start (the session's driver).
-pub fn cache_dir() -> PathBuf {
-    base(folders::cache()).join(NAME)
+/// **The user's startup code**, which a session runs as it starts; where
+/// there is none the editor's own ([`shipped`]) runs.
+pub fn startup_file() -> PathBuf {
+    config_dir().join(STARTUP)
+}
+
+/// The startup code's file name, the user's and the editor's.
+pub const STARTUP: &str = "startup.py";
+
+/// **What the editor comes with, at `rel` in it**: beside the binary, or in
+/// `../share/clausters-editor/` from it, as `install.sh` and the wheel lay
+/// it out; else in the crate, which a binary run from the repository reads.
+pub fn shipped(rel: &str) -> PathBuf {
+    let installed = std::env::current_exe().ok().and_then(|exe| {
+        let bin = exe.parent()?;
+        [bin.join(rel), bin.join("../share").join(NAME).join(rel)]
+            .into_iter()
+            .find(|p| p.exists())
+    });
+    installed.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(rel))
 }
 
 /// **The webview application's folders, moved under the program's name**:

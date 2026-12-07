@@ -131,7 +131,13 @@ export function runIn(root: string | undefined): void {
   folder = root;
 }
 
+/** The session ends: a start asked after it is a new one. */
 function stop(): void {
+  begun = null;
+  stopWorker();
+}
+
+function stopWorker(): void {
   worker?.terminate();
   worker = null;
   links?.engine.close();
@@ -139,22 +145,18 @@ function stop(): void {
   links = null;
 }
 
-/** The session starting, which an evaluation asked for meanwhile waits for:
- *  until the editor has heard it is ready, and sent its startup code, which
- *  runs first. */
-let starting: Promise<void> = Promise.resolve();
-/** Lets the evaluations waiting go. */
-let started: () => void = () => {};
+/** The session's start, from when it is asked until it ends: asking again
+ *  meanwhile is the same start. What is evaluated before the session has run
+ *  its startup code the editor holds, so it reaches the worker after it. */
+let begun: Promise<void> | null = null;
 
 export function start(): Promise<void> {
-  const gate = new Promise<void>((resolve) => (started = resolve));
-  const begun = begin();
-  starting = begun.then(() => gate);
+  begun ??= begin();
   return begun;
 }
 
 async function begin(): Promise<void> {
-  stop();
+  stopWorker();
   const { engine, gui } = await bringUp();
   await running(engine);
   const mine = ++generation;
@@ -165,10 +167,7 @@ async function begin(): Promise<void> {
   worker.addEventListener("message", (event) => {
     if (mine !== generation) return;
     if (event.data.type === "interrupted") return taken?.();
-    // the editor hears it is ready, and sends its startup code at once if it
-    // has any: what waited goes after it
     listener.message(JSON.stringify(event.data));
-    if (event.data.type === "ready") started();
   });
   worker.addEventListener("error", (event) => {
     if (mine !== generation) return;
@@ -182,12 +181,10 @@ async function begin(): Promise<void> {
 }
 
 /** One request to run, as the driver reads one: `{id, op: "eval", code,
- *  file, line}`. The startup code goes at once; the rest waits for it. */
+ *  file, line}`. */
 export async function evaluate(request: { id: number; code: string; file: string; line: number }): Promise<void> {
-  const startup = request.file === "<startup code>";
-  // what it defines, every document's code knows
-  if (startup) code.postMessage({ op: "startup", source: request.code });
-  else await starting;
+  // what the startup code defines, every document's code knows
+  if (request.file === "<startup code>") code.postMessage({ op: "startup", source: request.code });
   if (worker === null) throw new Error("The JavaScript session is not running");
   worker.postMessage({ ...request, op: "eval" });
 }

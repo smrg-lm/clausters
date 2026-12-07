@@ -20,7 +20,8 @@ use serde_json::{Value, json};
 use super::paths;
 use crate::app::Msg;
 
-const DRIVER: &str = include_str!("../../python/driver.py");
+/// The driver, where the editor comes with it (`paths::shipped`).
+const DRIVER: &str = "python/driver.py";
 
 struct Proc {
     child: Child,
@@ -133,10 +134,13 @@ impl Session {
     fn spawn(&self) -> Result<Proc, String> {
         // A new session may import other packages: their books are asked again.
         super::pkgdocs::forget();
-        let dir = paths::cache_dir();
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let driver = dir.join("driver.py");
-        std::fs::write(&driver, DRIVER).map_err(|e| e.to_string())?;
+        let driver = paths::shipped(DRIVER);
+        if !driver.is_file() {
+            return Err(format!(
+                "The session's driver is not at {}: the editor is not installed whole.",
+                driver.display()
+            ));
+        }
 
         let (exe, env) = python_exe();
         let mut command = Command::new(&exe);

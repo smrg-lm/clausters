@@ -340,11 +340,14 @@ function help(expr: string): string {
  * **What the startup code defines is known to every document**, as it is to
  * the session: its top-level names (`session`, `host`) become globals of the
  * types the startup code gives them, read from it as a module that exports
- * them.
+ * them. So do the members of what it spreads into the global scope with
+ * `Object.assign(globalThis, ...)` -- JavaScript's spelling of Python's
+ * `from clausters import *` -- read from the checker's type of each source.
  */
 function startup(source: string): void {
   const tree = ts.createSourceFile(STARTUP, source, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS);
   const names = new Set<string>();
+  const spread: string[] = [];
   const bind = (name: ts.BindingName) => {
     if (ts.isIdentifier(name)) names.add(name.text);
     else for (const e of name.elements) if (!ts.isOmittedExpression(e)) bind(e.name);
@@ -358,14 +361,57 @@ function startup(source: string): void {
       const bound = clause.namedBindings;
       if (bound && ts.isNamespaceImport(bound)) names.add(bound.name.text);
       else if (bound) for (const e of bound.elements) names.add(e.name.text);
+    } else if (ts.isExpressionStatement(stmt) && isGlobalAssign(stmt.expression)) {
+      for (const arg of stmt.expression.arguments.slice(1)) spread.push(arg.getText(tree));
     }
   }
   const exported = names.size ? `\nexport { ${[...names].join(", ")} };\n` : "\nexport {};\n";
+  const sources = spread.map((text, i) => `export const ${SPREAD}${i} = (${text});\n`).join("");
   const module = files.get(STARTUP);
-  files.set(STARTUP, { text: source + exported, version: (module?.version ?? 0) + 1 });
-  const globals = [...names].map((n) => `declare var ${n}: typeof import("${STARTUP}")["${n}"];\n`).join("");
+  files.set(STARTUP, { text: source + exported + sources, version: (module?.version ?? 0) + 1 });
+  // A name the startup code declares is the one it means, whatever it spread.
+  const globals = new Map<string, string>();
+  spread.forEach((_, i) => {
+    for (const name of spreadNames(`${SPREAD}${i}`)) globals.set(name, `typeof import("${STARTUP}")["${SPREAD}${i}"]["${name}"]`);
+  });
+  for (const n of names) globals.set(n, `typeof import("${STARTUP}")["${n}"]`);
+  const text = [...globals].map(([n, type]) => `declare var ${n}: ${type};\n`).join("");
   const entry = files.get(SESSION_GLOBALS)!;
-  files.set(SESSION_GLOBALS, { text: SESSION_TEXT + globals, version: entry.version + 1 });
+  files.set(SESSION_GLOBALS, { text: SESSION_TEXT + text, version: entry.version + 1 });
+}
+
+/** The prefix of the startup module's exports that hold what it spreads. */
+const SPREAD = "__startup_spread_";
+
+/** Whether an expression is `Object.assign(globalThis, ...)`. */
+function isGlobalAssign(e: ts.Expression): e is ts.CallExpression {
+  return (
+    ts.isCallExpression(e) &&
+    ts.isPropertyAccessExpression(e.expression) &&
+    ts.isIdentifier(e.expression.expression) &&
+    e.expression.expression.text === "Object" &&
+    e.expression.name.text === "assign" &&
+    e.arguments.length > 1 &&
+    ts.isIdentifier(e.arguments[0]) &&
+    e.arguments[0].text === "globalThis"
+  );
+}
+
+/** The value members of what the startup module exports as `name`, that a
+ *  global can be named. */
+function spreadNames(name: string): string[] {
+  const program = service.getProgram();
+  const file = program?.getSourceFile(STARTUP);
+  if (!program || !file) return [];
+  const checker = program.getTypeChecker();
+  const module = checker.getSymbolAtLocation(file);
+  const symbol = module && checker.getExportsOfModule(module).find((s) => s.name === name);
+  if (!symbol) return [];
+  const type = checker.getTypeOfSymbolAtLocation(symbol, file);
+  return checker
+    .getPropertiesOfType(type)
+    .map((p) => p.name)
+    .filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && ts.identifierToKeywordKind(ts.factory.createIdentifier(n)) === undefined);
 }
 
 self.addEventListener("message", (event: MessageEvent) => {

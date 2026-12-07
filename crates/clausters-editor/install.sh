@@ -60,7 +60,9 @@ PREFIX=$(realpath -m -- "$PREFIX")
 [[ $PREFIX != / ]] || die "--prefix cannot be /"
 
 BIN="$PREFIX/bin/$APP"
-# The binary finds its book at ../share/clausters-editor/docs. With the default
+# The binary finds its book at ../share/clausters-editor/docs, and its
+# session's driver and default startup code at ../share/clausters-editor/python
+# (src/native/paths.rs, `shipped`). With the default
 # prefix this folder is also the app's data folder, where its virtual
 # environments are: only what this script puts there is ever removed
 # (remove_shared), never the folder.
@@ -84,6 +86,8 @@ DATA_DIRS=(
 # nothing else is in it.
 remove_shared() {
   rm -rf -- "${SHARE:?}/docs" "${SHARE:?}/licenses"
+  rm -f -- "${SHARE:?}/python/driver.py" "${SHARE:?}/python/startup.py"
+  rmdir --ignore-fail-on-non-empty -- "${SHARE:?}/python" 2>/dev/null || true
   rmdir --ignore-fail-on-non-empty -- "$SHARE" 2>/dev/null || true
 }
 
@@ -107,6 +111,8 @@ install_app() {
   mkdir -p "$SHARE"
   cp -r "$PROJECT_DIR/docs" "$SHARE/docs"
   cp -r "$PROJECT_DIR/licenses" "$SHARE/licenses"
+  install -Dm644 "$PROJECT_DIR/python/driver.py" "$SHARE/python/driver.py"
+  install -Dm644 "$PROJECT_DIR/python/startup.py" "$SHARE/python/startup.py"
 
   install -Dm644 "$PROJECT_DIR/icons/128x128.png" "$ICON"
   mkdir -p "$(dirname "$DESKTOP")"

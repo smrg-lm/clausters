@@ -3,8 +3,8 @@
 // program, built for the page: ../editor/) a client of that host, as a
 // session is. The host draws every panel; the application decides what they
 // show. This module answers the application with what only a page's script
-// reaches: the session's workers (session.ts), the page's storage and the
-// books the page serves (docs.ts). What its file dialog changes in that
+// reaches: the session's workers (session.ts), the page's storage, the
+// books the page serves (docs.ts) and the startup code it comes with. What its file dialog changes in that
 // storage -- a folder, a rename, a delete, an upload, a download -- the
 // host's chooser carries out itself, for every application.
 
@@ -29,6 +29,13 @@ const isFolder = async (path: string) =>
   ((await opfs.listDirectory(parentOf(path))).includes(path.slice(path.lastIndexOf("/") + 1)) &&
     !(await opfs.exists(path)));
 
+/** The startup code the page comes with, served beside it (`startup.mjs`). */
+async function shippedStartup(): Promise<string> {
+  const response = await fetch(new URL("startup.mjs", document.baseURI));
+  if (!response.ok) throw new Error(`the page's startup code is not served (${response.status})`);
+  return response.text();
+}
+
 const editor = new PageEditor({
   send: (packet: Uint8Array) => {
     if (connection.gone()) return false;
@@ -52,6 +59,14 @@ const editor = new PageEditor({
   write: async (path: string, text: string) => {
     await opfs.makeDirectory(parentOf(path)).catch(() => {});
     await opfs.writeFile(path, new TextEncoder().encode(text));
+  },
+  readStartup: async (path: string) =>
+    (await opfs.exists(path)) ? new TextDecoder().decode(await opfs.readFile(path)) : shippedStartup(),
+  makeStartup: async (path: string, text: string | undefined) => {
+    if (await opfs.exists(path)) return;
+    const made = text ?? (await shippedStartup());
+    await opfs.makeDirectory(parentOf(path)).catch(() => {});
+    await opfs.writeFile(path, new TextEncoder().encode(made));
   },
   findProject: async (folder: string, make: boolean) => {
     if (make) await Project.create(folder);

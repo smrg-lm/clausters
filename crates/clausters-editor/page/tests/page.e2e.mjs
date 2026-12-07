@@ -370,6 +370,10 @@ try {
   at = await run('import { Session } from "clausters";\ntypeof Session');
   check(await waitFor('-> "function"', at), "import works, from the clausters package");
 
+  // The page's own startup code: every name of the library, and the session.
+  at = await run('[typeof Synth, typeof pbind, typeof ugn, typeof bi, server === session.server].join(" ")');
+  check(await waitFor('-> "function function object object true"', at), "the startup code makes the library's names and the session's");
+
   at = await run('setTimeout(() => console.log("from a timer"), 200);\n"scheduled"');
   check(await waitFor("from a timer", at), "output after the evaluation ended reaches the post window");
 
@@ -480,6 +484,20 @@ try {
     if (!text.includes("server.status")) await key("Backspace");
   }
   check(text.includes("server.status"), "the startup code's names complete in a document");
+
+  // What it assigns to the global scope too: `pbin` completes to `pbind`,
+  // a name of `seq` the startup code spreads with Object.assign.
+  await key("a", "ctrl");
+  await host(`host.typeText(${FILE}, 'pbin')`);
+  text = "";
+  for (let i = 0; i < 30 && !text.includes("pbind"); i++) {
+    await key("space", "ctrl");
+    await sleep(500);
+    await key("Enter");
+    text = await host(`return String((await host.query(${CODE})).props.text)`);
+    if (!text.includes("pbind")) await key("Backspace");
+  }
+  check(text.includes("pbind"), "the names the startup code spreads into the global scope complete");
 
   // A paste is one edit of the browser's text: Ctrl+V in the editor puts
   // the clipboard in whole, its line breaks kept, and none of its

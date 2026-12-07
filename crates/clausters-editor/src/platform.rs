@@ -176,6 +176,19 @@ pub trait Platform {
     /// there is none.
     fn home(&self) -> PathBuf;
 
+    // -- the startup code
+
+    /// **The user's startup code**, a file of their own the session runs as
+    /// it starts (`startup.py` in the editor's configuration folder, or
+    /// `startup.mjs` in the page's storage).
+    fn startup_file(&self) -> PathBuf;
+    /// **The startup code to run**: the user's file, or the editor's own
+    /// where they have none: `Msg::Startup`.
+    fn read_startup(&self);
+    /// **The user's startup file made**, where there is none yet: from
+    /// `text`, or the editor's own with none: `Msg::StartupMade`.
+    fn make_startup(&self, text: Option<String>);
+
     // -- the project
 
     /// Whether `folder` is a project, made one first with `make`:

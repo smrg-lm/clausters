@@ -58,6 +58,14 @@ extern "C" {
     fn read_text(this: &PagePlatform, path: &str) -> js_sys::Promise;
     #[wasm_bindgen(method)]
     fn write(this: &PagePlatform, path: &str, text: &str) -> js_sys::Promise;
+    /// The startup code to run: the user's file at `path`, or the page's
+    /// own where there is none.
+    #[wasm_bindgen(method, js_name = readStartup)]
+    fn read_startup(this: &PagePlatform, path: &str) -> js_sys::Promise;
+    /// The user's startup file at `path` made, where there is none yet:
+    /// from `text`, or the page's own with none.
+    #[wasm_bindgen(method, js_name = makeStartup)]
+    fn make_startup(this: &PagePlatform, path: &str, text: Option<String>) -> js_sys::Promise;
     /// Whether the folder is a project, made one first with `make`.
     #[wasm_bindgen(method, js_name = findProject)]
     fn find_project(this: &PagePlatform, folder: &str, make: bool) -> js_sys::Promise;
@@ -264,6 +272,11 @@ fn error_text(error: JsValue) -> String {
     error.as_string().unwrap_or_else(|| format!("{error:?}"))
 }
 
+/// **The user's startup code in the page's storage**, where a desktop keeps
+/// its in its configuration folder (`~/.config/clausters-editor`); the
+/// page's script reads and makes it where it is told.
+const STARTUP: &str = "/.config/clausters-editor/startup.mjs";
+
 /// A path as the page's script names it: absolute, `/` separated.
 fn named(path: &Path) -> String {
     path.to_string_lossy().into_owned()
@@ -349,6 +362,22 @@ impl Platform for Page {
 
     fn home(&self) -> PathBuf {
         PathBuf::new()
+    }
+
+    fn startup_file(&self) -> PathBuf {
+        PathBuf::from(STARTUP)
+    }
+
+    fn read_startup(&self) {
+        let promise = self.js.read_startup(STARTUP);
+        self.answer(promise, |text| {
+            Msg::Startup(text.map(|t| t.as_string().unwrap_or_default()))
+        });
+    }
+
+    fn make_startup(&self, text: Option<String>) {
+        let promise = self.js.make_startup(STARTUP, text);
+        self.answer(promise, |made| Msg::StartupMade(made.map(|_| ())));
     }
 
     fn find_project(&self, folder: PathBuf, make: bool) {
