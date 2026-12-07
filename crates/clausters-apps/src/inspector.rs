@@ -6,8 +6,9 @@
 //! the sample format, the channels, the rate, the frames and the length,
 //! the size on disk and the tags its header holds -- read when the file is
 //! chosen, from the header alone. **Statistics**: asked for, as the
-//! field's Statistics command is, since they read the whole file -- an
-//! *Analyze* button, and once a measure has run
+//! field's Statistics command is, since they read the whole file -- by an
+//! *Analyze statistics* button at the panel's head, where no File table
+//! however long pushes it out of view, and once a measure has run
 //! (`clausters_core::analysis::statistics`) per channel the lowest and the
 //! highest sample, the peak, the true peak, the DC offset and the average
 //! RMS, and for the file its loudness. Nothing is computed here but how a
@@ -324,17 +325,16 @@ pub fn panel(ids: &crate::forms::Ids, shown: Shown<'_>) -> Option<Value> {
     };
     let file_rows = shown.file.map(Inspected::rows).unwrap_or_default();
     let button = json!({"type": "button", "id": analyze, "name": ANALYZE,
-        "label": "Analyze", "enabled": shown.file.is_some()});
+        "label": "Analyze statistics", "enabled": shown.file.is_some()});
     crate::panels::parted(
         "Inspector",
         vec![
+            // the head: in view whatever the File table holds
+            ("", vec![button]),
             ("File", vec![table(file, FILE, file_rows)]),
             (
                 "Statistics",
-                vec![
-                    button,
-                    table(statistics, STATISTICS, statistics_rows(shown.report)),
-                ],
+                vec![table(statistics, STATISTICS, statistics_rows(shown.report))],
             ),
         ],
         WIDTH,
@@ -434,7 +434,7 @@ mod tests {
     }
 
     /// **The panel is numbered by its caller** and shows the statistics
-    /// once measured, the button off while a measure runs.
+    /// once measured, its button at its head, off with no file.
     #[test]
     fn the_panel_shows_what_was_measured() {
         assert!(panel(&crate::forms::Ids::new(), Shown::default()).is_none());
@@ -460,8 +460,11 @@ mod tests {
             report: Some(&report),
         };
         let parts = crate::panels::parts_of(&panel(&ids(), shown).unwrap());
-        assert_eq!(parts[1].0, "Statistics");
-        let rows = parts[1].1[1]["rows"].as_array().unwrap().clone();
+        // the button heads the panel, above a File table of any length
+        assert_eq!(parts[0].0, "");
+        assert_eq!(parts[0].1[0]["name"], ANALYZE);
+        assert_eq!(parts[2].0, "Statistics");
+        let rows = parts[2].1[0]["rows"].as_array().unwrap().clone();
         assert!(rows.contains(&json!(["Peak", "-6.02 dBFS"])), "{rows:?}");
         assert!(
             rows.contains(&json!(["Average RMS", "-3.01 dB"])),

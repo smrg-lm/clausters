@@ -5032,3 +5032,17 @@ nothing.
   application is introduced, and the score editor's two sections on the
   hand (the page, the window's chrome) moved there, leaving the members
   a script calls.
+- ✅ **The inspector's Analyze button falls below its scroll** *(2026-12-05,
+  closing `X46`)*. In a window of 1000 by 560, once a file is chosen its
+  File table fills the inspector's height and the Statistics part, with its
+  button first, is reached only by scrolling the panel; Process > Analyze
+  statistics is the way that is always in view. The panel is
+  `inspector::panel`, two parts of `panels::parted` under the list. What
+  is wanted: the button reachable whatever the File table holds -- in the
+  panel's head, or the File part folded once a measure ran -- decided with
+  how the list and the inspector share the column's height.
+  **Fixed 2026-12-06:** the button is the panel's head, above the File
+  part, so no File table pushes it out of view: `panels::parted` reads a
+  part titled `""` as one with no heading, which makes a first one the
+  head, and the button says *Analyze statistics*, as the Process menu
+  does, now that it stands apart from the Statistics heading.

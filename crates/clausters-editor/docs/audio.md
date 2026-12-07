@@ -10,7 +10,7 @@ list of open files, and shows one at a time.
   on one shows it; the one playing is marked. Under the list, the
   **inspector** says what the file shown is: the file it was read from, its
   format, sample rate, channels, length, size and tags. **Analyze
-  statistics** (also in the Process menu) measures the take as it is now:
+  statistics**, at its head (also in the Process menu), measures the take as it is now:
   peak, true peak, DC offset and RMS of each channel, and the EBU R128
   loudness. Measuring is not an edit.
 - **The take**, in the middle, with the time ruler under it. Each channel is a

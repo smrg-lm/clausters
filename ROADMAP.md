@@ -111,9 +111,6 @@ already carry it.
 - ⬜ **A copied box loses everything but where it is**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
   regions whole, asked of the owner, so fades and curves travel with it.
-- ⬜ **The inspector's Analyze button falls below its scroll**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. At the default window
-  size a chosen file's table pushes the button out of view.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.

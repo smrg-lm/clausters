@@ -68,9 +68,12 @@ pub fn column(sections: Vec<Value>, width: f64) -> Option<Value> {
 
 /// **A panel of several `parts`, one section under `title`**: it folds
 /// whole, and inside it each part is headed by its title and parted from
-/// the one above by a line, as a menu's groups are. A part with no widget
-/// is left out, and a panel of one part has no heading but its own; `None`
-/// when no part has any, so a window composed without them has no panel.
+/// the one above by a line, as a menu's groups are. A part titled `""` has
+/// no heading, which makes a first one the panel's head: what stands above
+/// every part, in view however long the parts below are. A part with no
+/// widget is left out, and a panel of one part has no heading but its own;
+/// `None` when no part has any, so a window composed without them has no
+/// panel.
 pub fn parted(title: &str, parts: Vec<(&str, Vec<Value>)>, width: f64) -> Option<Value> {
     let parts: Vec<(&str, Vec<Value>)> = parts
         .into_iter()
@@ -82,7 +85,7 @@ pub fn parted(title: &str, parts: Vec<(&str, Vec<Value>)>, width: f64) -> Option
         if i > 0 {
             children.push(json!({"type": "separator"}));
         }
-        if headed {
+        if headed && !heading.is_empty() {
             children.push(json!({"type": "label", "text": heading, "muted": 1}));
         }
         children.extend(widgets);
@@ -189,6 +192,20 @@ mod tests {
                 ("toggle", ""),
             ]
         );
+        // a part titled "" is the head: no heading above it
+        let headed = parted(
+            "Inspector",
+            vec![("", vec![widget()]), ("File", vec![widget()])],
+            200.0,
+        )
+        .unwrap();
+        let types: Vec<&str> = headed["children"][0]["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(types, ["toggle", "separator", "label", "toggle"]);
         let one = parted("Inspector", vec![("Selection", vec![widget()])], 200.0).unwrap();
         assert_eq!(one["children"][0]["children"], json!([widget()]));
         assert!(parted("Inspector", vec![("Selection", Vec::new())], 200.0).is_none());

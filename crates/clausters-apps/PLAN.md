@@ -3745,15 +3745,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The inspector's Analyze button falls below its scroll** *(2026-12-05,
-  closing `X46`)*. In a window of 1000 by 560, once a file is chosen its
-  File table fills the inspector's height and the Statistics part, with its
-  button first, is reached only by scrolling the panel; Process > Analyze
-  statistics is the way that is always in view. The panel is
-  `inspector::panel`, two parts of `panels::parted` under the list. What
-  is wanted: the button reachable whatever the File table holds -- in the
-  panel's head, or the File part folded once a measure ran -- decided with
-  how the list and the inspector share the column's height.
 - ⬜ **The audio editor's working folder deleted while it is open**
   *(2026-12-06, split from the multitrack's `peaks/` deleted, which was
   fixed)*. The audio editor keeps the peaks of an open file in its

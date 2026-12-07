@@ -984,14 +984,15 @@ mod tests {
         assert_eq!(left["flow"], "col");
         assert_eq!(left["children"][0]["id"], 20, "the list first");
         let parts = crate::panels::parts_of(&left["children"][1]);
-        let file = parts[0].1[0]["rows"].as_array().unwrap().clone();
+        // the Analyze button heads the panel, then the File table
+        assert_eq!(parts[0].1[0]["name"], crate::inspector::ANALYZE);
+        let file = parts[1].1[0]["rows"].as_array().unwrap().clone();
         assert!(
             file.contains(&serde_json::json!(["Format", "MP3"])),
             "{file:?}"
         );
         assert!(file.contains(&serde_json::json!(["Track title", "Song"])));
         assert!(file.contains(&serde_json::json!(["Duration", "0:01.000"])));
-        assert_eq!(parts[1].1[0]["name"], crate::inspector::ANALYZE);
     }
 
     /// **The list marks the file a pass plays**, which need not be the one in

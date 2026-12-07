@@ -581,7 +581,8 @@ code that keeps it lives.
 - **The inspector under the file list says what the file in focus is**: the
   file it was opened from (the compressed one a take was decoded from), its
   container, sample format, rate, channels, length, size and the tags its
-  header carries, followed by focus. *Analyze* measures the take as it is
+  header carries, followed by focus. *Analyze statistics*, at the panel's
+  head so that no File table pushes it out of view, measures the take as it is
   now (peak, true peak, DC offset and RMS per channel, and the EBU R128
   loudness) without editing it, so it is no history entry; the numbers stand
   while the take is the revision measured, and an edit leaves the panel
