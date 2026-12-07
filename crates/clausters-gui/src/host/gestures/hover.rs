@@ -64,8 +64,10 @@ impl Gestures {
     /// (`None`): the widget under it is the one that draws hovered, and a
     /// widget with a `tip` starts waiting to show it.
     ///
-    /// A repaint is asked for only when the hovered widget **changes** -- a
-    /// pointer crossing a button costs two frames, not one per pixel.
+    /// A repaint is asked for only when the hovered widget **changes**, or the
+    /// part of it that is lit (a list's row: `Element::lit_part`). A pointer
+    /// crossing a button costs two frames, not one per pixel, and one
+    /// crossing a list a frame per row.
     pub fn hover(
         &mut self,
         host: &mut Host,
@@ -358,14 +360,20 @@ impl Gestures {
     }
 }
 
-/// The widget that draws hovered at `(x, y)`: an element a hand can act on,
-/// with the point on the shape it declared -- the press's own question, asked
-/// with no button down.
-fn hovered(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<i32> {
+/// The widget that draws hovered at `(x, y)`, and the part of it lit: an
+/// element a hand can act on, with the point on the shape it declared. It is
+/// the press's own question, asked with no button down.
+fn hovered(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<(i32, Option<usize>)> {
     let found = hit(host, ctx, x, y)?;
     if !matches!(found.kind, WidgetKind::Custom(_)) {
         return None;
     }
     let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
-    element::inside(host, ctx, at, x, y).then_some(found.id)
+    // the part lit is read where the widget is, in one visit
+    element::with(host, ctx, at, |el, input| {
+        el.hit_area(input)
+            .hit(x, y, input.metrics.hit_slop)
+            .then(|| (found.id, el.lit_part((x, y), input)))
+    })
+    .flatten()
 }

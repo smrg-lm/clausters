@@ -1109,6 +1109,10 @@ pub struct Popups {
     /// The widget the pointer is over, when it is one a hand can act on -- what
     /// a control draws its hover from.
     pub hover: Option<i32>,
+    /// The part of that widget lit under the pointer
+    /// ([`crate::host::widget::Element::lit_part`]): a repaint follows it as
+    /// it follows the widget.
+    pub hover_part: Option<usize>,
     /// The dialog whose close button the pointer is over, which draws it
     /// lit.
     pub close_hover: Option<i32>,

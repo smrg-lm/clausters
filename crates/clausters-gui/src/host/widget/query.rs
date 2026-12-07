@@ -72,7 +72,7 @@ impl WidgetKind {
     /// a goniometer must not zoom the waterfall underneath it.
     ///
     /// Each gesture decides for itself whether to ask. The press does **not**:
-    /// Shift+drag pans the axis from anywhere at all, over any element, which
+    /// Shift+drag pans the axis over any element where the axis lives, which
     /// is the documented reach of that gesture rather than a fall-through.
     pub fn is_bare_surface(&self) -> bool {
         matches!(

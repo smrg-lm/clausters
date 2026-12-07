@@ -1869,6 +1869,19 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **The part of itself this element lights under the pointer at
+    /// `at`** (a list's row, a choice's option), for an element whose hover
+    /// is finer than the whole widget. The host repaints when it
+    /// changes, as it does when the widget under the pointer does, so the
+    /// part lit is always the one under the pointer; `None` (the default) is
+    /// an element lit whole or not at all.
+    ///
+    /// The element answers from the same reading its drawing lights by, so
+    /// the two cannot disagree.
+    fn lit_part(&self, _at: (f64, f64), _input: &Input) -> Option<usize> {
+        None
+    }
+
     /// **The def one of this element's voices plays**, or `None` (the default)
     /// for an element that asks for no voices.
     ///

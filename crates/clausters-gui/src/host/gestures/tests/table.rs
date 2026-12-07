@@ -160,3 +160,41 @@ fn a_locate_is_reported_and_not_said() {
         .unwrap_or_default();
     assert!(said.is_empty(), "{said:?}");
 }
+
+/// **The row lit under the pointer follows it**: crossing from one row of a
+/// list to the next repaints, as crossing onto another widget does, and a
+/// move inside one row does not. A list's hover is a row, finer than the
+/// widget, so a repaint asked only when the widget changed left the row
+/// lit where the last repaint found the pointer: beside the row selected,
+/// two rows read as chosen.
+#[test]
+fn the_row_lit_follows_the_pointer_from_row_to_row() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+            {"id":20,"type":"table","columns":["name"],
+             "rows":[["a"],["b"],["c"],["d"],["e"],["f"]]}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 400, 400);
+    let lit = |host: &Host| {
+        host.popups(1)
+            .map_or((None, None), |p| (p.hover, p.hover_part))
+    };
+    let mut seen = Vec::new();
+    let mut was = lit(&host);
+    for y in (0..400).step_by(2) {
+        let effects = g.motion(&mut host, &ctx, 100.0, f64::from(y));
+        let now = lit(&host);
+        let redrew = effects
+            .iter()
+            .any(|e| matches!(e, GestureEffect::Redraw(1)));
+        assert_eq!(redrew, now != was, "at y {y}: {was:?} -> {now:?}");
+        if let (Some(20), Some(row)) = now
+            && seen.last() != Some(&row)
+        {
+            seen.push(row);
+        }
+        was = now;
+    }
+    assert_eq!(seen, vec![0, 1, 2, 3, 4, 5], "each row lit in turn");
+}

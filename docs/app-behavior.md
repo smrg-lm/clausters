@@ -319,6 +319,17 @@ code that keeps it lives.
   multitrack's panels, with nothing to scroll there, zoomed the tracks'
   time.)*
 
+- **What is lit under the pointer is what the pointer is over.** A row of
+  a list or of the files panel, an option of a choice: the lit part moves
+  with the pointer from one part to the next, and never stays where the
+  pointer was, so the only rows that read as chosen are the ones selected.
+  An element whose hover is finer than the whole widget says which part is
+  lit (`Element::lit_part`), and the host repaints when that part changes,
+  as it does when the widget under the pointer changes. *(Found
+  2026-12-07: the row lit in the files panel stayed where the last repaint
+  found the pointer, and beside the row selected two rows read as
+  chosen.)*
+
 - **Every scroll bar is the host's one bar.** Whatever scrolls -- a plane,
   the code, the post window, the documentation's page and its code blocks,
   a table, a list, a hover card -- shows `controls::ScrollBar`: its thumb is

@@ -119,12 +119,14 @@ impl Host {
 
     /// The widget the pointer is over in window `def_id`, written by pointer
     /// motion. Answers whether it changed.
-    pub(crate) fn set_hover(&mut self, def_id: i32, widget: Option<i32>) -> bool {
+    pub(crate) fn set_hover(&mut self, def_id: i32, widget: Option<(i32, Option<usize>)>) -> bool {
         let popups = self.popups.entry(def_id).or_default();
-        if popups.hover == widget {
+        let (hover, part) = (widget.map(|(id, _)| id), widget.and_then(|(_, part)| part));
+        if (popups.hover, popups.hover_part) == (hover, part) {
             return false;
         }
-        popups.hover = widget;
+        popups.hover = hover;
+        popups.hover_part = part;
         true
     }
 

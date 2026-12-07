@@ -1035,6 +1035,10 @@ impl Element for Files {
         out
     }
 
+    fn lit_part(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        self.rows.lit(at, &self.placed(input))
+    }
+
     fn hit_area(&self, input: &Input) -> HitArea {
         self.rows.hit_area(&self.placed(input))
     }

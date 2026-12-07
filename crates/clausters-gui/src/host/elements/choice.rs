@@ -96,22 +96,32 @@ impl Choice {
     /// The **body** the parts are drawn in -- the cell minus its label strip
     /// and inset, the same rectangle the renderer draws them in.
     fn body(&self, input: &Input) -> Rect {
+        self.body_in(input.rect, input.scale, input.metrics)
+    }
+
+    fn body_in(&self, rect: Rect, scale: f32, m: &Metrics) -> Rect {
         choice::body_of(
             self.view,
-            input.rect,
+            rect,
             self.label.is_some(),
-            self.text_size * input.scale,
-            input.metrics,
+            self.text_size * scale,
+            m,
         )
     }
 
     fn parts(&self, input: &Input) -> Vec<(Part, Rect)> {
+        self.parts_in(input.rect, input.scale, input.metrics)
+    }
+
+    /// The parts in a cell `rect`: what the press, the drawing and the part
+    /// lit all read.
+    fn parts_in(&self, rect: Rect, scale: f32, m: &Metrics) -> Vec<(Part, Rect)> {
         choice::parts(
             self.view,
             &self.options,
-            self.body(input),
-            self.text_size * input.scale,
-            input.metrics,
+            self.body_in(rect, scale, m),
+            self.text_size * scale,
+            m,
         )
     }
 
@@ -203,9 +213,7 @@ impl Element for Choice {
             .then_some(ctx.world.cursor)
             .flatten()
             .and_then(|(x, y)| {
-                let body =
-                    choice::body_of(self.view, ctx.rect, self.label.is_some(), size, ctx.metrics);
-                let parts = choice::parts(self.view, &self.options, body, size, ctx.metrics);
+                let parts = self.parts_in(ctx.rect, ctx.scale, ctx.metrics);
                 choice::part_at(&parts, x, y)
             });
         choice::draw(
@@ -271,6 +279,13 @@ impl Element for Choice {
     /// the cell around it.
     fn hit_area(&self, input: &Input) -> HitArea {
         HitArea::Rect(self.body(input))
+    }
+
+    /// The part under the pointer, by its place among the parts.
+    fn lit_part(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        self.parts(input)
+            .iter()
+            .position(|(_, r)| r.contains(at.0, at.1))
     }
 
     /// The arrow: a press picks, or opens the list.

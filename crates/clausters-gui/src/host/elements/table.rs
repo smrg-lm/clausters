@@ -359,6 +359,20 @@ impl Rows {
         Some(Hit::Row(i))
     }
 
+    /// **The row lit under the pointer at `at`**, in the rows placed in
+    /// `input.rect`: what the drawing lights and what the host repaints by
+    /// (`Element::lit_part`).
+    pub(crate) fn lit(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        let g = self.geometry(input.rect, input.scale, input.metrics);
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
+        self.row_lit(&g, scroll, at)
+    }
+
+    fn row_lit(&self, g: &Geometry, scroll: f32, at: (f64, f64)) -> Option<usize> {
+        g.row_at(self.shown.len(), scroll, at.0, at.1)
+            .map(|k| self.shown[k])
+    }
+
     /// A press on row `i`, with the modifiers and the click count it came with.
     pub(crate) fn click(&mut self, i: usize, mods: Mods, clicks: u32) -> Changed {
         let before = self.selected.clone();
@@ -589,8 +603,7 @@ impl Rows {
             .hovered
             .then_some(ctx.world.cursor)
             .flatten()
-            .and_then(|(x, y)| g.row_at(shown.len(), scroll, x, y))
-            .map(|k| shown[k]);
+            .and_then(|at| self.row_lit(&g, scroll, at));
         table::draw(
             d,
             &g,
@@ -768,6 +781,10 @@ impl Element for Table {
 
     fn hit_area(&self, input: &Input) -> HitArea {
         self.rows.hit_area(&self.placed(input))
+    }
+
+    fn lit_part(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        self.rows.lit(at, &self.placed(input))
     }
 
     fn bars(&self, input: &Input) -> Vec<controls::ScrollBar> {
