@@ -407,13 +407,14 @@ def _ambient_host(server=None):
         _own_host_server = server
         return _own_host
     from .gui import GuiHost
-    from .gui.host import named_host
+    from .gui.host import NAMED_HOST_TIMEOUT, named_host
 
     named = named_host()
     if named is not None:
         # the host the environment names (an editor's): attached to, and
         # pointed at the server, never booted
-        _own_host = GuiHost(host=named[0], port=named[1]).attach(adopt_ambient=False)
+        _own_host = GuiHost(host=named[0], port=named[1]).attach(
+            timeout=NAMED_HOST_TIMEOUT, adopt_ambient=False)
         if server is not None:
             _own_host.server(addr, shm=server.shm, id_share=server.split_share())
     elif server is None:

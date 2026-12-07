@@ -26,3 +26,38 @@ def test_a_host_is_pointed_at_a_server():
         ("/gui_server", "127.0.0.1:57110", "/clausters", "1/2"),
         ("/gui_server", "127.0.0.1:57110", "", ""),
     ]
+
+
+def test_a_named_host_busy_when_first_asked_is_waited_for(monkeypatch):
+    """The host an editor names is there: one that answers only after a
+    while (an editor still starting) is attached to, not found missing."""
+    import socket
+    import threading
+    import time
+
+    import importlib
+
+    plot = importlib.import_module("clausters.plot")
+
+    host = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    host.bind(("127.0.0.1", 0))
+    host.settimeout(5)
+
+    def answer_late():
+        try:
+            _, sender = host.recvfrom(1024)
+        except OSError:
+            return
+        time.sleep(0.6)  # past what an attach waits for a host nobody named
+        host.sendto(b"/gui_info\x00\x00\x00,\x00\x00\x00", sender)
+
+    threading.Thread(target=answer_late, daemon=True).start()
+    monkeypatch.setenv(HOST_VARIABLE, f"udp://127.0.0.1:{host.getsockname()[1]}")
+    monkeypatch.setattr(GuiHost, "start", lambda self: self)
+    monkeypatch.setattr(plot, "_own_host", None)
+    monkeypatch.setattr(plot, "_own_host_server", None)
+    try:
+        attached = plot._ambient_host()
+        assert attached.target == ("127.0.0.1", host.getsockname()[1])
+    finally:
+        host.close()

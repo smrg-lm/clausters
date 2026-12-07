@@ -367,12 +367,12 @@ class Session(Environment):
                 # **the editor's host is asked for its engine**: it opens it
                 # if it has not, and answers once it is open
                 from .base.ids import IdShare
-                from .gui.host import GuiHost, named_host
+                from .gui.host import NAMED_HOST_TIMEOUT, GuiHost, named_host
 
                 named = named_host()
                 index, of = _engine_share()
                 engine = GuiHost(host=named[0], port=named[1], transport="tcp",
-                                 share=IdShare(index, of)).attach()
+                                 share=IdShare(index, of)).attach(timeout=NAMED_HOST_TIMEOUT)
                 made_host = True
         if engine is not None:
             session = cls._on_engine(engine, clock=clock, timebase=timebase,
@@ -528,7 +528,7 @@ class Session(Environment):
         # **The host allocates on this server too** -- its voices, its take
         # monitor, the multitrack it plays -- so the session's ids are split with
         # it: the session keeps the first half and the host takes the second.
-        from .gui.host import named_host
+        from .gui.host import NAMED_HOST_TIMEOUT, named_host
 
         named = named_host()
         if named is not None:
@@ -538,7 +538,7 @@ class Session(Environment):
             # booted one is at boot.
             self._gui = GuiHost(
                 host=named[0], port=named[1], transport=transport, share=widgets,
-            ).attach()
+            ).attach(timeout=NAMED_HOST_TIMEOUT)
             self._own_gui = True
             self._gui.server(server_addr, shm=self.server.shm,
                              id_share=self.server.split_share())

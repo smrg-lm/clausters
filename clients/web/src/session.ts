@@ -48,7 +48,7 @@ import { Server } from "./defs/server/index.ts";
 import type { ServerOptions } from "./defs/server/index.ts";
 import type { ClaustersServer } from "./engine/server.ts";
 import { engine as engineInstance } from "./engine/server.ts";
-import { GuiHost, namedHost } from "./gui/host.ts";
+import { GuiHost, NAMED_HOST_TIMEOUT, namedHost } from "./gui/host.ts";
 import { applicationsEngine, newGuiHost } from "./gui/page.ts";
 import type { ClaustersGui } from "./gui/page.ts";
 import type { EventStreamPlayer } from "./seq/eventstream.ts";
@@ -563,7 +563,7 @@ export class Session extends Environment {
             // an editor running this session, whose window the session's
             // windows open in, pointed at this session's server as an opened
             // one is wired to it.
-            this.gui_ = await new GuiHost({ transport: "ws", url: named, share }).attach();
+            this.gui_ = await new GuiHost({ transport: "ws", url: named, share }).attach({ timeout: NAMED_HOST_TIMEOUT });
             this.ownsGui_ = true;
             const address = this.server.connection.url;
             if (address !== undefined) this.gui_.server(address, { idShare: this.server.splitShare() });

@@ -111,6 +111,13 @@ DEFAULT_PORT = 57210
 #: and ``ws://host:port`` -- and each client takes the one it speaks.
 HOST_VARIABLE = "CLAUSTERS_GUI_HOST"
 
+#: **How long an attach waits for the host the environment names**, in
+#: seconds. That host is the application's that started this session, so it
+#: is there: it may only be busy (starting up, reading a project) when the
+#: session first asks, and the session waits for it rather than finding no
+#: host. A host that went away is still told, after this long.
+NAMED_HOST_TIMEOUT = 10.0
+
 
 def _project_in(answer: dict) -> "Project | None":
     """The project a ``/gui_project`` answered."""

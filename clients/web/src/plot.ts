@@ -51,7 +51,7 @@ import { Synth } from "./defs/node.ts";
 import type { Controls } from "./defs/node.ts";
 import { SynthDef } from "./defs/synthdef.ts";
 import { Bpf, Env, control, envGen, out } from "./defs/ugens/index.ts";
-import { GuiHost, namedHost, newGuiHost, pageGuiConnection } from "./gui/host.ts";
+import { GuiHost, NAMED_HOST_TIMEOUT, namedHost, newGuiHost, pageGuiConnection } from "./gui/host.ts";
 import type { Stage } from "./gui/host.ts";
 import type { PropValue } from "./gui/host.ts";
 import { ambientHost } from "./gui/ambient.ts";
@@ -551,7 +551,7 @@ export async function _resolveHost(server?: Server | null): Promise<GuiHost> {
     // client's `plot._ambient_host` does.
     const named = namedHost();
     if (named !== null) {
-        namedOwn ??= await new GuiHost({ transport: "ws", url: named }).attach({ adoptAmbient: false });
+        namedOwn ??= await new GuiHost({ transport: "ws", url: named }).attach({ timeout: NAMED_HOST_TIMEOUT, adoptAmbient: false });
         const address = server?.connection.url;
         if (address !== undefined) namedOwn.server(address, { idShare: server?.splitShare() });
         return namedOwn;

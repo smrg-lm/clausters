@@ -110,6 +110,15 @@ export const RENEW_EVERY = 10.0;
 export const HOST_VARIABLE = "CLAUSTERS_GUI_HOST";
 
 /**
+ * **How long an attach waits for the host the environment names**, in
+ * seconds. That host is the application's that started this session, so it
+ * is there: it may only be busy (starting up, reading a project) when the
+ * session first asks, and the session waits for it rather than finding no
+ * host. A host that went away is still told, after this long.
+ */
+export const NAMED_HOST_TIMEOUT = 10.0;
+
+/**
  * The host the environment names ({@link HOST_VARIABLE}), as the `ws://`
  * address this client reaches it at, or `null` when it names none -- and
  * always in a page, which has no environment. The reference client's
