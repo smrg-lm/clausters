@@ -19,6 +19,9 @@ evaluation shares the same namespace, as in a console.
 - **Restart** creates a new process and clears every variable.
 - The **startup code** runs every time the session starts, before anything
   evaluated meanwhile, and is shown in the post window.
+- An evaluation that binds the name of a built-in to something else (a
+  `from numpy import *` that brings its own `sum`, an `id = 3`) hides the
+  built-in, and the post window says which ones it hid, the first time.
 
 ## The startup code
 

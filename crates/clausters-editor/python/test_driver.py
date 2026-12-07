@@ -154,6 +154,18 @@ class TheDriver(unittest.TestCase):
         self.driver.send(id=2, op="eval", code="x + 1", line=1)
         self.assertEqual(text(self.driver.until_done(2), "result"), "42")
 
+    def test_the_built_ins_an_evaluation_hides_are_reported_once(self):
+        # an import of the same object hides nothing
+        self.driver.send(id=1, op="eval", code="from builtins import sum\nx = 1", line=1)
+        self.assertEqual([m for m in self.driver.until_done(1) if m["type"] == "hidden"], [])
+        self.driver.send(id=2, op="eval", code="sum = min = len\nsum = 3", line=1)
+        hidden = [m for m in self.driver.until_done(2) if m["type"] == "hidden"]
+        self.assertEqual(hidden, [{"type": "hidden", "id": 2, "text": "", "data": ["min", "sum"]}])
+        # already hidden: not again; what ran before an error is reported
+        self.driver.send(id=3, op="eval", code="sum = 4\nmax = 0\n1 / 0", line=1)
+        hidden = [m["data"] for m in self.driver.until_done(3) if m["type"] == "hidden"]
+        self.assertEqual(hidden, [["max"]])
+
     def test_an_error_is_reported_at_the_file_s_line_and_the_session_goes_on(self):
         self.driver.send(id=1, op="eval", code="a = 1\n1 / 0", file="piece.py", line=10)
         err = text(self.driver.until_done(1), "err")

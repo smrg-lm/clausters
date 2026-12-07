@@ -2402,6 +2402,22 @@ impl App {
             }
             "out" | "err" | "result" | "info" => self.post(kind, text),
             "sys" => self.post("out", text),
+            "hidden" => {
+                let names: Vec<&str> = m["data"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if !names.is_empty() {
+                    let says = format!(
+                        "Names that now hide {}: {}\n",
+                        self.lang.own_names,
+                        names.join(", ")
+                    );
+                    self.post("info", &says);
+                }
+            }
             "help" | "inspect" | "signatures" | "complete" => {
                 if let Some(query) = id.and_then(|id| self.queries.remove(&id)) {
                     self.answered(query, &m);
@@ -3572,6 +3588,40 @@ mod tests {
         app.on_py(json!({"type": "ready", "text": "3.12.0 (main)"}));
         app.on(Msg::Startup(Ok(String::new())));
         assert_eq!(codes(), ["s", "a", "b", "c", "e"]);
+    }
+
+    /// **A name the session's evaluation hid is a notice**, in the words of
+    /// the session's language, and an empty list says nothing.
+    #[test]
+    fn the_names_an_evaluation_hid_are_a_notice() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let notices = Rc::new(RefCell::new(Vec::<String>::new()));
+        let heard = notices.clone();
+        let link = Link::new(
+            Box::new(move |msg| {
+                if let ("/gui_set", Some(OscType::String(key)), Some(OscType::String(value))) =
+                    (msg.addr.as_str(), msg.args.get(1), msg.args.get(2))
+                    && key == "info"
+                {
+                    heard.borrow_mut().push(value.clone());
+                }
+                true
+            }),
+            Box::new(|| {}),
+        );
+        let mut app = App::new(link, Box::new(Disk::default()), Settings::default());
+        app.on_py(json!({"type": "hidden", "id": 1, "data": ["sum", "min"]}));
+        app.on_py(json!({"type": "hidden", "id": 2, "data": []}));
+        let hides = |n: &String| n.starts_with("Names that now hide");
+        let said: Vec<String> = notices
+            .borrow()
+            .iter()
+            .filter(|n| hides(n))
+            .cloned()
+            .collect();
+        let own = app.lang.own_names;
+        assert_eq!(said, [format!("Names that now hide {own}: sum, min\n")]);
     }
 
     /// **A quit saves the file it names**: shown as it is written, one with

@@ -16,6 +16,8 @@
 //                   {op: "eval", id, code, file, line}
 //                   {op: "interrupt"}
 //   worker -> page  {type: "ready" | "out" | "err" | "result" | "done", id, text}
+//                   {type: "hidden", id, data}  the platform's globals the
+//                                               evaluation hid (names)
 //                   {type: "interrupted"}  the interrupt was taken
 
 import { parse } from "acorn";
@@ -23,6 +25,22 @@ import type { Node } from "acorn";
 
 /** The global the rewritten code calls into; not enumerable, so not in the way. */
 const HOOK = "__clausters_editor__";
+
+/** **The platform's globals**, as the worker had them before any of its own
+ *  or any evaluation's: one an evaluation binds to something else is
+ *  reported (`hidden`), so an `Object.assign(globalThis, ...)` that brings its
+ *  own `Event` says so. Only the values of data properties are kept: an
+ *  accessor (`onmessage`) is never read. */
+const PLATFORM = new Map<string, unknown>();
+for (const name of Object.getOwnPropertyNames(globalThis)) {
+  const d = Object.getOwnPropertyDescriptor(globalThis, name);
+  if (d && "value" in d) PLATFORM.set(name, d.value);
+}
+
+/** The platform's globals that are still theirs. */
+function platformGlobals(): string[] {
+  return [...PLATFORM].filter(([name, value]) => Object.is((globalThis as Record<string, unknown>)[name], value)).map(([name]) => name);
+}
 
 type AnyNode = Node & Record<string, any>;
 
@@ -479,6 +497,7 @@ async function drain() {
   while (jobs.length) {
     const req = jobs.shift()!;
     current = req.id ?? null;
+    const platform = platformGlobals();
     try {
       await run(req);
     } catch (error) {
@@ -489,6 +508,9 @@ async function drain() {
         post("err", req.id, describeError(error));
       }
     } finally {
+      // what ran before an error may have hidden one too
+      const hidden = platform.filter((name) => !Object.is((globalThis as Record<string, unknown>)[name], PLATFORM.get(name)));
+      if (hidden.length) self.postMessage({ type: "hidden", id: req.id, data: hidden });
       post("done", req.id);
     }
   }

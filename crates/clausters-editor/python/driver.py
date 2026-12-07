@@ -9,6 +9,8 @@ Requests:  {"id": 1, "op": "eval", "code": "...", "file": "a.py", "line": 10}
            {"id": 3, "op": "inspect" | "signatures" | "complete",
             "source": "the editor's text", "line": 1, "column": 4}
 Messages:  {"type": "out" | "err" | "result" | "help" | "done", "id": 1, "text": "..."}
+           {"type": "hidden", "id": 1, "data": ["sum", "min"]}  built-ins the
+            evaluation hid, by binding their names to something else
            {"type": "inspect" | "signatures" | "complete", "id": 3, "data": ...}
 
 Run with a folder, the project's, the session imports its modules; whatever a
@@ -107,6 +109,12 @@ class Beside:
 _beside = Beside()
 
 
+#: **The built-ins an evaluation may hide**: a name it binds that was one of
+#: these is reported (`hidden`), so a `from module import *` that brings its own
+#: `sum` says so. The private ones (`_`, the dunders) are the session's own.
+BUILTINS = sorted(n for n in vars(builtins) if not n.startswith("_"))
+
+
 def run(req):
     filename = req.get("file") or "<editor>"
     line = max(int(req.get("line") or 1), 1)
@@ -129,12 +137,19 @@ def run(req):
     last = None
     if tree.body and isinstance(tree.body[-1], ast.Expr):
         last = tree.body.pop()
-    exec(compile(tree, filename, "exec"), namespace)
-    if last is not None:
-        value = eval(compile(ast.Expression(last.value), filename, "eval"), namespace)
-        if value is not None:
-            namespace["_"] = value
-            emit("result", req["id"], repr(value))
+    builtin = [n for n in BUILTINS if namespace.get(n, getattr(builtins, n)) is getattr(builtins, n)]
+    try:
+        exec(compile(tree, filename, "exec"), namespace)
+        if last is not None:
+            value = eval(compile(ast.Expression(last.value), filename, "eval"), namespace)
+            if value is not None:
+                namespace["_"] = value
+                emit("result", req["id"], repr(value))
+    finally:
+        # what ran before an error may have hidden one too
+        hidden = [n for n in builtin if namespace.get(n, getattr(builtins, n)) is not getattr(builtins, n)]
+        if hidden:
+            emit("hidden", req["id"], data=hidden)
 
 
 def show_error(req):
