@@ -130,6 +130,22 @@ export interface PlayheadSyncOptions {
  */
 const TICK = 0.05;
 
+/**
+ * Keeps the views' playhead line in step with what plays, and relays the
+ * transport verbs to it.
+ *
+ * `host` is the GUI host the widgets live on (it may be `null` and set later,
+ * for a view drawn before it is opened), and `ids` the widgets showing the line:
+ * one id, several, or a function answering either, for a view that redraws. The
+ * options say what plays (`source`, asked afresh on every play, so what sounds
+ * is always the structure as it now stands), what times it (`structure`, asked
+ * for its tempo map when no pass is in flight; with none, positions are
+ * seconds), the engine's `sampleRate`, the view's own units (`toUnits`), the
+ * structure's length (`extent`, read on each use) and which counter draws the
+ * line (`headClock`): `"device"`, the engine's sample clock, where this class
+ * owns the position, or `"transport"`, the audio server's transport, where the
+ * server owns it and this class sends commands.
+ */
 export class PlayheadSync {
     host: GuiHost | null;
     ids: PlayheadSyncTargets;

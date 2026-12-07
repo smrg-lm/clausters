@@ -189,6 +189,19 @@ export class Source {
     }
 }
 
+/**
+ * A source a document file names and this page does not hold.
+ *
+ * Reading a file written elsewhere -- or written here before a buffer was
+ * allocated -- gives a reference and not an object. Rather than losing it, a
+ * region's window holds this: the same `bufnum` a real buffer answers with, plus
+ * what the table said about where the samples are and what shape they have, so
+ * a re-save keeps every location it was given.
+ *
+ * Without it, a multitrack opened with no way to read its files would be written
+ * back with every source marked volatile, which is a format that loses its own
+ * contents on the second save.
+ */
 export class FrozenSource {
     bufnum: number;
     lifetime = "session";

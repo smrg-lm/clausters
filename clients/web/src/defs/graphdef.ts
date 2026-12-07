@@ -25,16 +25,16 @@
 // 0; any other string value of a member control is the name of an internal
 // bus.
 
-/**
- * A reference to an internal GraphDef bus, returned by `GraphDef.bus`. Used
- * as a member control value (it serializes to the bus name).
- */
 import type { MsgArg } from "../base/osc.ts";
 import type { Server } from "./server/index.ts";
 import { resolveServer } from "./wire.ts";
 import type { PatchViewOptions, PatchWindow } from "../plot.ts";
 import type { ControlInfo } from "./info.ts";
 
+/**
+ * A reference to an internal GraphDef bus, returned by `GraphDef.bus`. Used
+ * as a member control value (it serializes to the bus name).
+ */
 export class GraphBusRef {
     readonly name: string;
 

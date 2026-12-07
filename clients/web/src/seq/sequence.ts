@@ -72,6 +72,17 @@ export interface SequenceWindow {
     forward(intent: Record<string, unknown>, label: string, current: unknown, applied?: Record<string, unknown>): void;
 }
 
+/**
+ * A sequence of events in beats, each with an identity of its own.
+ *
+ * Built from `[beat, event]` pairs, like a `Timeline`; an event is an `Event`
+ * or an object of its keys. Iterating yields `[beat, Event]` pairs in beat
+ * order, as copies. **What a script reads and writes is objects**: `events` is
+ * the events as `SeqEvent`s, and `automation` the curves over the whole
+ * sequence, each a view of what the sequence holds -- so a change is made
+ * through the object it changes (`event.at = 2.0`, `event.set("midinote", 62)`,
+ * `event.remove()`), and no call takes or answers an id.
+ */
 export class EventSequence {
     /**
      * The sequence itself, in the shared crate -- what a notes editor opened

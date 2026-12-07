@@ -91,6 +91,14 @@ export async function startPage(): Promise<void> {
     await Promise.allSettled(components.map((c) => c.start()));
 }
 
+/**
+ * `<clausters-bundle src="...">`: a bundle mounted into a canvas of its own,
+ * placed by the page as any element is. Its declared parameters are attributes
+ * on the tag, with `preset` beside them, resolved attribute, then preset, then
+ * the declared default. The view opens and draws on connect; the engine half
+ * starts on the first gesture anywhere on the page. `defineComponent` gives a
+ * bundle a tag of its own.
+ */
 export class ClaustersBundle extends ElementBase {
     /**
      * The declared parameters, once the manifest is read -- the attributes
@@ -412,6 +420,11 @@ export class ClaustersBundle extends ElementBase {
     }
 }
 
+/**
+ * `<clausters-power>`: the page's power button alone, for a page that drives
+ * the engine without a bundle. Its press starts every mounted component's
+ * engine half, or suspends the engine when it is running.
+ */
 export class ClaustersPower extends ElementBase {
     private button: HTMLButtonElement;
 

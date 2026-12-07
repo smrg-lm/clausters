@@ -117,6 +117,23 @@ export interface TempoChange {
     ramp?: boolean;
 }
 
+/**
+ * The multitrack's **beat -> second map** under a tempo that changes along it.
+ *
+ * A beat is a logical coordinate, not a unit of time; this is the function that
+ * turns one into the other. It is the integral of `1 / tempo` over the beat
+ * axis, computed once in the native core and bound by every client, so what an
+ * editor draws and what a clock plays come from one implementation.
+ *
+ * It is **pure**: it knows nothing of *now*, answers the same for the same beat
+ * forever, and is meaningful for a multitrack that has never been played. A
+ * {@link TempoClock} holds one; so can a multitrack that no clock ever read.
+ *
+ * The rule it exists to enforce: a length in beats is **not** a duration. The
+ * same four beats last different seconds depending on where they sit, so
+ * seconds always come from `spanSecs` (two positions) and never from dividing a
+ * beat count by a tempo.
+ */
 export class TempoMap extends CoreTempoMap {
     constructor(tempo = 1.0) {
         requireCore("a TempoMap");

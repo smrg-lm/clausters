@@ -207,7 +207,9 @@ interface Pending {
     timer: ReturnType<typeof setTimeout>;
 }
 
-/** The mixin surface, merged so `server.queryTree(...)` types as its own. */
+// The mixin surface, merged so `server.queryTree(...)` types as its own. A
+// line comment, not a doc comment: a doc comment here would be shown as the
+// class's, in place of the one on `class Server`.
 export interface Server extends ServerQueries, ServerStreams, ServerTransport, ServerMidi {}
 
 /**
@@ -259,6 +261,18 @@ function scoreSecs(when: Moment): number {
     return Math.max((clock.pacingOrigin ?? 0) + when.secs(), timebase.now());
 }
 
+/**
+ * A handle on a Clausters server: what the client sends through.
+ *
+ * It owns the carrier and the allocators of the server's nodes, buses and
+ * buffers, and every command, query and def send goes through it. Building one
+ * starts nothing: `boot` starts a server and attaches to it, `attach` takes a
+ * server that is already running, and `quit` stops it. What it is built with is
+ * {@link ServerOptions}: where the server is (this page's engine or one over a
+ * WebSocket), a carrier built by hand (an offline score's, for instance), the
+ * latency, the timeout and the slice of the id spaces a shared server gives this
+ * handle.
+ */
 export class Server {
     // Where this handle's server is, and its address -- the constructor's
     // `transport`/`url`. Private, and named apart from the option, because

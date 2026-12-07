@@ -567,7 +567,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 }
 
-/** The marking surface, merged so `editor.selected()` types as its own. */
+// The marking surface, merged so `editor.selected()` types as its own. A line
+// comment: a doc comment here would be shown with the class's own.
 export interface MultitrackEditor extends Marking<Region[], Iterable<Region>> {}
 marking(MultitrackEditor);
 

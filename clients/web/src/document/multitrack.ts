@@ -254,6 +254,12 @@ export interface CurveHolder {
     removeCurve(scope: never, id: number): void;
 }
 
+/** What plays a channel's curve: a `Server`, or what stands where one would. */
+interface CurveDestination {
+    playAutomation(curve: Automation): number | null;
+    curves?: { stop(curve: number): void };
+}
+
 /** The fields a curve writes under their own names. */
 const CURVE_FIELDS = ["id", "target", "name", "points", "visible", "enabled", "extra"];
 
@@ -279,12 +285,6 @@ const CURVE_FIELDS = ["id", "target", "name", "points", "visible", "enabled", "e
  * {@link Automation.held} is `false` and reading it throws, until an undo
  * brings it back.
  */
-/** What plays a channel's curve: a `Server`, or what stands where one would. */
-interface CurveDestination {
-    playAutomation(curve: Automation): number | null;
-    curves?: { stop(curve: number): void };
-}
-
 export class Automation {
     #holder: [CurveHolder, unknown] | null = null;
     #id: number;

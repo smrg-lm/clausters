@@ -88,7 +88,50 @@ export type Placement = {
 /** A `Placement` plus the optional label a new group is created with. */
 export type GroupOptions = Placement & { name?: string };
 
+/**
+ * One entry in the server's node tree, and the commands addressed to it.
+ *
+ * A node is an integer id on a particular server, and that is all a client
+ * holds: the sound, the state and the position in the tree live over there. What
+ * this class adds is that the id knows where to go -- `set`, `map`, `run`, `free`
+ * and `info` each send one command to the right server without being told which.
+ *
+ * The tree has two kinds of node and each has its own class: a `Synth` (a running
+ * def, making sound) and a `Group` (a container, and the thing you aim other
+ * nodes at). Build one of those; `Node` is what they share, and what you get back
+ * when something reports a bare id.
+ *
+ * Order is meaning here. The server processes the tree front to back, so a
+ * node's neighbours decide what it can hear: a reverb placed after the voices
+ * reads what they wrote, the same reverb placed before them reads last block's
+ * silence. That is what the `AddAction` on every constructor controls.
+ *
+ * The three structural pieces together -- a def to play, a group to hold the
+ * voices, and the synths themselves:
+ *
+ * ```ts
+ * import { Group, Server, Synth, SynthDef } from "clausters";
+ * import { control, out, sine } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ * const d = new SynthDef("beep", out(0, sine(control("freq", 440.0)).mul(0.2)));
+ * await d.send(s);
+ *
+ * const g = new Group({ server: s });              // one place to hold the voices
+ * const n = new Synth("beep", { freq: 220.0 }, { target: g, server: s });
+ * new Synth("beep", { freq: 330.0 }, { target: g, server: s });
+ *
+ * n.set({ freq: 440.0 });                          // one voice
+ * g.set({ freq: 110.0 });                          // every voice in the group
+ * g.free();                                        // and its members with it
+ * ```
+ */
 export class Node {
+    /**
+     * The node's id on the server. Allocated by the client (the `Server`'s
+     * `NodeIdAllocator`), so it is known the moment the command is sent, with
+     * no reply to wait for.
+     */
     readonly id: number;
     /**
      * The server this node lives on (set by the constructor), so its
@@ -428,7 +471,53 @@ export class Node {
     }
 }
 
+/**
+ * One running instance of a def -- a voice, sounding now.
+ *
+ * A def is a recipe and a synth is one performance of it: several synths of the
+ * same def run at once, each with its own controls and its own envelope. **Both
+ * def families instantiate the same way**, because the server names a def rather
+ * than a kind -- a `SynthDef` (a UGen graph) and a `FaustDef` (JIT-compiled DSP)
+ * are peers, and a synth of either is the same node in the same tree, driven by
+ * the same `Node.set`. The def has to be installed first, so send it before
+ * naming it here.
+ *
+ * A synth's controls are its surface. Set them by name with `Node.set`, or hand
+ * one over to a `Bus` with `Node.map` so it follows whatever that bus carries --
+ * that is how one modulator drives many voices with the client out of the loop.
+ *
+ * How it ends is usually not your call. A def with an envelope frees its own
+ * synth when the envelope finishes (`DoneAction.FREE_SELF`), which is what makes
+ * a note a note; `Node.free` is for the ones with no end of their own -- a drone,
+ * a live effect, a take being cut short.
+ *
+ * A note that ends itself, and a drone that does not:
+ *
+ * ```ts
+ * import { FaustDef, Server, Synth, SynthDef } from "clausters";
+ * import { DoneAction, Env, boxes as box, control, envGen, out, sine } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ *
+ * // a UGen graph
+ * await new SynthDef("note",
+ *     out(0, sine(control("freq", 440.0)).mul(0.2)
+ *         .mul(envGen(Env.perc(), { doneAction: DoneAction.FREE_SELF })))).send(s);
+ *
+ * // the other family: Faust DSP the server JIT-compiles, here point-free
+ * // over its standard library
+ * const d = FaustDef.fromBox(
+ *     "drone", box.faust("os.osc").call(box.hslider("freq", 60.0, 20.0, 2000.0, 0.01)).mul(0.1));
+ * await d.send(s);
+ *
+ * new Synth("note", { freq: 660.0 }, { server: s });   // sounds, then frees itself
+ * const n = new Synth("drone", {}, { server: s });     // same call, other family
+ * n.set({ freq: 55.0 });                               // and the same control surface
+ * n.free();
+ * ```
+ */
 export class Synth extends Node {
+    /** The name of the def this synth is running. */
     readonly defname: string;
 
     /**
@@ -561,6 +650,56 @@ function createNode(
     return id;
 }
 
+/**
+ * A node that holds other nodes: an order, a handle and a boundary.
+ *
+ * A group makes no sound of its own. What it gives you is the three things a
+ * script needs once it has more than one voice:
+ *
+ * - **A handle for many.** A group *is* a `Node`, so every command on `Node`
+ *   applies to everything inside it at once -- `Node.set` reaches all the members
+ *   that have that control, `Node.run` pauses them together, and `Node.free`
+ *   frees the group and its contents in one command. That is one message instead
+ *   of one per voice.
+ * - **A place in the order.** The server processes the tree front to back, so a
+ *   group is where you say *when* a stage runs: sources in one group, the effect
+ *   that reads them in another after it. Aim a node at a group with `target`, and
+ *   place it inside with an `AddAction`.
+ * - **A lifetime.** Freeing the group ends everything it holds, which is how a
+ *   section, a take or a voice with several nodes is cut as a unit.
+ *
+ * The root group (id `0`, `ROOT_NODE_ID`) is always there and is what a node with
+ * no `target` is added to. Two constructors build a group that is *not* empty:
+ * `graph` instantiates a GraphDef -- a named configuration of several defs
+ * already wired to each other -- and `voice` spawns one more voice inside a
+ * running instance of one.
+ *
+ * Sources and an effect, ordered by their groups rather than by luck:
+ *
+ * ```ts
+ * import { AddAction, Bus, Group, Server, Synth, SynthDef } from "clausters";
+ * import { control, in_, out, sine } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ * await new SynthDef("voice",
+ *     out(control("bus", 0.0), sine(control("freq", 440.0)).mul(0.2))).send(s);
+ * await new SynthDef("wash",
+ *     out(0, in_(control("bus", 0.0)).mul(control("amp", 0.5)))).send(s);
+ *
+ * const bus = Bus.audio(1, { server: s });                                  // where they meet
+ * const src = new Group({ server: s });                                     // runs first
+ * const fx = new Group({ target: src, action: AddAction.AFTER, server: s }); // reads what it wrote
+ *
+ * for (const freq of [220.0, 277.0, 330.0]) {
+ *     new Synth("voice", { freq, bus: bus.index }, { target: src, server: s });
+ * }
+ * new Synth("wash", { bus: bus.index }, { target: fx, server: s });
+ *
+ * src.set({ freq: 110.0 });   // every voice at once; the wash has no freq
+ * src.free();                 // the three voices, one command
+ * fx.free();
+ * ```
+ */
 export class Group extends Node {
     /**
      * An empty group in the node tree (`/group_new`), optionally labelled --

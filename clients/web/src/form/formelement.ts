@@ -574,26 +574,6 @@ export interface SegmentsOptions extends ElementOptions {
 }
 
 /**
- * *Several windows read as one*: data assembled from segments of one or more
- * buffers, which sound as a single thing.
- *
- * A {@link Vector} is one window onto one buffer. This is what a **join** makes
- * when the fragments do not come from one place: a list of
- * `[buffer, start, duration]` -- the buffer to read, the frame to read it from,
- * and how long that segment lasts in seconds -- read back to back. It is the same
- * memory-view idea one level up: nothing is copied, and cutting one of these
- * apart again gives back windows over the same buffers.
- *
- * Rendering emits **one event per segment**, each at its own offset inside the
- * element and each carrying its own window, so the segments sound continuous on
- * one instrument. The editor draws it as **one clip** holding one take per
- * segment, each over its own stretch of the clip.
- *
- * `instrument` is one def for all of them, since what this element *is* is one
- * thing to play (see {@link Vector}). `duration` is in **seconds**, the sum of
- * the segments' when not given.
- */
-/**
  * A recorded or loaded buffer **placed by form**: a {@link Vector}
  * whose length is the samples' own.
  *
@@ -624,6 +604,26 @@ export function take(
     return new Vector(buffer, onset, length, options);
 }
 
+/**
+ * *Several windows read as one*: data assembled from segments of one or more
+ * buffers, which sound as a single thing.
+ *
+ * A {@link Vector} is one window onto one buffer. This is what a **join** makes
+ * when the fragments do not come from one place: a list of
+ * `[buffer, start, duration]` -- the buffer to read, the frame to read it from,
+ * and how long that segment lasts in seconds -- read back to back. It is the same
+ * memory-view idea one level up: nothing is copied, and cutting one of these
+ * apart again gives back windows over the same buffers.
+ *
+ * Rendering emits **one event per segment**, each at its own offset inside the
+ * element and each carrying its own window, so the segments sound continuous on
+ * one instrument. The editor draws it as **one clip** holding one take per
+ * segment, each over its own stretch of the clip.
+ *
+ * `instrument` is one def for all of them, since what this element *is* is one
+ * thing to play (see {@link Vector}). `duration` is in **seconds**, the sum of
+ * the segments' when not given.
+ */
 export class Segments extends FormElement {
     /** The windows themselves, as the general structure they are. */
     readonly run: BufferSegments;

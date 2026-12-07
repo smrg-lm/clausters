@@ -103,6 +103,10 @@ panicParts.halt = (clocks, server) => {
     }
 };
 
+/**
+ * One item placed on a `Timeline`, as `Timeline.add` answers it: the handle
+ * `move` and `remove` take, which keeps naming the same item wherever it moves.
+ */
 export class Entry {
     /** Where the core's order last put it. */
     beat: number;

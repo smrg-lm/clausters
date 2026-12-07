@@ -31,9 +31,69 @@ export type FaustDefKind = "signals" | "box" | "source";
 
 const CONTROL_OPS = new Set(["hslider", "vslider", "nentry", "button", "checkbox"]);
 
+/**
+ * DSP the server JIT-compiles: a named instrument, in the Faust language.
+ *
+ * A def is a recipe; `Synth` plays it. `FaustDef` is one of the two families that
+ * write that recipe, and it is a **peer** of `SynthDef`, not a fallback: a synth
+ * of either is the same node in the same tree, driven by the same `Node.set`, and
+ * neither is faster or more capable by construction. What differs is who compiles
+ * it. A `SynthDef` is a graph of the server's own UGens, wired at run time; a
+ * `FaustDef` is a Faust program the server hands to libfaust, which compiles it
+ * to machine code before the first block. So the whole Faust language is
+ * available -- its libraries, its sample-level feedback, its block-diagram
+ * algebra -- at the cost of a compile when the def lands.
+ *
+ * **Three ways to write one, all equal on the wire.** The server sniffs which it
+ * got; pick the one that says what you mean:
+ *
+ * - `fromSignals` -- the `signals` module's functions and methods. The most
+ *   script-looking, and the one that composes with ordinary code.
+ * - `fromBox` -- the `boxes` module, Faust's block-diagram algebra, point-free.
+ *   Terse, and `boxes.faust` opens the whole Faust standard library (`os.osc`,
+ *   `fi.lowpass`, `pm.*`) as composable pieces.
+ * - `fromSource` -- Faust source as a string, for DSP you already have or that
+ *   reads best in its own language.
+ *
+ * Controls are the UI elements the program declares -- an `hslider`, `nentry`,
+ * `button` -- and their labels are the names `Node.set` uses. `controlNames`
+ * lists them. The server adds two more of its own, `in`/`out` (see `reserved`),
+ * so a Faust def can be aimed at a `Bus` without declaring anything for it.
+ *
+ * The same instrument written three ways, and one of them played:
+ *
+ * ```ts
+ * import { FaustDef, Server, Synth } from "clausters";
+ * import { boxes as box, signals as sig } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ *
+ * // signals: the phasor written out, one sample of feedback
+ * const freq = sig.hslider("freq", 440.0, 20.0, 20000.0, 0.01);
+ * const phase = sig.rec((p) => p.add(freq.div(sig.sr())).mod(1.0));
+ * await FaustDef.fromSignals("a", sig.sin(phase.mul(sig.TAU)).mul(0.2)).send(s);
+ *
+ * // boxes: the same oscillator, borrowed from Faust's library
+ * const d = FaustDef.fromBox(
+ *     "b", box.faust("os.osc").call(box.hslider("freq", 440.0, 20.0, 20000.0, 0.01)).mul(0.2));
+ * await d.send(s);
+ *
+ * // source: the same thing again, in Faust
+ * await FaustDef.fromSource("c", `
+ *     import("stdfaust.lib");
+ *     freq = hslider("freq", 440, 20, 20000, 0.01);
+ *     process = os.osc(freq) * 0.2;
+ * `).send(s);
+ *
+ * console.log(d.controlNames());                        // ["freq"]: what it declares
+ * const n = new Synth("b", { freq: 330.0 }, { server: s }); // a Synth, like any other
+ * n.free();
+ * ```
+ */
 export class FaustDef {
     /** The def name (also what `/def_send faust` replies with on success). */
     readonly name: string;
+    /** Which of the three payloads this def carries. */
     readonly kind: FaustDefKind;
     private readonly payload: unknown;
 

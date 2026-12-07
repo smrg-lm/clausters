@@ -31,6 +31,12 @@
     // signature or two but its reference is the bundle's own .d.ts, not this
     // package's.
     "intentionallyNotExported": ["GuiBridge"],
+    // **A class says what it is.** Its comment is what a reader sees on the
+    // reference page and what an editor's hover shows over any value of the
+    // class, so a class with none (or with its comment on a declaration merged
+    // into it) shows nothing, or a line written for somebody else.
+    "validation": { "notDocumented": true },
+    "requiredToBeDocumented": ["Class"],
     // A dangling reference is a broken page; fail the build the way the Rust
     // side fails on a broken intra-doc link.
     "treatWarningsAsErrors": true

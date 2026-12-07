@@ -49,6 +49,56 @@ export interface BufferOptions {
     server?: Server;
 }
 
+/**
+ * A block of samples the server holds, and a synth reads or writes.
+ *
+ * Where a `Bus` is a patch point that forgets everything each block, a buffer
+ * **stays**: it is memory on the server, addressed by a slot number, that
+ * outlives every node touching it. That makes it the one place a session keeps
+ * something with random access -- a sound file to play back or granulate, a
+ * wavetable an oscillator scans, a delay line, an impulse response, a recording
+ * being written while it plays.
+ *
+ * A buffer is not itself audible. Something has to read it: the `playBuf` UGen
+ * for straight playback, `bufRd` for reading at an index you compute (a phasor,
+ * a granulator's random offsets), `vosc`/`shaper` for wavetables,
+ * `diskIn`/`diskOut` to stream past what fits in memory. So a buffer usually
+ * reaches your ears the same way anything else does -- through a `Synth` whose
+ * def names its `bufnum`.
+ *
+ * **Allocation is asynchronous, and that is the thing to get right.** The server
+ * does the work on a worker thread and answers `/done`, so `alloc` and `read`
+ * resolve on that reply by default; sequenced offline (NRT) they are scored at
+ * time 0 instead, so the renderer has the samples before time advances. Either
+ * way the buffer is ready when the promise resolves. Pass `wait: false` only when
+ * you are going to sequence the barrier yourself with `Server.sync`.
+ *
+ * The shape (`frames`, `channels`, `sampleRate`) is cached, because unlike a
+ * node's state a buffer only changes shape when you change it. `info` refreshes
+ * it from the server.
+ *
+ * A sound file read in, played back, and its samples pulled to the client:
+ *
+ * ```ts
+ * import { Buffer, Server, Synth, SynthDef } from "clausters";
+ * import { control, out, playBuf } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ * const d = new SynthDef("player",
+ *     out(0, playBuf(control("bufnum", 0.0), 0.0, control("rate", 1.0)).mul(0.5)));
+ * await d.send(s);
+ *
+ * const b = await Buffer.read("sample.wav", { server: s });  // resolves on /done
+ * console.log(b.frames, b.channels, b.sampleRate);           // the shape, already known
+ *
+ * const n = new Synth("player", { bufnum: b.bufnum }, { server: s });
+ *
+ * const head = await b.getSamples({ start: 0, count: 64 });  // the first 64, client-side
+ * await b.setSamples(head.map((v) => v * 0.5));              // edited, and written back
+ * n.free();
+ * b.free();                                                   // the slot returns to the pool
+ * ```
+ */
 export class Buffer {
     /**
      * What the server holds under this slot, as last read from it -- a
@@ -93,6 +143,7 @@ export class Buffer {
         return this.record.frames;
     }
 
+    /** Channels per frame. */
     get channels(): number {
         return this.record.channels;
     }
@@ -838,6 +889,7 @@ export function bufferNumber(buf: BufferLike): number {
     return typeof buf === "number" ? buf : buf.bufnum;
 }
 
+/** The buffer-slot space of a client's {@link IdSpaces}. */
 export class BufferAllocator {
     private readonly spaces: IdSpaces;
 

@@ -29,9 +29,66 @@ import { resolveServer } from "./wire.ts";
 
 export type BusRate = "audio" | "control";
 
+/**
+ * A patch point: where one node writes and another reads.
+ *
+ * Nodes never connect to each other. They read and write **numbered slots** on
+ * the server, and a bus is a run of those slots plus which kind they are. That
+ * indirection is what lets a `Synth` be replaced, a whole `Group` be freed, or a
+ * def be re-sent without anything downstream noticing: the reader is aimed at a
+ * number, not at a node.
+ *
+ * Two rates, and they are different things:
+ *
+ * - **Audio** -- a block of samples per channel every block, the signal itself.
+ *   Buses `0..outputs` are the hardware outputs, which is why `out(0, ...)` is
+ *   what you hear; `audio` allocates above them. Read one with the `in_` UGen,
+ *   write one with `out`.
+ * - **Control** -- one float, updated per block: a parameter, not a signal. A
+ *   slow envelope, a knob, an LFO. Cheap enough to have thousands. Read one with
+ *   `inCtl`, and this is the rate `Node.map` binds a control to, so one writer
+ *   drives many synths with the client out of the loop.
+ *
+ * Both are a finite boot-time resource sized by the server's options, so a bus
+ * is allocated and `free`d like memory. The `set` / `get` pair works on control
+ * buses only -- that is the client writing a parameter directly -- while `watch`
+ * opens an audio bus for reading, which is how a scope or a meter sees a signal
+ * without a message per frame.
+ *
+ * One control bus driving three voices at once, which is what `Node.map` is for:
+ *
+ * ```ts
+ * import { Bus, Group, Server, Synth, SynthDef } from "clausters";
+ * import { control, out, sine } from "clausters/defs";
+ *
+ * const s = await new Server().boot();
+ * const d = new SynthDef("voice",
+ *     out(0, sine(control("freq", 440.0)).mul(control("amp", 0.1))));
+ * await d.send(s);
+ *
+ * const amp = Bus.control(1, { server: s });   // one float the voices follow
+ * const g = new Group({ server: s });
+ * for (const freq of [220.0, 277.0, 330.0]) {
+ *     const n = new Synth("voice", { freq }, { target: g, server: s });
+ *     n.map("amp", amp);                         // that control now tracks the bus
+ * }
+ *
+ * amp.set(0.3);                                  // one write, three voices
+ * console.log(await amp.get());                  // read back (f32: 0.30000001...)
+ *
+ * g.free();
+ * amp.free();                                    // the slot returns to the pool
+ * ```
+ */
 export class Bus {
+    /**
+     * The first slot of the run. This is the number that goes on the wire and
+     * into a def's `bus` control -- nodes are aimed at it.
+     */
     readonly index: number;
+    /** How many contiguous slots the run covers. */
     readonly channels: number;
+    /** `"audio"` or `"control"`. */
     readonly rate: BusRate;
     /**
      * The server this bus was allocated on (set by `Bus.audio` / `Bus.control`),

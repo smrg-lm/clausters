@@ -10,6 +10,11 @@ import { Event } from "./event.ts";
 import type { EventDestination } from "./event.ts";
 import type { Pattern } from "./pattern.ts";
 
+/**
+ * An event pattern playing on a clock: a routine that plays each event the
+ * pattern yields against its destination, at the routine's exact logical beat,
+ * and waits the event's `delta` before the next. `stop` ends it.
+ */
 export class EventStreamPlayer {
     readonly pattern: Pattern<unknown>;
     readonly destination: EventDestination;

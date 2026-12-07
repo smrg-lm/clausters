@@ -161,6 +161,14 @@ export interface Connection {
     ): Promise<void>;
 }
 
+/**
+ * A carrier over a WebSocket. Each OSC packet -- message or bundle -- goes out
+ * as one binary WebSocket message and replies arrive the same way, the framing
+ * the server's WebSocket listener expects: the frame *is* the packet boundary,
+ * so there is no length prefix. Open one with `OscWsInterface.open(url)`
+ * against a server started with `--ws`; a `Server` built with
+ * `transport: "ws"` opens its own. `wss://` (TLS) is out of scope.
+ */
 export class OscWsInterface implements Connection {
     private socket: WebSocket;
     private listeners = new Set<(packet: Uint8Array) => void>();
