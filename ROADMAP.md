@@ -105,6 +105,10 @@ already carry it.
 - ⬜ **A copied box loses everything but where it is**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The copy becomes the
   regions whole, asked of the owner, so fades and curves travel with it.
+- ⬜ **A script cannot do to a take what a hand does**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The audio editor's
+  stroke, moved sample and parts list become members of the handler, with
+  no samples over the wire where a file or a range names them.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
