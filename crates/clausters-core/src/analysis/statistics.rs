@@ -161,6 +161,11 @@ pub fn db(amplitude: f64) -> f64 {
     20.0 * amplitude.abs().log10()
 }
 
+/// **A level in dB as a linear amplitude**: [`db`] undone.
+pub fn amplitude(db: f64) -> f64 {
+    10f64.powf(db / 20.0)
+}
+
 /// **An RMS in dB as AES17 reads it**: 3.01 dB over [`db`], so that a
 /// full-scale sine, whose RMS is its peak over the root of two, reads 0 dB.
 pub fn db_aes17(rms: f64) -> f64 {

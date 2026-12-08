@@ -115,7 +115,7 @@ fn gain(db: f64) -> f64 {
     if db <= FLOOR_DB {
         0.0
     } else {
-        10f64.powf(db / 20.0)
+        clausters_core::analysis::statistics::amplitude(db)
     }
 }
 

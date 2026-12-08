@@ -1121,7 +1121,7 @@ mod tests {
                 let s = (2.0 * PI * 1000.0 * n as f64 / rate).sin();
                 for level in levels.iter().take(channels) {
                     out.push(match level {
-                        Some(db) => (10f64.powf(db / 20.0) * s) as f32,
+                        Some(db) => (crate::analysis::statistics::amplitude(*db) * s) as f32,
                         None => 0.0,
                     });
                 }

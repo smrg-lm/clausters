@@ -7,6 +7,7 @@
 //! which one undo puts back.
 
 use clausters_core::analysis::envelope::Envelope;
+use clausters_core::analysis::statistics::amplitude;
 use clausters_document::multitrack::area::Policies;
 use clausters_document::multitrack::behaviour::Facet;
 use clausters_document::multitrack::regions::{self, Edge, Kin};
@@ -136,10 +137,6 @@ const ONSET_GAP: f64 = 0.05;
 /// The facets the window's paste attributes and propagate write: the
 /// clip's strip and edges and curves, never what it reads or where it is.
 const ATTRIBUTES: [Facet; 3] = [Facet::Level, Facet::Edges, Facet::Curves];
-
-fn linear(db: f64) -> f64 {
-    10f64.powf(db / 20.0)
-}
 
 impl MultitrackEditor {
     /// **The nudge value** the window states, in seconds: `0` for one step
@@ -316,7 +313,7 @@ impl MultitrackEditor {
                 )
             }
             "strip_silence" => {
-                let threshold = linear(args.threshold.unwrap_or(SILENCE_THRESHOLD)) as f32;
+                let threshold = amplitude(args.threshold.unwrap_or(SILENCE_THRESHOLD)) as f32;
                 let shortest = args.shortest.unwrap_or(SILENCE_SHORTEST);
                 let pad = args.pad.unwrap_or(SILENCE_PAD);
                 let silent = |id: NodeId| self.silences(m, id, threshold, shortest, pad);
@@ -338,7 +335,7 @@ impl MultitrackEditor {
                 "invert the polarity",
             ),
             "normalize" => {
-                let target = linear(args.target.unwrap_or(NORMALIZE_TARGET));
+                let target = amplitude(args.target.unwrap_or(NORMALIZE_TARGET));
                 let peak = |id: NodeId| self.peak(m, id);
                 (regions::normalize(m, ids, &peak, target)?, "normalize")
             }
@@ -535,7 +532,7 @@ impl MultitrackEditor {
                 .map_or(1.0, |t| t.rate.max(1.0));
             out.extend(
                 envelope
-                    .onsets(ONSET_RISE, linear(ONSET_FLOOR) as f32, ONSET_GAP * rate)
+                    .onsets(ONSET_RISE, amplitude(ONSET_FLOOR) as f32, ONSET_GAP * rate)
                     .into_iter()
                     .map(|f| Second(back(f))),
             );
