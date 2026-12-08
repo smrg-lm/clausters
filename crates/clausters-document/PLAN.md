@@ -1838,7 +1838,7 @@ one before made.
     curve over it, is read apart as one with effects is, and its clip pans
     it).
 
-- ⬜ **O45 - Link sets and the VCA.** With `X64`. The design's point 12: a
+- ✅ **O45 - Link sets and the VCA.** With `X64`. The design's point 12: a
   link set, its edit attributes and its mix attributes (relative or
   absolute), quick links not stored, and the VCA as a stage the plan
   resolves (nestable, its curve multiplying its members').
@@ -1847,6 +1847,34 @@ one before made.
   others by the same offset; an edit group splits all its members at once; a
   VCA scales its members without moving their faders, and its curve is
   heard.
+
+  **Decided in landing:**
+  - **A link set is `multitrack::links::LinkSet`** `{id, name, members,
+    edit, mix, relative, vca, active}`, in `Multitrack.links`, set whole by
+    `SetLinks`. The edit attribute is the selection (`EditLink::Selection`);
+    the mix attributes are gain, pan, mute and solo (`MixLink`). Height,
+    lanes shown, sends and insert parameters are not shared yet.
+  - **A mix link is a rule of `SetTracks`** (`links::propagate`): a member
+    whose shared attribute moved moves the members that did not move it
+    themselves, a fader by the same ratio (the same decibels) when the set
+    is relative and to the same value when not, a pan by the same amount,
+    a mute and a solo to the same state. A hand's and a script's move are
+    one path, and what is recorded is the tracks as they land, so an undo
+    puts back all of them. Sets are taken in order, so a move carries on
+    through a track in two sets.
+  - **An edit link holds the boxes over the same time** on the other
+    members (`links::linked_regions`), where the window learns what the hand
+    holds: every region edit the hand makes on what it holds (a split, a
+    move, a delete) is then made on all of them, with no verb of its own.
+  - **A VCA is a track of its own with no audio**, named by its set's
+    `vca`: its fader, mute and gain curve are the track's, its row and its
+    strip are a track's, and it has no node (the plan skips it). The plan
+    resolves the VCAs over a track (`links::vca_of`, nested ones included)
+    into the strip's new `vca` port, a gain beside the fader, so a member's
+    fader keeps its value; a VCA with a curve makes the product a curve over
+    that port. Soloing a VCA solos what it scales.
+  - **A quick link is the window's** (`X64`), never stored; the document
+    gives it `links::propagate_quick` and `linked_regions` takes it.
 
 - ⬜ **O46 - Render, one verb, and a region's processes.** With `X65`. The
   design's points 13, 14 and 16.

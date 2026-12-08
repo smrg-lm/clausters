@@ -1230,6 +1230,7 @@ export {
     Content,
     Curves,
     Effect,
+    LinkSet,
     Fade,
     Marker,
     Markers,

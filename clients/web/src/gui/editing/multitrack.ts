@@ -993,6 +993,73 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         if (Boolean(on) !== (await this.soloExclusive())) await this.verb("solo_exclusive");
     }
 
+    /**
+     * **Whether the window's quick link is on**: a link set of every attribute
+     * over the tracks of the boxes held when it was turned on, never stored.
+     * Track > Quick link (Alt+L).
+     */
+    async quickLink(): Promise<boolean> {
+        return Boolean((await this.mixer()).quick_link ?? false);
+    }
+
+    /** Turns the quick link on or off: no edit. */
+    async setQuickLink(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.quickLink())) await this.verb("quick_link");
+    }
+
+    private groupVerb(verb: string, tracks: Iterable<Track> | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
+        const args: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(numbers)) if (value !== undefined) args[key] = value;
+        if (tracks !== undefined) args.tracks = [...tracks].map((t) => t.ident);
+        return this.regionVerb(verb, undefined, args);
+    }
+
+    /**
+     * **A group of** `tracks` (those of the boxes held when none are given),
+     * sharing the selection and every mix attribute, relative, unless `edit`,
+     * `mix` (a list of `"gain"`, `"pan"`, `"mute"`, `"solo"`) or `relative` say
+     * otherwise. One edit.
+     */
+    makeGroup(
+        tracks?: Iterable<Track>,
+        options: { name?: string; edit?: boolean; mix?: string[]; relative?: boolean } = {},
+    ): Promise<boolean> {
+        return this.groupVerb("make_group", tracks, options);
+    }
+
+    /**
+     * **Group** `group` (its id) **changed**, each value given: its members, its
+     * name, what it shares, whether it acts. One edit.
+     */
+    setGroup(
+        group: number,
+        options: {
+            tracks?: Iterable<Track>;
+            name?: string;
+            edit?: boolean;
+            mix?: string[];
+            relative?: boolean;
+            active?: boolean;
+        } = {},
+    ): Promise<boolean> {
+        const { tracks, ...values } = options;
+        return this.groupVerb("set_group", tracks, { group, ...values });
+    }
+
+    /** **Group** `group` **removed**; its tracks stay. One edit. */
+    removeGroup(group: number): Promise<boolean> {
+        return this.groupVerb("remove_group", undefined, { group });
+    }
+
+    /**
+     * **A VCA over** `tracks` (those of the boxes held when none are given): a
+     * track of its own named `name`, with no audio, whose fader, mute and curve
+     * scale theirs without moving their faders. One edit.
+     */
+    makeVca(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
+        return this.groupVerb("make_vca", tracks, options);
+    }
+
     /** **One verb of the routing**, as the mixer does it, over `track`. */
     private mixerVerb(verb: string, track: Track | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
         const args: Record<string, unknown> = {};

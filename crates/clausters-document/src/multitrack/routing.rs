@@ -243,7 +243,17 @@ pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
 /// return stay heard, and so do the tracks summed into a soloed group,
 /// whichever way the routing goes.
 pub fn solo_muted(multitrack: &Multitrack) -> BTreeSet<NodeId> {
-    let soloed: Vec<&Track> = multitrack.tracks.iter().filter(|t| t.soloed).collect();
+    // **a VCA soloed solos what it scales**
+    let mut marked: BTreeSet<NodeId> = BTreeSet::new();
+    for track in multitrack.tracks.iter().filter(|t| t.soloed) {
+        marked.insert(track.id);
+        marked.extend(super::links::vca_members(multitrack, track.id));
+    }
+    let soloed: Vec<&Track> = multitrack
+        .tracks
+        .iter()
+        .filter(|t| marked.contains(&t.id) && !super::links::is_vca(multitrack, t.id))
+        .collect();
     if soloed.is_empty() {
         return BTreeSet::new();
     }
@@ -287,6 +297,8 @@ pub fn solo_muted(multitrack: &Multitrack) -> BTreeSet<NodeId> {
         .tracks
         .iter()
         .filter(|t| !t.solo_safe && !heard.contains(&t.id) && !back.contains(&t.id))
+        // a VCA's track has no node to silence
+        .filter(|t| !super::links::is_vca(multitrack, t.id))
         .map(|t| t.id)
         .collect()
 }

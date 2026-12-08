@@ -524,6 +524,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 entry(app, "add_bus"),
                 entry(app, "make_folder"),
                 sep(),
+                entry(app, "make_group"),
+                entry(app, "make_vca"),
+                entry(app, "quick_link"),
+                sep(),
                 entry(app, "solo_exclusive"),
             ],
         ));

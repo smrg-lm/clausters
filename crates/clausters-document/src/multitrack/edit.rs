@@ -358,6 +358,13 @@ pub enum MultitrackIntent {
         /// The master.
         master: super::Master,
     },
+    /// **The link sets, whole** ([`super::links::LinkSet`]): making a group,
+    /// a VCA or a quick link stored, changing what it shares and removing
+    /// it are this verb.
+    SetLinks {
+        /// Every link set, in order.
+        links: Vec<super::LinkSet>,
+    },
 }
 
 impl MultitrackIntent {
@@ -383,6 +390,7 @@ impl MultitrackIntent {
             Self::SetMeterMap { .. } => "setmetermap",
             Self::SetEffects { .. } => "seteffects",
             Self::SetBuses { .. } => "setbuses",
+            Self::SetLinks { .. } => "setlinks",
             Self::SetMaster { .. } => "setmaster",
         }
     }
@@ -412,6 +420,7 @@ impl MultitrackIntent {
             Self::SetTracks { .. }
             | Self::SetRange { .. }
             | Self::SetBuses { .. }
+            | Self::SetLinks { .. }
             | Self::SetMaster { .. } => None,
             Self::SetTempoMap { .. } | Self::SetMeterMap { .. } | Self::SetDefaults { .. } => None,
         }
@@ -472,6 +481,7 @@ impl MultitrackIntent {
             | Self::SetDefaults { .. }
             | Self::SetEffects { .. }
             | Self::SetBuses { .. }
+            | Self::SetLinks { .. }
             | Self::SetMaster { .. } => {}
         }
         out
@@ -617,6 +627,7 @@ fn edit(
         MultitrackIntent::SetMeterMap { meter } => set_meter_map(multitrack, meter),
         MultitrackIntent::SetEffects { owner, effects } => set_effects(multitrack, *owner, effects),
         MultitrackIntent::SetBuses { buses } => set_buses(multitrack, buses),
+        MultitrackIntent::SetLinks { links } => set_links(multitrack, links),
         MultitrackIntent::SetMaster { master } => set_master(multitrack, master),
     }
 }
@@ -740,6 +751,9 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         MultitrackIntent::SetMaster { .. } => Some(MultitrackIntent::SetMaster {
             master: multitrack.master.clone(),
         }),
+        MultitrackIntent::SetLinks { .. } => Some(MultitrackIntent::SetLinks {
+            links: multitrack.links.clone(),
+        }),
     }
 }
 
@@ -753,7 +767,12 @@ fn take_lane_state(multitrack: &Multitrack, lane: NodeId) -> Option<MultitrackIn
 
 // ---- the verbs ----
 
+/// **The tracks, whole**, with each mix link carried
+/// ([`super::links::propagate`]): a member of a mix group moved moves the
+/// others in the same edit, and what is recorded is the tracks as they land.
 fn set_tracks(multitrack: &mut Multitrack, tracks: &[Track]) -> Outcome<MultitrackIntent> {
+    let tracks = super::links::propagate(multitrack, tracks.to_vec());
+    let tracks = tracks.as_slice();
     let stated = MultitrackIntent::SetTracks {
         tracks: tracks.to_vec(),
     };
@@ -1368,6 +1387,28 @@ fn set_buses(multitrack: &mut Multitrack, buses: &[super::Bus]) -> Outcome<Multi
         return Outcome::unchanged(stated);
     }
     multitrack.buses = buses.to_vec();
+    Outcome::changed(stated)
+}
+
+fn set_links(multitrack: &mut Multitrack, links: &[super::LinkSet]) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetLinks {
+        links: links.to_vec(),
+    };
+    // a VCA is a track of the multitrack, and not a member of its own set
+    for set in links {
+        if let Some(vca) = set.vca {
+            if multitrack.track(vca).is_none() {
+                return Outcome::refused(stated, format!("no track {} for a VCA", vca.0));
+            }
+            if set.members.contains(&vca) {
+                return Outcome::refused(stated, "a VCA does not scale itself");
+            }
+        }
+    }
+    if multitrack.links == links {
+        return Outcome::unchanged(stated);
+    }
+    multitrack.links = links.to_vec();
     Outcome::changed(stated)
 }
 

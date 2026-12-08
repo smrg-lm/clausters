@@ -1287,3 +1287,90 @@ fn a_region_s_matrix_is_heard_through_the_server_s_reader() {
     let centre = 0.5 / 2f32.sqrt();
     assert!((left + centre).abs() < 0.01, "inverted: {left}");
 }
+
+/// **A VCA scales its members without moving their faders**: its fader at
+/// half halves a member, its curve is heard in its fader's place, a VCA over
+/// it multiplies, and its mute silences what it scales.
+#[test]
+fn a_vca_scales_its_members_and_its_curve_is_heard() {
+    use clausters_document::multitrack::{Automation, LinkSet};
+    use clausters_document::{Opaque, Point};
+
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut vca = Track::new(NodeId(80), NodeId(81));
+    vca.level = 0.5;
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![source_track(10, 1, long), vca],
+        ..Multitrack::default()
+    };
+    let mut set = LinkSet::new(NodeId(90), vec![NodeId(10)]);
+    set.vca = Some(NodeId(80));
+    multitrack.links = vec![set];
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let mut sync =
+        |s: &mut NrtSession, multitrack: &Multitrack, playback: &mut MultitrackPlayback<_>| {
+            let steps = playback
+                .sync(multitrack, SR, &sources, 1.0, &mut ids)
+                .unwrap();
+            run(s, steps);
+        };
+    sync(&mut s, &multitrack, &mut playback);
+    run(&mut s, playback.play(false, View::default()));
+    let level = |s: &mut NrtSession| {
+        let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+        out.as_chunks::<2>().0.last().copied().expect("a frame")[0]
+    };
+    let centre = 0.5 / 2f32.sqrt();
+    let halved = level(&mut s);
+    assert!(
+        (halved - centre * 0.5).abs() < 0.01,
+        "the VCA at half: {halved}"
+    );
+    assert_eq!(multitrack.tracks[0].level, 1.0, "the member's fader stays");
+
+    // an outer VCA at half over the first
+    let mut outer = Track::new(NodeId(82), NodeId(83));
+    outer.level = 0.5;
+    multitrack.tracks.push(outer);
+    let mut nested = LinkSet::new(NodeId(91), vec![NodeId(80)]);
+    nested.vca = Some(NodeId(82));
+    multitrack.links.push(nested);
+    sync(&mut s, &multitrack, &mut playback);
+    let quarter = level(&mut s);
+    assert!((quarter - centre * 0.25).abs() < 0.01, "nested: {quarter}");
+
+    // the first VCA's curve in its fader's place
+    let mut gain = Automation::new(NodeId(95), Opaque(serde_json::json!({"port": "gain"})));
+    gain.points = [0.0, 0.01]
+        .map(|at| Point {
+            at: Second(at),
+            value: 0.25,
+            data: Opaque::none(),
+        })
+        .to_vec();
+    multitrack.tracks[1].automation.push(gain);
+    sync(&mut s, &multitrack, &mut playback);
+    let curved = level(&mut s);
+    assert!(
+        (curved - centre * 0.25 * 0.5).abs() < 0.01,
+        "the curve times the outer VCA: {curved}"
+    );
+
+    // the VCA muted
+    multitrack.tracks[1].muted = true;
+    sync(&mut s, &multitrack, &mut playback);
+    assert!(
+        level(&mut s).abs() < 1e-4,
+        "a VCA muted silences its members"
+    );
+}

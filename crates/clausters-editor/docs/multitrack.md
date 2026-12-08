@@ -240,6 +240,26 @@ tracks against the master and the buses, a cell on where the track reaches
 that destination, by its output or a send. Turning a bus's cell on adds a
 send after the fader; turning it off takes the send away.
 
+**Groups.** A group is tracks that share what is done to one of them.
+**Track → Group the held tracks** makes one of the tracks of the boxes
+held; the mixer lists the groups under its strips, each with what it
+shares, switched on its row:
+
+- **Edit**: a box held on one member holds the boxes of the others over the
+  same time, so a split, a move or a delete is made on all of them.
+- **Gain**, **Pan**, **Mute**, **Solo**: moving one on a member moves it on
+  the others, by the same offset (**Rel** on: a fader by the same decibels,
+  a pan by the same amount) or to the same value (**Rel** off).
+- **On**: the group acts; off it keeps its tracks and shares nothing.
+
+**Track → VCA over the held tracks** adds a **VCA**: a track of its own,
+with no audio, whose fader, mute and curve scale the tracks it holds
+without moving their faders. A VCA can be held by another, and soloing it
+solos what it scales. Its row draws its curve, as any track's does.
+
+**Track → Quick link** (`Alt+L`) links the tracks of the boxes held for as
+long as it is on, sharing everything, and is never saved.
+
 **Track → Add a bus** adds a bus of the session, and **Track → Make a
 folder** a folder over the tracks of the boxes held: a track fed by a bus of
 its own that holds them and takes the output of each that names none.
@@ -270,6 +290,7 @@ of the list dragged onto the tracks place their whole files there.
 | `W`, `S` | boxes of samples as waveform, as spectrogram |
 | `Alt+E` | the effects panel |
 | `Alt+M`, `Alt+R` | the mixer, the routing grid |
+| `Alt+L` | quick link the held tracks |
 | `Ctrl+Shift+I` | import audio files |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V`, `Delete` | cut, copy, paste, delete |
 | `Ctrl+A` | select every box |

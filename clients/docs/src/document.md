@@ -1817,6 +1817,33 @@ wider signal through the standard downmix. A send's id is its track's own,
 so a curve over its level names it by its owner, `send/<id>`, and the
 port `gain`. The editor's mixer is described in the editor's manual.
 
+## Groups and the VCA: link sets
+
+An edit group, a mix group and a VCA are one structure, a **link set**
+(`Multitrack.links`, each a `LinkSet`): member tracks and what they share.
+`edit` shares the selection, so a box held on one member holds the boxes
+of the others over the same time. `mix` names what a member moved moves on
+the others (`"gain"`, `"pan"`, `"mute"`, `"solo"`), by the same offset when
+the set is `relative` and to the same value when it is not; the rule is the
+edit's that states the tracks, so a script moving one member moves the
+others in the same entry of the history. A set's `vca` names a track with
+no audio whose fader, mute and gain curve scale the members' gain without
+moving their faders; VCAs nest, and soloing one solos what it scales.
+
+```python
+drums = multitrack.add_link([kick, snare], mix=["gain", "mute"])
+vca = multitrack.tracks.add("VCA")
+multitrack.add_link([kick, snare], edit=False, mix=[], vca=vca)
+```
+
+```ts
+const drums = multitrack.addLink([kick, snare], { mix: ["gain", "mute"] });
+const vca = multitrack.tracks.add("VCA");
+multitrack.addLink([kick, snare], { edit: false, mix: [], vca });
+```
+
+A group changes no routing: it carries no signal.
+
 ## Where a recording lands
 
 A `Buffer` holds a take and a `RecordingStream` follows one as it is written,

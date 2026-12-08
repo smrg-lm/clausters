@@ -271,6 +271,71 @@ export class Send {
     }
 }
 
+/**
+ * **A link set**: tracks that share attributes -- an edit group, a mix group
+ * or a VCA. `members` are track ids. `edit` shares the selection, so a box
+ * held on one member holds the boxes of the others over the same time; `mix`
+ * names what a member moved moves on the others (`"gain"`, `"pan"`, `"mute"`,
+ * `"solo"`), by the same offset when `relative` and to the same value when
+ * not. `vca` names the track of its VCA, whose fader, mute and curve scale the
+ * members' gain without moving their faders. `active` off keeps the set and
+ * stops what it shares.
+ */
+export class LinkSet {
+    id: number;
+    members: number[];
+    edit: boolean;
+    mix: string[];
+    relative: boolean;
+    vca: number | undefined;
+    active: boolean;
+    name: string | undefined;
+
+    constructor(
+        id: number,
+        members: number[] = [],
+        options: {
+            edit?: boolean;
+            mix?: string[];
+            relative?: boolean;
+            vca?: number;
+            active?: boolean;
+            name?: string;
+        } = {},
+    ) {
+        this.id = id;
+        this.members = members;
+        this.edit = options.edit ?? false;
+        this.mix = options.mix ?? [];
+        this.relative = options.relative ?? true;
+        this.vca = options.vca;
+        this.active = options.active ?? true;
+        this.name = options.name;
+    }
+
+    write(): Extra {
+        const out: Extra = { id: this.id, members: [...this.members] };
+        if (this.name !== undefined) out.name = this.name;
+        if (this.edit) out.edit = ["selection"];
+        if (this.mix.length > 0) out.mix = [...this.mix];
+        if (!this.relative) out.relative = false;
+        if (this.vca !== undefined) out.vca = this.vca;
+        if (!this.active) out.active = false;
+        return out;
+    }
+
+    static read(written: Extra): LinkSet {
+        return new LinkSet(num(written.id), ((written.members as number[] | undefined) ?? []).map(num), {
+            edit: ((written.edit as string[] | undefined) ?? []).includes("selection"),
+            mix: [...((written.mix as string[] | undefined) ?? [])],
+            relative: written.relative !== false,
+            vca: written.vca === undefined || written.vca === null ? undefined : num(written.vca),
+            active: written.active !== false,
+            name: written.name as string | undefined,
+        });
+    }
+}
+
 /** **Sends as a track is told them**: a new one given the next free id. */
 function writeSends(sends: Iterable<Send>): Extra[] {
     const list = [...sends];
@@ -2097,6 +2162,43 @@ export class Multitrack implements CurveHolder {
     }
 
     /**
+     * **The link sets**: edit groups, mix groups and VCAs. Setting the list is
+     * one edit.
+     */
+    get links(): LinkSet[] {
+        return ((this.write().links as Extra[] | undefined) ?? []).map((s) => LinkSet.read(s));
+    }
+
+    set links(links: Iterable<LinkSet>) {
+        this.editIntent({ intent: "setlinks", links: [...links].map((s) => s.write()) }, "set the link sets");
+    }
+
+    /**
+     * **A new link set over** `tracks`, at the end of the multitrack's: an edit
+     * group and a mix group sharing every attribute by default, or a VCA's set
+     * with `vca` (the VCA's track). One edit. Answers it, with the id it took.
+     */
+    addLink(
+        tracks: Iterable<Track>,
+        options: { edit?: boolean; mix?: string[]; relative?: boolean; vca?: Track; name?: string } = {},
+    ): LinkSet {
+        const [id] = this.mint(1);
+        const link = new LinkSet(
+            id,
+            [...tracks].map((t) => t.ident),
+            {
+                edit: options.edit ?? true,
+                mix: options.mix ?? ["gain", "pan", "mute", "solo"],
+                relative: options.relative ?? true,
+                vca: options.vca?.ident,
+                name: options.name,
+            },
+        );
+        this.links = [...this.links, link];
+        return link;
+    }
+
+    /**
      * **A new bus**, `channels` wide, at the end of the session's: one edit.
      * Answers it, with the id it took.
      */
@@ -2477,7 +2579,7 @@ export class Multitrack implements CurveHolder {
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
         return unknownFields(this.write(), "version", "tracks", "channels", "tempo", "meter",
-                    "markers", "loop_span", "punch", "master", "buses");
+                    "markers", "loop_span", "punch", "master", "buses", "links");
     }
 
     /** The tracks, as a live collection in the order shown. */

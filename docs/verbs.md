@@ -163,6 +163,11 @@ The verdict is one of three:
 | `multitrack` | `new_group` | `MultitrackEditor.new_group` | `MultitrackEditor.newGroup` | **api** — `new_group(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New group* |
 | `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=)`; on the structure, `Track.children` and `Track.route_children` |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
+| `multitrack` | `make_group` | `MultitrackEditor.make_group` | `MultitrackEditor.makeGroup` | **api** — `make_group(tracks, name=, edit=, mix=, relative=)`; on the structure, `Multitrack.links` and `Multitrack.add_link` (`addLink`) |
+| `multitrack` | `set_group` | `MultitrackEditor.set_group` | `MultitrackEditor.setGroup` | **api** — on the structure, a `LinkSet` of `Multitrack.links`; in the mixer, the toggles of its row |
+| `multitrack` | `remove_group` | `MultitrackEditor.remove_group` | `MultitrackEditor.removeGroup` | **api** — on the structure, `Multitrack.links` |
+| `multitrack` | `make_vca` | `MultitrackEditor.make_vca` | `MultitrackEditor.makeVca` | **api** — on the structure, a track and `Multitrack.add_link(tracks, vca=)` |
+| `multitrack` | `quick_link` | `MultitrackEditor.quick_link` | `MultitrackEditor.quickLink` | **api** — a switch: `quick_link = True`; on the web `setQuickLink(true)`; the window's, never stored |
 | `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |

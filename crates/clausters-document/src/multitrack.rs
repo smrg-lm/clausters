@@ -51,6 +51,7 @@ use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
 pub use effects::{ChainOwner, Effect};
+pub use links::{EditLink, LinkSet, MixLink};
 pub use routing::{Bus, Feed, Send, Tap};
 
 /// **The widest a bus is**, in channels: a track's width
@@ -66,6 +67,7 @@ pub mod effects;
 pub mod handle;
 pub mod ids;
 pub mod import;
+pub mod links;
 pub mod lock;
 pub mod nodes;
 pub mod picture;
@@ -1326,6 +1328,10 @@ pub struct Multitrack {
     /// write and a group reads.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub buses: Vec<Bus>,
+    /// **The link sets** ([`links::LinkSet`]): edit groups, mix groups and
+    /// VCAs, tracks sharing attributes.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub links: Vec<LinkSet>,
     /// **The master**: the strip every track's output reaches last.
     #[serde(default, skip_serializing_if = "Master::is_default")]
     pub master: Master,
@@ -1402,6 +1408,8 @@ struct WrittenMultitrack {
     #[serde(default)]
     buses: Vec<Bus>,
     #[serde(default)]
+    links: Vec<LinkSet>,
+    #[serde(default)]
     master: Master,
     #[serde(flatten, default)]
     extra: Extra,
@@ -1420,6 +1428,7 @@ impl From<WrittenMultitrack> for Multitrack {
             punch: written.punch,
             defaults: written.defaults,
             buses: written.buses,
+            links: written.links,
             master: written.master,
             extra: written.extra,
         };
@@ -1507,6 +1516,7 @@ impl Default for Multitrack {
             punch: None,
             defaults: Defaults::default(),
             buses: Vec::new(),
+            links: Vec::new(),
             master: Master::default(),
             extra: Extra::new(),
         }

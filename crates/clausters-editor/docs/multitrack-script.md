@@ -469,6 +469,44 @@ await editor.setSoloExclusive(true);
 await editor.makeFolder([track, other]);
 ```
 
+## Groups and the VCA
+
+A multitrack's `links` are its link sets, each a `LinkSet` of member
+tracks and what they share: `edit` (the selection), `mix` (`"gain"`,
+`"pan"`, `"mute"`, `"solo"`), `relative`, and `vca`, the track whose
+fader, mute and curve scale the members. A member's fader moved by a
+script moves the others as a hand's does.
+
+```python
+drums = multitrack.add_link([kick, snare], mix=["gain", "mute"])
+vca = multitrack.tracks.add("VCA")
+multitrack.add_link([kick, snare], edit=False, mix=[], vca=vca)
+kick.level = 0.5        # the snare's fader moves by the same ratio
+vca.level = 0.5         # both heard at half, their faders where they were
+```
+
+```javascript
+const drums = multitrack.addLink([kick, snare], { mix: ["gain", "mute"] });
+const vca = multitrack.tracks.add("VCA");
+multitrack.addLink([kick, snare], { edit: false, mix: [], vca });
+kick.level = 0.5;
+vca.level = 0.5;
+```
+
+The window's verbs make them as the Track menu does:
+
+```python
+editor.make_group([kick, snare], name="Drums")
+editor.make_vca([kick, snare])
+editor.quick_link = True
+```
+
+```javascript
+await editor.makeGroup([kick, snare], { name: "Drums" });
+await editor.makeVca([kick, snare]);
+await editor.setQuickLink(true);
+```
+
 ## Files and history
 
 ```python

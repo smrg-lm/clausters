@@ -103,6 +103,9 @@ pub const MUTE: &str = "mute";
 /// multiplied with [`MUTE`], so a hand's mute is never overwritten by a solo
 /// and a solo released finds the mute as the hand left it.
 pub const SOLO_MUTE: &str = "solo_mute";
+/// **What the VCAs over a strip scale it by**: a second gain beside
+/// [`GAIN`], so a VCA moves no fader and a fader moved keeps the VCA's.
+pub const VCA: &str = "vca";
 /// Where a box starts on the transport, in frames.
 pub const AT: &str = "at";
 /// How long a box lasts, in frames.
@@ -1025,6 +1028,7 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     controls.push(lagged(PAN, 0.0));
     controls.push(lagged(WIDTH, 1.0));
     controls.push(lagged(SOLO_MUTE, 0.0));
+    controls.push(lagged(VCA, 1.0));
     // Control indices, by the order above.
     const IN0: u32 = 0;
     const IN1: u32 = 1;
@@ -1035,6 +1039,7 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     const PAN_C: u32 = 6;
     const WIDTH_C: u32 = 7;
     const SOLO_C: u32 = 8;
+    const VCA_C: u32 = 9;
 
     let mut ugens: Vec<Value> = Vec::new();
     let push = |u: Value, ugens: &mut Vec<Value>| -> u32 {
@@ -1058,8 +1063,13 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
         json!({"kind": "Mul", "inputs": [{"ugen": unmuted}, {"ugen": unsoloed}]}),
         &mut ugens,
     );
-    let level = push(
+    let faded = push(
         json!({"kind": "Mul", "inputs": [{"ugen": open}, {"control": GAIN_C}]}),
+        &mut ugens,
+    );
+    // and the VCAs' gain beside the fader's
+    let level = push(
+        json!({"kind": "Mul", "inputs": [{"ugen": faded}, {"control": VCA_C}]}),
         &mut ugens,
     );
 
@@ -1187,12 +1197,13 @@ fn wide_strip_def(inputs: usize, outputs: usize) -> Value {
         controls.push(control(&format!("out{channel}"), 0.0));
     }
     let (gain, mute) = ((ins + outs) as u32, (ins + outs + 1) as u32);
-    let solo = (ins + outs + 4) as u32;
+    let (solo, vca) = ((ins + outs + 4) as u32, (ins + outs + 5) as u32);
     controls.push(lagged(GAIN, 1.0));
     controls.push(lagged(MUTE, 0.0));
     controls.push(lagged(PAN, 0.0));
     controls.push(lagged(WIDTH, 1.0));
     controls.push(lagged(SOLO_MUTE, 0.0));
+    controls.push(lagged(VCA, 1.0));
     let mut ugens = vec![
         json!({"kind": "BinaryOpUGen", "op": "sub",
                "inputs": [{"const": 1.0}, {"control": mute}]}),
@@ -1200,17 +1211,18 @@ fn wide_strip_def(inputs: usize, outputs: usize) -> Value {
                "inputs": [{"const": 1.0}, {"control": solo}]}),
         json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"ugen": 1}]}),
         json!({"kind": "Mul", "inputs": [{"ugen": 2}, {"control": gain}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": 3}, {"control": vca}]}),
     ];
     let matrix = crate::dsp::channel_matrix::ChannelMatrix::downmix(inputs, outputs);
-    matrix_out(&mut ugens, &matrix, Some(json!({"ugen": 3})), ins);
+    matrix_out(&mut ugens, &matrix, Some(json!({"ugen": 4})), ins);
     json!({ "name": strip_name(inputs, outputs), "controls": controls, "ugens": ugens })
 }
 
 /// **A track's channels into a master of another width, through a fixed
-/// matrix**: the channels the master has read the track's channel of the same
-/// number, and the track's channels past the master's are routed onto the
-/// master's first ones (`ChannelMatrix::folded`), at the send's gain. What a
-/// track wider than stereo leaves by, since a pan and a balance stop at two.
+/// matrix**: the standard downmix (`ChannelMatrix::downmix`) onto a narrower
+/// master, the implicit conversion onto a wider one, at the send's gain.
+/// What a track wider than stereo leaves by, since a pan and a balance stop
+/// at two.
 pub fn route_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     check_track(inputs, "route inputs")?;
     check_track(outputs, "route outputs")?;
@@ -1318,6 +1330,7 @@ fn surface_of(meter: usize, channels: usize) -> Value {
         WIDTH: [{"member": 0, "control": WIDTH}],
         MUTE:  [{"member": 0, "control": MUTE}],
         SOLO_MUTE: [{"member": 0, "control": SOLO_MUTE}],
+        VCA: [{"member": 0, "control": VCA}],
         SEND_GAIN: [{"member": 1, "control": GAIN}],
     });
     let object = surface.as_object_mut().expect("an object");

@@ -529,6 +529,13 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **A script's edit corrects every panel the window composed**, as a
+  history step does: the views, and the mixer, the inspector and the
+  effects panel beside them, each told what the edit moved (the host's
+  resync asks the editor's, not each widget's own props); and one that
+  adds a strip, a send or a group composes the window again. A fader a
+  script moved drawn where it was is how this was found, by a check of the
+  mixer.
 - **An edit's policy is an argument of the verb, never a field of the
   edit.** What a delete closes up, what an overlap does, whether automation
   follows and what a paste does to what is under it are passed to the verb

@@ -354,6 +354,13 @@ impl MultitrackEditor {
         // **a region group is held whole**: a member taken takes the others,
         // and the window is told to hold them too
         let whole = clausters_document::multitrack::regions::grouped(&self.multitrack(), &told);
+        // **and an edit group's, or the quick link's**: the boxes over the
+        // same time on its other members
+        let whole = clausters_document::multitrack::links::linked_regions(
+            &self.multitrack(),
+            &whole,
+            self.quick.as_ref(),
+        );
         let mut corrections = Vec::new();
         if whole.len() > told.len()
             && let Some(widget) = self.widget
@@ -378,18 +385,11 @@ impl MultitrackEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let name = self.dialogs.name(widget)?.to_string();
-        if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
-            return None;
-        }
+        let name = self.panel_widget(widget, PREFIX)?;
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        let Some(value) = values
-            .first()
-            .and_then(Value::as_f64)
-            .or_else(|| tag.parse::<f64>().ok())
-        else {
+        let Some(value) = spoken_number(tag, values) else {
             return Some((None, Vec::new()));
         };
         if name == RELATIVE {

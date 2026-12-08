@@ -51,7 +51,7 @@ test("the client's arrangement parses and survives a round trip", async () => {
 
 test("the two sides agree about what the multitrack is", async () => {
     const multitrack = Multitrack.read(await vector());
-    assert.equal(multitrack.tracks.length, 3);
+    assert.equal(multitrack.tracks.length, 4, "three, and a VCA's");
     assert.equal(multitrack.end, 48);
     assert.equal(multitrack.tempoAt(40)?.tempo, 2);
     assert.equal(multitrack.tempoAt(40)?.ramp, true);
@@ -920,4 +920,21 @@ test("the routing the other client wrote is read here", async () => {
     const bus = multitrack.addBus(1, "mono");
     assert.ok(bus.id > verb.id);
     assert.equal(multitrack.buses.length, 2);
+});
+
+test("the link sets the other client wrote are read here", async () => {
+    const multitrack = Multitrack.read(await vector());
+    const [band, vca] = multitrack.links;
+    assert.deepEqual([band.name, band.members, band.mix, band.relative, band.edit], [
+        "band",
+        [30, 10],
+        ["gain", "mute"],
+        false,
+        false,
+    ]);
+    assert.equal(vca.vca, 44);
+    // a group written here carries a fader moved on one member to the other
+    multitrack.addLink([track(multitrack, 10), track(multitrack, 40)], { mix: ["gain"], relative: false });
+    track(multitrack, 10).level = 0.5;
+    assert.equal(track(multitrack, 40).level, 0.5);
 });

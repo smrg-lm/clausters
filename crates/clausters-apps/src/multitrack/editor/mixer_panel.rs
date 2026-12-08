@@ -97,6 +97,7 @@ fn cell_name(n: usize, c: usize) -> String {
 #[must_use]
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string()];
+    names.extend(super::link_groups::names());
     for part in ["fx", "pan", "level", "meter"] {
         names.push(format!("{MASTER}:{part}"));
     }
@@ -154,9 +155,9 @@ struct Args {
 }
 
 /// One widget of the mixer: its name, its type and its props.
-type Shown = (String, &'static str, Map<String, Value>);
+pub(super) type Shown = (String, &'static str, Map<String, Value>);
 
-fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
+pub(super) fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs
         .iter()
         .map(|(k, v)| ((*k).to_string(), v.clone()))
@@ -302,6 +303,7 @@ impl MultitrackEditor {
         let mut adds = vec!["Add a send...".to_string(), "New group".to_string()];
         adds.extend(labels.iter().cloned());
         let bus_index = |id: NodeId| buses.iter().position(|b| b.id == id);
+        let vcas = self.vca_tracks();
         for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
             let at = |part: &str| strip_name(n, part);
             out.push((
@@ -309,6 +311,27 @@ impl MultitrackEditor {
                 "label",
                 props(&[("text", json!(picture::label(&track)))]),
             ));
+            // **a VCA's strip**: its fader, its mute and its solo, no audio
+            if vcas.contains(&track.id) {
+                out.push((
+                    at("level"),
+                    "slider",
+                    props(&[
+                        ("vertical", json!(1)),
+                        ("min", json!(gain_min)),
+                        ("max", json!(gain_max)),
+                        ("value", json!(picture::level_of(&track))),
+                    ]),
+                ));
+                for (part, label, on) in [("mute", "M", track.muted), ("solo", "S", track.soloed)] {
+                    out.push((
+                        at(part),
+                        "toggle",
+                        props(&[("label", json!(label)), ("value", json!(u8::from(on)))]),
+                    ));
+                }
+                continue;
+            }
             let input = track.feed.bus().and_then(bus_index).map_or(0, |i| i + 1);
             out.push((
                 at("input"),
@@ -403,7 +426,19 @@ impl MultitrackEditor {
                 }
             }
         }
+        out.extend(self.groups_shown());
         out
+    }
+
+    /// The tracks that are a VCA's.
+    fn vca_tracks(&self) -> Vec<NodeId> {
+        let multitrack = self.multitrack();
+        multitrack
+            .tracks
+            .iter()
+            .filter(|t| clausters_document::multitrack::links::is_vca(&multitrack, t.id))
+            .map(|t| t.id)
+            .collect()
     }
 
     /// **The mixer**, under the tracks: a row of strips and the master's,
@@ -438,8 +473,20 @@ impl MultitrackEditor {
         };
         let mut strips: Vec<Value> = Vec::new();
         let page = self.mixer_page();
+        let vcas = self.vca_tracks();
         for (n, (_, track)) in page.iter().enumerate() {
             let at = |part: &str| widget(&strip_name(n, part));
+            if vcas.contains(&track.id) {
+                strips.push(strip(
+                    at("name").unwrap_or(Value::Null),
+                    vec![
+                        Some(json!({"type": "label", "text": "VCA", "muted": 1})),
+                        Some(row(vec![at("mute"), at("solo")])),
+                        Some(fader(at("level"), None)),
+                    ],
+                ));
+                continue;
+            }
             let mut children = vec![at("input"), at("fx")];
             // each send its level and its tap
             for k in 0..track.sends.len().min(SENDS) {
@@ -504,6 +551,7 @@ impl MultitrackEditor {
                     "gap": 2, "hug": true, "children": grid})],
             ));
         }
+        parts.push(("Groups", self.groups_part(&widget)));
         crate::panels::parted_section("Mixer", parts)
     }
 
@@ -535,12 +583,13 @@ impl MultitrackEditor {
     /// **One edit of the mixer**, `payloads` labelled `label`: applied (which
     /// corrects the mixer), and the mixer composed again when its strips
     /// changed.
-    fn mixed(
+    pub(super) fn mixed(
         &mut self,
-        payloads: Vec<Value>,
+        mut payloads: Vec<Value>,
         label: &str,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        self.quick_mix(&mut payloads);
         let before = self.mixer_layout();
         let answered = self.edited(payloads, label.into(), out);
         if self.mixer_layout() != before {
@@ -549,9 +598,17 @@ impl MultitrackEditor {
         answered
     }
 
+    /// **What the panels' composition depends on**, when the mixer is
+    /// shown: a script's edit that moves it has the window composed again.
+    #[must_use]
+    pub fn panels_layout(&self) -> Option<String> {
+        self.mixer_panel
+            .then(|| format!("{:?}", self.mixer_layout()))
+    }
+
     /// What the mixer's composition depends on: the tracks of the page, the
     /// sends each shows, the buses.
-    fn mixer_layout(&self) -> (Vec<(u64, usize)>, usize, usize) {
+    fn mixer_layout(&self) -> (Vec<(u64, usize)>, usize, Vec<Option<NodeId>>) {
         let multitrack = self.multitrack();
         (
             multitrack
@@ -560,7 +617,8 @@ impl MultitrackEditor {
                 .map(|t| (t.id.0, t.sends.len().min(SENDS)))
                 .collect(),
             multitrack.buses.len(),
-            multitrack.tracks.len(),
+            // a group added or gone is a row, a VCA a strip
+            multitrack.links.iter().map(|l| l.vca).collect(),
         )
     }
 
@@ -573,22 +631,19 @@ impl MultitrackEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let name = self.dialogs.name(widget)?.to_string();
-        if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
-            return None;
-        }
+        let name = self.panel_widget(widget, PREFIX)?;
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        let value = values
-            .first()
-            .and_then(Value::as_f64)
-            .or_else(|| tag.parse::<f64>().ok());
+        let value = spoken_number(tag, values);
         let index = value.map(|v| v.round().max(0.0) as usize);
         if name == PAGE {
             self.mixer_page = index.unwrap_or(0);
             out.restructure = true;
             return Some((None, Vec::new()));
+        }
+        if let Some(answered) = self.groups_event(&name, value, out) {
+            return Some(answered);
         }
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
@@ -916,11 +971,7 @@ impl MultitrackEditor {
         if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
         }
-        let args: Args = values
-            .first()
-            .filter(|v| v.is_object())
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+        let args: Args = verb_args(values).unwrap_or_default();
         match tag {
             MIXER_PANEL_VERB => {
                 self.mixer_panel = !self.mixer_panel;
@@ -1074,7 +1125,7 @@ impl MultitrackEditor {
     }
 
     /// The tracks of the boxes the hand holds, in the multitrack's order.
-    fn held_tracks(&self) -> Vec<NodeId> {
+    pub(super) fn held_tracks(&self) -> Vec<NodeId> {
         let multitrack = self.multitrack();
         multitrack
             .tracks

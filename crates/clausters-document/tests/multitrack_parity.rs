@@ -38,7 +38,7 @@ fn the_two_sides_agree_about_what_the_multitrack_is() {
     // Named one at a time, because a whole-value comparison that fails says
     // only that something moved.
     let multitrack = vector();
-    assert_eq!(multitrack.tracks.len(), 3);
+    assert_eq!(multitrack.tracks.len(), 4, "three, and a VCA's");
     assert_eq!(multitrack.end(), Second(48.0));
     assert_eq!(multitrack.tempo_at(Beat(40.0)).unwrap().tempo, 2.0);
     assert!(multitrack.tempo_at(Beat(40.0)).unwrap().ramp);
@@ -171,4 +171,20 @@ fn the_routing_the_client_wrote_is_read_here() {
     assert_eq!(guitars.sends[0].level, 0.5);
     assert_eq!(multitrack.track(NodeId(10)).unwrap().output, Some(verb.id));
     assert_eq!(multitrack.master.level, 0.8);
+}
+
+#[test]
+fn the_link_sets_the_client_wrote_are_read_here() {
+    let multitrack = vector();
+    let band = &multitrack.links[0];
+    assert_eq!(band.name.as_deref(), Some("band"));
+    assert_eq!(band.members, vec![NodeId(30), NodeId(10)]);
+    assert_eq!(band.mix, vec![MixLink::Gain, MixLink::Mute]);
+    assert!(!band.relative && band.edit.is_empty());
+    let vca = &multitrack.links[1];
+    assert_eq!(vca.vca, Some(NodeId(44)));
+    assert!(clausters_document::multitrack::links::is_vca(
+        &multitrack,
+        NodeId(44)
+    ));
 }

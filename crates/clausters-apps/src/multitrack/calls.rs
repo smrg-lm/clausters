@@ -259,6 +259,7 @@ impl Call {
                 "shown": editor.mixer_panel(),
                 "routing": editor.routing_panel(),
                 "solo_exclusive": editor.solo_exclusive(),
+                "quick_link": editor.quick_link().is_some(),
             }),
             Self::FileInfo(source) => match editor.source_info(*source) {
                 Some(info) => {

@@ -957,6 +957,54 @@ class MultitrackEditor(Marking, HostedEditor):
         ``safe`` is not given. A solo elsewhere never silences it."""
         return self._mixer_verb("solo_safe", track, safe=safe)
 
+    @property
+    def quick_link(self) -> bool:
+        """**Whether the window's quick link is on**: a link set of every
+        attribute over the tracks of the boxes held when it was turned on,
+        never stored. Track > Quick link (``Alt+L``); setting it is no
+        edit."""
+        return bool(self._mixer().get("quick_link", False))
+
+    @quick_link.setter
+    def quick_link(self, on: bool) -> None:
+        if bool(on) != self.quick_link:
+            self.verb("quick_link")
+
+    def _group_verb(self, verb: str, tracks=None, **numbers) -> bool:
+        args = {key: value for key, value in numbers.items() if value is not None}
+        if tracks is not None:
+            args["tracks"] = [int(t._id) for t in tracks]
+        return self._region_verb(verb, None, **args)
+
+    def make_group(self, tracks=None, *, name: "str | None" = None, edit: "bool | None" = None,
+                   mix=None, relative: "bool | None" = None) -> bool:
+        """**A group of** ``tracks`` (those of the boxes held when none are
+        given), sharing the selection and every mix attribute, relative,
+        unless ``edit``, ``mix`` (a list of ``"gain"``, ``"pan"``,
+        ``"mute"``, ``"solo"``) or ``relative`` say otherwise. One edit."""
+        return self._group_verb("make_group", tracks, name=name, edit=edit,
+                                mix=None if mix is None else list(mix), relative=relative)
+
+    def set_group(self, group: int, *, tracks=None, name: "str | None" = None,
+                  edit: "bool | None" = None, mix=None, relative: "bool | None" = None,
+                  active: "bool | None" = None) -> bool:
+        """**Group** ``group`` (its id) **changed**, each value given: its
+        members, its name, what it shares, whether it acts. One edit."""
+        return self._group_verb("set_group", tracks, group=int(group), name=name, edit=edit,
+                                mix=None if mix is None else list(mix), relative=relative,
+                                active=active)
+
+    def remove_group(self, group: int) -> bool:
+        """**Group** ``group`` **removed**; its tracks stay. One edit."""
+        return self._group_verb("remove_group", group=int(group))
+
+    def make_vca(self, tracks=None, *, name: "str | None" = None) -> bool:
+        """**A VCA over** ``tracks`` (those of the boxes held when none are
+        given): a track of its own named ``name``, with no audio, whose
+        fader, mute and curve scale theirs without moving their faders. One
+        edit."""
+        return self._group_verb("make_vca", tracks, name=name)
+
     def place(self, sources, *, at: "float | None" = None, track=None) -> list:
         """**Sources of the multitrack placed on the tracks**, as dragging
         their rows of the list onto them places them: a region of each

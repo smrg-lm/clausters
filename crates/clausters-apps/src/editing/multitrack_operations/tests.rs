@@ -3365,3 +3365,112 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert!(folder.route_children);
     assert_eq!(f.editor().multitrack().buses.len(), 2);
 }
+
+/// **Groups and the VCA, by the hand and by a script**: a group of two
+/// tracks carries a fader moved on a strip by its offset, its edit link
+/// holds the boxes over the same time, a toggle of its list stops a
+/// shared attribute, a VCA is a track of its own that moves no fader, and a
+/// quick link carries a mute without being stored, on through the group.
+#[test]
+fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
+    use clausters_document::multitrack::MixLink;
+    let mut f = Fixture::new();
+    let measured = f.open("groups", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(
+        2,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(3, "sources", items, json!({"at": 0.0, "track": null}));
+    let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
+    f.gesture(39, 4, "mixer_panel", json!([]));
+
+    // a group of the first two, by a script; the second's fader at half
+    f.gesture(
+        39,
+        5,
+        "make_group",
+        json!([{"tracks": [a.0, b.0], "name": "Drums"}]),
+    );
+    let group = f.editor().multitrack().links[0].clone();
+    assert_eq!(group.members, vec![a, b]);
+    assert_eq!(group.mix, MixLink::ALL.to_vec());
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(&format!(r#""id":{}"#, ids["mx:g0:gain"])));
+    f.gesture(ids["mx:1:level"], 6, "0.5", json!([0.5]));
+    let levels: Vec<f64> = tracks(&f).iter().map(|t| t.level).collect();
+    assert_eq!(levels, [0.5, 0.5, 1.0], "the member moved with it");
+    f.gesture(ids["mx:0:level"], 7, "0.25", json!([0.25]));
+    assert_eq!(tracks(&f)[1].level, 0.25, "by the same ratio");
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(tracks(&f)[1].level, 0.5, "one entry");
+
+    // its edit link holds the second's box with the first's
+    let box_of = |f: &Fixture, i: usize| tracks(f)[i].take_lanes[0].regions[0].id;
+    let held = f.gesture(40, 8, "marked", json!([box_of(&f, 0).0.to_string()]));
+    let told = format!(
+        r#""selected":["{}","{}"]"#,
+        box_of(&f, 0).0,
+        box_of(&f, 1).0
+    );
+    assert!(
+        json!(held.effects)
+            .to_string()
+            .replace("\\", "")
+            .contains(&told),
+        "{:?}",
+        held.effects
+    );
+
+    // the gain toggle of its row off: a fader moves alone
+    f.gesture(ids["mx:g0:gain"], 9, "0", json!([0]));
+    assert!(
+        !f.editor().multitrack().links[0]
+            .mix
+            .contains(&MixLink::Gain)
+    );
+    f.gesture(ids["mx:0:level"], 10, "1", json!([1.0]));
+    assert_eq!(tracks(&f)[1].level, 0.5);
+
+    // a VCA over the third: a track of its own, the member's fader stays
+    f.gesture(39, 11, "make_vca", json!([{"tracks": [c.0]}]));
+    let multitrack = f.editor().multitrack().clone();
+    let vca = multitrack.links[1].vca.expect("a VCA");
+    assert_eq!(
+        multitrack.track(vca).unwrap().name.as_deref(),
+        Some("VCA 1")
+    );
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(r#""VCA""#), "its strip");
+
+    // a quick link over the first and the third carries a mute, unstored
+    f.gesture(40, 12, "marked", json!([box_of(&f, 2).0.to_string()]));
+    f.gesture(39, 13, "quick_link", json!([{"tracks": [a.0, c.0]}]));
+    assert!(f.editor().quick_link().is_some());
+    f.gesture(ids["mx:2:mute"], 14, "1", json!([1]));
+    let muted: Vec<bool> = tracks(&f).iter().map(|t| t.muted).collect();
+    assert_eq!(
+        &muted[..3],
+        [true, true, true],
+        "the quick link's carries it to the first, the group's to the second"
+    );
+    assert_eq!(
+        f.editor().multitrack().links.len(),
+        2,
+        "the quick link is not stored"
+    );
+
+    f.gesture(39, 16, "remove_group", json!([{"group": group.id.0}]));
+    assert_eq!(f.editor().multitrack().links.len(), 1);
+}

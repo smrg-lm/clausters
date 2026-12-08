@@ -1440,6 +1440,8 @@ impl Instance {
                     ("width", track.width),
                     ("mute", track.mute),
                     (mixer::SOLO_MUTE, track.solo_mute),
+                    // what its VCAs scale it by, beside its fader
+                    (mixer::VCA, track.vca),
                     // **its way into the master**, shut while its output goes
                     // to a bus
                     (

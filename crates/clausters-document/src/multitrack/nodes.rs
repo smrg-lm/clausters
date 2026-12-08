@@ -345,6 +345,10 @@ pub struct PlannedTrack {
     /// a port of its own beside its mute.
     #[serde(default)]
     pub solo_mute: f32,
+    /// **What its VCAs scale it by** ([`super::links::vca_of`]), a gain of
+    /// its own beside its fader; a curve over `vca` when a VCA has one.
+    #[serde(default = "unity")]
+    pub vca: f32,
     /// **The bus it is fed by**, for a group or a return.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<PlannedRoute>,
@@ -799,7 +803,9 @@ fn planned_track(
     let channels = input.map_or(track.channels.max(1), |r| r.channels);
     // A track's curves are on the timeline, which is the whole difference
     // between the two places a curve lives.
-    let curves = curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate);
+    let mut curves = curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate);
+    let (vca, vca_curve) = vca_stage(multitrack, track, sample_rate);
+    curves.extend(vca_curve);
     let sends = track
         .sends
         .iter()
@@ -831,6 +837,7 @@ fn planned_track(
         } else {
             0.0
         },
+        vca,
         input,
         output: super::routing::output_of(multitrack, track).and_then(route),
         sends,
@@ -839,6 +846,58 @@ fn planned_track(
         feed: None,
         effects: planned_chain(&track.effects, channels),
     }
+}
+
+/// **What the VCAs over `track` scale it by**: the product of each one's
+/// fader (nothing while it is muted), and, when any of them has a curve over
+/// its gain, that product as a curve of its own over the strip's `vca` port,
+/// each VCA with a curve read through its curve and held at its ends. The
+/// curve's id is made from the track's, past every id a document mints.
+fn vca_stage(multitrack: &Multitrack, track: &Track, rate: f64) -> (f32, Option<PlannedCurve>) {
+    let mut level = 1.0f64;
+    let mut tables: Vec<PlannedCurve> = Vec::new();
+    for vca in super::links::vca_of(multitrack, track.id) {
+        let Some(held) = multitrack.track(vca) else {
+            continue;
+        };
+        if held.muted {
+            return (0.0, None);
+        }
+        let curve = curves(&held.automation, 0.0, mixer::CURVE_STEP, rate)
+            .into_iter()
+            .find(|c| c.is_strip() && c.port == mixer::GAIN);
+        match curve {
+            Some(curve) => tables.push(curve),
+            None => level *= track_gain(held) as f64,
+        }
+    }
+    if tables.is_empty() {
+        return (level as f32, None);
+    }
+    // the product, over the span every table covers
+    let first = tables.iter().map(|t| t.at).fold(f64::INFINITY, f64::min);
+    let last = tables
+        .iter()
+        .map(|t| t.at + t.step * (t.table.len().max(1) - 1) as f64)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let step = mixer::CURVE_STEP;
+    let read = |t: &PlannedCurve, frame: f64| -> f64 {
+        let at = ((frame - t.at) / t.step).round().max(0.0) as usize;
+        f64::from(t.table[at.min(t.table.len() - 1)])
+    };
+    let table = tabulate(first, last, step, |frame| {
+        level * tables.iter().map(|t| read(t, frame)).product::<f64>()
+    });
+    let curve = PlannedCurve {
+        id: NodeId(u64::MAX - track.id.0),
+        port: mixer::VCA.to_string(),
+        effect: None,
+        send: None,
+        at: first,
+        step,
+        table,
+    };
+    (level as f32, Some(curve))
 }
 
 /// **The buses and the strips a plan's routing needs**, and the master's
@@ -942,6 +1001,10 @@ pub fn plan_voiced(
     let soloed_away = super::routing::solo_muted(multitrack);
 
     for track in &multitrack.tracks {
+        // **a VCA's track has no node**: its gain is its members'
+        if super::links::is_vca(multitrack, track.id) {
+            continue;
+        }
         let channels = track.channels.max(1);
         let mut clips = Vec::new();
         let Some(lane) = track.active_take_lane() else {

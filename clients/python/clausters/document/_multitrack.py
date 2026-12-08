@@ -5,7 +5,7 @@ Private: the names are `clausters.document`'s, which says what they are.
 """
 
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, overload
 
 from .. import _native
@@ -146,6 +146,50 @@ class Send:
         return cls(to=int(written["to"]), tap=written.get("tap", "post_fader"),
                    level=float(written.get("level", 1.0)), pan=float(written.get("pan", 0.0)),
                    muted=bool(written.get("muted", False)), id=int(written.get("id", 0)))
+
+
+@dataclass
+class LinkSet:
+    """**A link set**: tracks that share attributes -- an edit group, a mix
+    group or a VCA. ``members`` are track ids. ``edit`` shares the selection,
+    so a box held on one member holds the boxes of the others over the same
+    time; ``mix`` names what a member moved moves on the others (``"gain"``,
+    ``"pan"``, ``"mute"``, ``"solo"``), by the same offset when ``relative``
+    and to the same value when not. ``vca`` names the track of its VCA, whose
+    fader, mute and curve scale the members' gain without moving their
+    faders. ``active`` off keeps the set and stops what it shares."""
+
+    id: int
+    members: list = field(default_factory=list)
+    edit: bool = False
+    mix: list = field(default_factory=list)
+    relative: bool = True
+    vca: "int | None" = None
+    active: bool = True
+    name: "str | None" = None
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id), "members": [int(m) for m in self.members]}
+        if self.name is not None:
+            out["name"] = self.name
+        if self.edit:
+            out["edit"] = ["selection"]
+        if self.mix:
+            out["mix"] = list(self.mix)
+        if not self.relative:
+            out["relative"] = False
+        if self.vca is not None:
+            out["vca"] = int(self.vca)
+        if not self.active:
+            out["active"] = False
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "LinkSet":
+        return cls(id=int(written["id"]), members=[int(m) for m in written.get("members", [])],
+                   edit="selection" in written.get("edit", []), mix=list(written.get("mix", [])),
+                   relative=bool(written.get("relative", True)), vca=written.get("vca"),
+                   active=bool(written.get("active", True)), name=written.get("name"))
 
 
 def _sends(sends) -> list:
@@ -1850,6 +1894,30 @@ class Multitrack:
         self._edit({"intent": "setbuses", "buses": [b.write() for b in buses]},
                    "set the buses")
 
+    @property
+    def links(self) -> "list[LinkSet]":
+        """**The link sets**: edit groups, mix groups and VCAs. Setting the
+        list is one edit."""
+        return [LinkSet.read(s) for s in self._mt.call("state").get("links", [])]
+
+    @links.setter
+    def links(self, links) -> None:
+        self._edit({"intent": "setlinks", "links": [s.write() for s in links]},
+                   "set the link sets")
+
+    def add_link(self, tracks, *, edit: bool = True, mix=("gain", "pan", "mute", "solo"),
+                 relative: bool = True, vca=None, name: "str | None" = None) -> LinkSet:
+        """**A new link set over** ``tracks``, at the end of the
+        multitrack's: an edit group and a mix group sharing every attribute
+        by default, or a VCA's set with ``vca`` (the VCA's track). One edit.
+        Answers it, with the id it took."""
+        (id,) = self._mint(1)
+        link = LinkSet(id=id, members=[int(t._id) for t in tracks], edit=bool(edit),
+                       mix=list(mix), relative=bool(relative),
+                       vca=None if vca is None else int(vca._id), name=name)
+        self.links = [*self.links, link]
+        return link
+
     def add_bus(self, channels: int = 2, name: "str | None" = None) -> Bus:
         """**A new bus**, ``channels`` wide, at the end of the session's: one
         edit. Answers it, with the id it took."""
@@ -2178,7 +2246,7 @@ class Multitrack:
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
         return _unknown_fields(self.write(), "version", "tracks", "channels", "tempo", "meter",
-                     "markers", "loop_span", "punch", "master", "buses")
+                     "markers", "loop_span", "punch", "master", "buses", "links")
 
     @property
     def tracks(self) -> Tracks:

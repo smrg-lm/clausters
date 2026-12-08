@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: groups and a VCA</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">Groups and a VCA: two tracks that move together, and a fader
+over both.
+
+A <b>group</b> is tracks that share what is done to one of them: its
+<b>edit</b> link holds the boxes of the others over the same time when one is
+held, so a split, a move or a delete is made on all of them; its <b>mix</b>
+links carry a fader, a pan, a mute or a solo moved on one member to the
+others, by the same offset (relative) or to the same value. A <b>VCA</b> is a
+track of its own with no audio, whose fader, mute and curve scale the tracks it
+holds without moving their faders. Each is the document's, saved with it, and
+a member moved by a page moves the others exactly as a hand's move does.
+
+The page renders two takes and places them on two tracks, then, as a script: a
+group of the two sharing everything, the first track's fader down (the second
+follows), and a VCA over both whose curve fades them out at the end. View &gt;
+Mixer (<code>Alt+M</code>) shows the strips and, under them, the groups with
+what each shares.
+
+What to do in the window: <b>move a fader</b> of the group's tracks in the mixer
+or in a header, and the other moves by the same decibels (switch <b>Rel</b> off
+on the group's row and it is set to the same value instead); <b>hold a box</b>
+on one track and the other's box over the same time is held too, so a split at
+the cursor (<code>E</code>) splits both; <b>move the VCA's fader</b> and both
+tracks are heard lower while their faders stay where they were, its row drawing
+its curve; <b>Quick link</b> (<code>Alt+L</code>) links the tracks of the boxes
+held until it is turned off, and is not saved.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_groups.py,
+      call for call: the same takes rendered offline and written as the same
+      files, the same multitrack saved, the same group, fader, VCA and curve.
+      The files are in the page's own storage (the origin private file system,
+      `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-groups.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { decay, impulse, out, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 6.0;
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_groups-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- two takes on disk ----
+        // Two pulses of two tones.
+        const HIGH = await gentake("high", sine(987.77).mul(decay(impulse(2.0), 0.1)).mul(0.3));
+        const LOW = await gentake("low", sine(659.25).mul(decay(impulse(1.0), 0.2)).mul(0.3));
+
+        // ---- two tracks ----
+        // Each take on a track of its own.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_groups.clmt");
+
+        const session = await Session.embed();
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "groups", stage: $("stage") });
+
+        const [high, low] = await editor.importAudio([HIGH, LOW], { place: false });
+        await editor.place([high, low], { at: 0.0 });
+        const first = editor.multitrack.tracks.item(0);
+        const second = editor.multitrack.tracks.item(1);
+
+        // ---- a group and a VCA, by a script ----
+        // The group shares everything, relative: the first fader down moves
+        // the second by the same ratio. The VCA scales both, and its curve
+        // fades them out over the last two seconds.
+        await editor.makeGroup([first, second], { name: "Pair" });
+        first.level = 0.5;
+        log(`faders: ${first.level} ${second.level}`);
+
+        await editor.makeVca([first, second]);
+        const vca = editor.multitrack.tracks.item(2);
+        vca.automation.add("gain", { points: [[0.0, 1.0], [4.0, 1.0], [6.0, 0.0]] });
+        log(`groups: ${JSON.stringify(editor.multitrack.links)}`);
+
+        await editor.setMixerPanel(true);
+        await editor.transport.play();
+
+        log("move a fader of the pair, then the VCA's");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

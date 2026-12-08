@@ -3174,12 +3174,36 @@ default and absolutely with a modifier, as the field does.
     track is `MASTER_METER`), and the `output` query answers its levels.
   - **The tracks' group stays sequential**, measured (`O44`).
 
-- ⬜ **X64 - Groups and the VCA.** With `O45`. The groups list, a group's
+- ✅ **X64 - Groups and the VCA.** With `O45`. The groups list, a group's
   attributes, quick links from the selection, a VCA strip in the mixer and
   its row; both clients.
 
   **Acceptance:** each attribute of a group honoured by the hand and by a
   script; a VCA's fader and curve scale its members.
+
+  **Decided in landing:**
+  - **The groups' list is a part of the mixer** (`link_groups`): a row per
+    link set with its name, a toggle per thing it shares (*Edit*, *Gain*,
+    *Pan*, *Mute*, *Solo*, *Rel*, *On*) and *Remove*; above them, *Group
+    the held tracks*, *VCA over the held tracks* and the *Quick link*
+    switch. Each change is one edit (`SetLinks`). The Track menu has the
+    same three.
+  - **The verbs** `make_group`, `set_group`, `remove_group`, `make_vca` and
+    the switch `quick_link` (`Alt+L`), named alike in both clients
+    (`MultitrackEditor.make_group`, `makeGroup` ...); on the structure,
+    `Multitrack.links`, `add_link` and `LinkSet`. A group made from the
+    held tracks shares everything, relative, as a quick link does.
+  - **A VCA's strip** is its fader, its mute and its solo; its row is the
+    track's, where its curve is drawn and edited as any track's gain curve.
+  - **The quick link** is kept by the window over the tracks held when it
+    is turned on: the window carries its mix on the tracks' edits before
+    they are applied, and its selection where it learns what is held.
+  - **A script's edit corrects the panels**: the host's resync after one
+    asked each widget for its own props, which a panel's widgets answer
+    with nothing, so a mixer, an inspector or an effects panel kept what it
+    drew before a script moved it. It now takes the editor's resync for
+    those, and a script's edit that adds a strip, a send or a group
+    composes the window again (`docs/app-behavior.md`).
 
 - ⬜ **X65 - Render, and a region's processes.** With `O46`. Freeze and
   unfreeze in the header; render in place, glue, stems and mixdown from the
@@ -4049,6 +4073,11 @@ finished work, where a pending item reads as done.
   multitrack's report does not name is a track deleted (`picture::
   read_rows`). **What is wanted:** the host's multitrack hides a row a
   folder folds, and reports it as it is.
+- ⬜ **A group shares no height, lanes, sends or inserts** *(2026-12-08,
+  landing `X64`)*. A link set's edit attribute is the selection and its mix
+  attributes are gain, pan, mute and solo; the design also lists a track's
+  height and lanes shown, its sends and its insert parameters, each one
+  more `EditLink` or `MixLink` and its carry.
 - ⬜ **A meter reads after the fader only** *(2026-12-08, landing `X63`)*.
   The design asks for a meter on either side of the fader; the track's
   meter reads `post`. A choice per strip, the meter's slot reading `mix`,

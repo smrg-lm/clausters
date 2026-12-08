@@ -204,10 +204,7 @@ impl MultitrackEditor {
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let name = self.dialogs.name(widget)?.to_string();
         if name == OWNER {
-            let index = values
-                .first()
-                .and_then(Value::as_f64)
-                .or_else(|| tag.parse::<f64>().ok())?;
+            let index = spoken_number(tag, values)?;
             let owners = self.chain_owners();
             let at = (index.round().max(0.0) as usize).min(owners.len() - 1);
             self.fx_owner = owners[at].1;
@@ -254,11 +251,7 @@ impl MultitrackEditor {
         if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
         }
-        let args: Args = values
-            .first()
-            .filter(|v| v.is_object())
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+        let args: Args = verb_args(values).unwrap_or_default();
         if tag == EFFECTS_PANEL_VERB {
             self.effects_panel = !self.effects_panel;
             out.restructure = true;

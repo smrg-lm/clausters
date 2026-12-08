@@ -445,6 +445,13 @@ pub const MULTITRACK: &[Verb] = &[
     verb("new_group", &[], "New group from a send"),
     verb("make_folder", &[], "Make a folder"),
     verb("solo_safe", &[], "Solo safe"),
+    // link sets: groups sharing edits and mix, VCAs, and the window's
+    // quick link over the tracks held
+    verb("make_group", &[], "Group the held tracks"),
+    verb("set_group", &[], "Set a group"),
+    verb("remove_group", &[], "Remove a group"),
+    verb("make_vca", &[], "VCA over the held tracks"),
+    toggle("quick_link", &["Alt+L"], "Quick link"),
     verb("analyze", &[], "Analyze statistics"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures

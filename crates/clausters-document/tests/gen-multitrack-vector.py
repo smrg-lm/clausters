@@ -112,6 +112,12 @@ def build() -> Multitrack:
     guitars.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
     multitrack.tracks[0].output = verb.id
     multitrack.master.level = 0.8
+    # Groups: the guitars and the vocals linked in their mix, absolute; a
+    # VCA's track over both.
+    vca = multitrack.tracks.add("VCA")
+    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=["gain", "mute"],
+                        relative=False, name="band")
+    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=[], vca=vca)
     return multitrack
 
 
@@ -123,7 +129,7 @@ def views(multitrack: Multitrack) -> list:
     would push the second back to being anonymous, which is what the view
     objects exist to stop.
     """
-    vocals, guitars, _ = multitrack.tracks
+    vocals, guitars = multitrack.tracks[0], multitrack.tracks[1]
     arranger = MultitrackView(name="arranger", visible=Span(0.0, 48.0), quant=4.0)
     arranger.selected = [20, 32]
     arranger.focused = 20

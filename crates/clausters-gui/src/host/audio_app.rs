@@ -2078,15 +2078,32 @@ impl App {
         else {
             return json!([]);
         };
-        let props: Vec<Value> = widgets
+        // **the panels the window composed beside its views** say nothing to
+        // a widget's own `props`: what a script's edit moved in a mixer, an
+        // inspector or an effects panel is the editor's resync to say, as it
+        // says it after a history step
+        let told = self.member_call(member, json!({"verb": "resync"}));
+        let mut corrected: std::collections::HashMap<i64, Value> = told["corrections"]
+            .as_array()
             .into_iter()
-            .map(|widget| {
-                json!([
-                    widget,
-                    self.member_call(member, json!({"verb": "props", "widget": widget}))
-                ])
-            })
+            .flatten()
+            .filter_map(|c| Some((c["widget"].as_i64()?, c["props"].clone())))
             .collect();
+        let mut props: Vec<Value> = Vec::with_capacity(widgets.len());
+        for widget in &widgets {
+            let own = self.member_call(member, json!({"verb": "props", "widget": widget}));
+            let said = corrected.remove(&i64::from(*widget));
+            let empty = own.as_object().is_none_or(serde_json::Map::is_empty);
+            match (empty, said) {
+                (true, Some(said)) => props.push(json!([widget, said])),
+                _ => props.push(json!([widget, own])),
+            }
+        }
+        props.extend(
+            corrected
+                .into_iter()
+                .map(|(widget, said)| json!([widget, said])),
+        );
         Value::Array(props)
     }
 

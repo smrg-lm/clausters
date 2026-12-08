@@ -170,6 +170,8 @@ mod effects_panel;
 pub use effects_panel::{EFFECTS_VERBS, effects_names};
 mod mixer_panel;
 pub use mixer_panel::{MIXER_VERBS, mixer_names};
+mod link_groups;
+pub use link_groups::LINK_VERBS;
 mod sources_panel;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -598,6 +600,9 @@ pub struct MultitrackEditor {
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
     solo_exclusive: bool,
+    /// **The window's quick link**: a set of every attribute over the
+    /// tracks held when it was turned on, never stored ([`link_groups`]).
+    quick: Option<clausters_document::multitrack::LinkSet>,
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
@@ -857,6 +862,7 @@ impl MultitrackEditor {
             routing_panel: false,
             mixer_page: 0,
             solo_exclusive: false,
+            quick: None,
             held: Vec::new(),
             nudge: None,
             ungrouped: Vec::new(),
@@ -1083,6 +1089,7 @@ impl MultitrackEditor {
                 mixer_panel::MIXER_PANEL_VERB => Some(self.mixer_panel),
                 mixer_panel::ROUTING_VERB => Some(self.routing_panel),
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
+                link_groups::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
@@ -2205,6 +2212,7 @@ impl MultitrackEditor {
                 )
                 || EFFECTS_VERBS.contains(&tag)
                 || MIXER_VERBS.contains(&tag)
+                || LINK_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
@@ -2647,14 +2655,18 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && MIXER_VERBS.contains(&tag) {
             return self.mixer_verb(tag, values, out);
         }
+        // **The groups' verbs** (`link_groups`)
+        if self.window.map(i64::from) == Some(widget) && LINK_VERBS.contains(&tag) {
+            if !self.has_document() {
+                return (Some("no file is open".into()), Vec::new());
+            }
+            return self.link_verb(tag, values, out);
+        }
         // **The verbs over the boxes held** (`region_verbs`), from the
         // window's menu or keys, or a script naming its regions and numbers;
         // a repeat and a strip of silence from the window ask theirs first
         if self.window.map(i64::from) == Some(widget) {
-            let args: Option<RegionArgs> = values
-                .first()
-                .filter(|v| v.is_object())
-                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            let args: Option<RegionArgs> = verb_args(values);
             if args.is_none()
                 && let Some(form) = region_verbs::asks(tag)
             {
@@ -2801,6 +2813,8 @@ impl MultitrackEditor {
         // a solo from a header keeps the window's mode
         let mut payloads = taken.payloads;
         self.exclusive_solo(&mut payloads);
+        // and the quick link's mix
+        self.quick_mix(&mut payloads);
         self.edited(payloads, label, out)
     }
 
@@ -3007,6 +3021,35 @@ impl MultitrackEditor {
 }
 
 /// The edits as the payloads a history records.
+/// **A verb's named arguments**: the object a script handed it, or nothing
+/// when it was called with none (a menu, a key) or with another shape.
+fn verb_args<T: serde::de::DeserializeOwned>(values: &[Value]) -> Option<T> {
+    values
+        .first()
+        .filter(|v| v.is_object())
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+}
+
+/// **The number a panel's widget said**: its first value, or its tag when
+/// the widget said it as a word.
+fn spoken_number(tag: &str, values: &[Value]) -> Option<f64> {
+    values
+        .first()
+        .and_then(Value::as_f64)
+        .or_else(|| tag.parse::<f64>().ok())
+}
+
+impl MultitrackEditor {
+    /// **The name of a panel's widget**, when `widget` is one of those the
+    /// panel `prefix` names (`prefix:...`): `None` for any other.
+    fn panel_widget(&self, widget: i64, prefix: &str) -> Option<String> {
+        let name = self.dialogs.name(widget)?;
+        name.strip_prefix(prefix)?
+            .starts_with(':')
+            .then(|| name.to_string())
+    }
+}
+
 fn to_payloads(intents: &[MultitrackIntent]) -> Vec<Value> {
     intents
         .iter()
