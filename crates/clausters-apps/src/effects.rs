@@ -1,0 +1,704 @@
+//! **Effects in an application**: the browser over what a hand may insert,
+//! the chain of what holds one, and the panel of one effect's controls --
+//! one component every application with a chain composes, the multitrack's
+//! tracks, regions and master and the audio editor's take alike.
+//!
+//! **The browser** lists the catalog the engine reads its def store into
+//! (`clausters_core::graphs::plugin_catalog`): to the server a def is a
+//! plugin, so a SynthDef, a FaustDef, a GraphDef and a plugin are rows of one
+//! list, chosen among by what each is (an effect, an instrument, an
+//! analyzer), then by what it does (its tags), with the family a filter
+//! rather than the first division.
+//!
+//! **The chain** is the holder's effects in the order they process it, the
+//! one chosen among them the one the panel shows; insert, remove, move,
+//! bypass and its settings copied and pasted are edits of the chain
+//! ([`inserted`], [`removed`], [`moved`], [`bypassed`], [`set`],
+//! [`pasted`]), which the application states as one edit of its document.
+//!
+//! **The panel of an effect** is its def's controls, each the widget the
+//! generic node editor makes of it (`clausters_core::graphs::node_editor`):
+//! a slider over its range, a toggle, a list, a number with arrows, a page
+//! of them at a time. A widget reports to the owner, which writes the value
+//! into the effect, so a setting is saved, undone and followed by a curve
+//! as every other value of the document.
+//!
+//! The widgets are named here ([`names`]) and numbered by the caller, as
+//! the dialogs' are; this module holds what the panel shows and reads what
+//! a widget says, and knows nothing of what holds the chain.
+
+use clausters_core::graphs::node_editor::{self, Control, PAGE};
+use clausters_core::graphs::plugin_catalog;
+use clausters_document::multitrack::Effect;
+use clausters_document::multitrack::effects::mint;
+use serde_json::{Map, Value, json};
+
+/// What its widgets' names start with.
+const PREFIX: &str = "fx";
+
+/// **The kinds the browser chooses among**, as it shows them, and the kind
+/// each is in the catalog; the last is every kind.
+pub const KINDS: [(&str, Option<&str>); 5] = [
+    ("Effects", Some("effect")),
+    ("Instruments", Some("instrument")),
+    ("Note effects", Some("note_effect")),
+    ("Analyzers", Some("analyzer")),
+    ("All kinds", None),
+];
+
+/// **The families it filters by**, as it shows them, and each one's name in
+/// the catalog; the first is every family.
+pub const FAMILIES: [(&str, Option<&str>); 5] = [
+    ("All families", None),
+    ("SynthDef", Some("synth")),
+    ("FaustDef", Some("faust")),
+    ("GraphDef", Some("graph")),
+    ("Plugin", Some("plugin")),
+];
+
+/// The browser's widgets, the chain's and the panel's, by what each is.
+const KIND: &str = "fx:kind";
+const FAMILY: &str = "fx:family";
+const TAG: &str = "fx:tag";
+const SEARCH: &str = "fx:search";
+const CATALOG: &str = "fx:catalog";
+const INSERT: &str = "fx:insert";
+const CHAIN: &str = "fx:chain";
+const BYPASS: &str = "fx:bypass";
+const REMOVE: &str = "fx:remove";
+const UP: &str = "fx:up";
+const DOWN: &str = "fx:down";
+const COPY: &str = "fx:copy";
+const PASTE: &str = "fx:paste";
+const PAGE_CHOICE: &str = "fx:page";
+
+/// The control widget of row `n` of a page.
+fn control_name(n: usize) -> String {
+    format!("fx:ctl:{n}")
+}
+
+/// The text beside it.
+fn text_name(n: usize) -> String {
+    format!("fx:val:{n}")
+}
+
+/// How wide the panel stands.
+pub const WIDTH: f64 = 300.0;
+
+/// How many rows the browser's list shows.
+const ROWS: f64 = 8.0;
+
+/// **Every widget of the effects' panel, by name**, for the holder to
+/// number with its dialogs'.
+#[must_use]
+pub fn names() -> Vec<String> {
+    let mut names: Vec<String> = [
+        KIND,
+        FAMILY,
+        TAG,
+        SEARCH,
+        CATALOG,
+        INSERT,
+        CHAIN,
+        BYPASS,
+        REMOVE,
+        UP,
+        DOWN,
+        COPY,
+        PASTE,
+        PAGE_CHOICE,
+    ]
+    .map(str::to_string)
+    .to_vec();
+    for n in 0..PAGE {
+        names.push(control_name(n));
+        names.push(text_name(n));
+    }
+    names
+}
+
+/// **What a widget of the panel said**, for the holder to carry out.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Said {
+    /// What the panel shows moved and nothing else: a filter, the effect
+    /// chosen, the page. The panel is corrected, or drawn again when
+    /// `restructure`.
+    Shown {
+        /// Whether the panel is drawn again (another effect's controls).
+        restructure: bool,
+    },
+    /// The chain is now this.
+    Chain(Vec<Effect>, &'static str),
+}
+
+/// **The panel's state**: the catalog it browses, what the browser shows,
+/// which effect of the chain is chosen and which page of its controls, and
+/// the settings copied. The window's: it enters no history.
+#[derive(Debug, Clone, Default)]
+pub struct Effects {
+    /// The catalog, as the engine read it: each row a def's entry with its
+    /// `controls`.
+    pub catalog: Vec<Value>,
+    /// The kind shown, an index into [`KINDS`].
+    pub kind: usize,
+    /// The family shown, an index into [`FAMILIES`].
+    pub family: usize,
+    /// The tag shown: `0` every tag, else one of [`Effects::tags`] after it.
+    pub tag: usize,
+    /// What the name holds.
+    pub text: String,
+    /// The row of the browser chosen.
+    pub chosen: Option<usize>,
+    /// The effect of the chain chosen.
+    pub selected: usize,
+    /// The page of its controls shown.
+    pub page: usize,
+    /// **An effect's settings, copied**: its def and its values, what
+    /// [`pasted`] writes onto an effect of the same def.
+    pub copied: Option<Effect>,
+}
+
+impl Effects {
+    /// **The tags the rows of the kind and family shown have**, each once,
+    /// in the order of the catalog.
+    #[must_use]
+    pub fn tags(&self) -> Vec<String> {
+        let rows = plugin_catalog::browse(
+            &self.catalog,
+            KINDS[self.kind.min(KINDS.len() - 1)].1,
+            None,
+            FAMILIES[self.family.min(FAMILIES.len() - 1)].1,
+            "",
+        );
+        let mut tags: Vec<String> = Vec::new();
+        for row in &rows {
+            for tag in row["tags"].as_array().into_iter().flatten() {
+                if let Some(tag) = tag.as_str()
+                    && !tags.iter().any(|t| t == tag)
+                {
+                    tags.push(tag.to_string());
+                }
+            }
+        }
+        tags
+    }
+
+    /// **The rows the browser shows**: the catalog's of the kind, the
+    /// family and the tag shown whose name holds the text.
+    #[must_use]
+    pub fn shown(&self) -> Vec<Value> {
+        let tags = self.tags();
+        let tag = self
+            .tag
+            .checked_sub(1)
+            .and_then(|i| tags.get(i))
+            .map(String::as_str);
+        plugin_catalog::browse(
+            &self.catalog,
+            KINDS[self.kind.min(KINDS.len() - 1)].1,
+            tag,
+            FAMILIES[self.family.min(FAMILIES.len() - 1)].1,
+            &self.text,
+        )
+    }
+
+    /// **The controls of the def `def`**, as the catalog describes them;
+    /// none for a def it does not hold.
+    #[must_use]
+    pub fn controls_of(&self, def: &str) -> Vec<Control> {
+        self.catalog
+            .iter()
+            .find(|row| row["name"] == def)
+            .and_then(|row| serde_json::from_value(row["controls"].clone()).ok())
+            .unwrap_or_default()
+    }
+
+    /// **The controls a page of `effect` shows**: the editable ones, a page
+    /// of [`PAGE`] at a time.
+    fn page_of(&self, effect: &Effect) -> (Vec<Control>, usize) {
+        let editable: Vec<Control> = self
+            .controls_of(&effect.def)
+            .into_iter()
+            .filter(|c| c.editable() && c.name != "in" && c.name != "out")
+            .collect();
+        let pages = editable.len().div_ceil(PAGE).max(1);
+        let page = self.page.min(pages - 1);
+        (
+            editable.into_iter().skip(page * PAGE).take(PAGE).collect(),
+            pages,
+        )
+    }
+
+    /// The chosen effect of `chain`, if it has one.
+    fn chosen_effect<'a>(&self, chain: &'a [Effect]) -> Option<&'a Effect> {
+        chain.get(self.selected.min(chain.len().saturating_sub(1)))
+    }
+
+    /// **The panel's sections**, its widgets numbered by `ids`: the
+    /// browser, the chain of `holder` (what the chain's section is titled
+    /// by), and the controls of the effect chosen.
+    #[must_use]
+    pub fn sections(
+        &self,
+        ids: &crate::forms::Ids,
+        holder: &str,
+        chain: &[Effect],
+    ) -> Vec<(String, Vec<Value>)> {
+        let id = |name: &str| ids.get(name).copied();
+        let tags = self.tags();
+        let mut tag_options = vec!["All tags".to_string()];
+        tag_options.extend(tags.iter().cloned());
+        let shown = self.shown();
+        let catalog_rows: Vec<Value> = shown
+            .iter()
+            .map(|row| json!([row["name"], family_name(&row["family"]), row["channels"]]))
+            .collect();
+        let browser = vec![
+            json!({"type": "choice", "id": id(KIND), "options": KINDS.map(|k| k.0),
+                   "index": self.kind}),
+            json!({"type": "choice", "id": id(FAMILY), "options": FAMILIES.map(|f| f.0),
+                   "index": self.family}),
+            json!({"type": "choice", "id": id(TAG), "options": tag_options,
+                   "index": self.tag.min(tags.len())}),
+            json!({"type": "text", "id": id(SEARCH), "value": self.text,
+                   "placeholder": "Name"}),
+            json!({"type": "table", "id": id(CATALOG), "name": "effects catalog",
+                   "columns": ["Name", {"title": "Family", "w": 70.0},
+                               {"title": "Width", "w": 54.0}],
+                   "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
+                   "h": ROWS * 22.0 + 24.0}),
+            json!({"type": "button", "id": id(INSERT), "label": "Insert",
+                   "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
+        ];
+        let chain_rows: Vec<Value> = chain
+            .iter()
+            .map(|e| {
+                json!([
+                    if e.bypass { "-" } else { "" },
+                    e.name.clone().unwrap_or_else(|| e.def.clone())
+                ])
+            })
+            .collect();
+        let chosen = self.chosen_effect(chain);
+        let has = chosen.is_some();
+        let at = self.selected.min(chain.len().saturating_sub(1));
+        let mut chain_widgets = vec![
+            json!({"type": "table", "id": id(CHAIN), "name": "effects chain",
+                   "columns": [{"title": "", "w": 18.0}, "Effect"],
+                   "rows": chain_rows,
+                   "selected": if has { vec![at] } else { Vec::new() },
+                   "h": (chain.len().max(2) as f64) * 22.0 + 24.0}),
+            json!({"type": "toggle", "id": id(BYPASS), "label": "Bypass",
+                   "value": chosen.is_some_and(|e| e.bypass), "enabled": has}),
+        ];
+        chain_widgets.push(crate::forms::buttons(&[
+            json!({"type": "button", "id": id(UP), "label": "Up", "enabled": has && at > 0}),
+            json!({"type": "button", "id": id(DOWN), "label": "Down",
+                   "enabled": has && at + 1 < chain.len()}),
+            json!({"type": "button", "id": id(REMOVE), "label": "Remove", "enabled": has}),
+        ]));
+        chain_widgets.push(crate::forms::buttons(&[
+            json!({"type": "button", "id": id(COPY), "label": "Copy settings", "enabled": has}),
+            json!({"type": "button", "id": id(PASTE), "label": "Paste settings",
+                   "enabled": has && self.copied.as_ref().zip(chosen).is_some_and(|(c, e)| c.def == e.def)}),
+        ]));
+        let mut controls = Vec::new();
+        if let Some(effect) = chosen {
+            let (page, pages) = self.page_of(effect);
+            if pages > 1 {
+                let options: Vec<String> = (0..pages).map(|p| format!("Page {}", p + 1)).collect();
+                controls.push(json!({"type": "choice", "id": id(PAGE_CHOICE),
+                    "options": options, "index": self.page.min(pages - 1)}));
+            }
+            for (n, control) in page.iter().enumerate() {
+                let value = value_of(effect, control);
+                let mut widget = node_editor::widget(control, value);
+                widget["id"] = json!(id(&control_name(n)));
+                controls.push(json!({"type": "layout", "flow": "row", "children": [
+                    {"type": "label", "text": control.label(), "weight": 1},
+                    widget,
+                    {"type": "label", "id": id(&text_name(n)),
+                     "text": node_editor::text(control, value), "weight": 1},
+                ]}));
+            }
+            if page.is_empty() {
+                controls.push(json!({"type": "label", "text": "No control to set."}));
+            }
+        }
+        let effect_title = chosen.map_or_else(
+            || "Effect".to_string(),
+            |e| e.name.clone().unwrap_or_else(|| e.def.clone()),
+        );
+        vec![
+            ("Browser".into(), browser),
+            (format!("Chain: {holder}"), chain_widgets),
+            (effect_title, controls),
+        ]
+    }
+
+    /// **What the panel's widgets show**, as corrections by id, for a chain
+    /// whose values moved: each control's widget and text.
+    #[must_use]
+    pub fn corrections(
+        &self,
+        ids: &crate::forms::Ids,
+        chain: &[Effect],
+    ) -> Vec<(i32, Map<String, Value>)> {
+        let mut out = Vec::new();
+        let Some(effect) = self.chosen_effect(chain) else {
+            return out;
+        };
+        if let Some(id) = ids.get(BYPASS) {
+            let mut props = Map::new();
+            props.insert("value".into(), json!(effect.bypass));
+            out.push((*id, props));
+        }
+        let (page, _) = self.page_of(effect);
+        for (n, control) in page.iter().enumerate() {
+            let value = value_of(effect, control);
+            if let Some(id) = ids.get(&control_name(n)) {
+                let widget = node_editor::widget(control, value);
+                let mut props = Map::new();
+                for key in ["value", "index"] {
+                    if let Some(v) = widget.get(key) {
+                        props.insert(key.into(), v.clone());
+                    }
+                }
+                out.push((*id, props));
+            }
+            if let Some(id) = ids.get(&text_name(n)) {
+                let mut props = Map::new();
+                props.insert("text".into(), json!(node_editor::text(control, value)));
+                out.push((*id, props));
+            }
+        }
+        out
+    }
+
+    /// **What widget `name` said with `tag` and `values`**, over `chain`:
+    /// `None` for a widget that is not the panel's.
+    pub fn said(
+        &mut self,
+        name: &str,
+        tag: &str,
+        values: &[Value],
+        chain: &[Effect],
+    ) -> Option<Said> {
+        if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
+            return None;
+        }
+        if tag == "focus" {
+            return Some(Said::Shown { restructure: false });
+        }
+        let number = values
+            .first()
+            .and_then(Value::as_f64)
+            .or_else(|| tag.parse::<f64>().ok());
+        let index = || number.map(|n| n.round().max(0.0) as usize);
+        let at = self.selected.min(chain.len().saturating_sub(1));
+        let rows = |values: &[Value]| -> Option<usize> {
+            values
+                .iter()
+                .flat_map(|v| v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]))
+                .find_map(|v| v.as_u64())
+                .map(|i| i as usize)
+        };
+        let said = match name {
+            KIND => {
+                self.kind = index()?.min(KINDS.len() - 1);
+                self.tag = 0;
+                self.chosen = None;
+                Said::Shown { restructure: true }
+            }
+            FAMILY => {
+                self.family = index()?.min(FAMILIES.len() - 1);
+                self.chosen = None;
+                Said::Shown { restructure: true }
+            }
+            TAG => {
+                self.tag = index()?;
+                self.chosen = None;
+                Said::Shown { restructure: true }
+            }
+            SEARCH => {
+                self.text = crate::turn::text(values.first().unwrap_or(&Value::Null));
+                if self.text.is_empty() && !tag.is_empty() && number.is_none() {
+                    self.text = tag.to_string();
+                }
+                self.chosen = None;
+                Said::Shown { restructure: true }
+            }
+            CATALOG => match tag {
+                "activate" => {
+                    let row = rows(values).or(self.chosen)?;
+                    let def = self.shown().get(row)?["name"].as_str()?.to_string();
+                    self.selected = chain.len();
+                    self.page = 0;
+                    Said::Chain(inserted(chain, &def), "insert an effect")
+                }
+                _ => {
+                    self.chosen = rows(values);
+                    Said::Shown { restructure: true }
+                }
+            },
+            INSERT => {
+                if number.is_some_and(|n| n == 0.0) {
+                    return Some(Said::Shown { restructure: false });
+                }
+                let def = self.shown().get(self.chosen?)?["name"]
+                    .as_str()?
+                    .to_string();
+                self.selected = chain.len();
+                self.page = 0;
+                Said::Chain(inserted(chain, &def), "insert an effect")
+            }
+            CHAIN => {
+                self.selected = rows(values)?;
+                self.page = 0;
+                Said::Shown { restructure: true }
+            }
+            BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
+            REMOVE | UP | DOWN | COPY | PASTE if number.is_some_and(|n| n == 0.0) => {
+                Said::Shown { restructure: false }
+            }
+            REMOVE => {
+                if chain.is_empty() {
+                    return Some(Said::Shown { restructure: false });
+                }
+                let left = removed(chain, at);
+                self.selected = at.min(left.len().saturating_sub(1));
+                Said::Chain(left, "remove an effect")
+            }
+            UP | DOWN => {
+                let by: isize = if name == UP { -1 } else { 1 };
+                let to = at as isize + by;
+                if to < 0 || to as usize >= chain.len() {
+                    return Some(Said::Shown { restructure: false });
+                }
+                self.selected = to as usize;
+                Said::Chain(moved(chain, at, to as usize), "move an effect")
+            }
+            COPY => {
+                self.copied = chain.get(at).cloned();
+                Said::Shown { restructure: true }
+            }
+            PASTE => {
+                let from = self.copied.clone()?;
+                Said::Chain(pasted(chain, at, &from), "paste an effect's settings")
+            }
+            PAGE_CHOICE => {
+                self.page = index()?;
+                Said::Shown { restructure: true }
+            }
+            _ => {
+                let n: usize = name.strip_prefix("fx:ctl:")?.parse().ok()?;
+                let effect = chain.get(at)?;
+                let (page, _) = self.page_of(effect);
+                let control = page.get(n)?;
+                Said::Chain(set(chain, at, &control.name, number?), "set an effect")
+            }
+        };
+        Some(said)
+    }
+}
+
+/// A family as the browser names it.
+fn family_name(family: &Value) -> &'static str {
+    FAMILIES
+        .iter()
+        .find(|(_, f)| f.is_some_and(|f| family == f))
+        .map_or("", |(name, _)| name)
+}
+
+/// **The value `effect` sets `control` to**: its own, or the def's default.
+fn value_of(effect: &Effect, control: &Control) -> f64 {
+    effect
+        .values
+        .get(&control.name)
+        .copied()
+        .unwrap_or(control.default)
+}
+
+/// **`chain` with an effect of `def` at its end**, at its defaults, with an
+/// id the chain has not.
+#[must_use]
+pub fn inserted(chain: &[Effect], def: &str) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    out.push(Effect::new(mint(chain), def));
+    out
+}
+
+/// **`chain` without its effect `at`.**
+#[must_use]
+pub fn removed(chain: &[Effect], at: usize) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    if at < out.len() {
+        out.remove(at);
+    }
+    out
+}
+
+/// **`chain` with its effect `from` moved to `to`.**
+#[must_use]
+pub fn moved(chain: &[Effect], from: usize, to: usize) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    if from < out.len() {
+        let effect = out.remove(from);
+        out.insert(to.min(out.len()), effect);
+    }
+    out
+}
+
+/// **`chain` with its effect `at` bypassed, or not.**
+#[must_use]
+pub fn bypassed(chain: &[Effect], at: usize, bypass: bool) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    if let Some(effect) = out.get_mut(at) {
+        effect.bypass = bypass;
+    }
+    out
+}
+
+/// **`chain` with control `name` of its effect `at` set to `value`.**
+#[must_use]
+pub fn set(chain: &[Effect], at: usize, name: &str, value: f64) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    if let Some(effect) = out.get_mut(at) {
+        effect.values.insert(name.to_string(), value);
+    }
+    out
+}
+
+/// **`chain` with `from`'s settings on its effect `at`**: its values and its
+/// state, when the two are of one def; the chain as it is otherwise.
+#[must_use]
+pub fn pasted(chain: &[Effect], at: usize, from: &Effect) -> Vec<Effect> {
+    let mut out = chain.to_vec();
+    if let Some(effect) = out.get_mut(at)
+        && effect.def == from.def
+    {
+        effect.values.clone_from(&from.values);
+        effect.state.clone_from(&from.state);
+    }
+    out
+}
+
+/// **`from`'s chain as `to` takes it**: every effect, ids its chain had
+/// not, after what `to` holds.
+#[must_use]
+pub fn appended(to: &[Effect], from: &[Effect]) -> Vec<Effect> {
+    let mut out = to.to_vec();
+    for effect in from {
+        let mut copy = effect.clone();
+        copy.id = mint(&out);
+        out.push(copy);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog() -> Vec<Value> {
+        vec![
+            json!({"name": "verb", "family": "synth", "kind": "effect", "tags": ["reverb"],
+                   "channels": "stereo", "inputs": 2, "outputs": 2,
+                   "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
+                                {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]}),
+            json!({"name": "eq", "family": "faust", "kind": "effect", "tags": ["eq"],
+                   "channels": "stereo", "inputs": 2, "outputs": 2, "controls": []}),
+            json!({"name": "lead", "family": "synth", "kind": "instrument", "tags": [],
+                   "channels": "stereo", "inputs": 0, "outputs": 2, "controls": []}),
+        ]
+    }
+
+    fn effects() -> Effects {
+        Effects {
+            catalog: catalog(),
+            ..Effects::default()
+        }
+    }
+
+    /// **The browser shows effects first, then by tag, family and name.**
+    #[test]
+    fn the_browser_filters_by_kind_tag_family_and_name() {
+        let mut fx = effects();
+        let names = |fx: &Effects| -> Vec<String> {
+            fx.shown()
+                .iter()
+                .map(|r| r["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(names(&fx), ["verb", "eq"]);
+        assert_eq!(fx.tags(), ["reverb", "eq"]);
+        fx.tag = 2;
+        assert_eq!(names(&fx), ["eq"]);
+        fx.tag = 0;
+        fx.family = 2;
+        assert_eq!(names(&fx), ["eq"]);
+        fx.family = 0;
+        fx.text = "VE".into();
+        assert_eq!(names(&fx), ["verb"]);
+        fx.kind = 1;
+        fx.text.clear();
+        assert_eq!(names(&fx), ["lead"]);
+    }
+
+    /// **The chain's edits**: an insert at the end with a new id, a move, a
+    /// bypass, a value, and settings pasted only onto the same def.
+    #[test]
+    fn a_chain_is_edited_by_what_the_panel_says() {
+        let mut fx = effects();
+        let chain = inserted(&[], "verb");
+        let chain = inserted(&chain, "eq");
+        assert_eq!(chain.iter().map(|e| e.id).collect::<Vec<_>>(), [1, 2]);
+        let chain = moved(&chain, 1, 0);
+        assert_eq!(chain[0].def, "eq");
+        fx.selected = 1;
+        let Some(Said::Chain(chain, _)) = fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain)
+        else {
+            panic!("a control sets the effect");
+        };
+        assert_eq!(chain[1].values["room"], 0.75);
+        let Some(Said::Chain(chain, _)) = fx.said("fx:bypass", "1", &[json!(1)], &chain) else {
+            panic!("bypassed");
+        };
+        assert!(chain[1].bypass);
+        fx.said("fx:copy", "1", &[json!(1)], &chain);
+        let pasted_eq = pasted(&chain, 0, fx.copied.as_ref().unwrap());
+        assert_eq!(
+            pasted_eq[0].values, chain[0].values,
+            "another def takes nothing"
+        );
+        let copied = appended(&chain, &chain);
+        assert_eq!(
+            copied.iter().map(|e| e.id).collect::<Vec<_>>(),
+            [2, 1, 3, 4]
+        );
+    }
+
+    /// **The panel of an effect is its def's controls**, its `in` and `out`
+    /// left out, each showing the effect's value or the default.
+    #[test]
+    fn the_panel_shows_the_effect_s_controls() {
+        let fx = effects();
+        let mut verb = Effect::new(1, "verb");
+        verb.values.insert("room".into(), 0.25);
+        let ids: crate::forms::Ids = names()
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| (n, i as i32 + 100))
+            .collect();
+        let sections = fx.sections(&ids, "Track 1", &[verb.clone()]);
+        assert_eq!(sections[2].0, "verb");
+        assert_eq!(sections[2].1.len(), 1, "room alone");
+        let shown = fx.corrections(&ids, &[verb]);
+        let ctl = ids["fx:ctl:0"];
+        assert!(
+            shown
+                .iter()
+                .any(|(id, props)| *id == ctl && props["value"] == json!(0.25))
+        );
+    }
+}

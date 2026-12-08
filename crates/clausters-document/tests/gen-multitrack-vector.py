@@ -32,7 +32,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "clients/python"))
 
-from clausters.document import (Multitrack, Content, Fade,  # noqa: E402
+from clausters.document import (Multitrack, Content, Effect, Fade,  # noqa: E402
                                 Meter, Span, Source, Tempo)
 from clausters.gui.editing import MultitrackFile, MultitrackView  # noqa: E402
 
@@ -97,6 +97,12 @@ def build() -> Multitrack:
     multitrack.set_meter(Meter(at=32.0, beats=7, unit=8))
     multitrack.loop_span = Span(start=0.0, end=32.0)
     multitrack.punch = Span(start=8.0, end=16.0)
+    # Chains of effects: on a track, on a region and on the master, one
+    # bypassed, one with its controls set.
+    guitars = multitrack.tracks[1]
+    guitars.effects = [Effect("eq", values={"gain": -3.0}), Effect("verb", bypass=True)]
+    guitars.take_lanes[0].regions[0].effects = [Effect("chorus", name="wide")]
+    multitrack.master.effects = [Effect("limiter", values={"ceiling": -1.0})]
     return multitrack
 
 

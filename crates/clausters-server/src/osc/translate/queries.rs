@@ -15,6 +15,7 @@ use clausters_core::graphs::node_editor::Control;
     )
 ))]
 use clausters_core::graphs::node_editor::ControlDisplay;
+use clausters_core::graphs::plugin_catalog::DefEntry;
 
 impl CmdTranslator {
     /// `/def_query.reply` arguments for `/def_query`, one vector per def -- the
@@ -78,7 +79,92 @@ impl CmdTranslator {
         self.graph_defs.contains_key(name)
     }
 
+    /// **A def of the store read as a plugin is read**: its family, the
+    /// channels of audio it reads and writes, whether it reads notes, and
+    /// what its author states (`clausters_core::graphs::plugin_catalog::DefEntry`).
+    /// `None` for a name nothing holds.
+    pub fn def_entry(&self, name: &str) -> Option<DefEntry> {
+        let entry =
+            |family: &str, (inputs, outputs): (usize, usize), notes: bool, declared| DefEntry {
+                name: name.to_string(),
+                family: family.to_string(),
+                inputs,
+                outputs,
+                notes,
+                declared,
+            };
+        #[cfg(feature = "synth")]
+        if let Some(def) = self.synth_defs.get(name) {
+            return Some(entry(
+                "synth",
+                def.audio_ports(),
+                false,
+                def.metadata.clone(),
+            ));
+        }
+        #[cfg(feature = "faust")]
+        if let Some(def) = self.faust_defs.get(name) {
+            let ports = (def.num_inputs, def.num_outputs);
+            return Some(entry(
+                "faust",
+                ports,
+                false,
+                clausters_core::graphs::plugin_catalog::Declared::default(),
+            ));
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        if let Some(def) = self.plugin_defs.get(name) {
+            let info = &def.info;
+            let width = |port: Option<&clausters_core::graphs::plugin_catalog::AudioPort>| {
+                port.map_or(0, |p| p.channels as usize)
+            };
+            let declared = clausters_core::graphs::plugin_catalog::Declared {
+                kind: Some(info.kind()),
+                tags: info.tags().iter().map(|t| t.to_string()).collect(),
+            };
+            return Some(entry(
+                "plugin",
+                (width(info.main_input()), width(info.main_output())),
+                !info.note_inputs.is_empty(),
+                declared,
+            ));
+        }
+        let spec = self.graph_defs.get(name)?;
+        Some(entry(
+            "graph",
+            spec.audio_ports(),
+            false,
+            spec.metadata.clone(),
+        ))
+    }
+
+    /// **Every def of the store, read as [`Self::def_entry`] reads one**:
+    /// what a catalog of effects and instruments is made of.
+    pub fn def_entries(&self) -> Vec<DefEntry> {
+        let mut names = self.def_names();
+        names.sort();
+        names.iter().filter_map(|n| self.def_entry(n)).collect()
+    }
+
     fn one_def_info(&self, name: &str) -> Vec<OscType> {
+        let mut args = self.one_def_controls(name);
+        // **The def read as a plugin is**, at the tail so a reader of the
+        // controls alone reads on: `inputs, outputs, kind, numTags, tag...`.
+        if let Some(entry) = self.def_entry(name) {
+            args.push(OscType::Int(entry.inputs as i32));
+            args.push(OscType::Int(entry.outputs as i32));
+            args.push(OscType::String(entry.kind().as_str().into()));
+            let tags = entry.tags();
+            args.push(OscType::Int(tags.len() as i32));
+            args.extend(tags.into_iter().map(OscType::String));
+        }
+        args
+    }
+
+    fn one_def_controls(&self, name: &str) -> Vec<OscType> {
         let head = |family: &str, count: usize| {
             vec![
                 OscType::String(name.into()),
@@ -138,6 +224,39 @@ impl CmdTranslator {
             return args;
         }
         head("", 0)
+    }
+
+    /// **The controls of the def named `name`, described**, as `/def_query`
+    /// reports them; `None` for a name nothing holds, and the ports of a
+    /// GraphDef's surface for a graph.
+    pub fn def_controls_named(&self, name: &str) -> Option<Vec<Control>> {
+        #[cfg(feature = "synth")]
+        if let Some(def) = self.synth_defs.get(name) {
+            return Some(synth_controls(def));
+        }
+        #[cfg(feature = "faust")]
+        if let Some(def) = self.faust_defs.get(name) {
+            return Some(faust_controls(def));
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        if let Some(def) = self.plugin_defs.get(name) {
+            return Some(self.plugin_controls(def));
+        }
+        let spec = self.graph_defs.get(name)?;
+        let mut ports: Vec<&String> = spec.surface.keys().collect();
+        ports.sort();
+        Some(
+            ports
+                .into_iter()
+                .map(|port| {
+                    let default = spec.defaults.get(port).copied().unwrap_or(0.0);
+                    Control::new(port.clone(), f64::from(default))
+                })
+                .collect(),
+        )
     }
 
     /// **A live node's controls, described** -- from the def it was built

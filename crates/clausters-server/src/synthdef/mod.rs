@@ -50,6 +50,14 @@ pub struct SynthDefSpec {
     #[serde(default)]
     pub controls: Vec<ControlSpec>,
     pub ugens: Vec<UGenSpec>,
+    /// **What its author states it is**, where its inputs and outputs do not
+    /// decide: its kind and its tags, read into the catalog of what a hand
+    /// inserts (`clausters_core::graphs::plugin_catalog::Declared`).
+    #[serde(
+        default,
+        skip_serializing_if = "clausters_core::graphs::plugin_catalog::Declared::is_empty"
+    )]
+    pub metadata: clausters_core::graphs::plugin_catalog::Declared,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -295,9 +303,54 @@ pub struct SynthDef {
     /// allocates a buffer of each shape, numbered after the pool in this
     /// order. Empty for defs with none.
     pub local_buffers: Vec<(usize, usize)>,
+    /// What its author states it is ([`SynthDefSpec::metadata`]).
+    pub metadata: clausters_core::graphs::plugin_catalog::Declared,
 }
 
 impl SynthDef {
+    /// **How many channels of audio it reads and writes**, as a plugin
+    /// declares its ports: the `In`s whose bus is its `in` control (or a
+    /// channel past it) and the `Out`s and `ReplaceOut`s whose bus is its
+    /// `out`. What the catalog reads its kind from.
+    pub fn audio_ports(&self) -> (usize, usize) {
+        let control = |name: &str| self.control_names.iter().position(|c| c == name);
+        let (input, output) = (control("in"), control("out"));
+        let on = |reference: &InputRef, control: Option<usize>| -> bool {
+            let Some(control) = control else {
+                return false;
+            };
+            match reference {
+                InputRef::Control(c) => *c == control,
+                // `in + 1`: one wire away, an operator over the control and a
+                // constant.
+                InputRef::Wire(w) => self.ugens.get(*w).is_some_and(|u| {
+                    u.inputs
+                        .iter()
+                        .any(|i| matches!(i, InputRef::Control(c) if *c == control))
+                }),
+                InputRef::Const(_) => false,
+            }
+        };
+        let mut ports = (0, 0);
+        for ugen in &self.ugens {
+            if ugen.rate != Rate::Ar {
+                continue;
+            }
+            let Some(bus) = ugen.inputs.first() else {
+                continue;
+            };
+            match ugen.desc.bus {
+                crate::dsp::registry::BusRole::Read if on(bus, input) => ports.0 += 1,
+                crate::dsp::registry::BusRole::Write | crate::dsp::registry::BusRole::ReadWrite
+                    if on(bus, output) =>
+                {
+                    ports.1 += (ugen.inputs.len() - 1).max(1);
+                }
+                _ => {}
+            }
+        }
+        ports
+    }
     pub fn control_index(&self, name: &str) -> Option<u32> {
         self.control_names
             .iter()
@@ -571,6 +624,7 @@ pub fn compile(spec: SynthDefSpec) -> Result<SynthDef, String> {
         num_locals,
         spectral_sizes: chains.iter().map(|c| c.winsize).collect(),
         local_buffers,
+        metadata: spec.metadata,
     })
 }
 

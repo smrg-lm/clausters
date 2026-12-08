@@ -121,6 +121,111 @@ export class Fade {
 }
 
 /**
+ * **One effect of a chain**: a def, the values of its controls and whether it
+ * is bypassed -- on a track, a region or the master.
+ *
+ * To the server a def is a plugin, so `defName` names a SynthDef, a FaustDef,
+ * a GraphDef or a hosted plugin's def by its name in the def store, whatever
+ * its family. `values` are its controls' values by name; a control not there
+ * is at the def's default. A bypassed effect is heard as what it is given,
+ * faded so it does not click, and paused. `id` names it **in its chain**, so
+ * a curve over one of its controls (`owner: "fx/<id>"`) still names it after
+ * a reorder; `0` is a new one, which a chain written gives the next free id.
+ * `state` is a plugin's own state, opaque. What it is is also its preset.
+ */
+export class Effect {
+    defName: string;
+    values: Record<string, number>;
+    bypass: boolean;
+    name: string | undefined;
+    id: number;
+    state: unknown;
+
+    constructor(
+        defName: string,
+        options: {
+            values?: Record<string, number>;
+            bypass?: boolean;
+            name?: string;
+            id?: number;
+            state?: unknown;
+        } = {},
+    ) {
+        this.defName = defName;
+        this.values = Object.fromEntries(Object.entries(options.values ?? {}).map(([k, v]) => [k, Number(v)]));
+        this.bypass = options.bypass ?? false;
+        this.name = options.name;
+        this.id = options.id ?? 0;
+        this.state = options.state;
+    }
+
+    write(): Extra {
+        const out: Extra = { id: this.id, def: this.defName };
+        if (this.name !== undefined) out.name = this.name;
+        if (Object.keys(this.values).length > 0) out.values = { ...this.values };
+        if (this.bypass) out.bypass = true;
+        if (this.state !== undefined && this.state !== null) out.state = this.state;
+        return out;
+    }
+
+    static read(written: Extra): Effect {
+        return new Effect(String(written.def), {
+            values: (written.values as Record<string, number> | undefined) ?? {},
+            bypass: written.bypass === true,
+            name: written.name as string | undefined,
+            id: num(written.id ?? 0),
+            state: written.state,
+        });
+    }
+}
+
+/**
+ * **A chain as the multitrack is told it**: each effect written, a new one
+ * (`id` `0`) given the next id the chain has free.
+ */
+function writeChain(effects: Iterable<Effect>): Extra[] {
+    const list = [...effects];
+    let next = list.reduce((m, e) => Math.max(m, Number(e.id)), 0) + 1;
+    return list.map((effect) => {
+        if (!effect.id) effect.id = next++;
+        return effect.write();
+    });
+}
+
+function readChain(written: unknown): Effect[] {
+    return ((written as Extra[] | undefined) ?? []).map((e) => Effect.read(e));
+}
+
+/**
+ * **The multitrack's master**: what every track's output sums into, and its
+ * chain of effects -- a view of the multitrack's, never a copy.
+ */
+export class Master {
+    readonly #multitrack: Multitrack;
+
+    /** @internal */
+    constructor(multitrack: Multitrack) {
+        this.#multitrack = multitrack;
+    }
+
+    /**
+     * **Its effects**, in the order they process it. Setting the list is one
+     * edit, which one undo puts back.
+     */
+    get effects(): Effect[] {
+        const master = (this.#multitrack.write().master as Extra | undefined) ?? {};
+        return readChain(master.effects);
+    }
+
+    set effects(effects: Iterable<Effect>) {
+        this.#multitrack.editIntent(
+            { intent: "seteffects", owner: "master", effects: writeChain(effects) },
+            "set the master's effects",
+        );
+    }
+}
+
+/**
  * What fills a region: a **window** onto a source.
  *
  * Not the clipboard's content, which is what was *copied*. Two nouns in two
@@ -675,12 +780,12 @@ abstract class Held {
 /** The fields a region writes under their own names. */
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
     "fade_in", "fade_out", "muted", "level", "pan", "color", "automation",
-    "snap", "lock", "timebase", "reverse", "matrix", "group", "link",
+    "snap", "lock", "timebase", "reverse", "matrix", "group", "link", "effects",
 ];
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
-    "soloed", "level", "pan", "width", "color", "channels", "config"];
+    "soloed", "level", "pan", "width", "color", "channels", "config", "effects"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -861,6 +966,21 @@ export class Region extends Held {
         this.owner.editIntent(
             { intent: "levelregion", region: this.ident, level: Number(value) },
             "set a region's level",
+        );
+    }
+
+    /**
+     * **Its effects**, in the order they process it, before its track's.
+     * Setting the list is one edit, which one undo puts back.
+     */
+    get effects(): Effect[] {
+        return readChain(this.#fields().effects);
+    }
+
+    set effects(effects: Iterable<Effect>) {
+        this.owner.editIntent(
+            { intent: "seteffects", owner: { region: this.ident }, effects: writeChain(effects) },
+            "set a region's effects",
         );
     }
 
@@ -1257,6 +1377,22 @@ export class Track extends Held {
 
     set level(value: number) {
         this.#set("level", Number(value), "set a track's level");
+    }
+
+    /**
+     * **Its effects**, in the order they process it: inserts on its strip,
+     * before its fader. Setting the list is one edit, which one undo puts
+     * back.
+     */
+    get effects(): Effect[] {
+        return readChain(this.found(true).effects);
+    }
+
+    set effects(effects: Iterable<Effect>) {
+        this.owner.editIntent(
+            { intent: "seteffects", owner: { track: this.ident }, effects: writeChain(effects) },
+            "set a track's effects",
+        );
     }
 
     /**
@@ -1746,6 +1882,11 @@ export class Multitrack implements CurveHolder {
         return this.call("state", { whole: true }) as Extra;
     }
 
+    /** **The master**: what every track sums into, and its effects. */
+    get master(): Master {
+        return new Master(this);
+    }
+
     // ---- the door, and the identity map ----
 
     /** The handle a multitrack editor opens over. @internal */
@@ -2116,7 +2257,7 @@ export class Multitrack implements CurveHolder {
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
         return unknownFields(this.write(), "version", "tracks", "channels", "tempo", "meter",
-                    "markers", "loop_span", "punch");
+                    "markers", "loop_span", "punch", "master");
     }
 
     /** The tracks, as a live collection in the order shown. */

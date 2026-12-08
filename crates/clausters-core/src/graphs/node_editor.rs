@@ -412,52 +412,65 @@ impl Editor {
 /// either by the control; the editor's own names (`search`, `page`,
 /// `controls`) hold no colon and so are never a control's.
 fn row(node: i32, c: &Control) -> Value {
-    let (min, max, exp) = c.range();
-    let step = c.step();
-    let set = json!(["/node_set", node, c.name]);
-    let lists = !c.labels.is_empty() && step > 0.0;
-    let toggles = step > 0.0 && ((max - min) / step - 1.0).abs() < 1e-9;
-    let widget = if lists {
-        let values: Vec<f64> = (0..c.labels.len()).map(|i| min + i as f64 * step).collect();
-        let index = ((c.default - min) / step).round().max(0.0) as usize;
-        json!({"type": "choice", "options": c.labels, "values": values,
-               "index": index.min(c.labels.len() - 1), "bind": set, "weight": 2})
-    } else if toggles {
-        json!({"type": "toggle", "on": max, "off": min, "value": c.default >= max,
-               "bind": set, "weight": 2})
-    } else if step > 0.0 && (max - min) / step > MAX_DETENTS {
-        // More steps than a groove has room for -- a bus number, a count: a
-        // number moved a step at a time.
-        json!({"type": "number", "min": min, "max": max, "step": step,
-               "value": c.default, "stepper": true, "bind": set, "weight": 2})
-    } else {
-        // Its number is the text beside it, which is the server's.
-        let mut slider = json!({"type": "slider", "min": min, "max": max, "step": step,
-                                "value": c.default, "readout": false, "bind": set,
-                                "weight": 2});
-        if exp {
-            slider["warp"] = json!("exp");
-        }
-        slider
-    };
-    let mut widget = widget;
+    let mut widget = widget(c, c.default);
+    widget["bind"] = json!(["/node_set", node, c.name]);
     widget["name"] = json!(format!("control:{}", c.name));
-    let text = if lists {
-        let at = ((c.default - min) / step).round().max(0.0) as usize;
-        c.labels.get(at).cloned().unwrap_or_default()
-    } else {
-        format_value(c.default, c.unit())
-    };
     json!({
         "type": "layout",
         "flow": "row",
         "children": [
             {"type": "label", "text": c.label(), "weight": 1},
             widget,
-            {"type": "label", "text": text, "weight": 1, "name": format!("text:{}", c.name),
+            {"type": "label", "text": text(c, c.default), "weight": 1,
+             "name": format!("text:{}", c.name),
              "bind": ["/node_setText", node, c.name]},
         ],
     })
+}
+
+/// **The widget a control is set with, showing `value`**, bound to nothing:
+/// a list's `choice`, a toggle's, a `number` with arrows for more steps than
+/// a groove has room for, else a `slider` over [`Control::range`], warped
+/// where the range is. What the generic editor binds to a node and an
+/// application's panel of an effect reports to its owner -- one rule for
+/// what a control becomes.
+pub fn widget(c: &Control, value: f64) -> Value {
+    let (min, max, exp) = c.range();
+    let step = c.step();
+    let lists = !c.labels.is_empty() && step > 0.0;
+    let toggles = step > 0.0 && ((max - min) / step - 1.0).abs() < 1e-9;
+    if lists {
+        let values: Vec<f64> = (0..c.labels.len()).map(|i| min + i as f64 * step).collect();
+        let index = ((value - min) / step).round().max(0.0) as usize;
+        json!({"type": "choice", "options": c.labels, "values": values,
+               "index": index.min(c.labels.len() - 1), "weight": 2})
+    } else if toggles {
+        json!({"type": "toggle", "on": max, "off": min, "value": value >= max, "weight": 2})
+    } else if step > 0.0 && (max - min) / step > MAX_DETENTS {
+        // More steps than a groove has room for -- a bus number, a count: a
+        // number moved a step at a time.
+        json!({"type": "number", "min": min, "max": max, "step": step,
+               "value": value, "stepper": true, "weight": 2})
+    } else {
+        let mut slider = json!({"type": "slider", "min": min, "max": max, "step": step,
+                                "value": value, "readout": false, "weight": 2});
+        if exp {
+            slider["warp"] = json!("exp");
+        }
+        slider
+    }
+}
+
+/// **A control's value as its text beside it**: a list's step by its name,
+/// else the number with its unit ([`format_value`]).
+pub fn text(c: &Control, value: f64) -> String {
+    let (min, _, _) = c.range();
+    let step = c.step();
+    if !c.labels.is_empty() && step > 0.0 {
+        let at = ((value - min) / step).round().max(0.0) as usize;
+        return c.labels.get(at).cloned().unwrap_or_default();
+    }
+    format_value(value, c.unit())
 }
 
 /// **The door both clients call**: `{"node", "name", "controls", "query",

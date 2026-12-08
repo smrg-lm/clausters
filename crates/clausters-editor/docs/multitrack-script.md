@@ -377,6 +377,49 @@ await editor.viewSpectrogram(); // boxes of samples as spectrograms
 await editor.compactTracks();   // every track in the window
 ```
 
+## Effects
+
+A chain is each holder's `effects`, a list of `Effect`s: a def named by its
+name in the engine, the values of its controls, and whether it is bypassed.
+Setting the list is one step of the history.
+
+```python
+from clausters.document import Effect
+
+track.effects = [Effect("eq", values={"gain": -3.0}), Effect("verb")]
+region.effects = [Effect("chorus")]
+multitrack.master.effects = [Effect("limiter")]
+verb = track.effects[1].id      # its id in the chain, for a curve: "fx/<id>"
+```
+
+```javascript
+import { Effect } from "clausters/document";
+
+track.effects = [new Effect("eq", { values: { gain: -3.0 } }), new Effect("verb")];
+region.effects = [new Effect("chorus")];
+multitrack.master.effects = [new Effect("limiter")];
+const verb = track.effects[1].id;  // its id in the chain, for a curve: "fx/<id>"
+```
+
+The window's own verbs do what the effects panel does, over the chain of
+`owner` (`"master"`, a track or a region) or the one the panel shows:
+
+```python
+editor.effects_panel = True
+editor.insert_effect("verb", owner=track)
+editor.set_effect(verb, "room", 0.8, owner=track)
+editor.bypass_effect(verb, owner=track)
+editor.copy_effects("master", owner=track)
+```
+
+```javascript
+await editor.setEffectsPanel(true);
+await editor.insertEffect("verb", { owner: track });
+await editor.setEffect(verb, "room", 0.8, { owner: track });
+await editor.bypassEffect(verb, undefined, { owner: track });
+await editor.copyEffects("master", { owner: track });
+```
+
 ## Files and history
 
 ```python
@@ -427,6 +470,8 @@ Beside the members every application shares
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
 | `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
+| `effects_panel`, `show_effects(owner)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner)` | the effects panel, and the chain it shows |
+| `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |
 | `output` | `output()` | each track's level, and the samples played as silence |

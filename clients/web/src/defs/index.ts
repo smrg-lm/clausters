@@ -68,7 +68,7 @@ export { Buffer, BufferAllocator } from "./buffer.ts";
 export type { BufferLike } from "./buffer.ts";
 
 export { SynthDef } from "./synthdef.ts";
-export type { ControlSpec, SpecInput, SynthDefSpec, UgenSpec } from "./synthdef.ts";
+export type { ControlSpec, DefMetadata, SpecInput, SynthDefSpec, UgenSpec } from "./synthdef.ts";
 
 export { FaustDef } from "./faustdef.ts";
 export type { FaustDefKind } from "./faustdef.ts";

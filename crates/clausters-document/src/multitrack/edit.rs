@@ -331,6 +331,19 @@ pub enum MultitrackIntent {
         /// The defaults.
         defaults: Defaults,
     },
+    /// **What a chain of effects holds now, whole**: a track's, a region's
+    /// or the master's, in the order they process it.
+    ///
+    /// Inserting, removing, moving, bypassing and setting a control are this
+    /// one verb, as a take lane's regions are [`Self::SetTakeLane`]: each
+    /// states the chain it leaves, so its inverse is the chain it found. A
+    /// copy to another holder is this on the holder copied to.
+    SetEffects {
+        /// The track, the region or the master.
+        owner: super::ChainOwner,
+        /// Its effects, in order.
+        effects: Vec<super::Effect>,
+    },
 }
 
 impl MultitrackIntent {
@@ -354,6 +367,7 @@ impl MultitrackIntent {
             Self::SetTempoMap { .. } => "settempomap",
             Self::SetDefaults { .. } => "setdefaults",
             Self::SetMeterMap { .. } => "setmetermap",
+            Self::SetEffects { .. } => "seteffects",
         }
     }
 
@@ -378,6 +392,7 @@ impl MultitrackIntent {
                 Some(*automation)
             }
             Self::SetMarker { marker, .. } | Self::RemoveMarker { marker } => Some(*marker),
+            Self::SetEffects { owner, .. } => owner.id(),
             Self::SetTracks { .. } | Self::SetRange { .. } => None,
             Self::SetTempoMap { .. } | Self::SetMeterMap { .. } | Self::SetDefaults { .. } => None,
         }
@@ -435,7 +450,8 @@ impl MultitrackIntent {
             | Self::SetRange { .. }
             | Self::SetTempoMap { .. }
             | Self::SetMeterMap { .. }
-            | Self::SetDefaults { .. } => {}
+            | Self::SetDefaults { .. }
+            | Self::SetEffects { .. } => {}
         }
         out
     }
@@ -578,6 +594,7 @@ fn edit(
         MultitrackIntent::SetTempoMap { tempo } => set_tempo_map(multitrack, tempo),
         MultitrackIntent::SetDefaults { defaults } => set_defaults(multitrack, defaults),
         MultitrackIntent::SetMeterMap { meter } => set_meter_map(multitrack, meter),
+        MultitrackIntent::SetEffects { owner, effects } => set_effects(multitrack, *owner, effects),
     }
 }
 
@@ -689,6 +706,10 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         }),
         MultitrackIntent::SetDefaults { .. } => Some(MultitrackIntent::SetDefaults {
             defaults: multitrack.defaults.clone(),
+        }),
+        MultitrackIntent::SetEffects { owner, .. } => Some(MultitrackIntent::SetEffects {
+            owner: *owner,
+            effects: multitrack.chain(*owner)?.clone(),
         }),
     }
 }
@@ -1268,6 +1289,31 @@ fn set_defaults(multitrack: &mut Multitrack, defaults: &Defaults) -> Outcome<Mul
         return Outcome::unchanged(stated);
     }
     multitrack.defaults = defaults.clone();
+    Outcome::changed(stated)
+}
+
+fn set_effects(
+    multitrack: &mut Multitrack,
+    owner: super::ChainOwner,
+    effects: &[super::Effect],
+) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetEffects {
+        owner,
+        effects: effects.to_vec(),
+    };
+    // An effect's id names it in its chain, so a chain that names one twice
+    // is not one: it is refused, never renamed (an intent is absolute).
+    let mut ids = std::collections::BTreeSet::new();
+    if let Some(twice) = effects.iter().find(|e| !ids.insert(e.id)) {
+        return Outcome::refused(stated, format!("the chain names effect {} twice", twice.id));
+    }
+    let Some(chain) = multitrack.chain_mut(owner) else {
+        return Outcome::refused(stated, "there is no such track or region");
+    };
+    if chain == effects {
+        return Outcome::unchanged(stated);
+    }
+    *chain = effects.to_vec();
     Outcome::changed(stated)
 }
 

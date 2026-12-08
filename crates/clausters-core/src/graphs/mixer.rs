@@ -168,6 +168,12 @@ pub const FEED_SLOT: &str = "feed";
 pub fn clip_slot(inputs: usize) -> String {
     format!("clips.{inputs}")
 }
+/// **The slot a track's regions with effects fill, in the application**:
+/// such a region is read apart from its track's take, into a fed stream of
+/// its own, and played through a clip of its own ([`fed_clip_graph`]) so its
+/// effects process it alone.
+pub const FED_CLIP_SLOT: &str = "fedclips";
+
 /// **The slot a track's boxes of notes fill** ([`voices_graph`]): one per box,
 /// each over a bus of its own that the box's voices sound into.
 pub const VOICE_SLOT: &str = "voices";
@@ -191,8 +197,23 @@ pub fn track_slot(channels: usize) -> String {
 /// transport governs. The master around it is not, so it goes on running
 /// while the transport is stopped.
 pub const TRANSPORT_SLOT: &str = "transport";
-/// The slot an effect chain fills. Declared and empty -- see the module docs.
+/// **The slot an effect of a chain fills**: an open slot (its def named
+/// when it is added) on the bus the strip reads, its effect reading and
+/// replacing that bus ([`fx_members`]). One effect is one of these; the chain
+/// is their order on the bus, which is the order they were added in.
 pub const FX_SLOT: &str = "fx";
+
+/// The port an effect is switched on by: `1` heard, `0` bypassed
+/// ([`blend_def`]).
+pub const FX_ON: &str = "fx/on";
+/// The port that tells an effect's blend the slot it is in, which it pauses
+/// once a bypass has faded out.
+pub const FX_SLOT_ID: &str = "fx/slot";
+/// The port channel `channel` of what an effect was given is kept on, for
+/// its blend: a bus its holder allocates.
+pub fn fx_dry_port(channel: usize) -> String {
+    format!("fx/dry{channel}")
+}
 
 /// The bus a nested graph is handed by whoever instantiates it.
 pub const OUT_BUS: &str = "out";
@@ -265,6 +286,11 @@ pub fn route_name(inputs: usize, outputs: usize) -> String {
     format!("{PREFIX}.route.{inputs}.{outputs}")
 }
 
+/// The name of the blend def an effect of `channels` is heard through.
+pub fn blend_name(channels: usize) -> String {
+    format!("{PREFIX}.blend.{channels}")
+}
+
 /// The name of the send def for `channels`.
 pub fn send_name(channels: usize) -> String {
     format!("{PREFIX}.send.{channels}")
@@ -284,6 +310,11 @@ pub fn strip_name(inputs: usize, outputs: usize) -> String {
 /// `outputs`.
 pub fn clip_name(inputs: usize, outputs: usize) -> String {
     format!("{PREFIX}.clip.{inputs}x{outputs}")
+}
+
+/// The name of the clip a region read apart is on a track of `channels`.
+pub fn fed_clip_name(channels: usize) -> String {
+    format!("{PREFIX}.fedclip.{channels}")
 }
 
 /// The name of the def that takes a box's voice bus into its clip.
@@ -756,6 +787,156 @@ pub fn out_def(channels: usize) -> Result<Value, String> {
     Ok(json!({ "name": out_name(channels), "controls": controls, "ugens": ugens }))
 }
 
+/// The name of the def that keeps what an effect of `channels` is given.
+pub fn dry_name(channels: usize) -> String {
+    format!("{PREFIX}.dry.{channels}")
+}
+
+/// **What an effect is given, kept**: the bus it is an insert on
+/// (`in0..`) copied onto the bus its blend reads it back from (`out0..`),
+/// before the effect replaces it.
+pub fn dry_def(channels: usize) -> Result<Value, String> {
+    check_track(channels, "dry")?;
+    let mut controls = Vec::new();
+    for kind in ["in", "out"] {
+        for channel in 0..channels {
+            controls.push(control(&format!("{kind}{channel}"), 0.0));
+        }
+    }
+    let mut ugens = Vec::new();
+    for channel in 0..channels as u32 {
+        let read = ugens.len() as u32;
+        ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
+        ugens.push(json!({"kind": "Out", "inputs": [
+            {"control": channels as u32 + channel}, {"ugen": read}]}));
+    }
+    Ok(json!({ "name": dry_name(channels), "controls": controls, "ugens": ugens }))
+}
+
+/// **How an effect is heard, and bypassed without a click**: what the
+/// effect was given (`dry0..`, kept by [`dry_def`]) and what it made of it
+/// (`io0..`, the bus it replaced), crossfaded by `on` and written back over
+/// the bus (`ReplaceOut`).
+///
+/// `on` is lagged, so a bypass is a fade of ten milliseconds from what the
+/// effect makes to what it was given and an unbypass the fade back. Once a
+/// bypass has faded out the blend **pauses the slot it is in** (`slot`, the
+/// slot's own id, through `Pause`), the effect with it: a bypassed effect is
+/// a paused one, and costs nothing. A paused slot writes nothing, so the bus
+/// goes on as it was given, which is what the fade had arrived at. Whoever
+/// unbypasses runs the slot again and sets `on`.
+pub fn blend_def(channels: usize) -> Result<Value, String> {
+    check_track(channels, "blend")?;
+    let mut controls = Vec::new();
+    for kind in ["dry", "io"] {
+        for channel in 0..channels {
+            controls.push(control(&format!("{kind}{channel}"), 0.0));
+        }
+    }
+    let on = controls.len() as u32;
+    controls.push(lagged("on", 1.0));
+    controls.push(control("slot", -1.0));
+    let slot = on + 1;
+    let mut ugens = vec![
+        // 0..2: heard while `on` or its fade is above silence; the slot paused
+        // once neither is.
+        json!({"kind": "BinaryOpUGen", "op": "max", "inputs": [{"control": on}, {"const": 0.0}]}),
+        json!({"kind": "BinaryOpUGen", "op": "gt", "inputs": [{"ugen": 0}, {"const": 0.0001}]}),
+        json!({"kind": "Pause", "inputs": [{"ugen": 1}, {"control": slot}]}),
+    ];
+    let n = channels as u32;
+    for channel in 0..n {
+        let dry = ugens.len() as u32;
+        ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
+        ugens.push(json!({"kind": "In", "inputs": [{"control": n + channel}]}));
+        ugens.push(json!({"kind": "BinaryOpUGen", "op": "sub", "inputs": [{"ugen": dry + 1}, {"ugen": dry}]}));
+        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": dry + 2}, {"control": on}]}));
+        ugens.push(json!({"kind": "Add", "inputs": [{"ugen": dry}, {"ugen": dry + 3}]}));
+        ugens.push(
+            json!({"kind": "ReplaceOut", "inputs": [{"control": n + channel}, {"ugen": dry + 4}]}),
+        );
+    }
+    Ok(json!({ "name": blend_name(channels), "controls": controls, "ugens": ugens }))
+}
+
+/// The name of the graph that plays a mono def `def` on each of `channels`.
+pub fn mono_name(def: &str, channels: usize) -> String {
+    format!("{PREFIX}.mono.{channels}.{def}")
+}
+
+/// **A mono effect on a wider bus**: one instance of `def` per channel, each
+/// an insert on its own channel of the external bus `in` (handed as the
+/// insert's bus, and `out` the same), and every one of `controls` a port that
+/// sets it on all of them. The field's multi-mono, written as a graph so the
+/// chain's slot holds it as it holds any effect.
+pub fn mono_graph(def: &str, controls: &[String], channels: usize) -> Result<Value, String> {
+    check_track(channels, "mono effect")?;
+    let mut members = Vec::new();
+    for channel in 0..channels {
+        members.push(json!({"def": def, "controls": {
+            "in": format!("in:{channel}"), "out": format!("out:{channel}")}}));
+    }
+    let mut surface = serde_json::Map::new();
+    for name in controls {
+        if name == "in" || name == "out" {
+            continue;
+        }
+        let targets: Vec<Value> = (0..channels)
+            .map(|m| json!({"member": m, "control": name}))
+            .collect();
+        surface.insert(name.clone(), Value::Array(targets));
+    }
+    Ok(json!({
+        "name": mono_name(def, channels),
+        "buses": [
+            {"name": "in", "rate": "audio", "channels": channels, "external": true},
+            {"name": "out", "rate": "audio", "channels": channels, "external": true},
+        ],
+        "members": members,
+        "surface": surface,
+    }))
+}
+
+/// **The members of a graph's effect slot**, on `bus` (`channels` wide) of
+/// it, the first of them at index `first`: what the effect is given, kept
+/// ([`dry_def`]); the open member, the effect, reading and replacing the bus;
+/// and its blend ([`blend_def`]), in that order, which is the order the slot
+/// runs them in. Answers the members and the surface ports they add.
+pub fn fx_members(
+    bus: &str,
+    channels: usize,
+    first: usize,
+) -> (Vec<Value>, serde_json::Map<String, Value>) {
+    let (dry, blend) = (first, first + 2);
+    let mut keep = serde_json::Map::new();
+    let mut back = serde_json::Map::new();
+    for channel in 0..channels {
+        let on = json!(format!("{bus}:{channel}"));
+        keep.insert(format!("in{channel}"), on.clone());
+        back.insert(format!("io{channel}"), on);
+    }
+    let members = vec![
+        json!({"def": dry_name(channels), "slot": FX_SLOT, "controls": keep}),
+        json!({"def": "", "open": true, "slot": FX_SLOT,
+               "controls": {"in": format!("{bus}:0"), "out": format!("{bus}:0")}}),
+        json!({"def": blend_name(channels), "slot": FX_SLOT, "controls": back}),
+    ];
+    let mut ports = serde_json::Map::new();
+    ports.insert(FX_ON.into(), json!([{"member": blend, "control": "on"}]));
+    ports.insert(
+        FX_SLOT_ID.into(),
+        json!([{"member": blend, "control": "slot"}]),
+    );
+    for channel in 0..channels {
+        ports.insert(
+            fx_dry_port(channel),
+            json!([{"member": dry, "control": format!("out{channel}")},
+                   {"member": blend, "control": format!("dry{channel}")}]),
+        );
+    }
+    (members, ports)
+}
+
 /// **The channel strip**: `inputs` channels in, gain and mute, then the image,
 /// then `outputs` channels out.
 ///
@@ -1086,7 +1267,7 @@ fn surface_of(meter: usize, channels: usize) -> Value {
 pub fn clip_graph(inputs: usize, outputs: usize) -> Result<Value, String> {
     check(inputs, "clip inputs")?;
     check(outputs, "clip outputs")?;
-    Ok(json!({
+    let mut clip = json!({
         "name": clip_name(inputs, outputs),
         "buses": [
             {"name": "src", "rate": "audio", "channels": inputs},
@@ -1125,7 +1306,59 @@ pub fn clip_graph(inputs: usize, outputs: usize) -> Result<Value, String> {
             "source/gain": [{"member": 1, "control": GAIN}],
         },
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
-    }))
+    });
+    with_effects(&mut clip, "src", inputs);
+    Ok(clip)
+}
+
+/// **A graph's effect slots**, on `bus` of it, `channels` wide: the region's
+/// chain on its source, a track's on its mix, the master's on its own
+/// ([`fx_members`]).
+fn with_effects(graph: &mut Value, bus: &str, channels: usize) {
+    let first = graph["members"].as_array().map_or(0, Vec::len);
+    let (members, ports) = fx_members(bus, channels, first);
+    if let Some(list) = graph["members"].as_array_mut() {
+        list.extend(members);
+    }
+    if let Some(surface) = graph["surface"].as_object_mut() {
+        surface.extend(ports);
+    }
+}
+
+/// **A region read apart, in the application**: one feed reader per channel
+/// of its track ([`feed_def`], in [`FEED_SLOT`]) onto a private bus, its
+/// effects there, and a strip onto the bus the track hands it.
+///
+/// What the reader plays is the region already read the way its track's take
+/// reads its regions -- its window, its edges, its level, its matrix --
+/// onto its track's width, so the strip is at unity unless a curve over the
+/// region's own ports drives it.
+pub fn fed_clip_graph(channels: usize) -> Result<Value, String> {
+    check_track(channels, "fed clip")?;
+    let mut clip = json!({
+        "name": fed_clip_name(channels),
+        "buses": [
+            {"name": "src", "rate": "audio", "channels": channels},
+            {"name": OUT_BUS, "rate": "audio", "channels": channels, "external": true},
+        ],
+        "members": [
+            {"def": strip_name(channels, channels),
+             "controls": strip_wiring("src", channels, OUT_BUS, channels)},
+            {"def": feed_name(), "slot": FEED_SLOT, "controls": {OUT_BUS: "src:0"}},
+        ],
+        "surface": {
+            GAIN:  [{"member": 0, "control": GAIN}],
+            PAN:   [{"member": 0, "control": PAN}],
+            WIDTH: [{"member": 0, "control": WIDTH}],
+            MUTE:  [{"member": 0, "control": MUTE}],
+            BUF:   [{"member": 1, "control": BUF}],
+            CHAN:  [{"member": 1, "control": CHAN}],
+            SPAN:  [{"member": 1, "control": SPAN}],
+        },
+        "defaults": { GAIN: 1.0, WIDTH: 1.0 }
+    });
+    with_effects(&mut clip, "src", channels);
+    Ok(clip)
 }
 
 /// **A box's voice bus onto its clip**: [`VOICE_CHANNELS`] channels read off
@@ -1237,7 +1470,7 @@ pub fn voices_graph(outputs: usize) -> Result<Value, String> {
         wiring.insert(format!("out{channel}"), json!(format!("src:{channel}")));
         surface[voice_port(channel)] = json!([{"member": 1, "control": voice_port(channel)}]);
     }
-    Ok(json!({
+    let mut voices = json!({
         "name": voices_name(outputs),
         "buses": [
             {"name": "src", "rate": "audio", "channels": inputs},
@@ -1250,7 +1483,9 @@ pub fn voices_graph(outputs: usize) -> Result<Value, String> {
         ],
         "surface": surface,
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
-    }))
+    });
+    with_effects(&mut voices, "src", inputs);
+    Ok(voices)
 }
 
 /// **A track**: clips onto a private mix bus, then a strip onto the track's own
@@ -1312,6 +1547,8 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
         json!({"def": voices_name(channels), "kind": "graph", "slot": VOICE_SLOT,
                         "controls": {OUT_BUS: MIX_BUS}}),
     );
+    members.push(json!({"def": fed_clip_name(channels), "kind": "graph",
+                        "slot": FED_CLIP_SLOT, "controls": {OUT_BUS: MIX_BUS}}));
     let feed = members.len();
     members.push(json!({"def": feed_name(), "slot": FEED_SLOT,
                         "controls": {OUT_BUS: format!("{MIX_BUS}:0")}}));
@@ -1323,7 +1560,7 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     for control in [BUF, CHAN, SPAN] {
         surface[control] = json!([{"member": feed, "control": control}]);
     }
-    Ok(json!({
+    let mut track = json!({
         "name": track_name(channels, master),
         "buses": [
             {"name": MIX_BUS, "rate": "audio", "channels": channels},
@@ -1333,7 +1570,9 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
         "members": members,
         "surface": surface,
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
-    }))
+    });
+    with_effects(&mut track, MIX_BUS, channels);
+    Ok(track)
 }
 
 /// **The tracks' group**: every track onto the bus it is handed (`out`, the
@@ -1385,7 +1624,7 @@ pub fn tracks_graph(channels: usize) -> Result<Value, String> {
 /// meter falls and the declick is heard across the stop.
 pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
     check(channels, "multitrack")?;
-    Ok(json!({
+    let mut multitrack = json!({
         "name": multitrack_name(channels),
         "buses": [
             {"name": MIX_BUS, "rate": "audio", "channels": channels},
@@ -1403,7 +1642,9 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
         ],
         "surface": surface_of(3, channels),
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
-    }))
+    });
+    with_effects(&mut multitrack, MIX_BUS, channels);
+    Ok(multitrack)
 }
 
 /// Every def a multitrack of these widths needs, **in the order they must be sent**:
@@ -1429,6 +1670,12 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
     }
 
     let mut synth = vec![reader_def(), curve_def(), input_def(), feed_def()];
+    // What every effect slot keeps and blends through, at every width a bus
+    // with a chain has.
+    for channels in 1..=MAX_TRACK_CHANNELS {
+        synth.push(dry_def(channels)?);
+        synth.push(blend_def(channels)?);
+    }
     // Every strip: a clip's (source into track), a track's own, a track's way
     // into a master of another width, and the master's.
     for inputs in 1..=MAX_CHANNELS {
@@ -1461,6 +1708,7 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
     }
     synth.push(out_def(master)?);
     for channels in 1..=MAX_TRACK_CHANNELS {
+        graph.push(fed_clip_graph(channels)?);
         graph.push(track_graph(channels, master)?);
     }
     graph.push(tracks_graph(master)?);
@@ -1629,6 +1877,10 @@ mod tests {
         let mut sent: Vec<String> = synth;
         for graph in &defs.graph {
             for member in graph["members"].as_array().unwrap() {
+                // An open member names its def when its slot is added.
+                if member["open"] == true {
+                    continue;
+                }
                 let named = member["def"].as_str().unwrap().to_string();
                 assert!(sent.contains(&named), "{named} is named before it is sent");
             }

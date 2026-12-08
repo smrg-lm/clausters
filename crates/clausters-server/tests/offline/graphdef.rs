@@ -1215,3 +1215,195 @@ fn a_graph_orders_its_members_by_their_control_buses() {
         "the note's own curve before its voice"
     );
 }
+
+/// A host with an **open** slot: its member is wired on the host's bus, and
+/// which def it holds is named when the slot is added.
+const RACK: &str = r#"{
+    "name": "rack",
+    "buses": [{"name": "mix", "rate": "audio"}],
+    "members": [
+        {"def": "gsink", "controls": {"in": "mix", "out": "OUT"}},
+        {"def": "", "open": true, "slot": "fx", "controls": {"in": "mix", "out": "mix"}}
+    ]
+}"#;
+
+/// **An open slot holds the def it is told**, wired as the slot says, and
+/// answers that def's controls as its own ports.
+#[test]
+fn an_open_slot_holds_the_def_it_is_given() {
+    let mut t = CmdTranslator::new(SR);
+    load_nested(&mut t);
+    t.d_graph(&[OscType::String(CHAIN.into())]).unwrap();
+    t.d_graph(&[OscType::String(RACK.into())]).unwrap();
+    run(
+        &mut t,
+        "/graph_new",
+        vec![
+            OscType::String("rack".into()),
+            OscType::Int(900),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    let sink = t.graph_instances.get(&900).unwrap().shared_nodes[&0];
+    let mix = control(&t, sink, 0);
+    run(
+        &mut t,
+        "/graph_addSlot",
+        vec![
+            OscType::Int(900),
+            OscType::String("fx".into()),
+            OscType::Int(910),
+            OscType::String("gsink".into()),
+        ],
+    );
+    let node = t.graph_voices.get(&910).unwrap().nodes[&1];
+    assert_eq!(control(&t, node, 0), mix, "its `in` on the host's bus");
+    assert_eq!(control(&t, node, 1), mix, "and its `out`");
+    // A control of the def it holds is a port of the slot.
+    run(
+        &mut t,
+        "/node_set",
+        vec![
+            OscType::Int(910),
+            OscType::String("out".into()),
+            OscType::Float(3.0),
+        ],
+    );
+    assert_eq!(control(&t, node, 1), 3.0);
+
+    // A GraphDef fills it as a nested graph, its ports the slot's.
+    run(
+        &mut t,
+        "/graph_addSlot",
+        vec![
+            OscType::Int(900),
+            OscType::String("fx".into()),
+            OscType::Int(911),
+            OscType::String("chain".into()),
+            OscType::String("gain".into()),
+            OscType::Float(0.25),
+        ],
+    );
+    let child = t.graph_voices.get(&911).unwrap().children[&1];
+    let source = t.graph_instances.get(&child).unwrap().shared_nodes[&0];
+    assert_eq!(control(&t, source, 1), 0.25, "the graph's own port");
+}
+
+/// An open slot is told its def, and only an open slot is.
+#[test]
+fn an_open_slot_needs_its_def_and_a_closed_one_refuses_one() {
+    let mut t = CmdTranslator::new(SR);
+    load_nested(&mut t);
+    t.d_graph(&[OscType::String(RACK.into())]).unwrap();
+    run(
+        &mut t,
+        "/graph_new",
+        vec![
+            OscType::String("rack".into()),
+            OscType::Int(900),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    let mut cmds = Vec::new();
+    let open = msg(
+        "/graph_addSlot",
+        vec![
+            OscType::Int(900),
+            OscType::String("fx".into()),
+            OscType::Int(910),
+        ],
+    );
+    assert!(t.translate(&open, &mut cmds).is_err());
+    run(
+        &mut t,
+        "/graph_new",
+        vec![
+            OscType::String("host".into()),
+            OscType::Int(700),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    let closed = msg(
+        "/graph_addSlot",
+        vec![
+            OscType::Int(700),
+            OscType::String("parts".into()),
+            OscType::Int(710),
+            OscType::String("gsink".into()),
+        ],
+    );
+    assert!(t.translate(&closed, &mut cmds).is_err());
+    // Two open members in one slot are refused at load.
+    let two = RACK.replace(
+        r#"{"def": "gsink", "controls": {"in": "mix", "out": "OUT"}}"#,
+        r#"{"def": "", "open": true, "slot": "fx"}"#,
+    );
+    assert!(t.d_graph(&[OscType::String(two)]).is_err());
+}
+
+/// **A def is read as a plugin is**: a sink (`in` and `out`) is an effect, a
+/// source (`out` alone) an instrument, a graph handed `in` and `out` an
+/// effect, and what an author states wins over the ports.
+#[test]
+fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
+    use clausters_core::graphs::plugin_catalog::Kind;
+    let mut t = CmdTranslator::new(SR);
+    load_defs(&mut t);
+    let tagged = r#"{
+        "name": "verb",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+        "ugens": [
+            {"kind": "In", "inputs": [{"control": 0}]},
+            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 0}]}
+        ],
+        "metadata": {"tags": ["Reverb"]}
+    }"#;
+    t.d_recv(&[OscType::String(tagged.into())]).unwrap();
+    let pass = r#"{
+        "name": "pass",
+        "buses": [
+            {"name": "in", "rate": "audio", "channels": 2, "external": true},
+            {"name": "out", "rate": "audio", "channels": 2, "external": true}
+        ],
+        "members": [{"def": "gsink", "controls": {"in": "in", "out": "out"}}],
+        "metadata": {"kind": "analyzer"}
+    }"#;
+    t.d_graph(&[OscType::String(pass.into())]).unwrap();
+
+    let sink = t.def_entry("gsink").unwrap();
+    assert_eq!(
+        (sink.inputs, sink.outputs, sink.kind()),
+        (1, 1, Kind::Effect)
+    );
+    let source = t.def_entry("gsrc").unwrap();
+    assert_eq!(
+        (source.inputs, source.outputs, source.kind()),
+        (0, 1, Kind::Instrument)
+    );
+    let verb = t.def_entry("verb").unwrap();
+    assert_eq!(verb.kind(), Kind::Effect);
+    assert_eq!(verb.tags(), vec!["reverb".to_string()]);
+    let pass = t.def_entry("pass").unwrap();
+    assert_eq!(
+        (pass.family.as_str(), pass.inputs, pass.outputs),
+        ("graph", 2, 2)
+    );
+    assert_eq!(pass.kind(), Kind::Analyzer, "its author's word wins");
+
+    // The query's tail says the same.
+    let info = t.def_info(Some(&["verb".into()]));
+    let tail = &info[0][info[0].len() - 5..];
+    assert_eq!(
+        tail,
+        &[
+            OscType::Int(1),
+            OscType::Int(1),
+            OscType::String("effect".into()),
+            OscType::Int(1),
+            OscType::String("reverb".into()),
+        ]
+    );
+}

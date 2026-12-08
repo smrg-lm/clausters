@@ -69,7 +69,8 @@ impl Curve {
 }
 
 /// **What a region reads, before its source's length is known**: its place
-/// on the track, its window onto its source, its edges and its level.
+/// on the track, its window onto its source, its edges, its gain curve and
+/// its level.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionCut {
     /// Where it begins on the track, in frames of the track.
@@ -100,6 +101,9 @@ pub struct RegionCut {
     pub mix: Option<ChannelMatrix>,
     /// Its gain curve, when it has one; unity otherwise.
     pub gain: Option<Curve>,
+    /// **Its level**, a linear gain over the whole region, multiplied with
+    /// its edges and its gain curve.
+    pub level: f32,
 }
 
 impl RegionCut {
@@ -194,7 +198,7 @@ impl RegionSpan {
         if let Some(curve) = &self.cut.gain {
             gain *= curve.at(k as f64);
         }
-        gain
+        gain * self.cut.level
     }
 
     /// **One sample of the region at frame `k` of the track**, channel
@@ -314,6 +318,7 @@ mod tests {
             map: vec![0],
             mix: None,
             gain: None,
+            level: 1.0,
         }
     }
 

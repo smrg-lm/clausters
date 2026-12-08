@@ -117,6 +117,11 @@ class GraphDef:
 
     def __init__(self, name: str):
         self.name = str(name)
+        #: **What its author states it is**: ``{"kind": "effect", "tags":
+        #: ["reverb"]}``, sent with it and read into the catalog of effects and
+        #: instruments where its external ``in`` and ``out`` buses do not
+        #: decide. Empty by default.
+        self.metadata: dict = {}
         self._buses: list[dict] = []
         self._members: list[dict] = []
         self._surface: dict[str, list[dict]] = {}
@@ -244,6 +249,8 @@ class GraphDef:
             spec["surface"] = self._surface
         if self._defaults:
             spec["defaults"] = self._defaults
+        if self.metadata.get("kind") is not None or self.metadata.get("tags"):
+            spec["metadata"] = dict(self.metadata)
         return spec
 
     def dump_def(self) -> str:

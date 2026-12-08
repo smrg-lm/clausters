@@ -65,4 +65,18 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     /// **How many samples its readers played as silence** for want of a
     /// frame read in time, since it opened: a dropout, counted.
     fn starved(&self) -> u64;
+    /// **The defs the engine holds, as a catalog reads them**: each one's
+    /// entry (`clausters_core::graphs::plugin_catalog::DefEntry::to_entry`,
+    /// its kind, its tags, its width) with its `controls` described as
+    /// `/def_query` reports them. What a hand inserts an effect from, and
+    /// what a chain is fitted to its bus with. None on an engine that holds
+    /// no def store.
+    fn defs(&self) -> Vec<serde_json::Value> {
+        Vec::new()
+    }
+    /// **The defs `names` looked up again in the store the engine keeps
+    /// them in**, or every def it holds with none: one another program kept
+    /// since is read, as a play reads the defs its notes name. Nothing on an
+    /// engine that keeps no store.
+    fn read_defs(&mut self, _names: Option<&[String]>) {}
 }

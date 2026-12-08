@@ -63,6 +63,10 @@ pub struct TrackRead {
     pub regions: Vec<PlacedRegion>,
     /// One past the last frame any of them sounds on.
     pub frames: u64,
+    /// **The regions read apart**: each one with effects, read alone onto
+    /// the track's width so its effects process it alone, and one past the
+    /// last frame it sounds on. Not in [`Self::regions`].
+    pub apart: Vec<(PlacedRegion, u64)>,
 }
 
 /// **How wide `track` is**: as wide as the widest source its active take
@@ -92,9 +96,9 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
 /// source), at the source's rate over `rate` times its playrate, wrapping
 /// when it loops; a region that does not loop ends where its source does. Its
 /// edges are its own or the multitrack's default, each at most its span, and
-/// its gain follows its own gain curve. A muted region, a box of notes (in
+/// its gain follows its own gain curve times its level. A muted region, a box of notes (in
 /// `voiced`), a fill this build does not read and a source `shapes` does not
-/// know are left out.
+/// know are left out. A region with effects is read apart ([`TrackRead::apart`]).
 pub fn track_reads(
     multitrack: &Multitrack,
     rate: f64,
@@ -108,6 +112,7 @@ pub fn track_reads(
         .map(|track| {
             let channels = track_width(track, shapes);
             let mut regions = Vec::new();
+            let mut apart = Vec::new();
             if let Some(lane) = track.active_take_lane() {
                 for region in &lane.regions {
                     if region.muted || voiced.contains(&region.id) {
@@ -166,7 +171,7 @@ pub fn track_reads(
                         rate,
                     )
                     .into_iter()
-                    .find(|curve| curve.port == mixer::GAIN)
+                    .find(|curve| curve.effect.is_none() && curve.port == mixer::GAIN)
                     .map(|curve| Curve {
                         at: curve.at,
                         step: curve.step,
@@ -191,12 +196,19 @@ pub fn track_reads(
                         map,
                         mix,
                         gain,
+                        level: region.level as f32,
                     };
-                    regions.push(PlacedRegion {
+                    let placed = PlacedRegion {
                         region: region.id,
                         source,
                         cut,
-                    });
+                    };
+                    if region.effects.is_empty() {
+                        regions.push(placed);
+                    } else {
+                        let end = (placed.cut.at + placed.cut.span).max(0.0).ceil() as u64;
+                        apart.push((placed, end));
+                    }
                 }
             }
             regions.sort_by(|a, b| a.cut.at.total_cmp(&b.cut.at));
@@ -210,6 +222,7 @@ pub fn track_reads(
                 channels,
                 regions,
                 frames: end,
+                apart,
             }
         })
         .collect()
@@ -290,6 +303,25 @@ mod tests {
         assert_eq!(stereo.start, 22_050.0);
         assert!((stereo.step - 44_100.0 / 48_000.0).abs() < 1e-12);
         assert_eq!(read.frames, 192_000);
+    }
+
+    /// **A region's level is read with it**: what the reader multiplies its
+    /// edges and its gain curve by.
+    #[test]
+    fn a_region_s_level_is_read_with_it() {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut quiet = region(3, 1, 0.0, 1.0);
+        quiet.level = 0.5;
+        track.take_lanes[0] = TakeLane {
+            regions: vec![quiet],
+            ..TakeLane::new(NodeId(2))
+        };
+        let multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
+        assert_eq!(reads[0].regions[0].cut.level, 0.5);
     }
 
     /// **A region read backwards reads toward the source's start, and one

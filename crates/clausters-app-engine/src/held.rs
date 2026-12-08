@@ -86,6 +86,37 @@ impl Readers {
 }
 
 impl HeldEngine for Readers {
+    fn read_defs(&mut self, names: Option<&[String]>) {
+        let mut engine = self.engine();
+        match names {
+            Some(names) => {
+                let _ = engine.server.refresh_defs(names);
+            }
+            None => engine.server.refresh_store(),
+        }
+    }
+
+    fn defs(&self) -> Vec<serde_json::Value> {
+        let engine = self.engine();
+        let translator = engine.server.translator();
+        translator
+            .def_entries()
+            .into_iter()
+            // the applications' own defs are their wiring, never an effect
+            .filter(|entry| !entry.name.starts_with("tmp_") && !entry.name.starts_with("ae."))
+            .map(|entry| {
+                let mut row = entry.to_entry();
+                row["controls"] = serde_json::to_value(
+                    translator
+                        .def_controls_named(&entry.name)
+                        .unwrap_or_default(),
+                )
+                .unwrap_or_default();
+                row
+            })
+            .collect()
+    }
+
     fn medium(&mut self) -> Box<dyn Medium + Send> {
         Box::new(EngineMedium::new(Arc::clone(&self.engine)))
     }

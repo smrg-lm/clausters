@@ -39,6 +39,13 @@ impl HeldEngine for Engine {
     fn starved(&self) -> u64 {
         0
     }
+    /// One reverb in the def store, which the effects' panel browses.
+    fn defs(&self) -> Vec<Value> {
+        vec![json!({"name": "verb", "family": "synth", "kind": "effect",
+            "tags": ["reverb"], "channels": "mono", "inputs": 1, "outputs": 1,
+            "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
+                         {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]})]
+    }
 }
 
 #[derive(Default)]
@@ -3203,4 +3210,67 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
         "one entry"
     );
     assert_eq!(levels(&f), [-3, -9]);
+}
+
+/// **A chain is edited by the hand and by a script, each one entry**: the
+/// effects' panel reads the catalog when it opens, a script inserts on a
+/// track by its id, the panel's control sets a value and its bypass bypasses,
+/// a chain is copied to the master, and one undo puts back one edit.
+#[test]
+fn a_chain_is_edited_by_the_panel_and_by_a_script() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("effects", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let shown = f.gesture(39, 2, "effects_panel", json!([]));
+    assert!(json!(shown.effects).to_string().contains("publish"));
+    assert!(f.editor().effects_panel());
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(&format!(r#""id":{}"#, ids["fx:catalog"])));
+    assert!(
+        window.contains(r#""verb""#),
+        "the catalog's reverb is listed"
+    );
+
+    let track = f.editor().multitrack().tracks[0].id;
+    let said = f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+    assert!(!json!(said.effects).to_string().contains("\"reason\""));
+    let chain = |f: &Fixture, owner| f.editor().multitrack().chain(owner).cloned().unwrap();
+    assert_eq!(chain(&f, ChainOwner::Track(track))[0].def, "verb");
+
+    // the panel shows the track's chain: its control and its bypass
+    f.gesture(
+        39,
+        4,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    f.gesture(ids["fx:ctl:0"], 5, "0.25", json!([0.25]));
+    assert_eq!(chain(&f, ChainOwner::Track(track))[0].values["room"], 0.25);
+    f.gesture(ids["fx:bypass"], 6, "1", json!([1]));
+    assert!(chain(&f, ChainOwner::Track(track))[0].bypass);
+
+    f.gesture(39, 7, "copy_effects", json!([{"into": "master"}]));
+    let master = chain(&f, ChainOwner::Master);
+    assert_eq!(master.len(), 1);
+    assert_eq!(master[0].values["room"], 0.25, "copied with its values");
+    f.import(json!({"verb":"undo"}));
+    assert!(chain(&f, ChainOwner::Master).is_empty(), "one entry");
+    assert!(chain(&f, ChainOwner::Track(track))[0].bypass);
+
+    let refused = f.gesture(
+        39,
+        8,
+        "remove_effect",
+        json!([{"owner": {"track": track.0}, "effect": 9}]),
+    );
+    assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }

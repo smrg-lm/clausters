@@ -18,6 +18,17 @@
    "name": "B"
   }
  ],
+ "master": {
+  "effects": [
+   {
+    "def": "limiter",
+    "id": 1,
+    "values": {
+     "ceiling": -1.0
+    }
+   }
+  ]
+ },
  "meter": [
   {
    "at": 0.0,
@@ -150,6 +161,20 @@
      "visible": true
     }
    ],
+   "effects": [
+    {
+     "def": "eq",
+     "id": 1,
+     "values": {
+      "gain": -3.0
+     }
+    },
+    {
+     "bypass": true,
+     "def": "verb",
+     "id": 2
+    }
+   ],
    "id": 30,
    "name": "guitars",
    "soloed": true,
@@ -191,6 +216,13 @@
          "start": 0.0
         }
        },
+       "effects": [
+        {
+         "def": "chorus",
+         "id": 1,
+         "name": "wide"
+        }
+       ],
        "fade_out": {
         "length": 4.0
        },
@@ -261,5 +293,5 @@
    ]
   }
  ],
- "version": 7
+ "version": 10
 }

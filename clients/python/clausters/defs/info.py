@@ -98,6 +98,16 @@ class DefInfo:
     family: str
     controls: "list[ControlInfo]"
     exists: bool = True
+    #: How many channels of audio it reads (its ``in``), as the catalog reads
+    #: a def.
+    inputs: int = 0
+    #: How many channels of audio it writes (its ``out``).
+    outputs: int = 0
+    #: What it is: ``"effect"``, ``"instrument"``, ``"note_effect"``,
+    #: ``"analyzer"`` or ``"other"``; empty from a server that does not say.
+    kind: str = ""
+    #: What it does, in the catalog's vocabulary (``"reverb"``, ``"eq"``, ...).
+    tags: "tuple[str, ...]" = ()
 
     def __str__(self) -> str:
         if not self.exists:
@@ -334,11 +344,15 @@ def parse_def_info(args) -> DefInfo:
     ``name, default, rate, min, max, step, warp, unit, label, group, flags,
     numLabels, label...`` -- ``min`` equal to ``max`` where no range is declared,
     an empty string where a text is not -- and for a graph port ``numTargets``
-    and the target tuples after it. Read by the core (`clausters._native`)."""
+    and the target tuples after it; after the controls, the def as the
+    catalog reads it: ``inputs, outputs, kind, numTags, tag...``. Read by the
+    core (`clausters._native`)."""
     record = _native.reply_read("def", args)
     return DefInfo(name=record["name"], family=record["family"],
                    controls=[_control(c) for c in record["controls"]],
-                   exists=record["exists"])
+                   exists=record["exists"], inputs=record["inputs"],
+                   outputs=record["outputs"], kind=record["kind"],
+                   tags=tuple(record["tags"]))
 
 
 def parse_ugen_info(args) -> UgenInfo:

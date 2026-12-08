@@ -601,6 +601,7 @@ fn facets(names: Option<&[String]>) -> Result<Vec<Facet>, String> {
             "level" => Ok(Facet::Level),
             "edges" => Ok(Facet::Edges),
             "curves" => Ok(Facet::Curves),
+            "effects" => Ok(Facet::Effects),
             "state" => Ok(Facet::State),
             other => Err(format!("a region has no facet called {other:?}")),
         })

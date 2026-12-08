@@ -178,6 +178,16 @@ pub struct GraphMember {
     /// says that the graph exists for it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ends: bool,
+    /// **An open member: its def is named when its slot is added**, not
+    /// here (`/graph_addSlot`'s `def`), and its `def` is left empty. What
+    /// an effect chain is made of: a slot wired once (`in` and `out` on the
+    /// chain's bus) that holds whichever SynthDef, FaustDef, plugin or
+    /// GraphDef a hand inserts. The slot answers every control of the def it
+    /// was given (every port, for a GraphDef) as a port of its own, beside
+    /// what the surface declares. Only a slot member may be open, and a slot
+    /// has one at most.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
 }
 
 impl GraphMember {
@@ -236,6 +246,28 @@ pub struct GraphDefSpec {
     /// `/graph_new` args).
     #[serde(default)]
     pub defaults: HashMap<String, f32>,
+    /// **What its author states it is**, as a SynthDef's `metadata`: read
+    /// into the catalog where its buses do not decide.
+    #[serde(
+        default,
+        skip_serializing_if = "clausters_core::graphs::plugin_catalog::Declared::is_empty"
+    )]
+    pub metadata: clausters_core::graphs::plugin_catalog::Declared,
+}
+
+impl GraphDefSpec {
+    /// **How many channels of audio it reads and writes**: its external
+    /// audio buses named `in` and `out`, which is what an effect that is a
+    /// graph is handed.
+    pub fn audio_ports(&self) -> (usize, usize) {
+        let width = |name: &str| {
+            self.buses
+                .iter()
+                .find(|b| b.name == name && b.external && b.rate == BusRate::Audio)
+                .map_or(0, |b| b.channels.max(1))
+        };
+        (width("in"), width("out"))
+    }
 }
 
 impl GraphDefSpec {
@@ -249,7 +281,21 @@ impl GraphDefSpec {
         }
         let bus_names: std::collections::HashSet<&str> =
             self.buses.iter().map(|b| b.name.as_str()).collect();
+        let mut open = std::collections::HashSet::new();
         for (i, m) in self.members.iter().enumerate() {
+            if m.open {
+                let Some(slot) = m.slot() else {
+                    return Err(format!("member {i}: only a slot's member may be open"));
+                };
+                if !open.insert(slot) {
+                    return Err(format!("slot '{slot}' has more than one open member"));
+                }
+                if m.kind == MemberKind::Graph {
+                    return Err(format!(
+                        "member {i}: an open member's kind is the def it is given"
+                    ));
+                }
+            }
             for v in m.controls.values() {
                 if let ControlValue::Bus(reference) = v {
                     let (name, channel) = bus_channel(reference);
@@ -346,6 +392,14 @@ impl GraphDefSpec {
     /// has something to build).
     pub fn has_slot(&self, slot: &str) -> bool {
         self.members.iter().any(|m| m.slot() == Some(slot))
+    }
+
+    /// **The open member of `slot`**, by index, when it has one: the member
+    /// whose def `/graph_addSlot` names ([`GraphMember::open`]).
+    pub fn open_member(&self, slot: &str) -> Option<usize> {
+        self.members
+            .iter()
+            .position(|m| m.open && m.slot() == Some(slot))
     }
 
     /// `true` if any member is per-voice (so `/graph_newVoice` / MIDI notes

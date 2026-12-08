@@ -266,6 +266,35 @@ impl CmdTranslator {
             }
             surface.insert(port.clone(), resolved);
         }
+        // **An open member answers every control of the def it was given**
+        // (every port, for a GraphDef), as a port of the slot's own; what the
+        // surface declares wins.
+        for (mi, member) in def.members.iter().enumerate() {
+            if !member.open {
+                continue;
+            }
+            if let Some(&node) = node_of.get(&mi)
+                && let Some(node_def) = self.node_defs.get(&node)
+            {
+                let mut index = 0;
+                while let Some(name) = node_def.control_name(index) {
+                    surface
+                        .entry(name.to_string())
+                        .or_insert_with(|| vec![(node, index as u32, 1.0, 0.0)]);
+                    index += 1;
+                }
+            }
+            if let Some(child) = child_of
+                .get(&mi)
+                .and_then(|child| self.graph_instances.get(child))
+            {
+                for (port, targets) in &child.surface {
+                    surface
+                        .entry(port.clone())
+                        .or_insert_with(|| targets.clone());
+                }
+            }
+        }
         surface
     }
 
@@ -347,6 +376,20 @@ impl CmdTranslator {
             .get(name)
             .cloned()
             .ok_or_else(|| format!("GraphDef not found: {name}"))?;
+        self.plan_spec(def, id_arg, slot, external, depth)
+    }
+
+    /// [`CmdTranslator::plan_instance`] over a spec in hand rather than one
+    /// the store holds: what a slot whose open member was given a def is
+    /// planned from ([`CmdTranslator::add_slot`]).
+    fn plan_spec(
+        &mut self,
+        def: Arc<GraphDefSpec>,
+        id_arg: i32,
+        slot: Option<&str>,
+        external: &HashMap<String, usize>,
+        depth: usize,
+    ) -> Result<Planned, String> {
         let mine: Vec<usize> = def
             .members
             .iter()
@@ -645,11 +688,16 @@ impl CmdTranslator {
     /// **Adds slot `slot` to graph instance `instance`** as group `id` (`-1`
     /// for one of the auto range), its surface ports set from `ports`:
     /// `/graph_addSlot`, typed. Answers the slot's id.
+    ///
+    /// `def` names the def of the slot's **open** member
+    /// ([`super::super::graphdef::GraphMember::open`]): required by a slot that
+    /// has one, refused by one that has not.
     pub fn add_slot(
         &mut self,
         instance: i32,
         slot: &str,
         id: i32,
+        def_name: Option<&str>,
         ports: &[(String, f32)],
         cmds: &mut Vec<Cmd>,
     ) -> Result<i32, String> {
@@ -665,10 +713,31 @@ impl CmdTranslator {
         if id != -1 && id <= 0 {
             return Err("slot ID must be positive or -1".into());
         }
+        let def = match (def.open_member(slot), def_name) {
+            (None, None) => def,
+            (None, Some(_)) => {
+                return Err(format!(
+                    "the '{slot}' slot has no open member to name a def for"
+                ));
+            }
+            (Some(_), None) => {
+                return Err(format!("the '{slot}' slot is open: name the def it holds"));
+            }
+            (Some(open), Some(name)) => {
+                // The spec this slot is built from: the open member given its
+                // def, and its kind, which is the def's own.
+                let mut filled = (*def).clone();
+                filled.members[open].def = name.to_string();
+                if self.graph_defs.contains_key(name) {
+                    filled.members[open].kind = MemberKind::Graph;
+                }
+                Arc::new(filled)
+            }
+        };
         // The slot's members are built against the instance's buses, which is
         // what "wired to the same private buses" means: every one of them is
         // external as far as this sub-graph is concerned.
-        let plan = self.plan_instance(&def.name, id, Some(slot), &external, 0)?;
+        let plan = self.plan_spec(def, id, Some(slot), &external, 0)?;
         let slot_id = self.build_plan(
             plan,
             instance,
@@ -700,6 +769,7 @@ impl CmdTranslator {
             *instance,
             VOICE_SLOT,
             *id,
+            None,
             &Self::port_overrides(rest),
             cmds,
         )
@@ -930,7 +1000,9 @@ impl CmdTranslator {
         }
     }
 
-    /// `/graph_addSlot instanceID slot id [port value ...]` off the wire.
+    /// `/graph_addSlot instanceID slot id [def] [port value ...]` off the
+    /// wire. The ports come in pairs, so an odd count after `id` is a def
+    /// first: the one the slot's open member holds.
     pub(in crate::osc::translate) fn graph_slot(
         &mut self,
         msg: &rosc::OscMessage,
@@ -943,9 +1015,15 @@ impl CmdTranslator {
             rest @ ..,
         ] = msg.args.as_slice()
         else {
-            return Err("expected: instanceID, slot, id [, port, value ...]".into());
+            return Err("expected: instanceID, slot, id [, def] [, port, value ...]".into());
         };
-        self.add_slot(*instance, slot, *id, &Self::port_overrides(rest), cmds)
+        let (def, rest) = match rest {
+            [OscType::String(def), ports @ ..] if rest.len() % 2 == 1 => {
+                (Some(def.as_str()), ports)
+            }
+            _ => (None, rest),
+        };
+        self.add_slot(*instance, slot, *id, def, &Self::port_overrides(rest), cmds)
             .map(|_| ())
     }
 

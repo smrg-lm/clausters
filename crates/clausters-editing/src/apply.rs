@@ -461,6 +461,7 @@ impl Handles {
                         (first + *offset as i32) as f32
                     }
                     Port::Buffer { buffer } => self.buffer(buffer)? as f32,
+                    Port::Node { node } => self.node(node)? as f32,
                 };
                 Some((name.clone(), value))
             })
@@ -645,6 +646,26 @@ impl Applier {
                     OscType::Int(instance),
                     OscType::String(slot),
                     OscType::Int(node),
+                ];
+                args.extend(self.ports(&ports));
+                steps.push(send("/graph_addSlot", args));
+            }
+            Op::Insert {
+                handle,
+                target,
+                slot,
+                def,
+                ports,
+            } => {
+                let Some(instance) = self.node(&target) else {
+                    return Ok(());
+                };
+                let node = self.handles.new_node(handle, ids)?;
+                let mut args = vec![
+                    OscType::Int(instance),
+                    OscType::String(slot),
+                    OscType::Int(node),
+                    OscType::String(def),
                 ];
                 args.extend(self.ports(&ports));
                 steps.push(send("/graph_addSlot", args));

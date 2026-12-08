@@ -198,6 +198,10 @@ third column is empty is a concept with one implementation.
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
 | A forward FFT, an analysis window | `clausters_core::dsp::fft`, `clausters_core::dsp::window` | |
 | A random stream | `clausters_core::math::rng` | |
+| What a def is to a hand inserting one (its kind, its tags, its width), and the browse over a catalog of them | `clausters_core::graphs::plugin_catalog` (`DefEntry`, read by the server from a def's declared `in` and `out` and its author's `metadata`, `effects_catalog` and `browse`); the engine an application holds lists its store through `HeldEngine::defs` | |
+| The widget a def's control is set with, and its value as text | `clausters_core::graphs::node_editor` (`widget`, `text`), which the generic node editor binds to a node and an application's effects panel reports to its owner | |
+| A chain of effects in an application: the browser, the chain and the effect's panel | `clausters_apps::effects`, composed by the multitrack over its tracks', regions' and master's chains | |
+| An effect inserted on a strip (its dry copy, the effect in place, the blend a bypass fades) | `clausters_core::graphs::mixer` (`fx_members`, `with_effects`, over the server's open slot, `"open": true`); a mono effect on a wider bus is `mono_graph` | |
 | A peak pyramid | `clausters_core::analysis::peaks` | |
 | A signal's statistics (peak, true peak, DC offset, RMS, loudness) | `clausters_core::analysis::statistics`, folded over a whole file by `formats::pcm::fold_blocks` (the one block reader the peaks' measure shares), and asked of the engine as a `Step::Measure` or a render's `statistics` | |
 | A sound file's tags | `clausters_core::formats::pcm::tags` for a PCM file's INFO list, `dsp::decode::Probed::tags` for a compressed one; carried by `SoundInfo.tags` and a take's `Header.tags` | |
@@ -1640,7 +1644,7 @@ cursor bound to that transport.
 
 | Layer | What it is | Modules |
 |---|---|---|
-| 0 | the components every window is composed of, the presentation every view shares, the list of sound files and the inspector two applications derive theirs from, the fields an inspector of several things held shows, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `file_list`, `inspector`, `fields`, `marks`, `view`, `samples`, `takes`, `on_disk` |
+| 0 | the components every window is composed of, the presentation every view shares, the list of sound files and the inspector two applications derive theirs from, the fields an inspector of several things held shows, the effects a chain holds and the panel that edits it, what an editor says of its takes, the kinds of file each application opens, what a hand does to a folder's files, the marks a note carries, and a window's file as it is on disk | `ruler`, `panels`, `turn`, `closing`, `chrome`, `transport`, `forms`, `kinds`, `files`, `file_list`, `inspector`, `fields`, `effects`, `marks`, `view`, `samples`, `takes`, `on_disk` |
 | 1 | the runtime an application runs over, and a window whose document is a file | `application`, `file` |
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |

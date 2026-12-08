@@ -826,20 +826,23 @@ class Group(Node):
                      *_flatten_controls(ports))
         return cls.from_id(node_id, srv)
 
-    def add_slot(self, slot: str, ports=None) -> "Group":
+    def add_slot(self, slot: str, ports=None, def_name: "str | None" = None) -> "Group":
         """Builds one more of a named **slot** (``/graph_addSlot``) inside this
         running GraphDef instance (a group from `graph`), wired to its shared
         private buses.
 
         A slot is a member there is a changing number of -- a clip on a track, an
         effect in a chain, a voice of an instrument -- so this is how many of them
-        there are right now. ``ports`` overrides that slot's port defaults. The
+        there are right now. ``ports`` overrides that slot's port defaults. An
+        **open** slot (one whose member is ``"open": true``) holds the def
+        ``def_name`` names, and answers that def's controls as its ports. The
         returned group is the one that was built: drive it through its surface
         with `set` and free it with `free`."""
         srv = self._server()
         node_id = srv._node_id()
+        held = () if def_name is None else (str(def_name),)
         srv.send_msg("/graph_addSlot", self.id, str(slot),
-                     node_id, *_flatten_controls(ports))
+                     node_id, *held, *_flatten_controls(ports))
         return Group.from_id(node_id, srv)
 
     def move_slot(self, instance) -> "Group":

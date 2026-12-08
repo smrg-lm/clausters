@@ -33,6 +33,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
   at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
   value typed. Each change is one step of the history.
+- **The effects** (View → Effects, `Alt+E`), on the right with the
+  inspector: the chain of the master, of a track or of the box held, chosen
+  at its top. See [Effects](#effects).
 
 A box of samples is drawn as the audio editor draws its take, so it can be
 zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
@@ -179,6 +182,33 @@ The control a curve moves, such as the header's volume or pan, follows the
 curve while it plays; holding the control takes over while you hold it, and
 letting go gives it back to the curve. Holding a control writes nothing.
 
+## Effects
+
+A track, a box and the master each have a **chain** of effects: what the
+box plays, then the track's, then the master's, each effect working on what
+the one before it made. The effects panel shows one chain at a time, chosen
+at its top among the master, the tracks and the box held.
+
+- **The browser** lists every def the engine holds that an effect can be:
+  its kind first (**Effects**, **Instruments**, **Note effects**,
+  **Analyzers**), then what it does (its tags, *reverb*, *eq* ...), its
+  family (SynthDef, FaustDef, GraphDef or plugin) and its name. **Insert**,
+  or a double click on a row, adds the one chosen at the end of the chain.
+- **The chain** lists its effects in the order they work. **Up** and
+  **Down** move the one chosen, **Remove** takes it out, and **Bypass**
+  lets what it is given through as it is, faded so it does not click; a
+  bypassed effect costs nothing while it is. **Copy settings** and **Paste
+  settings** carry one effect's values onto another of the same def.
+- **The effect** chosen shows its controls, each as its def describes it: a
+  slider over its range, a switch, a list, or a number with arrows. Moving
+  one sets the effect's value, which is saved with the multitrack.
+
+Each change of a chain is one step of the history. A curve can drive any
+control of an effect, as it drives a track's volume. An effect a chain names
+that the engine does not hold, or one too wide for where it is, is listed
+under the chain as not heard. An effect made for one channel on a wider
+track or box works on each channel apart.
+
 ## Bringing files in
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
@@ -203,6 +233,7 @@ of the list dragged onto the tracks place their whole files there.
 | `Ctrl+G`, `Ctrl+Shift+G` | group, ungroup the boxes |
 | `G` | snap to grid on or off |
 | `W`, `S` | boxes of samples as waveform, as spectrogram |
+| `Alt+E` | the effects panel |
 | `Ctrl+Shift+I` | import audio files |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V`, `Delete` | cut, copy, paste, delete |
 | `Ctrl+A` | select every box |

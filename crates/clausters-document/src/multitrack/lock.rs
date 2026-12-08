@@ -67,6 +67,13 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), S
             Some((_, _, held)) if held.lock.everything => Err(refusal(held, "everything")),
             _ => Ok(()),
         },
+        MultitrackIntent::SetEffects {
+            owner: super::ChainOwner::Region(region),
+            ..
+        } => match multitrack.locate(*region) {
+            Some((_, _, held)) if held.lock.everything => Err(refusal(held, "everything")),
+            _ => Ok(()),
+        },
         MultitrackIntent::SetAutomation { automation, .. } => {
             match owner(multitrack, *automation) {
                 Some(held) if held.lock.everything => Err(refusal(held, "everything")),

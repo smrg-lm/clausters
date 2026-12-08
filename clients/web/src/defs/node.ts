@@ -862,18 +862,22 @@ export class Group extends Node {
      *
      * A slot is a member there is a changing number of -- a clip on a track, an
      * effect in a chain, a voice of an instrument -- so this is how many of them
-     * there are right now. `ports` overrides that slot's port defaults. The
+     * there are right now. `ports` overrides that slot's port defaults. An
+     * **open** slot (one whose member is `"open": true`) holds the def
+     * `defName` names, and answers that def's controls as its ports. The
      * returned group is the one that was built: drive it through its surface
      * with `set` and free it with `free`.
      */
-    addSlot(slot: string, ports?: Controls): Group {
+    addSlot(slot: string, ports?: Controls, defName?: string): Group {
         const server = this.srv();
         const id = server.nodes.alloc();
+        const held: ["s", string][] = defName === undefined ? [] : [["s", String(defName)]];
         server.sendMsg(
             "/graph_addSlot",
             ["i", this.id],
             ["s", String(slot)],
             ["i", id],
+            ...held,
             ...flattenControls(ports),
         );
         return Group.fromId(id, server);

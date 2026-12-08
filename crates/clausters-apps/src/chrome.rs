@@ -474,6 +474,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             sep(),
             entry(app, "sources_panel"),
             entry(app, "inspector_panel"),
+            entry(app, "effects_panel"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);

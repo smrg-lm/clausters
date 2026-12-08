@@ -1180,7 +1180,23 @@ impl EngineMedium {
                 Some(instance) => {
                     let node = self.handles.new_node(handle, ids)?;
                     let ports = self.ports(&ports);
-                    t.add_slot(instance, &slot, node, &ports, cmds).map(|_| ())
+                    t.add_slot(instance, &slot, node, None, &ports, cmds)
+                        .map(|_| ())
+                }
+            },
+            Op::Insert {
+                handle,
+                target,
+                slot,
+                def,
+                ports,
+            } => match self.node(&target) {
+                None => Ok(()),
+                Some(instance) => {
+                    let node = self.handles.new_node(handle, ids)?;
+                    let ports = self.ports(&ports);
+                    t.add_slot(instance, &slot, node, Some(&def), &ports, cmds)
+                        .map(|_| ())
                 }
             },
             // A slot moved into another graph instance, re-wired there: the

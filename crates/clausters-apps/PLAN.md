@@ -3076,7 +3076,7 @@ default and absolutely with a modifier, as the field does.
   - **Insert silence** is `X60`'s insert time over the area; no verb of its
     own. A spot's typed time is the position cursor, as the clock types it.
 
-- ⬜ **X62 - The effects: the browser, the chain and the panel.** With `O43`.
+- ✅ **X62 - The effects: the browser, the chain and the panel.** With `O43`.
   The **browser** over the one catalog, by kind, then tag, with the family
   (SynthDef, FaustDef, GraphDef, plugin) as a filter; the **chain** of a
   track, a region and the master in the header and the inspector (insert,
@@ -3090,6 +3090,37 @@ default and absolutely with a modifier, as the field does.
   **Acceptance:** an equalizer and a reverb inserted by the hand on a track
   and on a region and by a script are heard, bypassed without a click, saved
   and reopened; the same browser and panel open from the audio editor.
+
+  **Decided in landing:**
+  - **One component, `crate::effects`**, names no application: the
+    browser over the catalog the engine reads its store into
+    (`HeldEngine::defs`), by kind, tag, family and name; the chain's edits
+    (insert, remove, move, bypass, set, settings copied and pasted, a chain
+    appended to another); the panel of the effect chosen, each control the
+    widget the generic node editor makes of it (`node_editor::widget`), so
+    one rule says what a control becomes. A widget reports to the owner,
+    which writes the value into the document.
+  - **The multitrack's panel is a section of the column right of the
+    tracks**, under the inspector when both are shown (View > Effects,
+    `Alt+E`), and shows one chain at a time, chosen at its top among the
+    master, the tracks and the box held. Every change of a chain is one
+    `SetEffects` edit.
+  - **A script calls the panel's own verbs** with its numbers in one object
+    (`insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`,
+    `set_effect`, `copy_effects`, `show_effects`, naming the chain by
+    `owner`), and writes `effects` on a `Track`, a `Region` or
+    `Multitrack.master`, the same edit; only `effects_panel` is a row of
+    the verb table, since the others need what a menu cannot give.
+  - **A preset is an effect's settings**: Copy settings and Paste settings
+    carry them between effects of one def. Presets kept by name are a
+    Future direction below.
+  - **The header's inserts move to `X63`**, drawn with the mixer strip's
+    inserts column, which the plan says is the same state as the headers.
+  - **The audio editor's chain is the Future direction "An effect heard
+    live before it is applied"**, which this was read with: what it has to
+    settle (how a render takes over from what is heard) is not this
+    milestone's, and its acceptance clause moves there with the component
+    it will compose.
 
 - ⬜ **X63 - The mixer, the routing and the master.** With `O44`. A **mixer
   view** of the strips in columns (input, inserts, sends, pan, fader, meter,
@@ -3705,7 +3736,18 @@ holds what is open.
   part of the design. What it has to settle: which effects, how one is
   chosen and set, and how its render takes over from what is heard (the
   server plan's "An effect applied from its preview is heard twice for a
-  moment" holds one way, should it apply).
+  moment" holds one way, should it apply). *(2026-12-07, `X62`)*: the
+  browser, the chain and the effect's panel are built
+  (`clausters_apps::effects`) and the strip's chain is
+  `mixer::with_effects` over the server's open slot, so what is left is the
+  play graph's chain and the render; `X62`'s clause "the same browser and
+  panel open from the audio editor" is this entry's acceptance now.
+- ⬜ **An effect's presets kept by name** *(2026-12-07, landing `X62`)*. A
+  preset is an effect's settings (`Effect`'s values and state); the panel
+  copies and pastes them between effects of one def. A library of them by
+  name, kept with the def store as the field keeps them per plugin, is
+  what is left: where it lives, how a plugin's own presets are listed
+  beside it.
 
 - ⬜ **A process edited in a panel of its own: the gain envelope first**
   *(the user, 2026-10-25, after trying the gain envelope from the Process
@@ -3958,6 +4000,15 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **A hand adds no curve over an effect's control** *(2026-12-07,
+  landing `X62`)*. A curve over `fx/<id>` is heard and a script adds one,
+  but the menu over the tracks offers a curve over each strip control
+  only (Add Volume Curve ...); the effect's controls should be offered
+  there, from the catalog's description of them.
+- ⬜ **The effects panel reads the catalog when it opens** *(2026-12-07,
+  landing `X62`)*. A def sent while the panel is shown is not listed until
+  it is shown again; the engine's store saying it changed (its tree
+  revision does, for nodes) would let it follow.
 - ⬜ **A box does not draw its channel matrix** *(2026-12-07, landing
   `X61`)*. A swapped, mono or polarity-inverted box sounds as its matrix
   says and is drawn with its take's channels as recorded, since the picture

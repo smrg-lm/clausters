@@ -215,9 +215,20 @@ impl MultitrackEditor {
         out
     }
 
+    /// **The column right of the tracks**: the inspector's section and the
+    /// effects' (`effects_panel`), whichever are shown, one under the other;
+    /// `None` when neither is.
+    fn right_column(&self) -> Option<Value> {
+        let sections: Vec<Value> = [self.inspector_section(), self.effects_section()]
+            .into_iter()
+            .flatten()
+            .collect();
+        crate::panels::column(sections, WIDTH.max(crate::effects::WIDTH))
+    }
+
     /// **The inspector**, its widgets showing the boxes held, or `None`
     /// when it is hidden or the holder numbered none of its widgets.
-    fn inspector_column(&self) -> Option<Value> {
+    fn inspector_section(&self) -> Option<Value> {
         if !self.inspector_panel || !self.has_document() {
             return None;
         }
@@ -263,18 +274,14 @@ impl MultitrackEditor {
                 }
             }
         }
-        crate::panels::parted(
-            "Inspector",
-            vec![("Boxes", numbers), ("State", state)],
-            WIDTH,
-        )
+        crate::panels::parted_section("Inspector", vec![("Boxes", numbers), ("State", state)])
     }
 
     /// **The window with the inspector right of the tracks**: the ruler and
     /// the multitrack, wherever the window put them, go beside it, and the
     /// multitrack tells which boxes the hand holds.
     pub(super) fn compose_inspector(&self, def: &mut Value, widget: i32, ruler: i32) {
-        let Some(panel) = self.inspector_column() else {
+        let Some(panel) = self.right_column() else {
             return;
         };
         fn wrap(node: &mut Value, widget: i32, ruler: i32, panel: &Value) -> bool {

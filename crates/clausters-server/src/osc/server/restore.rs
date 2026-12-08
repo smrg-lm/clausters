@@ -359,6 +359,27 @@ impl OscServer {
         (read, missing)
     }
 
+    /// **Every def the store holds, looked up again**: one another program
+    /// kept since the store was attached is read, as [`Self::refresh_defs`]
+    /// reads one by name. What a catalog of the defs an application may
+    /// insert lists, read when it is asked for.
+    pub fn refresh_store(&mut self) {
+        let Some(store) = &self.store else {
+            return;
+        };
+        let names: Vec<String> = [
+            DefKind::Synth,
+            DefKind::Faust,
+            DefKind::Plugin,
+            DefKind::Graph,
+        ]
+        .into_iter()
+        .flat_map(|kind| store.records(kind))
+        .map(|(path, _)| def_name(&path).into_owned())
+        .collect();
+        let _ = self.refresh_defs(&names);
+    }
+
     /// [`Self::refresh_defs`] of one name: whether its record was read.
     fn refresh_def(&mut self, name: &str, store: &DefStore) -> bool {
         let stem = sanitize_name(name);

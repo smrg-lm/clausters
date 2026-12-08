@@ -1,0 +1,362 @@
+//! **The effects of the multitrack, in its window**: the panel of the shared
+//! component ([`crate::effects`]) right of the tracks (View > Effects), over
+//! the chain of the master, of a track or of the box held, and the verbs a
+//! script and the Effects menu call over any chain.
+//!
+//! Every change of a chain is one edit, `SetEffects` stating it whole, so a
+//! hand's insert, a script's value and a paste of settings are each one
+//! entry of the history and are saved with the multitrack. What the panel
+//! shows (the browser's filters, the chain chosen, the effect chosen, its
+//! page) is the window's and enters no history.
+
+use super::*;
+use crate::effects::Said;
+use clausters_document::NodeId;
+use clausters_document::multitrack::{ChainOwner, Effect};
+
+/// The verb that shows and hides the effects' panel, View > Effects.
+pub const EFFECTS_PANEL_VERB: &str = "effects_panel";
+
+/// **The effects' verbs**, by name: the panel shown or hidden, the chain it
+/// shows, and each edit of a chain, which a script names with its numbers in
+/// one object (`owner`, `def`, `effect`, `to`, `control`, `value`,
+/// `bypass`, `into`).
+pub const EFFECTS_VERBS: &[&str] = &[
+    EFFECTS_PANEL_VERB,
+    "show_effects",
+    "insert_effect",
+    "remove_effect",
+    "move_effect",
+    "bypass_effect",
+    "set_effect",
+    "copy_effects",
+];
+
+/// The choice of whose chain the panel shows.
+const OWNER: &str = "fx:owner";
+
+/// **Every widget of the effects' panel, by name**, for the holder to
+/// number with its dialogs.
+#[must_use]
+pub fn effects_names() -> Vec<String> {
+    let mut names = crate::effects::names();
+    names.push(OWNER.to_string());
+    names
+}
+
+/// **What an effects' verb is handed by a script**, beside its name.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+struct Args {
+    /// The chain: `"master"`, `{"track": id}` or `{"region": id}`; the one
+    /// the panel shows when none is named.
+    #[serde(default)]
+    owner: Option<ChainOwner>,
+    /// The def an insert adds.
+    #[serde(default)]
+    def: Option<String>,
+    /// What an insert's effect is called, when not its def's name.
+    #[serde(default)]
+    name: Option<String>,
+    /// The effect, by its id in its chain.
+    #[serde(default)]
+    effect: Option<u64>,
+    /// Where a move puts it, or where an insert does: its place in the
+    /// chain, from the first.
+    #[serde(default)]
+    to: Option<usize>,
+    /// The control a set writes.
+    #[serde(default)]
+    control: Option<String>,
+    /// The value it writes.
+    #[serde(default)]
+    value: Option<f64>,
+    /// A bypass's state; the other one when none is given.
+    #[serde(default)]
+    bypass: Option<bool>,
+    /// The chain a copy appends to.
+    #[serde(default)]
+    into: Option<ChainOwner>,
+}
+
+impl MultitrackEditor {
+    /// Whether the effects' panel is shown.
+    #[must_use]
+    pub fn effects_panel(&self) -> bool {
+        self.effects_panel
+    }
+
+    /// **The catalog the effects' panel browses**, as the engine read its
+    /// def store: each row a def's entry with its `controls`.
+    pub fn set_catalog(&mut self, catalog: Vec<Value>) {
+        self.fx.catalog = catalog;
+    }
+
+    /// **The effects the last sound left out**, by holder and id: a def
+    /// nobody holds, or one too wide for its bus. What the chain shows as
+    /// not heard.
+    pub fn set_unplayed(&mut self, unplayed: Vec<(String, u64)>) {
+        self.fx_unplayed = unplayed;
+    }
+
+    /// **Whose chain the panel shows**, and what it is called: the master,
+    /// each track, and the box held first.
+    fn chain_owners(&self) -> Vec<(String, ChainOwner)> {
+        let multitrack = self.multitrack();
+        let mut owners = vec![("Master".to_string(), ChainOwner::Master)];
+        for (i, track) in multitrack.tracks.iter().enumerate() {
+            let name = track
+                .name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| format!("Track {}", i + 1));
+            owners.push((name, ChainOwner::Track(track.id)));
+        }
+        let mut regions: Vec<NodeId> = self.held.first().copied().into_iter().collect();
+        if let ChainOwner::Region(id) = self.fx_owner
+            && !regions.contains(&id)
+        {
+            regions.push(id);
+        }
+        for id in regions {
+            if let Some((_, _, region)) = multitrack.locate(id) {
+                let name = region.name.clone().unwrap_or_else(|| format!("{}", id.0));
+                owners.push((format!("Box {name}"), ChainOwner::Region(id)));
+            }
+        }
+        owners
+    }
+
+    /// **The chain the panel shows**: its owner's, the master's when the
+    /// owner is gone.
+    fn shown_chain(&self) -> (ChainOwner, String, Vec<Effect>) {
+        let owners = self.chain_owners();
+        let (name, owner) = owners
+            .iter()
+            .find(|(_, o)| *o == self.fx_owner)
+            .cloned()
+            .unwrap_or_else(|| owners[0].clone());
+        let chain = self.multitrack().chain(owner).cloned().unwrap_or_default();
+        (owner, name, chain)
+    }
+
+    /// **The effects' panel's section**, or `None` when it is hidden or
+    /// the holder numbered none of its widgets.
+    pub(super) fn effects_section(&self) -> Option<Value> {
+        if !self.effects_panel || !self.has_document() || !self.dialogs.ids.contains_key(OWNER) {
+            return None;
+        }
+        let (owner, name, chain) = self.shown_chain();
+        let owners = self.chain_owners();
+        let index = owners.iter().position(|(_, o)| *o == owner).unwrap_or(0);
+        let choice = json!({"type": "choice", "id": self.dialogs.ids.get(OWNER),
+            "options": owners.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+            "index": index});
+        let holder = owner_path(owner);
+        let unheard: Vec<u64> = self
+            .fx_unplayed
+            .iter()
+            .filter(|(h, _)| *h == holder)
+            .map(|(_, id)| *id)
+            .collect();
+        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain);
+        if !unheard.is_empty() {
+            let names: Vec<String> = chain
+                .iter()
+                .filter(|e| unheard.contains(&e.id))
+                .map(|e| e.name.clone().unwrap_or_else(|| e.def.clone()))
+                .collect();
+            parts[1].1.push(crate::forms::help(&format!(
+                "Not heard: {} (no def of that name, or too wide for the bus).",
+                names.join(", ")
+            )));
+        }
+        let mut all: Vec<(&str, Vec<Value>)> = vec![("", vec![choice])];
+        all.extend(parts.iter().map(|(t, w)| (t.as_str(), w.clone())));
+        crate::panels::parted_section("Effects", all)
+    }
+
+    /// **What the effects' panel is corrected with**, when the chain it
+    /// shows moved.
+    #[must_use]
+    pub fn effects_corrections(&self) -> Vec<Correction> {
+        if !self.effects_panel || !self.has_document() {
+            return Vec::new();
+        }
+        let (_, _, chain) = self.shown_chain();
+        self.fx
+            .corrections(&self.dialogs.ids, &chain)
+            .into_iter()
+            .map(|(id, props)| Correction {
+                widget: i64::from(id),
+                props: Value::Object(props),
+            })
+            .collect()
+    }
+
+    /// **A widget of the effects' panel spoke**: `None` for a widget that
+    /// is not the panel's.
+    pub(super) fn effects_event(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        let name = self.dialogs.name(widget)?.to_string();
+        if name == OWNER {
+            let index = values
+                .first()
+                .and_then(Value::as_f64)
+                .or_else(|| tag.parse::<f64>().ok())?;
+            let owners = self.chain_owners();
+            let at = (index.round().max(0.0) as usize).min(owners.len() - 1);
+            self.fx_owner = owners[at].1;
+            self.fx.selected = 0;
+            self.fx.page = 0;
+            out.restructure = true;
+            return Some((None, Vec::new()));
+        }
+        let (owner, _, chain) = self.shown_chain();
+        let said = self.fx.said(&name, tag, values, &chain)?;
+        Some(match said {
+            Said::Shown { restructure } => {
+                out.restructure |= restructure;
+                (None, Vec::new())
+            }
+            Said::Chain(effects, label) => self.chain_edited(owner, effects, label, out),
+        })
+    }
+
+    /// **Chain `owner` is `effects` now**: one edit, labelled `label`.
+    fn chain_edited(
+        &mut self,
+        owner: ChainOwner,
+        effects: Vec<Effect>,
+        label: &str,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let payload = serde_json::to_value(MultitrackIntent::SetEffects { owner, effects })
+            .unwrap_or_default();
+        let (reason, mut corrections) = self.edited(vec![payload], label.into(), out);
+        // a chain of another length is a panel of other rows
+        out.restructure = true;
+        corrections.extend(self.effects_corrections());
+        (reason, corrections)
+    }
+
+    /// **An effects' verb**, from the window or a script.
+    pub(super) fn effects_verb(
+        &mut self,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if !self.has_document() {
+            return (Some("no file is open".into()), Vec::new());
+        }
+        let args: Args = values
+            .first()
+            .filter(|v| v.is_object())
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        if tag == EFFECTS_PANEL_VERB {
+            self.effects_panel = !self.effects_panel;
+            out.restructure = true;
+            out.catalog = self.effects_panel;
+            return (None, Vec::new());
+        }
+        let owner = args.owner.unwrap_or_else(|| self.shown_chain().0);
+        if tag == "show_effects" {
+            if self.multitrack().chain(owner).is_none() {
+                return (Some("no such chain".into()), Vec::new());
+            }
+            self.fx_owner = owner;
+            self.fx.selected = 0;
+            self.fx.page = 0;
+            out.restructure = true;
+            return (None, Vec::new());
+        }
+        let Some(chain) = self.multitrack().chain(owner).cloned() else {
+            return (Some("no such chain".into()), Vec::new());
+        };
+        let at = |chain: &[Effect]| -> Result<usize, String> {
+            match args.effect {
+                Some(id) => chain
+                    .iter()
+                    .position(|e| e.id == id)
+                    .ok_or_else(|| format!("the chain holds no effect {id}")),
+                None if chain.is_empty() => Err("the chain is empty".into()),
+                None => Ok(self.fx.selected.min(chain.len() - 1)),
+            }
+        };
+        let edited = match tag {
+            "insert_effect" => {
+                let Some(def) = args.def.as_deref() else {
+                    return (Some("an insert names its def".into()), Vec::new());
+                };
+                let mut effects = crate::effects::inserted(&chain, def);
+                if let Some(name) = &args.name
+                    && let Some(last) = effects.last_mut()
+                {
+                    last.name = Some(name.clone());
+                }
+                if let Some(to) = args.to {
+                    let last = effects.len() - 1;
+                    effects = crate::effects::moved(&effects, last, to);
+                }
+                Ok((effects, "insert an effect"))
+            }
+            "remove_effect" => {
+                at(&chain).map(|i| (crate::effects::removed(&chain, i), "remove an effect"))
+            }
+            "move_effect" => at(&chain).map(|i| {
+                let to = args.to.unwrap_or(i);
+                (crate::effects::moved(&chain, i, to), "move an effect")
+            }),
+            "bypass_effect" => at(&chain).map(|i| {
+                let bypass = args.bypass.unwrap_or(!chain[i].bypass);
+                (
+                    crate::effects::bypassed(&chain, i, bypass),
+                    "bypass an effect",
+                )
+            }),
+            "set_effect" => match (args.control.as_deref(), args.value) {
+                (Some(control), Some(value)) => at(&chain).map(|i| {
+                    (
+                        crate::effects::set(&chain, i, control, value),
+                        "set an effect",
+                    )
+                }),
+                _ => Err("a set names its control and its value".into()),
+            },
+            "copy_effects" => {
+                let Some(into) = args.into else {
+                    return (
+                        Some("a copy names the chain it goes into".into()),
+                        Vec::new(),
+                    );
+                };
+                let Some(to) = self.multitrack().chain(into).cloned() else {
+                    return (Some("no such chain".into()), Vec::new());
+                };
+                let effects = crate::effects::appended(&to, &chain);
+                return self.chain_edited(into, effects, "copy the effects", out);
+            }
+            _ => return (None, Vec::new()),
+        };
+        match edited {
+            Ok((effects, label)) => self.chain_edited(owner, effects, label, out),
+            Err(why) => (Some(why), Vec::new()),
+        }
+    }
+}
+
+/// The holder a chain's owner is in the playback's words: `master`,
+/// `track/<id>`, `region/<id>`.
+fn owner_path(owner: ChainOwner) -> String {
+    match owner {
+        ChainOwner::Master => "master".into(),
+        ChainOwner::Track(id) => format!("track/{}", id.0),
+        ChainOwner::Region(id) => format!("region/{}", id.0),
+    }
+}

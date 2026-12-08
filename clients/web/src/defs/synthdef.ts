@@ -65,6 +65,18 @@ export interface SynthDefSpec {
     name: string;
     controls: ControlSpec[];
     ugens: UgenSpec[];
+    metadata?: DefMetadata;
+}
+
+/**
+ * What a def's author states it is, where its `in` and `out` do not decide:
+ * its kind (`"effect"`, `"instrument"`, `"note_effect"`, `"analyzer"`) and
+ * what it does (`"reverb"`, `"eq"`, ...), read into the catalog a hand
+ * inserts effects from.
+ */
+export interface DefMetadata {
+    kind?: string;
+    tags?: string[];
 }
 
 /**
@@ -79,6 +91,12 @@ export interface SynthDefSpec {
 export class SynthDef {
     readonly name: string;
     readonly roots: Ugen[];
+    /**
+     * **What its author states it is**: its kind and its tags, sent with it
+     * and read into the catalog of effects and instruments where its `in` and
+     * `out` do not decide. Empty by default.
+     */
+    metadata: DefMetadata = {};
 
     constructor(name: string, ...roots: (Ugen | ChannelList)[]) {
         const flat: Ugen[] = [];
@@ -173,10 +191,12 @@ export class SynthDef {
             return d;
         };
 
+        const stated = this.metadata.kind !== undefined || (this.metadata.tags ?? []).length > 0;
         return {
             name: this.name,
             controls: controls.map(serControl),
             ugens: ordered.map(serUgen),
+            ...(stated ? { metadata: { ...this.metadata } } : {}),
         };
     }
 

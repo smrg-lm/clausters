@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Effects in the multitrack: a chain on a track, on a box and on the master.
+
+A track, a box and the master each have a **chain** of effects: what the box
+plays, then its track's, then the master's, each effect working on what the
+one before it made. An effect is a def the server holds -- a SynthDef here,
+and a FaustDef, a GraphDef or a hosted plugin's def alike -- whose ``in`` and
+``out`` controls name the bus it reads and the one it writes in place; its
+other controls are what its panel sets. Every change of a chain is one entry
+of the history, and the chains are saved with the multitrack.
+
+The script sends two effects, a low-pass filter (``darken``) and an echo
+(``echo``), renders a take of a chord and places it on a track. Then, as a
+script: the filter on the track, its cutoff set; the echo on the box; a copy
+of the track's chain on the master. View > Effects (``Alt+E``) shows the
+panel right of the tracks.
+
+What to do in the window:
+
+- **Choose a chain** at the top of the Effects panel: the master, the track,
+  or the box held (click the box first).
+- **Move a control** of the effect chosen: the filter's *freq*, the echo's
+  *mix*. It is heard as it moves, and Ctrl+Z takes it back.
+- **Bypass** the filter: the chord is bright again, with no click.
+- **Insert** from the browser: choose a row (the kind first, then a tag or a
+  family) and press *Insert*, or double click it.
+- **Up**, **Down** and **Remove** reorder and take out the effect chosen;
+  **Copy settings** and **Paste settings** carry its values to another of
+  the same def.
+
+Run it as a script (``python multitrack_effects.py``) or cell by cell
+(``# %%``). Needs a display and a GPU adapter.
+"""
+
+# %%
+import os
+import sys
+
+from clausters import Session, SoundFile, Synth, open_app
+from clausters.defs import SynthDef, out
+from clausters.defs.ugens import comb_c, control, in_, lpf, replace_out, sine
+from clausters.gui.editing import MultitrackFile
+
+SR = 48_000.0
+TAKE_DUR = 4.0
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out")
+os.makedirs(OUT, exist_ok=True)
+
+# %% [markdown]
+# ## Two effects
+# Each reads the bus its ``in`` names and writes the one its ``out`` names in
+# place: that is what makes a def an effect to the catalog. Its other
+# controls say how they are drawn, which is how its panel draws them; its
+# ``metadata`` says what it does, which the browser's tags read.
+
+# %%
+def effects(server) -> None:
+    darken = SynthDef("darken", replace_out(
+        control("out"),
+        lpf(in_(control("in")),
+            control("freq", 1200.0, min=200.0, max=8000.0, warp="exp", unit="Hz"))))
+    darken.metadata = {"tags": ["filter"]}
+    darken.send(server)
+    dry = in_(control("in"))
+    echo = SynthDef("echo", replace_out(
+        control("out"),
+        dry + comb_c(dry, 0.25, 2.0, max_delay=0.5) * control("mix", 0.4, min=0.0, max=1.0)))
+    echo.metadata = {"tags": ["delay"]}
+    echo.send(server)
+
+
+# %% [markdown]
+# ## A take on disk
+# A chord of three tones, written in `examples/out/`.
+
+# %%
+def gentake(name: str, expr, secs: float = TAKE_DUR) -> str:
+    """Render ``expr`` for ``secs`` seconds offline, write it in ``out/``,
+    and hand back the file's path."""
+    session = Session.nrt()          # beats == seconds
+    server = session.server
+    SynthDef(name, out(0.0, expr)).send(server)
+    node = Synth(name, server=server)
+    server.send_bundle_after(secs, ("/node_free", node.id))
+    stats = session.render(sample_rate=SR, channels=1)
+    path = os.path.join(OUT, f"multitrack_effects-{name}.wav")
+    SoundFile.write(path, list(stats.samples), 1, SR, sample_format="float")
+    return path
+
+
+CHORD = gentake("chord", (sine(523.25) + sine(659.25) + sine(783.99)) * 0.2)
+
+# %% [markdown]
+# ## The multitrack, and its chains
+# The effects sent to the session's server, which keeps them where the
+# multitrack's engine finds them; the chord placed on a track.
+
+# %%
+saved = MultitrackFile()
+saved.save(os.path.join(OUT, "multitrack_effects.clmt"))
+
+session = Session.live()
+effects(session.server)
+session.gui()          # the host, which holds the multitrack
+editor = open_app(saved, title="effects")
+
+chord = editor.import_audio([CHORD], place=False)[0]
+editor.place(chord, at=0.5)
+track = editor.multitrack.tracks[0]
+box = track.take_lanes[0].regions[0]
+
+# %% [markdown]
+# ## Chains, by a script
+# The filter on the track, its cutoff low; the echo on the box; the track's
+# chain copied to the master. Each is one entry of the history.
+
+# %%
+editor.insert_effect("darken", owner=track)
+darken = track.effects[0].id
+editor.set_effect(darken, "freq", 600.0, owner=track)
+editor.insert_effect("echo", owner=box)
+editor.copy_effects("master", owner=track)
+print([e.def_name for e in track.effects], [e.def_name for e in box.effects],
+      [e.def_name for e in editor.multitrack.master.effects])
+
+editor.effects_panel = True
+editor.show_effects(track)
+editor.transport.play()
+
+# %%
+if __name__ == "__main__" and not hasattr(sys, "ps1"):
+    editor.wait()
+    session.close()
+else:
+    print("open -- choose a chain in the Effects panel and move its controls")

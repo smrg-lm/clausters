@@ -1545,3 +1545,95 @@ fn a_graphs_port_reads_back_as_it_was_set() {
         Some(vec![OscType::Int(track), port, OscType::Float(1.0)])
     );
 }
+
+/// An effect that halves what it is given: `In` on its `in`, `ReplaceOut` on
+/// its `out`, as an insert's contract says.
+const HALVE: &str = r#"{
+    "name": "halve",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                 {"name": "by", "default": 0.5}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+        {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"control": 0}, {"const": 1}]},
+        {"kind": "In", "inputs": [{"ugen": 2}]},
+        {"kind": "Mul", "inputs": [{"ugen": 3}, {"control": 2}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]},
+        {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"control": 1}, {"const": 1}]},
+        {"kind": "ReplaceOut", "inputs": [{"ugen": 6}, {"ugen": 4}]}
+    ]
+}"#;
+
+/// **An effect on a track is heard, and a bypass fades it out and pauses
+/// it**: the track's open slot holds the def it is given, wired on its mix,
+/// what it was given kept on a bus of the caller's for its blend.
+#[test]
+fn an_effect_on_a_track_is_heard_and_bypassed() {
+    let mut s = session();
+    send_defs(&mut s, &[(1, 2)], 2);
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(HALVE.into()),
+        ],
+    );
+    s.settle_for(4);
+    dc(&mut s, 0, 48_000, 1.0);
+    one_box(&mut s, 48_000.0, 0.0);
+    send(&mut s, "/transport_play", vec![OscType::Int(0)]);
+    s.settle_for(2);
+    let (dry, _) = peaks(&mut s, 8);
+
+    // The dry bus is the caller's: two channels past the hardware.
+    send(
+        &mut s,
+        "/graph_addSlot",
+        vec![
+            OscType::Int(910),
+            OscType::String(mixer::FX_SLOT.into()),
+            OscType::Int(950),
+            OscType::String("halve".into()),
+            OscType::String(mixer::fx_dry_port(0)),
+            OscType::Float(100.0),
+            OscType::String(mixer::fx_dry_port(1)),
+            OscType::Float(101.0),
+            OscType::String(mixer::FX_SLOT_ID.into()),
+            OscType::Float(950.0),
+        ],
+    );
+    let refused = fails(&mut s);
+    assert!(refused.is_empty(), "nothing was refused: {refused:?}");
+    let (wet, _) = peaks(&mut s, 8);
+    assert!((wet / dry - 0.5).abs() < 0.02, "halved: {dry} -> {wet}");
+
+    // A port of the def is a port of the slot.
+    send(
+        &mut s,
+        "/node_set",
+        vec![
+            OscType::Int(950),
+            OscType::String("by".into()),
+            OscType::Float(0.25),
+        ],
+    );
+    s.settle_for(2);
+    let (quarter, _) = peaks(&mut s, 8);
+    assert!((quarter / dry - 0.25).abs() < 0.02, "a quarter: {quarter}");
+
+    // Bypassed: a fade back to what it was given, then the slot is paused.
+    send(
+        &mut s,
+        "/node_set",
+        vec![
+            OscType::Int(950),
+            OscType::String(mixer::FX_ON.into()),
+            OscType::Float(0.0),
+        ],
+    );
+    s.settle_for(2);
+    let _ = peaks(&mut s, 32);
+    let (bypassed, _) = peaks(&mut s, 8);
+    assert!((bypassed / dry - 1.0).abs() < 0.02, "as given: {bypassed}");
+}

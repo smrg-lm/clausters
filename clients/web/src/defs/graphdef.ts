@@ -25,6 +25,7 @@
 // 0; any other string value of a member control is the name of an internal
 // bus.
 
+import type { DefMetadata } from "./synthdef.ts";
 import type { MsgArg } from "../base/osc.ts";
 import type { Server } from "./server/index.ts";
 import { resolveServer } from "./wire.ts";
@@ -144,6 +145,7 @@ export interface GraphDefSpec {
     buses?: { name: string; rate: string; channels: number; external?: boolean }[];
     surface?: Record<string, Record<string, unknown>[]>;
     defaults?: Record<string, number>;
+    metadata?: DefMetadata;
 }
 
 /**
@@ -161,6 +163,13 @@ export class GraphDef {
     private readonly members_: MemberSpec[] = [];
     private readonly surface_: Record<string, Record<string, unknown>[]> = {};
     private readonly defaults_: Record<string, number> = {};
+
+    /**
+     * **What its author states it is**: its kind and its tags, sent with it
+     * and read into the catalog of effects and instruments where its external
+     * `in` and `out` buses do not decide. Empty by default.
+     */
+    metadata: DefMetadata = {};
 
     constructor(name: string) {
         this.name = String(name);
@@ -324,6 +333,9 @@ export class GraphDef {
         if (this.buses_.length > 0) spec.buses = this.buses_;
         if (Object.keys(this.surface_).length > 0) spec.surface = this.surface_;
         if (Object.keys(this.defaults_).length > 0) spec.defaults = this.defaults_;
+        if (this.metadata.kind !== undefined || (this.metadata.tags ?? []).length > 0) {
+            spec.metadata = { ...this.metadata };
+        }
         return spec;
     }
 

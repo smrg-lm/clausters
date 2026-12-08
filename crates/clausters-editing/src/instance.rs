@@ -54,7 +54,7 @@ use serde_json::Value;
 use clausters_core::graphs::mixer;
 
 use clausters_document::multitrack::nodes::{
-    Plan, PlannedClip, PlannedCurve, PlannedFeed, PlannedTrack, SourceInfo,
+    Plan, PlannedClip, PlannedCurve, PlannedEffect, PlannedFeed, PlannedTrack, SourceInfo,
 };
 
 /// What the crate calls a thing it asked a client to make.
@@ -86,6 +86,12 @@ pub enum Port {
     Buffer {
         /// The buffer's handle.
         buffer: Handle,
+    },
+    /// **A node's id**: what a def that acts on a node is told -- an
+    /// effect's blend pausing the slot it is in.
+    Node {
+        /// The node's handle.
+        node: Handle,
     },
 }
 
@@ -211,6 +217,20 @@ pub enum Op {
         /// The slot's name in that graph's surface.
         slot: String,
         /// Its ports.
+        ports: Ports,
+    },
+    /// **Add one more of an open slot, holding `def`**: an effect of a chain,
+    /// its def the one a hand inserted (`/graph_addSlot` with a def).
+    Insert {
+        /// What to call it.
+        handle: Handle,
+        /// The instance it goes in.
+        target: Handle,
+        /// The slot's name in that graph.
+        slot: String,
+        /// The def its open member holds.
+        def: String,
+        /// Its ports: the slot's own and the def's controls.
         ports: Ports,
     },
     /// Move a slot instance into another graph instance, re-wired there and
@@ -438,6 +458,21 @@ fn feed_handle(track: u64, channel: usize) -> Handle {
     format!("feed:{track}:{channel}")
 }
 
+fn clip_feed_handle(region: u64, channel: usize) -> Handle {
+    format!("clipfeed:{region}:{channel}")
+}
+
+/// **An effect of a chain**: the slot it is in, by its holder's handle and
+/// its id in the holder's chain.
+fn effect_handle(holder: &str, id: u64) -> Handle {
+    format!("fx:{holder}:{id}")
+}
+
+/// The bus an effect keeps what it was given on, for its blend.
+fn dry_bus_handle(holder: &str, id: u64) -> Handle {
+    format!("fxdry:{holder}:{id}")
+}
+
 fn curve_handle(id: u64) -> Handle {
     format!("curve:{id}")
 }
@@ -485,6 +520,10 @@ struct CurveState {
     /// Which making of that owner the port was mapped on. See
     /// [`ClipState::generation`].
     owner_generation: u32,
+    /// **The holder whose chain the owner is an effect of**, when the curve
+    /// drives an effect's control rather than its holder's strip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chain: Option<Handle>,
     port: String,
     table: Vec<f32>,
     generation: u32,
@@ -530,6 +569,23 @@ pub struct Instance {
     /// The boxes of notes holding a bus for their voices, by region.
     #[serde(default)]
     voices: BTreeSet<u64>,
+    /// **The chains that are sounding**, by their holder's handle: each
+    /// effect's id, and what it was last told.
+    #[serde(default)]
+    chains: BTreeMap<Handle, Vec<(u64, EffectState)>>,
+    /// **How many times each holder's chain has been made**, as
+    /// [`Instance::makings`] counts boxes: a curve over an effect's control
+    /// is mapped again on a chain made again.
+    #[serde(default)]
+    chain_makings: BTreeMap<Handle, u32>,
+}
+
+/// What an effect is, once it is sounding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct EffectState {
+    def: String,
+    ports: Ports,
+    bypass: bool,
 }
 
 /// The ports the **hand** writes: everything a curve is not driving.
@@ -551,6 +607,16 @@ fn hand_ports(ports: &[(&str, f32)], curves: &[PlannedCurve]) -> Ports {
         .iter()
         .filter(|(port, _)| !curves.iter().any(|curve| curve.port == *port))
         .map(|(port, value)| ((*port).to_string(), Port::from(*value)))
+        .collect()
+}
+
+/// The curves over a holder's own strip, leaving out those over an effect of
+/// its chain.
+fn strip_curves(curves: &[PlannedCurve]) -> Vec<PlannedCurve> {
+    curves
+        .iter()
+        .filter(|c| c.effect.is_none())
+        .cloned()
         .collect()
 }
 
@@ -582,6 +648,7 @@ impl Instance {
             || !self.readers.is_empty()
             || !self.curves.is_empty()
             || self.voice_group
+            || !self.chains.is_empty()
     }
 
     /// Which control bus run each track's meters write, by track -- what a host
@@ -674,9 +741,197 @@ impl Instance {
             });
             self.voice_group = true;
         }
+        for graph in &plan.graphs {
+            // a mono effect's graph, before the slot that holds it
+            if let Some(name) = graph.get("name").and_then(Value::as_str)
+                && self.sent.insert(name.to_string())
+            {
+                ops.push(Op::Def {
+                    family: "graph".into(),
+                    spec: graph.clone(),
+                });
+                ops.push(Op::Barrier);
+            }
+        }
         self.tracks(&plan.tracks, &mut ops);
+        self.chain(MULTITRACK, &plan.master_effects, &[], &mut ops);
         self.reap_curves(plan, &mut ops);
         ops
+    }
+
+    /// **A holder's chain made to be what `planned` says**, `curves` the
+    /// holder's curves (those over an effect's control are this chain's).
+    ///
+    /// An effect is a slot of the holder's graph, and a slot is added at the
+    /// head of its graph, so the chain's order is the order its effects were
+    /// added in, backwards: a chain whose effects or their order changed is
+    /// made again whole, last effect first. Otherwise only what moved is
+    /// told: a control's value, a bypass (a fade to what it was given, after
+    /// which the effect pauses itself) or its end (the slot run again and
+    /// faded in).
+    fn chain(
+        &mut self,
+        holder: &str,
+        planned: &[PlannedEffect],
+        curves: &[PlannedCurve],
+        ops: &mut Vec<Op>,
+    ) {
+        let held = self.chains.get(holder).cloned().unwrap_or_default();
+        let same = held.len() == planned.len()
+            && held
+                .iter()
+                .zip(planned)
+                .all(|((id, state), effect)| *id == effect.id && state.def == effect.def);
+        let ports_of = |effect: &PlannedEffect| -> Ports {
+            let driven: Vec<&str> = curves
+                .iter()
+                .filter(|c| c.effect == Some(effect.id))
+                .map(|c| c.port.as_str())
+                .collect();
+            effect
+                .ports
+                .iter()
+                .filter(|(port, _)| !driven.contains(&port.as_str()))
+                .map(|(port, value)| (port.clone(), Port::from(*value)))
+                .collect()
+        };
+        let mut now = Vec::new();
+        if same {
+            for ((id, state), effect) in held.iter().zip(planned) {
+                let handle = effect_handle(holder, *id);
+                let ports = ports_of(effect);
+                let mut moved = moved(&ports, &state.ports);
+                match (state.bypass, effect.bypass) {
+                    (false, true) => {
+                        moved.insert(mixer::FX_ON.into(), Port::Number(0.0));
+                    }
+                    (true, false) => {
+                        ops.push(Op::Run {
+                            handle: handle.clone(),
+                            run: true,
+                        });
+                        moved.insert(mixer::FX_ON.into(), Port::Number(1.0));
+                    }
+                    _ => {}
+                }
+                if !moved.is_empty() {
+                    ops.push(Op::Set {
+                        handle,
+                        ports: moved,
+                    });
+                }
+                now.push((
+                    *id,
+                    EffectState {
+                        def: effect.def.clone(),
+                        ports,
+                        bypass: effect.bypass,
+                    },
+                ));
+            }
+            self.chains.insert(holder.to_string(), now);
+            return;
+        }
+        self.free_chain(holder, true, ops);
+        if planned.is_empty() {
+            return;
+        }
+        for effect in planned.iter().rev() {
+            let handle = effect_handle(holder, effect.id);
+            let dry = dry_bus_handle(holder, effect.id);
+            ops.push(Op::AudioBus {
+                handle: dry.clone(),
+                channels: effect.channels,
+            });
+            let mut ports = ports_of(effect);
+            let state = EffectState {
+                def: effect.def.clone(),
+                ports: ports.clone(),
+                bypass: effect.bypass,
+            };
+            ports.insert(
+                mixer::FX_ON.into(),
+                Port::Number(if effect.bypass { 0.0 } else { 1.0 }),
+            );
+            ports.insert(
+                mixer::FX_SLOT_ID.into(),
+                Port::Node {
+                    node: handle.clone(),
+                },
+            );
+            for channel in 0..effect.channels {
+                ports.insert(
+                    mixer::fx_dry_port(channel),
+                    Port::Bus {
+                        bus: dry.clone(),
+                        offset: channel,
+                    },
+                );
+            }
+            ops.push(Op::Insert {
+                handle,
+                target: holder.to_string(),
+                slot: mixer::FX_SLOT.into(),
+                def: effect.def.clone(),
+                ports,
+            });
+            now.push((effect.id, state));
+        }
+        now.reverse();
+        *self.chain_makings.entry(holder.to_string()).or_default() += 1;
+        self.chains.insert(holder.to_string(), now);
+    }
+
+    /// **A holder's chain, gone**: its effects freed when `freeing` (not when
+    /// the holder is going, which takes them), the buses they kept what they
+    /// were given on given back either way. Answers the effects' handles.
+    fn free_chain(&mut self, holder: &str, freeing: bool, ops: &mut Vec<Op>) -> Vec<Handle> {
+        let Some(held) = self.chains.remove(holder) else {
+            return Vec::new();
+        };
+        let mut handles = Vec::new();
+        for (id, _) in held {
+            let handle = effect_handle(holder, id);
+            if freeing {
+                ops.push(Op::Free {
+                    handle: handle.clone(),
+                    forget: Vec::new(),
+                });
+            }
+            ops.push(Op::FreeBus {
+                handle: dry_bus_handle(holder, id),
+            });
+            handles.push(handle);
+        }
+        handles
+    }
+
+    /// **The curves over the effects of a holder's chain**, each mapped on
+    /// the slot of the effect it drives.
+    fn chain_curves(&mut self, holder: &str, curves: &[PlannedCurve], ops: &mut Vec<Op>) {
+        let making = self.chain_makings.get(holder).copied().unwrap_or(0);
+        let held: Vec<u64> = self
+            .chains
+            .get(holder)
+            .map(|c| c.iter().map(|(id, _)| *id).collect())
+            .unwrap_or_default();
+        for curve in curves {
+            let Some(effect) = curve.effect.filter(|e| held.contains(e)) else {
+                continue;
+            };
+            let owner = effect_handle(holder, effect);
+            self.curves(
+                &owner,
+                false,
+                effect,
+                making,
+                std::slice::from_ref(curve),
+                ops,
+            );
+            if let Some(state) = self.curves.get_mut(&curve.id.0) {
+                state.chain = Some(holder.to_string());
+            }
+        }
     }
 
     /// **Everything, freed.** The multitrack itself is untouched: what an instance
@@ -700,6 +955,13 @@ impl Instance {
             .collect();
         under.extend(self.clips.keys().map(|id| clip_handle(*id)));
         under.extend(self.readers.keys().cloned());
+        // every chain goes with its holder; the buses its effects kept what
+        // they were given on are this instance's, and given back
+        let holders: Vec<Handle> = self.chains.keys().cloned().collect();
+        for holder in holders {
+            under.extend(self.free_chain(&holder, false, &mut ops));
+        }
+        self.chain_makings.clear();
 
         for (id, curve) in std::mem::take(&mut self.curves) {
             ops.push(Op::FreeBuffer {
@@ -788,7 +1050,7 @@ impl Instance {
                     ("width", track.width),
                     ("mute", track.mute),
                 ],
-                &track.curves,
+                &strip_curves(&track.curves),
             );
             // **What a `set` cannot express**: a track of another width is
             // another track graph, in another slot of the tracks' group, so
@@ -836,9 +1098,22 @@ impl Instance {
                     );
                 }
             }
-            self.curves(&track_handle(id), false, id, 0, &track.curves, ops);
+            let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = track
+                .curves
+                .iter()
+                .cloned()
+                .partition(|c| c.effect.is_none());
+            self.curves(&track_handle(id), false, id, 0, &strip, ops);
             self.clips(id, &track.clips, &clips, ops);
-            self.feed(id, track.feed.as_ref(), ops);
+            self.feed_on(
+                &track_handle(id),
+                &format!("feed:{id}:"),
+                &|channel| feed_handle(id, channel),
+                track.feed.as_ref(),
+                ops,
+            );
+            self.chain(&track_handle(id), &track.effects, &effects, ops);
+            self.chain_curves(&track_handle(id), &effects, ops);
         }
         let gone: Vec<u64> = self
             .tracks
@@ -898,7 +1173,7 @@ impl Instance {
             seen.insert(id);
             let mut ports = hand_ports(
                 &[("gain", clip.gain), ("pan", clip.pan), ("mute", clip.mute)],
-                &clip.curves,
+                &strip_curves(&clip.curves),
             );
             // **A box of notes reads the bus its voices write**, one port per
             // channel: the bus is this instance's to ask for, and it is asked
@@ -986,8 +1261,29 @@ impl Instance {
                     track,
                 },
             );
-            self.curves(&clip_handle(id), true, id, generation, &clip.curves, ops);
+            let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = clip
+                .curves
+                .iter()
+                .cloned()
+                .partition(|c| c.effect.is_none());
+            self.curves(&clip_handle(id), true, id, generation, &strip, ops);
             self.readers(id, clip, ops);
+            if clip.feed.is_some()
+                || self
+                    .readers
+                    .keys()
+                    .any(|h| h.starts_with(&format!("clipfeed:{id}:")))
+            {
+                self.feed_on(
+                    &clip_handle(id),
+                    &format!("clipfeed:{id}:"),
+                    &|channel| clip_feed_handle(id, channel),
+                    clip.feed.as_ref(),
+                    ops,
+                );
+            }
+            self.chain(&clip_handle(id), &clip.effects, &effects, ops);
+            self.chain_curves(&clip_handle(id), &effects, ops);
         }
         // A clip the plan holds on another track is not gone: it moves when
         // that track is reached, whichever comes first.
@@ -1007,7 +1303,18 @@ impl Instance {
     /// **A track's own take**: one reader per channel in its feed slot, its
     /// buffer and its length set when they move. An edit of the track's
     /// regions changes neither, so it makes and frees nothing here.
-    fn feed(&mut self, track: u64, feed: Option<&PlannedFeed>, ops: &mut Vec<Op>) {
+    ///
+    /// A region read apart is the same, on its clip ([`PlannedClip::feed`]):
+    /// `target` is whose feed slot, `prefix` what its readers' handles start
+    /// with and `handle` each one's.
+    fn feed_on(
+        &mut self,
+        target: &str,
+        prefix: &str,
+        handle: &dyn Fn(usize) -> Handle,
+        feed: Option<&PlannedFeed>,
+        ops: &mut Vec<Op>,
+    ) {
         let mut seen = BTreeSet::new();
         for (channel, buffer) in feed
             .map(|f| f.buffers.as_slice())
@@ -1015,7 +1322,7 @@ impl Instance {
             .iter()
             .enumerate()
         {
-            let handle = feed_handle(track, channel);
+            let handle = handle(channel);
             seen.insert(handle.clone());
             let ports: Ports = [
                 (mixer::BUF, f64::from(*buffer)),
@@ -1028,7 +1335,7 @@ impl Instance {
             match self.readers.get(&handle) {
                 None => ops.push(Op::Slot {
                     handle: handle.clone(),
-                    target: track_handle(track),
+                    target: target.to_string(),
                     slot: mixer::FEED_SLOT.into(),
                     ports: ports.clone(),
                 }),
@@ -1044,11 +1351,10 @@ impl Instance {
             }
             self.readers.insert(handle, ports);
         }
-        let prefix = format!("feed:{track}:");
         let gone: Vec<String> = self
             .readers
             .keys()
-            .filter(|handle| handle.starts_with(&prefix) && !seen.contains(*handle))
+            .filter(|handle| handle.starts_with(prefix) && !seen.contains(*handle))
             .cloned()
             .collect();
         for handle in gone {
@@ -1230,6 +1536,7 @@ impl Instance {
                             owner_is_clip,
                             owner_id,
                             owner_generation: generation,
+                            chain: None,
                             port: curve.port.clone(),
                             table: curve.table.clone(),
                             generation: 0,
@@ -1294,6 +1601,7 @@ impl Instance {
                             owner_is_clip,
                             owner_id,
                             owner_generation: generation,
+                            chain: held.chain.clone(),
                             port: curve.port.clone(),
                             table: curve.table.clone(),
                             generation: table_generation,
@@ -1327,10 +1635,13 @@ impl Instance {
             // table entry went with the free, which is a lookup that has no
             // answer. The curve's own node, buffer and bus still go: those are
             // this instance's and outlive whatever the port belonged to.
-            let owner_here = if curve.owner_is_clip {
-                self.clips.contains_key(&curve.owner_id)
-            } else {
-                self.tracks.contains_key(&curve.owner_id)
+            let owner_here = match &curve.chain {
+                Some(holder) => self.chains.get(holder).is_some_and(|c| {
+                    c.iter()
+                        .any(|(id, _)| effect_handle(holder, *id) == curve.owner)
+                }),
+                None if curve.owner_is_clip => self.clips.contains_key(&curve.owner_id),
+                None => self.tracks.contains_key(&curve.owner_id),
             };
             if owner_here {
                 ops.push(Op::Unmap {
@@ -1370,13 +1681,14 @@ impl Instance {
     /// when its track's group is going, since freeing a group frees what is
     /// inside it.
     fn free_clip(&mut self, id: u64, freeing: bool, ops: &mut Vec<Op>) {
-        let prefix = format!("reader:{id}:");
-        let readers: Vec<Handle> = self
+        let prefixes = [format!("reader:{id}:"), format!("clipfeed:{id}:")];
+        let mut readers: Vec<Handle> = self
             .readers
             .keys()
-            .filter(|handle| handle.starts_with(&prefix))
+            .filter(|handle| prefixes.iter().any(|p| handle.starts_with(p.as_str())))
             .cloned()
             .collect();
+        readers.extend(self.free_chain(&clip_handle(id), false, ops));
         for handle in &readers {
             self.readers.remove(handle);
         }
@@ -1399,6 +1711,7 @@ impl Instance {
     /// meters only have to leave the table -- which is what the track id in them
     /// is for. The buses are not the group's, so they are given back.
     fn free_track(&mut self, id: u64, ops: &mut Vec<Op>) {
+        let chain = self.free_chain(&track_handle(id), false, ops);
         let mine: Vec<u64> = self
             .clips
             .iter()
@@ -1406,6 +1719,7 @@ impl Instance {
             .map(|(region, _)| *region)
             .collect();
         let mut forget = vec![meter_handle(id, 0), meter_handle(id, 1)];
+        forget.extend(chain);
         let prefix = format!("feed:{id}:");
         let feeds: Vec<String> = self
             .readers
@@ -2316,6 +2630,198 @@ mod tests {
         assert!(
             !ops.iter().any(|op| matches!(op, Op::Unmap { .. })),
             "{ops:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    use clausters_document::multitrack::nodes::{EffectDef, plan};
+    use clausters_document::multitrack::{Automation, Effect, Multitrack, Track};
+    use clausters_document::points::Point;
+    use clausters_document::{NodeId, Opaque, Second};
+    use serde_json::json;
+
+    fn defs() -> HashMap<String, EffectDef> {
+        let stereo = EffectDef {
+            inputs: 2,
+            controls: vec!["in".into(), "out".into(), "room".into()],
+        };
+        let mono = EffectDef {
+            inputs: 1,
+            controls: vec!["in".into(), "out".into(), "freq".into()],
+        };
+        HashMap::from([
+            ("verb".into(), stereo.clone()),
+            ("eq".into(), stereo),
+            ("hp".into(), mono),
+        ])
+    }
+
+    fn planned(multitrack: &Multitrack) -> Plan {
+        let mut plan = plan(multitrack, 48_000.0, &HashMap::new());
+        plan.fit_effects(&defs());
+        plan
+    }
+
+    fn inserts(ops: &[Op]) -> Vec<(String, String)> {
+        ops.iter()
+            .filter_map(|op| match op {
+                Op::Insert { handle, def, .. } => Some((handle.clone(), def.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn with_chain(chain: Vec<Effect>) -> Multitrack {
+        let mut multitrack = Multitrack::default();
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track.effects = chain;
+        multitrack.tracks.push(track);
+        multitrack
+    }
+
+    /// **A chain is inserted last effect first**, so a slot added at the head
+    /// of its graph leaves them in the chain's order; a value is a set, a
+    /// bypass a fade, and a new order the chain made again.
+    #[test]
+    fn a_chain_is_inserted_in_its_order_and_told_what_moves() {
+        let mut verb = Effect::new(1, "verb");
+        verb.values.insert("room".into(), 0.5);
+        let mut multitrack = with_chain(vec![Effect::new(2, "eq"), verb]);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert_eq!(
+            inserts(&ops),
+            vec![
+                ("fx:track:1:1".into(), "verb".into()),
+                ("fx:track:1:2".into(), "eq".into())
+            ]
+        );
+        let Some(Op::Insert { ports, .. }) = ops
+            .iter()
+            .find(|op| matches!(op, Op::Insert { def, .. } if def == "verb"))
+        else {
+            panic!("the reverb is inserted");
+        };
+        assert_eq!(ports["room"], Port::Number(0.5));
+        assert_eq!(
+            ports[mixer::FX_SLOT_ID],
+            Port::Node {
+                node: "fx:track:1:1".into()
+            }
+        );
+
+        multitrack.tracks[0].effects[1]
+            .values
+            .insert("room".into(), 0.8);
+        multitrack.tracks[0].effects[0].bypass = true;
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(inserts(&ops).is_empty(), "nothing made again: {ops:?}");
+        assert!(ops.iter().any(|op| matches!(op, Op::Set { handle, ports }
+            if handle == "fx:track:1:2" && ports[mixer::FX_ON] == Port::Number(0.0))));
+        assert!(ops.iter().any(|op| matches!(op, Op::Set { handle, ports }
+            if handle == "fx:track:1:1" && ports["room"] == Port::from(0.8f32))));
+
+        // unbypassed: run again and faded in
+        multitrack.tracks[0].effects[0].bypass = false;
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Run { handle, run: true } if handle == "fx:track:1:2"))
+        );
+
+        // moved: the chain made again, in its new order
+        multitrack.tracks[0].effects.reverse();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Free { handle, .. } if handle == "fx:track:1:2"))
+        );
+        assert_eq!(
+            inserts(&ops),
+            vec![
+                ("fx:track:1:2".into(), "eq".into()),
+                ("fx:track:1:1".into(), "verb".into())
+            ]
+        );
+
+        // removed: freed, and its bus given back
+        multitrack.tracks[0].effects.clear();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::FreeBus { handle } if handle == "fxdry:track:1:1"))
+        );
+    }
+
+    /// A mono effect on a stereo track is played on each channel by a graph
+    /// of its own, sent first; one the store does not hold is not played.
+    #[test]
+    fn a_mono_effect_plays_on_each_channel_and_an_unknown_one_not_at_all() {
+        let multitrack = with_chain(vec![Effect::new(1, "hp"), Effect::new(2, "nothing")]);
+        let mut plan = plan(&multitrack, 48_000.0, &HashMap::new());
+        let left = plan.fit_effects(&defs());
+        assert_eq!(left, vec![("track/1".to_string(), 2)]);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&plan, 1.0, 1);
+        let graph = mixer::mono_name("hp", 2);
+        let sent = ops
+            .iter()
+            .position(|op| matches!(op, Op::Def { spec, .. } if spec["name"] == graph.as_str()));
+        let inserted = ops
+            .iter()
+            .position(|op| matches!(op, Op::Insert { def, .. } if *def == graph));
+        assert!(
+            sent.is_some() && sent < inserted,
+            "the graph before its slot"
+        );
+    }
+
+    /// **The master's chain is the multitrack's**, and a curve over an
+    /// effect's control is mapped on that effect's slot, its value left to it.
+    #[test]
+    fn the_master_holds_a_chain_and_a_curve_drives_an_effect() {
+        let mut multitrack = with_chain(vec![Effect::new(1, "verb")]);
+        multitrack.master.effects.push(Effect::new(1, "eq"));
+        let mut curve =
+            Automation::new(NodeId(5), Opaque(json!({"owner": "fx/1", "port": "room"})));
+        curve.points = vec![
+            Point {
+                at: Second(0.0),
+                value: 0.0,
+                data: Opaque::none(),
+            },
+            Point {
+                at: Second(1.0),
+                value: 1.0,
+                data: Opaque::none(),
+            },
+        ];
+        multitrack.tracks[0].automation.push(curve);
+        multitrack.tracks[0].effects[0]
+            .values
+            .insert("room".into(), 0.3);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(inserts(&ops).contains(&("fx:multitrack:1".into(), "eq".into())));
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Map { handle, port, .. }
+            if handle == "fx:track:1:1" && port == "room"))
+        );
+        let Some(Op::Insert { ports, .. }) = ops
+            .iter()
+            .find(|op| matches!(op, Op::Insert { def, .. } if def == "verb"))
+        else {
+            panic!("the reverb is inserted");
+        };
+        assert!(
+            !ports.contains_key("room"),
+            "the curve's port is the curve's"
         );
     }
 }

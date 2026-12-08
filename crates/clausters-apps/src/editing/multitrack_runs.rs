@@ -1046,6 +1046,10 @@ impl Editing {
                 json!({"app": "audio", "paths": [path]}),
             ));
         }
+        // the effects' panel opened: the catalog it browses, read now
+        if outcome.catalog {
+            self.read_catalog(member);
+        }
         // the list shown or hidden: the window drawn again
         if outcome.restructure {
             ran.effects.push(effect("publish", json!({})));
@@ -1145,7 +1149,7 @@ impl Editing {
             let reads = track_reads(&multitrack, tracks.rate, &shapes, &BTreeSet::new());
             for read in &reads {
                 if let Some(track) = multitrack.tracks.iter_mut().find(|t| t.id == read.track)
-                    && !read.regions.is_empty()
+                    && (!read.regions.is_empty() || !read.apart.is_empty())
                 {
                     track.channels = read.channels;
                 }
@@ -1157,30 +1161,37 @@ impl Editing {
             return;
         };
         let mut seen = BTreeSet::new();
+        // **Each track's take, and each region read apart** (one with
+        // effects, `TrackRead::apart`): a take of its own, keyed by the
+        // region, which the clip its effects are inserts on plays
+        let mut takes: Vec<(NodeId, Vec<PlacedRegion>, u64, usize)> = Vec::new();
         for read in &reads {
-            if read.regions.is_empty() {
-                continue;
+            if !read.regions.is_empty() {
+                takes.push((read.track, read.regions.clone(), read.frames, read.channels));
             }
-            seen.insert(read.track);
+            for (placed, end) in &read.apart {
+                takes.push((placed.region, vec![placed.clone()], *end, read.channels));
+            }
+        }
+        for (reader, regions, frames, channels) in takes {
+            seen.insert(reader);
             let same = tracks
                 .taken
-                .get(&read.track)
-                .is_some_and(|(regions, feed)| {
-                    *regions == read.regions && feed.buffers.len() == read.channels
-                });
+                .get(&reader)
+                .is_some_and(|(held, feed)| *held == regions && feed.buffers.len() == channels);
             if same {
                 continue;
             }
             tracks.revision += 1;
             let take = HeldTake {
-                reader: read.track.0,
+                reader: reader.0,
                 revision: tracks.revision,
                 list: HeldList::Placed(PlacedList {
-                    regions: read.regions.clone().into(),
+                    regions: regions.clone().into(),
                     sources: Arc::clone(&sources),
-                    frames: read.frames,
+                    frames,
                 }),
-                channels: read.channels as u32,
+                channels: channels as u32,
                 rate: tracks.rate,
             };
             // a take the engine cannot read is the engine's to say; the track
@@ -1188,11 +1199,9 @@ impl Editing {
             if let Ok(buffers) = engine.take(member, &take, ids) {
                 let feed = PlannedFeed {
                     buffers,
-                    frames: read.frames as f64,
+                    frames: frames as f64,
                 };
-                tracks
-                    .taken
-                    .insert(read.track, (read.regions.clone(), feed));
+                tracks.taken.insert(reader, (regions, feed));
             }
         }
         let gone: Vec<NodeId> = tracks
@@ -1211,10 +1220,18 @@ impl Editing {
             .map(|(track, (_, feed))| (*track, feed.clone()))
             .collect();
         let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // **the defs its effects name, as the engine holds them**: what
+        // fits a chain to the bus it is on, read only when one has any
+        let named = effect_names(&multitrack);
+        if !named.is_empty() {
+            engine.read_defs(Some(&named));
+            tracks.playback.set_effect_defs(effect_defs(&engine.defs()));
+        }
         // an id space run out leaves what was made before it
         let _ = tracks
             .playback
             .sync_fed(&multitrack, tracks.rate, &feeds, 1.0, ids);
+        let unplayed: Vec<(String, u64)> = tracks.playback.unplayed().to_vec();
         // **The boxes of notes**: what they play, on the transport's lane
         if let Some(Member::Multitrack(editor)) = self.member(member) {
             let placed = editor.placed_notes();
@@ -1233,6 +1250,20 @@ impl Editing {
             .collect();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.set_meters(meters);
+            editor.set_unplayed(unplayed);
+        }
+    }
+
+    /// **The catalog an effects' panel browses**, read from the engine's
+    /// def store into member `member`'s window.
+    pub(super) fn read_catalog(&mut self, member: MemberId) {
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        engine.read_defs(None);
+        let catalog = engine.defs();
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            editor.set_catalog(catalog);
         }
     }
 
@@ -1361,4 +1392,44 @@ impl Editing {
                 .close_order(crate::application::histories::Object { member, id });
         }
     }
+}
+
+/// **The defs the chains of `multitrack` name**, each once.
+fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
+    let chains =
+        std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
+            std::iter::once(&t.effects).chain(
+                t.take_lanes
+                    .iter()
+                    .flat_map(|l| l.regions.iter().map(|r| &r.effects)),
+            )
+        }));
+    let mut names: Vec<String> = chains.flatten().map(|e| e.def.clone()).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// **The defs a catalog lists, as a chain is fitted with them**: each
+/// one's audio inputs and its controls' names.
+fn effect_defs(
+    catalog: &[Value],
+) -> HashMap<String, clausters_document::multitrack::nodes::EffectDef> {
+    catalog
+        .iter()
+        .filter_map(|row| {
+            let name = row["name"].as_str()?.to_string();
+            let controls = row["controls"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c["name"].as_str().map(str::to_string))
+                .collect();
+            let inputs = row["inputs"].as_u64().unwrap_or(0) as usize;
+            Some((
+                name,
+                clausters_document::multitrack::nodes::EffectDef { inputs, controls },
+            ))
+        })
+        .collect()
 }

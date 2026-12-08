@@ -142,3 +142,17 @@ fn a_field_the_client_added_and_this_build_has_no_name_for_survives() {
     let region = &multitrack.track(NodeId(40)).unwrap().take_lanes[0].regions[0];
     assert_eq!(region.extra["warp"]["mode"], "beats");
 }
+
+#[test]
+fn the_chains_the_client_wrote_are_read_here() {
+    let multitrack = vector();
+    let guitars = multitrack.track(NodeId(30)).unwrap();
+    let defs: Vec<&str> = guitars.effects.iter().map(|e| e.def.as_str()).collect();
+    assert_eq!(defs, ["eq", "verb"]);
+    assert_eq!(guitars.effects[0].values["gain"], -3.0);
+    assert!(guitars.effects[1].bypass);
+    assert_eq!(guitars.effects[1].id, 2, "a new effect takes the next id");
+    let region = &guitars.take_lanes[0].regions[0];
+    assert_eq!(region.effects[0].name.as_deref(), Some("wide"));
+    assert_eq!(multitrack.master.effects[0].values["ceiling"], -1.0);
+}

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: effects in the multitrack</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">Effects in the multitrack: a chain on a track, on a box and
+on the master.
+
+A track, a box and the master each have a <b>chain</b> of effects: what the box
+plays, then its track's, then the master's, each effect working on what the one
+before it made. An effect is a def the server holds -- a SynthDef here, and a
+FaustDef, a GraphDef or a hosted plugin's def alike -- whose <code>in</code>
+and <code>out</code> controls name the bus it reads and the one it writes in
+place; its other controls are what its panel sets. Every change of a chain is
+one entry of the history, and the chains are saved with the multitrack.
+
+The page sends two effects, a low-pass filter (<code>darken</code>) and an echo
+(<code>echo</code>), renders a take of a chord and places it on a track. Then,
+as a script: the filter on the track, its cutoff set; the echo on the box; a
+copy of the track's chain on the master. View &gt; Effects (<code>Alt+E</code>)
+shows the panel right of the tracks.
+
+What to do in the window: <b>choose a chain</b> at the top of the Effects
+panel (the master, the track, or the box held: click the box first);
+<b>move a control</b> of the effect chosen, the filter's <i>freq</i> or the
+echo's <i>mix</i>, heard as it moves and taken back by Ctrl+Z;
+<b>bypass</b> the filter, and the chord is bright again with no click;
+<b>insert</b> from the browser (choose a row, the kind first, then a tag or a
+family, and press <i>Insert</i>, or double click it); <b>Up</b>, <b>Down</b>
+and <b>Remove</b> reorder and take out the effect chosen, and <b>Copy
+settings</b> and <b>Paste settings</b> carry its values to another of the
+same def.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_effects.py,
+      call for call: the same two effects sent, the same take rendered offline
+      and written as the same file, the same multitrack saved, the same chains
+      inserted, set and copied. The files are in the page's own storage (the
+      origin private file system, `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-effects.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { combC, control, in_, lpf, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 4.0;
+
+      // ---- two effects ----
+      // Each reads the bus its `in` names and writes the one its `out` names
+      // in place: that is what makes a def an effect to the catalog. Its other
+      // controls say how they are drawn, which is how its panel draws them;
+      // its `metadata` says what it does, which the browser's tags read.
+      async function effects(server) {
+        const darken = new SynthDef("darken", replaceOut(
+          control("out"),
+          lpf(in_(control("in")),
+              control("freq", 1200.0, { min: 200.0, max: 8000.0, warp: "exp", unit: "Hz" }))));
+        darken.metadata = { tags: ["filter"] };
+        await darken.send(server);
+        const dry = in_(control("in"));
+        const echo = new SynthDef("echo", replaceOut(
+          control("out"),
+          dry.add(combC(dry, 0.25, 2.0, 0.5).mul(control("mix", 0.4, { min: 0.0, max: 1.0 })))));
+        echo.metadata = { tags: ["delay"] };
+        await echo.send(server);
+      }
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_effects-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- a take on disk ----
+        // A chord of three tones.
+        const CHORD = await gentake("chord", sine(523.25).add(sine(659.25)).add(sine(783.99)).mul(0.2));
+
+        // ---- the multitrack, and its chains ----
+        // The effects sent to the session's server, which keeps them where the
+        // multitrack's engine finds them; the chord placed on a track.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_effects.clmt");
+
+        const session = await Session.embed();
+        await effects(session.server);
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "effects", stage: $("stage") });
+
+        const chord = (await editor.importAudio([CHORD], { place: false }))[0];
+        await editor.place(chord, { at: 0.5 });
+        const track = editor.multitrack.tracks.item(0);
+        const box = track.takeLanes.item(0).regions.item(0);
+
+        // ---- chains, by a script ----
+        // The filter on the track, its cutoff low; the echo on the box; the
+        // track's chain copied to the master. Each is one entry of the history.
+        await editor.insertEffect("darken", { owner: track });
+        const darken = track.effects[0].id;
+        await editor.setEffect(darken, "freq", 600.0, { owner: track });
+        await editor.insertEffect("echo", { owner: box });
+        await editor.copyEffects("master", { owner: track });
+        log(`${track.effects.map((e) => e.defName)} ${box.effects.map((e) => e.defName)} ` +
+            `${editor.multitrack.master.effects.map((e) => e.defName)}`);
+
+        await editor.setEffectsPanel(true);
+        await editor.showEffects(track);
+        await editor.transport.play();
+
+        log("choose a chain in the Effects panel and move its controls");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

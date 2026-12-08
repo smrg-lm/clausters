@@ -865,3 +865,144 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
     assert_eq!(levels, 4, "the track meters its four channels: {meters}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A mono effect that scales what it is given by `by`.
+const MONO_HALVE: &str = r#"{
+    "name": "mono_halve",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                 {"name": "by", "default": 0.5}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+    ]
+}"#;
+
+/// **A region with effects is read apart and its effects are heard**: the
+/// application reads it into a take of its own, keyed by the region, which a
+/// clip of the track plays through its chain; the engine's def store says
+/// what the chain is fitted with.
+#[test]
+fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
+    use clausters_app_engine::held::Readers;
+    use clausters_apps::editing::held::HeldEngine;
+    use clausters_apps::takes::{HeldList, HeldTake};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::{EffectDef, PlannedFeed};
+    use clausters_editing::playback::{MultitrackPlayback, View};
+
+    let (path, values) = source("effects", 48_000, 24_000);
+    let mut region = region(0.0, 0.5, 0.0, 1.0, false);
+    region.fade_in = Some(Fade::of(Second(0.0)));
+    let dry = multitrack(region.clone());
+    let expected = read(&dry, &path, SR, values.len(), 24_000);
+    region.effects = vec![Effect::new(1, "mono_halve")];
+    let multitrack = multitrack(region);
+
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let packet = OscPacket::Message(OscMessage {
+        addr: "/def_send".into(),
+        args: vec![
+            OscType::String("synth".into()),
+            OscType::String(MONO_HALVE.into()),
+        ],
+    });
+    app.lock()
+        .unwrap()
+        .serve_local(&encode(&packet).unwrap(), 0);
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut readers = Readers::new(Arc::clone(&app));
+    // **the catalog the engine reads**: its width and its controls
+    let row = readers
+        .defs()
+        .into_iter()
+        .find(|row| row["name"] == "mono_halve")
+        .expect("the def is in the catalog");
+    assert_eq!(row["kind"], "effect");
+    assert_eq!(row["inputs"], 1);
+    let controls: Vec<&str> = row["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(controls, ["in", "out", "by"]);
+
+    let shapes = HashMap::from([(
+        SourceId(9),
+        SourceShape {
+            channels: 1,
+            frames: values.len() as u64,
+            rate: SR,
+        },
+    )]);
+    let track = track_reads(&multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    assert!(track.regions.is_empty(), "the region is read apart");
+    let (placed, frames) = track.apart[0].clone();
+    let sources = BTreeMap::from([(
+        SourceId(9),
+        PlacedSource::File(TakeFile {
+            path: path.as_str().into(),
+            peaks: None,
+            channels: 1,
+            frames: values.len() as u64,
+            rate: SR,
+        }),
+    )]);
+    let take = HeldTake {
+        reader: placed.region.0,
+        revision: 1,
+        list: HeldList::Placed(PlacedList {
+            regions: vec![placed.clone()].into(),
+            sources: Arc::new(sources),
+            frames,
+        }),
+        channels: 1,
+        rate: SR,
+    };
+    let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
+    let feeds = HashMap::from([(
+        placed.region,
+        PlannedFeed {
+            buffers,
+            frames: frames as f64,
+        },
+    )]);
+    let mut playback = MultitrackPlayback::in_medium(EngineMedium::new(Arc::clone(&app)));
+    playback.set_effect_defs(HashMap::from([(
+        "mono_halve".to_string(),
+        EffectDef {
+            inputs: 1,
+            controls: vec!["in".into(), "out".into(), "by".into()],
+        },
+    )]));
+    playback
+        .sync_fed(&multitrack, SR, &feeds, 1.0, &mut ids)
+        .expect("synced");
+    assert!(playback.unplayed().is_empty(), "the effect is heard");
+    playback.play(false, View::default());
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let mut left = Vec::new();
+    while left.len() < 24_000 {
+        engine.process_block(&mut out);
+        app.lock().unwrap().pump();
+        left.extend(out.as_chunks::<2>().0.iter().map(|f| f[0]));
+        app.lock().unwrap().fill_readers();
+    }
+    let first = left
+        .iter()
+        .position(|&s| s != 0.0)
+        .expect("the region was heard");
+    let rolled = first / BLOCK_SIZE * BLOCK_SIZE;
+    for i in rolled + 2048..rolled + 8_000 {
+        let want = expected[i - rolled] * 0.5;
+        assert!(
+            (left[i] - want).abs() < 1e-4,
+            "sample {i}: {} against {want}",
+            left[i]
+        );
+    }
+    let _ = std::fs::remove_file(&path);
+}

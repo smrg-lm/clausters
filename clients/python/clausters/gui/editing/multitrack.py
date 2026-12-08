@@ -793,6 +793,68 @@ class MultitrackEditor(Marking, HostedEditor):
         if bool(on) != self.inspector_panel:
             self.verb("inspector_panel")
 
+    @property
+    def effects_panel(self) -> bool:
+        """**Whether the effects' panel is shown**, right of the tracks: the
+        browser over the engine's defs, by kind, tag, family and name; the
+        chain of the master, a track or the box held; and the controls of
+        the effect chosen in it. View > Effects (Alt+E) shows and hides it,
+        and setting it is no edit: ``editor.effects_panel = True``."""
+        return bool(self._call("effects_panel").get("shown", False))
+
+    @effects_panel.setter
+    def effects_panel(self, on: bool) -> None:
+        if bool(on) != self.effects_panel:
+            self.verb("effects_panel")
+
+    def _effects_verb(self, verb: str, owner=None, **numbers) -> bool:
+        """**One verb over a chain**, as the effects' panel does it, over the
+        chain of ``owner`` (``"master"``, a `clausters.document.Track` or a
+        `clausters.document.Region`) or the one the panel shows."""
+        args = {key: value for key, value in numbers.items() if value is not None}
+        if owner is not None:
+            args["owner"] = _chain_owner(owner)
+        if "into" in args:
+            args["into"] = _chain_owner(args["into"])
+        return self._region_verb(verb, None, **args)
+
+    def show_effects(self, owner) -> bool:
+        """**Show the chain of** ``owner`` in the effects' panel: the
+        master (``"master"``), a track or a region. No edit."""
+        return self._effects_verb("show_effects", owner)
+
+    def insert_effect(self, def_name: str, *, owner=None, at: "int | None" = None,
+                      name: "str | None" = None) -> bool:
+        """**Insert an effect of the def** ``def_name`` at the end of the
+        chain, or at place ``at`` from its first: one edit."""
+        return self._effects_verb("insert_effect", owner, to=at, name=name, **{"def": def_name})
+
+    def remove_effect(self, effect: int, *, owner=None) -> bool:
+        """**Remove the effect** whose id in its chain is ``effect``: one
+        edit."""
+        return self._effects_verb("remove_effect", owner, effect=int(effect))
+
+    def move_effect(self, effect: int, to: int, *, owner=None) -> bool:
+        """**Move the effect** ``effect`` to place ``to`` of its chain."""
+        return self._effects_verb("move_effect", owner, effect=int(effect), to=int(to))
+
+    def bypass_effect(self, effect: int, bypass: "bool | None" = None, *,
+                      owner=None) -> bool:
+        """**Bypass the effect** ``effect``, or not; the other state when
+        ``bypass`` is not given. It is heard as what it is given, faded."""
+        return self._effects_verb("bypass_effect", owner, effect=int(effect), bypass=bypass)
+
+    def set_effect(self, effect: int, control: str, value: float, *, owner=None) -> bool:
+        """**Set control** ``control`` of the effect ``effect`` to ``value``,
+        as its panel's widget does: one edit."""
+        return self._effects_verb("set_effect", owner, effect=int(effect), control=control,
+                                  value=float(value))
+
+    def copy_effects(self, into, *, owner=None) -> bool:
+        """**Copy the chain** of ``owner`` (or the one shown) to the end of
+        the chain of ``into``, each effect with its values: one edit."""
+        return self._effects_verb("copy_effects", owner, into=into)
+
     def place(self, sources, *, at: "float | None" = None, track=None) -> list:
         """**Sources of the multitrack placed on the tracks**, as dragging
         their rows of the list onto them places them: a region of each
@@ -841,3 +903,16 @@ def is_multitrack(structure) -> bool:
     from ...document import Multitrack
 
     return isinstance(structure, Multitrack)
+
+
+def _chain_owner(owner):
+    """A chain's owner as the window names it: ``"master"``,
+    ``{"track": id}`` or ``{"region": id}``."""
+    if owner == "master":
+        return "master"
+    from clausters.document import Region, Track
+    if isinstance(owner, Track):
+        return {"track": int(owner._id)}
+    if isinstance(owner, Region):
+        return {"region": int(owner._id)}
+    raise TypeError("a chain's owner is \"master\", a Track or a Region")

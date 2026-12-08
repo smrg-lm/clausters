@@ -204,6 +204,8 @@ pub fn names() -> Vec<String> {
     names.extend(super::editor::sources_panel_names());
     // the inspector of the boxes held
     names.extend(super::editor::inspector_panel_names());
+    // the effects' panel
+    names.extend(super::editor::effects_names());
     names
 }
 

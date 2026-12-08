@@ -23,7 +23,7 @@ import { Project } from "../src/project.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
-import { Area, Automation, Multitrack, Content, Fade, FrozenSource, Source, Span, Tempo,
+import { Area, Automation, Multitrack, Content, Effect, Fade, FrozenSource, Source, Span, Tempo,
          Track, stripPorts } from "../src/document.ts";
 import { MultitrackFile, MultitrackView, TakeLaneView,
          TrackView } from "../src/gui/editing/index.ts";
@@ -886,4 +886,20 @@ test("a source the general tree names is dangling too", () => {
         },
     });
     assert.deepEqual(file.dangling(), [9]);
+});
+
+test("the chains the other client wrote are read here", async () => {
+    const multitrack = Multitrack.read(await vector());
+    const guitars = track(multitrack, 30);
+    assert.deepEqual(guitars.effects.map((e) => e.defName), ["eq", "verb"]);
+    assert.equal(guitars.effects[0].values.gain, -3);
+    assert.equal(guitars.effects[1].bypass, true);
+    assert.equal(guitars.effects[1].id, 2);
+    assert.equal(guitars.takeLanes.item(0).regions.item(0).effects[0].name, "wide");
+    assert.equal(multitrack.master.effects[0].values.ceiling, -1);
+    // a chain written here is one edit, a new effect given the next id
+    guitars.effects = [...guitars.effects, new Effect("delay")];
+    assert.equal(guitars.effects[2].id, 3);
+    multitrack.master.effects = [];
+    assert.deepEqual(multitrack.master.effects, []);
 });

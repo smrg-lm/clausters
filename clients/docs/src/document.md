@@ -1734,6 +1734,44 @@ And the transport plays the multitrack rather than a client stepping it: each
 track's reader reads the position the engine publishes, so moving a box hands
 the track its regions again and a locate is no message at all.
 
+## Effects: a chain on a track, a region and the master
+
+The strip's `[inserts]` are a **chain** of effects, and a track, a region and
+the master each have one: `Track.effects`, `Region.effects` and
+`Multitrack.master.effects`, each a list of `Effect`. An effect is a def
+named by its name in the server's store -- a SynthDef, a FaustDef, a
+GraphDef or a hosted plugin's def alike, since to the server each of them is
+a plugin -- the values of its controls, and whether it is **bypassed**.
+Setting the list is one edit, which one undo puts back.
+
+```python
+from clausters.document import Effect
+
+track.effects = [Effect("eq", values={"gain": -3.0}), Effect("verb")]
+multitrack.master.effects = [Effect("limiter")]
+```
+
+```ts
+import { Effect } from "clausters/document";
+
+track.effects = [new Effect("eq", { values: { gain: -3.0 } }), new Effect("verb")];
+multitrack.master.effects = [new Effect("limiter")];
+```
+
+What makes a def an effect is the convention a box of notes already uses: an
+`in` control naming the bus it reads and an `out` control naming the one it
+writes, in place (`ReplaceOut`), with the next bus for each further channel.
+A def made for one channel on a wider track is played once per channel. Its
+author may say what it is where its buses do not, in its `metadata`
+(`{"kind": "effect", "tags": ["reverb"]}`), which is what the editor's
+browser reads.
+
+An effect's `id` is its chain's own, so a curve over one of its controls
+names it by its owner, `fx/<id>`, and keeps naming it after a reorder. A
+bypass fades the effect out so it does not click and pauses it; a removal
+frees it, and what a reverb was ringing stops there. The editor's effects
+panel is described in the editor's manual.
+
 ## Where a recording lands
 
 A `Buffer` holds a take and a `RecordingStream` follows one as it is written,

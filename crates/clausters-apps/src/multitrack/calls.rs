@@ -38,6 +38,8 @@ pub enum Call {
     SourcesPanel,
     /// Whether the inspector of the boxes held is shown.
     InspectorPanel,
+    /// Whether the effects' panel is shown.
+    EffectsPanel,
     /// What the inspector shows of a source, and its statistics.
     FileInfo(SourceId),
     Unknown,
@@ -130,6 +132,7 @@ impl Call {
             "settle" => Self::Settle,
             "sources_panel" => Self::SourcesPanel,
             "inspector_panel" => Self::InspectorPanel,
+            "effects_panel" => Self::EffectsPanel,
             "file_info" => Self::FileInfo(SourceId(get("source").as_u64().unwrap_or(u64::MAX))),
             "announce" => Self::Announce,
             "acknowledge" => {
@@ -248,6 +251,7 @@ impl Call {
             }
             Self::SourcesPanel => json!({"shown": editor.sources_panel()}),
             Self::InspectorPanel => json!({"shown": editor.inspector_panel()}),
+            Self::EffectsPanel => json!({"shown": editor.effects_panel()}),
             Self::FileInfo(source) => match editor.source_info(*source) {
                 Some(info) => {
                     let mut info = info.json();

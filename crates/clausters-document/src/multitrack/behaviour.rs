@@ -43,6 +43,8 @@ pub enum Facet {
     State,
     /// What it is related to: its region group and its linked copies.
     Relations,
+    /// Its effects: the chain its clip inserts.
+    Effects,
 }
 
 /// **One property's rule under each verb**, in words: what a reader of the
@@ -286,6 +288,17 @@ pub const REGION: &[Row] = &[
         reversed: "mirrored",
     },
     Row {
+        field: "effects",
+        facet: Facet::Effects,
+        moved: KEEPS,
+        copied: "copied, with the ids they had: an effect's id is its chain's",
+        trimmed: KEEPS,
+        split: "both halves keep the chain, its ids included, so each half's curves still name their effect",
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
         field: "content",
         facet: Facet::Content,
         moved: KEEPS,
@@ -358,6 +371,7 @@ pub(crate) mod tests {
             NodeId(11),
             Opaque(serde_json::json!({"port": "gain"})),
         )];
+        region.effects = vec![crate::multitrack::Effect::new(1, "verb")];
         region
             .extra
             .insert("written_later".into(), serde_json::json!(true));

@@ -75,6 +75,12 @@ pub fn column(sections: Vec<Value>, width: f64) -> Option<Value> {
 /// `None` when no part has any, so a window composed without them has no
 /// panel.
 pub fn parted(title: &str, parts: Vec<(&str, Vec<Value>)>, width: f64) -> Option<Value> {
+    column(vec![parted_section(title, parts)?], width)
+}
+
+/// **The section a [`parted`] panel is**, without its column: what a window
+/// stands in one column with the sections of its other panels.
+pub fn parted_section(title: &str, parts: Vec<(&str, Vec<Value>)>) -> Option<Value> {
     let parts: Vec<(&str, Vec<Value>)> = parts
         .into_iter()
         .filter(|(_, widgets)| !widgets.is_empty())
@@ -95,7 +101,7 @@ pub fn parted(title: &str, parts: Vec<(&str, Vec<Value>)>, width: f64) -> Option
     }
     let mut section = section(title, false, children);
     section.insert("flow".into(), json!("col"));
-    column(vec![Value::Object(section)], width)
+    Some(Value::Object(section))
 }
 
 /// Which side of the work a panel stands on.

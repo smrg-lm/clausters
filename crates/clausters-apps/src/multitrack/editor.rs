@@ -153,6 +153,10 @@ pub struct Outcome {
     /// clipboard.
     #[serde(skip)]
     pub clipboard: Option<String>,
+    /// **The catalog the effects' panel browses is wanted**: the holder
+    /// reads its engine's def store into it ([`MultitrackEditor::set_catalog`]).
+    #[serde(skip)]
+    pub catalog: bool,
 }
 
 pub use crate::closing::{FileChange, Leaving};
@@ -162,6 +166,8 @@ mod region_verbs;
 pub use region_verbs::{Args as RegionArgs, VERBS as REGION_VERBS};
 mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
+mod effects_panel;
+pub use effects_panel::{EFFECTS_VERBS, effects_names};
 mod sources_panel;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -287,9 +293,12 @@ impl Converse for MultitrackEditor {
         // so they are never stale either
         if message.addr == "/gui_event" && message.owns && !message.is_window {
             let values = args.get(4..).unwrap_or_default();
-            let answered = match self.inspector_event(message.widget, &message.tag, values, out) {
+            let answered = match self.effects_event(message.widget, &message.tag, values, out) {
                 Some(answered) => Some(answered),
-                None => self.sources_event(message.widget, &message.tag, values, out),
+                None => match self.inspector_event(message.widget, &message.tag, values, out) {
+                    Some(answered) => Some(answered),
+                    None => self.sources_event(message.widget, &message.tag, values, out),
+                },
             };
             if let Some((reason, corrections)) = answered {
                 out.turn = Kind::Route;
@@ -564,6 +573,17 @@ pub struct MultitrackEditor {
     /// **Whether the inspector of the boxes held is shown**, right of the
     /// tracks ([`regions_panel`]).
     inspector_panel: bool,
+    /// **Whether the effects' panel is shown**, right of the tracks
+    /// ([`effects_panel`]).
+    effects_panel: bool,
+    /// **Whose chain the effects' panel shows**: a track's, a region's or
+    /// the master's.
+    fx_owner: clausters_document::multitrack::ChainOwner,
+    /// The effects' panel's own state: the catalog it browses, the effect
+    /// chosen, its page, the settings copied ([`crate::effects`]).
+    fx: crate::effects::Effects,
+    /// The effects the last sound left out, by holder and id.
+    fx_unplayed: Vec<(String, u64)>,
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
@@ -815,6 +835,10 @@ impl MultitrackEditor {
             ruler_unit: crate::ruler::Unit::Beats,
             sources_panel: false,
             inspector_panel: false,
+            effects_panel: false,
+            fx_owner: clausters_document::multitrack::ChainOwner::Master,
+            fx: crate::effects::Effects::default(),
+            fx_unplayed: Vec::new(),
             held: Vec::new(),
             nudge: None,
             ungrouped: Vec::new(),
@@ -1037,6 +1061,7 @@ impl MultitrackEditor {
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
                 SOURCES_PANEL_VERB => Some(self.sources_panel),
                 INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
+                effects_panel::EFFECTS_PANEL_VERB => Some(self.effects_panel),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
@@ -2157,6 +2182,7 @@ impl MultitrackEditor {
                         | INSPECTOR_PANEL_VERB
                         | ANALYZE_VERB
                 )
+                || EFFECTS_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
@@ -2354,6 +2380,7 @@ impl MultitrackEditor {
             corrections.extend(self.resync(i64::from(widget)));
         }
         corrections.extend(self.inspector_corrections());
+        corrections.extend(self.effects_corrections());
         conversation::answer(0, version, None, corrections)
     }
 
@@ -2586,6 +2613,11 @@ impl MultitrackEditor {
         // **The other policies**: the window's own, so nothing is recorded
         if self.window.map(i64::from) == Some(widget) && policy::set(&mut self.policies, tag) {
             return (None, Vec::new());
+        }
+        // **The effects' verbs** (`effects_panel`), from the window's menu
+        // or a script naming the chain, the effect and its values
+        if self.window.map(i64::from) == Some(widget) && EFFECTS_VERBS.contains(&tag) {
+            return self.effects_verb(tag, values, out);
         }
         // **The verbs over the boxes held** (`region_verbs`), from the
         // window's menu or keys, or a script naming its regions and numbers;
@@ -2831,6 +2863,7 @@ impl MultitrackEditor {
         let mut corrections = corrections;
         if moved {
             corrections.extend(self.inspector_corrections());
+            corrections.extend(self.effects_corrections());
         }
         (None, corrections)
     }

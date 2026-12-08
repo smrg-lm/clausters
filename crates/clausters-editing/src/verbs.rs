@@ -426,6 +426,9 @@ pub const MULTITRACK: &[Verb] = &[
     // the one chosen under it; and that one's statistics
     toggle("sources_panel", &[], "Sources"),
     toggle("inspector_panel", &[], "Inspector"),
+    // the chains of the master, the tracks and the box held: the browser,
+    // the chain and the effect's controls
+    toggle("effects_panel", &["Alt+E"], "Effects"),
     verb("analyze", &[], "Analyze statistics"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures

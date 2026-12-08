@@ -58,12 +58,20 @@ struct Synced {
 }
 
 impl Synced {
-    /// The plan it makes at `rate`, with the boxes `voiced` names.
-    fn plan(&self, rate: f64, voiced: &BTreeSet<NodeId>) -> nodes::Plan {
-        match &self.feeds {
+    /// The plan it makes at `rate`, with the boxes `voiced` names, its
+    /// effects fitted to their buses as `defs` describes each def.
+    fn plan(
+        &self,
+        rate: f64,
+        voiced: &BTreeSet<NodeId>,
+        defs: &HashMap<String, nodes::EffectDef>,
+    ) -> (nodes::Plan, Vec<(String, u64)>) {
+        let mut plan = match &self.feeds {
             Some(feeds) => nodes::plan_fed(&self.multitrack, rate, voiced, feeds),
             None => nodes::plan_voiced(&self.multitrack, rate, &self.sources, voiced),
-        }
+        };
+        let left = plan.fit_effects(defs);
+        (plan, left)
     }
 }
 
@@ -122,6 +130,12 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// Whether a pass started since the notes were last planned: a note's
     /// old tables are given back then (`NoteCurves::ops`).
     passed: bool,
+    /// **What each def an effect names is**, as the def store says
+    /// ([`Self::set_effect_defs`]).
+    effect_defs: HashMap<String, nodes::EffectDef>,
+    /// **The effects the last plan left out**, by holder and id: a def the
+    /// store does not hold, or one as wide as nothing its bus is.
+    unplayed: Vec<(String, u64)>,
 }
 
 impl MultitrackPlayback {
@@ -153,7 +167,22 @@ impl<M: Medium> MultitrackPlayback<M> {
             synced: None,
             curves: NoteCurves::new("mt/notes"),
             passed: false,
+            effect_defs: HashMap::new(),
+            unplayed: Vec::new(),
         }
+    }
+
+    /// **What each def an effect may name is**: how many channels it reads
+    /// and what its controls are called, as the def store says. An effect
+    /// over a def this does not name is not played ([`Self::unplayed`]).
+    pub fn set_effect_defs(&mut self, defs: HashMap<String, nodes::EffectDef>) {
+        self.effect_defs = defs;
+    }
+
+    /// The effects the last sync left out, by holder (`track/<id>`,
+    /// `region/<id>`, `master`) and id: what a window says is not heard.
+    pub fn unplayed(&self) -> &[(String, u64)] {
+        &self.unplayed
     }
 
     /// **What the boxes over sequences play**, as the event lane's data on the
@@ -243,7 +272,8 @@ impl<M: Medium> MultitrackPlayback<M> {
         let (Some(synced), Some(transport)) = (&self.synced, self.transport.get()) else {
             return Ok(Vec::new());
         };
-        let plan = synced.plan(self.rate, &self.voiced);
+        let (plan, unplayed) = synced.plan(self.rate, &self.voiced, &self.effect_defs);
+        self.unplayed = unplayed;
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
         self.applier.apply(ops, ids)
     }
@@ -328,7 +358,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     ) -> Result<Vec<Step>, IdError> {
         self.rate = rate;
         let transport = self.transport.alloc(ids)?;
-        let plan = synced.plan(rate, &self.voiced);
+        let (plan, unplayed) = synced.plan(rate, &self.voiced, &self.effect_defs);
+        self.unplayed = unplayed;
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
         let multitrack = synced.multitrack.clone();
         let multitrack = &multitrack;

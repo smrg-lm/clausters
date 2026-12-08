@@ -780,8 +780,8 @@ pub fn replace_source(
 /// **`from`'s facet `facet` written onto `to`**: identity (its name and
 /// color), placement (its snap point and timebase, never where it is),
 /// content (what it reads, its reverse and its matrix), level (level and
-/// pan), edges (its fades), curves (each with a new id from `mint`) and
-/// state (mute and lock). What names a region (its id, its group, its
+/// pan), edges (its fades), curves (each with a new id from `mint`),
+/// effects (the chain, whole) and state (mute and lock). What names a region (its id, its group, its
 /// links) and what a newer writer added are not attributes.
 fn take(to: &mut Region, from: &Region, facet: Facet, mint: &mut Mint) {
     match facet {
@@ -816,6 +816,7 @@ fn take(to: &mut Region, from: &Region, facet: Facet, mint: &mut Mint) {
             to.muted = from.muted;
             to.lock = from.lock;
         }
+        Facet::Effects => to.effects.clone_from(&from.effects),
         Facet::Relations => {}
     }
 }

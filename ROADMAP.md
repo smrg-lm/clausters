@@ -246,22 +246,23 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The multitrack, whole: `O43`-`O47` with `X62`-`X67`**
+- ⬜ **The multitrack, whole: `O44`-`O47` with `X63`-`X67`**
   *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
   field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
   multitrack editor, whole")*. The design is in the first: one track over
   three relations, a region's facets and the behaviour table, curves by
   owner and port, the area and the policies, effects as defs in one catalog,
   routing, link sets, render as one verb. **Taken in the phases' order**,
-  each pair closing together: effects, routing, groups and render
-  (`O43`-`O46` with `X62`-`X65`), then `O47`/`X66`. **Why this order:** each
+  each pair closing together: routing, groups and render (`O44`-`O46` with
+  `X63`-`X65`), then `O47`/`X66`. **Why this order:** each
   later phase stands on the facets the earlier ones made. `X67` (stretch,
   pitch and resampling) opens on its survey and can run beside any of them.
   The gaps the region verbs left are taken beside the phase that touches
   them: "The server's reader of a multitrack does not apply a region's
   matrix" with routing (`O44`), "A box does not draw its channel matrix" and
   "The text inside a reversed box is mirrored" with the next pass over the
-  box's picture, "A join refuses reversed boxes" and "Nothing writes a
+  box's picture, "A region's pan is not heard in the application" and "A
+  script's own playback fits no effect" with routing (`O44`), "A join refuses reversed boxes" and "Nothing writes a
   source's time stamp yet" when their open questions are taken.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one

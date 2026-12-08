@@ -27,6 +27,91 @@ def strip_ports() -> list:
 
 
 @dataclass
+class Effect:
+    """**One effect of a chain**: a def, the values of its controls and
+    whether it is bypassed -- on a track, a region or the master.
+
+    To the server a def is a plugin, so ``def_name`` names a SynthDef, a
+    FaustDef, a GraphDef or a hosted plugin's def by its name in the def
+    store, whatever its family. ``values`` are its controls' values by name;
+    a control not there is at the def's default. A bypassed effect is heard
+    as what it is given, faded so it does not click, and paused. ``id``
+    names it **in its chain**, so a curve over one of its controls
+    (``owner="fx/<id>"``) still names it after a reorder; ``0`` is a new one,
+    which a chain written gives the next free id. ``state`` is a plugin's own
+    state, opaque. What it is is also its preset."""
+
+    def_name: str
+    values: "dict[str, float]" = None  # type: ignore[assignment]
+    bypass: bool = False
+    name: "str | None" = None
+    id: int = 0
+    state: Any = None
+
+    def __post_init__(self) -> None:
+        self.values = {k: float(v) for k, v in (self.values or {}).items()}
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id), "def": self.def_name}
+        if self.name is not None:
+            out["name"] = self.name
+        if self.values:
+            out["values"] = dict(self.values)
+        if self.bypass:
+            out["bypass"] = True
+        if self.state is not None:
+            out["state"] = self.state
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "Effect":
+        return cls(def_name=written["def"], values=dict(written.get("values", {})),
+                   bypass=bool(written.get("bypass", False)), name=written.get("name"),
+                   id=int(written.get("id", 0)), state=written.get("state"))
+
+
+def _chain(effects) -> list:
+    """**A chain as the multitrack is told it**: each effect written, a new
+    one (``id`` ``0``) given the next id the chain has free."""
+    effects = list(effects)
+    next_id = max((int(e.id) for e in effects), default=0) + 1
+    out = []
+    for effect in effects:
+        written = effect.write()
+        if not written["id"]:
+            written["id"] = next_id
+            effect.id = next_id
+            next_id += 1
+        out.append(written)
+    return out
+
+
+def _effects_of(written: "list | None") -> list:
+    return [Effect.read(e) for e in written or []]
+
+
+class Master:
+    """**The multitrack's master**: what every track's output sums into, and
+    its chain of effects -- a view of the multitrack's, never a copy."""
+
+    __slots__ = ("_multitrack",)
+
+    def __init__(self, multitrack: "Multitrack") -> None:
+        self._multitrack = multitrack
+
+    @property
+    def effects(self) -> "list[Effect]":
+        """**Its effects**, in the order they process it. Setting the list is
+        one edit, which one undo puts back."""
+        return _effects_of(self._multitrack._mt.call("state").get("master", {}).get("effects"))
+
+    @effects.setter
+    def effects(self, effects) -> None:
+        self._multitrack._edit({"intent": "seteffects", "owner": "master",
+                                "effects": _chain(effects)}, "set the master's effects")
+
+
+@dataclass
 class Fade:
     """**A region's fade**: how long it lasts, in seconds, and the shape of the
     one envelope segment it is.
@@ -688,6 +773,17 @@ class Region(_Held):
                                 "level": float(value)}, "set a region's level")
 
     @property
+    def effects(self) -> "list[Effect]":
+        """**Its effects**, in the order they process it, before its track's.
+        Setting the list is one edit, which one undo puts back."""
+        return _effects_of(self._fields().get("effects"))
+
+    @effects.setter
+    def effects(self, effects) -> None:
+        self._multitrack._edit({"intent": "seteffects", "owner": {"region": self._id},
+                                "effects": _chain(effects)}, "set a region's effects")
+
+    @property
     def pan(self) -> float:
         """**Its pan**, -1 (left) to 1 (right), before the track's."""
         return float(self._fields().get("pan", 0.0))
@@ -836,7 +932,7 @@ class Region(_Held):
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
                   "fade_in", "fade_out", "muted", "level", "pan", "color",
                   "automation", "snap", "lock", "timebase", "reverse", "matrix",
-                  "group", "link")
+                  "group", "link", "effects")
 
 
 class Regions:
@@ -1087,6 +1183,18 @@ class Track(_Held):
         self._set("level", float(value), "set a track's level")
 
     @property
+    def effects(self) -> "list[Effect]":
+        """**Its effects**, in the order they process it: inserts on its
+        strip, before its fader. Setting the list is one edit, which one undo
+        puts back."""
+        return _effects_of(self._field("effects"))
+
+    @effects.setter
+    def effects(self, effects) -> None:
+        self._multitrack._edit({"intent": "seteffects", "owner": {"track": self._id},
+                                "effects": _chain(effects)}, "set a track's effects")
+
+    @property
     def pan(self) -> float:
         """Where its image sits, ``-1`` (left) to ``1`` (right): a pan over a
         mono track and a balance over a stereo one. Centred unless it says
@@ -1203,7 +1311,8 @@ class Track(_Held):
 
 
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
-                 "soloed", "level", "pan", "width", "color", "channels", "config")
+                 "soloed", "level", "pan", "width", "color", "channels", "config",
+                 "effects")
 
 
 class Tracks:
@@ -1551,6 +1660,11 @@ class Multitrack:
         default is a value written out."""
         return self._mt.call("state", whole=True)
 
+    @property
+    def master(self) -> Master:
+        """**The master**: what every track sums into, and its effects."""
+        return Master(self)
+
     # ---- the identity map, and the door ----
 
     @property
@@ -1871,7 +1985,7 @@ class Multitrack:
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
         return _unknown_fields(self.write(), "version", "tracks", "channels", "tempo", "meter",
-                     "markers", "loop_span", "punch")
+                     "markers", "loop_span", "punch", "master")
 
     @property
     def tracks(self) -> Tracks:

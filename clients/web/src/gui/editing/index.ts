@@ -74,6 +74,7 @@ export type { Held } from "./hosted.ts";
 export type { HostedEditorOptions } from "./hosted.ts";
 export type { NotesEditorOptions } from "./events.ts";
 export { MultitrackEditor, MultitrackTransport } from "./multitrack.ts";
+export type { ChainOwner } from "./multitrack.ts";
 export { MultitrackFile } from "./multitrack-file.ts";
 export { MultitrackView, TakeLaneView, TrackView } from "./multitrack-view.ts";
 export type { MultitrackEditorOptions, RegionVerbOptions } from "./multitrack.ts";

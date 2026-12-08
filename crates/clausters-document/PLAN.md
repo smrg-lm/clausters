@@ -1682,7 +1682,7 @@ one before made.
     one; the playback composes it with the region's implicit mapping
     (`ChannelMatrix::then`) and the core reader sums it per output.
 
-- ⬜ **O43 - Effects in the document.** With `X62`. The design's point 10,
+- ✅ **O43 - Effects in the document.** With `X62`. The design's point 10,
   and the server plan's Future direction "`mt.fx` is a declared empty slot,
   and what an effect *is* as a document is unspecified" (named 2026-09-11),
   which moves here and is answered:
@@ -1708,6 +1708,41 @@ one before made.
   heard, saved and reopened with its values; a bypass and a removal behave as
   stated; a parameter curve is heard; a SynthDef, a FaustDef, a GraphDef and
   a plugin appear in one catalog under their kinds.
+
+  **Decided in landing:**
+  - **An effect is `{id, def, name, values, bypass, state}`**
+    (`multitrack::effects`), on `Track`, `Region` and the new `Master`. Its
+    id is **its chain's own**, so a split region's halves keep the ids their
+    curves name; a chain read from outside is repaired (`effects::repair`).
+    A chain is edited by one intent, `SetEffects {owner, effects}`, which
+    states it whole; a region locked in everything refuses it, and
+    `Facet::Effects` is a row of the behaviour table, so paste attributes
+    and propagate may carry a chain.
+  - **The server gained an open slot**: a GraphDef member with `"open":
+    true` takes its def when the slot is added (`/graph_addSlot` with a def
+    name), and that def's controls, or a graph's ports, are the slot's
+    ports. A strip's `fx` slot is three members per effect: a dry copy of
+    the bus, the effect in place on it, and a blend whose `on` port fades
+    the effect out and pauses it (the `fx/slot` port names the slot's own
+    node, `Port::Node`). The chain is the order the slots are added in.
+  - **A mono effect on a wider bus is played per channel**: the plan fits
+    each chain to the defs it names (`Plan::fit_effects`, from each def's
+    inputs) and generates a graph of one copy per channel
+    (`mixer::mono_graph`); an effect whose def nobody holds, or whose width
+    does not fit, is left out and named (`MultitrackPlayback::unplayed`).
+  - **A region with effects is read apart** in the application
+    (`TrackRead::apart`): a take of its own, keyed by the region, played by
+    a fed clip in the track's `fedclips` slot with the chain on it, so its
+    effects never process its neighbours. Its level is now applied there
+    (`RegionCut::level`), which it was not.
+  - **Curves over an effect's control** are the holder's own automation
+    with target `{"owner": "fx/<id>", "port": "<control>"}`; the master
+    has no curves until `O44` gives it its strip.
+  - **The catalog is `plugin_catalog::DefEntry`**: the server reads every
+    def's kind from its declared `in` and `out` (and a GraphDef's external
+    buses of those names) unless its author's `metadata` states it, and
+    `/def_query` reports it with its tags and width; both clients' SynthDef
+    and GraphDef carry `metadata`.
 
 - ⬜ **O44 - Routing: feed, children, buses, sends and the master.** With
   `X63`. The design's points 1, 2, 3, 9 and 11, and four entries that move
@@ -1918,6 +1953,30 @@ finished work, where a pending item reads as done.
   a recording onto the timeline is what writes it, and imports leave it
   unset (a file's time of day is no position without an origin), so the
   verb refuses on every source today.
+
+- ⬜ **A region's pan is not heard in the application** *(2026-12-07,
+  landing `O43`)*. The application reads a track's regions into one take
+  (`multitrack::read`), which applies a region's level and fades but has no
+  place for its pan; a client's playback, which plays each region as a
+  clip, does. The read should pan as the clip graph does, or a region with
+  a pan be read apart as one with effects is.
+- ⬜ **A script's own playback fits no effect** *(2026-12-07, landing
+  `O43`)*. `MultitrackPlayback::sync` fits a chain to the defs its holder
+  states (`set_effect_defs`); the application states them from its engine's
+  store, but a client playing a multitrack over a server of its own has no
+  door that reads them, so every effect is left out there. The clients'
+  sessions should state them from `/def_query`, which reports each def's
+  width.
+- ⬜ **An effect names a plugin by its def alone** *(2026-12-07, landing
+  `O43`)*. A hosted plugin is inserted by the name of a def made from it,
+  so a multitrack opened where that def was never made plays it as
+  missing; the milestone's `PluginReference` (what makes the def again)
+  and the plugin's own state (`/plugin_saveState` into `Effect::state`)
+  are not written yet.
+- ⬜ **A FaustDef states no kind or tags** *(2026-12-07, landing `O43`)*.
+  A SynthDef and a GraphDef carry their author's `metadata`; a FaustDef is
+  read by its inputs and outputs only, and its source's own declarations
+  (`declare`) are the natural place to read it from.
 
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(found 2026-09-29, with the user, designing

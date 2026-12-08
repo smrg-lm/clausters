@@ -131,7 +131,7 @@ export interface RecordingLeg {
 }
 
 /** One thing a step does, for a page to carry out. */
-export interface Effect {
+export interface StepEffect {
     /** `"multitrack"`, `"notes"`, `"points"`, `"score"` or `"external"`. */
     kind: string;
     /** The member it is for. */
@@ -162,7 +162,7 @@ export interface Stepped {
     /** Why nothing did, where the crate says. */
     reason?: string;
     /** What each member carries out. */
-    effects?: Effect[];
+    effects?: StepEffect[];
     /** What to free and delete, once the effects are carried out. */
     freed?: Freed[];
     /** The version after the step. */

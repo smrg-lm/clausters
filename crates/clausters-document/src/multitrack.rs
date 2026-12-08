@@ -50,11 +50,14 @@ use clausters_core::dsp::channel_matrix::ChannelMatrix;
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
+pub use effects::{ChainOwner, Effect};
+
 pub mod area;
 pub mod beats;
 pub mod behaviour;
 pub mod copy;
 pub mod edit;
+pub mod effects;
 pub mod handle;
 pub mod ids;
 pub mod import;
@@ -437,6 +440,10 @@ pub struct Region {
     /// picture.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub automation: Vec<Automation<Second>>,
+    /// **The region's effects**, in the order they process it: inserts on
+    /// its clip, before its level and its pan ([`effects`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub effects: Vec<Effect>,
     /// What fills it.
     pub content: Content,
     /// Fields a newer writer wrote. See [`Extra`].
@@ -686,6 +693,7 @@ impl Region {
             group: None,
             link: None,
             automation: Vec::new(),
+            effects: Vec::new(),
             content,
             extra: Extra::new(),
         }
@@ -974,6 +982,10 @@ pub struct Track {
     /// The curves over it.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub automation: Vec<Automation<Second>>,
+    /// **The track's effects**, in the order they process it: inserts on its
+    /// mix, before its fader ([`effects`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub effects: Vec<Effect>,
     /// Silenced.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub muted: bool,
@@ -1040,6 +1052,7 @@ impl Track {
             take_lanes: vec![TakeLane::new(lane)],
             active: 0,
             automation: Vec::new(),
+            effects: Vec::new(),
             muted: false,
             soloed: false,
             level: one(),
@@ -1270,9 +1283,30 @@ pub struct Multitrack {
     /// **What a property of a region is when the region does not say.**
     #[serde(default, skip_serializing_if = "Defaults::is_default")]
     pub defaults: Defaults,
+    /// **The master**: the strip every track's output reaches last.
+    #[serde(default, skip_serializing_if = "Master::is_default")]
+    pub master: Master,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
+}
+
+/// **The master**: the last strip, where every track's output is summed and
+/// the multitrack leaves for the hardware.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Master {
+    /// **Its effects**, in the order they process the mix, before its fader.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub effects: Vec<Effect>,
+    /// Fields a newer writer wrote. See [`Extra`].
+    #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Extra,
+}
+
+impl Master {
+    fn is_default(&self) -> bool {
+        crate::value::omits() && *self == Self::default()
+    }
 }
 
 /// **What a multitrack is read from**: its fields as they are written, before
@@ -1300,6 +1334,8 @@ struct WrittenMultitrack {
     punch: Option<Span>,
     #[serde(default)]
     defaults: Defaults,
+    #[serde(default)]
+    master: Master,
     #[serde(flatten, default)]
     extra: Extra,
 }
@@ -1316,6 +1352,7 @@ impl From<WrittenMultitrack> for Multitrack {
             loop_span: written.loop_span,
             punch: written.punch,
             defaults: written.defaults,
+            master: written.master,
             extra: written.extra,
         };
         ids::repair(&mut multitrack);
@@ -1401,6 +1438,7 @@ impl Default for Multitrack {
             loop_span: None,
             punch: None,
             defaults: Defaults::default(),
+            master: Master::default(),
             extra: Extra::new(),
         }
     }

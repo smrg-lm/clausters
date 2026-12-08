@@ -146,6 +146,13 @@ pub struct DefInfo {
     pub family: String,
     pub controls: Vec<ControlInfo>,
     pub exists: bool,
+    /// **The def read as a plugin is** (`plugin_catalog::DefEntry`): the
+    /// channels of audio it reads and writes, what it is and what it does.
+    /// Zero and empty from a server that does not say.
+    pub inputs: i32,
+    pub outputs: i32,
+    pub kind: String,
+    pub tags: Vec<String>,
 }
 
 /// A buffer slot: its shape, or `exists` false (and no frames) when nothing
@@ -403,7 +410,8 @@ fn entries(r: &mut Reader, count: i32, detail: i32, parent: i32) -> Result<Vec<T
 /// `name, default, rate, min, max, step, warp, unit, label, group, flags`,
 /// its step labels after their count, and for a graph's port its targets
 /// after theirs. `min` equal to `max` is no range, a step of zero continuous
-/// and an empty text none.
+/// and an empty text none. After the controls, the def as the catalog reads
+/// it: `inputs, outputs, kind, numTags, tag...`.
 pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
     let mut r = Reader::new(args);
     let name = r.text()?;
@@ -466,11 +474,26 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
         controls.push(control);
     }
     let exists = !family.is_empty();
+    // The def read as a plugin is, at the tail: `inputs, outputs, kind,
+    // numTags, tag...`.
+    let (mut inputs, mut outputs, mut kind, mut tags) = (0, 0, String::new(), Vec::new());
+    if !r.at_end() {
+        inputs = r.int()?;
+        outputs = r.int()?;
+        kind = r.text()?;
+        for _ in 0..r.int()?.max(0) {
+            tags.push(r.text()?);
+        }
+    }
     Ok(DefInfo {
         name,
         family,
         controls,
         exists,
+        inputs,
+        outputs,
+        kind,
+        tags,
     })
 }
 

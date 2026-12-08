@@ -537,6 +537,173 @@ impl PluginInfo {
     }
 }
 
+/// **What a def's author states about it**, where its inputs and outputs do
+/// not decide: its kind and its tags, written beside the def (a SynthDef's or
+/// a GraphDef's `metadata`). A tag is a word of the catalog's vocabulary
+/// (`reverb`, `eq`, `dynamics`, ...) or the field's own word for one
+/// (`equalizer`, `compressor`), read as a plugin's declared features are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Declared {
+    /// What the def is, when its ports would say otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    /// What it does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+}
+
+impl Declared {
+    /// Whether it states nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.kind.is_none() && self.tags.is_empty()
+    }
+}
+
+/// **A def of the server's store, read as a plugin is read**: to the server a
+/// def is a plugin, one that declares its inputs and outputs as a hosted
+/// plugin declares its ports, so the effects a hand inserts come from one
+/// catalog whatever family each is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DefEntry {
+    /// Its name in the store.
+    pub name: String,
+    /// `synth`, `faust`, `graph` or `plugin`.
+    pub family: String,
+    /// How many channels of audio it reads (its `in`).
+    pub inputs: usize,
+    /// How many channels of audio it writes (its `out`).
+    pub outputs: usize,
+    /// Whether it reads notes.
+    #[serde(default)]
+    pub notes: bool,
+    /// What its author states.
+    #[serde(default, skip_serializing_if = "Declared::is_empty")]
+    pub declared: Declared,
+}
+
+impl DefEntry {
+    /// **What the def is.** Its author's word decides; with none, its ports:
+    /// audio in and out is an effect, notes or no audio in with audio out an
+    /// instrument, audio in and nothing out an analyzer.
+    #[must_use]
+    pub fn kind(&self) -> Kind {
+        if let Some(kind) = self.declared.kind {
+            return kind;
+        }
+        match (self.inputs, self.outputs) {
+            (_, 0) if self.inputs > 0 => Kind::Analyzer,
+            (0, _) if self.outputs > 0 => Kind::Instrument,
+            (_, _) if self.notes && self.outputs > 0 => Kind::Instrument,
+            (_, _) if self.outputs > 0 => Kind::Effect,
+            _ => Kind::Other,
+        }
+    }
+
+    /// **What it does**, in the catalog's vocabulary where a word is one of
+    /// it, once each.
+    #[must_use]
+    pub fn tags(&self) -> Vec<String> {
+        let mut tags: Vec<String> = Vec::new();
+        for word in &self.declared.tags {
+            let tag = match feature(word) {
+                Some(Feature::Tag(tag)) => tag.to_string(),
+                Some(_) => continue,
+                None => word.trim().to_ascii_lowercase(),
+            };
+            if !tag.is_empty() && !tags.contains(&tag) {
+                tags.push(tag);
+            }
+        }
+        tags
+    }
+
+    /// **Its channel layout**, read from what it writes: one is mono, two
+    /// stereo, more surround; `None` writing nothing.
+    #[must_use]
+    pub fn channels(&self) -> Option<&'static str> {
+        match self.outputs {
+            0 => None,
+            1 => Some("mono"),
+            2 => Some("stereo"),
+            _ => Some("surround"),
+        }
+    }
+
+    /// **The catalog's entry for it**, in the shape a plugin's has
+    /// ([`PluginInfo::to_entry`]): `key` (its name), `name`, `family`,
+    /// `kind`, `tags`, `channels`, `inputs` and `outputs`.
+    #[must_use]
+    pub fn to_entry(&self) -> Value {
+        json!({
+            "key": self.name,
+            "name": self.name,
+            "family": self.family,
+            "kind": self.kind().as_str(),
+            "tags": self.tags(),
+            "channels": self.channels(),
+            "inputs": self.inputs,
+            "outputs": self.outputs,
+        })
+    }
+}
+
+/// **The catalog of what a hand may insert**: the store's defs (each
+/// [`DefEntry::to_entry`]) and the plugins discovery found (each
+/// [`PluginInfo::to_entry`], with its `family` `plugin`), one list ordered by
+/// kind, then name.
+#[must_use]
+pub fn effects_catalog(defs: &[DefEntry], plugins: &[PluginInfo]) -> Vec<Value> {
+    let mut rows: Vec<(usize, String, Value)> = Vec::new();
+    let rank = |kind: Kind| match kind {
+        Kind::Effect => 0,
+        Kind::Instrument => 1,
+        Kind::NoteEffect => 2,
+        Kind::Analyzer => 3,
+        Kind::Other => 4,
+    };
+    for def in defs {
+        rows.push((rank(def.kind()), def.name.to_lowercase(), def.to_entry()));
+    }
+    for plugin in plugins {
+        let mut entry = plugin.to_entry();
+        entry["family"] = json!("plugin");
+        rows.push((rank(plugin.kind()), plugin.name.to_lowercase(), entry));
+    }
+    rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    rows.into_iter().map(|(_, _, entry)| entry).collect()
+}
+
+/// **The rows of a catalog a browser shows**: `kind` and `tag` hold when
+/// given, `family` filters, and `text` is part of the name, any case.
+#[must_use]
+pub fn browse(
+    rows: &[Value],
+    kind: Option<&str>,
+    tag: Option<&str>,
+    family: Option<&str>,
+    text: &str,
+) -> Vec<Value> {
+    let text = text.to_lowercase();
+    rows.iter()
+        .filter(|row| kind.is_none_or(|k| row["kind"] == k))
+        .filter(|row| family.is_none_or(|f| row["family"] == f))
+        .filter(|row| {
+            tag.is_none_or(|t| {
+                row["tags"]
+                    .as_array()
+                    .is_some_and(|tags| tags.iter().any(|x| x == t))
+            })
+        })
+        .filter(|row| {
+            row["name"]
+                .as_str()
+                .is_some_and(|name| name.to_lowercase().contains(&text))
+        })
+        .cloned()
+        .collect()
+}
+
 fn main_of(ports: &[AudioPort]) -> Option<&AudioPort> {
     ports.iter().find(|p| p.main).or_else(|| ports.first())
 }

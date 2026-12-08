@@ -689,3 +689,178 @@ fn an_overlap_crossfades_at_equal_power() {
         "the second take alone: {after}"
     );
 }
+
+/// A stereo effect that scales what it is given by `by`.
+const HALVE: &str = r#"{
+    "name": "halve",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                 {"name": "by", "default": 0.5}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+        {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"control": 0}, {"const": 1}]},
+        {"kind": "In", "inputs": [{"ugen": 2}]},
+        {"kind": "Mul", "inputs": [{"ugen": 3}, {"control": 2}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]},
+        {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"control": 1}, {"const": 1}]},
+        {"kind": "ReplaceOut", "inputs": [{"ugen": 6}, {"ugen": 4}]}
+    ]
+}"#;
+
+/// **An effect on a region, on its track and on the master is heard**, each
+/// scaling what it is given; a bypass is heard as what the effect was given,
+/// a value set is heard, and a removal takes the effect out -- each through
+/// the same `sync` every other edit takes.
+#[test]
+fn effects_on_a_region_a_track_and_the_master_are_heard() {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        ..Default::default()
+    })
+    .expect("open");
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(HALVE.into()),
+        ],
+    );
+    s.settle_for(4);
+    let take = 4096 * BLOCK;
+    send(
+        &mut s,
+        "/buffer_alloc",
+        vec![OscType::Int(0), OscType::Int(take as i32), OscType::Int(2)],
+    );
+    s.settle_for(4);
+    send(
+        &mut s,
+        "/buffer_fill",
+        vec![
+            OscType::Int(0),
+            OscType::Int(0),
+            OscType::Int(2 * take as i32),
+            OscType::Float(1.0),
+        ],
+    );
+    s.settle_for(4);
+
+    let long = take as f64 / SR;
+    let mut track = Track::new(NodeId(10), NodeId(11));
+    track.channels = 2;
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![track],
+        ..Multitrack::default()
+    };
+    multitrack.tracks[0].take_lanes[0].place(Region::new(
+        NodeId(20),
+        Second(0.0),
+        Second(long),
+        Content::window(Window {
+            source: SourceRef {
+                source: SourceId(1),
+                lifetime: Lifetime::Session,
+                generation: 0,
+                range: None,
+            },
+            start: 0.0,
+            duration: long,
+        }),
+    ));
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: 0,
+            channels: 2,
+            duration: Some(long),
+        },
+    )]);
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    playback.set_effect_defs(HashMap::from([(
+        "halve".to_string(),
+        EffectDef {
+            inputs: 2,
+            controls: vec!["in".into(), "out".into(), "by".into()],
+        },
+    )]));
+    let mut sync =
+        |s: &mut NrtSession, multitrack: &Multitrack, playback: &mut MultitrackPlayback<_>| {
+            let steps = playback
+                .sync(multitrack, SR, &sources, 1.0, &mut ids)
+                .unwrap();
+            run(s, steps);
+            assert!(playback.unplayed().is_empty(), "every effect is heard");
+        };
+    sync(&mut s, &multitrack, &mut playback);
+    let steps = playback.play(false, View::default());
+    run(&mut s, steps);
+    let level = |s: &mut NrtSession| {
+        let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+        out.as_chunks::<2>().0.last().copied().expect("a frame")[0]
+    };
+    let dry = level(&mut s);
+    assert!(dry > 0.5, "the take is heard: {dry}");
+
+    let halve = |id: u64| Effect::new(id, "halve");
+    multitrack.tracks[0].take_lanes[0].regions[0].effects = vec![halve(1)];
+    multitrack.tracks[0].effects = vec![halve(1)];
+    multitrack.master.effects = vec![halve(1)];
+    sync(&mut s, &multitrack, &mut playback);
+    let wet = level(&mut s);
+    assert!(
+        (wet / dry - 0.125).abs() < 0.01,
+        "halved three times: {dry} -> {wet}"
+    );
+
+    // the track's bypassed: heard as what it was given, a fade away
+    multitrack.tracks[0].effects[0].bypass = true;
+    sync(&mut s, &multitrack, &mut playback);
+    let bypassed = level(&mut s);
+    assert!(
+        (bypassed / dry - 0.25).abs() < 0.01,
+        "a bypass is what the effect was given: {bypassed}"
+    );
+
+    // the master's set to a quarter, and the region's removed
+    multitrack.master.effects[0]
+        .values
+        .insert("by".into(), 0.25);
+    multitrack.tracks[0].take_lanes[0].regions[0]
+        .effects
+        .clear();
+    sync(&mut s, &multitrack, &mut playback);
+    let set = level(&mut s);
+    assert!(
+        (set / dry - 0.25).abs() < 0.01,
+        "a value set and an effect removed: {set}"
+    );
+
+    // **a curve over the track's effect's `by`**, held at one, the effect
+    // heard again: what the curve says wins over the value
+    use clausters_document::multitrack::Automation;
+    use clausters_document::{Opaque, Point};
+    let mut by = Automation::new(
+        NodeId(30),
+        Opaque(serde_json::json!({"owner": "fx/1", "port": "by"})),
+    );
+    by.points = vec![Point {
+        at: Second(0.0),
+        value: 1.0,
+        data: Opaque::none(),
+    }];
+    multitrack.tracks[0].effects[0].bypass = false;
+    multitrack.tracks[0].automation = vec![by];
+    sync(&mut s, &multitrack, &mut playback);
+    let curved = level(&mut s);
+    assert!(
+        (curved / dry - 0.25).abs() < 0.01,
+        "the track's effect follows its curve, not its value: {curved}"
+    );
+}

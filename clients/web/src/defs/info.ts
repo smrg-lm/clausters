@@ -73,6 +73,14 @@ export interface DefInfo {
     family: string;
     controls: ControlInfo[];
     exists: boolean;
+    /** How many channels of audio it reads (its `in`), as the catalog reads a def. */
+    inputs: number;
+    /** How many channels of audio it writes (its `out`). */
+    outputs: number;
+    /** What it is: `"effect"`, `"instrument"`, `"note_effect"`, `"analyzer"` or `"other"`; empty from a server that does not say. */
+    kind: string;
+    /** What it does, in the catalog's vocabulary (`"reverb"`, `"eq"`, ...). */
+    tags: string[];
 }
 
 /**
@@ -448,7 +456,16 @@ export function parseDefInfo(args: ReplyArgs): DefInfo {
         }
         return info;
     });
-    return { name: r.name as string, family, controls, exists: r.exists as boolean };
+    return {
+        name: r.name as string,
+        family,
+        controls,
+        exists: r.exists as boolean,
+        inputs: r.inputs as number,
+        outputs: r.outputs as number,
+        kind: r.kind as string,
+        tags: r.tags as string[],
+    };
 }
 
 /**

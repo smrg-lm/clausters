@@ -134,6 +134,12 @@ pub struct PlannedCurve {
     pub id: NodeId,
     /// The port it drives, resolved against the instance it is on.
     pub port: String,
+    /// **The effect of its holder's chain it drives**, by the effect's id,
+    /// when it drives one (an owner `fx/<id>`): the port is then the
+    /// effect's control, on the slot the effect is in. `None` for the
+    /// holder's own strip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<u64>,
     /// Where the table's first sample sits on the transport, in frames.
     pub at: f64,
     /// How many frames one sample of the table covers.
@@ -174,10 +180,66 @@ pub struct PlannedClip {
     /// for a box of samples, whose readers carry them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edges: Option<PlannedEdges>,
+    /// **The region's effects**, inserted on its clip's source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<PlannedEffect>,
+    /// **The region's own take, read by the application**: a region with
+    /// effects is read apart from its track's take, so they process it
+    /// alone, and its clip plays this stream ([`plan_fed`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<PlannedFeed>,
 }
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
+}
+
+/// **One effect of a chain, as it is inserted**: the def its slot holds, the
+/// values of its controls, and whether it is bypassed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlannedEffect {
+    /// The effect, by its id in its chain.
+    pub id: u64,
+    /// **The def the slot holds**: the effect's own, or for a mono def on
+    /// a wider bus the graph that plays it on each channel
+    /// (`mixer::mono_graph`, made by [`Plan::fit_effects`]).
+    pub def: String,
+    /// The values of its controls, by name.
+    pub ports: Vec<(String, f32)>,
+    /// Bypassed: heard as what it is given, and paused.
+    pub bypass: bool,
+    /// How wide the bus it is an insert on is.
+    pub channels: usize,
+}
+
+/// **A chain as its holder inserts it**: each effect of `chain`, on a bus
+/// `channels` wide, in order.
+pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Vec<PlannedEffect> {
+    chain
+        .iter()
+        .map(|effect| PlannedEffect {
+            id: effect.id,
+            def: effect.def.clone(),
+            ports: effect
+                .values
+                .iter()
+                .map(|(name, value)| (name.clone(), *value as f32))
+                .collect(),
+            bypass: effect.bypass,
+            channels: channels.max(1),
+        })
+        .collect()
+}
+
+/// **What a def is to a chain**: how many channels of audio it reads, and
+/// the names of its controls -- what the caller learned from the def store,
+/// which [`Plan::fit_effects`] fits each effect to its bus with.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EffectDef {
+    /// Channels of audio it reads.
+    pub inputs: usize,
+    /// Its controls' names.
+    pub controls: Vec<String>,
 }
 
 fn unity() -> f32 {
@@ -223,6 +285,9 @@ pub struct PlannedTrack {
     /// regions of samples are this, not clips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed: Option<PlannedFeed>,
+    /// **The track's effects**, inserted on its mix before its fader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<PlannedEffect>,
 }
 
 /// The whole multitrack as instances: one graph, and everything else a slot.
@@ -237,6 +302,59 @@ pub struct Plan {
     /// Every `(source width, track width)` pair the multitrack uses, which is what
     /// [`clausters_core::graphs::mixer::defs_for`] is handed.
     pub widths: Vec<(usize, usize)>,
+    /// **The master's effects**, inserted on its mix before its fader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub master_effects: Vec<PlannedEffect>,
+    /// **The graphs a mono effect on a wider bus is played through**
+    /// (`mixer::mono_graph`), each sent before the slot that holds it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub graphs: Vec<serde_json::Value>,
+}
+
+impl Plan {
+    /// **Every effect fitted to the bus it is an insert on**, as `defs` says
+    /// each def is: one as wide as its bus is inserted as it is, a mono one
+    /// on a wider bus is played on each channel by a graph of its own
+    /// (`mixer::mono_graph`, added to [`Plan::graphs`]), and one `defs` does
+    /// not know, or of another width, is left out -- it would read or write
+    /// channels its bus has not. Answers the ones left out, by holder and id.
+    pub fn fit_effects(&mut self, defs: &HashMap<String, EffectDef>) -> Vec<(String, u64)> {
+        let mut graphs: Vec<serde_json::Value> = Vec::new();
+        let mut left = Vec::new();
+        let mut fit = |holder: String, chain: &mut Vec<PlannedEffect>| {
+            chain.retain_mut(|effect| {
+                let Some(def) = defs.get(&effect.def) else {
+                    left.push((holder.clone(), effect.id));
+                    return false;
+                };
+                if def.inputs == effect.channels {
+                    return true;
+                }
+                if def.inputs == 1
+                    && effect.channels > 1
+                    && let Ok(graph) =
+                        mixer::mono_graph(&effect.def, &def.controls, effect.channels)
+                {
+                    effect.def = mixer::mono_name(&effect.def, effect.channels);
+                    if !graphs.iter().any(|g| g["name"] == graph["name"]) {
+                        graphs.push(graph);
+                    }
+                    return true;
+                }
+                left.push((holder.clone(), effect.id));
+                false
+            });
+        };
+        for track in &mut self.tracks {
+            fit(format!("track/{}", track.track.0), &mut track.effects);
+            for clip in &mut track.clips {
+                fit(format!("region/{}", clip.region.0), &mut clip.effects);
+            }
+        }
+        fit("master".into(), &mut self.master_effects);
+        self.graphs = graphs;
+        left
+    }
 }
 
 /// **The port of its holder's strip an automation drives**, or `None` for one
@@ -518,8 +636,16 @@ pub(crate) fn curves(
         if !curve.enabled || curve.points.is_empty() {
             continue;
         }
-        let Some(port) = curve_port(curve) else {
-            continue;
+        // The holder's strip's port, or a control of an effect of its chain.
+        let target = super::target::CurveTarget::read(&curve.target);
+        let effect = target
+            .as_ref()
+            .and_then(|t| t.owner.as_deref())
+            .and_then(super::effects::effect_of);
+        let port = match (curve_port(curve), effect, &target) {
+            (Some(port), _, _) => port.to_string(),
+            (None, Some(_), Some(target)) => target.port.clone(),
+            _ => continue,
         };
         let first = frames(origin + curve.points[0].at.get());
         let last = frames(origin + curve.points[curve.points.len() - 1].at.get());
@@ -528,7 +654,8 @@ pub(crate) fn curves(
         });
         out.push(PlannedCurve {
             id: curve.id,
-            port: port.to_string(),
+            port,
+            effect,
             at: first,
             step,
             table,
@@ -579,7 +706,7 @@ fn planned_track(
     // between the two places a curve lives.
     let mut curves = curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate);
     if soloed_away {
-        curves.retain(|curve| curve.port != mixer::MUTE);
+        curves.retain(|curve| curve.effect.is_some() || curve.port != mixer::MUTE);
     }
     PlannedTrack {
         track: track.id,
@@ -592,6 +719,7 @@ fn planned_track(
         clips,
         curves,
         feed: None,
+        effects: planned_chain(&track.effects, channels),
     }
 }
 
@@ -697,6 +825,8 @@ pub fn plan_voiced(
                     ),
                     voices: mixer::VOICE_CHANNELS,
                     edges: Some(edges),
+                    effects: planned_chain(&region.effects, mixer::VOICE_CHANNELS),
+                    feed: None,
                 });
                 continue;
             }
@@ -785,6 +915,8 @@ pub fn plan_voiced(
                 ),
                 voices: 0,
                 edges: None,
+                effects: planned_chain(&region.effects, info.channels.max(1)),
+                feed: None,
             });
         }
         tracks.push(planned_track(multitrack, track, clips, sample_rate));
@@ -796,6 +928,8 @@ pub fn plan_voiced(
         channels,
         tracks,
         widths,
+        master_effects: planned_chain(&multitrack.master.effects, channels),
+        graphs: Vec::new(),
     }
 }
 
@@ -804,7 +938,8 @@ pub fn plan_voiced(
 /// names by track and played by one reader per channel; its boxes of notes
 /// (`voiced`) are clips over their voices, as in [`plan_voiced`]. A track is
 /// as wide as its take, at most [`mixer::MAX_TRACK_CHANNELS`]; one `feeds`
-/// does not name has no take yet and plays its notes alone.
+/// does not name has no take yet and plays its notes alone. A region with
+/// effects is read apart, and `feeds` names its feed by the region's id.
 pub fn plan_fed(
     multitrack: &Multitrack,
     sample_rate: f64,
@@ -813,6 +948,45 @@ pub fn plan_fed(
 ) -> Plan {
     let mut plan = plan_voiced(multitrack, sample_rate, &HashMap::new(), voiced);
     for track in &mut plan.tracks {
+        // **A region with effects is read apart** (`read::TrackRead::apart`),
+        // into a feed of its own its clip plays and its effects process: its
+        // level, its window and its edges are the reader's, so its strip is
+        // at unity, and only the curves over its effects are its clip's.
+        if let Some(held) = multitrack.track(track.track)
+            && let Some(lane) = held.active_take_lane()
+        {
+            for region in &lane.regions {
+                let Some(feed) = feeds.get(&region.id) else {
+                    continue;
+                };
+                if region.effects.is_empty() || region.muted {
+                    continue;
+                }
+                let mut feed = feed.clone();
+                feed.buffers.truncate(mixer::MAX_TRACK_CHANNELS);
+                let channels = feed.buffers.len().max(1);
+                let mut curves = curves(
+                    &region.automation,
+                    region.position.get(),
+                    mixer::CURVE_STEP,
+                    sample_rate,
+                );
+                curves.retain(|curve| curve.effect.is_some());
+                track.clips.push(PlannedClip {
+                    region: region.id,
+                    slot: mixer::FED_CLIP_SLOT.to_string(),
+                    gain: 1.0,
+                    pan: 0.0,
+                    mute: 0.0,
+                    readers: Vec::new(),
+                    curves,
+                    voices: 0,
+                    edges: None,
+                    effects: planned_chain(&region.effects, channels),
+                    feed: Some(feed),
+                });
+            }
+        }
         let Some(feed) = feeds.get(&track.track) else {
             continue;
         };

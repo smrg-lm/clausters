@@ -95,6 +95,10 @@ class SynthDef:
             Named for what they are and not ``outputs``, which a ``send_trig``
             root is not -- the same attribute, under the same name, in the web
             client.
+        metadata: what its author states it is, where its ``in`` and ``out``
+            do not decide: ``{"kind": "effect", "tags": ["reverb"]}``, sent
+            with it and read into the catalog of effects and instruments.
+            Empty by default.
     """
 
     def __init__(self, name: str, *roots: Ugen):
@@ -129,6 +133,7 @@ class SynthDef:
                 raise TypeError(f"SynthDef roots must be UGens, got {o!r}")
         self.name = str(name)
         self.roots = flat
+        self.metadata: dict = {}
 
     def spec(self) -> dict:
         """The ``SynthDefSpec`` dict the server's ``/def_send synth`` compiles."""
@@ -199,11 +204,14 @@ class SynthDef:
                 d.update(static)
             return d
 
-        return {
+        spec = {
             "name": self.name,
             "controls": [ser_control(c) for c in controls],
             "ugens": [ser_ugen(u) for u in ordered],
         }
+        if self.metadata.get("kind") is not None or self.metadata.get("tags"):
+            spec["metadata"] = dict(self.metadata)
+        return spec
 
     def dump_def(self) -> str:
         """The def serialized to text -- the ``/def_send synth`` wire payload, the JSON

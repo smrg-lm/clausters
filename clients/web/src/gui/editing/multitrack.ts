@@ -34,7 +34,7 @@
  * @module
  */
 
-import { Multitrack, Region, type Track } from "../../document.ts";
+import { Multitrack, Region, Track } from "../../document.ts";
 import { MultitrackFile } from "./multitrack-file.ts";
 import type { Extra } from "../../document/format.ts";
 import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
@@ -873,6 +873,80 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Whether the effects' panel is shown**, right of the tracks: the
+     * browser over the engine's defs, by kind, tag, family and name; the
+     * chain of the master, a track or the box held; and the controls of the
+     * effect chosen in it. View > Effects (Alt+E) shows and hides it.
+     */
+    async effectsPanel(): Promise<boolean> {
+        return Boolean((await this.coreCall("effects_panel")).shown ?? false);
+    }
+
+    /** Shows or hides the effects' panel: no edit. */
+    async setEffectsPanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.effectsPanel())) await this.verb("effects_panel");
+    }
+
+    /**
+     * **One verb over a chain**, as the effects' panel does it, over the
+     * chain of `owner` (`"master"`, a {@link Track} or a {@link Region}) or
+     * the one the panel shows.
+     */
+    private effectsVerb(verb: string, owner: ChainOwner | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
+        const args: Record<string, unknown> = { ...numbers };
+        if (owner !== undefined) args.owner = chainOwner(owner);
+        if (args.into !== undefined) args.into = chainOwner(args.into as ChainOwner);
+        return this.regionVerb(verb, undefined, args);
+    }
+
+    /** **Show the chain of** `owner` in the effects' panel. No edit. */
+    showEffects(owner: ChainOwner): Promise<boolean> {
+        return this.effectsVerb("show_effects", owner);
+    }
+
+    /**
+     * **Insert an effect of the def** `defName` at the end of the chain, or at
+     * place `at` from its first: one edit.
+     */
+    insertEffect(defName: string, options: { owner?: ChainOwner; at?: number; name?: string } = {}): Promise<boolean> {
+        return this.effectsVerb("insert_effect", options.owner, { def: defName, to: options.at, name: options.name });
+    }
+
+    /** **Remove the effect** whose id in its chain is `effect`: one edit. */
+    removeEffect(effect: number, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("remove_effect", options.owner, { effect });
+    }
+
+    /** **Move the effect** `effect` to place `to` of its chain. */
+    moveEffect(effect: number, to: number, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("move_effect", options.owner, { effect, to });
+    }
+
+    /**
+     * **Bypass the effect** `effect`, or not; the other state when `bypass`
+     * is not given. It is heard as what it is given, faded.
+     */
+    bypassEffect(effect: number, bypass?: boolean, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("bypass_effect", options.owner, { effect, bypass });
+    }
+
+    /**
+     * **Set control** `control` of the effect `effect` to `value`, as its
+     * panel's widget does: one edit.
+     */
+    setEffect(effect: number, control: string, value: number, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("set_effect", options.owner, { effect, control, value: Number(value) });
+    }
+
+    /**
+     * **Copy the chain** of `owner` (or the one shown) to the end of the chain
+     * of `into`, each effect with its values: one edit.
+     */
+    copyEffects(into: ChainOwner, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("copy_effects", options.owner, { into });
+    }
+
+    /**
      * **Sources of the multitrack placed on the tracks**, as dragging their
      * rows of the list onto them places them: a region of each source's whole
      * take starting at `at` (seconds; the window's mark when not given), the
@@ -926,4 +1000,14 @@ marking(MultitrackEditor);
 /** Whether `structure` is a {@link Multitrack}. */
 export function isMultitrack(structure: unknown): structure is Multitrack {
     return structure instanceof Multitrack;
+}
+
+/** **What holds a chain**: the master, a track or a region. */
+export type ChainOwner = "master" | Track | Region;
+
+/** A chain's owner as the window names it. */
+function chainOwner(owner: ChainOwner): unknown {
+    if (owner === "master") return "master";
+    if (owner instanceof Track) return { track: owner.ident };
+    return { region: owner.ident };
 }
