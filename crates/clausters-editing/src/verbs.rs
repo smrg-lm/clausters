@@ -429,6 +429,22 @@ pub const MULTITRACK: &[Verb] = &[
     // the chains of the master, the tracks and the box held: the browser,
     // the chain and the effect's controls
     toggle("effects_panel", &["Alt+E"], "Effects"),
+    // the strips of the tracks and the master's under the tracks, and the
+    // routing as sources against destinations
+    toggle("mixer_panel", &["Alt+M"], "Mixer"),
+    toggle("routing_panel", &["Alt+R"], "Routing"),
+    // a track soloed lets go of every other solo
+    toggle("solo_exclusive", &[], "Exclusive solo"),
+    // the routing: buses, outputs, inputs, sends, groups and folders
+    verb("add_bus", &[], "Add a bus"),
+    verb("set_output", &[], "Set the output"),
+    verb("set_input", &[], "Set the input"),
+    verb("add_send", &[], "Add a send"),
+    verb("set_send", &[], "Set a send"),
+    verb("remove_send", &[], "Remove a send"),
+    verb("new_group", &[], "New group from a send"),
+    verb("make_folder", &[], "Make a folder"),
+    verb("solo_safe", &[], "Solo safe"),
     verb("analyze", &[], "Analyze statistics"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures

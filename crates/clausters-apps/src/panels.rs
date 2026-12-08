@@ -104,23 +104,51 @@ pub fn parted_section(title: &str, parts: Vec<(&str, Vec<Value>)>) -> Option<Val
     Some(Value::Object(section))
 }
 
+/// **A panel under the work**: its `sections` on a plane `height` tall that
+/// scrolls both ways, as wide and as long as they are -- a row of strips is
+/// wider than a window. `None` when there is no section.
+pub fn band(sections: Vec<Value>, height: f64) -> Option<Value> {
+    if sections.is_empty() {
+        return None;
+    }
+    let name = format!("{} panel", sections[0]["title"].as_str().unwrap_or(""));
+    let mut band = json!({
+        "type": "plane",
+        "flow": "col",
+        "axis": "both",
+        "zoom": false,
+        "bars": true,
+        "h": height,
+        "margin": MARGIN,
+        "pack": true,
+        "children": sections,
+    });
+    if let Some(map) = band.as_object_mut() {
+        crate::chrome::remember(map, &name, crate::chrome::Kept::Application);
+    }
+    Some(band)
+}
+
 /// Which side of the work a panel stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Left,
     Right,
+    /// Under it, a [`band`].
+    Below,
 }
 
 /// **`panel` beside `work`**, on `side`, with a divider a drag moves between
 /// them: the work keeps the weight it had, and the pair takes the whole of it.
 pub fn beside(work: Value, panel: Value, side: Side) -> Value {
-    let children = match side {
-        Side::Left => vec![panel, work],
-        Side::Right => vec![work, panel],
+    let (flow, children) = match side {
+        Side::Left => ("row", vec![panel, work]),
+        Side::Right => ("row", vec![work, panel]),
+        Side::Below => ("col", vec![work, panel]),
     };
     json!({
         "type": "layout",
-        "flow": "row",
+        "flow": flow,
         "margin": 0,
         "split": true,
         "weight": 1,

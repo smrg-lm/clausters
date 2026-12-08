@@ -94,6 +94,10 @@ pub enum Transport {
     Numbered(TransportIds),
 }
 
+/// **The master's meter is the one whose `track` is this**: an id no track
+/// has, so one list says where every strip's level is read from.
+pub const MASTER_METER: u64 = clausters_editing::instance::MASTER_METER;
+
 /// Where one track's meters are read from: the control buses its level and its
 /// held mark are written to, `channels` of each, the level first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -284,6 +288,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     let meters: Vec<Value> = w
         .meters
         .iter()
+        .filter(|m| m.track != MASTER_METER)
         .flat_map(|m| {
             [
                 json!(m.track.to_string()),

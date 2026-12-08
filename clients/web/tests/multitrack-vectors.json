@@ -1,4 +1,11 @@
 {
+ "buses": [
+  {
+   "channels": 2,
+   "id": 43,
+   "name": "verb"
+  }
+ ],
  "groove": {
   "name": "mpc60"
  },
@@ -27,7 +34,8 @@
      "ceiling": -1.0
     }
    }
-  ]
+  ],
+  "level": 0.8
  },
  "meter": [
   {
@@ -61,6 +69,7 @@
    "active": 1,
    "id": 10,
    "name": "vocals",
+   "output": 43,
    "take_lanes": [
     {
      "id": 11,
@@ -177,6 +186,14 @@
    ],
    "id": 30,
    "name": "guitars",
+   "sends": [
+    {
+     "id": 1,
+     "level": 0.5,
+     "tap": "pre_fader",
+     "to": 43
+    }
+   ],
    "soloed": true,
    "take_lanes": [
     {
@@ -262,8 +279,12 @@
    ]
   },
   {
+   "feed": {
+    "bus": 43
+   },
    "id": 40,
    "name": "sections",
+   "solo_safe": true,
    "take_lanes": [
     {
      "id": 41,
@@ -293,5 +314,5 @@
    ]
   }
  ],
- "version": 10
+ "version": 16
 }

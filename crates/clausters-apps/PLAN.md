@@ -3122,7 +3122,7 @@ default and absolutely with a modifier, as the field does.
     milestone's, and its acceptance clause moves there with the component
     it will compose.
 
-- ⬜ **X63 - The mixer, the routing and the master.** With `O44`. A **mixer
+- ✅ **X63 - The mixer, the routing and the master.** With `O44`. A **mixer
   view** of the strips in columns (input, inserts, sends, pan, fader, meter,
   output, name), the same state as the headers; the **master** as a strip
   and a row, with its meter; **group tracks** made from a send ("new group
@@ -3135,6 +3135,44 @@ default and absolutely with a modifier, as the field does.
   and the master, by the hand and by a script, and the two are the same
   session; soloing keeps the return heard; the mixer and the headers agree
   with two windows open.
+
+  **Decided in landing:**
+  - **The mixer is a section under the tracks** (`mixer_panel`, View >
+    Mixer, `Alt+M`), on a plane that scrolls both ways beside a divider
+    (`panels::band`, `panels::Side::Below`): a strip per track of the page
+    (eight a page, a choice of pages past that) and the master's last. A
+    strip is host widgets the editor composes and corrects, each change one
+    edit of the document, so the headers and every window over the
+    multitrack follow it: the input and output choices, the effects button
+    (it shows the chain in the effects panel), a knob and a tap choice per
+    send (four shown), *Add a send...* (a bus, or *New group*), pan, the
+    mute, solo and solo safe toggles, a vertical fader and its meter.
+  - **The routing view is a grid in the mixer** (`routing_panel`, View >
+    Routing, `Alt+R`): the tracks of the page against the master and the
+    buses, a cell on where the track reaches that destination, by its
+    output or a send. A bus's cell turned on adds a send after the fader;
+    turned off it takes the sends and the output there away; the master's
+    cannot be turned off, since a track's output goes somewhere.
+  - **"New group from this send"** is `new_group`: a bus, a track fed by
+    it named for it, and the send turned to it (a new one after the fader
+    when none is named), one entry. **A folder** is `make_folder` over the
+    tracks named or those of the boxes held: a track above them fed by a
+    bus of its own, holding them and routing their outputs. Its collapse
+    in the view is a "Found by use" entry.
+  - **Solo modes**: the latching solo of the headers, and the window's
+    **exclusive solo** (`solo_exclusive`, Track > Exclusive solo), which a
+    solo from the headers (their report's payloads rewritten before they
+    are applied) and from the mixer both keep. Solo safe is the strip's
+    toggle and `solo_safe`.
+  - **The verbs** (`add_bus`, `set_output`, `set_input`, `add_send`,
+    `set_send`, `remove_send`, `new_group`, `make_folder`, `solo_safe`, and
+    the three switches) are the window's, with a script's numbers in one
+    object; both clients name them alike (`MultitrackEditor.new_group`,
+    `newGroup` ...), and on the structure they are `Multitrack.buses`,
+    `add_bus` and the track's `feed`, `output` and `sends`.
+  - **The master's meter** reaches the window beside the tracks' (its
+    track is `MASTER_METER`), and the `output` query answers its levels.
+  - **The tracks' group stays sequential**, measured (`O44`).
 
 - ⬜ **X64 - Groups and the VCA.** With `O45`. The groups list, a group's
   attributes, quick links from the selection, a VCA strip in the mixer and
@@ -4005,6 +4043,21 @@ finished work, where a pending item reads as done.
   but the menu over the tracks offers a curve over each strip control
   only (Add Volume Curve ...); the effect's controls should be offered
   there, from the catalog's description of them.
+- ⬜ **A folder does not collapse in the view** *(2026-12-08, landing
+  `X63`)*. A folder holds its children for edits and routes them, but the
+  tracks stay drawn. The projection cannot leave them out: a row the
+  multitrack's report does not name is a track deleted (`picture::
+  read_rows`). **What is wanted:** the host's multitrack hides a row a
+  folder folds, and reports it as it is.
+- ⬜ **A meter reads after the fader only** *(2026-12-08, landing `X63`)*.
+  The design asks for a meter on either side of the fader; the track's
+  meter reads `post`. A choice per strip, the meter's slot reading `mix`,
+  is what is missing.
+- ⬜ **The master's width is not chosen in the window** *(2026-12-08,
+  landing `X63`)*. A multitrack's `channels` plays up to eight channels and
+  downmixes where it must, but nothing in the window sets it, and the
+  application's engine is booted at its own width: choosing it means the
+  engine reconfigured and rebooted.
 - ⬜ **The effects panel reads the catalog when it opens** *(2026-12-07,
   landing `X62`)*. A def sent while the panel is shown is not listed until
   it is shown again; the engine's store saying it changed (its tree

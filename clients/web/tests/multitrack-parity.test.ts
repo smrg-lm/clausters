@@ -23,7 +23,7 @@ import { Project } from "../src/project.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
 
-import { Area, Automation, Multitrack, Content, Effect, Fade, FrozenSource, Source, Span, Tempo,
+import { Area, Automation, Multitrack, Content, Effect, Fade, Send, FrozenSource, Source, Span, Tempo,
          Track, stripPorts } from "../src/document.ts";
 import { MultitrackFile, MultitrackView, TakeLaneView,
          TrackView } from "../src/gui/editing/index.ts";
@@ -902,4 +902,22 @@ test("the chains the other client wrote are read here", async () => {
     assert.equal(guitars.effects[2].id, 3);
     multitrack.master.effects = [];
     assert.deepEqual(multitrack.master.effects, []);
+});
+
+test("the routing the other client wrote is read here", async () => {
+    const multitrack = Multitrack.read(await vector());
+    const [verb] = multitrack.buses;
+    assert.deepEqual([verb.name, verb.channels], ["verb", 2]);
+    assert.equal(track(multitrack, 40).feed, verb.id);
+    assert.equal(track(multitrack, 40).soloSafe, true);
+    const [send] = track(multitrack, 30).sends;
+    assert.deepEqual([send.to, send.tap, send.level], [verb.id, "pre_fader", 0.5]);
+    assert.equal(track(multitrack, 10).output, verb.id);
+    assert.equal(multitrack.master.level, 0.8);
+    // a send written here takes the next id, and a bus added one past all
+    track(multitrack, 10).sends = [new Send(verb.id)];
+    assert.equal(track(multitrack, 10).sends[0].id, 1);
+    const bus = multitrack.addBus(1, "mono");
+    assert.ok(bus.id > verb.id);
+    assert.equal(multitrack.buses.length, 2);
 });

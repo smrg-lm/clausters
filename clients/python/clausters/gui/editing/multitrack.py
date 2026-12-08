@@ -855,6 +855,108 @@ class MultitrackEditor(Marking, HostedEditor):
         the chain of ``into``, each effect with its values: one edit."""
         return self._effects_verb("copy_effects", owner, into=into)
 
+    def _mixer(self) -> dict:
+        return self._call("mixer_panel")
+
+    @property
+    def mixer_panel(self) -> bool:
+        """**Whether the mixer is shown**, under the tracks: a strip per
+        track (its input, its inserts, its sends at their taps, its pan,
+        its fader and meter, its mute, solo and solo safe, its output) and
+        the master's, the same state the headers draw. View > Mixer (Alt+M)
+        shows and hides it, and setting it is no edit."""
+        return bool(self._mixer().get("shown", False))
+
+    @mixer_panel.setter
+    def mixer_panel(self, on: bool) -> None:
+        if bool(on) != self.mixer_panel:
+            self.verb("mixer_panel")
+
+    @property
+    def routing_panel(self) -> bool:
+        """**Whether the mixer shows the routing grid**: the tracks against
+        the master and the buses, a cell on where the track reaches that
+        destination. View > Routing (Alt+R); no edit."""
+        return bool(self._mixer().get("routing", False))
+
+    @routing_panel.setter
+    def routing_panel(self, on: bool) -> None:
+        if bool(on) != self.routing_panel:
+            self.verb("routing_panel")
+
+    @property
+    def solo_exclusive(self) -> bool:
+        """**Whether a solo is exclusive**: a track soloed, from a header or
+        the mixer, lets go of every other solo. The window's mode, Track >
+        Exclusive solo; no edit."""
+        return bool(self._mixer().get("solo_exclusive", False))
+
+    @solo_exclusive.setter
+    def solo_exclusive(self, on: bool) -> None:
+        if bool(on) != self.solo_exclusive:
+            self.verb("solo_exclusive")
+
+    def _mixer_verb(self, verb: str, track=None, **numbers) -> bool:
+        """**One verb of the routing**, as the mixer does it, over ``track``
+        (a `clausters.document.Track`)."""
+        args = {key: value for key, value in numbers.items() if value is not None}
+        if track is not None:
+            args["track"] = int(track._id)
+        return self._region_verb(verb, None, **args)
+
+    def add_bus(self, channels: int = 2, name: "str | None" = None) -> bool:
+        """**A new bus** of the session, ``channels`` wide: one edit."""
+        return self._mixer_verb("add_bus", channels=int(channels), name=name)
+
+    def set_output(self, track, bus: "int | None") -> bool:
+        """**Where** ``track``'s **output goes**: the bus ``bus`` (an id), or
+        the master with ``None``. One edit."""
+        return self._mixer_verb("set_output", track, bus=None if bus is None else int(bus))
+
+    def set_input(self, track, bus: "int | None") -> bool:
+        """**What** ``track`` **is fed by**: the bus ``bus``, which makes it
+        a group or a return, or its regions with ``None``. One edit."""
+        return self._mixer_verb("set_input", track, bus=None if bus is None else int(bus))
+
+    def add_send(self, track, to: int, *, tap: "str | None" = None,
+                 level: "float | None" = None, pan: "float | None" = None,
+                 muted: "bool | None" = None) -> bool:
+        """**A send of** ``track`` **to the bus** ``to``, at ``tap``
+        (``"pre_effects"``, ``"pre_fader"``, ``"post_fader"``, the default),
+        its level, pan and mute: one edit."""
+        return self._mixer_verb("add_send", track, to=int(to), tap=tap, level=level, pan=pan,
+                                muted=muted)
+
+    def set_send(self, track, send: int, *, to: "int | None" = None, tap: "str | None" = None,
+                 level: "float | None" = None, pan: "float | None" = None,
+                 muted: "bool | None" = None) -> bool:
+        """**Send** ``send`` **of** ``track`` changed, each value given: one
+        edit."""
+        return self._mixer_verb("set_send", track, send=int(send), to=to, tap=tap, level=level,
+                                pan=pan, muted=muted)
+
+    def remove_send(self, track, send: int) -> bool:
+        """**Send** ``send`` **of** ``track`` removed: one edit."""
+        return self._mixer_verb("remove_send", track, send=int(send))
+
+    def new_group(self, track, *, send: "int | None" = None, name: "str | None" = None) -> bool:
+        """**A new group from a send**: a bus, a track fed by it named
+        ``name``, and ``track``'s send ``send`` turned to it (a new send
+        after the fader when none is named). One edit."""
+        return self._mixer_verb("new_group", track, send=send, name=name)
+
+    def make_folder(self, tracks=None, *, name: "str | None" = None) -> bool:
+        """**A folder over** ``tracks`` (those of the boxes held when none
+        are given): a track above them, fed by a bus of its own, that holds
+        them and takes the output of each that names none. One edit."""
+        ids = None if tracks is None else [int(t._id) for t in tracks]
+        return self._mixer_verb("make_folder", tracks=ids, name=name)
+
+    def solo_safe(self, track, safe: "bool | None" = None) -> bool:
+        """**Make** ``track`` **solo safe**, or not; the other state when
+        ``safe`` is not given. A solo elsewhere never silences it."""
+        return self._mixer_verb("solo_safe", track, safe=safe)
+
     def place(self, sources, *, at: "float | None" = None, track=None) -> list:
         """**Sources of the multitrack placed on the tracks**, as dragging
         their rows of the list onto them places them: a region of each

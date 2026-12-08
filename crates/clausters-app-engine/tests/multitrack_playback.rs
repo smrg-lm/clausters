@@ -864,3 +864,426 @@ fn effects_on_a_region_a_track_and_the_master_are_heard() {
         "the track's effect follows its curve, not its value: {curved}"
     );
 }
+
+/// The buffer the routing tests' take is on: past what the playback
+/// allocates for its curves, which start at 0.
+const TAKE: i32 = 900;
+
+/// A session at `channels` with a constant take of `level` on [`TAKE`],
+/// `take_channels` wide.
+fn routed_session(channels: usize, take_channels: i32, level: f32) -> (NrtSession, f64) {
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels,
+        ..Default::default()
+    })
+    .expect("open");
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(HALVE.into()),
+        ],
+    );
+    s.settle_for(4);
+    let take = 4096 * BLOCK;
+    send(
+        &mut s,
+        "/buffer_alloc",
+        vec![
+            OscType::Int(TAKE),
+            OscType::Int(take as i32),
+            OscType::Int(take_channels),
+        ],
+    );
+    s.settle_for(4);
+    send(
+        &mut s,
+        "/buffer_fill",
+        vec![
+            OscType::Int(TAKE),
+            OscType::Int(0),
+            OscType::Int(take_channels * take as i32),
+            OscType::Float(level),
+        ],
+    );
+    s.settle_for(4);
+    (s, take as f64 / SR)
+}
+
+/// A track `id` playing source 1 over `long` seconds, `channels` wide.
+fn source_track(id: u64, channels: usize, long: f64) -> Track {
+    let mut track = Track::new(NodeId(id), NodeId(id + 1));
+    track.channels = channels;
+    track.take_lanes[0].place(Region::new(
+        NodeId(id + 2),
+        Second(0.0),
+        Second(long),
+        Content::window(Window {
+            source: SourceRef {
+                source: SourceId(1),
+                lifetime: Lifetime::Session,
+                generation: 0,
+                range: None,
+            },
+            start: 0.0,
+            duration: long,
+        }),
+    ));
+    track
+}
+
+/// **The routing is heard**: a send at each tap reaches a group fed by its
+/// bus, a track's output to the group leaves the master, a solo keeps the
+/// group on its path heard and mutes the rest, and the master's fader is
+/// the last stage.
+#[test]
+fn sends_outputs_a_group_and_a_solo_are_heard() {
+    use clausters_document::multitrack::nodes::EffectDef;
+    use clausters_document::multitrack::{Bus, Effect, Feed, Send, Tap};
+
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![source_track(10, 1, long)],
+        ..Multitrack::default()
+    };
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    playback.set_effect_defs(HashMap::from([(
+        "halve".to_string(),
+        EffectDef {
+            inputs: 2,
+            controls: vec!["in".into(), "out".into(), "by".into()],
+        },
+    )]));
+    let mut sync =
+        |s: &mut NrtSession, multitrack: &Multitrack, playback: &mut MultitrackPlayback<_>| {
+            let steps = playback
+                .sync(multitrack, SR, &sources, 1.0, &mut ids)
+                .unwrap();
+            run(s, steps);
+        };
+    sync(&mut s, &multitrack, &mut playback);
+    run(&mut s, playback.play(false, View::default()));
+    let level = |s: &mut NrtSession| {
+        let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+        out.as_chunks::<2>().0.last().copied().expect("a frame")[0]
+    };
+    let dry = level(&mut s);
+    let centre = 0.5 / 2f32.sqrt();
+    assert!(
+        (dry - centre).abs() < 0.01,
+        "a mono track at the centre: {dry}"
+    );
+
+    // a group fed by a bus, and a send to it after the fader
+    multitrack.buses = vec![Bus::new(NodeId(50), 2).named("group")];
+    let mut group = Track::new(NodeId(60), NodeId(61));
+    group.feed = Feed::Bus(NodeId(50));
+    multitrack.tracks.push(group);
+    multitrack.tracks[0].sends = vec![Send::new(1, NodeId(50))];
+    sync(&mut s, &multitrack, &mut playback);
+    let sent = level(&mut s);
+    assert!(
+        (sent - 2.0 * centre).abs() < 0.01,
+        "the track and its send: {sent}"
+    );
+
+    // a send at half level, then the group's effect
+    multitrack.tracks[0].sends[0].level = 0.5;
+    multitrack.tracks[1].effects = vec![Effect::new(1, "halve")];
+    sync(&mut s, &multitrack, &mut playback);
+    let halved = level(&mut s);
+    assert!(
+        (halved - centre * 1.25).abs() < 0.01,
+        "the send at half, halved again in the group: {halved}"
+    );
+
+    // **before the fader**: the track's fader shut, the send still heard
+    multitrack.tracks[1].effects.clear();
+    multitrack.tracks[0].level = 0.0;
+    multitrack.tracks[0].sends[0].tap = Tap::PreFader;
+    sync(&mut s, &multitrack, &mut playback);
+    let pre = level(&mut s);
+    assert!((pre - centre * 0.5).abs() < 0.01, "a pre-fader send: {pre}");
+
+    // **its output to the group**: not on the master but through the group
+    multitrack.tracks[0].level = 1.0;
+    multitrack.tracks[0].sends.clear();
+    multitrack.tracks[0].output = Some(NodeId(50));
+    sync(&mut s, &multitrack, &mut playback);
+    let through = level(&mut s);
+    assert!(
+        (through - centre).abs() < 0.01,
+        "once, through the group: {through}"
+    );
+    multitrack.tracks[1].muted = true;
+    sync(&mut s, &multitrack, &mut playback);
+    assert!(level(&mut s).abs() < 1e-4, "the group muted silences it");
+    multitrack.tracks[1].muted = false;
+
+    // **a solo keeps its path**: a lone track goes, the group stays
+    multitrack.tracks.push(source_track(70, 1, long));
+    multitrack.tracks[0].soloed = true;
+    sync(&mut s, &multitrack, &mut playback);
+    let soloed = level(&mut s);
+    assert!(
+        (soloed - centre).abs() < 0.01,
+        "the soloed track through its group, the other silent: {soloed}"
+    );
+    multitrack.tracks[0].soloed = false;
+    multitrack.tracks[0].muted = true;
+    sync(&mut s, &multitrack, &mut playback);
+    let lone = level(&mut s);
+    assert!((lone - centre).abs() < 0.01, "the lone track alone: {lone}");
+
+    // **the master's fader** is the last stage
+    multitrack.master.level = 0.5;
+    sync(&mut s, &multitrack, &mut playback);
+    let master = level(&mut s);
+    assert!(
+        (master - centre * 0.5).abs() < 0.01,
+        "the master at half: {master}"
+    );
+}
+
+/// **A master of four channels** takes a stereo track on its first two and
+/// a mono one on every channel.
+#[test]
+fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
+    let (mut s, long) = routed_session(4, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let multitrack = Multitrack {
+        channels: 4,
+        tracks: vec![source_track(10, 2, long), source_track(20, 1, long)],
+        ..Multitrack::default()
+    };
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    run(&mut s, playback.play(false, View::default()));
+    let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+    let frame = out.as_chunks::<4>().0.last().copied().expect("a frame");
+    // the stereo track pans the mono take into its two sides, -3 dB each;
+    // the mono track is on every channel at its level
+    let both = 0.5 / 2f32.sqrt() + 0.5;
+    assert!(
+        (frame[0] - both).abs() < 0.01,
+        "both on the first: {frame:?}"
+    );
+    assert!(
+        (frame[1] - both).abs() < 0.01,
+        "both on the second: {frame:?}"
+    );
+    assert!(
+        (frame[2] - 0.5).abs() < 0.01,
+        "the mono one past them: {frame:?}"
+    );
+    assert!((frame[3] - 0.5).abs() < 0.01, "on each: {frame:?}");
+}
+
+/// One control bus's value, over the wire.
+fn bus_value(s: &mut NrtSession, index: i32) -> f32 {
+    send(s, "/bus_get", vec![OscType::Int(index)]);
+    let mut buf = vec![0u8; 1 << 16];
+    for _ in 0..64 {
+        while let Some(len) = s.poll_into(&mut buf) {
+            if let Ok(clausters::rosc::OscPacket::Message(m)) =
+                clausters::osc::decode_packet(&buf[..len])
+                && m.addr == "/bus_get.reply"
+                && let Some(OscType::Float(v)) = m.args.last()
+            {
+                return *v;
+            }
+        }
+        s.settle();
+    }
+    panic!("the bus never answered")
+}
+
+/// **The master's pan, its curve and its meter**: a pan to the right
+/// leaves the left side quieter, a curve over its gain is heard in place of
+/// its fader, and its meter reads what it plays.
+#[test]
+fn the_master_s_pan_curve_and_meter_are_heard() {
+    use clausters_document::multitrack::Automation;
+    use clausters_document::{Opaque, Point};
+
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![source_track(10, 1, long)],
+        ..Multitrack::default()
+    };
+    multitrack.master.pan = 1.0;
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    run(&mut s, playback.play(false, View::default()));
+    let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+    let [left, right] = out.as_chunks::<2>().0.last().copied().expect("a frame");
+    assert!(left < 0.05 && right > 0.3, "panned right: {left} {right}");
+    let (bus, channels) = playback.master_meter().expect("the master's meter");
+    assert_eq!(channels, 2);
+    let level = bus_value(&mut s, bus + 1);
+    assert!(level > 0.3, "the meter reads the right side: {level}");
+
+    // a curve over its gain, at a quarter
+    multitrack.master.pan = 0.0;
+    let mut gain = Automation::new(NodeId(90), Opaque(serde_json::json!({"port": "gain"})));
+    gain.points = [0.0, 0.01]
+        .map(|at| Point {
+            at: Second(at),
+            value: 0.25,
+            data: Opaque::none(),
+        })
+        .to_vec();
+    multitrack.master.automation.push(gain);
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    let out = s.run_to_vec((480 * BLOCK) as u64).expect("the render ran");
+    let [left, _] = out.as_chunks::<2>().0.last().copied().expect("a frame");
+    let centre = 0.5 / 2f32.sqrt();
+    assert!(
+        (left - centre * 0.25).abs() < 0.01,
+        "the curve's quarter: {left}"
+    );
+}
+
+/// **The tracks' group run in parallel, measured**: sixty-four tracks
+/// rendered with every group of the multitrack sequential and then marked
+/// parallel over four workers. Every track's way out sums into the master's
+/// mix bus, and a parallel group serializes writers that sum into one bus
+/// (`docs/parallel.md`), so the measurement says what the mark is worth on
+/// the graph as it is. Run in release with `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement; run in release with --ignored --nocapture"]
+fn the_tracks_group_in_parallel_measured() {
+    let render = |workers: usize| {
+        let mut s = NrtSession::open(&SessionConfig {
+            sample_rate: SR,
+            channels: 2,
+            workers,
+            ..Default::default()
+        })
+        .expect("open");
+        let take = 4096 * BLOCK;
+        send(
+            &mut s,
+            "/buffer_alloc",
+            vec![
+                OscType::Int(TAKE),
+                OscType::Int(take as i32),
+                OscType::Int(1),
+            ],
+        );
+        s.settle_for(4);
+        let long = take as f64 / SR;
+        let sources = HashMap::from([(
+            SourceId(1),
+            SourceInfo {
+                buffer: TAKE,
+                channels: 1,
+                duration: Some(long),
+            },
+        )]);
+        let multitrack = Multitrack {
+            channels: 2,
+            tracks: (0..64)
+                .map(|n| source_track(10 + 10 * n, 1, long))
+                .collect(),
+            ..Multitrack::default()
+        };
+        let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+        let mut playback = MultitrackPlayback::new(Endpoint::default());
+        let steps = playback
+            .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+            .unwrap();
+        run(&mut s, steps);
+        run(&mut s, playback.play(false, View::default()));
+        if workers > 0 {
+            // every group the multitrack made, marked; a synth refuses
+            for node in 1000..1400 {
+                send(
+                    &mut s,
+                    "/group_parallel",
+                    vec![OscType::Int(node), OscType::Int(1)],
+                );
+            }
+        }
+        s.settle_for(4);
+        let started = std::time::Instant::now();
+        s.run_to_vec((2000 * BLOCK) as u64).expect("the render ran");
+        started.elapsed()
+    };
+    let sequential = render(0);
+    let parallel = render(4);
+    eprintln!("64 tracks, 2000 blocks: sequential {sequential:?}, parallel over 4 {parallel:?}");
+}
+
+/// **A region's matrix is heard through the server's reader**: a polarity
+/// inverted is the reader's gain at `-1`.
+#[test]
+fn a_region_s_matrix_is_heard_through_the_server_s_reader() {
+    use clausters_document::multitrack::Matrix;
+
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![source_track(10, 1, long)],
+        ..Multitrack::default()
+    };
+    multitrack.tracks[0].take_lanes[0].regions[0].matrix = Some(Matrix::Gains(vec![vec![-1.0]]));
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    run(&mut s, playback.play(false, View::default()));
+    let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+    let [left, _] = out.as_chunks::<2>().0.last().copied().expect("a frame");
+    let centre = 0.5 / 2f32.sqrt();
+    assert!((left + centre).abs() < 0.01, "inverted: {left}");
+}

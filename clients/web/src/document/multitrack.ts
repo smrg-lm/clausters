@@ -197,8 +197,94 @@ function readChain(written: unknown): Effect[] {
 }
 
 /**
- * **The multitrack's master**: what every track's output sums into, and its
- * chain of effects -- a view of the multitrack's, never a copy.
+ * **A bus of the session**: what tracks' outputs and sends write and a track
+ * fed by it reads -- a group, a return. `id` names it wherever it is read or
+ * written; `channels` is its width, and a track fed by it is as wide.
+ */
+export class Bus {
+    id: number;
+    channels: number;
+    name: string | undefined;
+
+    constructor(id: number, channels = 2, name?: string) {
+        this.id = id;
+        this.channels = channels;
+        this.name = name;
+    }
+
+    write(): Extra {
+        const out: Extra = { id: this.id, channels: this.channels };
+        if (this.name !== undefined) out.name = this.name;
+        return out;
+    }
+
+    static read(written: Extra): Bus {
+        return new Bus(num(written.id), num(written.channels ?? 2), written.name as string | undefined);
+    }
+}
+
+/**
+ * **One send of a track**: its signal carried to the bus `to` (a bus id) at
+ * its own `level`, `pan` and mute. `tap` is where it reads the track:
+ * `"pre_effects"`, `"pre_fader"` or `"post_fader"` (the default). `id` names
+ * it in its track, which a curve over one of its ports names
+ * (`owner: "send/<id>"`); `0` is a new one, which the track gives its next
+ * free id.
+ */
+export class Send {
+    to: number;
+    tap: string;
+    level: number;
+    pan: number;
+    muted: boolean;
+    id: number;
+
+    constructor(
+        to: number,
+        options: { tap?: string; level?: number; pan?: number; muted?: boolean; id?: number } = {},
+    ) {
+        this.to = to;
+        this.tap = options.tap ?? "post_fader";
+        this.level = options.level ?? 1;
+        this.pan = options.pan ?? 0;
+        this.muted = options.muted ?? false;
+        this.id = options.id ?? 0;
+    }
+
+    write(): Extra {
+        const out: Extra = { id: this.id, to: this.to };
+        if (this.tap !== "post_fader") out.tap = this.tap;
+        if (this.level !== 1) out.level = this.level;
+        if (this.pan !== 0) out.pan = this.pan;
+        if (this.muted) out.muted = true;
+        return out;
+    }
+
+    static read(written: Extra): Send {
+        return new Send(num(written.to), {
+            tap: (written.tap as string | undefined) ?? "post_fader",
+            level: num(written.level ?? 1),
+            pan: num(written.pan ?? 0),
+            muted: written.muted === true,
+            id: num(written.id ?? 0),
+        });
+    }
+}
+
+/** **Sends as a track is told them**: a new one given the next free id. */
+function writeSends(sends: Iterable<Send>): Extra[] {
+    const list = [...sends];
+    let next = list.reduce((m, s) => Math.max(m, Number(s.id)), 0) + 1;
+    return list.map((send) => {
+        if (!send.id) send.id = next++;
+        return send.write();
+    });
+}
+
+/**
+ * **The multitrack's master**: what every track's output sums into, its
+ * fader, its balance and its chain of effects -- a view of the multitrack's,
+ * never a copy.
  */
 export class Master {
     readonly #multitrack: Multitrack;
@@ -206,6 +292,35 @@ export class Master {
     /** @internal */
     constructor(multitrack: Multitrack) {
         this.#multitrack = multitrack;
+    }
+
+    #written(): Extra {
+        return { ...((this.#multitrack.write().master as Extra | undefined) ?? {}) };
+    }
+
+    #set(name: string, value: number, fallback: number, label: string): void {
+        const master = this.#written();
+        if (value === fallback) delete master[name];
+        else master[name] = value;
+        this.#multitrack.editIntent({ intent: "setmaster", master }, label);
+    }
+
+    /** **Its fader**, as a linear gain: the last stage of every track. */
+    get level(): number {
+        return num(this.#written().level ?? 1);
+    }
+
+    set level(value: number) {
+        this.#set("level", Number(value), 1, "set the master's level");
+    }
+
+    /** Its balance, `-1` to `1`, over a stereo master. */
+    get pan(): number {
+        return num(this.#written().pan ?? 0);
+    }
+
+    set pan(value: number) {
+        this.#set("pan", Number(value), 0, "set the master's pan");
     }
 
     /**
@@ -785,7 +900,8 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
-    "soloed", "level", "pan", "width", "color", "channels", "config", "effects"];
+    "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
+    "output", "sends", "children", "route_children", "solo_safe", "instrument"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1380,6 +1496,87 @@ export class Track extends Held {
     }
 
     /**
+     * **The bus it is fed by**, by id, for a group or a return; `undefined`
+     * for a track that plays its regions.
+     */
+    get feed(): number | undefined {
+        const feed = this.found(true).feed as Extra | undefined;
+        return feed && typeof feed === "object" && "bus" in feed ? num(feed.bus) : undefined;
+    }
+
+    set feed(bus: number | undefined) {
+        this.#set("feed", bus === undefined ? undefined : { bus: Number(bus) }, "set a track's feed");
+    }
+
+    /**
+     * **The bus its output goes to**, by id; `undefined` is the master, unless
+     * a folder that routes its children holds it.
+     */
+    get output(): number | undefined {
+        const output = this.found(true).output;
+        return output === undefined || output === null ? undefined : num(output);
+    }
+
+    set output(bus: number | undefined) {
+        this.#set("output", bus === undefined ? undefined : Number(bus), "set a track's output");
+    }
+
+    /** **Its sends**, each its signal at one tap carried to a bus. One edit. */
+    get sends(): Send[] {
+        return ((this.found(true).sends as Extra[] | undefined) ?? []).map((s) => Send.read(s));
+    }
+
+    set sends(sends: Iterable<Send>) {
+        const written = writeSends(sends);
+        this.#set("sends", written.length > 0 ? written : undefined, "set a track's sends");
+    }
+
+    /**
+     * **The tracks it contains**, a folder's: for display, selection and
+     * edits. Containment carries no signal.
+     */
+    get children(): Track[] {
+        return ((this.found(true).children as number[] | undefined) ?? []).map((id) =>
+            this.owner.viewOf(Track, num(id)),
+        );
+    }
+
+    set children(tracks: Iterable<Track>) {
+        const ids = [...tracks].map((t) => t.ident);
+        this.#set("children", ids.length > 0 ? ids : undefined, "set a folder's tracks");
+    }
+
+    /**
+     * **Whether its children go to the bus it is fed by**, those that name no
+     * output of their own: a folder that sums them.
+     */
+    get routeChildren(): boolean {
+        return this.found(true).route_children === true;
+    }
+
+    set routeChildren(value: boolean) {
+        this.#set("route_children", value ? true : undefined, "route a folder's tracks");
+    }
+
+    /** **Never silenced by a solo** elsewhere. */
+    get soloSafe(): boolean {
+        return this.found(true).solo_safe === true;
+    }
+
+    set soloSafe(value: boolean) {
+        this.#set("solo_safe", value ? true : undefined, "make a track solo safe");
+    }
+
+    /** **The def its notes play**, each note that names none of its own. */
+    get instrument(): string | undefined {
+        return this.found(true).instrument as string | undefined;
+    }
+
+    set instrument(value: string | undefined) {
+        this.#set("instrument", value, "set a track's instrument");
+    }
+
+    /**
      * **Its effects**, in the order they process it: inserts on its strip,
      * before its fader. Setting the list is one edit, which one undo puts
      * back.
@@ -1887,6 +2084,29 @@ export class Multitrack implements CurveHolder {
         return new Master(this);
     }
 
+    /**
+     * **The session's buses**: what outputs and sends write and a group
+     * reads. Setting the list is one edit.
+     */
+    get buses(): Bus[] {
+        return ((this.write().buses as Extra[] | undefined) ?? []).map((b) => Bus.read(b));
+    }
+
+    set buses(buses: Iterable<Bus>) {
+        this.editIntent({ intent: "setbuses", buses: [...buses].map((b) => b.write()) }, "set the buses");
+    }
+
+    /**
+     * **A new bus**, `channels` wide, at the end of the session's: one edit.
+     * Answers it, with the id it took.
+     */
+    addBus(channels = 2, name?: string): Bus {
+        const [id] = this.mint(1);
+        const bus = new Bus(id, channels, name);
+        this.buses = [...this.buses, bus];
+        return bus;
+    }
+
     // ---- the door, and the identity map ----
 
     /** The handle a multitrack editor opens over. @internal */
@@ -2257,7 +2477,7 @@ export class Multitrack implements CurveHolder {
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
         return unknownFields(this.write(), "version", "tracks", "channels", "tempo", "meter",
-                    "markers", "loop_span", "punch", "master");
+                    "markers", "loop_span", "punch", "master", "buses");
     }
 
     /** The tracks, as a live collection in the order shown. */

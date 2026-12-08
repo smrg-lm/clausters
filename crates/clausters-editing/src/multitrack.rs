@@ -728,12 +728,10 @@ pub fn placed_notes(
     use clausters_core::events::event::render::Type;
     let mut out = Placement::default();
     for box_ in picture::boxes(multitrack) {
-        let silent = box_.muted
-            || multitrack
-                .tracks
-                .iter()
-                .find(|t| t.id == box_.row)
-                .is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
+        let track = multitrack.tracks.iter().find(|t| t.id == box_.row);
+        let silent = box_.muted || track.is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
+        // **the track's instrument plays the notes that name none of their own**
+        let instrument = track.and_then(|t| t.instrument.clone());
         let Some(sequence) = box_.source.and_then(|s| sources.sequence(s)) else {
             continue;
         };
@@ -764,10 +762,17 @@ pub fn placed_notes(
                     ..curve
                 })
                 .collect();
+            let mut keys = event.keys;
+            if let Some(instrument) = &instrument
+                && Type::of(&keys) == Type::Note
+                && !keys.contains_key("instrument")
+            {
+                keys.insert("instrument".into(), instrument.clone().into());
+            }
             out.events.push(Placed {
                 start: position + from,
                 end: position + to.max(from),
-                keys: event.keys,
+                keys,
                 id: format!("{scope}:{}", event.id),
                 scope: scope.clone(),
                 curves,
@@ -1456,6 +1461,16 @@ mod tests {
         let muted = placed_notes(&multitrack, &held);
         assert_eq!(notes(&muted), vec![(5.0, 6.0), (7.5, 8.0)]);
         assert_eq!(muted.events.len(), 2, "the message is not placed");
+
+        // **The track's instrument plays them**, each note that names none
+        multitrack.tracks[0].instrument = Some("lead".into());
+        let played = placed_notes(&multitrack, &held);
+        assert!(
+            played
+                .events
+                .iter()
+                .all(|p| p.keys["instrument"] == json!("lead"))
+        );
     }
 
     /// **A box over a source written at another rate says so, and its window

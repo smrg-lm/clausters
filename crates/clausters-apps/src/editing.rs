@@ -1603,7 +1603,7 @@ impl Editing {
                         }) else {
                             continue;
                         };
-                        kept.push((id, Kept::Multitrack(target, before)));
+                        kept.push((id, Kept::Multitrack(target, Box::new(before))));
                         for done in result {
                             stepped = true;
                             out.effects.push(Effect::Multitrack {
@@ -1758,7 +1758,8 @@ impl Editing {
 /// **What a member was before a history step**, put back when another
 /// structure of the same step refuses it.
 enum Kept {
-    Multitrack(i64, crate::multitrack::editor::Kept),
+    // boxed: a multitrack is much larger than the other members' states
+    Multitrack(i64, Box<crate::multitrack::editor::Kept>),
     Audio(i64, audio::Kept),
     Notes(clausters_document::EventSequence),
     Points(clausters_document::multitrack::Automation),
@@ -1770,7 +1771,7 @@ impl Kept {
     fn put_back(self, member: &mut Member) {
         match (self, member) {
             (Kept::Multitrack(object, state), Member::Multitrack(editor)) => {
-                editor.over_document(object, |editor| editor.put_back(state));
+                editor.over_document(object, |editor| editor.put_back(*state));
             }
             (Kept::Audio(file, state), Member::Audio(editor)) => {
                 editor.over_file(file, |editor| editor.put_back(state));

@@ -344,6 +344,20 @@ pub enum MultitrackIntent {
         /// Its effects, in order.
         effects: Vec<super::Effect>,
     },
+    /// **The session's buses, whole** ([`super::routing::Bus`]): adding,
+    /// naming, widening and removing one are this verb. A bus a track still
+    /// names when it goes is the master to that track's output and no
+    /// destination to its sends, until an undo brings it back.
+    SetBuses {
+        /// Every bus, in order.
+        buses: Vec<super::Bus>,
+    },
+    /// **The master, whole**: its fader, its balance, its curves and its
+    /// effects.
+    SetMaster {
+        /// The master.
+        master: super::Master,
+    },
 }
 
 impl MultitrackIntent {
@@ -368,6 +382,8 @@ impl MultitrackIntent {
             Self::SetDefaults { .. } => "setdefaults",
             Self::SetMeterMap { .. } => "setmetermap",
             Self::SetEffects { .. } => "seteffects",
+            Self::SetBuses { .. } => "setbuses",
+            Self::SetMaster { .. } => "setmaster",
         }
     }
 
@@ -393,7 +409,10 @@ impl MultitrackIntent {
             }
             Self::SetMarker { marker, .. } | Self::RemoveMarker { marker } => Some(*marker),
             Self::SetEffects { owner, .. } => owner.id(),
-            Self::SetTracks { .. } | Self::SetRange { .. } => None,
+            Self::SetTracks { .. }
+            | Self::SetRange { .. }
+            | Self::SetBuses { .. }
+            | Self::SetMaster { .. } => None,
             Self::SetTempoMap { .. } | Self::SetMeterMap { .. } | Self::SetDefaults { .. } => None,
         }
     }
@@ -451,7 +470,9 @@ impl MultitrackIntent {
             | Self::SetTempoMap { .. }
             | Self::SetMeterMap { .. }
             | Self::SetDefaults { .. }
-            | Self::SetEffects { .. } => {}
+            | Self::SetEffects { .. }
+            | Self::SetBuses { .. }
+            | Self::SetMaster { .. } => {}
         }
         out
     }
@@ -595,6 +616,8 @@ fn edit(
         MultitrackIntent::SetDefaults { defaults } => set_defaults(multitrack, defaults),
         MultitrackIntent::SetMeterMap { meter } => set_meter_map(multitrack, meter),
         MultitrackIntent::SetEffects { owner, effects } => set_effects(multitrack, *owner, effects),
+        MultitrackIntent::SetBuses { buses } => set_buses(multitrack, buses),
+        MultitrackIntent::SetMaster { master } => set_master(multitrack, master),
     }
 }
 
@@ -710,6 +733,12 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         MultitrackIntent::SetEffects { owner, .. } => Some(MultitrackIntent::SetEffects {
             owner: *owner,
             effects: multitrack.chain(*owner)?.clone(),
+        }),
+        MultitrackIntent::SetBuses { .. } => Some(MultitrackIntent::SetBuses {
+            buses: multitrack.buses.clone(),
+        }),
+        MultitrackIntent::SetMaster { .. } => Some(MultitrackIntent::SetMaster {
+            master: multitrack.master.clone(),
         }),
     }
 }
@@ -1314,6 +1343,47 @@ fn set_effects(
         return Outcome::unchanged(stated);
     }
     *chain = effects.to_vec();
+    Outcome::changed(stated)
+}
+
+fn set_buses(multitrack: &mut Multitrack, buses: &[super::Bus]) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetBuses {
+        buses: buses.to_vec(),
+    };
+    if let Some(bus) = buses
+        .iter()
+        .find(|b| b.channels == 0 || b.channels > crate::multitrack::MAX_BUS_CHANNELS)
+    {
+        return Outcome::refused(
+            stated,
+            format!(
+                "bus {} is {} channels wide: a bus is 1 to {}",
+                bus.id.0,
+                bus.channels,
+                crate::multitrack::MAX_BUS_CHANNELS
+            ),
+        );
+    }
+    if multitrack.buses == buses {
+        return Outcome::unchanged(stated);
+    }
+    multitrack.buses = buses.to_vec();
+    Outcome::changed(stated)
+}
+
+fn set_master(multitrack: &mut Multitrack, master: &super::Master) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetMaster {
+        master: master.clone(),
+    };
+    if multitrack.master == *master {
+        return Outcome::unchanged(stated);
+    }
+    let mut effects = master.effects.clone();
+    super::effects::repair(&mut effects);
+    if effects != master.effects {
+        return Outcome::refused(stated, "the master's chain names an effect twice");
+    }
+    multitrack.master = master.clone();
     Outcome::changed(stated)
 }
 

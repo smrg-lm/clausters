@@ -1322,3 +1322,27 @@ follows the parts, and a performance derived from what is written.
   losing the region's curves, fade out, layer and mute. It is now read as the
   region it was cut from (`picture::cut_half`), and the first half keeps its
   side of each curve.
+
+- ✅ **The server's reader of a multitrack does not apply a region's
+  matrix** *(2026-12-07, landing `O42`)*. `multitrack::nodes` (the reader a
+  client plays a multitrack through on a server) reads a reversed region
+  backwards but sends its channels as recorded: a swap, a mono or a
+  polarity is heard in the applications, whose reader is the core's, and
+  not through the server. **What is wanted:** the node a region plays
+  through takes its matrix, as the core's `RegionCut` does.
+  **Fixed with `O44`:** a reader of the clip graph writes the clip's two
+  channels at gains of its own (`g0`, `g1`, `mixer::READER_GAINS`), its own
+  channel at unity when the region states no matrix and the matrix's column
+  for the source channel it reads when it does; the clip is as wide as the
+  matrix. It was one gain split by the channel read, which could only put a
+  channel where it came from.
+
+- ✅ **A region's pan is not heard in the application** *(2026-12-07,
+  landing `O43`)*. The application reads a track's regions into one take
+  (`multitrack::read`), which applies a region's level and fades but has no
+  place for its pan; a client's playback, which plays each region as a
+  clip, does. The read should pan as the clip graph does, or a region with
+  a pan be read apart as one with effects is.
+  **Fixed with `O44`:** a region with a pan of its own, or a curve over
+  it, is read apart (`read::reads_apart`) as one with effects is, and the
+  clip that plays its take pans it, with the curves over its pan.

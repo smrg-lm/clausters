@@ -98,6 +98,58 @@ impl ChannelMatrix {
         m
     }
 
+    /// **The downmix**: a wider signal into a narrower destination by the
+    /// standard table where one is written (ITU-R BS.775 for the layouts it
+    /// names: 3.0, quad, 5.0 and 5.1 into stereo and mono, the centre and the
+    /// surrounds at -3 dB, the LFE left out), a stereo pair summed into mono,
+    /// and any other wider width folded ([`Self::folded`]); a destination as
+    /// wide or wider takes [`Self::implicit`]'s conversion.
+    ///
+    /// Channel order is the field's (SMPTE / WAVE): L, R, C, LFE, Ls, Rs for
+    /// 5.1, L, R, C, Ls, Rs for 5.0, L, R, Ls, Rs for quad, L, R, C for 3.0.
+    pub fn downmix(inputs: usize, outputs: usize) -> Self {
+        if inputs <= outputs {
+            return Self::implicit(inputs, outputs);
+        }
+        const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
+        // the stereo table, by input layout: (left's gains, right's gains)
+        let stereo: Option<(Vec<f32>, Vec<f32>)> = match inputs {
+            3 => Some((vec![1.0, 0.0, H], vec![0.0, 1.0, H])),
+            4 => Some((vec![1.0, 0.0, H, 0.0], vec![0.0, 1.0, 0.0, H])),
+            5 => Some((vec![1.0, 0.0, H, H, 0.0], vec![0.0, 1.0, H, 0.0, H])),
+            6 => Some((
+                vec![1.0, 0.0, H, 0.0, H, 0.0],
+                vec![0.0, 1.0, H, 0.0, 0.0, H],
+            )),
+            _ => None,
+        };
+        let mono: Option<Vec<f32>> = match inputs {
+            2 => Some(vec![1.0, 1.0]),
+            3 => Some(vec![H, H, 1.0]),
+            4 => Some(vec![H, H, 0.5, 0.5]),
+            5 => Some(vec![H, H, 1.0, 0.5, 0.5]),
+            6 => Some(vec![H, H, 1.0, 0.0, 0.5, 0.5]),
+            _ => None,
+        };
+        let mut m = Self::silent(inputs, outputs);
+        match (outputs, stereo, mono) {
+            (2, Some((left, right)), _) => {
+                for input in 0..inputs {
+                    m.set(0, input, left[input]);
+                    m.set(1, input, right[input]);
+                }
+                m
+            }
+            (1, _, Some(mono)) => {
+                for (input, gain) in mono.into_iter().enumerate() {
+                    m.set(0, input, gain);
+                }
+                m
+            }
+            _ => Self::folded(inputs, outputs),
+        }
+    }
+
     /// **The implicit conversion**, what a width becomes when nothing says
     /// otherwise: mono is duplicated, anything wider is read channel by
     /// channel, silence past it.
@@ -281,5 +333,23 @@ mod tests {
         let mut out = [9.0; 3];
         m.apply(&[0.25, 0.5], &mut out);
         assert_eq!(out, [0.5, 0.0, 0.0]);
+    }
+
+    /// **A 5.1 signal downmixes into stereo by BS.775**: the centre and the
+    /// surrounds at -3 dB, the LFE left out; a narrower one widens as it
+    /// always did, and a layout no table names is folded.
+    #[test]
+    fn a_surround_signal_downmixes_by_the_standard_table() {
+        let m = ChannelMatrix::downmix(6, 2);
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        assert_eq!(m.gain(0, 0), 1.0);
+        assert_eq!(m.gain(0, 2), h);
+        assert_eq!(m.gain(0, 3), 0.0, "no LFE");
+        assert_eq!(m.gain(0, 4), h);
+        assert_eq!(m.gain(1, 5), h);
+        assert_eq!(m.gain(0, 5), 0.0);
+        assert_eq!(ChannelMatrix::downmix(1, 2), ChannelMatrix::implicit(1, 2));
+        assert_eq!(ChannelMatrix::downmix(8, 2), ChannelMatrix::folded(8, 2));
+        assert_eq!(ChannelMatrix::downmix(2, 1).gain(0, 1), 1.0, "stereo sums");
     }
 }

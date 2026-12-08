@@ -63,9 +63,10 @@ pub struct TrackRead {
     pub regions: Vec<PlacedRegion>,
     /// One past the last frame any of them sounds on.
     pub frames: u64,
-    /// **The regions read apart**: each one with effects, read alone onto
-    /// the track's width so its effects process it alone, and one past the
-    /// last frame it sounds on. Not in [`Self::regions`].
+    /// **The regions read apart** ([`reads_apart`]): each one with effects
+    /// or a pan, read alone onto the track's width so its effects process it
+    /// and its clip pans it alone, and one past the last frame it sounds on.
+    /// Not in [`Self::regions`].
     pub apart: Vec<(PlacedRegion, u64)>,
 }
 
@@ -90,6 +91,18 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
         .unwrap_or_else(|| track.channels.max(1))
 }
 
+/// **Whether a region is read apart from its track's take**: one with
+/// effects, which process it alone, and one with a pan of its own or a curve
+/// over it, which the take has no place for -- its clip pans it, as a
+/// client's playback does ([`super::nodes::plan_fed`]).
+pub fn reads_apart(region: &crate::multitrack::Region) -> bool {
+    let panned = region
+        .automation
+        .iter()
+        .any(|curve| curve.enabled && super::nodes::curve_port(curve) == Some(mixer::PAN));
+    !region.effects.is_empty() || region.pan != 0.0 || panned
+}
+
 /// **Every track of `multitrack` as a take**, at `rate` frames a second.
 ///
 /// A region reads its source from its window's start (a second of the
@@ -98,7 +111,8 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
 /// edges are its own or the multitrack's default, each at most its span, and
 /// its gain follows its own gain curve times its level. A muted region, a box of notes (in
 /// `voiced`), a fill this build does not read and a source `shapes` does not
-/// know are left out. A region with effects is read apart ([`TrackRead::apart`]).
+/// know are left out. A region with effects or a pan is read apart
+/// ([`TrackRead::apart`], [`reads_apart`]).
 pub fn track_reads(
     multitrack: &Multitrack,
     rate: f64,
@@ -171,7 +185,7 @@ pub fn track_reads(
                         rate,
                     )
                     .into_iter()
-                    .find(|curve| curve.effect.is_none() && curve.port == mixer::GAIN)
+                    .find(|curve| curve.is_strip() && curve.port == mixer::GAIN)
                     .map(|curve| Curve {
                         at: curve.at,
                         step: curve.step,
@@ -203,7 +217,7 @@ pub fn track_reads(
                         source,
                         cut,
                     };
-                    if region.effects.is_empty() {
+                    if !reads_apart(region) {
                         regions.push(placed);
                     } else {
                         let end = (placed.cut.at + placed.cut.span).max(0.0).ceil() as u64;

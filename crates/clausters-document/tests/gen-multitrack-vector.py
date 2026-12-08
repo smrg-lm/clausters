@@ -32,7 +32,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "clients/python"))
 
-from clausters.document import (Multitrack, Content, Effect, Fade,  # noqa: E402
+from clausters.document import (Multitrack, Content, Effect, Fade, Send,  # noqa: E402
                                 Meter, Span, Source, Tempo)
 from clausters.gui.editing import MultitrackFile, MultitrackView  # noqa: E402
 
@@ -103,6 +103,15 @@ def build() -> Multitrack:
     guitars.effects = [Effect("eq", values={"gain": -3.0}), Effect("verb", bypass=True)]
     guitars.take_lanes[0].regions[0].effects = [Effect("chorus", name="wide")]
     multitrack.master.effects = [Effect("limiter", values={"ceiling": -1.0})]
+    # Routing: a reverb return fed by a bus, the guitars sending to it
+    # before the fader and the vocals going to it whole; the master's fader.
+    verb = multitrack.add_bus(2, "verb")
+    sections = multitrack.tracks[2]
+    sections.feed = verb.id
+    sections.solo_safe = True
+    guitars.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
+    multitrack.tracks[0].output = verb.id
+    multitrack.master.level = 0.8
     return multitrack
 
 

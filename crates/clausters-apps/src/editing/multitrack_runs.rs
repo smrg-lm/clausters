@@ -1238,16 +1238,24 @@ impl Editing {
             let _ = tracks.playback.notes(&placed, ids);
         }
         // the meters the window reads, once their buses are made
-        let meters = tracks
-            .playback
-            .meters()
-            .into_iter()
-            .map(|(track, bus, channels)| crate::multitrack::Meter {
-                track,
-                bus,
-                channels,
-            })
-            .collect();
+        let meters =
+            tracks
+                .playback
+                .meters()
+                .into_iter()
+                .map(|(track, bus, channels)| crate::multitrack::Meter {
+                    track,
+                    bus,
+                    channels,
+                })
+                .chain(tracks.playback.master_meter().map(|(bus, channels)| {
+                    crate::multitrack::Meter {
+                        track: crate::multitrack::MASTER_METER,
+                        bus,
+                        channels,
+                    }
+                }))
+                .collect();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.set_meters(meters);
             editor.set_unplayed(unplayed);
@@ -1370,7 +1378,17 @@ impl Editing {
                         (track.to_string(), levels)
                     })
                     .collect();
-                json!({"tracks": meters, "starved": engine.map_or(0, |e| e.starved())})
+                let master: Vec<f32> =
+                    tracks
+                        .playback
+                        .master_meter()
+                        .map_or_else(Vec::new, |(bus, channels)| {
+                            (0..channels)
+                                .map(|c| engine.map_or(0.0, |e| e.control(bus as usize + c)))
+                                .collect()
+                        });
+                json!({"tracks": meters, "master": master,
+                    "starved": engine.map_or(0, |e| e.starved())})
             }
             _ => json!({"error": format!("no multitrack query {query:?}")}),
         };

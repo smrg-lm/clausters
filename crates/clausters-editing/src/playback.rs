@@ -698,6 +698,14 @@ impl<M: Medium> MultitrackPlayback<M> {
             })
             .collect()
     }
+
+    /// **The master's meter**, as [`Self::meters`] says a track's: its first
+    /// bus and how many channels; `None` until it is up.
+    pub fn master_meter(&self) -> Option<(i32, usize)> {
+        let (handle, channels) = self.instance.master_meter()?;
+        let (bus, _) = self.applier.bus(&handle)?;
+        Some((bus, channels))
+    }
 }
 
 /// **Steps as the JSON a client is handed**: `{"steps": [...]}`, or
@@ -737,13 +745,19 @@ pub fn notes_json(playback: &mut MultitrackPlayback, placed: &str, ids: &mut IdS
     }
 }
 
-/// [`MultitrackPlayback::meters`] as JSON: `[{"track", "bus", "channels"}]`.
+/// [`MultitrackPlayback::meters`] as JSON: `[{"track", "bus", "channels"}]`,
+/// and the master's last as `{"master": true, "bus", "channels"}`.
 pub fn meters_json(playback: &MultitrackPlayback) -> String {
     Value::Array(
         playback
             .meters()
             .into_iter()
             .map(|(track, bus, channels)| json!({"track": track, "bus": bus, "channels": channels}))
+            .chain(
+                playback.master_meter().map(
+                    |(bus, channels)| json!({"master": true, "bus": bus, "channels": channels}),
+                ),
+            )
             .collect(),
     )
     .to_string()

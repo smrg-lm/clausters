@@ -90,14 +90,116 @@ def _effects_of(written: "list | None") -> list:
     return [Effect.read(e) for e in written or []]
 
 
+@dataclass
+class Bus:
+    """**A bus of the session**: what tracks' outputs and sends write and a
+    track fed by it reads -- a group, a return. ``id`` names it wherever it
+    is read or written; ``channels`` is its width, and a track fed by it is
+    as wide."""
+
+    id: int
+    channels: int = 2
+    name: "str | None" = None
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id), "channels": int(self.channels)}
+        if self.name is not None:
+            out["name"] = self.name
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "Bus":
+        return cls(id=int(written["id"]), channels=int(written.get("channels", 2)),
+                   name=written.get("name"))
+
+
+@dataclass
+class Send:
+    """**One send of a track**: its signal carried to the bus ``to`` (a bus
+    id) at its own ``level``, ``pan`` and mute. ``tap`` is where it reads the
+    track: ``"pre_effects"``, ``"pre_fader"`` or ``"post_fader"`` (the
+    default). ``id`` names it in its track, which a curve over one of its
+    ports names (``owner="send/<id>"``); ``0`` is a new one, which the track
+    gives its next free id."""
+
+    to: int
+    tap: str = "post_fader"
+    level: float = 1.0
+    pan: float = 0.0
+    muted: bool = False
+    id: int = 0
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id), "to": int(self.to)}
+        if self.tap != "post_fader":
+            out["tap"] = self.tap
+        if self.level != 1.0:
+            out["level"] = float(self.level)
+        if self.pan != 0.0:
+            out["pan"] = float(self.pan)
+        if self.muted:
+            out["muted"] = True
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "Send":
+        return cls(to=int(written["to"]), tap=written.get("tap", "post_fader"),
+                   level=float(written.get("level", 1.0)), pan=float(written.get("pan", 0.0)),
+                   muted=bool(written.get("muted", False)), id=int(written.get("id", 0)))
+
+
+def _sends(sends) -> list:
+    """**Sends as a track is told them**: a new one (``id`` ``0``) given the
+    next id the track has free."""
+    sends = list(sends)
+    next_id = max((int(s.id) for s in sends), default=0) + 1
+    out = []
+    for send in sends:
+        if not send.id:
+            send.id = next_id
+            next_id += 1
+        out.append(send.write())
+    return out
+
+
 class Master:
-    """**The multitrack's master**: what every track's output sums into, and
-    its chain of effects -- a view of the multitrack's, never a copy."""
+    """**The multitrack's master**: what every track's output sums into, its
+    fader, its balance and its chain of effects -- a view of the
+    multitrack's, never a copy."""
 
     __slots__ = ("_multitrack",)
 
     def __init__(self, multitrack: "Multitrack") -> None:
         self._multitrack = multitrack
+
+    def _written(self) -> dict:
+        return dict(self._multitrack._mt.call("state").get("master", {}))
+
+    def _set(self, name: str, value, default, label: str) -> None:
+        master = self._written()
+        if value == default:
+            master.pop(name, None)
+        else:
+            master[name] = value
+        self._multitrack._edit({"intent": "setmaster", "master": master}, label)
+
+    @property
+    def level(self) -> float:
+        """**Its fader**, as a linear gain: the last stage of every track."""
+        return float(self._written().get("level", 1.0))
+
+    @level.setter
+    def level(self, value: float) -> None:
+        self._set("level", float(value), 1.0, "set the master's level")
+
+    @property
+    def pan(self) -> float:
+        """Its balance, ``-1`` to ``1``, over a stereo master."""
+        return float(self._written().get("pan", 0.0))
+
+    @pan.setter
+    def pan(self, value: float) -> None:
+        self._set("pan", float(value), 0.0, "set the master's pan")
 
     @property
     def effects(self) -> "list[Effect]":
@@ -1183,6 +1285,77 @@ class Track(_Held):
         self._set("level", float(value), "set a track's level")
 
     @property
+    def feed(self) -> "int | None":
+        """**The bus it is fed by**, by id, for a group or a return; ``None``
+        for a track that plays its regions."""
+        feed = self._field("feed")
+        return int(feed["bus"]) if isinstance(feed, dict) and "bus" in feed else None
+
+    @feed.setter
+    def feed(self, bus: "int | None") -> None:
+        self._set("feed", None if bus is None else {"bus": int(bus)}, "set a track's feed")
+
+    @property
+    def output(self) -> "int | None":
+        """**The bus its output goes to**, by id; ``None`` is the master,
+        unless a folder that routes its children holds it."""
+        output = self._field("output")
+        return None if output is None else int(output)
+
+    @output.setter
+    def output(self, bus: "int | None") -> None:
+        self._set("output", None if bus is None else int(bus), "set a track's output")
+
+    @property
+    def sends(self) -> "list[Send]":
+        """**Its sends**, each its signal at one tap carried to a bus. Setting
+        the list is one edit."""
+        return [Send.read(s) for s in self._field("sends") or []]
+
+    @sends.setter
+    def sends(self, sends) -> None:
+        self._set("sends", _sends(sends) or None, "set a track's sends")
+
+    @property
+    def children(self) -> "list[Track]":
+        """**The tracks it contains**, a folder's: for display, selection and
+        edits. Containment carries no signal."""
+        return [self._multitrack._view(Track, int(i)) for i in self._field("children") or []]
+
+    @children.setter
+    def children(self, tracks) -> None:
+        ids = [int(t._id) for t in tracks]
+        self._set("children", ids or None, "set a folder's tracks")
+
+    @property
+    def route_children(self) -> bool:
+        """**Whether its children go to the bus it is fed by**, those that
+        name no output of their own: a folder that sums them."""
+        return bool(self._field("route_children"))
+
+    @route_children.setter
+    def route_children(self, value: bool) -> None:
+        self._set("route_children", True if value else None, "route a folder's tracks")
+
+    @property
+    def solo_safe(self) -> bool:
+        """**Never silenced by a solo** elsewhere."""
+        return bool(self._field("solo_safe"))
+
+    @solo_safe.setter
+    def solo_safe(self, value: bool) -> None:
+        self._set("solo_safe", True if value else None, "make a track solo safe")
+
+    @property
+    def instrument(self) -> "str | None":
+        """**The def its notes play**, each note that names none of its own."""
+        return self._field("instrument")
+
+    @instrument.setter
+    def instrument(self, value: "str | None") -> None:
+        self._set("instrument", value, "set a track's instrument")
+
+    @property
     def effects(self) -> "list[Effect]":
         """**Its effects**, in the order they process it: inserts on its
         strip, before its fader. Setting the list is one edit, which one undo
@@ -1312,7 +1485,8 @@ class Track(_Held):
 
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
-                 "effects")
+                 "effects", "feed", "output", "sends", "children", "route_children",
+                 "solo_safe", "instrument")
 
 
 class Tracks:
@@ -1665,6 +1839,25 @@ class Multitrack:
         """**The master**: what every track sums into, and its effects."""
         return Master(self)
 
+    @property
+    def buses(self) -> "list[Bus]":
+        """**The session's buses**: what outputs and sends write and a group
+        reads. Setting the list is one edit."""
+        return [Bus.read(b) for b in self._mt.call("state").get("buses", [])]
+
+    @buses.setter
+    def buses(self, buses) -> None:
+        self._edit({"intent": "setbuses", "buses": [b.write() for b in buses]},
+                   "set the buses")
+
+    def add_bus(self, channels: int = 2, name: "str | None" = None) -> Bus:
+        """**A new bus**, ``channels`` wide, at the end of the session's: one
+        edit. Answers it, with the id it took."""
+        (id,) = self._mint(1)
+        bus = Bus(id=id, channels=int(channels), name=name)
+        self.buses = [*self.buses, bus]
+        return bus
+
     # ---- the identity map, and the door ----
 
     @property
@@ -1985,7 +2178,7 @@ class Multitrack:
     def extra(self) -> dict:
         """Fields a newer writer wrote, carried as they are."""
         return _unknown_fields(self.write(), "version", "tracks", "channels", "tempo", "meter",
-                     "markers", "loop_span", "punch", "master")
+                     "markers", "loop_span", "punch", "master", "buses")
 
     @property
     def tracks(self) -> Tracks:

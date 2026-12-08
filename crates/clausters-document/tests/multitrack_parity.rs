@@ -156,3 +156,19 @@ fn the_chains_the_client_wrote_are_read_here() {
     assert_eq!(region.effects[0].name.as_deref(), Some("wide"));
     assert_eq!(multitrack.master.effects[0].values["ceiling"], -1.0);
 }
+
+#[test]
+fn the_routing_the_client_wrote_is_read_here() {
+    let multitrack = vector();
+    let verb = &multitrack.buses[0];
+    assert_eq!((verb.name.as_deref(), verb.channels), (Some("verb"), 2));
+    let sections = multitrack.track(NodeId(40)).unwrap();
+    assert_eq!(sections.feed, Feed::Bus(verb.id));
+    assert!(sections.solo_safe);
+    let guitars = multitrack.track(NodeId(30)).unwrap();
+    assert_eq!(guitars.sends[0].to, verb.id);
+    assert_eq!(guitars.sends[0].tap, Tap::PreFader);
+    assert_eq!(guitars.sends[0].level, 0.5);
+    assert_eq!(multitrack.track(NodeId(10)).unwrap().output, Some(verb.id));
+    assert_eq!(multitrack.master.level, 0.8);
+}

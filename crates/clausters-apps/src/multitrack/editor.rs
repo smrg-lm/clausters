@@ -168,6 +168,8 @@ mod regions_panel;
 pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
 mod effects_panel;
 pub use effects_panel::{EFFECTS_VERBS, effects_names};
+mod mixer_panel;
+pub use mixer_panel::{MIXER_VERBS, mixer_names};
 mod sources_panel;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -293,7 +295,10 @@ impl Converse for MultitrackEditor {
         // so they are never stale either
         if message.addr == "/gui_event" && message.owns && !message.is_window {
             let values = args.get(4..).unwrap_or_default();
-            let answered = match self.effects_event(message.widget, &message.tag, values, out) {
+            let answered = match self
+                .mixer_event(message.widget, &message.tag, values, out)
+                .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
+            {
                 Some(answered) => Some(answered),
                 None => match self.inspector_event(message.widget, &message.tag, values, out) {
                     Some(answered) => Some(answered),
@@ -584,6 +589,15 @@ pub struct MultitrackEditor {
     fx: crate::effects::Effects,
     /// The effects the last sound left out, by holder and id.
     fx_unplayed: Vec<(String, u64)>,
+    /// **Whether the mixer is shown**, under the tracks ([`mixer_panel`]).
+    mixer_panel: bool,
+    /// Whether the mixer shows the routing grid.
+    routing_panel: bool,
+    /// The page of tracks the mixer shows.
+    mixer_page: usize,
+    /// **Whether a solo is exclusive**: the window's mode, which a solo
+    /// from the headers or the mixer keeps.
+    solo_exclusive: bool,
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
@@ -839,6 +853,10 @@ impl MultitrackEditor {
             fx_owner: clausters_document::multitrack::ChainOwner::Master,
             fx: crate::effects::Effects::default(),
             fx_unplayed: Vec::new(),
+            mixer_panel: false,
+            routing_panel: false,
+            mixer_page: 0,
+            solo_exclusive: false,
             held: Vec::new(),
             nudge: None,
             ungrouped: Vec::new(),
@@ -1062,6 +1080,9 @@ impl MultitrackEditor {
                 SOURCES_PANEL_VERB => Some(self.sources_panel),
                 INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
                 effects_panel::EFFECTS_PANEL_VERB => Some(self.effects_panel),
+                mixer_panel::MIXER_PANEL_VERB => Some(self.mixer_panel),
+                mixer_panel::ROUTING_VERB => Some(self.routing_panel),
+                mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
@@ -2183,6 +2204,7 @@ impl MultitrackEditor {
                         | ANALYZE_VERB
                 )
                 || EFFECTS_VERBS.contains(&tag)
+                || MIXER_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
@@ -2381,6 +2403,7 @@ impl MultitrackEditor {
         }
         corrections.extend(self.inspector_corrections());
         corrections.extend(self.effects_corrections());
+        corrections.extend(self.mixer_corrections());
         conversation::answer(0, version, None, corrections)
     }
 
@@ -2619,6 +2642,11 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && EFFECTS_VERBS.contains(&tag) {
             return self.effects_verb(tag, values, out);
         }
+        // **The mixer's verbs** (`mixer_panel`): the panel, the routing and
+        // the solo's mode, from the window's menu or a script
+        if self.window.map(i64::from) == Some(widget) && MIXER_VERBS.contains(&tag) {
+            return self.mixer_verb(tag, values, out);
+        }
         // **The verbs over the boxes held** (`region_verbs`), from the
         // window's menu or keys, or a script naming its regions and numbers;
         // a repeat and a strip of silence from the window ask theirs first
@@ -2770,7 +2798,10 @@ impl MultitrackEditor {
         } else {
             taken.label
         };
-        self.edited(taken.payloads, label, out)
+        // a solo from a header keeps the window's mode
+        let mut payloads = taken.payloads;
+        self.exclusive_solo(&mut payloads);
+        self.edited(payloads, label, out)
     }
 
     /// **Applies `payloads` as one edit labelled `label`**: recorded with the
@@ -2864,6 +2895,7 @@ impl MultitrackEditor {
         if moved {
             corrections.extend(self.inspector_corrections());
             corrections.extend(self.effects_corrections());
+            corrections.extend(self.mixer_corrections());
         }
         (None, corrections)
     }

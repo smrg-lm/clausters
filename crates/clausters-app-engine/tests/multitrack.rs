@@ -756,11 +756,11 @@ fn a_roll_plays_its_notes_on_a_transport_of_its_own() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// **A track wider than its multitrack plays at its own width, and its
-/// channels past the master's land on the master's first ones**: a
-/// four-channel take on a stereo multitrack is heard as its first two channels
-/// with the other two folded onto them, each a constant so the sum is read off
-/// the output.
+/// **A track wider than its multitrack plays at its own width, and is
+/// downmixed onto the master by the standard table**: a four-channel take
+/// on a stereo multitrack is heard as its front pair with the rear pair at
+/// -3 dB on each side (ITU-R BS.775), each channel a constant so the sum is
+/// read off the output.
 #[test]
 fn a_track_wider_than_stereo_folds_onto_the_master() {
     use clausters_app_engine::app::App;
@@ -772,6 +772,7 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
     let folder = std::env::temp_dir().join(format!("mt-wide-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
+    use std::f32::consts::FRAC_1_SQRT_2;
     const LEVELS: [f32; 4] = [0.1, 0.2, 0.3, 0.05];
     let frames = 24_000;
     let spec = hound::WavSpec {
@@ -857,8 +858,9 @@ fn a_track_wider_than_stereo_folds_onto_the_master() {
     let (left, right) = heard[9_000];
     let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
     assert!(
-        near(left, LEVELS[0] + LEVELS[2]) && near(right, LEVELS[1] + LEVELS[3]),
-        "the four channels fold onto two: {left} {right}"
+        near(left, LEVELS[0] + LEVELS[2] * FRAC_1_SQRT_2)
+            && near(right, LEVELS[1] + LEVELS[3] * FRAC_1_SQRT_2),
+        "the four channels downmix onto two: {left} {right}"
     );
     let meters = app.query(&mut editing, member, "output");
     let levels = meters["tracks"]["1"].as_array().map_or(0, Vec::len);
@@ -1004,5 +1006,104 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             left[i]
         );
     }
+    let _ = std::fs::remove_file(&path);
+}
+
+/// **A region's pan is heard in the application**: a region panned is read
+/// apart, as one with effects is, and its clip pans it -- a stereo region
+/// panned to the right leaves the left side silent.
+#[test]
+fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
+    use clausters_app_engine::held::Readers;
+    use clausters_apps::editing::held::HeldEngine;
+    use clausters_apps::takes::{HeldList, HeldTake};
+    use clausters_document::multitrack::nodes::PlannedFeed;
+    use clausters_editing::playback::{MultitrackPlayback, View};
+
+    let (path, values) = source("pan", 48_000, 24_000);
+    // the same samples on two channels: a stereo take
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for &v in &values {
+        w.write_sample(v).unwrap();
+        w.write_sample(v).unwrap();
+    }
+    w.finalize().unwrap();
+    let mut region = region(0.0, 0.5, 0.0, 1.0, false);
+    region.fade_in = Some(Fade::of(Second(0.0)));
+    region.pan = 1.0;
+    let mut multitrack = multitrack(region);
+    multitrack.channels = 2;
+    multitrack.tracks[0].channels = 2;
+
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut readers = Readers::new(Arc::clone(&app));
+    let shapes = HashMap::from([(
+        SourceId(9),
+        SourceShape {
+            channels: 2,
+            frames: values.len() as u64,
+            rate: SR,
+        },
+    )]);
+    let track = track_reads(&multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    assert!(track.regions.is_empty(), "the region is read apart");
+    let (placed, frames) = track.apart[0].clone();
+    let sources = BTreeMap::from([(
+        SourceId(9),
+        PlacedSource::File(TakeFile {
+            path: path.as_str().into(),
+            peaks: None,
+            channels: 2,
+            frames: values.len() as u64,
+            rate: SR,
+        }),
+    )]);
+    let take = HeldTake {
+        reader: placed.region.0,
+        revision: 1,
+        list: HeldList::Placed(PlacedList {
+            regions: vec![placed.clone()].into(),
+            sources: Arc::new(sources),
+            frames,
+        }),
+        channels: track.channels as u32,
+        rate: SR,
+    };
+    let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
+    let feeds = HashMap::from([(
+        placed.region,
+        PlannedFeed {
+            buffers,
+            frames: frames as f64,
+        },
+    )]);
+    let mut playback = MultitrackPlayback::in_medium(EngineMedium::new(Arc::clone(&app)));
+    playback
+        .sync_fed(&multitrack, SR, &feeds, 1.0, &mut ids)
+        .expect("synced");
+    playback.play(false, View::default());
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let mut frames_out: Vec<[f32; 2]> = Vec::new();
+    while frames_out.len() < 24_000 {
+        engine.process_block(&mut out);
+        app.lock().unwrap().pump();
+        frames_out.extend(out.as_chunks::<2>().0.iter().copied());
+        app.lock().unwrap().fill_readers();
+    }
+    let peak = |side: usize| {
+        frames_out[4096..20_000]
+            .iter()
+            .fold(0.0f32, |m, f| m.max(f[side].abs()))
+    };
+    assert!(peak(1) > 0.1, "the right side is heard: {}", peak(1));
+    assert!(peak(0) < 1e-3, "the left side is silent: {}", peak(0));
     let _ = std::fs::remove_file(&path);
 }

@@ -1226,6 +1226,7 @@ export type { Extra } from "./document/format.ts";
 export {
     Area,
     Automation,
+    Bus,
     Content,
     Curves,
     Effect,
@@ -1236,6 +1237,7 @@ export {
     Multitrack,
     Region,
     Regions,
+    Send,
     TakeLane,
     TakeLanes,
     Track,

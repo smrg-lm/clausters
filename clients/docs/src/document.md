@@ -1634,9 +1634,12 @@ free to edit at once: its work has nothing on disk to restore.
 ## Mixing is the multitrack's
 
 A **track** carries its own mix: `muted`, `soloed` and `level`, the fader as
-a linear gain. A muted track is silent, and so is every track that is not
-soloed while any track is: the rule is the multitrack's, applied where it is
-played, and the document only marks the track.
+a linear gain. A muted track is silent, and while any track is soloed so is
+every track off the soloed ones' path: a soloed track keeps the groups it
+reaches and the tracks that feed it heard, and a track marked `{{api solo_safe}}` is
+never silenced by a solo. The rule is the multitrack's, applied where it is
+played, and the document only marks the track; a track's own mute is kept
+under a solo.
 
 ```python
 bass, lead = multitrack.tracks
@@ -1771,6 +1774,48 @@ names it by its owner, `fx/<id>`, and keeps naming it after a reorder. A
 bypass fades the effect out so it does not click and pauses it; a removal
 frees it, and what a reverb was ringing stops there. The editor's effects
 panel is described in the editor's manual.
+
+## Routing: buses, outputs, sends and groups
+
+The session's **buses** are `Multitrack.buses`, each a `Bus` with an id, a
+width and a name. A track's `output` is the bus its signal goes to (`None`,
+the master); its `sends` each carry it to a bus at its own `level`, `pan`
+and mute, from a **tap**: `"pre_effects"`, `"pre_fader"` (heard whatever
+its fader says) or `"post_fader"`. A track whose `feed` is a bus is a
+**group** (or a return): it plays what reaches that bus. A track's
+`children` make it a folder, which holds them for display and edits, and
+with `{{api route_children}}` takes the output of each child that names none.
+
+```python
+from clausters.document import Send
+
+verb = multitrack.add_bus(2, "Reverb")
+group = multitrack.tracks.add("Reverb")
+group.feed = verb.id
+group.effects = [Effect("verb")]
+lead.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
+multitrack.master.level = 0.8
+```
+
+```ts
+import { Send } from "clausters/document";
+
+const verb = multitrack.addBus(2, "Reverb");
+const group = multitrack.tracks.add("Reverb");
+group.feed = verb.id;
+group.effects = [new Effect("verb")];
+lead.sends = [new Send(verb.id, { tap: "pre_fader", level: 0.5 })];
+multitrack.master.level = 0.8;
+```
+
+**A loop is allowed**: two tracks may feed each other through buses, and
+the loop is heard with one block of delay, the same at every reopening,
+since the tracks are made in the document's order. A loop whose gain
+reaches unity grows, as in any mixer. The master is as wide as the
+multitrack (`channels`, up to eight), and a narrower destination takes a
+wider signal through the standard downmix. A send's id is its track's own,
+so a curve over its level names it by its owner, `send/<id>`, and the
+port `gain`. The editor's mixer is described in the editor's manual.
 
 ## Where a recording lands
 

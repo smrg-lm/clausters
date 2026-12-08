@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the mixer</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">The mixer: two tracks, a reverb group fed by their sends, and the
+master.
+
+Every track has a <b>strip</b>: what it is fed by (its regions, or a bus), its
+effects, its <b>sends</b> (its signal carried to a bus at a tap: before the
+effects, before the fader or after it), its pan, its fader and meter, its mute,
+solo and solo safe, and where its <b>output</b> goes (the master, or a bus). A
+<b>bus</b> of the session is what outputs and sends write and a track fed by it
+reads: a track fed by a bus is a <b>group</b>, or a return. The <b>master</b>
+sums every output that goes nowhere else, through its own effects, pan and
+fader. All of it is the document's: a save keeps it, and a fader moved in the
+mixer is the header's fader moved.
+
+The page sends a reverb (<code>verb</code>), renders two takes, places them on
+two tracks, and then, as a script: a group named <i>Reverb</i> made from a send
+of the first track, the reverb on it, the second track's send to it before its
+fader, and the master a little down. View &gt; Mixer (<code>Alt+M</code>) shows
+the strips under the tracks; View &gt; Routing (<code>Alt+R</code>) adds the
+grid of the tracks against the master and the buses.
+
+What to do in the window: <b>the same session by hand</b> (File &gt; New, place
+the two takes, and in the first strip's <i>Add a send...</i> choose <i>New
+group</i>; in the group's strip insert the reverb, its effects button opening
+its chain; in the second strip's <i>Add a send...</i> choose the group, then its
+tap <i>Pre fader</i>; the routing is this page's); <b>solo</b> the first track
+and the group stays heard, since the track reaches it, while the second track
+is silent (Track &gt; Exclusive solo makes a second solo let go of the first);
+<b>move a fader</b> in the mixer and the header's moves with it, Ctrl+Z taking
+it back; <b>a cell of the routing grid</b> adds a send to that bus, or takes it
+away.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_mixer.py,
+      call for call: the same reverb sent, the same takes rendered offline and
+      written as the same files, the same multitrack saved, the same group,
+      send and master level. The files are in the page's own storage (the
+      origin private file system, `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-mixer.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { combC, control, decay, impulse, in_, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 4.0;
+
+      // ---- a reverb ----
+      // Two combs of the signal it reads, written in place over the bus it is
+      // on: an effect, as the catalog reads one.
+      async function reverb(server) {
+        const dry = in_(control("in"));
+        const wet = combC(dry, 0.05, 1.8, 0.1).add(combC(dry, 0.037, 1.6, 0.1));
+        const verb = new SynthDef("verb", replaceOut(
+          control("out"), wet.mul(control("mix", 0.5, { min: 0.0, max: 1.0 }))));
+        verb.metadata = { tags: ["reverb"] };
+        await verb.send(server);
+      }
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_mixer-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- two takes on disk ----
+        // Short tones a reverb is heard after.
+        const PULSE = decay(impulse(1.0), 0.15).mul(0.3);
+        const HIGH = await gentake("high", sine(880.0).mul(PULSE));
+        const LOW = await gentake("low", sine(659.25).mul(PULSE));
+
+        // ---- two tracks ----
+        // The reverb sent to the session's server, where the multitrack's
+        // engine finds it; each take on a track of its own.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_mixer.clmt");
+
+        const session = await Session.embed();
+        await reverb(session.server);
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "mixer", stage: $("stage") });
+
+        const [high, low] = await editor.importAudio([HIGH, LOW], { place: false });
+        await editor.place([high, low], { at: 0.5 });
+        const first = editor.multitrack.tracks.item(0);
+        const second = editor.multitrack.tracks.item(1);
+
+        // ---- the routing, by a script ----
+        // A group made from a send of the first track; the reverb on it; the
+        // second track's send to it before its fader; the master a little
+        // down. Each is one entry of the history.
+        await editor.newGroup(first, { name: "Reverb" });
+        const bus = editor.multitrack.buses[0];
+        const group = editor.multitrack.tracks.item(2);
+        await editor.insertEffect("verb", { owner: group });
+        await editor.addSend(second, bus.id, { tap: "pre_fader", level: 0.7 });
+        editor.multitrack.master.level = 0.8;
+        log(`buses: ${JSON.stringify(editor.multitrack.buses)}`);
+        log(`sends: ${JSON.stringify(first.sends)} ${JSON.stringify(second.sends)} group fed by ${group.feed}`);
+
+        await editor.setMixerPanel(true);
+        await editor.transport.play();
+
+        // ---- a solo keeps its path ----
+        // The first track soloed: the group it reaches is heard with it.
+        first.soloed = true;
+
+        log("move a fader in the mixer, solo a track, open View > Routing");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

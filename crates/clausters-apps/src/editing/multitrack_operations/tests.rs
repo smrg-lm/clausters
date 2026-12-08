@@ -3274,3 +3274,94 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     );
     assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }
+
+/// **The mixer and the routing, by the hand and by a script**: a group made
+/// from a send, a second track's send to it before the fader, a fader moved
+/// on a strip, an exclusive solo, a cell of the routing grid, an output and
+/// a folder, each one entry of the history.
+#[test]
+fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
+    use clausters_document::multitrack::{Feed, Tap};
+    let mut f = Fixture::new();
+    let measured = f.open("mixer", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let (a, b) = (tracks(&f)[0].id, tracks(&f)[1].id);
+
+    f.gesture(39, 3, "mixer_panel", json!([]));
+    assert!(f.editor().mixer_panel());
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(&format!(r#""id":{}"#, ids["mx:0:level"])));
+    assert!(window.contains(r#""Master""#), "the master's strip");
+
+    // a group from a send of the first track, by a script
+    f.gesture(
+        39,
+        4,
+        "new_group",
+        json!([{"track": a.0, "name": "Reverb"}]),
+    );
+    let multitrack = f.editor().multitrack().clone();
+    let bus = multitrack.buses[0].id;
+    assert_eq!(multitrack.buses[0].name.as_deref(), Some("Reverb"));
+    let group = multitrack.tracks.last().unwrap();
+    assert_eq!(group.feed, Feed::Bus(bus));
+    assert_eq!(group.name.as_deref(), Some("Reverb"));
+    assert_eq!(multitrack.tracks[0].sends[0].to, bus);
+    f.import(json!({"verb": "undo"}));
+    assert!(f.editor().multitrack().buses.is_empty(), "one entry");
+    assert_eq!(tracks(&f).len(), 2);
+    f.import(json!({"verb": "redo"}));
+
+    // the second track's send, before the fader
+    f.gesture(
+        39,
+        5,
+        "add_send",
+        json!([{"track": b.0, "to": bus.0, "tap": "pre_fader", "level": 0.5}]),
+    );
+    let send = &tracks(&f)[1].sends[0];
+    assert_eq!((send.to, send.tap, send.level), (bus, Tap::PreFader, 0.5));
+
+    // the hand: a strip's fader, the second send's tap
+    f.gesture(ids["mx:0:level"], 6, "0.5", json!([0.5]));
+    assert_eq!(tracks(&f)[0].level, 0.5);
+    f.gesture(ids["mx:1:t0"], 7, "2", json!([2]));
+    assert_eq!(tracks(&f)[1].sends[0].tap, Tap::PostFader);
+
+    // an exclusive solo: the second track's lets go of the first's
+    f.gesture(39, 8, "solo_exclusive", json!([]));
+    f.gesture(ids["mx:0:solo"], 9, "1", json!([1]));
+    f.gesture(ids["mx:1:solo"], 10, "1", json!([1]));
+    let soloed: Vec<bool> = tracks(&f).iter().map(|t| t.soloed).collect();
+    assert_eq!(soloed, [false, true, false]);
+
+    // the routing grid: the master let go of is refused, a bus reached adds
+    // a send, and the output to the bus
+    let refused = f.gesture(ids["mx:r0:0"], 11, "0", json!([0]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("goes somewhere")
+    );
+    f.gesture(39, 12, "set_output", json!([{"track": a.0, "bus": bus.0}]));
+    assert_eq!(tracks(&f)[0].output, Some(bus));
+    f.gesture(ids["mx:r0:0"], 13, "1", json!([1]));
+    assert_eq!(tracks(&f)[0].output, None, "back to the master");
+
+    // a folder over the two
+    f.gesture(39, 14, "make_folder", json!([{"tracks": [a.0, b.0]}]));
+    let folder = tracks(&f)[0].clone();
+    assert_eq!(folder.children, vec![a, b]);
+    assert!(folder.route_children);
+    assert_eq!(f.editor().multitrack().buses.len(), 2);
+}

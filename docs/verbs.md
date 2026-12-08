@@ -151,6 +151,18 @@ The verdict is one of three:
 | `multitrack` | `compact_tracks` | `MultitrackEditor.compact_tracks` | `MultitrackEditor.compactTracks` | **api** |
 | `multitrack` | `inspector_panel` | `MultitrackEditor.inspector_panel` | `MultitrackEditor.inspectorPanel` | **api** — a switch: `inspector_panel = True`; on the web `setInspectorPanel(true)`; what it edits is each held box's `Region` (`level`, `pan`, `color`, its fades, `muted`) |
 | `multitrack` | `effects_panel` | `MultitrackEditor.effects_panel` | `MultitrackEditor.effectsPanel` | **api** — a switch: `effects_panel = True`; on the web `setEffectsPanel(true)`; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
+| `multitrack` | `mixer_panel` | `MultitrackEditor.mixer_panel` | `MultitrackEditor.mixerPanel` | **api** — a switch: `mixer_panel = True`; on the web `setMixerPanel(true)`; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
+| `multitrack` | `routing_panel` | `MultitrackEditor.routing_panel` | `MultitrackEditor.routingPanel` | **api** — a switch: `routing_panel = True`; on the web `setRoutingPanel(true)`; a cell is a track's `output` or a send |
+| `multitrack` | `solo_exclusive` | `MultitrackEditor.solo_exclusive` | `MultitrackEditor.soloExclusive` | **api** — a switch: `solo_exclusive = True`; on the web `setSoloExclusive(true)` |
+| `multitrack` | `add_bus` | `MultitrackEditor.add_bus` | `MultitrackEditor.addBus` | **api** — on the structure, `Multitrack.add_bus(channels, name)` (`addBus`) |
+| `multitrack` | `set_output` | `MultitrackEditor.set_output` | `MultitrackEditor.setOutput` | **api** — on the structure, `Track.output` |
+| `multitrack` | `set_input` | `MultitrackEditor.set_input` | `MultitrackEditor.setInput` | **api** — on the structure, `Track.feed` |
+| `multitrack` | `add_send` | `MultitrackEditor.add_send` | `MultitrackEditor.addSend` | **api** — on the structure, `Track.sends` |
+| `multitrack` | `set_send` | `MultitrackEditor.set_send` | `MultitrackEditor.setSend` | **api** — on the structure, `Track.sends` |
+| `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
+| `multitrack` | `new_group` | `MultitrackEditor.new_group` | `MultitrackEditor.newGroup` | **api** — `new_group(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New group* |
+| `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=)`; on the structure, `Track.children` and `Track.route_children` |
+| `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |

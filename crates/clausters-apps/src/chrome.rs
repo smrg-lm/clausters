@@ -475,6 +475,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "sources_panel"),
             entry(app, "inspector_panel"),
             entry(app, "effects_panel"),
+            entry(app, "mixer_panel"),
+            entry(app, "routing_panel"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);
@@ -514,7 +516,17 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         ));
     }
     if app == App::Multitrack {
-        bar.push(sub("Track", vec![entry(app, "add_track")]));
+        bar.push(sub(
+            "Track",
+            vec![
+                entry(app, "add_track"),
+                sep(),
+                entry(app, "add_bus"),
+                entry(app, "make_folder"),
+                sep(),
+                entry(app, "solo_exclusive"),
+            ],
+        ));
         // the verbs over the boxes held, after the tracks, as the field
         // keeps its clip menu
         bar.push(sub("Region", region_menu(app)));

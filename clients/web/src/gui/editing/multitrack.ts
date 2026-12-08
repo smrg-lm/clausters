@@ -946,6 +946,136 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.effectsVerb("copy_effects", options.owner, { into });
     }
 
+    private async mixer(): Promise<Record<string, unknown>> {
+        return (await this.coreCall("mixer_panel")) as Record<string, unknown>;
+    }
+
+    /**
+     * **Whether the mixer is shown**, under the tracks: a strip per track (its
+     * input, its inserts, its sends at their taps, its pan, its fader and
+     * meter, its mute, solo and solo safe, its output) and the master's, the
+     * same state the headers draw. View > Mixer (Alt+M) shows and hides it.
+     */
+    async mixerPanel(): Promise<boolean> {
+        return Boolean((await this.mixer()).shown ?? false);
+    }
+
+    /** Shows or hides the mixer: no edit. */
+    async setMixerPanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.mixerPanel())) await this.verb("mixer_panel");
+    }
+
+    /**
+     * **Whether the mixer shows the routing grid**: the tracks against the
+     * master and the buses, a cell on where the track reaches that
+     * destination. View > Routing (Alt+R).
+     */
+    async routingPanel(): Promise<boolean> {
+        return Boolean((await this.mixer()).routing ?? false);
+    }
+
+    /** Shows or hides the routing grid: no edit. */
+    async setRoutingPanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.routingPanel())) await this.verb("routing_panel");
+    }
+
+    /**
+     * **Whether a solo is exclusive**: a track soloed, from a header or the
+     * mixer, lets go of every other solo. The window's mode, Track > Exclusive
+     * solo.
+     */
+    async soloExclusive(): Promise<boolean> {
+        return Boolean((await this.mixer()).solo_exclusive ?? false);
+    }
+
+    /** Makes a solo exclusive or not: no edit. */
+    async setSoloExclusive(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.soloExclusive())) await this.verb("solo_exclusive");
+    }
+
+    /** **One verb of the routing**, as the mixer does it, over `track`. */
+    private mixerVerb(verb: string, track: Track | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
+        const args: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(numbers)) if (value !== undefined) args[key] = value;
+        if (track !== undefined) args.track = track.ident;
+        return this.regionVerb(verb, undefined, args);
+    }
+
+    /** **A new bus** of the session, `channels` wide: one edit. */
+    addBus(channels = 2, name?: string): Promise<boolean> {
+        return this.mixerVerb("add_bus", undefined, { channels, name });
+    }
+
+    /**
+     * **Where** `track`'s **output goes**: the bus `bus` (an id), or the master
+     * with `null`. One edit.
+     */
+    setOutput(track: Track, bus: number | null): Promise<boolean> {
+        return this.mixerVerb("set_output", track, { bus });
+    }
+
+    /**
+     * **What** `track` **is fed by**: the bus `bus`, which makes it a group or
+     * a return, or its regions with `null`. One edit.
+     */
+    setInput(track: Track, bus: number | null): Promise<boolean> {
+        return this.mixerVerb("set_input", track, { bus });
+    }
+
+    /**
+     * **A send of** `track` **to the bus** `to`, at `tap` (`"pre_effects"`,
+     * `"pre_fader"`, `"post_fader"`, the default), its level, pan and mute:
+     * one edit.
+     */
+    addSend(
+        track: Track,
+        to: number,
+        options: { tap?: string; level?: number; pan?: number; muted?: boolean } = {},
+    ): Promise<boolean> {
+        return this.mixerVerb("add_send", track, { to, ...options });
+    }
+
+    /** **Send** `send` **of** `track` changed, each value given: one edit. */
+    setSend(
+        track: Track,
+        send: number,
+        options: { to?: number; tap?: string; level?: number; pan?: number; muted?: boolean } = {},
+    ): Promise<boolean> {
+        return this.mixerVerb("set_send", track, { send, ...options });
+    }
+
+    /** **Send** `send` **of** `track` removed: one edit. */
+    removeSend(track: Track, send: number): Promise<boolean> {
+        return this.mixerVerb("remove_send", track, { send });
+    }
+
+    /**
+     * **A new group from a send**: a bus, a track fed by it named `name`, and
+     * `track`'s send `send` turned to it (a new send after the fader when none
+     * is named). One edit.
+     */
+    newGroup(track: Track, options: { send?: number; name?: string } = {}): Promise<boolean> {
+        return this.mixerVerb("new_group", track, options);
+    }
+
+    /**
+     * **A folder over** `tracks` (those of the boxes held when none are given):
+     * a track above them, fed by a bus of its own, that holds them and takes
+     * the output of each that names none. One edit.
+     */
+    makeFolder(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
+        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
+        return this.mixerVerb("make_folder", undefined, { tracks: ids, ...options });
+    }
+
+    /**
+     * **Make** `track` **solo safe**, or not; the other state when `safe` is
+     * not given. A solo elsewhere never silences it.
+     */
+    soloSafe(track: Track, safe?: boolean): Promise<boolean> {
+        return this.mixerVerb("solo_safe", track, { safe });
+    }
+
     /**
      * **Sources of the multitrack placed on the tracks**, as dragging their
      * rows of the list onto them places them: a region of each source's whole

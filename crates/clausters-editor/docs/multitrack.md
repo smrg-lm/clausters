@@ -209,6 +209,41 @@ that the engine does not hold, or one too wide for where it is, is listed
 under the chain as not heard. An effect made for one channel on a wider
 track or box works on each channel apart.
 
+## The mixer
+
+**View → Mixer** (`Alt+M`) shows a **strip** for each track under the
+tracks, and the master's last. A strip is the track itself, never a copy:
+moving its fader moves the header's, in every window over the multitrack,
+and each change is one step of the history.
+
+- **Input**, at its top: what the track plays, its *Regions* or a **bus**.
+  A track fed by a bus is a **group** (or a return): it plays whatever the
+  tracks sending to that bus give it.
+- **Effects**: the button names the track's chain and opens it in the
+  effects panel.
+- **Sends**: each send carries the track to a bus at its own level, with
+  its **tap**: *Pre effects*, *Pre fader* (heard whatever the fader says)
+  or *Post fader*. **Add a send...** adds one to a bus, or **New group**:
+  a bus, a track fed by it, and the send to it, in one step.
+- **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
+  silences it), and the **fader** beside the **meter**.
+- **Output**, at its foot: the master, or a bus. The master sums every
+  output that goes nowhere else, through its own effects, pan and fader.
+
+**A solo keeps the path**: the soloed track is heard through the groups it
+reaches, and a group soloed is heard with the tracks that feed it.
+**Track → Exclusive solo** makes a solo let go of every other one. A track's
+own mute is kept under a solo.
+
+**View → Routing** (`Alt+R`) adds the **routing grid** to the mixer: the
+tracks against the master and the buses, a cell on where the track reaches
+that destination, by its output or a send. Turning a bus's cell on adds a
+send after the fader; turning it off takes the send away.
+
+**Track → Add a bus** adds a bus of the session, and **Track → Make a
+folder** a folder over the tracks of the boxes held: a track fed by a bus of
+its own that holds them and takes the output of each that names none.
+
 ## Bringing files in
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
@@ -234,6 +269,7 @@ of the list dragged onto the tracks place their whole files there.
 | `G` | snap to grid on or off |
 | `W`, `S` | boxes of samples as waveform, as spectrogram |
 | `Alt+E` | the effects panel |
+| `Alt+M`, `Alt+R` | the mixer, the routing grid |
 | `Ctrl+Shift+I` | import audio files |
 | `Ctrl+X`, `Ctrl+C`, `Ctrl+V`, `Delete` | cut, copy, paste, delete |
 | `Ctrl+A` | select every box |

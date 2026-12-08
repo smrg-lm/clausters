@@ -51,6 +51,11 @@ use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
 pub use effects::{ChainOwner, Effect};
+pub use routing::{Bus, Feed, Send, Tap};
+
+/// **The widest a bus is**, in channels: a track's width
+/// (`clausters_core::graphs::mixer::MAX_TRACK_CHANNELS`).
+pub const MAX_BUS_CHANNELS: usize = 8;
 
 pub mod area;
 pub mod beats;
@@ -66,6 +71,7 @@ pub mod nodes;
 pub mod picture;
 pub mod read;
 pub mod regions;
+pub mod routing;
 pub mod target;
 
 /// Anything a newer writer wrote that this build has no field for, carried so a
@@ -1033,6 +1039,32 @@ pub struct Track {
     /// its plugins. Carried, never interpreted.
     #[serde(default, skip_serializing_if = "Opaque::is_empty")]
     pub config: Opaque,
+    /// **What it plays** ([`routing::Feed`]): its regions, or a bus other
+    /// tracks write -- a group, a return.
+    #[serde(default, skip_serializing_if = "Feed::is_regions")]
+    pub feed: Feed,
+    /// **Where its output goes**: the bus with this id, or the master
+    /// (`None`, unless a folder routes it: [`routing::output_of`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<NodeId>,
+    /// **Its sends**, each its signal at one of three taps carried to a bus.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub sends: Vec<Send>,
+    /// **The tracks it contains**, by id: for display, selection and edits.
+    /// Containment carries no signal.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub children: Vec<NodeId>,
+    /// **Whether its children's outputs go to the bus it is fed by**, those
+    /// of them that name none: a folder that sums them.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub route_children: bool,
+    /// **Never silenced by a solo** elsewhere.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub solo_safe: bool,
+    /// **The def its notes play**, a note that names none of its own: a
+    /// track's instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument: Option<String>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1061,6 +1093,13 @@ impl Track {
             color: None,
             channels: stereo(),
             config: Opaque::none(),
+            feed: Feed::Regions,
+            output: None,
+            sends: Vec::new(),
+            children: Vec::new(),
+            route_children: false,
+            solo_safe: false,
+            instrument: None,
             extra: Extra::new(),
         }
     }
@@ -1283,6 +1322,10 @@ pub struct Multitrack {
     /// **What a property of a region is when the region does not say.**
     #[serde(default, skip_serializing_if = "Defaults::is_default")]
     pub defaults: Defaults,
+    /// **The session's buses** ([`routing::Bus`]): what outputs and sends
+    /// write and a group reads.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub buses: Vec<Bus>,
     /// **The master**: the strip every track's output reaches last.
     #[serde(default, skip_serializing_if = "Master::is_default")]
     pub master: Master,
@@ -1293,14 +1336,36 @@ pub struct Multitrack {
 
 /// **The master**: the last strip, where every track's output is summed and
 /// the multitrack leaves for the hardware.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Master {
     /// **Its effects**, in the order they process the mix, before its fader.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub effects: Vec<Effect>,
+    /// **Its fader**, as a linear gain.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub level: f64,
+    /// Its balance, `-1` to `1`, over a stereo master.
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero")]
+    pub pan: f64,
+    /// **The curves over its ports**: its level, its pan, its effects'
+    /// controls (`fx/<id>`).
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub automation: Vec<Automation<Second>>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
+}
+
+impl Default for Master {
+    fn default() -> Self {
+        Self {
+            effects: Vec::new(),
+            level: one(),
+            pan: 0.0,
+            automation: Vec::new(),
+            extra: Extra::new(),
+        }
+    }
 }
 
 impl Master {
@@ -1335,6 +1400,8 @@ struct WrittenMultitrack {
     #[serde(default)]
     defaults: Defaults,
     #[serde(default)]
+    buses: Vec<Bus>,
+    #[serde(default)]
     master: Master,
     #[serde(flatten, default)]
     extra: Extra,
@@ -1352,6 +1419,7 @@ impl From<WrittenMultitrack> for Multitrack {
             loop_span: written.loop_span,
             punch: written.punch,
             defaults: written.defaults,
+            buses: written.buses,
             master: written.master,
             extra: written.extra,
         };
@@ -1438,6 +1506,7 @@ impl Default for Multitrack {
             loop_span: None,
             punch: None,
             defaults: Defaults::default(),
+            buses: Vec::new(),
             master: Master::default(),
             extra: Extra::new(),
         }

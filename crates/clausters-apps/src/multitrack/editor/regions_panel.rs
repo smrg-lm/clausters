@@ -128,6 +128,9 @@ fn color_index(region: &Region) -> usize {
         .unwrap_or(0)
 }
 
+/// How tall the mixer stands under the tracks, to begin with.
+const MIXER_HEIGHT: f64 = 300.0;
+
 impl MultitrackEditor {
     /// Whether the inspector is shown.
     #[must_use]
@@ -277,14 +280,25 @@ impl MultitrackEditor {
         crate::panels::parted_section("Inspector", vec![("Boxes", numbers), ("State", state)])
     }
 
-    /// **The window with the inspector right of the tracks**: the ruler and
-    /// the multitrack, wherever the window put them, go beside it, and the
-    /// multitrack tells which boxes the hand holds.
+    /// **The window with the inspector right of the tracks and the mixer
+    /// under them**: the ruler and the multitrack, wherever the window put
+    /// them, go above the mixer and beside the column, and the multitrack
+    /// tells which boxes the hand holds.
     pub(super) fn compose_inspector(&self, def: &mut Value, widget: i32, ruler: i32) {
-        let Some(panel) = self.right_column() else {
+        let column = self.right_column();
+        let mixer = self
+            .mixer_section()
+            .and_then(|section| crate::panels::band(vec![section], MIXER_HEIGHT));
+        if column.is_none() && mixer.is_none() {
             return;
-        };
-        fn wrap(node: &mut Value, widget: i32, ruler: i32, panel: &Value) -> bool {
+        }
+        let panels = (column, mixer);
+        fn wrap(
+            node: &mut Value,
+            widget: i32,
+            ruler: i32,
+            panels: &(Option<Value>, Option<Value>),
+        ) -> bool {
             let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else {
                 return false;
             };
@@ -296,19 +310,22 @@ impl MultitrackEditor {
                 multitrack["tell_marks"] = json!(1);
                 let ruled = children.remove(r);
                 let gap = crate::chrome::SPACING;
-                let work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,
+                let mut work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,
                     "weight": 1, "children": [ruled, multitrack]});
-                children.insert(
-                    r,
-                    crate::panels::beside(work, panel.clone(), crate::panels::Side::Right),
-                );
+                if let Some(mixer) = &panels.1 {
+                    work = crate::panels::beside(work, mixer.clone(), crate::panels::Side::Below);
+                }
+                if let Some(column) = &panels.0 {
+                    work = crate::panels::beside(work, column.clone(), crate::panels::Side::Right);
+                }
+                children.insert(r, work);
                 return true;
             }
             children
                 .iter_mut()
-                .any(|child| wrap(child, widget, ruler, panel))
+                .any(|child| wrap(child, widget, ruler, panels))
         }
-        wrap(def, widget, ruler, &panel);
+        wrap(def, widget, ruler, &panels);
     }
 
     /// **What the inspector is corrected with**, when what it shows moved.

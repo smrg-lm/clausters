@@ -1140,6 +1140,7 @@
   "./document": [
     "Area",
     "Automation",
+    "Bus",
     "Content",
     "Curves",
     "DOCUMENT_FORMAT",
@@ -1164,6 +1165,7 @@
     "Region",
     "Regions",
     "SAMPLES",
+    "Send",
     "Source",
     "Span",
     "TREE",

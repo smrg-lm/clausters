@@ -117,8 +117,8 @@ from .._native import document_apply as apply_intent
 from .._native import document_resolve as resolve_selection
 from ._format import FIRST_VERSION, DOCUMENT_FORMAT
 from ._history import Editing, UndoHistory
-from ._multitrack import (Area, Automation, Content, Curves, Effect, Fade, Marker, Markers,
-                          Master, Multitrack, Region, Regions, TakeLane, TakeLanes, Track,
+from ._multitrack import (Area, Automation, Bus, Content, Curves, Effect, Fade, Marker, Markers,
+                          Master, Multitrack, Region, Regions, Send, TakeLane, TakeLanes, Track,
                           Tracks, strip_ports)
 from ._document_file import FrozenSource, DocumentFile, Source
 from ._timeline import Meter, Span, Tempo
@@ -143,6 +143,7 @@ __all__ = [
     "resolve_selection",
     "Area",
     "Automation",
+    "Bus",
     "Content",
     "Curves",
     "Effect",
@@ -155,6 +156,7 @@ __all__ = [
     "Multitrack",
     "Region",
     "Regions",
+    "Send",
     "DocumentFile",
     "Source",
     "Span",

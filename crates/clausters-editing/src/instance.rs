@@ -438,6 +438,26 @@ fn track_handle(id: u64) -> Handle {
     format!("track:{id}")
 }
 
+/// **A bus of the session**, by its id in the document.
+fn bus_handle(id: u64) -> Handle {
+    format!("bus:{id}")
+}
+
+/// The copy a track fed by a bus reads it through.
+fn input_handle(track: u64) -> Handle {
+    format!("in:{track}")
+}
+
+/// The strip a track's output to a bus goes through.
+fn output_handle(track: u64) -> Handle {
+    format!("out:{track}")
+}
+
+/// **A send of a track**, by the track and the send's id in it.
+fn send_handle(track: u64, id: u64) -> Handle {
+    format!("send:{track}:{id}")
+}
+
 fn meter_bus_handle(id: u64) -> Handle {
     format!("meterbus:{id}")
 }
@@ -524,6 +544,13 @@ struct CurveState {
     /// drives an effect's control rather than its holder's strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chain: Option<Handle>,
+    /// **The track whose send the owner is**, when the curve drives a
+    /// send's port; `owner_id` is then the send's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    send_track: Option<u64>,
+    /// Whether the owner is the master.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    master: bool,
     port: String,
     table: Vec<f32>,
     generation: u32,
@@ -578,6 +605,50 @@ pub struct Instance {
     /// is mapped again on a chain made again.
     #[serde(default)]
     chain_makings: BTreeMap<Handle, u32>,
+    /// **The session's buses that are allocated**, by id, with their width.
+    #[serde(default)]
+    buses: BTreeMap<u64, usize>,
+    /// **Each sounding track's routing**, by its id.
+    #[serde(default)]
+    routes: BTreeMap<u64, RouteState>,
+    /// **How many times each send has been made**, by its handle: a curve
+    /// over one of its ports is mapped again on a send made again.
+    #[serde(default)]
+    send_makings: BTreeMap<Handle, u32>,
+    /// What the master's own ports were last told.
+    #[serde(default)]
+    master_ports: Ports,
+    /// Whether the master's meters are up.
+    #[serde(default)]
+    master_meter: bool,
+}
+
+/// The master's meters, as a track's are keyed: by an id no track has.
+pub const MASTER_METER: u64 = u64::MAX;
+
+/// **Where a track's signal goes, once it is sounding**: the bus it is fed
+/// by, the bus its output goes to (each with the bus's width and the
+/// track's), and its sends.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct RouteState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input: Option<(u64, usize, usize)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<(u64, usize, usize)>,
+    #[serde(default)]
+    output_ports: Ports,
+    #[serde(default)]
+    sends: BTreeMap<u64, SendState>,
+}
+
+/// What a send is, once it is sounding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SendState {
+    bus: u64,
+    channels: usize,
+    track_channels: usize,
+    slot: String,
+    ports: Ports,
 }
 
 /// What an effect is, once it is sounding.
@@ -613,11 +684,7 @@ fn hand_ports(ports: &[(&str, f32)], curves: &[PlannedCurve]) -> Ports {
 /// The curves over a holder's own strip, leaving out those over an effect of
 /// its chain.
 fn strip_curves(curves: &[PlannedCurve]) -> Vec<PlannedCurve> {
-    curves
-        .iter()
-        .filter(|c| c.effect.is_none())
-        .cloned()
-        .collect()
+    curves.iter().filter(|c| c.is_strip()).cloned().collect()
 }
 
 /// Only what moved: a resend states what is already there and is heard by
@@ -662,6 +729,23 @@ impl Instance {
             .iter()
             .map(|(id, track)| (*id, meter_bus_handle(*id), track.channels))
             .collect()
+    }
+
+    /// **The master's meter**: the bus its level is written to and how many
+    /// channels, as [`Self::meters`] says a track's; `None` until it is up.
+    pub fn master_meter(&self) -> Option<(Handle, usize)> {
+        self.master_meter
+            .then(|| (meter_bus_handle(MASTER_METER), self.master_channels()))
+    }
+
+    fn master_channels(&self) -> usize {
+        self.master_ports
+            .get("channels")
+            .and_then(|p| match p {
+                Port::Number(n) => Some(*n as usize),
+                _ => None,
+            })
+            .unwrap_or(2)
     }
 
     /// [`Instance::meters`] as the JSON both doors carry.
@@ -753,10 +837,292 @@ impl Instance {
                 ops.push(Op::Barrier);
             }
         }
+        self.strips(plan, &mut ops);
+        self.alloc_buses(plan, &mut ops);
         self.tracks(&plan.tracks, &mut ops);
-        self.chain(MULTITRACK, &plan.master_effects, &[], &mut ops);
+        self.master(plan, gain, &mut ops);
         self.reap_curves(plan, &mut ops);
+        self.free_buses(plan, &mut ops);
         ops
+    }
+
+    /// **The strips a send or an output plays through**, sent once each.
+    fn strips(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
+        let before = ops.len();
+        for &(from, to) in &plan.strips {
+            let name = mixer::routing_def(from, to);
+            if self.sent.contains(&name) {
+                continue;
+            }
+            let Ok(spec) = mixer::strip_def(from, to) else {
+                continue;
+            };
+            self.sent.insert(name);
+            ops.push(Op::Def {
+                family: "synth".into(),
+                spec,
+            });
+        }
+        if ops.len() > before {
+            ops.push(Op::Barrier);
+        }
+    }
+
+    /// **The session's buses the plan reads or writes**, allocated before
+    /// anything names them; one of another width is allocated again.
+    fn alloc_buses(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
+        for route in &plan.buses {
+            let id = route.bus.0;
+            match self.buses.get(&id) {
+                Some(&channels) if channels == route.channels => {}
+                held => {
+                    if held.is_some() {
+                        ops.push(Op::FreeBus {
+                            handle: bus_handle(id),
+                        });
+                    }
+                    ops.push(Op::AudioBus {
+                        handle: bus_handle(id),
+                        channels: route.channels,
+                    });
+                    self.buses.insert(id, route.channels);
+                    // whatever read or wrote it is made again on the new one
+                    for state in self.routes.values_mut() {
+                        if state.input.is_some_and(|(bus, _, _)| bus == id) {
+                            state.input = Some((u64::MAX, 0, 0));
+                        }
+                        if state.output.is_some_and(|(bus, _, _)| bus == id) {
+                            state.output = Some((u64::MAX, 0, 0));
+                        }
+                        for send in state.sends.values_mut() {
+                            if send.bus == id {
+                                send.bus = u64::MAX;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The buses nothing names any more**, given back once what read and
+    /// wrote them is gone.
+    fn free_buses(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
+        let named: BTreeSet<u64> = plan.buses.iter().map(|r| r.bus.0).collect();
+        let gone: Vec<u64> = self
+            .buses
+            .keys()
+            .copied()
+            .filter(|id| !named.contains(id))
+            .collect();
+        for id in gone {
+            self.buses.remove(&id);
+            ops.push(Op::FreeBus {
+                handle: bus_handle(id),
+            });
+        }
+    }
+
+    /// **The master's own ports, its curves, its chain and its meters.**
+    fn master(&mut self, plan: &Plan, gain: f32, ops: &mut Vec<Op>) {
+        let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = plan
+            .master
+            .curves
+            .iter()
+            .cloned()
+            .partition(PlannedCurve::is_strip);
+        let ports = hand_ports(
+            &[("gain", gain * plan.master.gain), ("pan", plan.master.pan)],
+            &strip,
+        );
+        let moved = moved(&ports, &self.master_ports);
+        if !moved.is_empty() {
+            ops.push(Op::Set {
+                handle: MULTITRACK.into(),
+                ports: moved,
+            });
+        }
+        self.master_ports = ports;
+        self.master_ports
+            .insert("channels".into(), Port::Number(plan.channels as f64));
+        if !self.master_meter {
+            self.meter(MASTER_METER, plan.channels.max(1), ops);
+            self.master_meter = true;
+        }
+        self.curves(MULTITRACK, false, 0, 0, &strip, ops);
+        for curve in &strip {
+            if let Some(state) = self.curves.get_mut(&curve.id.0) {
+                state.master = true;
+            }
+        }
+        self.chain(MULTITRACK, &plan.master_effects, &effects, ops);
+        self.chain_curves(MULTITRACK, &effects, ops);
+    }
+
+    /// **Where one track's signal goes**: the copy it reads a bus through,
+    /// the strip its output to a bus goes through, and its sends, each made
+    /// again when what it reads or writes changed and set when only its
+    /// values did; then the curves over its sends.
+    fn route(&mut self, track: &PlannedTrack, curves: &[PlannedCurve], ops: &mut Vec<Op>) {
+        let id = track.track.0;
+        let channels = track.channels.max(1);
+        let mut state = self.routes.remove(&id).unwrap_or_default();
+        let bus_port = |bus: u64, offset: usize| Port::Bus {
+            bus: bus_handle(bus),
+            offset,
+        };
+        // the bus it is fed by
+        let input = track.input.map(|r| (r.bus.0, r.channels, channels));
+        if state.input != input {
+            if state.input.is_some() {
+                ops.push(Op::Free {
+                    handle: input_handle(id),
+                    forget: Vec::new(),
+                });
+            }
+            if let Some((bus, width, _)) = input {
+                let ports = (0..width.min(channels))
+                    .map(|k| (format!("in{k}"), bus_port(bus, k)))
+                    .collect();
+                ops.push(Op::Insert {
+                    handle: input_handle(id),
+                    target: track_handle(id),
+                    slot: mixer::INPUT_SLOT.into(),
+                    def: mixer::input_def_name(channels),
+                    ports,
+                });
+            }
+            state.input = input;
+        }
+        // the bus its output goes to
+        let output = track.output.map(|r| (r.bus.0, r.channels, channels));
+        let mut out_ports: Ports = hand_ports(&[("pan", track.pan)], &strip_curves(curves));
+        out_ports.insert("gain".into(), Port::Number(1.0));
+        if state.output != output {
+            if state.output.is_some() {
+                ops.push(Op::Free {
+                    handle: output_handle(id),
+                    forget: Vec::new(),
+                });
+            }
+            if let Some((bus, width, _)) = output {
+                let mut ports = out_ports.clone();
+                for k in 0..width {
+                    ports.insert(format!("out{k}"), bus_port(bus, k));
+                }
+                ops.push(Op::Insert {
+                    handle: output_handle(id),
+                    target: track_handle(id),
+                    slot: mixer::OUTPUT_SLOT.into(),
+                    def: mixer::routing_def(channels, width),
+                    ports,
+                });
+            }
+            state.output = output;
+        } else if output.is_some() {
+            let moved = moved(&out_ports, &state.output_ports);
+            if !moved.is_empty() {
+                ops.push(Op::Set {
+                    handle: output_handle(id),
+                    ports: moved,
+                });
+            }
+        }
+        state.output_ports = out_ports;
+        // its sends
+        let mut sends = BTreeMap::new();
+        for send in &track.sends {
+            let handle = send_handle(id, send.id);
+            let driven: Vec<&PlannedCurve> =
+                curves.iter().filter(|c| c.send == Some(send.id)).collect();
+            let ports: Ports = [
+                ("gain", send.gain),
+                ("pan", send.pan),
+                ("mute", send.mute),
+                (mixer::SOLO_MUTE, track.solo_mute),
+            ]
+            .into_iter()
+            .filter(|(port, _)| !driven.iter().any(|c| c.port == *port))
+            .map(|(port, value)| (port.to_string(), Port::from(value)))
+            .collect();
+            let held = state.sends.remove(&send.id);
+            let same = held.as_ref().is_some_and(|h| {
+                h.bus == send.to.bus.0
+                    && h.channels == send.to.channels
+                    && h.track_channels == channels
+                    && h.slot == send.slot
+            });
+            if same {
+                let held = held.expect("same");
+                let moved = moved(&ports, &held.ports);
+                if !moved.is_empty() {
+                    ops.push(Op::Set {
+                        handle: handle.clone(),
+                        ports: moved,
+                    });
+                }
+            } else {
+                if held.is_some() {
+                    ops.push(Op::Free {
+                        handle: handle.clone(),
+                        forget: Vec::new(),
+                    });
+                }
+                let mut all = ports.clone();
+                for k in 0..send.to.channels {
+                    all.insert(format!("out{k}"), bus_port(send.to.bus.0, k));
+                }
+                ops.push(Op::Insert {
+                    handle: handle.clone(),
+                    target: track_handle(id),
+                    slot: send.slot.clone(),
+                    def: mixer::routing_def(channels, send.to.channels),
+                    ports: all,
+                });
+                *self.send_makings.entry(handle.clone()).or_default() += 1;
+            }
+            sends.insert(
+                send.id,
+                SendState {
+                    bus: send.to.bus.0,
+                    channels: send.to.channels,
+                    track_channels: channels,
+                    slot: send.slot.clone(),
+                    ports,
+                },
+            );
+        }
+        for gone in state.sends.keys() {
+            ops.push(Op::Free {
+                handle: send_handle(id, *gone),
+                forget: Vec::new(),
+            });
+        }
+        state.sends = sends;
+        self.routes.insert(id, state);
+        // the curves over its sends, each mapped on its send's slot
+        for curve in curves {
+            let Some(send) = curve.send.filter(|s| {
+                self.routes
+                    .get(&id)
+                    .is_some_and(|r| r.sends.contains_key(s))
+            }) else {
+                continue;
+            };
+            let owner = send_handle(id, send);
+            let making = self.send_makings.get(&owner).copied().unwrap_or(0);
+            self.curves(
+                &owner,
+                false,
+                send,
+                making,
+                std::slice::from_ref(curve),
+                ops,
+            );
+            if let Some(state) = self.curves.get_mut(&curve.id.0) {
+                state.send_track = Some(id);
+            }
+        }
     }
 
     /// **A holder's chain made to be what `planned` says**, `curves` the
@@ -962,6 +1328,30 @@ impl Instance {
             under.extend(self.free_chain(&holder, false, &mut ops));
         }
         self.chain_makings.clear();
+        // every track's routing goes with it, and the session's buses and the
+        // master's meters are this instance's, given back
+        for (id, route) in std::mem::take(&mut self.routes) {
+            if route.input.is_some() {
+                under.push(input_handle(id));
+            }
+            if route.output.is_some() {
+                under.push(output_handle(id));
+            }
+            under.extend(route.sends.keys().map(|send| send_handle(id, *send)));
+        }
+        self.send_makings.clear();
+        for id in std::mem::take(&mut self.buses).into_keys() {
+            ops.push(Op::FreeBus {
+                handle: bus_handle(id),
+            });
+        }
+        if std::mem::take(&mut self.master_meter) {
+            under.extend([meter_handle(MASTER_METER, 0), meter_handle(MASTER_METER, 1)]);
+            ops.push(Op::FreeBus {
+                handle: meter_bus_handle(MASTER_METER),
+            });
+        }
+        self.master_ports.clear();
 
         for (id, curve) in std::mem::take(&mut self.curves) {
             ops.push(Op::FreeBuffer {
@@ -1049,6 +1439,13 @@ impl Instance {
                     ("pan", track.pan),
                     ("width", track.width),
                     ("mute", track.mute),
+                    (mixer::SOLO_MUTE, track.solo_mute),
+                    // **its way into the master**, shut while its output goes
+                    // to a bus
+                    (
+                        mixer::SEND_GAIN,
+                        if track.output.is_some() { 0.0 } else { 1.0 },
+                    ),
                 ],
                 &strip_curves(&track.curves),
             );
@@ -1098,12 +1495,15 @@ impl Instance {
                     );
                 }
             }
-            let (strip, effects): (Vec<PlannedCurve>, Vec<PlannedCurve>) = track
+            let strip = strip_curves(&track.curves);
+            let effects: Vec<PlannedCurve> = track
                 .curves
                 .iter()
+                .filter(|c| c.effect.is_some())
                 .cloned()
-                .partition(|c| c.effect.is_none());
+                .collect();
             self.curves(&track_handle(id), false, id, 0, &strip, ops);
+            self.route(track, &track.curves, ops);
             self.clips(id, &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
@@ -1132,6 +1532,11 @@ impl Instance {
     /// with the core's hold it is the mark that stays up long enough to be
     /// read. Both are slot instances, so a multitrack nobody meters holds none.
     fn meter(&mut self, id: u64, channels: usize, ops: &mut Vec<Op>) {
+        let target = if id == MASTER_METER {
+            MULTITRACK.to_string()
+        } else {
+            track_handle(id)
+        };
         ops.push(Op::Bus {
             handle: meter_bus_handle(id),
             channels: 2 * channels,
@@ -1153,7 +1558,7 @@ impl Instance {
             ports.insert("meter/hold".into(), Port::from(hold));
             ops.push(Op::Slot {
                 handle: meter_handle(id, n),
-                target: track_handle(id),
+                target: target.clone(),
                 slot: "meters".into(),
                 ports,
             });
@@ -1387,6 +1792,19 @@ impl Instance {
                 ("fade_out_curve", reader.fade_out_shape.1),
             ]
             .into_iter()
+            .chain({
+                // its own channel at unity, or the region's matrix
+                let own = if reader.channel == 0 {
+                    [1.0, 0.0]
+                } else {
+                    [0.0, 1.0]
+                };
+                let [g0, g1] = reader.gains.unwrap_or(own);
+                [
+                    (mixer::READER_GAINS[0], f64::from(g0)),
+                    (mixer::READER_GAINS[1], f64::from(g1)),
+                ]
+            })
             .map(|(port, value)| (port.to_string(), Port::Number(value)))
             .collect();
             match self.readers.get(&handle) {
@@ -1436,11 +1854,14 @@ impl Instance {
     /// then. Nothing here is an edit, and a parameter no curve drives has nothing
     /// to hold.
     pub fn hold_port(&mut self, track: u64, port: &str, value: Option<f32>) -> Vec<Op> {
-        let Some((&id, curve)) = self
-            .curves
-            .iter()
-            .find(|(_, c)| !c.owner_is_clip && c.owner_id == track && c.port == port)
-        else {
+        let Some((&id, curve)) = self.curves.iter().find(|(_, c)| {
+            !c.owner_is_clip
+                && c.chain.is_none()
+                && c.send_track.is_none()
+                && !c.master
+                && c.owner_id == track
+                && c.port == port
+        }) else {
             self.held.retain(|held| self.curves.contains_key(held));
             return Vec::new();
         };
@@ -1537,6 +1958,8 @@ impl Instance {
                             owner_id,
                             owner_generation: generation,
                             chain: None,
+                            send_track: None,
+                            master: false,
                             port: curve.port.clone(),
                             table: curve.table.clone(),
                             generation: 0,
@@ -1602,6 +2025,8 @@ impl Instance {
                             owner_id,
                             owner_generation: generation,
                             chain: held.chain.clone(),
+                            send_track: held.send_track,
+                            master: held.master,
                             port: curve.port.clone(),
                             table: curve.table.clone(),
                             generation: table_generation,
@@ -1615,6 +2040,7 @@ impl Instance {
     /// Free the curves the multitrack no longer has, and give their ports back.
     fn reap_curves(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
         let mut alive = BTreeSet::new();
+        alive.extend(plan.master.curves.iter().map(|curve| curve.id.0));
         for track in &plan.tracks {
             alive.extend(track.curves.iter().map(|curve| curve.id.0));
             for clip in &track.clips {
@@ -1635,13 +2061,18 @@ impl Instance {
             // table entry went with the free, which is a lookup that has no
             // answer. The curve's own node, buffer and bus still go: those are
             // this instance's and outlive whatever the port belonged to.
-            let owner_here = match &curve.chain {
-                Some(holder) => self.chains.get(holder).is_some_and(|c| {
+            let owner_here = match (&curve.chain, curve.send_track) {
+                (Some(holder), _) => self.chains.get(holder).is_some_and(|c| {
                     c.iter()
                         .any(|(id, _)| effect_handle(holder, *id) == curve.owner)
                 }),
-                None if curve.owner_is_clip => self.clips.contains_key(&curve.owner_id),
-                None => self.tracks.contains_key(&curve.owner_id),
+                (None, Some(track)) => self
+                    .routes
+                    .get(&track)
+                    .is_some_and(|r| r.sends.contains_key(&curve.owner_id)),
+                (None, None) if curve.master => self.multitrack,
+                (None, None) if curve.owner_is_clip => self.clips.contains_key(&curve.owner_id),
+                (None, None) => self.tracks.contains_key(&curve.owner_id),
             };
             if owner_here {
                 ops.push(Op::Unmap {
@@ -1720,6 +2151,15 @@ impl Instance {
             .collect();
         let mut forget = vec![meter_handle(id, 0), meter_handle(id, 1)];
         forget.extend(chain);
+        if let Some(route) = self.routes.remove(&id) {
+            if route.input.is_some() {
+                forget.push(input_handle(id));
+            }
+            if route.output.is_some() {
+                forget.push(output_handle(id));
+            }
+            forget.extend(route.sends.keys().map(|send| send_handle(id, *send)));
+        }
         let prefix = format!("feed:{id}:");
         let feeds: Vec<String> = self
             .readers
@@ -2501,9 +2941,17 @@ mod tests {
         );
         let meters: Vec<&Op> = of(&ops, "slot")
             .into_iter()
-            .filter(|op| matches!(op, Op::Slot { slot, .. } if slot == "meters"))
+            .filter(|op| {
+                matches!(op, Op::Slot { slot, target, .. }
+                                  if slot == "meters" && target != MULTITRACK)
+            })
             .collect();
         assert_eq!(meters.len(), 4, "two per track, two tracks");
+        assert_eq!(
+            instance.master_meter(),
+            Some((format!("meterbus:{MASTER_METER}"), 2)),
+            "and the master's"
+        );
         assert_eq!(
             instance.meters(),
             vec![
@@ -2531,7 +2979,11 @@ mod tests {
             ops.iter()
                 .any(|op| matches!(op, Op::Free { handle, .. } if handle == CURVES))
         );
-        assert_eq!(of(&ops, "freeBus").len(), 3, "two meters and one curve");
+        assert_eq!(
+            of(&ops, "freeBus").len(),
+            4,
+            "two meters, the master's and one curve"
+        );
         assert!(!instance.is_sounding());
         // The defs stay known: they are on the server whatever this holds, and
         // sending them again would be sending what is already there.

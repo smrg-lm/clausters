@@ -99,6 +99,10 @@ pub const WIDTH: &str = "width";
 /// effect and the pre-fader sends with it. Turning a silent group off is a
 /// separate question -- one about cost, not about sound.
 pub const MUTE: &str = "mute";
+/// **What a solo elsewhere silences a strip by**: a port of its own,
+/// multiplied with [`MUTE`], so a hand's mute is never overwritten by a solo
+/// and a solo released finds the mute as the hand left it.
+pub const SOLO_MUTE: &str = "solo_mute";
 /// Where a box starts on the transport, in frames.
 pub const AT: &str = "at";
 /// How long a box lasts, in frames.
@@ -132,6 +136,10 @@ pub const RATE: &str = "rate";
 pub const BUF: &str = "buf";
 /// Which channel of the source a reader takes.
 pub const CHAN: &str = "chan";
+
+/// **The gains a reader writes the clip's two channels at**, `g0` and `g1`:
+/// a row of the region's matrix for the source channel it reads.
+pub const READER_GAINS: [&str; 2] = ["g0", "g1"];
 /// Whether the window wraps past the end of its source.
 pub const LOOP: &str = "loop";
 /// **How long a box's fade in lasts**, in frames from where it starts. A fade
@@ -217,6 +225,46 @@ pub fn fx_dry_port(channel: usize) -> String {
 
 /// The bus a nested graph is handed by whoever instantiates it.
 pub const OUT_BUS: &str = "out";
+/// **What a track is given, before its effects**: its regions', its notes',
+/// its feed's or its bus's signal, copied onto [`MIX_BUS`] where its effects
+/// process it. The bus a send before the effects reads.
+pub const SRC_BUS: &str = "src";
+/// **The slot a track fed by a bus reads it through**: open, filled with a
+/// copy ([`dry_def`]) from the session's bus onto [`SRC_BUS`].
+pub const INPUT_SLOT: &str = "input";
+/// **The slot a track's output to a bus goes through**: open, filled with a
+/// strip ([`strip_def`]) from its post-fader bus onto the bus, at the
+/// destination's width. A track with nothing here goes to the master.
+pub const OUTPUT_SLOT: &str = "output";
+
+/// **Where a send reads its track**: before its effects, before its fader,
+/// after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tap {
+    PreEffects,
+    PreFader,
+    PostFader,
+}
+
+impl Tap {
+    /// Every tap, in the order a strip passes them.
+    pub const ALL: [Tap; 3] = [Tap::PreEffects, Tap::PreFader, Tap::PostFader];
+
+    /// The track's bus it reads.
+    pub fn bus(self) -> &'static str {
+        match self {
+            Tap::PreEffects => SRC_BUS,
+            Tap::PreFader => MIX_BUS,
+            Tap::PostFader => POST_BUS,
+        }
+    }
+}
+
+/// **The slot a send at `tap` goes in**: open, filled with a strip from the
+/// tap's bus onto the bus it writes, at its width.
+pub fn send_slot(tap: Tap) -> String {
+    format!("send.{}", tap.bus())
+}
 /// The bus a strip mixes its sources on, private to each instance.
 pub const MIX_BUS: &str = "mix";
 /// The bus a strip **writes**, private to each instance: what this strip alone
@@ -410,15 +458,16 @@ fn lagged(name: &str, default: f32) -> Value {
 /// written at; it is `PlayBuf(buf, BufRateScale(buf) * rate)` spelled inside
 /// the def that plays a box, and it needs nothing said by a client.
 ///
-/// # Each reader lands on its own channel
+/// # Each reader lands on the clip's channels at its own gains
 ///
-/// The channel of the source a reader takes is the channel of the clip it
-/// fills. A slot wires every one of its instances alike, so the reader is
-/// handed both channels of the clip's bus (`out0`, `out1`) and writes each at
-/// a gain [`CHAN`] says -- all of it on the first for channel 0, all of it on
-/// the second for channel 1. One `out`, written by every reader, put both
-/// sides of a stereo take on the left and left the right silent (found
-/// 2026-10-06, by a render).
+/// A slot wires every one of its instances alike, so the reader is handed
+/// both channels of the clip's bus (`out0`, `out1`) and writes each at the
+/// gain [`READER_GAINS`] says: all of it on its own channel when the region
+/// states no matrix, the matrix's column for the source channel it reads
+/// ([`CHAN`]) when it does -- a swap, a mono or a polarity is a choice of
+/// gains. One `out`, written by every reader, put both sides of a stereo
+/// take on the left and left the right silent (found 2026-10-06, by a
+/// render).
 ///
 /// Two buses named by controls, and not one worked out as `out + chan`: when
 /// this was written a bus index a UGen computed was one the group's sort
@@ -446,6 +495,8 @@ pub fn reader_def() -> Value {
             control(FADE_IN_CURVE, 0.0),
             control(FADE_OUT_SHAPE, envshape::SHAPE_WELCH as f32),
             control(FADE_OUT_CURVE, 0.0),
+            control(READER_GAINS[0], 1.0),
+            control(READER_GAINS[1], 0.0),
         ],
         "ugens": [
             // 0: engine samples since this box began; negative before it starts.
@@ -500,14 +551,13 @@ pub fn reader_def() -> Value {
             // 20..21: both edges on what was read.
             {"kind": "Mul", "inputs": [{"ugen": 14}, {"ugen": 19}]},
             {"kind": "Mul", "inputs": [{"ugen": 10}, {"ugen": 20}]},
-            // 22..26: out, onto this reader's own channel of the clip's bus --
-            // `1 - chan` of it on the first and `chan` of it on the second.
-            {"kind": "BinaryOpUGen", "op": "sub",
-             "inputs": [{"const": 1.0}, {"control": 2}]},
-            {"kind": "Mul", "inputs": [{"ugen": 21}, {"ugen": 22}]},
-            {"kind": "Out", "inputs": [{"control": 0}, {"ugen": 23}]},
-            {"kind": "Mul", "inputs": [{"ugen": 21}, {"control": 2}]},
-            {"kind": "Out", "inputs": [{"control": 9}, {"ugen": 25}]}
+            // 22..25: out, onto the clip's two channels at the gains
+            // `g0` and `g1` say -- its own channel at unity, or a row of the
+            // region's matrix.
+            {"kind": "Mul", "inputs": [{"ugen": 21}, {"control": 16}]},
+            {"kind": "Out", "inputs": [{"control": 0}, {"ugen": 22}]},
+            {"kind": "Mul", "inputs": [{"ugen": 21}, {"control": 17}]},
+            {"kind": "Out", "inputs": [{"control": 9}, {"ugen": 24}]}
         ]
     })
 }
@@ -765,26 +815,38 @@ pub fn send_def(channels: usize) -> Result<Value, String> {
 /// stop and a play fade the whole multitrack and nothing clicks. A track's
 /// own send is [`send_def`], unfaded, since it runs inside the governed group.
 pub fn out_def(channels: usize) -> Result<Value, String> {
-    check(channels, "out")?;
-    let controls = vec![
-        control("in0", 0.0),
-        control("in1", 0.0),
-        control("out0", 0.0),
-        control("out1", 0.0),
-        lagged(GAIN, 1.0),
-    ];
+    check_track(channels, "out")?;
+    let wide = channels.max(MAX_CHANNELS);
+    let mut controls = Vec::new();
+    for kind in ["in", "out"] {
+        for channel in 0..wide {
+            controls.push(control(&format!("{kind}{channel}"), 0.0));
+        }
+    }
+    controls.push(lagged(GAIN, 1.0));
+    let gain = 2 * wide as u32;
     let mut ugens = vec![json!({"kind": "TransportFade", "inputs": []})];
     let level = 1u32;
-    ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 4}]}));
-    for channel in 0..channels {
+    ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"control": gain}]}));
+    for channel in 0..channels as u32 {
         let read = ugens.len() as u32;
         ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
         ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": level}]}));
         ugens.push(json!({"kind": "Out", "inputs": [
-            {"control": 2 + channel}, {"ugen": read + 1}
+            {"control": wide as u32 + channel}, {"ugen": read + 1}
         ]}));
     }
     Ok(json!({ "name": out_name(channels), "controls": controls, "ugens": ugens }))
+}
+
+/// **The meter of a master `channels` wide**: a strip's past stereo, the
+/// master's own at stereo and mono.
+pub fn master_meter_name(channels: usize) -> String {
+    if channels <= MAX_CHANNELS {
+        meter_name(channels)
+    } else {
+        track_meter_name(channels)
+    }
 }
 
 /// The name of the def that keeps what an effect of `channels` is given.
@@ -962,6 +1024,7 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     controls.push(lagged(MUTE, 0.0));
     controls.push(lagged(PAN, 0.0));
     controls.push(lagged(WIDTH, 1.0));
+    controls.push(lagged(SOLO_MUTE, 0.0));
     // Control indices, by the order above.
     const IN0: u32 = 0;
     const IN1: u32 = 1;
@@ -971,6 +1034,7 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     const MUTE_C: u32 = 5;
     const PAN_C: u32 = 6;
     const WIDTH_C: u32 = 7;
+    const SOLO_C: u32 = 8;
 
     let mut ugens: Vec<Value> = Vec::new();
     let push = |u: Value, ugens: &mut Vec<Value>| -> u32 {
@@ -979,10 +1043,19 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     };
 
     // The fader: gain, then mute as `1 - mute` so it is a control like any
-    // other and rides the same lag.
-    let open = push(
+    // other and rides the same lag, and a solo's mute beside it.
+    let unmuted = push(
         json!({"kind": "BinaryOpUGen", "op": "sub",
                "inputs": [{"const": 1.0}, {"control": MUTE_C}]}),
+        &mut ugens,
+    );
+    let unsoloed = push(
+        json!({"kind": "BinaryOpUGen", "op": "sub",
+               "inputs": [{"const": 1.0}, {"control": SOLO_C}]}),
+        &mut ugens,
+    );
+    let open = push(
+        json!({"kind": "Mul", "inputs": [{"ugen": unmuted}, {"ugen": unsoloed}]}),
         &mut ugens,
     );
     let level = push(
@@ -1114,17 +1187,22 @@ fn wide_strip_def(inputs: usize, outputs: usize) -> Value {
         controls.push(control(&format!("out{channel}"), 0.0));
     }
     let (gain, mute) = ((ins + outs) as u32, (ins + outs + 1) as u32);
+    let solo = (ins + outs + 4) as u32;
     controls.push(lagged(GAIN, 1.0));
     controls.push(lagged(MUTE, 0.0));
     controls.push(lagged(PAN, 0.0));
     controls.push(lagged(WIDTH, 1.0));
+    controls.push(lagged(SOLO_MUTE, 0.0));
     let mut ugens = vec![
         json!({"kind": "BinaryOpUGen", "op": "sub",
                "inputs": [{"const": 1.0}, {"control": mute}]}),
-        json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"control": gain}]}),
+        json!({"kind": "BinaryOpUGen", "op": "sub",
+               "inputs": [{"const": 1.0}, {"control": solo}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"ugen": 1}]}),
+        json!({"kind": "Mul", "inputs": [{"ugen": 2}, {"control": gain}]}),
     ];
-    let matrix = crate::dsp::channel_matrix::ChannelMatrix::implicit(inputs, outputs);
-    matrix_out(&mut ugens, &matrix, Some(json!({"ugen": 1})), ins);
+    let matrix = crate::dsp::channel_matrix::ChannelMatrix::downmix(inputs, outputs);
+    matrix_out(&mut ugens, &matrix, Some(json!({"ugen": 3})), ins);
     json!({ "name": strip_name(inputs, outputs), "controls": controls, "ugens": ugens })
 }
 
@@ -1135,7 +1213,7 @@ fn wide_strip_def(inputs: usize, outputs: usize) -> Value {
 /// track wider than stereo leaves by, since a pan and a balance stop at two.
 pub fn route_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     check_track(inputs, "route inputs")?;
-    check(outputs, "route outputs")?;
+    check_track(outputs, "route outputs")?;
     let (ins, outs) = (inputs.max(MAX_CHANNELS), outputs.max(MAX_CHANNELS));
     let mut controls = Vec::new();
     for channel in 0..ins {
@@ -1147,7 +1225,7 @@ pub fn route_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     controls.push(lagged(GAIN, 1.0));
     let gain = (ins + outs) as u32;
     let mut ugens = Vec::new();
-    let matrix = crate::dsp::channel_matrix::ChannelMatrix::folded(inputs, outputs);
+    let matrix = crate::dsp::channel_matrix::ChannelMatrix::downmix(inputs, outputs);
     matrix_out(&mut ugens, &matrix, Some(json!({"control": gain})), ins);
     Ok(json!({ "name": route_name(inputs, outputs), "controls": controls, "ugens": ugens }))
 }
@@ -1239,6 +1317,7 @@ fn surface_of(meter: usize, channels: usize) -> Value {
         PAN:   [{"member": 0, "control": PAN}],
         WIDTH: [{"member": 0, "control": WIDTH}],
         MUTE:  [{"member": 0, "control": MUTE}],
+        SOLO_MUTE: [{"member": 0, "control": SOLO_MUTE}],
         SEND_GAIN: [{"member": 1, "control": GAIN}],
     });
     let object = surface.as_object_mut().expect("an object");
@@ -1516,26 +1595,22 @@ pub fn voices_graph(outputs: usize) -> Result<Value, String> {
 /// image to move, which is the rule [`PAN`] already states for a strip.
 pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     check_track(channels, "track")?;
-    check(master, "multitrack")?;
-    let way_out = if channels == master {
-        send_name(channels)
-    } else if channels <= MAX_CHANNELS {
-        strip_name(channels, master)
-    } else {
-        route_name(channels, master)
-    };
+    check_track(master, "multitrack")?;
+    let way_out = way_out(channels, master);
     let mut members = vec![
         json!({"def": strip_name(channels, channels),
                "controls": strip_wiring(MIX_BUS, channels, POST_BUS, channels)}),
         json!({"def": way_out,
                "controls": strip_wiring(POST_BUS, channels, OUT_BUS, master)}),
+        // what it is given, before its effects, onto the bus they process
+        json!({"def": dry_name(channels), "controls": copy_wiring(SRC_BUS, MIX_BUS, channels)}),
     ];
     // a box of samples played by readers of its own, for the widths a clip is
     // written for; a wider track is read by its feed alone
     if channels <= MAX_CHANNELS {
         for inputs in 1..=MAX_CHANNELS {
             members.push(json!({"def": clip_name(inputs, channels), "kind": "graph",
-                                "slot": clip_slot(inputs), "controls": {OUT_BUS: MIX_BUS}}));
+                                "slot": clip_slot(inputs), "controls": {OUT_BUS: SRC_BUS}}));
         }
     }
     let meter = members.len();
@@ -1545,15 +1620,32 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     );
     members.push(
         json!({"def": voices_name(channels), "kind": "graph", "slot": VOICE_SLOT,
-                        "controls": {OUT_BUS: MIX_BUS}}),
+                        "controls": {OUT_BUS: SRC_BUS}}),
     );
     members.push(json!({"def": fed_clip_name(channels), "kind": "graph",
-                        "slot": FED_CLIP_SLOT, "controls": {OUT_BUS: MIX_BUS}}));
+                        "slot": FED_CLIP_SLOT, "controls": {OUT_BUS: SRC_BUS}}));
     let feed = members.len();
     members.push(json!({"def": feed_name(), "slot": FEED_SLOT,
-                        "controls": {OUT_BUS: format!("{MIX_BUS}:0")}}));
+                        "controls": {OUT_BUS: format!("{SRC_BUS}:0")}}));
+    // **Its routing**: a bus it is fed by, its output to a bus, and a send
+    // at each tap, each an open slot whose def says the width at the other
+    // end (`routing_def`)
+    let mut into = serde_json::Map::new();
+    for channel in 0..channels {
+        into.insert(
+            format!("out{channel}"),
+            json!(format!("{SRC_BUS}:{channel}")),
+        );
+    }
+    members.push(json!({"def": "", "open": true, "slot": INPUT_SLOT, "controls": into}));
+    members.push(json!({"def": "", "open": true, "slot": OUTPUT_SLOT,
+                        "controls": in_wiring(POST_BUS, channels)}));
+    for tap in Tap::ALL {
+        members.push(json!({"def": "", "open": true, "slot": send_slot(tap),
+                            "controls": in_wiring(tap.bus(), channels)}));
+    }
     let mut surface = surface_of(meter, channels);
-    if channels < master {
+    if channels < master && master <= MAX_CHANNELS {
         surface[PAN] = json!([{"member": 1, "control": PAN}]);
     }
     // the feed slot's own controls, which each of its readers answers
@@ -1563,6 +1655,7 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     let mut track = json!({
         "name": track_name(channels, master),
         "buses": [
+            {"name": SRC_BUS, "rate": "audio", "channels": channels},
             {"name": MIX_BUS, "rate": "audio", "channels": channels},
             {"name": POST_BUS, "rate": "audio", "channels": channels},
             {"name": OUT_BUS, "rate": "audio", "channels": master, "external": true},
@@ -1573,6 +1666,54 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     });
     with_effects(&mut track, MIX_BUS, channels);
     Ok(track)
+}
+
+/// **The def a track `channels` wide leaves by into a destination
+/// `outputs` wide**: a send at one width, a strip (a pan, a balance, the
+/// stereo sum) between stereo widths, and the routing matrix past them,
+/// which downmixes by the standard table ([`route_def`]).
+pub fn way_out(channels: usize, outputs: usize) -> String {
+    if channels == outputs && outputs <= MAX_CHANNELS {
+        send_name(channels)
+    } else if channels <= MAX_CHANNELS && outputs <= MAX_CHANNELS {
+        strip_name(channels, outputs)
+    } else {
+        route_name(channels, outputs)
+    }
+}
+
+/// **The def a track `channels` wide sends or routes through into a bus
+/// `outputs` wide**, in an open slot: a strip, which has the level, the
+/// pan, the mute and the solo's mute a send and an output answer to.
+pub fn routing_def(channels: usize, outputs: usize) -> String {
+    strip_name(channels, outputs)
+}
+
+/// **The def a track fed by a bus `channels` wide reads it through**: a
+/// copy onto its own bus.
+pub fn input_def_name(channels: usize) -> String {
+    dry_name(channels)
+}
+
+/// A copy's wiring, `from` onto `to`, `channels` wide.
+fn copy_wiring(from: &str, to: &str, channels: usize) -> Value {
+    let mut wiring = serde_json::Map::new();
+    for channel in 0..channels {
+        wiring.insert(format!("in{channel}"), json!(format!("{from}:{channel}")));
+        wiring.insert(format!("out{channel}"), json!(format!("{to}:{channel}")));
+    }
+    Value::Object(wiring)
+}
+
+/// The `in` controls of a strip that reads `bus`, `channels` wide: at least
+/// two, a channel the bus does not have left on its first.
+fn in_wiring(bus: &str, channels: usize) -> Value {
+    let mut wiring = serde_json::Map::new();
+    for channel in 0..channels.max(MAX_CHANNELS) {
+        let on = if channel < channels { channel } else { 0 };
+        wiring.insert(format!("in{channel}"), json!(format!("{bus}:{on}")));
+    }
+    Value::Object(wiring)
 }
 
 /// **The tracks' group**: every track onto the bus it is handed (`out`, the
@@ -1588,7 +1729,7 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
 /// that width into this master's: a track is added to the one its own width
 /// names, whatever the others are.
 pub fn tracks_graph(channels: usize) -> Result<Value, String> {
-    check(channels, "tracks")?;
+    check_track(channels, "tracks")?;
     let members: Vec<Value> = (1..=MAX_TRACK_CHANNELS)
         .map(|track| {
             json!({"def": track_name(track, channels), "kind": "graph",
@@ -1623,7 +1764,7 @@ pub fn tracks_graph(channels: usize) -> Result<Value, String> {
 /// the master strip, its meter and its way out ([`out_def`]) running, so the
 /// meter falls and the declick is heard across the stop.
 pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
-    check(channels, "multitrack")?;
+    check_track(channels, "multitrack")?;
     let mut multitrack = json!({
         "name": multitrack_name(channels),
         "buses": [
@@ -1637,7 +1778,7 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
              "controls": strip_wiring(POST_BUS, channels, "OUT", channels)},
             {"def": tracks_name(channels), "kind": "graph", "slot": TRANSPORT_SLOT,
              "controls": {OUT_BUS: MIX_BUS}},
-            {"def": meter_name(channels), "slot": METER_SLOT,
+            {"def": master_meter_name(channels), "slot": METER_SLOT,
              "controls": meter_wiring(POST_BUS, channels)},
         ],
         "surface": surface_of(3, channels),
@@ -1663,7 +1804,7 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
 /// What `widths` adds is the refusal: a pair nothing here is written for fails
 /// the whole call, which is how a multitrack with a track too wide says so.
 pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String> {
-    check(master, "multitrack")?;
+    check_track(master, "multitrack")?;
     for &(inputs, outputs) in widths {
         check_track(inputs, "strip inputs")?;
         check_track(outputs, "strip outputs")?;
@@ -1703,8 +1844,14 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
         synth.push(strip_def(channels, channels)?);
         synth.push(strip_def(VOICE_CHANNELS, channels)?);
         synth.push(track_meter_def(channels)?);
-        synth.push(route_def(channels, master)?);
         graph.push(voices_graph(channels)?);
+    }
+    // Every track's way into the master that is a routing matrix: a track
+    // past stereo, or any track into a master past it.
+    for channels in 1..=MAX_TRACK_CHANNELS {
+        if way_out(channels, master) == route_name(channels, master) {
+            synth.push(route_def(channels, master)?);
+        }
     }
     synth.push(out_def(master)?);
     for channels in 1..=MAX_TRACK_CHANNELS {
@@ -1747,12 +1894,12 @@ mod tests {
         }
     }
 
-    /// **A track past stereo plays at its width, and a master does not.** A
-    /// strip and a track take up to [`MAX_TRACK_CHANNELS`]; what has an image
-    /// -- a master, a send -- stops at two, and a width of none or past the
-    /// track's limit is refused, saying what the limit is.
+    /// **A track and a master past stereo play at their widths.** A strip,
+    /// a track and a master take up to [`MAX_TRACK_CHANNELS`], a track into
+    /// a master of another width through the routing matrix, and a width of
+    /// none or past the limit is refused, saying what the limit is.
     #[test]
-    fn a_track_past_stereo_plays_and_a_master_past_it_is_refused() {
+    fn a_track_and_a_master_past_stereo_play() {
         assert!(strip_def(6, 6).is_ok());
         assert!(track_graph(6, 2).is_ok());
         let err = strip_def(MAX_TRACK_CHANNELS + 1, 2).unwrap_err();
@@ -1761,11 +1908,10 @@ mod tests {
             strip_def(0, 2).is_err(),
             "a strip of no channels is not one"
         );
-        let err = multitrack_graph(6).unwrap_err();
-        assert!(
-            err.contains("downmix"),
-            "a master past stereo is the decision: {err}"
-        );
+        assert!(multitrack_graph(6).is_ok());
+        assert_eq!(way_out(2, 6), route_name(2, 6));
+        assert!(defs_for(&[(2, 2)], 4).is_ok(), "a quad master");
+        assert!(multitrack_graph(MAX_TRACK_CHANNELS + 1).is_err());
     }
 
     /// **A wide strip is gains, and its way out folds**: a six-channel track

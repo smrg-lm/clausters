@@ -1744,7 +1744,7 @@ one before made.
     `/def_query` reports it with its tags and width; both clients' SynthDef
     and GraphDef carry `metadata`.
 
-- ⬜ **O44 - Routing: feed, children, buses, sends and the master.** With
+- ✅ **O44 - Routing: feed, children, buses, sends and the master.** With
   `X63`. The design's points 1, 2, 3, 9 and 11, and four entries that move
   here: the server plan's Future directions "Free routing: a track's output
   is any bus, and a track can feed another", "Sends: pre- or post-fader is
@@ -1791,6 +1791,52 @@ one before made.
   master's level, pan and curve are heard and its meter moves; a session at
   a master of four channels plays a stereo and a mono track into it; the
   parallel stages measured.
+
+  **Decided in landing:**
+  - **The routing is `multitrack::routing`**: a `Bus {id, name, channels}`
+    of the session (`Multitrack.buses`, width 1 to 8, set whole by
+    `SetBuses`); a track's `feed` (`Regions`, or `Bus(id)`), its `output`
+    (`None` is the master), its `sends` (`Send {id, to, tap, level, pan,
+    muted}`, the id its track's own, so a curve over one names `send/<id>`),
+    its `children` and `route_children` (a folder takes the output of each
+    child that names none), `solo_safe` and `instrument`. The master gained
+    `level`, `pan` and `automation`, set whole by `SetMaster`. A bus is
+    minted by the caller and handed to both ends; nothing refuses a cycle.
+  - **Solo is `routing::solo_muted`**: the tracks off every soloed track's
+    path, upstream (what feeds it, through outputs and sends) and
+    downstream (what it reaches), less the `solo_safe` ones. It drives a
+    port of its own, `solo_mute`, so a hand's mute and a mute curve are
+    never undone by a solo and never undo one. **Exclusive solo** is the
+    window's mode (`X63`), not the document's.
+  - **A track's graph gained a `src` bus and three kinds of open slot**:
+    every source writes `src`, a dry copy carries it to `mix`, the effects
+    run on `mix`, the strip goes `mix` to `post`. The `input` slot copies a
+    bus into `src`; the `output` slot is a strip from `post` to a bus, with
+    the way into the master shut (`send_gain` 0); the `send.<tap>` slots are
+    strips reading `src` (pre effects), `mix` (pre fader) or `post` (post
+    fader). Each is a node the instance adds, sets or frees by itself, so a
+    send's level moving is a `set` and a tap moving is a new node.
+  - **A master past stereo is allowed**, to eight channels, and every way
+    between widths downmixes by `ChannelMatrix::downmix`: the ITU-R BS.775
+    table from 3, 4, 5 and 6 channels to stereo and mono, a sum from stereo
+    to mono, the implicit conversion going wider. A four-channel track on a
+    stereo master is now heard with its rear pair at -3 dB rather than at
+    unity. The master's meter is a meter of its own (`MASTER_METER`).
+  - **A track's notes** play its `instrument`, each note that names none of
+    its own; a note's own `instrument` wins.
+  - **The tracks' group is not marked parallel.** Measured on sixty-four
+    tracks over four workers (`the_tracks_group_in_parallel_measured`, an
+    ignored test): 750 ms sequential, 783 ms parallel. Every track's way out
+    sums into the master's `mix`, and a parallel group serializes writers
+    that sum into one bus, so the mark gives nothing on this graph; the
+    design that would is the Future direction "The tracks' group in parallel:
+    a bus of each track's own, summed by the master".
+  - Two entries of "Found by use" were taken with it: **the server's reader
+    applies a region's matrix** (a reader writes the clip's two channels at
+    gains of its own, `g0` and `g1`, a column of the matrix), and **a
+    region's pan is heard in the application** (a region with a pan, or a
+    curve over it, is read apart as one with effects is, and its clip pans
+    it).
 
 - ⬜ **O45 - Link sets and the VCA.** With `X64`. The design's point 12: a
   link set, its edit attributes and its mix attributes (relative or
@@ -1853,6 +1899,15 @@ to [`docs/history/plans/document.md`](../../docs/history/plans/document.md) ("Fu
 holds what is open.
 
 - ⬜ **A join over overlapping boxes is refused, and what replaces the refusal is open** *(split off 2026-10-07 from the entry above, which is done for boxes that meet)*. The join refuses ("these boxes overlap, and a join cannot state a mix yet"), which is option C's first half. Ways A, B and C, their trade-offs and the leaning towards B are in the entry above; the decision is due before a lane is allowed to hold a join over an overlap, and it has to answer more than two clips overlapping (the clip-fades entry, point 4).
+
+- ⬜ **The tracks' group in parallel: a bus of each track's own, summed by
+  the master** *(2026-12-08, landing `O44`)*. The tracks' group marked
+  parallel measured no gain (`O44`, "Decided in landing"): every track's way
+  out sums into the master's `mix`, and a parallel group serializes writers
+  that sum into one bus. Each track writing a bus of its own, and the master
+  reading them all in one summing stage, would let the tracks run side by
+  side; it costs a bus per track and a stage that reads them, and is worth
+  it on sessions whose tracks carry effects heavy enough to measure.
 
 - ⬜ **An interpreter inside a standalone host.** The capability behind the second half of the frozen-generator decision above, which is written to accept it: a host that can re-evaluate a generator (an embedded QuickJS or the like, since a generator is code and code needs an interpreter) becomes a full editor of documents it did not author, rather than one that can only show what was rendered. Two things the decision already fixes and this must not undo - **frozen remains the fallback** for every leaf the interpreter cannot resolve (an unknown kind, a missing script, a language it does not embed), and the interpreter is a **consumer** of the document rather than a part of it, so the crate is unaffected either way. It opens when a real document has to be reopened somewhere Python is not.
 
@@ -1936,13 +1991,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The server's reader of a multitrack does not apply a region's
-  matrix** *(2026-12-07, landing `O42`)*. `multitrack::nodes` (the reader a
-  client plays a multitrack through on a server) reads a reversed region
-  backwards but sends its channels as recorded: a swap, a mono or a
-  polarity is heard in the applications, whose reader is the core's, and
-  not through the server. **What is wanted:** the node a region plays
-  through takes its matrix, as the core's `RegionCut` does.
 - ⬜ **A join refuses reversed boxes** *(2026-12-07, landing `O42`)*. A
   join's parts are spans of files read forwards, so `picture` refuses a
   join over a region read backwards rather than writing a part that plays
@@ -1954,12 +2002,6 @@ finished work, where a pending item reads as done.
   unset (a file's time of day is no position without an origin), so the
   verb refuses on every source today.
 
-- ⬜ **A region's pan is not heard in the application** *(2026-12-07,
-  landing `O43`)*. The application reads a track's regions into one take
-  (`multitrack::read`), which applies a region's level and fades but has no
-  place for its pan; a client's playback, which plays each region as a
-  clip, does. The read should pan as the clip graph does, or a region with
-  a pan be read apart as one with effects is.
 - ⬜ **A script's own playback fits no effect** *(2026-12-07, landing
   `O43`)*. `MultitrackPlayback::sync` fits a chain to the defs its holder
   states (`set_effect_defs`); the application states them from its engine's

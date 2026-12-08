@@ -420,6 +420,55 @@ await editor.bypassEffect(verb, undefined, { owner: track });
 await editor.copyEffects("master", { owner: track });
 ```
 
+## Routing
+
+The session's **buses** are the multitrack's `buses`; a track's `feed` is
+the bus it plays (a group), its `output` the bus its output goes to (`None`,
+the master), and its `sends` each a `Send` to a bus at a tap. The master has
+a `level` and a `pan` of its own. Each setting is one step of the history.
+
+```python
+from clausters.document import Send
+
+verb = multitrack.add_bus(2, "Reverb")
+group = multitrack.tracks.add("Reverb")
+group.feed = verb.id
+track.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
+other.output = verb.id
+multitrack.master.level = 0.8
+```
+
+```javascript
+import { Send } from "clausters/document";
+
+const verb = multitrack.addBus(2, "Reverb");
+const group = multitrack.tracks.add("Reverb");
+group.feed = verb.id;
+track.sends = [new Send(verb.id, { tap: "pre_fader", level: 0.5 })];
+other.output = verb.id;
+multitrack.master.level = 0.8;
+```
+
+The window's own verbs do what the mixer does:
+
+```python
+editor.mixer_panel = True
+editor.new_group(track, name="Reverb")
+editor.add_send(other, bus, tap="pre_fader", level=0.7)
+editor.set_output(other, bus)
+editor.solo_exclusive = True
+editor.make_folder([track, other])
+```
+
+```javascript
+await editor.setMixerPanel(true);
+await editor.newGroup(track, { name: "Reverb" });
+await editor.addSend(other, bus, { tap: "pre_fader", level: 0.7 });
+await editor.setOutput(other, bus);
+await editor.setSoloExclusive(true);
+await editor.makeFolder([track, other]);
+```
+
 ## Files and history
 
 ```python

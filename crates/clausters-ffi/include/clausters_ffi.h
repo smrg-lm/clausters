@@ -69,6 +69,8 @@ typedef struct ServerShape ServerShape;
 
 typedef struct SpanStats SpanStats;
 
+typedef struct Tap Tap;
+
 typedef struct TempoMap TempoMap;
 
 typedef struct Time Time;
@@ -99,6 +101,8 @@ typedef struct Shape {
   uint64_t transports;
   uint64_t transport_stride;
 } Shape;
+
+
 
 
 

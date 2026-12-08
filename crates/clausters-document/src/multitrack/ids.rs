@@ -39,8 +39,10 @@ pub enum Holder {
     Region,
     /// A marker.
     Marker,
-    /// An automation curve, a track's or a region's.
+    /// An automation curve, a track's, a region's or the master's.
     Curve,
+    /// A bus of the session.
+    Bus,
 }
 
 impl Holder {
@@ -51,17 +53,19 @@ impl Holder {
             Self::Region => "a region",
             Self::Marker => "a marker",
             Self::Curve => "a curve",
+            Self::Bus => "a bus",
         }
     }
 }
 
 /// The order a repair hands ids out in: what an id names first keeps it.
-const PRIORITY: [Holder; 5] = [
+const PRIORITY: [Holder; 6] = [
     Holder::Track,
     Holder::TakeLane,
     Holder::Region,
     Holder::Marker,
     Holder::Curve,
+    Holder::Bus,
 ];
 
 /// **An id a repair took away**, and the one it gave.
@@ -79,7 +83,15 @@ pub struct Renumbered {
 fn visit(multitrack: &mut Multitrack, kind: Holder, f: &mut dyn FnMut(&mut NodeId)) {
     match kind {
         Holder::Marker => multitrack.markers.iter_mut().for_each(|m| f(&mut m.id)),
+        Holder::Bus => multitrack.buses.iter_mut().for_each(|b| f(&mut b.id)),
         _ => {
+            if kind == Holder::Curve {
+                multitrack
+                    .master
+                    .automation
+                    .iter_mut()
+                    .for_each(|a| f(&mut a.id));
+            }
             for track in &mut multitrack.tracks {
                 match kind {
                     Holder::Track => f(&mut track.id),
@@ -136,7 +148,21 @@ fn ids_of(
 /// Every id the multitrack holds and what holds it, repeats included, in the
 /// order a repair hands them out.
 fn every(multitrack: &Multitrack) -> Vec<(u64, Holder)> {
-    ids_of(&multitrack.tracks, &multitrack.markers, None)
+    let mut out = ids_of(&multitrack.tracks, &multitrack.markers, None);
+    out.extend(beside(multitrack));
+    out
+}
+
+/// The ids of what is neither a track nor a marker: the master's curves and
+/// the buses.
+fn beside(multitrack: &Multitrack) -> Vec<(u64, Holder)> {
+    multitrack
+        .master
+        .automation
+        .iter()
+        .map(|a| (a.id.0, Holder::Curve))
+        .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
+        .collect()
 }
 
 /// Every id the multitrack holds and what holds it: the first holder, where
@@ -228,8 +254,30 @@ fn region_ids(regions: &[super::Region]) -> Vec<(u64, Holder)> {
 pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), String> {
     match intent {
         MultitrackIntent::SetTracks { tracks } => twice(
-            ids_of(tracks, &multitrack.markers, None),
+            ids_of(tracks, &multitrack.markers, None)
+                .into_iter()
+                .chain(beside(multitrack)),
             "once the tracks are these",
+        ),
+        MultitrackIntent::SetBuses { buses } => twice(
+            ids_of(&multitrack.tracks, &multitrack.markers, None)
+                .into_iter()
+                .chain(
+                    multitrack
+                        .master
+                        .automation
+                        .iter()
+                        .map(|a| (a.id.0, Holder::Curve)),
+                )
+                .chain(buses.iter().map(|b| (b.id.0, Holder::Bus))),
+            "once the buses are these",
+        ),
+        MultitrackIntent::SetMaster { master } => twice(
+            ids_of(&multitrack.tracks, &multitrack.markers, None)
+                .into_iter()
+                .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
+                .chain(master.automation.iter().map(|a| (a.id.0, Holder::Curve))),
+            "once the master is this",
         ),
         MultitrackIntent::SetTakeLane { take_lane, regions } => twice(
             // everything but what this take lane holds now, and what it will

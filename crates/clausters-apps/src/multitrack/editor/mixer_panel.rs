@@ -1,0 +1,1090 @@
+//! **The mixer of the multitrack, under its tracks** (View > Mixer): a strip
+//! per track in columns, and the master's, over the same document the
+//! headers draw; the routing as a grid of sources against destinations; and
+//! the verbs a script and the Track menu call over buses, outputs, inputs,
+//! sends, folders and the solo.
+//!
+//! **A strip is the track's own state, never a copy**: its input, its
+//! inserts, its sends at their taps, its pan, its fader, its meter, its
+//! mute, its solo and its solo safe, its output and its name. Every change
+//! is one edit of the document (`SetTracks`, `SetBuses`, `SetMaster`), so a
+//! fader moved here is the header's fader moved, in every window over the
+//! multitrack. What the panel shows (its page, the routing grid) and the
+//! solo's mode are the window's and enter no history.
+
+use super::*;
+use clausters_core::graphs::mixer::{GAIN, PAN, ports::strip_port};
+use clausters_document::NodeId;
+use clausters_document::multitrack::picture;
+use clausters_document::multitrack::routing::mint_send;
+use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
+
+/// The verb that shows and hides the mixer, View > Mixer.
+pub const MIXER_PANEL_VERB: &str = "mixer_panel";
+
+/// The verb that shows and hides the routing grid in the mixer.
+pub const ROUTING_VERB: &str = "routing_panel";
+
+/// The verb that makes a solo exclusive: a track soloed lets go of every
+/// other solo.
+pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
+
+/// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
+/// shown or chosen, and each edit of the routing, which a script names with
+/// its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`,
+/// `pan`, `muted`, `safe`, `tracks`, `channels`, `name`).
+pub const MIXER_VERBS: &[&str] = &[
+    MIXER_PANEL_VERB,
+    ROUTING_VERB,
+    SOLO_EXCLUSIVE_VERB,
+    "add_bus",
+    "set_output",
+    "set_input",
+    "add_send",
+    "set_send",
+    "remove_send",
+    "new_group",
+    "make_folder",
+    "solo_safe",
+];
+
+/// The tracks one page of the mixer shows.
+pub const STRIPS: usize = 8;
+
+/// The sends a strip shows.
+pub const SENDS: usize = 4;
+
+/// The destinations the routing grid shows: the master and the buses.
+pub const DESTINATIONS: usize = 9;
+
+/// How tall a strip's fader and meter stand.
+const FADER_HEIGHT: f64 = 120.0;
+
+const PREFIX: &str = "mx";
+const PAGE: &str = "mx:page";
+const MASTER: &str = "mx:m";
+
+/// What a tap is called, in its order.
+const TAPS: [(&str, Tap); 3] = [
+    ("Pre effects", Tap::PreEffects),
+    ("Pre fader", Tap::PreFader),
+    ("Post fader", Tap::PostFader),
+];
+
+/// The parts of a strip, by the name its widget ends in.
+const PARTS: &[&str] = &[
+    "name", "input", "fx", "send", "pan", "level", "meter", "mute", "solo", "safe", "output",
+];
+
+fn strip_name(n: usize, part: &str) -> String {
+    format!("{PREFIX}:{n}:{part}")
+}
+
+fn send_name(n: usize, k: usize) -> String {
+    format!("{PREFIX}:{n}:s{k}")
+}
+
+fn tap_name(n: usize, k: usize) -> String {
+    format!("{PREFIX}:{n}:t{k}")
+}
+
+fn cell_name(n: usize, c: usize) -> String {
+    format!("{PREFIX}:r{n}:{c}")
+}
+
+/// **Every widget of the mixer, by name**, for the holder to number with
+/// its dialogs.
+#[must_use]
+pub fn mixer_names() -> Vec<String> {
+    let mut names = vec![PAGE.to_string()];
+    for part in ["fx", "pan", "level", "meter"] {
+        names.push(format!("{MASTER}:{part}"));
+    }
+    for n in 0..STRIPS {
+        names.extend(PARTS.iter().map(|part| strip_name(n, part)));
+        for k in 0..SENDS {
+            names.push(send_name(n, k));
+            names.push(tap_name(n, k));
+        }
+        names.extend((0..DESTINATIONS).map(|c| cell_name(n, c)));
+    }
+    names
+}
+
+/// **What a mixer's verb is handed by a script**, beside its name.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+struct Args {
+    /// The track, by id.
+    #[serde(default)]
+    track: Option<u64>,
+    /// A bus, by id: an output's or an input's; `null` is the master, or
+    /// the track's regions.
+    #[serde(default)]
+    bus: Option<u64>,
+    /// The bus a send writes.
+    #[serde(default)]
+    to: Option<u64>,
+    /// A send, by its id in its track.
+    #[serde(default)]
+    send: Option<u64>,
+    /// A send's tap: `pre_effects`, `pre_fader`, `post_fader`.
+    #[serde(default)]
+    tap: Option<Tap>,
+    /// A send's level.
+    #[serde(default)]
+    level: Option<f64>,
+    /// A send's pan.
+    #[serde(default)]
+    pan: Option<f64>,
+    /// A send muted.
+    #[serde(default)]
+    muted: Option<bool>,
+    /// A track solo safe; the other state when none is given.
+    #[serde(default)]
+    safe: Option<bool>,
+    /// The tracks a folder holds.
+    #[serde(default)]
+    tracks: Option<Vec<u64>>,
+    /// A new bus's width.
+    #[serde(default)]
+    channels: Option<usize>,
+    /// A new bus's, group's or folder's name.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// One widget of the mixer: its name, its type and its props.
+type Shown = (String, &'static str, Map<String, Value>);
+
+fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), v.clone()))
+        .collect()
+}
+
+/// What a bus is called: its name, or its place among the session's.
+fn bus_label(buses: &[Bus], at: usize) -> String {
+    buses[at]
+        .name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| format!("Bus {}", at + 1))
+}
+
+fn bus_labels(buses: &[Bus]) -> Vec<String> {
+    (0..buses.len()).map(|i| bus_label(buses, i)).collect()
+}
+
+/// A fader's or a knob's range, as the strip's table states it.
+fn range(port: &str) -> (f64, f64) {
+    strip_port(port).map_or((0.0, 1.0), |p| (p.min, p.max))
+}
+
+impl MultitrackEditor {
+    /// Whether the mixer is shown.
+    #[must_use]
+    pub fn mixer_panel(&self) -> bool {
+        self.mixer_panel
+    }
+
+    /// Whether the mixer shows the routing grid.
+    #[must_use]
+    pub fn routing_panel(&self) -> bool {
+        self.routing_panel
+    }
+
+    /// Whether a solo is exclusive.
+    #[must_use]
+    pub fn solo_exclusive(&self) -> bool {
+        self.solo_exclusive
+    }
+
+    /// The tracks of the page the mixer shows, with their place in the
+    /// multitrack.
+    fn mixer_page(&self) -> Vec<(usize, Track)> {
+        let multitrack = self.multitrack();
+        let pages = multitrack.tracks.len().div_ceil(STRIPS).max(1);
+        let page = self.mixer_page.min(pages - 1);
+        multitrack
+            .tracks
+            .iter()
+            .cloned()
+            .enumerate()
+            .skip(page * STRIPS)
+            .take(STRIPS)
+            .collect()
+    }
+
+    /// Where `track`'s meter is read from, as the playback said.
+    fn meter_of(&self, track: u64) -> (i64, usize) {
+        self.meters
+            .iter()
+            .find(|m| m.track == track)
+            .map_or((-1, 2), |m| (i64::from(m.bus), m.channels))
+    }
+
+    /// **Every widget of the mixer with what it shows**: the master's, each
+    /// strip's of the page, and the routing grid's when it is shown.
+    fn mixer_shown(&self) -> Vec<Shown> {
+        let (buses, master) = {
+            let multitrack = self.multitrack();
+            (multitrack.buses.clone(), multitrack.master.clone())
+        };
+        let labels = bus_labels(&buses);
+        let (gain_min, gain_max) = range(GAIN);
+        let (pan_min, pan_max) = range(PAN);
+        let fx_text = |effects: &[clausters_document::multitrack::Effect]| {
+            if effects.is_empty() {
+                "No effects".to_string()
+            } else {
+                effects
+                    .iter()
+                    .map(|e| e.name.clone().unwrap_or_else(|| e.def.clone()))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
+        let meter = |bus: i64, channels: usize| {
+            props(&[
+                ("bus", json!(bus)),
+                ("rate", json!("control")),
+                ("scale", json!("db")),
+                ("channels", json!(channels)),
+            ])
+        };
+        let mut out: Vec<Shown> = Vec::new();
+        let pages = self.multitrack().tracks.len().div_ceil(STRIPS).max(1);
+        if pages > 1 {
+            let options: Vec<String> = (1..=pages).map(|p| format!("Tracks, page {p}")).collect();
+            out.push((
+                PAGE.into(),
+                "choice",
+                props(&[
+                    ("options", json!(options)),
+                    ("index", json!(self.mixer_page.min(pages - 1))),
+                ]),
+            ));
+        }
+        // the master
+        out.push((
+            format!("{MASTER}:fx"),
+            "button",
+            props(&[("label", json!(fx_text(&master.effects)))]),
+        ));
+        out.push((
+            format!("{MASTER}:pan"),
+            "knob",
+            props(&[
+                ("label", json!("Pan")),
+                ("min", json!(pan_min)),
+                ("max", json!(pan_max)),
+                ("value", json!(master.pan)),
+            ]),
+        ));
+        out.push((
+            format!("{MASTER}:level"),
+            "slider",
+            props(&[
+                ("vertical", json!(1)),
+                ("min", json!(gain_min)),
+                ("max", json!(gain_max)),
+                ("value", json!(master.level)),
+            ]),
+        ));
+        let (bus, channels) = self.meter_of(super::super::MASTER_METER);
+        out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
+        // each strip
+        let mut inputs = vec!["Regions".to_string()];
+        inputs.extend(labels.iter().cloned());
+        let mut outputs = vec!["Master".to_string()];
+        outputs.extend(labels.iter().cloned());
+        let mut adds = vec!["Add a send...".to_string(), "New group".to_string()];
+        adds.extend(labels.iter().cloned());
+        let bus_index = |id: NodeId| buses.iter().position(|b| b.id == id);
+        for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
+            let at = |part: &str| strip_name(n, part);
+            out.push((
+                at("name"),
+                "label",
+                props(&[("text", json!(picture::label(&track)))]),
+            ));
+            let input = track.feed.bus().and_then(bus_index).map_or(0, |i| i + 1);
+            out.push((
+                at("input"),
+                "choice",
+                props(&[("options", json!(inputs)), ("index", json!(input))]),
+            ));
+            out.push((
+                at("fx"),
+                "button",
+                props(&[("label", json!(fx_text(&track.effects)))]),
+            ));
+            out.push((
+                at("send"),
+                "choice",
+                props(&[("options", json!(adds)), ("index", json!(0))]),
+            ));
+            for (k, send) in track.sends.iter().take(SENDS).enumerate() {
+                let to = bus_index(send.to).map_or_else(|| "?".to_string(), |i| labels[i].clone());
+                out.push((
+                    send_name(n, k),
+                    "knob",
+                    props(&[
+                        ("label", json!(format!("To {to}"))),
+                        ("min", json!(gain_min)),
+                        ("max", json!(gain_max)),
+                        ("value", json!(send.level)),
+                    ]),
+                ));
+                let tap = TAPS.iter().position(|(_, t)| *t == send.tap).unwrap_or(2);
+                out.push((
+                    tap_name(n, k),
+                    "choice",
+                    props(&[
+                        ("options", json!(TAPS.map(|(n, _)| n))),
+                        ("index", json!(tap)),
+                    ]),
+                ));
+            }
+            out.push((
+                at("pan"),
+                "knob",
+                props(&[
+                    ("label", json!("Pan")),
+                    ("min", json!(pan_min)),
+                    ("max", json!(pan_max)),
+                    ("value", json!(track.pan)),
+                ]),
+            ));
+            out.push((
+                at("level"),
+                "slider",
+                props(&[
+                    ("vertical", json!(1)),
+                    ("min", json!(gain_min)),
+                    ("max", json!(gain_max)),
+                    ("value", json!(picture::level_of(&track))),
+                ]),
+            ));
+            let (bus, channels) = self.meter_of(track.id.0);
+            out.push((at("meter"), "meter", meter(bus, channels)));
+            for (part, label, on) in [
+                ("mute", "M", track.muted),
+                ("solo", "S", track.soloed),
+                ("safe", "Safe", track.solo_safe),
+            ] {
+                out.push((
+                    at(part),
+                    "toggle",
+                    props(&[("label", json!(label)), ("value", json!(u8::from(on)))]),
+                ));
+            }
+            let output = track.output.and_then(bus_index).map_or(0, |i| i + 1);
+            out.push((
+                at("output"),
+                "choice",
+                props(&[("options", json!(outputs)), ("index", json!(output))]),
+            ));
+            // the routing grid's row: the master, then each bus
+            if self.routing_panel {
+                for c in 0..DESTINATIONS.min(buses.len() + 1) {
+                    let on = if c == 0 {
+                        track.output.is_none()
+                    } else {
+                        let bus = buses[c - 1].id;
+                        track.output == Some(bus) || track.sends.iter().any(|s| s.to == bus)
+                    };
+                    out.push((
+                        cell_name(n, c),
+                        "toggle",
+                        props(&[("value", json!(u8::from(on)))]),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// **The mixer**, under the tracks: a row of strips and the master's,
+    /// and the routing grid under them when it is shown; `None` when it is
+    /// hidden or the holder numbered none of its widgets.
+    pub(super) fn mixer_section(&self) -> Option<Value> {
+        if !self.mixer_panel || !self.has_document() || !self.dialogs.ids.contains_key(PAGE) {
+            return None;
+        }
+        let shown = self.mixer_shown();
+        let widget = |name: &str| -> Option<Value> {
+            let (_, kind, props) = shown.iter().find(|(n, _, _)| n == name)?;
+            let mut widget = props.clone();
+            widget.insert("type".into(), json!(kind));
+            widget.insert("id".into(), json!(self.dialogs.ids.get(name)?));
+            Some(Value::Object(widget))
+        };
+        let strip = |title: Value, children: Vec<Option<Value>>| -> Value {
+            let mut all = vec![title];
+            all.extend(children.into_iter().flatten());
+            json!({"type": "layout", "flow": "col", "frame": true, "hug": true,
+                "margin": 4, "gap": 2, "children": all})
+        };
+        // widgets side by side, as many as there are
+        let row = |widgets: Vec<Option<Value>>| -> Value {
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2, "hug": true,
+                "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
+        };
+        let fader = |level: Option<Value>, meter: Option<Value>| -> Value {
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2,
+                "h": FADER_HEIGHT, "children": ([level, meter].into_iter().flatten().collect::<Vec<_>>())})
+        };
+        let mut strips: Vec<Value> = Vec::new();
+        let page = self.mixer_page();
+        for (n, (_, track)) in page.iter().enumerate() {
+            let at = |part: &str| widget(&strip_name(n, part));
+            let mut children = vec![at("input"), at("fx")];
+            // each send its level and its tap
+            for k in 0..track.sends.len().min(SENDS) {
+                children.push(Some(row(vec![
+                    widget(&send_name(n, k)),
+                    widget(&tap_name(n, k)),
+                ])));
+            }
+            children.extend([
+                at("send"),
+                Some(row(vec![
+                    at("pan"),
+                    Some(
+                        json!({"type": "layout", "flow": "col", "margin": 0, "gap": 2,
+                        "hug": true, "children": ([at("mute"), at("solo"), at("safe")]
+                            .into_iter().flatten().collect::<Vec<_>>())}),
+                    ),
+                ])),
+                Some(fader(at("level"), at("meter"))),
+                at("output"),
+            ]);
+            strips.push(strip(at("name").unwrap_or(Value::Null), children));
+        }
+        let master = |part: &str| widget(&format!("{MASTER}:{part}"));
+        strips.push(strip(
+            json!({"type": "label", "text": "Master"}),
+            vec![
+                master("fx"),
+                master("pan"),
+                Some(fader(master("level"), master("meter"))),
+            ],
+        ));
+        let mut parts: Vec<(&str, Vec<Value>)> = Vec::new();
+        if let Some(page) = widget(PAGE) {
+            parts.push(("", vec![page]));
+        }
+        parts.push((
+            "Strips",
+            vec![
+                json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
+                "hug": true, "children": strips}),
+            ],
+        ));
+        if self.routing_panel {
+            let buses = self.multitrack().buses.clone();
+            let columns = DESTINATIONS.min(buses.len() + 1);
+            let mut grid = vec![json!({"type": "label", "text": ""})];
+            grid.push(json!({"type": "label", "text": "Master"}));
+            grid.extend(
+                bus_labels(&buses)
+                    .into_iter()
+                    .take(columns - 1)
+                    .map(|l| json!({"type": "label", "text": l})),
+            );
+            for (n, (_, track)) in page.iter().enumerate() {
+                grid.push(json!({"type": "label", "text": picture::label(track)}));
+                grid.extend((0..columns).filter_map(|c| widget(&cell_name(n, c))));
+            }
+            parts.push((
+                "Routing",
+                vec![json!({"type": "layout", "cols": columns + 1, "margin": 0,
+                    "gap": 2, "hug": true, "children": grid})],
+            ));
+        }
+        crate::panels::parted_section("Mixer", parts)
+    }
+
+    /// **What the mixer is corrected with**, when what it shows moved.
+    #[must_use]
+    pub fn mixer_corrections(&self) -> Vec<Correction> {
+        if !self.mixer_panel || !self.has_document() {
+            return Vec::new();
+        }
+        self.mixer_shown()
+            .into_iter()
+            .filter_map(|(name, _, props)| {
+                Some(Correction {
+                    widget: i64::from(*self.dialogs.ids.get(&name)?),
+                    props: Value::Object(props),
+                })
+            })
+            .collect()
+    }
+
+    /// **The tracks a mixer's edit leaves**, `edit` applied to track `id`:
+    /// one `SetTracks`.
+    fn tracks_with(&self, id: NodeId, edit: impl FnOnce(&mut Track)) -> Option<Value> {
+        let mut tracks = self.multitrack().tracks.clone();
+        edit(tracks.iter_mut().find(|t| t.id == id)?);
+        serde_json::to_value(MultitrackIntent::SetTracks { tracks }).ok()
+    }
+
+    /// **One edit of the mixer**, `payloads` labelled `label`: applied (which
+    /// corrects the mixer), and the mixer composed again when its strips
+    /// changed.
+    fn mixed(
+        &mut self,
+        payloads: Vec<Value>,
+        label: &str,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let before = self.mixer_layout();
+        let answered = self.edited(payloads, label.into(), out);
+        if self.mixer_layout() != before {
+            out.restructure = true;
+        }
+        answered
+    }
+
+    /// What the mixer's composition depends on: the tracks of the page, the
+    /// sends each shows, the buses.
+    fn mixer_layout(&self) -> (Vec<(u64, usize)>, usize, usize) {
+        let multitrack = self.multitrack();
+        (
+            multitrack
+                .tracks
+                .iter()
+                .map(|t| (t.id.0, t.sends.len().min(SENDS)))
+                .collect(),
+            multitrack.buses.len(),
+            multitrack.tracks.len(),
+        )
+    }
+
+    /// **A widget of the mixer spoke**: `None` for a widget that is not the
+    /// mixer's.
+    pub(super) fn mixer_event(
+        &mut self,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        let name = self.dialogs.name(widget)?.to_string();
+        if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
+            return None;
+        }
+        if tag == "focus" {
+            return Some((None, Vec::new()));
+        }
+        let value = values
+            .first()
+            .and_then(Value::as_f64)
+            .or_else(|| tag.parse::<f64>().ok());
+        let index = value.map(|v| v.round().max(0.0) as usize);
+        if name == PAGE {
+            self.mixer_page = index.unwrap_or(0);
+            out.restructure = true;
+            return Some((None, Vec::new()));
+        }
+        let rest = &name[PREFIX.len() + 1..];
+        let (who, part) = rest.split_once(':')?;
+        let buses = self.multitrack().buses.clone();
+        if who == "m" {
+            if part == "fx" {
+                return Some(self.show_chain(ChainOwner::Master, out));
+            }
+            let value = value?;
+            let mut master = self.multitrack().master.clone();
+            match part {
+                "pan" => master.pan = value,
+                "level" => master.level = value.max(0.0),
+                _ => return Some((None, Vec::new())),
+            }
+            let payload = serde_json::to_value(MultitrackIntent::SetMaster { master }).ok()?;
+            return Some(self.mixed(vec![payload], "set the master", out));
+        }
+        // a cell of the routing grid: `r<n>`, its destination
+        if let Some(row) = who.strip_prefix('r') {
+            let n: usize = row.parse().ok()?;
+            let c: usize = part.parse().ok()?;
+            let (_, track) = self.mixer_page().get(n)?.clone();
+            let on = value? != 0.0;
+            let dest = if c == 0 {
+                None
+            } else {
+                Some(buses.get(c - 1)?.id)
+            };
+            return Some(self.routed(track.id, dest, on, out));
+        }
+        let n: usize = who.parse().ok()?;
+        let (_, track) = self.mixer_page().get(n)?.clone();
+        let id = track.id;
+        let bus_at =
+            |index: usize| -> Option<NodeId> { buses.get(index.checked_sub(1)?).map(|b| b.id) };
+        let edited = match part {
+            "fx" => return Some(self.show_chain(ChainOwner::Track(id), out)),
+            "input" => {
+                let feed = bus_at(index?).map_or(Feed::Regions, Feed::Bus);
+                self.tracks_with(id, |t| t.feed = feed)
+                    .map(|p| (vec![p], "set a track's input"))
+            }
+            "output" => {
+                let output = bus_at(index?);
+                self.tracks_with(id, |t| t.output = output)
+                    .map(|p| (vec![p], "set a track's output"))
+            }
+            "send" => match index? {
+                0 => return Some((None, Vec::new())),
+                1 => return Some(self.new_group(id, None, None, out)),
+                i => {
+                    let to = bus_at(i - 1)?;
+                    self.tracks_with(id, |t| {
+                        let send = Send::new(mint_send(&t.sends), to);
+                        t.sends.push(send);
+                    })
+                    .map(|p| (vec![p], "add a send"))
+                }
+            },
+            "pan" => {
+                let pan = value?;
+                self.tracks_with(id, |t| t.pan = pan)
+                    .map(|p| (vec![p], "pan a track"))
+            }
+            "level" => {
+                let level = value?.max(0.0);
+                self.tracks_with(id, |t| t.level = level)
+                    .map(|p| (vec![p], "set a track's level"))
+            }
+            "mute" => {
+                let on = value? != 0.0;
+                self.tracks_with(id, |t| t.muted = on)
+                    .map(|p| (vec![p], "mute a track"))
+            }
+            "solo" => {
+                let on = value? != 0.0;
+                self.soloed(id, on).map(|p| (vec![p], "solo a track"))
+            }
+            "safe" => {
+                let on = value? != 0.0;
+                self.tracks_with(id, |t| t.solo_safe = on)
+                    .map(|p| (vec![p], "make a track solo safe"))
+            }
+            send if send.starts_with('s') || send.starts_with('t') => {
+                let k: usize = send[1..].parse().ok()?;
+                let tap = send.starts_with('t');
+                let level = value?;
+                self.tracks_with(id, |t| {
+                    if let Some(send) = t.sends.get_mut(k) {
+                        if tap {
+                            send.tap = TAPS[(level.round().max(0.0) as usize).min(2)].1;
+                        } else {
+                            send.level = level.max(0.0);
+                        }
+                    }
+                })
+                .map(|p| (vec![p], "set a send"))
+            }
+            _ => None,
+        };
+        let (payloads, label) = edited?;
+        Some(self.mixed(payloads, label, out))
+    }
+
+    /// **The effects' panel over `owner`'s chain**, shown.
+    fn show_chain(
+        &mut self,
+        owner: ChainOwner,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        self.fx_owner = owner;
+        self.fx.selected = 0;
+        self.fx.page = 0;
+        if !self.effects_panel {
+            self.effects_panel = true;
+            out.catalog = true;
+        }
+        out.restructure = true;
+        (None, Vec::new())
+    }
+
+    /// **A track soloed or let go**, and with an exclusive solo every other
+    /// solo let go with it: one `SetTracks`.
+    fn soloed(&self, id: NodeId, on: bool) -> Option<Value> {
+        let exclusive = self.solo_exclusive;
+        let mut tracks = self.multitrack().tracks.clone();
+        tracks.iter().find(|t| t.id == id)?;
+        for track in &mut tracks {
+            if track.id == id {
+                track.soloed = on;
+            } else if exclusive && on {
+                track.soloed = false;
+            }
+        }
+        serde_json::to_value(MultitrackIntent::SetTracks { tracks }).ok()
+    }
+
+    /// **A track's report of its rows, under an exclusive solo**: a track
+    /// whose solo the report turned on lets go of every other one.
+    pub(super) fn exclusive_solo(&self, payloads: &mut [Value]) {
+        if !self.solo_exclusive {
+            return;
+        }
+        let was: Vec<NodeId> = self
+            .multitrack()
+            .tracks
+            .iter()
+            .filter(|t| t.soloed)
+            .map(|t| t.id)
+            .collect();
+        for payload in payloads {
+            let Ok(MultitrackIntent::SetTracks { mut tracks }) =
+                serde_json::from_value::<MultitrackIntent>(payload.clone())
+            else {
+                continue;
+            };
+            let Some(new) = tracks
+                .iter()
+                .find(|t| t.soloed && !was.contains(&t.id))
+                .map(|t| t.id)
+            else {
+                continue;
+            };
+            for track in &mut tracks {
+                track.soloed = track.id == new;
+            }
+            if let Ok(value) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) {
+                *payload = value;
+            }
+        }
+    }
+
+    /// **A cell of the routing grid**: `dest` (`None`, the master) reached
+    /// by the track or not. The master is reached by the track's output;
+    /// a bus by its output or a send, and reaching one adds a send after
+    /// the fader.
+    fn routed(
+        &mut self,
+        id: NodeId,
+        dest: Option<NodeId>,
+        on: bool,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let edit = match (dest, on) {
+            (None, true) => self.tracks_with(id, |t| t.output = None),
+            (None, false) => {
+                return (
+                    Some("a track's output goes somewhere: route it to a bus".into()),
+                    self.mixer_corrections(),
+                );
+            }
+            (Some(bus), true) => self.tracks_with(id, |t| {
+                if t.output != Some(bus) && !t.sends.iter().any(|s| s.to == bus) {
+                    let send = Send::new(mint_send(&t.sends), bus);
+                    t.sends.push(send);
+                }
+            }),
+            (Some(bus), false) => self.tracks_with(id, |t| {
+                t.sends.retain(|s| s.to != bus);
+                if t.output == Some(bus) {
+                    t.output = None;
+                }
+            }),
+        };
+        match edit {
+            Some(payload) => self.mixed(vec![payload], "route a track", out),
+            None => (None, Vec::new()),
+        }
+    }
+
+    /// **A new group from a send**: a bus, a track fed by it, and the
+    /// track's send `send` turned to it (a new send after the fader when
+    /// none is named), one edit.
+    fn new_group(
+        &mut self,
+        id: NodeId,
+        send: Option<u64>,
+        name: Option<String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let (mut tracks, mut buses, fresh) = {
+            let multitrack = self.multitrack();
+            (
+                multitrack.tracks.clone(),
+                multitrack.buses.clone(),
+                clausters_document::multitrack::ids::fresh(&multitrack),
+            )
+        };
+        let Some(at) = tracks.iter().position(|t| t.id == id) else {
+            return (Some("no such track".into()), Vec::new());
+        };
+        let bus = NodeId(fresh + 2);
+        let name = name.unwrap_or_else(|| {
+            (1..)
+                .map(|n| format!("Group {n}"))
+                .find(|n| !buses.iter().any(|b| b.name.as_deref() == Some(n)))
+                .expect("a number no bus is called by")
+        });
+        buses.push(Bus::new(bus, 2).named(&name));
+        let source = &mut tracks[at];
+        match send.and_then(|s| source.sends.iter_mut().find(|x| x.id == s)) {
+            Some(send) => send.to = bus,
+            None if send.is_some() => {
+                return (Some("the track has no such send".into()), Vec::new());
+            }
+            None => {
+                let send = Send::new(mint_send(&source.sends), bus);
+                source.sends.push(send);
+            }
+        }
+        let mut group = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        group.name = Some(name);
+        group.feed = Feed::Bus(bus);
+        tracks.push(group);
+        let payloads = [
+            serde_json::to_value(MultitrackIntent::SetBuses { buses }),
+            serde_json::to_value(MultitrackIntent::SetTracks { tracks }),
+        ]
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect();
+        self.mixed(payloads, "new group from a send", out)
+    }
+
+    /// **A folder over `members`**: a track fed by a bus of its own that
+    /// contains them and takes their output, those that name none, one
+    /// edit.
+    fn make_folder(
+        &mut self,
+        members: &[NodeId],
+        name: Option<String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let (mut tracks, mut buses, fresh) = {
+            let multitrack = self.multitrack();
+            (
+                multitrack.tracks.clone(),
+                multitrack.buses.clone(),
+                clausters_document::multitrack::ids::fresh(&multitrack),
+            )
+        };
+        if members.is_empty() || members.iter().any(|m| !tracks.iter().any(|t| t.id == *m)) {
+            return (
+                Some("a folder names the tracks it holds".into()),
+                Vec::new(),
+            );
+        }
+        let bus = NodeId(fresh + 2);
+        let name = name.unwrap_or_else(|| {
+            (1..)
+                .map(|n| format!("Folder {n}"))
+                .find(|n| !tracks.iter().any(|t| t.name.as_deref() == Some(n)))
+                .expect("a number no track is called by")
+        });
+        buses.push(Bus::new(bus, 2).named(&name));
+        let mut folder = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        folder.name = Some(name);
+        folder.feed = Feed::Bus(bus);
+        folder.children = members.to_vec();
+        folder.route_children = true;
+        // above the first of the tracks it holds
+        let at = tracks
+            .iter()
+            .position(|t| members.contains(&t.id))
+            .unwrap_or(tracks.len());
+        tracks.insert(at, folder);
+        let payloads = [
+            serde_json::to_value(MultitrackIntent::SetBuses { buses }),
+            serde_json::to_value(MultitrackIntent::SetTracks { tracks }),
+        ]
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect();
+        self.mixed(payloads, "make a folder", out)
+    }
+
+    /// **A mixer's verb**, from the window or a script.
+    pub(super) fn mixer_verb(
+        &mut self,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if !self.has_document() {
+            return (Some("no file is open".into()), Vec::new());
+        }
+        let args: Args = values
+            .first()
+            .filter(|v| v.is_object())
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        match tag {
+            MIXER_PANEL_VERB => {
+                self.mixer_panel = !self.mixer_panel;
+                out.restructure = true;
+                return (None, Vec::new());
+            }
+            ROUTING_VERB => {
+                self.routing_panel = !self.routing_panel;
+                if self.routing_panel {
+                    self.mixer_panel = true;
+                }
+                out.restructure = true;
+                return (None, Vec::new());
+            }
+            SOLO_EXCLUSIVE_VERB => {
+                self.solo_exclusive = !self.solo_exclusive;
+                return (None, Vec::new());
+            }
+            "add_bus" => {
+                let channels = args.channels.unwrap_or(2);
+                let (mut buses, fresh) = {
+                    let multitrack = self.multitrack();
+                    (
+                        multitrack.buses.clone(),
+                        clausters_document::multitrack::ids::fresh(&multitrack),
+                    )
+                };
+                let mut bus = Bus::new(NodeId(fresh), channels);
+                bus.name = args.name.clone();
+                buses.push(bus);
+                let Ok(payload) = serde_json::to_value(MultitrackIntent::SetBuses { buses }) else {
+                    return (None, Vec::new());
+                };
+                return self.mixed(vec![payload], "add a bus", out);
+            }
+            "make_folder" => {
+                let members: Vec<NodeId> = match &args.tracks {
+                    Some(ids) => ids.iter().copied().map(NodeId).collect(),
+                    None => self.held_tracks(),
+                };
+                return self.make_folder(&members, args.name, out);
+            }
+            _ => {}
+        }
+        let Some(id) = args.track.map(NodeId) else {
+            return (Some("a mixer's verb names its track".into()), Vec::new());
+        };
+        let Some(track) = self.multitrack().track(id).cloned() else {
+            return (Some("no such track".into()), Vec::new());
+        };
+        let known = |bus: Option<u64>| -> Result<Option<NodeId>, String> {
+            match bus {
+                None => Ok(None),
+                Some(b) if self.multitrack().bus(NodeId(b)).is_some() => Ok(Some(NodeId(b))),
+                Some(b) => Err(format!("no bus {b}")),
+            }
+        };
+        let send_at = |send: Option<u64>| -> Result<u64, String> {
+            match send {
+                Some(s) if track.sends.iter().any(|x| x.id == s) => Ok(s),
+                Some(s) => Err(format!("the track has no send {s}")),
+                None => Err("a send's verb names its send".into()),
+            }
+        };
+        let edited: Result<(Option<Value>, &str), String> = match tag {
+            "set_output" => known(args.bus).map(|bus| {
+                (
+                    self.tracks_with(id, |t| t.output = bus),
+                    "set a track's output",
+                )
+            }),
+            "set_input" => known(args.bus).map(|bus| {
+                let feed = bus.map_or(Feed::Regions, Feed::Bus);
+                (
+                    self.tracks_with(id, |t| t.feed = feed),
+                    "set a track's input",
+                )
+            }),
+            "add_send" => match known(args.to) {
+                Ok(Some(to)) => {
+                    let mut send = Send::new(mint_send(&track.sends), to);
+                    if let Some(tap) = args.tap {
+                        send.tap = tap;
+                    }
+                    if let Some(level) = args.level {
+                        send.level = level.max(0.0);
+                    }
+                    if let Some(pan) = args.pan {
+                        send.pan = pan;
+                    }
+                    send.muted = args.muted.unwrap_or(false);
+                    Ok((self.tracks_with(id, |t| t.sends.push(send)), "add a send"))
+                }
+                Ok(None) => Err("a send names the bus it goes to".into()),
+                Err(why) => Err(why),
+            },
+            "set_send" => send_at(args.send).and_then(|s| {
+                let to = known(args.to)?;
+                Ok((
+                    self.tracks_with(id, |t| {
+                        let Some(send) = t.sends.iter_mut().find(|x| x.id == s) else {
+                            return;
+                        };
+                        if let Some(to) = to {
+                            send.to = to;
+                        }
+                        if let Some(tap) = args.tap {
+                            send.tap = tap;
+                        }
+                        if let Some(level) = args.level {
+                            send.level = level.max(0.0);
+                        }
+                        if let Some(pan) = args.pan {
+                            send.pan = pan;
+                        }
+                        if let Some(muted) = args.muted {
+                            send.muted = muted;
+                        }
+                    }),
+                    "set a send",
+                ))
+            }),
+            "remove_send" => send_at(args.send).map(|s| {
+                (
+                    self.tracks_with(id, |t| t.sends.retain(|x| x.id != s)),
+                    "remove a send",
+                )
+            }),
+            "new_group" => {
+                if let Some(s) = args.send
+                    && let Err(why) = send_at(Some(s))
+                {
+                    return (Some(why), Vec::new());
+                }
+                return self.new_group(id, args.send, args.name, out);
+            }
+            "solo_safe" => {
+                let safe = args.safe.unwrap_or(!track.solo_safe);
+                Ok((
+                    self.tracks_with(id, |t| t.solo_safe = safe),
+                    "make a track solo safe",
+                ))
+            }
+            _ => return (None, Vec::new()),
+        };
+        match edited {
+            Ok((Some(payload), label)) => self.mixed(vec![payload], label, out),
+            Ok((None, _)) => (None, Vec::new()),
+            Err(why) => (Some(why), Vec::new()),
+        }
+    }
+
+    /// The tracks of the boxes the hand holds, in the multitrack's order.
+    fn held_tracks(&self) -> Vec<NodeId> {
+        let multitrack = self.multitrack();
+        multitrack
+            .tracks
+            .iter()
+            .filter(|t| {
+                t.take_lanes
+                    .iter()
+                    .any(|l| l.regions.iter().any(|r| self.held.contains(&r.id)))
+            })
+            .map(|t| t.id)
+            .collect()
+    }
+}
