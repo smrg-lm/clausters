@@ -1382,6 +1382,9 @@ pub fn clip_graph(inputs: usize, outputs: usize) -> Result<Value, String> {
             FADE_IN_CURVE:  [{"member": 1, "control": FADE_IN_CURVE}],
             FADE_OUT_SHAPE: [{"member": 1, "control": FADE_OUT_SHAPE}],
             FADE_OUT_CURVE: [{"member": 1, "control": FADE_OUT_CURVE}],
+            // where it lands on the clip's channels: the region's matrix
+            (READER_GAINS[0]): [{"member": 1, "control": READER_GAINS[0]}],
+            (READER_GAINS[1]): [{"member": 1, "control": READER_GAINS[1]}],
             "source/gain": [{"member": 1, "control": GAIN}],
         },
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
