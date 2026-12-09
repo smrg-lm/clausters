@@ -82,6 +82,22 @@ fn limits() -> clausters::dsp::Limits {
     }
 }
 
+/// **How many DSP workers the engine and its renders run the parallel
+/// groups on**: a multitrack's tracks are one (each writes buses of its
+/// own), measured to render 64 tracks four times faster over eight workers
+/// and to keep the worst real-time block inside its period over four. Half
+/// the machine's threads, at most four, so the audio thread and the
+/// application keep theirs; none on a machine of two threads or fewer.
+/// Parallel and sequential render the same samples (`docs/parallel.md`).
+pub fn workers() -> usize {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    if threads <= 2 {
+        0
+    } else {
+        (threads / 2).min(4)
+    }
+}
+
 /// A transport's loop and end mark, as last told.
 type Standing = (Option<(u64, u64)>, Option<u64>);
 
@@ -96,6 +112,9 @@ enum Hold {
 
 /// **One thing that waits** ([`Hold`]): a command, or an event lane made,
 /// set or freed, which the engine takes in the order they were asked.
+// A command is as wide as a synth's stage mask; these wait in a queue the
+// application's turn drains, and a box apiece would allocate per command.
+#[allow(clippy::large_enum_variant)]
 enum Waiting {
     Cmd(Cmd),
     LaneNew {
@@ -277,7 +296,7 @@ impl AppEngine {
             None => None,
         };
         let (backend, handle) = clausters::server::backend::start(
-            0,
+            workers(),
             segment.clone(),
             None,
             DEFAULT_AUDIO_BUSES,

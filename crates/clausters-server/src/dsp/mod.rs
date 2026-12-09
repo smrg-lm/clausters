@@ -624,11 +624,49 @@ impl BusUsage {
     }
 }
 
-/// **How many lanes [`StageMask`] folds the buses into.** One `u128` a side.
-pub const STAGE_LANES: usize = 128;
+/// **How many lanes [`StageMask`] folds the audio buses into**: as many as
+/// a server has by default, so on one of that shape every audio bus is a
+/// lane of its own and no two nodes conflict on a bus neither touches.
+pub const AUDIO_LANES: usize = 1024;
+/// **How many lanes it folds the control buses into**, apart from the audio
+/// buses': a meter's control bus and a track's audio bus of the same index
+/// are two buses, and folded together they serialized the tracks of a
+/// multitrack that touch neither of each other's.
+pub const CONTROL_LANES: usize = 512;
+
+/// **A set of lanes**, `N` words of 64.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lanes<const N: usize>([u64; N]);
+
+impl<const N: usize> Default for Lanes<N> {
+    fn default() -> Self {
+        Lanes([0; N])
+    }
+}
+
+impl<const N: usize> Lanes<N> {
+    /// The lane `bus` folds into, set.
+    fn set(&mut self, bus: usize) {
+        let lane = bus % (N * 64);
+        self.0[lane / 64] |= 1 << (lane % 64);
+    }
+
+    /// Whether `self` and `other` share a lane.
+    fn meets(&self, other: &Self) -> bool {
+        self.0.iter().zip(&other.0).any(|(a, b)| a & b != 0)
+    }
+
+    fn or(mut self, other: &Self) -> Self {
+        for (a, b) in self.0.iter_mut().zip(&other.0) {
+            *a |= b;
+        }
+        self
+    }
+}
 
 /// What the engine packs a parallel stage from: a **conservative summary** of
-/// a node's [`BusUsage`], folded into [`STAGE_LANES`] lanes.
+/// a node's [`BusUsage`], its audio buses folded into [`AUDIO_LANES`] lanes
+/// and its control buses into [`CONTROL_LANES`] of their own.
 ///
 /// It is `Copy` and allocation-free because the audio thread unions these over
 /// a subtree on every block, and the audio thread does not allocate. Two buses
@@ -642,8 +680,10 @@ pub const STAGE_LANES: usize = 128;
 /// engine-owned data and safety never depends on possibly stale mirror state.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct StageMask {
-    pub reads: u128,
-    pub writes: u128,
+    pub reads: Lanes<{ AUDIO_LANES / 64 }>,
+    pub writes: Lanes<{ AUDIO_LANES / 64 }>,
+    pub control_reads: Lanes<{ CONTROL_LANES / 64 }>,
+    pub control_writes: Lanes<{ CONTROL_LANES / 64 }>,
     /// A bus index fed by a computed signal: the node may touch *any* bus,
     /// so it keeps its position and never runs in parallel with anything.
     pub dynamic: bool,
@@ -662,40 +702,53 @@ impl StageMask {
             ..Self::default()
         };
         for bus in usage.reads() {
-            mask.reads |= 1 << (bus % STAGE_LANES);
+            mask.reads.set(bus);
         }
         for bus in usage.writes() {
-            mask.writes |= 1 << (bus % STAGE_LANES);
+            mask.writes.set(bus);
         }
-        // A control bus shares the lanes: a stage that ran its writer beside
-        // its reader would race, and a lane an audio bus also folds into
-        // costs parallelism and nothing else.
         for bus in usage.control_reads() {
-            mask.reads |= 1 << (bus % STAGE_LANES);
+            mask.control_reads.set(bus);
         }
         for bus in usage.control_writes() {
-            mask.writes |= 1 << (bus % STAGE_LANES);
+            mask.control_writes.set(bus);
         }
         mask
     }
 
     pub fn union(self, other: Self) -> Self {
         Self {
-            reads: self.reads | other.reads,
-            writes: self.writes | other.writes,
+            reads: self.reads.or(&other.reads),
+            writes: self.writes.or(&other.writes),
+            control_reads: self.control_reads.or(&other.control_reads),
+            control_writes: self.control_writes.or(&other.control_writes),
             dynamic: self.dynamic || other.dynamic,
             generators: self.generators | other.generators,
         }
     }
 
-    /// Marks one bus, converting like `dsp::io::audio_bus` does at run time.
+    /// **Whether this cannot run beside `stage`**: it writes a bus the
+    /// stage reads or writes, reads one the stage writes, or draws from a
+    /// generator a member draws from.
+    pub fn conflicts(&self, stage: &Self) -> bool {
+        self.writes.meets(&stage.reads)
+            || self.writes.meets(&stage.writes)
+            || self.reads.meets(&stage.writes)
+            || self.control_writes.meets(&stage.control_reads)
+            || self.control_writes.meets(&stage.control_writes)
+            || self.control_reads.meets(&stage.control_writes)
+            || self.generators & stage.generators != 0
+    }
+
+    /// Marks one audio bus, converting like `dsp::io::audio_bus` does at run
+    /// time.
     pub fn mark(&mut self, value: f32, read: bool, write: bool) {
-        let bus = (value.max(0.0) as usize) % STAGE_LANES;
+        let bus = value.max(0.0) as usize;
         if read {
-            self.reads |= 1 << bus;
+            self.reads.set(bus);
         }
         if write {
-            self.writes |= 1 << bus;
+            self.writes.set(bus);
         }
     }
 }

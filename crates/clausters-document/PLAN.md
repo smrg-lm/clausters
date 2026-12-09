@@ -1928,15 +1928,6 @@ holds what is open.
 
 - ⬜ **A join over overlapping boxes is refused, and what replaces the refusal is open** *(split off 2026-10-07 from the entry above, which is done for boxes that meet)*. The join refuses ("these boxes overlap, and a join cannot state a mix yet"), which is option C's first half. Ways A, B and C, their trade-offs and the leaning towards B are in the entry above; the decision is due before a lane is allowed to hold a join over an overlap, and it has to answer more than two clips overlapping (the clip-fades entry, point 4).
 
-- ⬜ **The tracks' group in parallel: a bus of each track's own, summed by
-  the master** *(2026-12-08, landing `O44`)*. The tracks' group marked
-  parallel measured no gain (`O44`, "Decided in landing"): every track's way
-  out sums into the master's `mix`, and a parallel group serializes writers
-  that sum into one bus. Each track writing a bus of its own, and the master
-  reading them all in one summing stage, would let the tracks run side by
-  side; it costs a bus per track and a stage that reads them, and is worth
-  it on sessions whose tracks carry effects heavy enough to measure.
-
 - ⬜ **An interpreter inside a standalone host.** The capability behind the second half of the frozen-generator decision above, which is written to accept it: a host that can re-evaluate a generator (an embedded QuickJS or the like, since a generator is code and code needs an interpreter) becomes a full editor of documents it did not author, rather than one that can only show what was rendered. Two things the decision already fixes and this must not undo - **frozen remains the fallback** for every leaf the interpreter cannot resolve (an unknown kind, a missing script, a language it does not embed), and the interpreter is a **consumer** of the document rather than a part of it, so the crate is unaffected either way. It opens when a real document has to be reopened somewhere Python is not.
 
 - ⬜ **The host keeps the pile and a client reads what changed** *(proposed by the user 2026-09-09, while settling AP5's undo/redo walk)*. Today the pile is the crate's and a client drives it in its own process, so acts four and five of a walk - find the objects holding those structures, hand each its payloads, then redraw - are written once per client. The direction the user named instead: the **host** holds the history, and instead of the client orchestrating callbacks it receives what changed and maps it onto its own objects (an `OscFunc` waiting, and one table from a wire name to a Python object). Two things follow, and both are the argument: the host becomes an editor of a client's objects, and it already holds the data structures a standalone editor needs - which is what `O24`'s three applications over one document are about.

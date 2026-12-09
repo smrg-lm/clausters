@@ -253,6 +253,12 @@ pub struct GraphDefSpec {
         skip_serializing_if = "clausters_core::graphs::plugin_catalog::Declared::is_empty"
     )]
     pub metadata: clausters_core::graphs::plugin_catalog::Declared,
+    /// **Its group runs its children in stages** (`/group_parallel`), set
+    /// as each instance is made: what a graph whose slots fill with
+    /// independent chains (a multitrack's tracks) declares, since the
+    /// group an instance is made in has an id its caller never sees.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parallel: bool,
 }
 
 impl GraphDefSpec {

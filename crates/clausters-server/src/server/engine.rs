@@ -2006,6 +2006,10 @@ impl EngineReading {
 impl EngineHandle {
     /// Enqueues a command. Returns it back if the FIFO is full so the caller
     /// can retry or report failure.
+    // A command is as wide as a synth's stage mask (`Cmd::AddSynth`), which
+    // the audio thread keeps in the node it makes; boxed, it would be freed
+    // there.
+    #[allow(clippy::result_large_err)]
     pub fn send(&mut self, cmd: Cmd) -> Result<(), Cmd> {
         self.cmd_tx.push(cmd).map_err(|PushError::Full(c)| c)
     }

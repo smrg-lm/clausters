@@ -490,10 +490,12 @@ fn a_future_plan_cannot_compensate_a_different_live_tree() {
 #[cfg(feature = "synth")]
 #[test]
 fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
+    use clausters::dsp::AUDIO_LANES;
     use clausters::osc::translate::CmdTranslator;
     use clausters::rosc::{OscMessage, OscType};
     use serde_json::json;
-    let mut translator = CmdTranslator::new(48000.0);
+    // past the lanes, so two buses fold into one
+    let mut translator = CmdTranslator::with_buses(48000.0, 2 * AUDIO_LANES, 4096);
     let def = json!({"name":"routed", "controls":[{"name":"out","default":4.0}], "ugens":[{"kind":"Impulse","inputs":[{"const":0.0}]},{"kind":"Out","inputs":[{"control":0},{"ugen":0}]}]});
     translator
         .d_recv(&[OscType::Blob(def.to_string().into_bytes())])
@@ -552,7 +554,7 @@ fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
                 vec![
                     OscType::Int(10),
                     OscType::String("out".into()),
-                    OscType::Float(132.0),
+                    OscType::Float((4 + AUDIO_LANES) as f32),
                 ],
             ),
             &mut next,
@@ -568,19 +570,19 @@ fn routing_snapshots_reject_folded_mask_aliases_and_reused_node_ids() {
             }
         })
         .unwrap();
-    // 4 and 132 occupy the same worker-mask lane. The exact routing snapshot
+    // 4 and 4 + AUDIO_LANES occupy the same worker-mask lane. The exact routing snapshot
     // must still prevent an ahead-of-time plan from being used by this node.
     assert_eq!(
         StageMask::of(&{
             let mut u = BusUsage::default();
-            u.mark_bus(132, false, true);
+            u.mark_bus(4 + AUDIO_LANES, false, true);
             u
         }),
         usage
     );
     assert!(old_plan.matches_node(0, 10, synth.as_ref(), usage));
     assert!(!next_plan.matches_node(0, 10, synth.as_ref(), usage));
-    synth.set_control(0, 132.0);
+    synth.set_control(0, (4 + AUDIO_LANES) as f32);
     assert!(!old_plan.matches_node(0, 10, synth.as_ref(), usage));
     assert!(next_plan.matches_node(0, 10, synth.as_ref(), usage));
     let (other, _) = translator.make_synth("routed").unwrap();

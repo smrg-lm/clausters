@@ -1075,7 +1075,12 @@ fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
         tracks: vec![source_track(10, 2, long), source_track(20, 1, long)],
         ..Multitrack::default()
     };
-    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    // the server's four outputs are not the client's to allocate
+    let shape = ServerShape {
+        outputs: 4,
+        ..ServerShape::DEFAULT
+    };
+    let mut ids = IdSpaces::new(shape, IdShare::WHOLE);
     let mut playback = MultitrackPlayback::new(Endpoint::default());
     let steps = playback
         .sync(&multitrack, SR, &sources, 1.0, &mut ids)
@@ -1183,75 +1188,135 @@ fn the_master_s_pan_curve_and_meter_are_heard() {
     );
 }
 
-/// **The tracks' group run in parallel, measured**: sixty-four tracks
-/// rendered with every group of the multitrack sequential and then marked
-/// parallel over four workers. Every track's way out sums into the master's
-/// mix bus, and a parallel group serializes writers that sum into one bus
-/// (`docs/parallel.md`), so the measurement says what the mark is worth on
-/// the graph as it is. Run in release with `--ignored --nocapture`.
+/// **An effect heavy enough to measure**: `stages` low-pass filters in a
+/// row over each of its two channels, read and replaced on its bus.
+fn heavy_def(stages: usize) -> String {
+    let mut ugens = Vec::new();
+    for channel in 0..2 {
+        let bus = ugens.len();
+        ugens.push(serde_json::json!({"kind": "BinaryOpUGen", "op": "add",
+            "inputs": [{"control": 0}, {"const": channel as f64}]}));
+        ugens.push(serde_json::json!({"kind": "In", "inputs": [{"ugen": bus}]}));
+        for n in 0..stages {
+            let last = ugens.len() - 1;
+            ugens.push(serde_json::json!({"kind": "LPF",
+                "inputs": [{"ugen": last}, {"const": 4000.0 + n as f64}]}));
+        }
+        let last = ugens.len() - 1;
+        let out = ugens.len();
+        ugens.push(serde_json::json!({"kind": "BinaryOpUGen", "op": "add",
+            "inputs": [{"control": 1}, {"const": channel as f64}]}));
+        ugens.push(serde_json::json!({"kind": "ReplaceOut",
+            "inputs": [{"ugen": out}, {"ugen": last}]}));
+    }
+    serde_json::json!({"name": "heavy",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+        "ugens": ugens})
+    .to_string()
+}
+
+/// **The tracks' group run in parallel, measured**: `tracks` tracks, each
+/// with an effect of `stages` filters a channel, over `workers` (none is
+/// sequential). Answers the whole render's time and the worst block's.
+fn tracks_in_parallel(
+    tracks: usize,
+    stages: usize,
+    workers: usize,
+) -> (std::time::Duration, std::time::Duration) {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        workers,
+        ..Default::default()
+    })
+    .expect("open");
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(heavy_def(stages)),
+        ],
+    );
+    let take = 4096 * BLOCK;
+    send(
+        &mut s,
+        "/buffer_alloc",
+        vec![
+            OscType::Int(TAKE),
+            OscType::Int(take as i32),
+            OscType::Int(1),
+        ],
+    );
+    s.settle_for(4);
+    let long = take as f64 / SR;
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let multitrack = Multitrack {
+        channels: 2,
+        tracks: (0..tracks as u64)
+            .map(|n| {
+                let mut track = source_track(10 + 10 * n, 2, long);
+                if stages > 0 {
+                    track.effects = vec![Effect::new(1, "heavy")];
+                }
+                track
+            })
+            .collect(),
+        ..Multitrack::default()
+    };
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    playback.set_effect_defs(HashMap::from([(
+        "heavy".to_string(),
+        EffectDef {
+            inputs: 2,
+            controls: vec!["in".into(), "out".into()],
+        },
+    )]));
+    let steps = playback
+        .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+        .unwrap();
+    run(&mut s, steps);
+    assert!(playback.unplayed().is_empty(), "every effect plays");
+    run(&mut s, playback.play(false, View::default()));
+    s.settle_for(4);
+    let mut worst = std::time::Duration::ZERO;
+    let started = std::time::Instant::now();
+    for _ in 0..500 {
+        let block = std::time::Instant::now();
+        s.run_to_vec(BLOCK as u64).expect("the render ran");
+        worst = worst.max(block.elapsed());
+    }
+    (started.elapsed(), worst)
+}
+
+/// **The tracks' group in parallel, measured** for a render (the whole
+/// time) and for real time (the worst block against a block's period):
+/// each track writes a bus of its own into the master, so the tracks run
+/// side by side. Run in release with `--ignored --nocapture`.
 #[test]
 #[ignore = "a measurement; run in release with --ignored --nocapture"]
 fn the_tracks_group_in_parallel_measured() {
-    let render = |workers: usize| {
-        let mut s = NrtSession::open(&SessionConfig {
-            sample_rate: SR,
-            channels: 2,
-            workers,
-            ..Default::default()
-        })
-        .expect("open");
-        let take = 4096 * BLOCK;
-        send(
-            &mut s,
-            "/buffer_alloc",
-            vec![
-                OscType::Int(TAKE),
-                OscType::Int(take as i32),
-                OscType::Int(1),
-            ],
-        );
-        s.settle_for(4);
-        let long = take as f64 / SR;
-        let sources = HashMap::from([(
-            SourceId(1),
-            SourceInfo {
-                buffer: TAKE,
-                channels: 1,
-                duration: Some(long),
-            },
-        )]);
-        let multitrack = Multitrack {
-            channels: 2,
-            tracks: (0..64)
-                .map(|n| source_track(10 + 10 * n, 1, long))
-                .collect(),
-            ..Multitrack::default()
-        };
-        let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
-        let mut playback = MultitrackPlayback::new(Endpoint::default());
-        let steps = playback
-            .sync(&multitrack, SR, &sources, 1.0, &mut ids)
-            .unwrap();
-        run(&mut s, steps);
-        run(&mut s, playback.play(false, View::default()));
-        if workers > 0 {
-            // every group the multitrack made, marked; a synth refuses
-            for node in 1000..1400 {
-                send(
-                    &mut s,
-                    "/group_parallel",
-                    vec![OscType::Int(node), OscType::Int(1)],
-                );
-            }
+    let period = std::time::Duration::from_secs_f64(BLOCK as f64 / SR);
+    for stages in [0, 8, 32] {
+        for workers in [0, 2, 4, 8] {
+            let (total, worst) = tracks_in_parallel(64, stages, workers);
+            eprintln!(
+                "64 tracks, {stages:2} filters, {workers} workers: \
+                 500 blocks {total:?}, worst block {worst:?} (period {period:?})",
+            );
         }
-        s.settle_for(4);
-        let started = std::time::Instant::now();
-        s.run_to_vec((2000 * BLOCK) as u64).expect("the render ran");
-        started.elapsed()
-    };
-    let sequential = render(0);
-    let parallel = render(4);
-    eprintln!("64 tracks, 2000 blocks: sequential {sequential:?}, parallel over 4 {parallel:?}");
+    }
 }
 
 /// **A region's matrix is heard through the server's reader**: a polarity

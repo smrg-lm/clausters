@@ -240,6 +240,32 @@ pub const INPUT_SLOT: &str = "input";
 /// destination's width. A track with nothing here goes to the master.
 pub const OUTPUT_SLOT: &str = "output";
 
+/// **The port that names where channel `channel` of a track's way into
+/// the master is written**: a bus of the track's own, which the master sums
+/// in a return of its own ([`RETURN_SLOT`]). A track writes no bus another
+/// track writes, so the tracks' group runs them side by side
+/// ([`tracks_graph`]).
+pub fn way_out_port(channel: usize) -> String {
+    format!("way/out{channel}")
+}
+
+/// **How many [`way_out_port`]s a track `channels` wide has** into a master
+/// `master` wide: one for each `out` control of its way out.
+pub fn way_out_ports(channels: usize, master: usize) -> usize {
+    if way_out(channels, master) == route_name(channels, master) {
+        master
+    } else {
+        master.max(MAX_CHANNELS)
+    }
+}
+
+/// **The slot of the master a track's own bus is summed into its mix
+/// through**: open, filled with a copy ([`dry_def`]) at the master's width
+/// from the bus the track's [`way_out_port`]s name. The returns are the
+/// master's, outside the tracks' group, so the sum into one bus is made in
+/// one order however the tracks ran.
+pub const RETURN_SLOT: &str = "returns";
+
 /// **Where a send reads its track**: before its effects, before its fader,
 /// after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1664,6 +1690,9 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     if channels < master && master <= MAX_CHANNELS {
         surface[PAN] = json!([{"member": 1, "control": PAN}]);
     }
+    for channel in 0..way_out_ports(channels, master) {
+        surface[way_out_port(channel)] = json!([{"member": 1, "control": format!("out{channel}")}]);
+    }
     // the feed slot's own controls, which each of its readers answers
     for control in [BUF, CHAN, SPAN] {
         surface[control] = json!([{"member": feed, "control": control}]);
@@ -1709,6 +1738,16 @@ pub fn routing_def(channels: usize, outputs: usize) -> String {
 /// copy onto its own bus.
 pub fn input_def_name(channels: usize) -> String {
     dry_name(channels)
+}
+
+/// The `out` half of a copy's wiring onto `to`, `channels` wide: what a
+/// copy whose `in` its slot is given writes.
+fn copy_out_wiring(to: &str, channels: usize) -> Value {
+    let mut wiring = serde_json::Map::new();
+    for channel in 0..channels {
+        wiring.insert(format!("out{channel}"), json!(format!("{to}:{channel}")));
+    }
+    Value::Object(wiring)
 }
 
 /// A copy's wiring, `from` onto `to`, `channels` wide.
@@ -1758,6 +1797,9 @@ pub fn tracks_graph(channels: usize) -> Result<Value, String> {
             {"name": OUT_BUS, "rate": "audio", "channels": channels, "external": true},
         ],
         "members": members,
+        // each track writes buses of its own and the master sums them
+        // (`RETURN_SLOT`), so the tracks run side by side
+        "parallel": true,
     }))
 }
 
@@ -1796,6 +1838,8 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
              "controls": {OUT_BUS: MIX_BUS}},
             {"def": master_meter_name(channels), "slot": METER_SLOT,
              "controls": meter_wiring(POST_BUS, channels)},
+            {"def": "", "open": true, "slot": RETURN_SLOT,
+             "controls": copy_out_wiring(MIX_BUS, channels)},
         ],
         "surface": surface_of(3, channels),
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }

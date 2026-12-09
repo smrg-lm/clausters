@@ -432,3 +432,33 @@ fn a_render_honours_the_configured_group_capacity() {
         energy(&wide)
     );
 }
+
+/// **A control bus and an audio bus of one index are two buses**: a meter
+/// writing control bus 16 runs beside a track writing audio bus 16, which
+/// one lane for both had serialized. Two audio buses a server of the
+/// default shape has are never folded together; past it they are, which
+/// costs parallelism and never correctness.
+#[test]
+fn control_and_audio_buses_are_lanes_apart() {
+    use clausters::dsp::{AUDIO_LANES, BusUsage, StageMask};
+
+    let audio = |bus: usize| {
+        let mut usage = BusUsage::default();
+        usage.mark_bus(bus, false, true);
+        StageMask::of(&usage)
+    };
+    let mut meter = BusUsage::default();
+    meter.mark_control(16, false, true);
+    let meter = StageMask::of(&meter);
+    assert!(!meter.conflicts(&audio(16)));
+    assert!(!audio(16).conflicts(&meter));
+    assert!(audio(16).conflicts(&audio(16)), "one bus, two writers");
+    assert!(
+        !audio(3).conflicts(&audio(1000)),
+        "apart on a default server"
+    );
+    assert!(
+        audio(3).conflicts(&audio(3 + AUDIO_LANES)),
+        "folded past it: a stage refused, never a race"
+    );
+}

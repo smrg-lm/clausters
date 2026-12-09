@@ -169,6 +169,7 @@ pub fn render_while(
     let cfg = RenderConfig {
         sample_rate: job.rate,
         channels: job.channels.max(1),
+        workers: crate::workers(),
         ..RenderConfig::default()
     };
     let mut writer = if job.path.is_empty() {

@@ -1407,3 +1407,49 @@ fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
         ]
     );
 }
+
+/// **A GraphDef that declares itself parallel is made parallel**: its
+/// group runs its children in stages, as `/group_parallel` would make it,
+/// since the group an instance is made in has an id its caller never sees.
+#[test]
+fn a_graph_declared_parallel_runs_its_children_in_stages() {
+    let mut t = CmdTranslator::new(SR);
+    load_defs(&mut t);
+    let parallel = CHAIN.replace(
+        "\"name\": \"chain\"",
+        "\"name\": \"pchain\", \"parallel\": true",
+    );
+    t.d_graph(&[OscType::String(parallel)]).unwrap();
+    let made = run(
+        &mut t,
+        "/graph_new",
+        vec![
+            OscType::String("pchain".into()),
+            OscType::Int(2000),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    assert!(made.iter().any(|cmd| matches!(
+        cmd,
+        Cmd::SetGroupParallel {
+            id: 2000,
+            parallel: true
+        }
+    )));
+    assert!(t.mirror.is_parallel_group(2000));
+    run(
+        &mut t,
+        "/graph_new",
+        vec![
+            OscType::String("chain".into()),
+            OscType::Int(2100),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    assert!(
+        !t.mirror.is_parallel_group(2100),
+        "a graph that does not say"
+    );
+}

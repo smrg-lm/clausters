@@ -669,6 +669,33 @@ follows the parts, and a performance derived from what is written.
   it through the sequence's JSON door. A channel's bend stays its own
   curve; this is only a reading of what sounds.
 
+- ✅ **The tracks' group in parallel: a bus of each track's own, summed by
+  the master** *(2026-12-08, landing `O44`)*. The tracks' group marked
+  parallel measured no gain (`O44`, "Decided in landing"): every track's way
+  out sums into the master's `mix`, and a parallel group serializes writers
+  that sum into one bus. Each track writing a bus of its own, and the master
+  reading them all in one summing stage, would let the tracks run side by
+  side; it costs a bus per track and a stage that reads them, and is worth
+  it on sessions whose tracks carry effects heavy enough to measure.
+
+  **Done 2026-12-09, measured for a render and for real time.** It was
+  three things, not one: the way into the master wrote the master's `mix`
+  (a send at unity, or shut by a gain of zero while the output went to a
+  bus, still a writer); the tracks were slots of the tracks' graph, whose
+  group nobody could mark, so the mark on the slot around it held one
+  child and staged nothing; and the stage masks folded every bus, audio
+  and control alike, into 128 lanes, where a track's private buses, its
+  meter's control bus and the next track's met. Now a track's way out
+  writes a bus of its own (`mixer::way_out_port`, allocated per track by
+  the instance), the master sums them in returns of its own outside the
+  group (`mixer::RETURN_SLOT`), the tracks' graph declares its group
+  parallel (a GraphDef's `parallel`), the masks keep 1024 audio lanes and
+  512 control lanes apart, and the applications' engine and renders run
+  on half the machine's threads, at most four. On sixty-four tracks with
+  an effect of 32 filters a channel: a render 746 ms sequential, 223 ms
+  over four workers, 171 ms over eight; the worst block 1.85 ms (past the
+  1.33 ms period) sequential, 0.66 ms over four.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The master freezes with the transport** *(found 2026-09-23 by the user,

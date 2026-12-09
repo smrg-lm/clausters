@@ -514,6 +514,13 @@ impl CmdTranslator {
         let _ = self
             .mirror
             .insert(group_id, MirrorBody::group(true), parent, action);
+        if def.parallel {
+            let _ = self.mirror.set_parallel(group_id, true);
+            cmds.push(Cmd::SetGroupParallel {
+                id: group_id,
+                parallel: true,
+            });
+        }
         let node_of = self.build_members(
             &def,
             &def_members,

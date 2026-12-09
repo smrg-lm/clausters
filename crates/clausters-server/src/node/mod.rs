@@ -276,6 +276,10 @@ impl Reject {
     }
 }
 
+// A synth's stage mask is wide (`StageMask`, its buses in lanes of their
+// own) and read on the audio thread every block a parallel group runs; boxed,
+// it would be freed on the audio thread with its node.
+#[allow(clippy::large_enum_variant)]
 pub enum NodeKind {
     Synth {
         node: Box<dyn SynthNode>,
@@ -900,6 +904,9 @@ impl NodeTree {
     /// returns the node back -- with the `Reject` saying which failure it was --
     /// so the caller can dispose of it RT-safely and report it for what it is.
     /// A `Replace` frees the target's subtree through `sink`.
+    // The node handed back is a whole `NodeKind`, its wide stage mask in it:
+    // boxing it would allocate on the audio thread.
+    #[allow(clippy::result_large_err)]
     pub fn insert(
         &mut self,
         id: i32,
@@ -1779,9 +1786,7 @@ impl NodeTree {
     unsafe fn process_parallel(&self, children: &[usize], ctx: &ProcessCtx, pool: &WorkerPool) {
         let mut i = 0;
         while i < children.len() {
-            let mut reads = 0u128;
-            let mut writes = 0u128;
-            let mut generators = 0u64;
+            let mut stage = StageMask::default();
             let mut j = i;
             while j < children.len() {
                 let usage = self.subtree_usage(children[j]);
@@ -1791,16 +1796,10 @@ impl NodeTree {
                     }
                     break;
                 }
-                if j > i
-                    && ((usage.writes & (reads | writes)) != 0
-                        || (usage.reads & writes) != 0
-                        || (usage.generators & generators) != 0)
-                {
+                if j > i && usage.conflicts(&stage) {
                     break;
                 }
-                reads |= usage.reads;
-                writes |= usage.writes;
-                generators |= usage.generators;
+                stage = stage.union(usage);
                 j += 1;
             }
             if j - i >= 2 {
