@@ -1282,6 +1282,12 @@ fn a_stereo_take_keeps_its_two_sides() {
                 OscType::Float(channel as f32),
                 OscType::String(mixer::SPAN.into()),
                 OscType::Float(4800.0),
+                // each on its own channel of the clip, as a region with no
+                // matrix is read
+                OscType::String(mixer::READER_GAINS[0].into()),
+                OscType::Float(if channel == 0 { 1.0 } else { 0.0 }),
+                OscType::String(mixer::READER_GAINS[1].into()),
+                OscType::Float(if channel == 1 { 1.0 } else { 0.0 }),
             ],
         );
     }
