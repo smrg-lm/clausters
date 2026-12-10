@@ -589,6 +589,11 @@ pub struct Instance {
     sent: BTreeSet<String>,
     /// Whether the multitrack's own instance is up.
     multitrack: bool,
+    /// **The graph it is an instance of** (`mixer::multitrack_name`), which
+    /// says how wide the master is: a plan that names another is the
+    /// multitrack made again.
+    #[serde(default)]
+    graph: String,
     /// Whether the curve group is up.
     curve_group: bool,
     tracks: BTreeMap<u64, TrackState>,
@@ -805,7 +810,13 @@ impl Instance {
     pub fn reconcile(&mut self, plan: &Plan, gain: f32, transport: i32) -> Vec<Op> {
         let mut ops = Vec::new();
         self.defs(plan, &mut ops);
+        // **A master of another width is another graph**, which a `set`
+        // cannot reach: everything made is freed and made again over it
+        if self.multitrack && self.graph != plan.graph {
+            ops.extend(self.teardown());
+        }
         if !self.multitrack {
+            self.graph = plan.graph.clone();
             // **The transport's group first, the multitrack inside it, and the
             // tracks' group governed**: every node reads the transport, a stop
             // freezes the tracks, and the master around them -- its strip, its
@@ -3066,6 +3077,38 @@ mod tests {
             instance.reconcile(&planned(&wider), 0.5, PLAYS_ON),
             Vec::new()
         );
+    }
+
+    /// **A master made wider is the multitrack made again**: everything
+    /// made is freed, in one free of the transport's group, and made again
+    /// over the wider graph, the tracks with it; the same plan again moves
+    /// nothing.
+    #[test]
+    fn a_master_of_another_width_makes_the_multitrack_again() {
+        let mut multitrack = multitrack();
+        let mut instance = Instance::new();
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        multitrack.channels = 6;
+        let plan = planned(&multitrack);
+        let ops = instance.reconcile(&plan, 0.5, PLAYS_ON);
+        let freed = ops
+            .iter()
+            .position(|op| matches!(op, Op::Free { handle, .. } if handle == TRANSPORT))
+            .expect("the old one freed");
+        let made = ops
+            .iter()
+            .position(
+                |op| matches!(op, Op::Graph { graph, .. } if *graph == mixer::multitrack_name(6)),
+            )
+            .expect("the wider one made");
+        assert!(freed < made, "freed first");
+        assert!(
+            ops[made..]
+                .iter()
+                .any(|op| matches!(op, Op::Slot { handle, .. } if handle == "track:1")),
+            "and its tracks made again over it"
+        );
+        assert!(instance.reconcile(&plan, 0.5, PLAYS_ON).is_empty());
     }
 
     /// **A strip metered before its fader** has its two meters in that

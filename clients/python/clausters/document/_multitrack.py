@@ -2465,8 +2465,15 @@ class Multitrack:
     @property
     def channels(self) -> int:
         """How wide the multitrack is, in channels -- the master's own width,
-        and what a track's output is mixed into."""
+        and what a track's output is mixed into. Set like any edit, one to
+        eight: a render writes that many, and a playback is made again over
+        it."""
         return int(self._whole()["channels"])
+
+    @channels.setter
+    def channels(self, value: int) -> None:
+        self._edit({"intent": "setchannels", "channels": int(value)},
+                   "set the master's width")
 
     @property
     def extra(self) -> dict:

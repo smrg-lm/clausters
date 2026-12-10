@@ -2860,10 +2860,15 @@ export class Multitrack implements CurveHolder {
 
     /**
      * How wide the multitrack is, in channels -- the master's own width, and
-     * what a track's output is mixed into.
+     * what a track's output is mixed into. Set like any edit, one to eight:
+     * a render writes that many, and a playback is made again over it.
      */
     get channels(): number {
         return num(this.#whole().channels);
+    }
+
+    set channels(value: number) {
+        this.editIntent({ intent: "setchannels", channels: Math.trunc(value) }, "set the master's width");
     }
 
     /** Fields a newer writer wrote, carried as they are. */

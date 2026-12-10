@@ -1003,6 +1003,13 @@ class MultitrackEditor(Marking, HostedEditor):
         ids = None if tracks is None else [int(t._id) for t in tracks]
         return self._mixer_verb("make_folder", tracks=ids, name=name)
 
+    def set_master_width(self, channels: int) -> bool:
+        """**The master made** ``channels`` **wide**, one to eight, as the
+        choice in its strip makes it (Mono, Stereo, 3.0, Quad, 5.0, 5.1, 7
+        channels, 7.1): what every track's output is mixed into and a render
+        writes (`clausters.document.Multitrack.channels`). One edit."""
+        return self._mixer_verb("set_master_width", channels=int(channels))
+
     def set_meter_tap(self, track, tap: str) -> bool:
         """**Where** ``track`` **is metered**: ``"post_fader"``,
         ``"pre_fader"`` or ``"pre_effects"``, as its strip's choice under the

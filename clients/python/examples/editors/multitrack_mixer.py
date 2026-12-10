@@ -33,6 +33,9 @@ What to do in the window:
   takes it back. Down to nothing, the choice under the strip's meter set
   to *Pre fader* still reads the take, and *Post fader* reads silence.
 - **A cell of the routing grid** adds a send to that bus, or takes it away.
+- **The master's width**, the choice under its effects: *Mono* folds the
+  two tracks into one channel, heard in the middle, and *Stereo* puts them
+  back; Ctrl+Z takes it back too.
 - **A folder**: hold a box of each take and Track > Make a folder, then its
   header's ``-`` folds the two tracks out of the stack and its ``+`` brings
   them back (Track > Fold or unfold the folders does it to every folder),

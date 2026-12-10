@@ -5741,3 +5741,20 @@ default and absolutely with a modifier, as the field does.
   changes. The strip's choice under its meter sets it, as the window's
   `set_meter_tap` verb and both clients' `MultitrackEditor.set_meter_tap`
   and `Track.meter_tap` do. The master's meter reads after its fader.
+
+- ✅ **The master's width is not chosen in the window** *(2026-12-08,
+  landing `X63`)*. A multitrack's `channels` plays up to eight channels and
+  downmixes where it must, but nothing in the window sets it, and the
+  application's engine is booted at its own width: choosing it means the
+  engine reconfigured and rebooted.
+  **Fixed 2026-12-10**, the window's half. The document's `SetChannels`
+  edit sets the multitrack's `channels` (one to eight, refused past
+  them, its inverse the width it had). The master's strip has the width
+  choice (Mono, Stereo, 3.0, Quad, 5.0, 5.1, 7 channels, 7.1), the
+  window the `set_master_width` verb, and both clients
+  `MultitrackEditor.set_master_width` and a settable
+  `Multitrack.channels`. A playback whose master changes width frees
+  what it made and makes it again over the wider graph (`Instance`
+  keeps the graph it made), so the change is heard at once. The engine's
+  half, a master wider than the device, is its own entry: "A master
+  wider than the device is heard only as far as the device goes".

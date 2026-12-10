@@ -3479,6 +3479,15 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let refused = f.gesture(39, 22, "set_meter_tap", json!([{"track": a.0}]));
     assert!(json!(refused.effects).to_string().contains("names its tap"));
 
+    // the master's width: 5.1 by a script, stereo again by its strip's
+    // choice, a width no master has refused
+    f.gesture(39, 23, "set_master_width", json!([{"channels": 6}]));
+    assert_eq!(f.editor().multitrack().channels, 6);
+    f.gesture(ids["mx:m:width"], 24, "1", json!([1]));
+    assert_eq!(f.editor().multitrack().channels, 2);
+    let refused = f.gesture(39, 25, "set_master_width", json!([{"channels": 9}]));
+    assert!(json!(refused.effects).to_string().contains("channels wide"));
+
     // a folder over the two
     f.gesture(39, 14, "make_folder", json!([{"tracks": [a.0, b.0]}]));
     let folder = tracks(&f)[0].clone();

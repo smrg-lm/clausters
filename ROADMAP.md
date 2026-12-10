@@ -252,9 +252,8 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The mixer's strips.** The apps plan's Found by use "The master's
-     width is not chosen in the window" and "A group shares no height,
-     lanes, sends or inserts", as one pass.
+  1. **The mixer's strips.** The apps plan's Found by use "A group
+     shares no height, lanes, sends or inserts".
   2. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
      chain of sections played live", "Sections and curve regions drawn
@@ -262,7 +261,9 @@ its plan; the plan is where its acceptance is read.
      and "The loudness of a master past stereo, and its integrated
      reading".
 
-  Not in the sequence, each waiting on something named: the document
+  Not in the sequence, each waiting on something named: the apps plan's
+  Found by use "A master wider than the device is heard only as far as
+  the device goes", on its question; the document
   plan's Found by use "A plugin's state is not saved with its effect", on
   when the state is read; "A script's own playback fits no effect", on a
   client playing a multitrack on a server of its own; "A join refuses

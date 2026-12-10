@@ -172,6 +172,7 @@ The verdict is one of three:
 | `multitrack` | `fold` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | **api** — `fold(folder, folded=)`; the window's state, no edit; with no folder, every folder |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `set_meter_tap` | `MultitrackEditor.set_meter_tap` | `MultitrackEditor.setMeterTap` | **api** — `set_meter_tap(track, tap)`; on the structure, `Track.meter_tap` |
+| `multitrack` | `set_master_width` | `MultitrackEditor.set_master_width` | `MultitrackEditor.setMasterWidth` | **api** — `set_master_width(channels)`; on the structure, `Multitrack.channels` |
 | `multitrack` | `make_group` | `MultitrackEditor.make_group` | `MultitrackEditor.makeGroup` | **api** — `make_group(tracks, name=, edit=, mix=, relative=)`; on the structure, `Multitrack.links` and `Multitrack.add_link` (`addLink`) |
 | `multitrack` | `set_group` | `MultitrackEditor.set_group` | `MultitrackEditor.setGroup` | **api** — on the structure, a `LinkSet` of `Multitrack.links`; in the mixer, the toggles of its row |
 | `multitrack` | `remove_group` | `MultitrackEditor.remove_group` | `MultitrackEditor.removeGroup` | **api** — on the structure, `Multitrack.links` |

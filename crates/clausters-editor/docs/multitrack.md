@@ -264,6 +264,11 @@ and each change is one step of the history.
   what is heard, and is saved with the multitrack.
 - **Output**, at its foot: the master, or a bus. The master sums every
   output that goes nowhere else, through its own effects, pan and fader.
+- **The master's width**, the choice under its effects: *Mono*, *Stereo*,
+  *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
+  is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
+  stereo by the standard downmix), and a render of the multitrack writes
+  that many channels. One edit, which Ctrl+Z takes back.
 - **LUFS**, beside the master's fader: the **loudness** of what it plays,
   as ITU-R BS.1770 and EBU R 128 measure it, the momentary reading (the
   last 400 ms) and the short-term one (the last 3 s) side by side, low

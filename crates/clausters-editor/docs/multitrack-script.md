@@ -485,6 +485,10 @@ await editor.makeFolder([track, other]);
 await editor.fold();
 ```
 
+`set_master_width(channels)` (`setMasterWidth`) makes the master one to
+eight channels wide, as the choice in its strip does; on the structure it
+is the multitrack's `channels`, set like any edit.
+
 `set_meter_tap(track, tap)` (`setMeterTap`) says where a strip's meter
 reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the choice
 under the strip's meter does; on the structure it is the track's

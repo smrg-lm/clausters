@@ -250,6 +250,13 @@ test("each field is written through the multitrack's own verb", () => {
     assert.throws(() => {
         multitrack.realTimeStretch = "grains" as "wsola";
     }, /no real-time stretch/);
+    assert.equal(multitrack.channels, 2, "stereo unless set");
+    multitrack.channels = 6;
+    assert.equal(multitrack.channels, 6);
+    assert.equal(multitrack.write().channels, 6);
+    assert.throws(() => {
+        multitrack.channels = 9;
+    }, /channels wide/);
     assert.ok(multitrack.version > 1, "every edit moves the multitrack's version");
 });
 

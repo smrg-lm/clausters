@@ -37,9 +37,9 @@ pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 pub const FOLD_VERB: &str = "fold";
 
 /// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
-/// shown or chosen, the folders folded, and each edit of the routing and of
-/// where a strip is metered, which a script names with its numbers in one
-/// object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
+/// shown or chosen, the folders folded, and each edit of the routing, of
+/// where a strip is metered and of the master's width, which a script names
+/// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
 /// `safe`, `tracks`, `channels`, `name`, `folded`).
 pub const MIXER_VERBS: &[&str] = &[
     MIXER_PANEL_VERB,
@@ -56,6 +56,7 @@ pub const MIXER_VERBS: &[&str] = &[
     FOLD_VERB,
     "solo_safe",
     "set_meter_tap",
+    "set_master_width",
 ];
 
 /// The tracks one page of the mixer shows.
@@ -84,6 +85,19 @@ const FADER_HEIGHT: f64 = 120.0;
 const PREFIX: &str = "mx";
 const PAGE: &str = "mx:page";
 const MASTER: &str = "mx:m";
+
+/// **What a master of each width is called**, by its width less one: the
+/// layouts the downmix table names (`ChannelMatrix::downmix`).
+const WIDTHS: [&str; clausters_core::graphs::mixer::MAX_TRACK_CHANNELS] = [
+    "Mono",
+    "Stereo",
+    "3.0",
+    "Quad",
+    "5.0",
+    "5.1",
+    "7 channels",
+    "7.1",
+];
 
 /// What a tap is called, in its order.
 const TAPS: [(&str, Tap); 3] = [
@@ -120,7 +134,7 @@ fn cell_name(n: usize, c: usize) -> String {
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string()];
     names.extend(super::link_groups::names());
-    for part in ["fx", "pan", "level", "meter", "lufs"] {
+    for part in ["fx", "width", "pan", "level", "meter", "lufs"] {
         names.push(format!("{MASTER}:{part}"));
     }
     for n in 0..STRIPS {
@@ -371,6 +385,15 @@ impl MultitrackEditor {
             format!("{MASTER}:fx"),
             "button",
             props(&[("label", json!(fx_text(&master.effects)))]),
+        ));
+        // how wide it is: what every track is mixed into and a render writes
+        out.push((
+            format!("{MASTER}:width"),
+            "choice",
+            props(&[
+                ("options", json!(WIDTHS)),
+                ("index", json!(self.multitrack().channels.max(1) - 1)),
+            ]),
         ));
         out.push((
             format!("{MASTER}:pan"),
@@ -652,6 +675,7 @@ impl MultitrackEditor {
             json!({"type": "label", "text": "Master"}),
             vec![
                 master("fx"),
+                master("width"),
                 master("pan"),
                 Some(row(vec![
                     Some(fader(master("level"), master("meter"))),
@@ -794,6 +818,10 @@ impl MultitrackEditor {
         if who == "m" {
             if part == "fx" {
                 return Some(self.show_chain(ChainOwner::Master, out));
+            }
+            if part == "width" {
+                let channels = index?.min(WIDTHS.len() - 1) + 1;
+                return Some(self.master_width(channels, out));
             }
             let value = value?;
             let mut master = self.multitrack().master.clone();
@@ -1156,6 +1184,15 @@ impl MultitrackEditor {
                 };
                 return self.mixed(vec![payload], "add a bus", out);
             }
+            "set_master_width" => {
+                let Some(channels) = args.channels else {
+                    return (
+                        Some("a master's width names its channels".into()),
+                        Vec::new(),
+                    );
+                };
+                return self.master_width(channels, out);
+            }
             "make_folder" => {
                 let members: Vec<NodeId> = match &args.tracks {
                     Some(ids) => ids.iter().copied().map(NodeId).collect(),
@@ -1279,6 +1316,28 @@ impl MultitrackEditor {
             Ok((None, _)) => (None, Vec::new()),
             Err(why) => (Some(why), Vec::new()),
         }
+    }
+
+    /// **The master made `channels` wide**: one edit, which every track's
+    /// output is mixed into from then on and a render writes.
+    fn master_width(
+        &mut self,
+        channels: usize,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if channels == 0 || channels > WIDTHS.len() {
+            return (
+                Some(format!("a master is 1 to {} channels wide", WIDTHS.len())),
+                Vec::new(),
+            );
+        }
+        if self.multitrack().channels == channels {
+            return (None, Vec::new());
+        }
+        let Ok(payload) = serde_json::to_value(MultitrackIntent::SetChannels { channels }) else {
+            return (None, Vec::new());
+        };
+        self.mixed(vec![payload], "set the master's width", out)
     }
 
     /// The tracks of the boxes the hand holds, in the multitrack's order.

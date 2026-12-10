@@ -915,6 +915,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
                 ..crate::multitrack::Master::default()
             },
         },
+        MultitrackIntent::SetChannels { channels: 6 },
         MultitrackIntent::SetLinks {
             links: vec![crate::multitrack::LinkSet::linked(
                 NodeId(41),
@@ -960,7 +961,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
 }
 
 /// How many verbs the enum has: the slots [`verb`] numbers.
-const VERBS: usize = 23;
+const VERBS: usize = 24;
 
 /// The slot each verb takes in [`vocabulary`]'s check.
 fn verb(intent: &MultitrackIntent) -> usize {
@@ -988,7 +989,28 @@ fn verb(intent: &MultitrackIntent) -> usize {
         MultitrackIntent::SetLinks { .. } => 20,
         MultitrackIntent::SetSections { .. } => 21,
         MultitrackIntent::SetSnapshots { .. } => 22,
+        MultitrackIntent::SetChannels { .. } => 23,
     }
+}
+
+/// **The master's width is one edit**, its inverse the width it had; a
+/// width no master has is refused, and the one it has changes nothing.
+#[test]
+fn the_master_is_widened_and_back() {
+    let mut multitrack = Multitrack::default();
+    let wide = MultitrackIntent::SetChannels { channels: 6 };
+    let back = current(&multitrack, &wide).expect("an inverse");
+    assert_eq!(back, MultitrackIntent::SetChannels { channels: 2 });
+    assert!(edit(&mut multitrack, wide.clone()).applied);
+    assert_eq!(multitrack.channels, 6);
+    assert!(!edit(&mut multitrack, wide).applied, "absolute");
+    let refused = edit(
+        &mut multitrack,
+        MultitrackIntent::SetChannels { channels: 0 },
+    );
+    assert!(!refused.applied && refused.reason.is_some(), "{refused:?}");
+    assert!(edit(&mut multitrack, back).applied);
+    assert_eq!(multitrack.channels, 2);
 }
 
 // ---- through a history: one pile, two vocabularies ----

@@ -1199,6 +1199,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **The master made** `channels` **wide**, one to eight, as the choice in
+     * its strip makes it (Mono, Stereo, 3.0, Quad, 5.0, 5.1, 7 channels, 7.1):
+     * what every track's output is mixed into and a render writes
+     * ({@link Multitrack.channels}). One edit.
+     */
+    setMasterWidth(channels: number): Promise<boolean> {
+        return this.mixerVerb("set_master_width", undefined, { channels: Math.trunc(channels) });
+    }
+
+    /**
      * **Where** `track` **is metered**: `"post_fader"`, `"pre_fader"` or
      * `"pre_effects"`, as its strip's choice under the meter sets it
      * ({@link Track.meterTap}). One edit.

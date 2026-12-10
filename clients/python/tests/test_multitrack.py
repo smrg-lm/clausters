@@ -140,6 +140,11 @@ def test_each_field_is_written_through_the_multitrack_s_own_verb():
     assert multitrack.write()["defaults"]["real_time_stretch"] == "wsola"
     with pytest.raises(ValueError, match="no real-time stretch"):
         multitrack.real_time_stretch = "grains"
+    assert multitrack.channels == 2, "stereo unless set"
+    multitrack.channels = 6
+    assert multitrack.channels == 6 and multitrack.write()["channels"] == 6
+    with pytest.raises(ValueError, match="channels wide"):
+        multitrack.channels = 9
     assert multitrack.version > 1, "every edit moves the multitrack's version"
 
 

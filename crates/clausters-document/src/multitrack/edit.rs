@@ -352,6 +352,13 @@ pub enum MultitrackIntent {
         /// Every bus, in order.
         buses: Vec<super::Bus>,
     },
+    /// **How wide the master is**, in channels ([`super::Multitrack::channels`]):
+    /// what every track's output is mixed into, and what a render of the
+    /// multitrack writes. One to `clausters_core::graphs::mixer::MAX_TRACK_CHANNELS`.
+    SetChannels {
+        /// The width.
+        channels: usize,
+    },
     /// **The master, whole**: its fader, its balance, its curves and its
     /// effects.
     SetMaster {
@@ -411,6 +418,7 @@ impl MultitrackIntent {
             Self::SetSections { .. } => "setsections",
             Self::SetSnapshots { .. } => "setsnapshots",
             Self::SetMaster { .. } => "setmaster",
+            Self::SetChannels { .. } => "setchannels",
         }
     }
 
@@ -442,6 +450,7 @@ impl MultitrackIntent {
             | Self::SetLinks { .. }
             | Self::SetSections { .. }
             | Self::SetSnapshots { .. }
+            | Self::SetChannels { .. }
             | Self::SetMaster { .. } => None,
             Self::SetTempoMap { .. } | Self::SetMeterMap { .. } | Self::SetDefaults { .. } => None,
         }
@@ -505,6 +514,7 @@ impl MultitrackIntent {
             | Self::SetLinks { .. }
             | Self::SetSections { .. }
             | Self::SetSnapshots { .. }
+            | Self::SetChannels { .. }
             | Self::SetMaster { .. } => {}
         }
         out
@@ -656,6 +666,7 @@ fn edit(
         }
         MultitrackIntent::SetSnapshots { snapshots } => set_snapshots(multitrack, snapshots),
         MultitrackIntent::SetMaster { master } => set_master(multitrack, master),
+        MultitrackIntent::SetChannels { channels } => set_channels(multitrack, *channels),
     }
 }
 
@@ -777,6 +788,9 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         }),
         MultitrackIntent::SetMaster { .. } => Some(MultitrackIntent::SetMaster {
             master: multitrack.master.clone(),
+        }),
+        MultitrackIntent::SetChannels { .. } => Some(MultitrackIntent::SetChannels {
+            channels: multitrack.channels,
         }),
         MultitrackIntent::SetLinks { .. } => Some(MultitrackIntent::SetLinks {
             links: multitrack.links.clone(),
@@ -1506,6 +1520,24 @@ fn set_master(multitrack: &mut Multitrack, master: &super::Master) -> Outcome<Mu
         return Outcome::refused(stated, "the master's chain names an effect twice");
     }
     multitrack.master = master.clone();
+    Outcome::changed(stated)
+}
+
+fn set_channels(multitrack: &mut Multitrack, channels: usize) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetChannels { channels };
+    if channels == 0 || channels > clausters_core::graphs::mixer::MAX_TRACK_CHANNELS {
+        return Outcome::refused(
+            stated,
+            format!(
+                "a master is 1 to {} channels wide",
+                clausters_core::graphs::mixer::MAX_TRACK_CHANNELS
+            ),
+        );
+    }
+    if multitrack.channels == channels {
+        return Outcome::unchanged(stated);
+    }
+    multitrack.channels = channels;
     Outcome::changed(stated)
 }
 
