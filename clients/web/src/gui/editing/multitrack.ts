@@ -1009,6 +1009,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.effectsVerb("copy_effects", options.owner, { into });
     }
 
+    /**
+     * **Open the plugin's own editor** of the effect `effect`, a window the
+     * plugin draws on the machine the engine runs on. What a hand moves there
+     * is an edit of the effect's values, a drag one entry of the history, as
+     * in the panel; opening it is no edit. Refused with the reason when the
+     * effect is not a plugin, is not heard, or the engine hosts no plugins.
+     */
+    openEffectEditor(effect: number, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("open_effect_editor", options.owner, { effect });
+    }
+
     private async mixer(): Promise<Record<string, unknown>> {
         return (await this.coreCall("mixer_panel")) as Record<string, unknown>;
     }

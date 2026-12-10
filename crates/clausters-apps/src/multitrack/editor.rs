@@ -84,6 +84,16 @@ pub struct Outcome {
             Option<f32>,
         )>,
     >,
+    /// **The plugin's own editor asked for**: the effect, by its chain and
+    /// its id there, whose node the holder opens an editor over. The
+    /// engine's, never a client's.
+    #[serde(skip)]
+    pub plugin_editor: Option<(clausters_document::multitrack::ChainOwner, u64)>,
+    /// **The entry continues the one before it**: a hand on a plugin's own
+    /// editor has not let go, so its moves are one entry
+    /// ([`MultitrackEditor::plugin_moved`]).
+    #[serde(skip)]
+    pub continuing: bool,
     /// The selection a sweep left, in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<Value>,
@@ -195,6 +205,7 @@ mod arrange_panel;
 mod automation_writing;
 mod parameters;
 pub use arrange_panel::{ARRANGE_PANEL_VERB, arrange_names};
+pub use parameters::{PLUGIN_MOVED, PluginMoved};
 mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -622,6 +633,10 @@ pub struct MultitrackEditor {
     /// The effects' panel's own state: the catalog it browses, the effect
     /// chosen, its page, the settings copied ([`crate::effects`]).
     fx: crate::effects::Effects,
+    /// **The gestures plugins' own editors are in**, by the effect's chain,
+    /// its id and the control: whether the gesture has moved yet, so its
+    /// moves after the first continue one entry.
+    plugin_gestures: HashMap<(clausters_document::multitrack::ChainOwner, u64, String), bool>,
     /// The effects the last sound left out, by holder and id.
     fx_unplayed: Vec<(String, u64)>,
     /// **Whether the mixer is shown**, under the tracks ([`mixer_panel`]).
@@ -940,7 +955,11 @@ impl MultitrackEditor {
             inspector_panel: false,
             effects_panel: false,
             fx_owner: clausters_document::multitrack::ChainOwner::Master,
-            fx: crate::effects::Effects::default(),
+            plugin_gestures: HashMap::new(),
+            fx: crate::effects::Effects {
+                editors: true,
+                ..Default::default()
+            },
             fx_unplayed: Vec::new(),
             mixer_panel: false,
             routing_panel: false,
@@ -2405,6 +2424,7 @@ impl MultitrackEditor {
                         | ANALYZE_VERB
                 )
                 || EFFECTS_VERBS.contains(&tag)
+                || tag == parameters::PLUGIN_MOVED
                 || tag == ARRANGE_PANEL_VERB
                 || MIXER_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
@@ -2879,6 +2899,11 @@ impl MultitrackEditor {
         // or a script naming the chain, the effect and its values
         if self.window.map(i64::from) == Some(widget) && EFFECTS_VERBS.contains(&tag) {
             return self.effects_verb(tag, values, out);
+        }
+        // **A plugin's own editor moved a parameter**, as the engine told
+        // it: one more view of the parameter ([`parameters`])
+        if self.window.map(i64::from) == Some(widget) && tag == parameters::PLUGIN_MOVED {
+            return self.plugin_moved(values, out);
         }
         // **The mixer's verbs** (`mixer_panel`): the panel, the routing and
         // the solo's mode, from the window's menu or a script

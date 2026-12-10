@@ -53,6 +53,8 @@ use serde_json::Value;
 
 use clausters_core::graphs::mixer;
 
+use clausters_document::NodeId;
+use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{
     Plan, PlannedClip, PlannedCurve, PlannedEffect, PlannedFeed, PlannedTrack, SourceInfo,
 };
@@ -497,6 +499,21 @@ fn clip_feed_handle(region: u64, channel: usize) -> Handle {
     format!("clipfeed:{region}:{channel}")
 }
 
+/// **The chain a holder's handle is**: the master's ([`MULTITRACK`]), a
+/// track's or a box's.
+fn chain_owner(holder: &str) -> Option<ChainOwner> {
+    if holder == MULTITRACK {
+        return Some(ChainOwner::Master);
+    }
+    let (kind, id) = holder.split_once(':')?;
+    let id = NodeId(id.parse().ok()?);
+    match kind {
+        "track" => Some(ChainOwner::Track(id)),
+        "clip" => Some(ChainOwner::Region(id)),
+        _ => None,
+    }
+}
+
 /// **An effect of a chain**: the slot it is in, by its holder's handle and
 /// its id in the holder's chain.
 fn effect_handle(holder: &str, id: u64) -> Handle {
@@ -756,6 +773,21 @@ impl Instance {
         self.tracks
             .iter()
             .map(|(id, track)| (*id, meter_bus_handle(*id), track.channels))
+            .collect()
+    }
+
+    /// **The handle of each effect sounding**, by the chain that holds it
+    /// and its id in that chain: what a node a plugin's own editor names is
+    /// read back to, and what an editor is opened on.
+    pub fn effect_handles(&self) -> Vec<(ChainOwner, u64, Handle)> {
+        self.chains
+            .iter()
+            .filter_map(|(holder, chain)| Some((chain_owner(holder)?, holder, chain)))
+            .flat_map(|(owner, holder, chain)| {
+                chain
+                    .iter()
+                    .map(move |(id, _)| (owner, *id, effect_handle(holder, *id)))
+            })
             .collect()
     }
 

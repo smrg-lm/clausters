@@ -51,6 +51,15 @@ pub(super) struct Tracks {
 }
 
 impl Tracks {
+    /// **The effect node `node` is**, by its chain and its id there, while
+    /// this multitrack sounds it.
+    pub(super) fn effect_at(
+        &self,
+        node: i32,
+    ) -> Option<(clausters_document::multitrack::ChainOwner, u64)> {
+        self.playback.effect_at(node)
+    }
+
     /// The transport it plays on, once it has one.
     pub(super) fn transport(&self) -> Option<i32> {
         self.playback.transport()
@@ -1075,6 +1084,24 @@ impl Editing {
                     _ => Vec::new(),
                 };
                 self.write_automation(member, tracks, &written, ids, ran);
+            }
+        }
+        // **the plugin's own editor of an effect**, over the node it sounds
+        // as; whether it opened is told later, and a refusal said then
+        if let Some((owner, id)) = outcome.plugin_editor {
+            let opened = match (tracks.playback.effect_node(owner, id), self.engine.as_mut()) {
+                (Some(node), Some(engine)) => {
+                    let opened = engine.open_plugin_editor(node);
+                    if opened.is_ok() {
+                        self.plugin_editors_asked = Some(member);
+                    }
+                    opened
+                }
+                (None, _) => Err("the effect does not sound, so it has no editor to open".into()),
+                (_, None) => Err("the multitrack has no engine".into()),
+            };
+            if let Err(why) = opened {
+                ran.effects.push(effect("say", json!({"reason": why})));
             }
         }
         // **what a stop leaves of the hand's passes**, at where it stopped

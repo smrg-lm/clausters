@@ -132,10 +132,28 @@ enum Waiting {
 }
 
 /// **The tag the application's own requests to its engine go by** (a def
-/// it makes for a document that names one): no sink is set for it, so
-/// their replies are read by nobody, the def's landing being told by the
-/// defs' stamp instead.
+/// it makes for a document that names one, a plugin's editor it opens):
+/// its replies are read for what a plugin's own editor moved and for why an
+/// editor did not open ([`AppEngine::take_plugin_edits`]); the rest, a
+/// def's landing among them, is told otherwise (the defs' stamp).
 pub const OWN_TAG: u32 = u32::MAX;
+
+/// **What a plugin's own editor moved**, as the engine told it
+/// (`/plugin_edit`): the plugin's node and the groups it is in, nearest
+/// first, the parameter's native id, the action and the value.
+pub type PluginEditTold = (Vec<i32>, i64, String, f64);
+
+/// What the application's own tag was told of an edit: the node alone.
+type EditHeard = (i32, i64, String, f64);
+
+/// What the application's own tag was told, kept for its next turn.
+#[derive(Debug, Default)]
+struct Told {
+    /// What plugins' own editors moved.
+    edits: Vec<EditHeard>,
+    /// Why an editor did not open.
+    refusals: Vec<String>,
+}
 
 /// **The engine an application holds**: the server that serves it, whose
 /// translator builds the application's commands and whose loop takes back
@@ -194,6 +212,9 @@ pub struct AppEngine {
     /// given back and removed when the engine goes.
     #[cfg(feature = "realtime")]
     segment: Option<(Arc<clausters::server::ipc::Segment>, std::path::PathBuf)>,
+    /// **What the application's own tag was told** ([`OWN_TAG`]), once it
+    /// listens: from the first plugin's editor it opens.
+    told: Option<Arc<Mutex<Told>>>,
 }
 
 #[cfg(feature = "realtime")]
@@ -245,6 +266,7 @@ impl AppEngine {
             _backend: None,
             #[cfg(feature = "realtime")]
             segment: None,
+            told: None,
         }
     }
 
@@ -484,6 +506,87 @@ impl AppEngine {
     /// ([`Self::serve_local`]), its notifications included.
     pub fn set_local_sink(&mut self, tag: u32, sink: LocalSink) {
         self.server.set_local_sink(tag, sink);
+    }
+
+    /// **Opens or raises the native editor of plugin node `node`**, on this
+    /// machine. From the first one the application listens to its own tag
+    /// ([`OWN_TAG`]) and is told what an editor moves: its notifications
+    /// asked for, and kept for [`Self::take_plugin_edits`]. Whether it opened
+    /// is told later, a refusal among the edits' reasons.
+    pub fn open_plugin_editor(&mut self, node: i32) {
+        use clausters_core::wire::osc::OscType;
+        // an effect in a graph's slot is a group with the plugin among its
+        // members: the editor is the plugin's
+        let node = self.plugin_within(node).unwrap_or(node);
+        if self.told.is_none() {
+            let told = Arc::new(Mutex::new(Told::default()));
+            let into = Arc::clone(&told);
+            self.server.set_local_sink(
+                OWN_TAG,
+                Box::new(move |bytes: &[u8]| keep_told(bytes, &into)),
+            );
+            self.told = Some(told);
+            self.serve_own("/server_notify", vec![OscType::Int(1)]);
+        }
+        self.serve_own("/plugin_openEditor", vec![OscType::Int(node)]);
+    }
+
+    /// **What plugins' own editors moved since it was last asked**, and why
+    /// an editor it asked for did not open, each in the order told. Each
+    /// edit names the plugin's node and then the groups it is in, nearest
+    /// first, so a holder finds the node it made (an effect's slot) among
+    /// them.
+    pub fn take_plugin_edits(&mut self) -> (Vec<PluginEditTold>, Vec<String>) {
+        let Some(told) = &self.told else {
+            return (Vec::new(), Vec::new());
+        };
+        let (edits, refusals) = {
+            let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
+            (
+                std::mem::take(&mut told.edits),
+                std::mem::take(&mut told.refusals),
+            )
+        };
+        let mirror = &self.server.translator().mirror;
+        let edits = edits
+            .into_iter()
+            .map(|(node, param, action, value)| {
+                let mut within = vec![node];
+                while let Some(parent) = within.last().and_then(|n| mirror.parent(*n)) {
+                    within.push(parent);
+                }
+                (within, param, action, value)
+            })
+            .collect();
+        (edits, refusals)
+    }
+
+    /// **The plugin node `node` is or holds**: itself, or the first plugin
+    /// among what the group holds, depth first.
+    fn plugin_within(&self, node: i32) -> Option<i32> {
+        let translator = self.server.translator();
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            if translator.plugin_node(at) {
+                return Some(at);
+            }
+            if let Some(children) = translator.mirror.children(at) {
+                stack.extend(children.iter().rev());
+            }
+        }
+        None
+    }
+
+    /// One command of the application's own, by address, served at once.
+    pub fn serve_own(&mut self, addr: &str, args: Vec<clausters_core::wire::osc::OscType>) {
+        use clausters_core::wire::osc::{OscMessage, OscPacket, encode};
+        let message = OscMessage {
+            addr: addr.into(),
+            args,
+        };
+        if let Ok(bytes) = encode(&OscPacket::Message(message)) {
+            self.serve_local(&bytes, OWN_TAG);
+        }
     }
 
     /// **One turn of the server's loop for its clients**: what arrived on the
@@ -1449,6 +1552,49 @@ impl Medium for EngineMedium {
     fn forget_lost(&mut self) {
         let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
         self.handles.forget_lost(|node| engine.has_node(node));
+    }
+}
+
+/// **What the application's own tag is told, kept**: a plugin's editor's
+/// edit, and a refusal of a plugin's editor; the rest is nobody's.
+fn keep_told(bytes: &[u8], told: &Mutex<Told>) {
+    use clausters_core::wire::osc::{OscPacket, OscType, decode_packet};
+    let Ok(OscPacket::Message(message)) = decode_packet(bytes) else {
+        return;
+    };
+    let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
+    let number = |arg: Option<&OscType>| match arg {
+        Some(OscType::Int(n)) => Some(f64::from(*n)),
+        Some(OscType::Float(n)) => Some(f64::from(*n)),
+        Some(OscType::Double(n)) => Some(*n),
+        Some(OscType::Long(n)) => Some(*n as f64),
+        _ => None,
+    };
+    match message.addr.as_str() {
+        "/plugin_edit" => {
+            let args = &message.args;
+            let (Some(node), Some(param), Some(OscType::String(action)), Some(value)) = (
+                number(args.first()),
+                number(args.get(1)),
+                args.get(2),
+                number(args.get(3)),
+            ) else {
+                return;
+            };
+            // a native id is its 32-bit pattern in the OSC int
+            let param = i64::from(param as i32 as u32);
+            told.edits.push((node as i32, param, action.clone(), value));
+        }
+        "/fail" => {
+            let text = |i: usize| match message.args.get(i) {
+                Some(OscType::String(s)) => s.clone(),
+                _ => String::new(),
+            };
+            if text(0).starts_with("/plugin_") {
+                told.refusals.push(text(1));
+            }
+        }
+        _ => {}
     }
 }
 

@@ -73,6 +73,14 @@ transports) still builds and runs, but there are no defs to instantiate: every
 feature, and persisted defs of the absent family are skipped with one warning at
 boot.
 
+The GUI host holds a server in its own process for the applications it
+opens, so it hosts plugins only when it is built to: `clausters-gui` and
+`clausters-app-engine` pass on `plugin-clap` and `plugin-vst3`, off by
+default as the server's are (`cargo build -p clausters-gui --release
+--features plugin-clap`), and the helper is found the same way. Without
+them a plugin's effect is not heard, and the effects panel's **Plugin
+editor** says why it opens nothing.
+
 The one cost of `faust` being default is a **build dependency**: a plain `cargo
 build` now needs libfaust with the LLVM backend on the machine (the next section
 builds it, once). Drop the feature to build with nothing installed.

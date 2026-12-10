@@ -11,6 +11,12 @@ thread_local! {
     /// **Whether the fixture's transport rolls, and where it is**, in
     /// samples: per test, since each runs on a thread of its own.
     static ROLLING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    /// What a plugin's own editor moves next, as the engine tells it.
+    static PLUGIN_EDITS: std::cell::RefCell<Vec<crate::editing::held::PluginEdit>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The nodes whose plugin's editor was asked for.
+    static EDITORS_OPENED: std::cell::RefCell<Vec<i32>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[derive(Debug)]
@@ -50,6 +56,13 @@ impl HeldEngine for Engine {
         _: &clausters_core::graphs::plugin_catalog::PluginReference,
     ) {
         PLUGINS_MADE.lock().unwrap().push(name.to_string());
+    }
+    fn open_plugin_editor(&mut self, node: i32) -> Result<(), String> {
+        EDITORS_OPENED.with_borrow_mut(|opened| opened.push(node));
+        Ok(())
+    }
+    fn plugin_edits(&mut self) -> (Vec<crate::editing::held::PluginEdit>, Vec<String>) {
+        (PLUGIN_EDITS.take(), Vec::new())
     }
     fn settle_freed(&mut self) {}
     fn control(&self, _: usize) -> f32 {
@@ -3469,6 +3482,109 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     f.gesture(ids["fx:ctl:0"], 5, "0.25", json!([0.25]));
     f.gesture(ids["fx:ctl:0"], 6, "release", json!([]));
     assert_eq!(room(&f), before, "held, not set");
+}
+
+/// **A plugin's own editor is a view and a writer of its effect's
+/// parameters**: opened by the panel's verb over the node the effect sounds
+/// as, its gesture is one edit of the effect's value, one entry of the
+/// history, and over a curve it holds the parameter rather than set it.
+#[test]
+fn a_plugins_own_editor_moves_its_effects_parameter() {
+    use crate::editing::held::PluginEdit;
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("plugin editor", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    f.gesture(
+        39,
+        2,
+        "insert_effect",
+        json!([{"owner": owner, "def": "verb"}]),
+    );
+    let effect = f
+        .editor()
+        .multitrack()
+        .chain(ChainOwner::Track(track))
+        .unwrap()[0]
+        .id;
+    f.gesture(
+        39,
+        3,
+        "open_effect_editor",
+        json!([{"owner": owner, "effect": effect}]),
+    );
+    let opened = EDITORS_OPENED.take();
+    assert_eq!(opened.len(), 1, "the editor is asked for once");
+    let slot = opened[0];
+
+    // the plugin is a member of the effect's slot: the engine names it and
+    // the groups it is in
+    let moved = |action: &str, value: f64| PluginEdit {
+        within: vec![slot + 1000, slot],
+        param: 7,
+        action: action.into(),
+        value,
+    };
+    let carry = |f: &mut Fixture| {
+        for (member, told) in f.editing.plugin_edits() {
+            let crate::editing::PluginTold::Moved(event) = told else {
+                panic!("refused: {told:?}")
+            };
+            f.editing
+                .start(member, &event, None, &mut f.disk, &mut f.ids);
+        }
+    };
+    let value = |f: &Fixture| {
+        f.editor()
+            .multitrack()
+            .chain(ChainOwner::Track(track))
+            .unwrap()[0]
+            .values
+            .get("param:7")
+            .copied()
+    };
+    for (action, value) in [
+        ("begin", 0.0),
+        ("parameter", 0.3),
+        ("parameter", 0.6),
+        ("end", 0.0),
+    ] {
+        PLUGIN_EDITS.set(vec![moved(action, value)]);
+        carry(&mut f);
+    }
+    assert_eq!(
+        value(&f),
+        Some(0.6),
+        "the editor's last value is the effect's"
+    );
+    f.editing.start(
+        f.member,
+        &json!({"verb":"undo"}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    assert_eq!(value(&f), None, "the gesture was one entry");
+
+    // over a curve, the editor's gesture holds the parameter
+    f.gesture(
+        40,
+        4,
+        "curve",
+        json!([track.0.to_string(), format!("fx/{effect}/param:7"), 0.9]),
+    );
+    let before = value(&f);
+    PLUGIN_EDITS.set(vec![moved("begin", 0.0), moved("parameter", 0.2)]);
+    carry(&mut f);
+    assert_eq!(value(&f), before, "held, not set");
+    PLUGIN_EDITS.set(vec![moved("end", 0.0)]);
+    carry(&mut f);
+    assert_eq!(value(&f), before);
 }
 
 /// **The mixer and the routing, by the hand and by a script**: a group made

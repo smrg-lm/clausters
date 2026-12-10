@@ -31,6 +31,7 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "bypass_effect",
     "set_effect",
     "copy_effects",
+    "open_effect_editor",
 ];
 
 /// The choice of whose chain the panel shows.
@@ -308,6 +309,10 @@ impl MultitrackEditor {
                 self.hold(parameter, value.map(|v| v as f32), out);
                 (None, Vec::new())
             }
+            Said::Editor { effect } => {
+                out.plugin_editor = Some((owner, effect));
+                (None, Vec::new())
+            }
         })
     }
 
@@ -393,6 +398,17 @@ impl MultitrackEditor {
                 None => Ok(self.fx.selected.min(chain.len() - 1)),
             }
         };
+        // **the plugin's own editor of an effect**, which the holder opens
+        // over the node the effect sounds as
+        if tag == "open_effect_editor" {
+            return match at(&chain) {
+                Ok(i) => {
+                    out.plugin_editor = Some((owner, chain[i].id));
+                    (None, Vec::new())
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
+        }
         let edited = match tag {
             "insert_effect" => {
                 let Some(def) = args.def.as_deref() else {

@@ -89,6 +89,12 @@ font-atlas = ["clausters-gui-draw/font-atlas"]
 # always in. The notation layer comes with them, so a roll in a page has its
 # notation mode as a window's has it.
 apps = ["dep:clausters-app-engine", "clausters-apps/notation"]
+# **Native plugins in the applications' engine** (Linux): an effect whose
+# def is a CLAP or VST3 plugin sounds in a multitrack, and its own editor
+# opens beside the window. Off by default, as the server's, and each needs
+# the matching helper beside the binary (BUILD.md, "plugin-clap").
+plugin-clap = ["clausters-app-engine?/plugin-clap"]
+plugin-vst3 = ["clausters-app-engine?/plugin-vst3"]
 
 [dependencies]
 # **The pictures a documentation page shows**, decoded where the host draws

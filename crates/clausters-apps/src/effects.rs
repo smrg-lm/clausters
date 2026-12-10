@@ -76,6 +76,7 @@ const UP: &str = "fx:up";
 const DOWN: &str = "fx:down";
 const COPY: &str = "fx:copy";
 const PASTE: &str = "fx:paste";
+const EDITOR: &str = "fx:editor";
 const PAGE_CHOICE: &str = "fx:page";
 
 /// The control widget of row `n` of a page.
@@ -112,6 +113,7 @@ pub fn names() -> Vec<String> {
         DOWN,
         COPY,
         PASTE,
+        EDITOR,
         PAGE_CHOICE,
     ]
     .map(str::to_string)
@@ -145,6 +147,12 @@ pub enum Said {
         control: String,
         /// What the hand holds it at; `None` as it lets go.
         value: Option<f64>,
+    },
+    /// **The plugin's own editor of effect `effect` asked for**: the
+    /// caller opens it over the node the effect sounds as.
+    Editor {
+        /// The effect, by its id in its chain.
+        effect: u64,
     },
 }
 
@@ -213,9 +221,21 @@ pub struct Effects {
     /// **An effect's settings, copied**: its def and its values, what
     /// [`pasted`] writes onto an effect of the same def.
     pub copied: Option<Effect>,
+    /// **Whether its holder opens a plugin's own editor**: one whose chain
+    /// sounds live, not one rendered into a take.
+    pub editors: bool,
 }
 
 impl Effects {
+    /// **Whether def `def` is a plugin's**, as the catalog says: one whose
+    /// own editor can be opened.
+    #[must_use]
+    pub fn is_plugin(&self, def: &str) -> bool {
+        self.catalog
+            .iter()
+            .any(|row| row["name"] == def && row["family"] == "plugin")
+    }
+
     /// **The tags the rows of the kind and family shown have**, each once,
     /// in the order of the catalog.
     #[must_use]
@@ -376,6 +396,13 @@ impl Effects {
             json!({"type": "button", "id": id(PASTE), "label": "Paste settings",
                    "enabled": has && self.copied.as_ref().zip(chosen).is_some_and(|(c, e)| c.def == e.def)}),
         ]));
+        if self.editors {
+            chain_widgets.push(crate::forms::buttons(&[
+                json!({"type": "button", "id": id(EDITOR), "label": "Plugin editor",
+                       "tip": "Open the plugin's own editor",
+                       "enabled": chosen.is_some_and(|e| self.is_plugin(&e.def))}),
+            ]));
+        }
         let mut controls = Vec::new();
         if let Some(effect) = chosen {
             let (page, pages) = self.page_of(effect);
@@ -535,9 +562,12 @@ impl Effects {
                 Said::Shown { restructure: true }
             }
             BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
-            REMOVE | UP | DOWN | COPY | PASTE if !crate::panels::clicked(tag) => {
+            REMOVE | UP | DOWN | COPY | PASTE | EDITOR if !crate::panels::clicked(tag) => {
                 Said::Shown { restructure: false }
             }
+            EDITOR => Said::Editor {
+                effect: chain.get(at)?.id,
+            },
             REMOVE => {
                 if chain.is_empty() {
                     return Some(Said::Shown { restructure: false });

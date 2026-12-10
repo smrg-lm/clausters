@@ -424,6 +424,7 @@ editor.insert_effect("verb", owner=track)
 editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
 editor.copy_effects("master", owner=track)
+editor.open_effect_editor(verb, owner=track)   # a plugin's own window
 ```
 
 ```javascript
@@ -432,6 +433,7 @@ await editor.insertEffect("verb", { owner: track });
 await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
 await editor.copyEffects("master", { owner: track });
+await editor.openEffectEditor(verb, { owner: track });  // a plugin's own window
 ```
 
 ## Routing
@@ -700,6 +702,7 @@ Beside the members every application shares
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
 | `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
+| `open_effect_editor(effect, owner=None)` | `openEffectEditor(effect, { owner })` | a plugin's own editor, the panel's **Plugin editor** |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |
 | `output` | `output()` | each track's level, and the samples played as silence |

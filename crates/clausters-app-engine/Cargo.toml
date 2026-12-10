@@ -13,6 +13,11 @@ faust = ["clausters/faust"]
 # The audio device: without it the engine is driven by hand, block by block,
 # which is what the tests do.
 realtime = ["clausters/realtime"]
+# Native plugins (Linux), passed through to the engine: off by default, as
+# the server's, and each with the matching helper beside the binary
+# (BUILD.md, "plugin-clap").
+plugin-clap = ["clausters/plugin-clap"]
+plugin-vst3 = ["clausters/plugin-vst3"]
 
 [dependencies]
 # The engine, its command translator and its device backend, taken as a

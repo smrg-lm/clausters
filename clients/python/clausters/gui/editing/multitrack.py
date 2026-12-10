@@ -906,6 +906,15 @@ class MultitrackEditor(Marking, HostedEditor):
         the chain of ``into``, each effect with its values: one edit."""
         return self._effects_verb("copy_effects", owner, into=into)
 
+    def open_effect_editor(self, effect: int, *, owner=None) -> bool:
+        """**Open the plugin's own editor** of the effect ``effect``, a
+        window the plugin draws on the machine the engine runs on. What a
+        hand moves there is an edit of the effect's values, a drag one
+        entry of the history, as in the panel; opening it is no edit.
+        Refused with the reason when the effect is not a plugin, is not
+        heard, or the engine hosts no plugins."""
+        return self._effects_verb("open_effect_editor", owner, effect=int(effect))
+
     def _mixer(self) -> dict:
         return self._call("mixer_panel")
 

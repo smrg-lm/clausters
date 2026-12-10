@@ -243,6 +243,55 @@ impl Editing {
             .collect()
     }
 
+    /// **What plugins' own editors moved**, each as the event that tells
+    /// the multitrack sounding the effect ([`crate::multitrack::editor::PLUGIN_MOVED`]),
+    /// and why an editor asked for did not open, for the member that asked.
+    /// A node no multitrack sounds as an effect is nobody's.
+    pub fn plugin_edits(&mut self) -> Vec<(MemberId, PluginTold)> {
+        let Some(engine) = self.engine.as_mut() else {
+            return Vec::new();
+        };
+        let (edits, refusals) = engine.plugin_edits();
+        let mut out = Vec::new();
+        for edit in edits {
+            let found = self.tracks.iter().find_map(|(member, tracks)| {
+                let effect = edit
+                    .within
+                    .iter()
+                    .find_map(|node| tracks.effect_at(*node))?;
+                Some((*member, effect))
+            });
+            let Some((member, (owner, effect))) = found else {
+                continue;
+            };
+            let Some(Member::Multitrack(editor)) = self.member(member) else {
+                continue;
+            };
+            let Some(window) = editor.window_id() else {
+                continue;
+            };
+            let moved = crate::multitrack::editor::PluginMoved {
+                owner,
+                effect,
+                control: format!("param:{}", edit.param),
+                action: edit.action,
+                value: edit.value,
+            };
+            let event = json!({
+                "verb": "event",
+                "addr": "/gui_event",
+                "args": [window, 0, self.version, crate::multitrack::editor::PLUGIN_MOVED, moved],
+            });
+            out.push((member, PluginTold::Moved(event)));
+        }
+        if let Some(member) = self.plugin_editors_asked {
+            for why in refusals {
+                out.push((member, PluginTold::Refused(why)));
+            }
+        }
+        out
+    }
+
     /// **What the engine's defs changing reaches**: the catalogs shown,
     /// read again, so a def sent or removed while an effects' or a
     /// processes' panel is shown is listed there at once; and the
@@ -324,4 +373,14 @@ fn refused() -> Ran {
         })),
         ..Ran::default()
     }
+}
+
+/// **What the engine told of plugins' own editors**, for a member
+/// ([`Editing::plugin_edits`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PluginTold {
+    /// A move, as the action that tells the member's window of it.
+    Moved(Value),
+    /// Why an editor the member asked for did not open.
+    Refused(String),
 }

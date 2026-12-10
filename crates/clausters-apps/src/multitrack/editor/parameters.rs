@@ -57,6 +57,73 @@ impl MultitrackEditor {
         out.hold = Some(Box::new((parameter, value)));
     }
 
+    /// **A plugin's own editor moved a parameter of an effect**, as the
+    /// engine told it ([`PLUGIN_MOVED`]): one more view and writer of the
+    /// parameter, held and written as a hand on any other view is.
+    ///
+    /// Over a curve, its gesture holds the parameter from its first move
+    /// to its `end`, and a move outside a gesture is the curve's to undo,
+    /// so it is left to it. Otherwise each move is an edit of the effect's
+    /// value, and the moves of one gesture are one entry of the history.
+    /// A `modulation` is the plugin's own and moves nothing of the
+    /// document.
+    pub(super) fn plugin_moved(
+        &mut self,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let Some(moved) = values
+            .first()
+            .and_then(|v| serde_json::from_value::<PluginMoved>(v.clone()).ok())
+        else {
+            return (None, Vec::new());
+        };
+        let key = (moved.owner, moved.effect, moved.control.clone());
+        let parameter = Parameter::effect(moved.owner, moved.effect, &moved.control);
+        let driven = self.driven(&parameter);
+        match moved.action.as_str() {
+            "begin" => {
+                self.plugin_gestures.insert(key, false);
+                (None, Vec::new())
+            }
+            "end" => {
+                if self.plugin_gestures.remove(&key).is_some() && driven {
+                    self.hold(parameter, None, out);
+                }
+                (None, Vec::new())
+            }
+            "parameter" if driven => {
+                if self.plugin_gestures.contains_key(&key) {
+                    self.hold(parameter, Some(moved.value as f32), out);
+                }
+                (None, Vec::new())
+            }
+            "parameter" => {
+                let Some(chain) = self.multitrack().chain(moved.owner).cloned() else {
+                    return (None, Vec::new());
+                };
+                let Some(at) = chain.iter().position(|e| e.id == moved.effect) else {
+                    return (None, Vec::new());
+                };
+                if let Some(started) = self.plugin_gestures.get_mut(&key) {
+                    out.continuing = *started;
+                    *started = true;
+                }
+                let effects = crate::effects::set(&chain, at, &moved.control, moved.value);
+                let payload = serde_json::to_value(MultitrackIntent::SetEffects {
+                    owner: moved.owner,
+                    effects,
+                })
+                .unwrap_or_default();
+                let (reason, mut corrections) =
+                    self.edited(vec![payload], "set a plugin's parameter".into(), out);
+                corrections.extend(self.effects_corrections());
+                (reason, corrections)
+            }
+            _ => (None, Vec::new()),
+        }
+    }
+
     /// **What the headers' dials read**, for the multitrack's `reads` prop:
     /// the flat `track port bus` triple array, one per dial a curve drives.
     pub(super) fn header_reads(&self) -> Vec<Value> {
@@ -86,4 +153,25 @@ const HEADER_PORTS: [&str; 3] = [
 /// **A track's own port**: what the header's `port_hold` names.
 pub(super) fn track_port(track: u64, port: &str) -> Parameter {
     Parameter::strip(ChainOwner::Track(NodeId(track)), port)
+}
+
+/// **The tag a plugin's own editor's move reaches the window by**, with a
+/// [`PluginMoved`]: the holder's, never a hand's or a script's.
+pub const PLUGIN_MOVED: &str = "plugin_moved";
+
+/// **What a plugin's own editor moved**, as the holder found it: the
+/// effect, by its chain and its id there, the control (`param:<id>`), what
+/// the hand did (`begin`, `parameter`, `end`, `modulation`) and the value.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PluginMoved {
+    /// The chain that holds the effect.
+    pub owner: ChainOwner,
+    /// The effect, by its id in the chain.
+    pub effect: u64,
+    /// The control, by name.
+    pub control: String,
+    /// `begin`, `parameter`, `end` or `modulation`.
+    pub action: String,
+    /// The value, in the control's units.
+    pub value: f64,
 }

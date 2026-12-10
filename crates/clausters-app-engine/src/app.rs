@@ -290,6 +290,22 @@ impl App {
             let sound = json!({"verb": "sound", "window": true});
             out.push(self.act(editing, member, sound, 0, None));
         }
+        // **What a plugin's own editor moved** reaches the multitrack that
+        // sounds the effect as a move of its window, and a refusal to open
+        // one is said there
+        for (member, told) in editing.plugin_edits() {
+            out.push(match told {
+                clausters_apps::editing::PluginTold::Moved(event) => {
+                    self.act(editing, member, event, 0, None)
+                }
+                clausters_apps::editing::PluginTold::Refused(why) => Ran {
+                    member,
+                    token: 0,
+                    effects: vec![json!({"kind": "say", "reason": why})],
+                    end: None,
+                },
+            });
+        }
         // **A def sent or removed is listed by the catalogs shown**
         for member in editing.follow_defs(&mut self.ids) {
             out.push(Ran {

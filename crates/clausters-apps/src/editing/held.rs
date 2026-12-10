@@ -17,6 +17,24 @@ use crate::editing::MemberId;
 use crate::takes::HeldTake;
 use clausters_editing::apply::Medium;
 
+/// **A plugin's own editor moved one of its parameters**, as the engine
+/// tells it (`/plugin_edit`): where the node is, the parameter by its
+/// native id (the control `param:<id>`), what the hand did (`begin`,
+/// `parameter`, `end`, `modulation`) and the value, in the plugin's own
+/// units.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginEdit {
+    /// The plugin's node, then the groups it is in, nearest first: the
+    /// node a holder made for it (an effect's slot) is among them.
+    pub within: Vec<i32>,
+    /// The parameter's native id.
+    pub param: i64,
+    /// `begin`, `parameter`, `end` or `modulation`.
+    pub action: String,
+    /// The value; zero for a gesture's `begin` and `end`.
+    pub value: f64,
+}
+
 /// **What an engine the application holds gives its members.**
 pub trait HeldEngine: std::fmt::Debug + Send {
     /// A medium for one playback's ops, over this engine.
@@ -76,6 +94,19 @@ pub trait HeldEngine: std::fmt::Debug + Send {
         reference: &clausters_core::graphs::plugin_catalog::PluginReference,
     ) {
         let _ = (name, reference);
+    }
+    /// **Opens or raises the native editor of the plugin node `node`**, on
+    /// the machine the engine runs on, or says why it cannot. An engine that
+    /// hosts no plugins opens none.
+    fn open_plugin_editor(&mut self, node: i32) -> Result<(), String> {
+        let _ = node;
+        Err("this engine hosts no plugin, so it opens no plugin's editor".into())
+    }
+    /// **What plugins' own editors moved since it was last asked**, in the
+    /// order they moved it, and why an editor asked for did not open. None
+    /// on an engine that hosts no plugins.
+    fn plugin_edits(&mut self) -> (Vec<PluginEdit>, Vec<String>) {
+        (Vec::new(), Vec::new())
     }
     /// What a client freed has been looked at: every playback that lost a
     /// node has made it again.

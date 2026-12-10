@@ -553,7 +553,7 @@ impl CmdTranslator {
     }
 
     /// Whether node `id` is a plugin's.
-    fn plugin_node(&self, id: i32) -> bool {
+    pub fn plugin_node(&self, id: i32) -> bool {
         #[cfg(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
             target_os = "linux"

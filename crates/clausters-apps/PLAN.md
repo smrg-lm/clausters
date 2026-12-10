@@ -3830,13 +3830,27 @@ finished work, where a pending item reads as done.
      hand's hold (`Said::Held`). A def's interface is, for now, its
      generic editor, the controls `node_editor` makes, which is what the
      panel shows.
-  5. ⬜ A plugin's own editor (`/plugin_edit`, `begin`, `parameter`,
-     `end`) as a writer and a view of the same parameters, and a def that
-     ships an interface of its own (a bundle's GuiDef) as a view of them.
+  5. ✅ A plugin's own editor (`/plugin_edit`, `begin`, `parameter`,
+     `end`) as a writer and a view of the same parameters: the effects
+     panel's **Plugin editor** and `open_effect_editor` open it, the
+     application's engine listens to its own tag for what it moves, a
+     gesture is one entry and over a curve it holds the curve's node.
   6. ⬜ A hand's hold written by a track's write mode for a send's or an
      effect's parameter, as for the track's own ports.
   7. ⬜ A list or a switch over a curve: it is set rather than held, and
      the curve overrides it; it needs a hold of its own or a refusal.
+  8. ⬜ A def that ships an interface of its own (a bundle's GuiDef) as a
+     view of the same parameters, as a plugin's own editor is.
+- ⬜ **An undo pressed in a plugin's own editor is the plugin's**
+  *(2026-12-10, the user, checking the plugin editor)*. The editor is a
+  native window the plugin draws, and while it has the keyboard Ctrl+Z
+  goes to the plugin, which does nothing with it; the multitrack's undo
+  works only from its own window. **The question:** whether the helper's
+  window passes on the keys the plugin does not take (CLAP has no such
+  call; a VST3 view answers `onKeyDown` with whether it used the key, and
+  an X11 child that selects no key events lets them through to its
+  parent) to the engine, and the engine to the window's owner as its key
+  table would read them.
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's

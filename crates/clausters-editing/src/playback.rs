@@ -27,6 +27,7 @@ use clausters_core::timing::tempoclock::{samples_to_secs, secs_to_samples};
 use clausters_core::wire::ids::{IdError, IdSpaces};
 use clausters_core::wire::osc::OscType;
 use clausters_document::multitrack::Multitrack;
+use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::{NodeId, SourceId};
 use serde_json::{Value, json};
@@ -704,6 +705,26 @@ impl<M: Medium> MultitrackPlayback<M> {
                 Some((track, bus, channels))
             })
             .collect()
+    }
+
+    /// **The effect node `node` is**, by the chain that holds it and its id
+    /// there: what a plugin's own editor names when it moves a parameter.
+    pub fn effect_at(&self, node: i32) -> Option<(ChainOwner, u64)> {
+        self.instance
+            .effect_handles()
+            .into_iter()
+            .find(|(_, _, handle)| self.applier.node(handle) == Some(node))
+            .map(|(owner, effect, _)| (owner, effect))
+    }
+
+    /// **The node effect `effect` of `owner`'s chain is**, while it sounds:
+    /// what a plugin's own editor is opened on.
+    pub fn effect_node(&self, owner: ChainOwner, effect: u64) -> Option<i32> {
+        self.instance
+            .effect_handles()
+            .into_iter()
+            .find(|(o, id, _)| *o == owner && *id == effect)
+            .and_then(|(_, _, handle)| self.applier.node(&handle))
     }
 
     /// **The bus each sounding curve writes**, as `(curve id, bus)`: what

@@ -67,7 +67,7 @@ mod multitrack_runs;
 mod multitrack_walks;
 mod roll_runs;
 
-pub use caller::{Caller, Raised, Ran, Render};
+pub use caller::{Caller, PluginTold, Raised, Ran, Render};
 pub use door::call_json;
 
 /// The version an unedited context is at. One rather than zero, because zero is
@@ -163,6 +163,12 @@ impl Outcome {
             #[cfg(feature = "notation")]
             Outcome::Score(o) => o.turn,
         }
+    }
+
+    /// **Whether its entry continues the one before it**: a hand on a
+    /// plugin's own editor that has not let go.
+    fn continuing(&self) -> bool {
+        matches!(self, Outcome::Multitrack(o) if o.continuing)
     }
 
     fn record(&self) -> Option<&Record> {
@@ -501,6 +507,9 @@ pub struct Editing {
     tree_seen: u64,
     /// The engine's defs as [`Self::follow_defs`] last read them.
     defs_seen: u64,
+    /// **The member that last asked for a plugin's own editor**: whom a
+    /// refusal the engine tells later is said to.
+    plugin_editors_asked: Option<MemberId>,
     /// The plugin defs asked of the engine for a document that names them:
     /// each is made once, however many syncs find it missing.
     plugins_asked: std::collections::BTreeSet<String>,
@@ -548,6 +557,7 @@ impl Editing {
             engine: None,
             tree_seen: 0,
             defs_seen: 0,
+            plugin_editors_asked: None,
             plugins_asked: std::collections::BTreeSet::new(),
             shared: Default::default(),
             outlines: Default::default(),
@@ -1432,7 +1442,7 @@ impl Editing {
             Member::External { .. } => return None,
         };
         if let Some(record) = outcome.record().cloned() {
-            self.record_at(structure, &record, false);
+            self.record_at(structure, &record, outcome.continuing());
         }
         let mut corrections = Vec::new();
         if outcome.changed() {
