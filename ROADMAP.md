@@ -253,8 +253,7 @@ its plan; the plan is where its acceptance is read.
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
   1. **The box's picture.** The apps plan's Found by use "A box does not
-     draw its channel matrix" and "The text inside a reversed box is
-     mirrored".
+     draw its channel matrix".
   2. **The mixer's strips.** The apps plan's Found by use "A folder does
      not collapse in the view", "A meter reads after the fader only", "The
      master's width is not chosen in the window" and "A group shares no

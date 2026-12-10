@@ -3810,12 +3810,6 @@ finished work, where a pending item reads as done.
   is the take's view over its peaks. **What is wanted:** the box's view
   composes the matrix in its routing form (a swap, a channel alone), as the
   design of `O42` asks, and says a gain form it cannot draw.
-- ⬜ **The text inside a reversed box is mirrored** *(2026-12-07, landing
-  `X61`)*. A box read backwards mirrors every layer of its picture, and the
-  glyphs a layer draws (a curve's label, a note's name) go with them.
-  **What is wanted:** the mirror moves the geometry and leaves text reading
-  forwards.
-
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,
   paste, delete, mix, reverse, the gain curve) and none of the gestures
