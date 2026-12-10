@@ -1,27 +1,29 @@
 //! **Automation written by a hand while the transport rolls**: the modes
 //! of a track that write (`clausters_document::multitrack::AutomationMode`).
 //!
-//! The host reports a hand on a control whose parameter a curve moves as it
-//! holds it (`port_hold`: the track, the port, the value, then the track and
-//! the port as the hand lets go); what is heard while it holds is the
-//! playback's. When the track's mode writes and the transport rolls, the
+//! A hand on any view of a parameter a curve moves holds it (a header's
+//! dial, a strip's fader or send, an effect's control, a plugin's own
+//! editor), and what is heard while it holds is the playback's. When the
+//! parameter is a track's (its strip's ports, its sends', its chain's
+//! effects') and the track's mode writes and the transport rolls, the
 //! window also keeps each value with the instant the transport was at
-//! ([`MultitrackEditor::hold_written`]), a **pass** per control, and writes
-//! the pass into the curve as one edit:
+//! ([`MultitrackEditor::hold_written`]), a **pass** per parameter, and
+//! writes the pass into the parameter's curve as one edit:
 //!
 //! - **Touch**: when the hand lets go; past it the curve is as it was.
 //! - **Latch**: when the transport stops, the last value held to there.
 //! - **Write**: the same, from where the hand took the control.
 //! - **Trim**: when the hand lets go, into the trim curve of the port
 //!   (made when there is none), each value written as its offset from the
-//!   curve: decibels over a gain.
+//!   curve, as the trim adds it (`trims::added`): decibels over a gain.
 //!
 //! The span a pass covers is replaced and the curve outside it keeps every
 //! value it had (`nodes::splice_points`).
 
 use super::*;
+use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{splice_points, value_at};
-use clausters_document::multitrack::target::CurveTarget;
+use clausters_document::multitrack::target::{CurveTarget, Parameter};
 use clausters_document::multitrack::{Automation, AutomationMode, Track};
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, Opaque, Point};
@@ -29,11 +31,13 @@ use clausters_document::{NodeId, Opaque, Point};
 /// The least time between two values a pass keeps, in seconds.
 const THIN: f64 = 0.01;
 
-/// **One control's pass**: what a hand held it at, and when.
+/// **One parameter's pass**: what a hand held it at, and when.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Pass {
     track: NodeId,
-    port: String,
+    /// The parameter on the track: its strip's port, a send's, an
+    /// effect's.
+    target: CurveTarget,
     mode: AutomationMode,
     /// `(seconds, value)`, in the order the hand moved it.
     values: Vec<(f64, f64)>,
@@ -47,26 +51,30 @@ fn point(at: f64, value: f64) -> Point<Second> {
     }
 }
 
-fn targets(curve: &Automation<Second>, port: &str, trim: bool) -> bool {
-    curve.trim == trim && CurveTarget::read(&curve.target) == Some(CurveTarget::strip(port))
+fn targets(curve: &Automation<Second>, target: &CurveTarget, trim: bool) -> bool {
+    curve.trim == trim && CurveTarget::read(&curve.target).as_ref() == Some(target)
 }
 
 impl MultitrackEditor {
-    /// **A hand on a control a curve moves**, at `at` seconds of a rolling
-    /// transport (`None` while it is stopped): kept in its pass when its
-    /// track's mode writes, `value` `None` as it lets go. Answers the edits
-    /// a pass that ends here writes (a touch or a trim let go).
+    /// **A hand on a parameter a curve moves**, at `at` seconds of a
+    /// rolling transport (`None` while it is stopped): kept in its pass
+    /// when the parameter is a track's and the track's mode writes, `value`
+    /// `None` as it lets go. Answers the edits a pass that ends here writes
+    /// (a touch or a trim let go). A region's and the master's parameters
+    /// have no mode, so a hand on them writes nothing.
     pub fn hold_written(
         &mut self,
-        track: u64,
-        port: &str,
+        parameter: &Parameter,
         value: Option<f32>,
         at: Option<f64>,
     ) -> Vec<MultitrackIntent> {
-        let track = NodeId(track);
+        let ChainOwner::Track(track) = parameter.holder else {
+            return Vec::new();
+        };
         let Some(at) = at else {
             return Vec::new();
         };
+        let target = &parameter.target;
         let mode = self
             .multitrack()
             .track(track)
@@ -78,7 +86,7 @@ impl MultitrackEditor {
         let held = self
             .passes
             .iter()
-            .position(|p| p.track == track && p.port == port);
+            .position(|p| p.track == track && &p.target == target);
         match (value, held) {
             (Some(value), Some(i)) => {
                 let pass = &mut self.passes[i];
@@ -90,7 +98,7 @@ impl MultitrackEditor {
             (Some(value), None) => {
                 self.passes.push(Pass {
                     track,
-                    port: port.to_string(),
+                    target: target.clone(),
                     mode,
                     values: vec![(at, f64::from(value))],
                 });
@@ -149,21 +157,16 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
     let main = track
         .automation
         .iter()
-        .find(|c| targets(c, &pass.port, false))
+        .find(|c| targets(c, &pass.target, false))
         .cloned();
     let mut values: Vec<(f64, f64)> = pass.values.clone();
     if trim {
-        // each value as its offset from what drives the port there
-        let port = clausters_core::graphs::mixer::ports::strip_port(&pass.port);
-        let gain = port.is_some_and(|p| p.unit == "gain");
+        // each value as its offset from what drives the port there, in the
+        // unit the trim is added in (`trims::added`)
+        let gain = pass.target.port().is_some_and(|p| p.unit == "gain");
         for (at, value) in &mut values {
             let base = main.as_ref().filter(|c| !c.points.is_empty()).map_or_else(
-                || {
-                    clausters_document::multitrack::trims::strip_value(
-                        track,
-                        &CurveTarget::strip(pass.port.clone()),
-                    )
-                },
+                || clausters_document::multitrack::trims::strip_value(track, &pass.target),
                 |c| value_at(&c.points, Second(*at)),
             );
             *value = if gain {
@@ -189,13 +192,13 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
     let at = match track
         .automation
         .iter()
-        .position(|c| targets(c, &pass.port, trim))
+        .position(|c| targets(c, &pass.target, trim))
     {
         Some(at) => at,
         None => {
             let id = NodeId(*fresh);
             *fresh += 1;
-            let target = CurveTarget::strip(pass.port.clone()).write();
+            let target = pass.target.write();
             let made = if trim {
                 clausters_document::multitrack::trims::made(id, target)
             } else {
@@ -218,7 +221,7 @@ mod tests {
     fn pass(mode: AutomationMode, values: &[(f64, f64)]) -> Pass {
         Pass {
             track: NodeId(1),
-            port: "gain".into(),
+            target: CurveTarget::strip("gain"),
             mode,
             values: values.to_vec(),
         }

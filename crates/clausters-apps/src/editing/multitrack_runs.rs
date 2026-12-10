@@ -21,7 +21,6 @@ use std::sync::Arc;
 
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
-use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::PlannedFeed;
 use clausters_document::multitrack::read::{PlacedRegion, track_reads};
 use clausters_editing::apply::Medium;
@@ -1073,18 +1072,14 @@ impl Editing {
                 tracks.playback.hold(curve, *value);
             }
             // **a hand writes where its track's mode does**, at the
-            // instant the transport is at: a track's own ports, so far
-            if let (ChainOwner::Track(track), None) = (parameter.holder, &parameter.target.owner) {
-                let at = self.multitrack_position(tracks);
-                let port = parameter.target.port.clone();
-                let written = match self.member_mut(member) {
-                    Some(Member::Multitrack(editor)) => {
-                        editor.hold_written(track.0, &port, *value, at)
-                    }
-                    _ => Vec::new(),
-                };
-                self.write_automation(member, tracks, &written, ids, ran);
-            }
+            // instant the transport is at: a track's own ports, its sends'
+            // and its effects'
+            let at = self.multitrack_position(tracks);
+            let written = match self.member_mut(member) {
+                Some(Member::Multitrack(editor)) => editor.hold_written(parameter, *value, at),
+                _ => Vec::new(),
+            };
+            self.write_automation(member, tracks, &written, ids, ran);
         }
         // **the plugin's own editor of an effect**, over the node it sounds
         // as; whether it opened is told later, and a refusal said then

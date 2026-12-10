@@ -4473,6 +4473,128 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     );
 }
 
+/// **A track's write mode records a hand on its sends and its effects** as
+/// it records one on its fader: in *Touch* the send's level and the
+/// effect's control write their own curves, each pass one entry, and in
+/// *Trim* the send's level writes an offset into a trim curve of its own
+/// target.
+#[test]
+fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
+    use clausters_document::multitrack::ChainOwner;
+    use clausters_document::multitrack::target::CurveTarget;
+    let mut f = Fixture::new();
+    let measured = f.open("write sends", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let track = mt(&f).tracks[0].id;
+    f.gesture(
+        39,
+        2,
+        "new_bus",
+        json!([{"track": track.0, "name": "Verb"}]),
+    );
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+    let effect = mt(&f).chain(ChainOwner::Track(track)).unwrap()[0].id;
+    let send = mt(&f).tracks[0].sends[0].id;
+    let fx = CurveTarget {
+        owner: Some(format!("fx/{effect}")),
+        port: "room".into(),
+    };
+    let to_bus = CurveTarget {
+        owner: Some(format!("send/{send}")),
+        port: "gain".into(),
+    };
+    let mut tracks = mt(&f).tracks;
+    let fresh = clausters_document::multitrack::ids::fresh(&mt(&f));
+    for (k, target) in (0u64..).zip([&fx, &to_bus]) {
+        let mut curve = clausters_document::multitrack::Automation::new(
+            clausters_document::NodeId(fresh + k),
+            target.write(),
+        );
+        let flat = |at: f64| clausters_document::Point {
+            at: clausters_document::timebase::Second(at),
+            value: 0.9,
+            data: clausters_document::Opaque::none(),
+        };
+        curve.points = vec![flat(0.0), flat(10.0)];
+        tracks[0].automation.push(curve);
+    }
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 4, "effects_panel", json!([]));
+    f.gesture(
+        39,
+        5,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    f.gesture(39, 6, "mixer_panel", json!([]));
+    let curve_at = |f: &Fixture, target: &CurveTarget, trim: bool, at: f64| {
+        let tracks = mt(f).tracks;
+        let curve = tracks[0]
+            .automation
+            .iter()
+            .find(|c| c.trim == trim && CurveTarget::read(&c.target).as_ref() == Some(target))
+            .expect("a curve")
+            .clone();
+        clausters_document::multitrack::nodes::value_at(
+            &curve.points,
+            clausters_document::timebase::Second(at),
+        )
+    };
+    let held = |f: &mut Fixture, id: i32, seq: i64, value: f64| {
+        ROLLING.set(Some(48_000));
+        f.gesture(id, seq, &value.to_string(), json!([value]));
+        ROLLING.set(Some(96_000));
+        f.gesture(id, seq + 1, &value.to_string(), json!([value]));
+        f.gesture(id, seq + 2, "release", json!([]));
+        ROLLING.set(None);
+    };
+
+    f.gesture(39, 7, "automation_touch", json!([{"tracks": [track.0]}]));
+    held(&mut f, ids["fx:ctl:0"], 10, 0.5);
+    assert!(
+        (curve_at(&f, &fx, false, 1.5) - 0.5).abs() < 1e-6,
+        "the effect"
+    );
+    assert!(
+        (curve_at(&f, &fx, false, 5.0) - 0.9).abs() < 1e-6,
+        "after it"
+    );
+    held(&mut f, ids["mx:0:s0"], 20, 0.5);
+    assert!(
+        (curve_at(&f, &to_bus, false, 1.5) - 0.5).abs() < 1e-6,
+        "the send"
+    );
+    f.import(json!({"verb": "undo"}));
+    assert!(
+        (curve_at(&f, &to_bus, false, 1.5) - 0.9).abs() < 1e-6,
+        "one entry"
+    );
+    assert!(
+        (curve_at(&f, &fx, false, 1.5) - 0.5).abs() < 1e-6,
+        "its own"
+    );
+
+    f.gesture(39, 30, "automation_trim", json!([{"tracks": [track.0]}]));
+    held(&mut f, ids["mx:0:s0"], 31, 0.25);
+    assert!(
+        (curve_at(&f, &to_bus, true, 1.5) + 0.65).abs() < 1e-6,
+        "an offset from the send's curve, at 0.9 there"
+    );
+    assert!(
+        (curve_at(&f, &to_bus, false, 1.5) - 0.9).abs() < 1e-6,
+        "kept"
+    );
+}
+
 /// **The arrangement's panel acts through the timeline's verbs**: a
 /// snapshot taken and a section added to the chain by its buttons, a take
 /// lane chosen and played, each one entry of the history.

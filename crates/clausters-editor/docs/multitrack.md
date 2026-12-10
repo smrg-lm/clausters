@@ -312,7 +312,9 @@ three stand at one value. Where a curve moves the parameter, the dial and
 the fader follow the curve as it plays; a hand on either holds the
 parameter at its value, the other follows the hand, and letting go gives
 it back to the curve (a track in *Touch* or *Latch* writes what the hand
-did). A send's level and the master's volume and pan work the same way.
+did). A send's level, an effect's control and the master's volume and pan
+work the same way, and a track's mode writes what a hand does to its
+sends and to the effects of its chain.
 
 **Every control of a strip names itself**: resting the pointer on one shows
 what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to
@@ -436,7 +438,8 @@ each is one entry of the history.
 - **Automation** sets what a track's curves do while it plays. *Off* plays
   the strip's own values and leaves the curves as they are; *Read* plays the
   curves. In the other modes a hand on a control a curve moves (a header's
-  fader or pan) writes into the curve while the transport rolls: *Touch*
+  fader or pan, a strip's fader or send, a control of an effect in the
+  track's chain) writes into the curve while the transport rolls: *Touch*
   while it holds the control, the curve as it was once it lets go; *Latch*
   from the first touch until the transport stops, holding the last value;
   *Write* the same, from where it took the control; *Trim* while it holds

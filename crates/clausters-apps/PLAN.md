@@ -3835,8 +3835,11 @@ finished work, where a pending item reads as done.
      panel's **Plugin editor** and `open_effect_editor` open it, the
      application's engine listens to its own tag for what it moves, a
      gesture is one entry and over a curve it holds the curve's node.
-  6. ⬜ A hand's hold written by a track's write mode for a send's or an
-     effect's parameter, as for the track's own ports.
+  6. ✅ A hand's hold written by a track's write mode for a send's or an
+     effect's parameter, as for the track's own ports: a pass is named by
+     the parameter's target on the track (`automation_writing`), and a
+     trim's offset is in the unit the trim is added in. A region's and the
+     master's parameters have no mode, so a hand on them writes nothing.
   7. ⬜ A list or a switch over a curve: it is set rather than held, and
      the curve overrides it; it needs a hold of its own or a refusal.
   8. ⬜ A def that ships an interface of its own (a bundle's GuiDef) as a
