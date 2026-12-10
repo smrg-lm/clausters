@@ -1270,11 +1270,14 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * `tail` renders that many seconds past the end, for what rings on;
      * `format` is a file's sample format (`"float"`, `"int24"`, `"int16"`).
      * `tier` says how a region whose pitch is not its speed is read:
-     * `"real_time"`, as heard, or `"offline"`, the best algorithms, knowingly
+     * `"real_time"`, as heard (the algorithm {@link Multitrack.realTimeStretch}
+     * chose), or `"offline"`, the phase vocoder's offline variant, knowingly
      * not what was heard. What lands on the multitrack is one entry of the
      * history, the files the render made sources of the multitrack's folder.
-     * Resolves to the `files` written, the `sources` they are and the tier
-     * that read what it stretched (`stretched`, `null` where nothing was).
+     * Resolves to the `files` written, the `sources` they are and what read
+     * what it stretched (`stretched`, `null` where nothing was):
+     * `{ algorithm: "vocoder", variant: "real_time" }` or `"offline"`, or
+     * `{ algorithm: "wsola" }`.
      */
     async render(
         options: {

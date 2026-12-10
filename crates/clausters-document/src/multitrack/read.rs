@@ -261,12 +261,13 @@ pub fn track_reads(
                         gain,
                         level: region.level as f32,
                         // **a region whose pitch is not its speed** is read
-                        // in grains, or by the offline tier, at the pitch it
-                        // is heard at
+                        // by the tier the list names, at the pitch it is
+                        // heard at, in real time by the multitrack's choice
                         stretch: (!region.as_tape()).then(|| Stretch {
                             pitch: source_rate / rate * region.heard(),
                             formants: region.formants,
                             rate,
+                            real_time: multitrack.defaults.real_time_stretch,
                         }),
                     };
                     let placed = PlacedRegion {
@@ -302,7 +303,7 @@ pub fn track_reads(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::multitrack::{Region, TakeLane, Window};
+    use crate::multitrack::{RealTimeStretch, Region, TakeLane, Window};
     use crate::timebase::Second;
     use crate::{Lifetime, SourceRef};
 
@@ -393,6 +394,34 @@ mod tests {
         };
         let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
         assert_eq!(reads[0].regions[0].cut.level, 0.5);
+    }
+
+    /// **A region kept at its pitch is read stretched, by the algorithm the
+    /// multitrack chose for real time**; one read as a tape is not.
+    #[test]
+    fn a_region_kept_at_its_pitch_carries_the_multitrack_s_real_time_stretch() {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut kept = region(3, 1, 0.0, 1.0);
+        kept.keep_pitch = true;
+        if let Content::Window { playrate, .. } = &mut kept.content {
+            *playrate = 0.5;
+        }
+        track.take_lanes[0] = TakeLane {
+            regions: vec![kept, region(4, 1, 2.0, 1.0)],
+            ..TakeLane::new(NodeId(2))
+        };
+        let mut multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        for chosen in [RealTimeStretch::Vocoder, RealTimeStretch::Wsola] {
+            multitrack.defaults.real_time_stretch = chosen;
+            let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
+            let stretch = reads[0].regions[0].cut.stretch.expect("stretched");
+            assert_eq!(stretch.real_time, chosen);
+            assert_eq!(stretch.pitch, 1.0, "heard at its pitch");
+            assert!(reads[0].regions[1].cut.stretch.is_none(), "a tape");
+        }
     }
 
     /// **A region read backwards reads toward the source's start, and one

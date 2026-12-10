@@ -1130,7 +1130,11 @@ impl MultitrackEditor {
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
                 link_groups::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)
-                    .or_else(|| self.ruler_unit.chosen_by(verb)),
+                    .or_else(|| self.ruler_unit.chosen_by(verb))
+                    .or_else(|| {
+                        region_verbs::real_time_stretch_of(verb)
+                            .map(|s| self.multitrack().defaults.real_time_stretch == s)
+                    }),
             },
         );
         // **A render of what the hand holds needs a box held**, and a
@@ -2757,6 +2761,28 @@ impl MultitrackEditor {
             };
             return self.edited(vec![payload], label.into(), out);
         }
+        // **How a box kept at its pitch is read while it plays**: the
+        // multitrack's default, so an edit, recorded and saved with it
+        if self.window.map(i64::from) == Some(widget)
+            && let Some(chosen) = region_verbs::real_time_stretch_of(tag)
+        {
+            let mut defaults = self.multitrack().defaults.clone();
+            if defaults.real_time_stretch == chosen {
+                return (None, Vec::new());
+            }
+            defaults.real_time_stretch = chosen;
+            let payload = serde_json::to_value(MultitrackIntent::SetDefaults { defaults })
+                .unwrap_or_default();
+            let label = match chosen {
+                clausters_document::multitrack::RealTimeStretch::Vocoder => {
+                    "stretch with the phase vocoder while playing"
+                }
+                clausters_document::multitrack::RealTimeStretch::Wsola => {
+                    "stretch with WSOLA while playing"
+                }
+            };
+            return self.edited(vec![payload], label.into(), out);
+        }
         // **The other policies**: the window's own, so nothing is recorded
         if self.window.map(i64::from) == Some(widget) && policy::set(&mut self.policies, tag) {
             return (None, Vec::new());
@@ -4218,6 +4244,34 @@ mod tests {
         assert!(crossed.crossfade);
         assert!(ed.apply(&record.legs[0].backward).applied);
         assert!(ed.multitrack().defaults.crossfade, "undone");
+    }
+
+    /// **The real-time stretch's verbs are an edit of the multitrack's
+    /// defaults**: the grains chosen from the Region menu are recorded and
+    /// undone, and choosing what holds records nothing.
+    #[test]
+    fn the_real_time_stretch_is_the_multitrack_s_default() {
+        use clausters_document::multitrack::RealTimeStretch;
+        let mut ed = editor();
+        assert_eq!(
+            ed.multitrack().defaults.real_time_stretch,
+            RealTimeStretch::Vocoder
+        );
+        let menu = |tag: &str, id| event(39, id, id, crate::turn::MENU, vec![json!(tag)]);
+        let out = ed.event(&menu("stretch_wsola", 2), 2);
+        assert_eq!(
+            ed.multitrack().defaults.real_time_stretch,
+            RealTimeStretch::Wsola
+        );
+        let record = out.record.expect("recorded, so it can be undone");
+        let again = ed.event(&menu("stretch_wsola", 3), 3);
+        assert!(again.record.is_none(), "what holds is no edit");
+        assert!(ed.apply(&record.legs[0].backward).applied);
+        assert_eq!(
+            ed.multitrack().defaults.real_time_stretch,
+            RealTimeStretch::Vocoder,
+            "undone"
+        );
     }
 
     /// A report of what already holds is not an edit: nothing recorded, the

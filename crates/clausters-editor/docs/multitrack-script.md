@@ -151,6 +151,13 @@ kick.remove();                          // deleted
   `keep_pitch` (`keepPitch`), `pitch` (its transposition in semitones),
   `formants`, `matrix`, `group` and `link` are read here and changed by the
   Region menu's verbs below.
+- `multitrack.real_time_stretch` (`realTimeStretch`) is how every box whose
+  pitch is not its speed is heard while the multitrack plays: `"vocoder"`,
+  the phase vocoder's real-time variant, or `"wsola"`, WSOLA, a simpler
+  algorithm at about half the cost and well below in quality. It is the
+  Region menu's Stretch while playing, a default of the multitrack set like
+  any edit; a render read offline uses the phase vocoder's offline variant
+  whatever it says.
 - `multitrack.group(regions)`, `ungroup`, `link` and `unique` relate boxes
   to each other, each one step.
 
@@ -523,9 +530,11 @@ await editor.setQuickLink(true);
 `"file_per_region"`, `"in_place"`, `"new_track"`, `"new_lane"`),
 `originals` (`"kept"`, `"muted"`, `"removed"`), a `tail`, a file's
 `format` and the `tier` a stretched or transposed box is read with
-(`"real_time"`, as heard; `"offline"`, the best). It answers the `files` it
-wrote, the `sources` they are once they land, and `stretched`, the tier that
-read what it stretched (none where nothing was).
+(`"real_time"`, as heard, by the algorithm `real_time_stretch` chose;
+`"offline"`, the phase vocoder's offline variant). It answers the `files`
+it wrote, the `sources` they are once they land, and `stretched`, what read
+what it stretched (none where nothing was): `{"algorithm": "vocoder",
+"variant": "real_time"}` or `"offline"`, or `{"algorithm": "wsola"}`.
 
 ```python
 editor.mixdown("mix.wav", tail=2.0)                 # File > Export > Mixdown...

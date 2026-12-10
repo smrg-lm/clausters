@@ -592,13 +592,16 @@ fn amplitude_db(amplitude: f32) -> f32 {
 ///
 /// The kernel is a sinc windowed by a Kaiser window, tabulated between its
 /// zero crossings and read between two entries of the table (Smith and
-/// Gossett's method), sixteen crossings each side at a Kaiser beta of eight.
+/// Gossett's method), sixteen crossings each side at a Kaiser beta of eight,
+/// or fewer, for a reader that pays less for a wider transition and higher
+/// side lobes ([`Sinc::for_step_with`]).
 /// Its cutoff is a fraction of the input's Nyquist: one for
 /// a ratio that reads slower than the input (nothing to remove), and the
 /// ratio's inverse for one that reads faster, so the output does not alias.
 #[derive(Debug, Clone)]
 pub struct Sinc {
     cutoff: f64,
+    zeros: usize,
     table: Vec<f32>,
 }
 
@@ -606,25 +609,44 @@ pub struct Sinc {
 const SINC_ZEROS: usize = 16;
 /// Entries of [`Sinc`]'s table between two zero crossings.
 const SINC_STEPS: usize = 512;
-/// The Kaiser window's beta under [`Sinc`]: side lobes about 80 dB down.
-const SINC_BETA: f64 = 8.0;
+/// The Kaiser window's beta per zero crossing each side, under [`Sinc`]:
+/// eight at sixteen crossings, side lobes about 80 dB down; four at eight,
+/// about 45.
+const SINC_BETA_PER_ZERO: f64 = 0.5;
 
 impl Sinc {
     /// **A reader of a signal read `step` input samples a sample**: its
     /// cutoff the input's Nyquist, or lowered to the output's.
     pub fn for_step(step: f64) -> Sinc {
-        Sinc::new(if step.abs() > 1.0 {
+        Sinc::for_step_with(step, SINC_ZEROS)
+    }
+
+    /// **A reader of a signal read `step` input samples a sample, its
+    /// kernel `zeros` crossings each side** (at least two): fewer cost
+    /// less a sample and leave a wider transition below the cutoff and
+    /// higher side lobes.
+    pub fn for_step_with(step: f64, zeros: usize) -> Sinc {
+        let cutoff = if step.abs() > 1.0 {
             1.0 / step.abs()
         } else {
             1.0
-        })
+        };
+        Sinc::with_zeros(cutoff, zeros)
     }
 
     /// A reader whose cutoff is `cutoff` of the input's Nyquist (at most
     /// one).
     pub fn new(cutoff: f64) -> Sinc {
+        Sinc::with_zeros(cutoff, SINC_ZEROS)
+    }
+
+    /// A reader whose cutoff is `cutoff` of the input's Nyquist, its kernel
+    /// `zeros` crossings each side.
+    fn with_zeros(cutoff: f64, zeros: usize) -> Sinc {
         let cutoff = cutoff.clamp(1e-3, 1.0);
-        let n = SINC_ZEROS * SINC_STEPS;
+        let zeros = zeros.max(2);
+        let beta = SINC_BETA_PER_ZERO * zeros as f64;
+        let n = zeros * SINC_STEPS;
         let i0 = |x: f64| {
             // the modified Bessel function of order zero, by its series
             let (mut sum, mut term, mut k) = (1.0f64, 1.0f64, 1.0f64);
@@ -637,7 +659,7 @@ impl Sinc {
                 k += 1.0;
             }
         };
-        let norm = i0(SINC_BETA);
+        let norm = i0(beta);
         let table = (0..=n)
             .map(|i| {
                 let u = i as f64 / SINC_STEPS as f64;
@@ -646,17 +668,21 @@ impl Sinc {
                 } else {
                     (core::f64::consts::PI * u).sin() / (core::f64::consts::PI * u)
                 };
-                let x = u / SINC_ZEROS as f64;
-                let window = i0(SINC_BETA * (1.0 - x * x).max(0.0).sqrt()) / norm;
+                let x = u / zeros as f64;
+                let window = i0(beta * (1.0 - x * x).max(0.0).sqrt()) / norm;
                 (sinc * window) as f32
             })
             .collect();
-        Sinc { cutoff, table }
+        Sinc {
+            cutoff,
+            zeros,
+            table,
+        }
     }
 
     /// **How far the kernel reaches**, in input samples each side.
     pub fn reach(&self) -> usize {
-        (SINC_ZEROS as f64 / self.cutoff).ceil() as usize
+        (self.zeros as f64 / self.cutoff).ceil() as usize
     }
 
     /// **The signal at position `pos`**, its samples read through `sample`
@@ -1130,6 +1156,20 @@ mod sinc_tests {
             let want = (core::f64::consts::TAU * f * pos).sin() as f32;
             let got = sinc.at(pos, tone(f));
             assert!((got - want).abs() < 1e-3, "{pos}: {got} against {want}");
+        }
+    }
+
+    /// **A shorter kernel reads the same tone** a little less exactly,
+    /// reaching half as far.
+    #[test]
+    fn a_shorter_kernel_reads_a_tone_and_reaches_less() {
+        let sinc = Sinc::for_step_with(1.0, 8);
+        assert_eq!(sinc.reach(), 8);
+        let f = 0.05;
+        for pos in [100.0, 100.25, 100.5, 333.875] {
+            let want = (core::f64::consts::TAU * f * pos).sin() as f32;
+            let got = sinc.at(pos, tone(f));
+            assert!((got - want).abs() < 1e-2, "{pos}: {got} against {want}");
         }
     }
 

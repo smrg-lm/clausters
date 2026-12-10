@@ -2557,6 +2557,27 @@ class Multitrack:
                    "crossfade overlaps")
 
     @property
+    def real_time_stretch(self) -> str:
+        """**How a region whose pitch is not its speed is read while the
+        multitrack plays**: ``"vocoder"``, the phase vocoder's real-time
+        variant, or ``"wsola"``, WSOLA, a simpler algorithm at about half the
+        cost and well below in quality. A render that reads as heard reads
+        with it too; one read offline reads with the phase vocoder's offline
+        variant whatever this says. The vocoder unless set; set like any
+        edit -- recorded, and heard by every window over it (the Region
+        menu's Stretch while playing)."""
+        return str(self._whole()["defaults"]["real_time_stretch"])
+
+    @real_time_stretch.setter
+    def real_time_stretch(self, algorithm: str) -> None:
+        if algorithm not in ("vocoder", "wsola"):
+            raise ValueError(f"no real-time stretch {algorithm!r}: 'vocoder' or 'wsola'")
+        defaults = dict(self._whole()["defaults"])
+        defaults["real_time_stretch"] = algorithm
+        self._edit({"intent": "setdefaults", "defaults": defaults},
+                   f"stretch with {algorithm} while playing")
+
+    @property
     def default_fade(self) -> "Fade | None":
         """**The fade every region's edge has unless the region states one**:
         10 ms of equal power when nothing was set, and ``None`` for none at all

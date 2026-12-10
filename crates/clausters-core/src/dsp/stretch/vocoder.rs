@@ -1,14 +1,29 @@
-//! **The offline tier**: a phase vocoder whose phases are integrated over
-//! the time-frequency plane in the order of the magnitudes, with onsets
-//! kept and, when asked, formants.
+//! **The phase vocoder**, in its two variants: the offline one, and the
+//! real-time one the real-time tier reads with unless a multitrack asks
+//! for WSOLA. Its phases are integrated over the time-frequency plane in
+//! the order of the magnitudes, with onsets kept and, when asked, formants.
+//! The variant is the [`Tier`] it is made for; the two differ only in the
+//! sinc their result is read through and in how often the formants'
+//! envelope is measured ([`ENVELOPE_HELD`], [`REAL_TIME_ZEROS`]).
 //!
 //! # A window
 //!
 //! The input is analysed in Hann windows of [`Vocoder::size`] frames (85 ms
 //! at 48 kHz, the next power of two at other rates) and resynthesized every
-//! quarter window. Window `n` is centred at output frame `n * hop` and at
-//! input frame `n * hop / ratio`, so the output is the input `ratio` times as
-//! long, in step with it at every window.
+//! quarter window, or closer when the output is shorter than the input, so
+//! the windows analysed are never more than a quarter window apart: a
+//! compression that analysed them further apart measured its phases across
+//! a gap, and a vowel compressed to half came out far from it. Window `n` is
+//! centred at output frame `n * hop` and at input frame `n * hop / ratio`,
+//! so the output is the input `ratio` times as long, in step with it at
+//! every window.
+//!
+//! # Starting anywhere
+//!
+//! A vocoder starts at any output frame ([`Vocoder::starting_at`]): a few
+//! windows before it, from the analysis phases, as an onset does, so the
+//! frame is made by windows that are all there. A reader that locates
+//! starts a new one there rather than running one through what it skipped.
 //!
 //! Each bin's **instantaneous frequency** is measured from a second analysis
 //! a sixteenth of a window later, whatever the hop between two windows is,
@@ -57,12 +72,11 @@
 //! the peak after them: a voice shifted with its formants kept came out
 //! with its lowest partial up to 15 dB too loud.
 
-use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::collections::VecDeque;
 use std::f64::consts::{PI, TAU};
 
-use super::Stretch;
+use super::{Stretch, Tier};
 use crate::dsp::fft::{FftScratch, irfft_with, rfft_with};
 use crate::dsp::resample::Sinc;
 use crate::dsp::window::Window;
@@ -88,6 +102,14 @@ const ENVELOPE_STEP: f64 = 2.0;
 
 const ENVELOPE_CLOSE: f64 = 0.23;
 
+/// **Windows the formants' envelope is held for in real time**: measured
+/// on one, used on this many.
+const ENVELOPE_HELD: usize = 4;
+
+/// **Zero crossings of the reading sinc in real time**: half the offline
+/// tier's.
+const REAL_TIME_ZEROS: usize = 8;
+
 /// How many recent windows an onset is measured against.
 const FLUX_MEMORY: usize = 8;
 
@@ -98,26 +120,21 @@ pub trait Input {
     fn read(&mut self, channel: usize, first: i64, out: &mut [f32]);
 }
 
-/// A bin taken from the heap: its weight, whether it is the last window's,
-/// and which.
-#[derive(Clone, Copy, PartialEq)]
-struct Taken(f32, bool, usize);
-
-impl Eq for Taken {}
-
-impl PartialOrd for Taken {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
+/// **A bin taken from the heap**, packed in one word so the heap compares
+/// integers: its weight (a positive float's bits order as the float does),
+/// then the last window's before this one's, then the lower bin first.
+fn taken(weight: f32, before: bool, bin: usize) -> u64 {
+    (u64::from(weight.max(0.0).to_bits()) << 32)
+        | (u64::from(before) << 31)
+        | (0x7FFF_FFFF - bin as u64)
 }
 
-impl Ord for Taken {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.0
-            .total_cmp(&other.0)
-            .then(self.1.cmp(&other.1))
-            .then(other.2.cmp(&self.2))
-    }
+/// What [`taken`] packed: whether the bin is the last window's, and which.
+fn untaken(word: u64) -> (bool, usize) {
+    (
+        (word >> 31) & 1 == 1,
+        (0x7FFF_FFFF - (word & 0x7FFF_FFFF)) as usize,
+    )
 }
 
 /// **A phase vocoder over `channels` channels**, run window by window from
@@ -130,6 +147,13 @@ pub struct Vocoder {
     transposition: f64,
     formants: bool,
     order: usize,
+    /// Windows the formants' envelope is used on once measured.
+    envelope_held: usize,
+    /// The weights the last envelope measured, and on how many windows
+    /// they have been used.
+    shape: Option<(Vec<f64>, usize)>,
+    /// What the overlap-add is scaled by, for the hop's overlap.
+    scale: f32,
     window: Vec<f32>,
     /// The next window to analyse.
     next: i64,
@@ -153,17 +177,26 @@ pub struct Vocoder {
 impl Vocoder {
     /// **A vocoder of an input at `rate` frames a second**, its output
     /// `ratio` times as long, to be read at a transposition of
-    /// `transposition` (one: none), keeping the formants or not.
+    /// `transposition` (one: none), keeping the formants or not, in the
+    /// settings of `tier`, from the input's start.
     pub fn new(
         channels: usize,
         rate: f64,
         ratio: f64,
         transposition: f64,
         formants: bool,
+        tier: Tier,
     ) -> Vocoder {
         let channels = channels.max(1);
         let size = Self::size(rate);
-        let hop = size / 4;
+        let ratio = ratio.clamp(1.0 / 16.0, 16.0);
+        // a quarter window, or a power of two finer when the output is
+        // shorter, so the analysis never steps more than a quarter window
+        let finer = (1.0 / ratio).ceil().max(1.0) as usize;
+        let hop = size / (4 * finer.next_power_of_two());
+        // the squared Hann windows overlap-add to 3/8 of the window over
+        // the hop
+        let scale = (hop as f64 / (0.375 * size as f64)) as f32;
         let mut window = vec![0.0; size];
         Window::Hann.fill(&mut window);
         let bins = size / 2 + 1;
@@ -171,10 +204,16 @@ impl Vocoder {
             channels,
             size,
             hop,
-            ratio: ratio.clamp(1.0 / 16.0, 16.0),
+            ratio,
             transposition,
             formants: formants && (transposition - 1.0).abs() > 1e-9,
             order: ((rate * ENVELOPE_SECONDS).round() as usize).clamp(4, size / 4),
+            envelope_held: match tier {
+                Tier::RealTime => ENVELOPE_HELD,
+                Tier::Offline => 1,
+            },
+            shape: None,
+            scale,
             window,
             next: -1,
             phases: vec![0.0; bins],
@@ -202,6 +241,24 @@ impl Vocoder {
     /// How many output frames a window is resynthesized apart.
     pub fn hop(&self) -> usize {
         self.hop
+    }
+
+    /// **Starts again so output frame `frame` is made whole**: the first
+    /// window a few before the last one that does not reach it, from the
+    /// analysis phases. Every frame from `frame` on is final once
+    /// [`Self::next`] has handed it out.
+    pub fn starting_at(&mut self, frame: i64) {
+        let hop = self.hop as i64;
+        let overlap = (self.size / self.hop) as i64;
+        let n = (frame + self.size as i64 / 2).div_euclid(hop) - overlap - 2;
+        self.next = n;
+        self.started = false;
+        self.flux.clear();
+        self.onset_before = false;
+        self.shape = None;
+        for acc in &mut self.acc {
+            acc.fill(0.0);
+        }
     }
 
     /// **The next output frames, made final by one more window**: the first
@@ -262,7 +319,7 @@ impl Vocoder {
             let mut loudest = (0usize, -1.0f64);
             for (c, spectrum) in self.spectra.iter().enumerate() {
                 let (re, im) = bin(spectrum, k);
-                let m = re.hypot(im);
+                let m = (re * re + im * im).sqrt();
                 weight[k] += m as f32;
                 if m > loudest.1 {
                     loudest = (c, m);
@@ -303,30 +360,38 @@ impl Vocoder {
         if self.started && !onset {
             self.integrate(&weight, &phase_a, &omega, &mut phase_s);
         }
-        // the formants: what the envelope will be moved from, over it here
-        let shape = if self.formants {
-            Some(self.formant_weights(&weight))
-        } else {
-            None
-        };
+        // the formants: what the envelope will be moved from, over it here,
+        // measured again once it has been used on the windows it is held for
+        if self.formants {
+            match &mut self.shape {
+                Some((_, used)) if *used < self.envelope_held => *used += 1,
+                _ => self.shape = Some((self.formant_weights(&weight), 1)),
+            }
+        }
+        let shape = self.shape.as_ref().map(|(s, _)| s);
         // each channel resynthesized, keeping its phase relative to the
-        // reference's
-        let scale = 1.0 / 1.5;
+        // reference's: every channel's bin turned by what the reference's
+        // phase moved by, one rotation a bin whatever the channels
+        let rotation: Vec<(f64, f64)> = (0..bins)
+            .map(|k| {
+                let g = shape.map_or(1.0, |s| s[k]);
+                let (sin, cos) = (phase_s[k] - phase_a[k]).sin_cos();
+                (g * cos, g * sin)
+            })
+            .collect();
+        let scale = self.scale;
         for c in 0..self.channels {
             let spec = &self.spectra[c];
             let frame = &mut self.frame;
-            for k in 0..bins {
+            for (k, &(rc, rs)) in rotation.iter().enumerate() {
                 let (re, im) = bin(spec, k);
-                let g = shape.as_ref().map_or(1.0, |s: &Vec<f64>| s[k]);
                 if k == 0 {
-                    frame[0] = (re * g) as f32;
+                    frame[0] = (re * shape.map_or(1.0, |s| s[0])) as f32;
                 } else if k == bins - 1 {
-                    frame[1] = (re * g) as f32;
+                    frame[1] = (re * shape.map_or(1.0, |s| s[k])) as f32;
                 } else {
-                    let m = re.hypot(im) * g;
-                    let p = im.atan2(re) + phase_s[k] - phase_a[k];
-                    frame[2 * k] = (m * p.cos()) as f32;
-                    frame[2 * k + 1] = (m * p.sin()) as f32;
+                    frame[2 * k] = (re * rc - im * rs) as f32;
+                    frame[2 * k + 1] = (re * rs + im * rc) as f32;
                 }
             }
             irfft_with(&self.frame, &mut self.read, &mut self.scratch);
@@ -355,12 +420,12 @@ impl Vocoder {
         let mut heap = BinaryHeap::with_capacity(2 * bins);
         for k in 1..bins - 1 {
             if todo[k] && self.weight[k] > floor {
-                heap.push(Taken(self.weight[k], true, k));
+                heap.push(taken(self.weight[k], true, k));
             }
         }
         let from_before = |k: usize| self.phases[k] + hop * 0.5 * (self.omega[k] + omega[k]);
         while left > 0 {
-            let Some(Taken(_, before, k)) = heap.pop() else {
+            let Some((before, k)) = heap.pop().map(untaken) else {
                 // an island no loud bin reaches: advanced from the last
                 // window alone
                 let Some(k) = (1..bins - 1)
@@ -372,7 +437,7 @@ impl Vocoder {
                 phase_s[k] = from_before(k);
                 todo[k] = false;
                 left -= 1;
-                heap.push(Taken(weight[k], false, k));
+                heap.push(taken(weight[k], false, k));
                 continue;
             };
             if before {
@@ -380,7 +445,7 @@ impl Vocoder {
                     phase_s[k] = from_before(k);
                     todo[k] = false;
                     left -= 1;
-                    heap.push(Taken(weight[k], false, k));
+                    heap.push(taken(weight[k], false, k));
                 }
                 continue;
             }
@@ -391,7 +456,7 @@ impl Vocoder {
                 phase_s[nb] = phase_s[k] + princarg(phase_a[nb] - phase_a[k]);
                 todo[nb] = false;
                 left -= 1;
-                heap.push(Taken(weight[nb], false, nb));
+                heap.push(taken(weight[nb], false, nb));
             }
         }
     }
@@ -492,9 +557,9 @@ fn princarg(phase: f64) -> f64 {
     phase - TAU * ((phase + PI) / TAU).floor()
 }
 
-/// **A region's content read through the offline tier**: the vocoder over
-/// its source from its start, read at its pitch by the windowed-sinc
-/// reader, one frame of the track at a time.
+/// **A region's content read through the vocoder**: the vocoder over its
+/// source, started where it is first read, read at its pitch by the
+/// windowed-sinc reader, one frame of the track at a time.
 pub struct Stretched {
     vocoder: Vocoder,
     sinc: Sinc,
@@ -508,26 +573,45 @@ pub struct Stretched {
 /// last, for the channels read after the first.
 const KEEP: i64 = 1 << 17;
 
+/// **How many windows ahead of what it holds a reader may ask** before the
+/// vocoder starts again there rather than running on through them: a start
+/// costs about six.
+const JUMP_WINDOWS: i64 = 8;
+
 impl Stretched {
     /// **A region of a source `channels` wide at `source_rate`** read at
     /// `speed` frames of the source a frame of the track, its content heard
-    /// as `stretch` says.
-    pub fn new(channels: usize, source_rate: f64, speed: f64, stretch: &Stretch) -> Stretched {
+    /// as `stretch` says, in the settings of `tier`, to be read first from
+    /// frame `from` (counted from the region's zero).
+    pub fn new(
+        channels: usize,
+        source_rate: f64,
+        speed: f64,
+        stretch: &Stretch,
+        tier: Tier,
+        from: f64,
+    ) -> Stretched {
         let pitch = stretch.pitch.abs().max(1e-6);
         let speed = speed.abs().max(1e-6);
         // read `pitch` frames of the result a frame of the track: a tape's
         // reading of a source the stretch made `pitch / speed` times as long
         let transposition = pitch * stretch.rate() / source_rate.max(1.0);
-        let vocoder = Vocoder::new(
+        let mut vocoder = Vocoder::new(
             channels,
             source_rate,
             pitch / speed,
             transposition,
             stretch.formants,
+            tier,
         );
+        let sinc = match tier {
+            Tier::RealTime => Sinc::for_step_with(pitch, REAL_TIME_ZEROS),
+            Tier::Offline => Sinc::for_step(pitch),
+        };
+        vocoder.starting_at((from * pitch).floor() as i64 - sinc.reach() as i64);
         Stretched {
             vocoder,
-            sinc: Sinc::for_step(pitch),
+            sinc,
             pitch,
             held: vec![VecDeque::new(); channels.max(1)],
             first: i64::MIN,
@@ -535,9 +619,10 @@ impl Stretched {
     }
 
     /// **Frames `from..from + out.len()` of channel `channel`**, counted
-    /// from the region's zero (a frame of the track may fall between two), the vocoder run on from `input` as far as
-    /// they need. `false` when the vocoder has gone past them: a reader
-    /// that went back starts a new one.
+    /// from the region's zero (a frame of the track may fall between two),
+    /// the vocoder run on from `input` as far as they need. `false` when
+    /// the vocoder has gone past them or they are far ahead of it: a reader
+    /// that located starts a new one from them.
     pub fn read(
         &mut self,
         from: f64,
@@ -548,8 +633,11 @@ impl Stretched {
         let reach = self.sinc.reach() as i64;
         let low = (from * self.pitch).floor() as i64 - reach;
         let high = ((from + out.len() as f64) * self.pitch).ceil() as i64 + reach + 1;
-        if self.first != i64::MIN && low < self.first {
-            return false;
+        if self.first != i64::MIN {
+            let ahead = JUMP_WINDOWS * self.vocoder.hop as i64;
+            if low < self.first || low > self.first + self.held[0].len() as i64 + ahead {
+                return false;
+            }
         }
         while self.first == i64::MIN || self.first + (self.held[0].len() as i64) < high {
             let (base, frames) = self.vocoder.next(input);
@@ -635,7 +723,7 @@ mod tests {
             rate: 48_000.0,
             frames: i64::MAX,
         };
-        let mut v = Vocoder::new(1, 48_000.0, 1.0, 1.0, false);
+        let mut v = Vocoder::new(1, 48_000.0, 1.0, 1.0, false, Tier::Offline);
         let mut out = Vec::new();
         let mut at = 0;
         while at < 30_000 {
@@ -655,11 +743,15 @@ mod tests {
         assert!(err < 1e-3, "{err}");
     }
 
-    /// **Stretched, a tone keeps its pitch and its level**, twice as long
-    /// and two-thirds as long; its channels keep their relation.
+    /// **Stretched, a tone keeps its pitch and its level**, twice as long,
+    /// two-thirds as long and a quarter as long, in either tier's settings,
+    /// whole from the first frame read; its channels keep their relation.
     #[test]
     fn a_stretched_tone_keeps_its_pitch() {
-        for speed in [0.5, 1.5] {
+        for (speed, tier) in [0.5, 1.5, 4.0]
+            .into_iter()
+            .flat_map(|speed| [Tier::RealTime, Tier::Offline].map(|tier| (speed, tier)))
+        {
             let mut tone = Tone {
                 freq: 440.0,
                 rate: 48_000.0,
@@ -669,16 +761,26 @@ mod tests {
                 pitch: 1.0,
                 formants: false,
                 rate: 48_000.0,
+                real_time: Default::default(),
             };
-            let mut s = Stretched::new(2, 48_000.0, speed, &stretch);
+            let mut s = Stretched::new(2, 48_000.0, speed, &stretch, tier, 48_000.0);
             let mut left = vec![0.0; 24_000];
             let mut right = vec![0.0; 24_000];
             assert!(s.read(48_000.0, 0, &mut tone, &mut left));
             assert!(s.read(48_000.0, 1, &mut tone, &mut right));
             let f = frequency(&left, 48_000.0);
-            assert!((f - 440.0).abs() < 1.0, "speed {speed}: {f} Hz");
+            assert!((f - 440.0).abs() < 1.0, "{tier:?} speed {speed}: {f} Hz");
             let level = rms(&left);
-            assert!((level - 0.5 / 2f64.sqrt()).abs() < 0.03, "{level}");
+            assert!(
+                (level - 0.5 / 2f64.sqrt()).abs() < 0.03,
+                "{tier:?} speed {speed}: {level}"
+            );
+            // whole from the first frame read
+            let first = rms(&left[..1024]);
+            assert!(
+                (first - 0.5 / 2f64.sqrt()).abs() < 0.05,
+                "{tier:?} speed {speed}: {first} at the start"
+            );
             // the right channel is half a radian ahead
             let lag = (0..40)
                 .map(|d| {
@@ -706,8 +808,9 @@ mod tests {
             pitch: q,
             formants: true,
             rate: 48_000.0,
+            real_time: Default::default(),
         };
-        let mut s = Stretched::new(1, 48_000.0, 1.0, &stretch);
+        let mut s = Stretched::new(1, 48_000.0, 1.0, &stretch, Tier::Offline, 48_000.0);
         let mut out = vec![0.0; 24_000];
         assert!(s.read(48_000.0, 0, &mut tone, &mut out));
         let f = frequency(&out, 48_000.0);
@@ -750,8 +853,9 @@ mod tests {
             pitch: 2.0,
             formants: true,
             rate: 48_000.0,
+            real_time: Default::default(),
         };
-        let mut s = Stretched::new(1, 48_000.0, 1.0, &stretch);
+        let mut s = Stretched::new(1, 48_000.0, 1.0, &stretch, Tier::Offline, 48_000.0);
         let mut out = vec![0.0; 24_000];
         assert!(s.read(48_000.0, 0, &mut Comb, &mut out));
         let low = level_at(&out, 440.0);
@@ -762,9 +866,9 @@ mod tests {
         );
     }
 
-    /// A reader that goes back is told to start again.
+    /// A reader that goes back, or jumps far ahead, is told to start again.
     #[test]
-    fn going_back_past_what_is_held_starts_again() {
+    fn a_reader_that_locates_starts_again() {
         let mut tone = Tone {
             freq: 440.0,
             rate: 48_000.0,
@@ -774,10 +878,16 @@ mod tests {
             pitch: 1.0,
             formants: false,
             rate: 48_000.0,
+            real_time: Default::default(),
         };
-        let mut s = Stretched::new(1, 48_000.0, 0.8, &stretch);
+        let mut s = Stretched::new(1, 48_000.0, 0.8, &stretch, Tier::RealTime, 400_000.0);
         let mut out = vec![0.0; 1024];
         assert!(s.read(400_000.0, 0, &mut tone, &mut out));
         assert!(!s.read(0.0, 0, &mut tone, &mut out));
+        assert!(s.read(401_024.0, 0, &mut tone, &mut out), "on from there");
+        assert!(
+            !s.read(1_000_000.0, 0, &mut tone, &mut out),
+            "far ahead, it starts again rather than run through"
+        );
     }
 }

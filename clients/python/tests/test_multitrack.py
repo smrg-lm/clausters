@@ -134,6 +134,12 @@ def test_each_field_is_written_through_the_multitrack_s_own_verb():
     assert multitrack.default_fade is None
     assert multitrack.write()["defaults"]["fade"] is None
     assert not multitrack.crossfade, "one default set leaves the other"
+    assert multitrack.real_time_stretch == "vocoder", "the vocoder unless set"
+    multitrack.real_time_stretch = "wsola"
+    assert multitrack.real_time_stretch == "wsola"
+    assert multitrack.write()["defaults"]["real_time_stretch"] == "wsola"
+    with pytest.raises(ValueError, match="no real-time stretch"):
+        multitrack.real_time_stretch = "grains"
     assert multitrack.version > 1, "every edit moves the multitrack's version"
 
 

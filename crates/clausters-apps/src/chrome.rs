@@ -291,6 +291,12 @@ fn region_menu(app: App) -> Vec<Value> {
     menu.push(sep());
     menu.push(entry(app, "reverse"));
     menu.extend(entries(&["keep_pitch", "keep_formants"]));
+    // how a box kept at its pitch is read while the multitrack plays: the
+    // multitrack's default
+    menu.push(sub(
+        "Stretch while playing",
+        entries(&["stretch_vocoder", "stretch_wsola"]),
+    ));
     menu.push(sub(
         "Channels",
         entries(&[

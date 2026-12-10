@@ -2975,6 +2975,29 @@ export class Multitrack implements CurveHolder {
     }
 
     /**
+     * **How a region whose pitch is not its speed is read while the
+     * multitrack plays**: `"vocoder"`, the phase vocoder's real-time variant,
+     * or `"wsola"`, WSOLA, a simpler algorithm at about half the cost and well
+     * below in quality. A render that reads as heard reads with it too; one
+     * read offline reads with the phase vocoder's offline variant whatever
+     * this says. The vocoder unless set; set like any edit -- recorded, and
+     * heard by every window over it (the Region menu's Stretch while
+     * playing).
+     */
+    get realTimeStretch(): "vocoder" | "wsola" {
+        const chosen = (this.#whole().defaults as Extra).real_time_stretch;
+        return chosen === "wsola" ? "wsola" : "vocoder";
+    }
+
+    set realTimeStretch(algorithm: "vocoder" | "wsola") {
+        if (algorithm !== "vocoder" && algorithm !== "wsola") {
+            throw new Error(`no real-time stretch ${JSON.stringify(algorithm)}: "vocoder" or "wsola"`);
+        }
+        const defaults: Extra = { ...(this.#whole().defaults as Extra), real_time_stretch: algorithm };
+        this.editIntent({ intent: "setdefaults", defaults }, `stretch with ${algorithm} while playing`);
+    }
+
+    /**
      * **The fade every region's edge has unless the region states one**: 10 ms
      * of equal power when nothing was set, and `undefined` for none at all in
      * this multitrack, where a region that states nothing meets the silence

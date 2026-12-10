@@ -2710,6 +2710,51 @@ default and absolutely with a modifier, as the field does.
   *(Done 2026-12-06 as `X57`, with the host's G67-G69: the layers are
   kept as decided above.)*
 
+- ✅ **The real-time stretch sounds far below the offline one** *(the
+  user, 2026-12-10, by ear on the stretch example)*. The grains of the
+  real-time tier (`clausters_core::dsp::stretch::grains`) roughen a
+  mixture or a glide, since one slide per grain cannot put every partial
+  in phase; their chain restarts every block for locating, a join that may
+  not meet; and a transposition reads them linearly, with no anti-alias.
+  The reader reads ahead of the playhead, so a vocoder fits the real-time
+  tier too, its phases reset where a reader locates.
+  **Measured 2026-12-10**, through the take reader, against outputs
+  synthesized at the target length and pitch (a chord of harmonic tones, a
+  glide, noise bursts, a vowel with vibrato under three formants), by the
+  mean log-spectral distance over 85 ms windows (dB, lower is closer):
+  - a chord stretched 0.5 to 3 times: grains 1.6-2.7, vocoder 1.0-1.3; a
+    glide: 0.32-0.48 against 0.09-0.14; a vowel: 4.7-7.1 against 2.6-6.3;
+  - transposed -12 to +12 semitones, a glide: grains 0.26-0.80, getting
+    worse upward, vocoder 0.08-0.18; a vowel upward 5.3-8.2 against
+    2.5-2.9, but **downward the vocoder is worse** (4.0-4.1 against
+    3.1-3.6): a transposition down compresses first, and the vocoder's
+    compression is its weak side (a vowel at 0.5 times: 5.1);
+  - noise bursts: the grains double every burst once the factor leaves
+    1 (the spectral error is above the burst's own energy at any factor
+    from 0.75); the vocoder smears them less near 1 and as much at 3.
+  The grains lose everywhere but downward transposition. The measure also
+  found the vocoder's kept formants wrong (the lowest partial up to 15 dB
+  loud), fixed on the day. Still to decide: whether the real-time tier
+  becomes the vocoder, and the vocoder's compression (an analysis hop no
+  wider than a quarter of the window when it shortens).
+  **Done 2026-12-10, as the user chose after the measure**: the phase
+  vocoder is the real-time tier's algorithm and WSOLA stays as a simpler
+  one, chosen for the whole multitrack (`Defaults::real_time_stretch`, the
+  Region menu's Stretch while playing, `Multitrack.real_time_stretch` in
+  both clients). The vocoder is one algorithm in two variants, which the
+  application, the API and the render's report name as such: the
+  real-time one reads through a sinc of eight zero crossings and measures
+  the formants' envelope every fourth window, the offline one sixteen and
+  every window; their results measure within a hair of each other and are
+  not the same. It starts anywhere, a few windows before the frame a
+  reader locates to, from a phase reset. Its compression analyses windows
+  no more than a quarter window apart (the hop made finer by powers of
+  two), which brought a vowel transposed down from 4.1 to 3.0-3.9 dB. Its
+  cost fell to about twice WSOLA's (2.1 against 1.05 % of a core a
+  channel, stretched by 1.5; 4.1 with formants), from packing the heap's
+  keys into integers, one rotation a bin for every channel's
+  resynthesis, and the variants' settings.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

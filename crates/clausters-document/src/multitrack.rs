@@ -46,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use clausters_core::dsp::channel_matrix::ChannelMatrix;
+pub use clausters_core::dsp::stretch::RealTimeStretch;
 
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
@@ -1595,6 +1596,14 @@ pub struct Defaults {
     /// no region, only the edits that follow. On when a file names nothing.
     #[serde(default = "on", skip_serializing_if = "is_on")]
     pub crossfade: bool,
+    /// **How a region whose pitch is not its speed is read while the
+    /// multitrack plays**: by the phase vocoder's real-time variant, unless
+    /// this asks for WSOLA, a simpler algorithm at about half the cost and
+    /// well below in quality. A render that reads as heard reads with it
+    /// too; one read offline reads with the phase vocoder's offline variant
+    /// whatever this says. The vocoder when a file names nothing.
+    #[serde(default, skip_serializing_if = "is_vocoder")]
+    pub real_time_stretch: RealTimeStretch,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1617,11 +1626,16 @@ fn is_on(value: &bool) -> bool {
     crate::value::omits() && *value
 }
 
+fn is_vocoder(value: &RealTimeStretch) -> bool {
+    crate::value::omits() && *value == RealTimeStretch::Vocoder
+}
+
 impl Default for Defaults {
     fn default() -> Self {
         Self {
             fade: default_fade(),
             crossfade: true,
+            real_time_stretch: RealTimeStretch::Vocoder,
             extra: Extra::new(),
         }
     }
@@ -2108,6 +2122,20 @@ mod tests {
         assert_eq!(written["defaults"]["fade"], serde_json::Value::Null);
         let back: Multitrack = serde_json::from_value(written).unwrap();
         assert_eq!(back.defaults.fade, None);
+    }
+
+    /// **The real-time stretch is the vocoder unless a file says grains**,
+    /// and a file that keeps the vocoder does not write it.
+    #[test]
+    fn the_real_time_stretch_is_written_only_when_it_is_the_grains() {
+        let plain = Multitrack::default();
+        assert_eq!(plain.defaults.real_time_stretch, RealTimeStretch::Vocoder);
+        let mut grains = Multitrack::default();
+        grains.defaults.real_time_stretch = RealTimeStretch::Wsola;
+        let written = serde_json::to_value(&grains).unwrap();
+        assert_eq!(written["defaults"]["real_time_stretch"], "wsola");
+        let back: Multitrack = serde_json::from_value(written).unwrap();
+        assert_eq!(back.defaults.real_time_stretch, RealTimeStretch::Wsola);
     }
 
     /// Every neighbour counts: what an edit that touched them all asks.

@@ -2508,3 +2508,20 @@ included, with no message to a server, and an offline render's tier is a
 field of the render, not a second engine. A server that wants the same
 shift on a live input reads the same module.
 
+**Revised the same day, after a measure** (the user's choice). WSOLA
+measured well below the vocoder for every material but a voice moved
+down, and was heard so. **The real-time tier reads with the phase
+vocoder** unless the multitrack asks for WSOLA, which stays as a simpler
+algorithm, chosen for the whole multitrack (`Defaults::real_time_stretch`)
+because its cost, about half, is a property of how many stretched boxes
+play at once, not of one box. The vocoder is **one algorithm in two
+variants**, and the application, the API and a render's report name them
+so: the real-time variant reads through a shorter sinc and measures the
+formants' envelope every fourth window; the two measure within a hair of
+each other but are not the same result, so neither replaced the other.
+The vocoder does not locate exactly as the grains do: a reader that
+locates starts it a few windows before the frame, from a phase reset,
+which is what an onset does, so a frame reached by a jump can differ from
+the same frame played through. That is accepted where it happens, at a
+discontinuity the transport made; what played through stays continuous.
+

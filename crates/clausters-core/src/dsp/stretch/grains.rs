@@ -254,6 +254,7 @@ mod tests {
             pitch,
             formants: false,
             rate: 48_000.0,
+            real_time: crate::dsp::stretch::RealTimeStretch::Wsola,
         }
     }
 

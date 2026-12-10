@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use clausters_core::dsp::stretch::Tier;
+use clausters_core::dsp::stretch::{RealTimeStretch, Tier, reading};
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::EffectDef;
@@ -101,8 +101,8 @@ pub struct Made {
 /// steps that write them, and where a process reads from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendering {
-    /// What its progress and its report say: what it is, and the tier
-    /// that read what it stretched.
+    /// What its progress and its report say: what it is, and the algorithm
+    /// and its variant that read what it stretched.
     pub label: String,
     pub asked: Asked,
     pub jobs: Vec<Job>,
@@ -149,12 +149,15 @@ pub fn prepare(
         }
     };
     let tier = asked.tier();
-    // **the render says which tier read what it stretched**, where it
-    // stretched anything
-    let label = if jobs.iter().any(|job| stretches(&job.multitrack)) {
-        format!("{}, stretched {}", asked.label(), tier.name())
-    } else {
-        asked.label().to_string()
+    // **the render says which algorithm, in which variant, read what it
+    // stretched**, where it stretched anything
+    let label = match jobs.iter().find(|job| stretches(&job.multitrack)) {
+        Some(job) => format!(
+            "{}, stretched with {}",
+            asked.label(),
+            reading(tier, job.multitrack.defaults.real_time_stretch)
+        ),
+        None => asked.label().to_string(),
     };
     let mut chosen = HashSet::new();
     let mut made = Vec::with_capacity(jobs.len());
@@ -297,12 +300,26 @@ impl Rendering {
             .iter()
             .filter_map(|m| m.source.map(|s| s.0))
             .collect();
-        let tier = self
+        // the algorithm, and the phase vocoder's variant, that read what it
+        // stretched
+        let stretched = self
             .jobs
             .iter()
-            .any(|job| stretches(&job.multitrack))
-            .then(|| self.asked.tier().name());
-        serde_json::json!({ "files": files, "sources": sources, "stretched": tier })
+            .find(|job| stretches(&job.multitrack))
+            .map(
+                |job| match (self.asked.tier(), job.multitrack.defaults.real_time_stretch) {
+                    (Tier::Offline, _) => {
+                        serde_json::json!({ "algorithm": "vocoder", "variant": "offline" })
+                    }
+                    (Tier::RealTime, RealTimeStretch::Vocoder) => {
+                        serde_json::json!({ "algorithm": "vocoder", "variant": "real_time" })
+                    }
+                    (Tier::RealTime, RealTimeStretch::Wsola) => {
+                        serde_json::json!({ "algorithm": "wsola" })
+                    }
+                },
+            );
+        serde_json::json!({ "files": files, "sources": sources, "stretched": stretched })
     }
 }
 
@@ -334,5 +351,120 @@ fn job_file_name(name: &str) -> String {
         "render".into()
     } else {
         named
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clausters_document::multitrack::{Content, Region, TakeLane, Track, Window};
+    use clausters_document::timebase::Second;
+    use clausters_document::{Lifetime, SourceRef};
+
+    /// A multitrack of one track whose one region is kept at its pitch,
+    /// read in real time with `real_time`.
+    fn kept(real_time: RealTimeStretch) -> Multitrack {
+        let content = Content::Window {
+            window: Window {
+                source: SourceRef {
+                    source: SourceId(1),
+                    lifetime: Lifetime::Session,
+                    generation: 0,
+                    range: None,
+                },
+                start: 0.0,
+                duration: 1.0,
+            },
+            playrate: 0.5,
+            args: clausters_document::Opaque::none(),
+            looping: false,
+        };
+        let mut region = Region::new(NodeId(3), Second(0.0), Second(2.0), content);
+        region.keep_pitch = true;
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track.take_lanes[0] = TakeLane {
+            regions: vec![region],
+            ..TakeLane::new(NodeId(2))
+        };
+        let mut multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        multitrack.defaults.real_time_stretch = real_time;
+        multitrack
+    }
+
+    /// **A render that stretched says with which algorithm, and which of
+    /// the phase vocoder's variants**: in its label and in its answer.
+    #[test]
+    fn a_render_says_which_algorithm_and_variant_stretched() {
+        let shapes = HashMap::from([(
+            SourceId(1),
+            SourceShape {
+                channels: 1,
+                frames: 48_000,
+                rate: 48_000.0,
+            },
+        )]);
+        let sources = Arc::new(BTreeMap::from([(
+            SourceId(1),
+            PlacedSource::File(TakeFile {
+                path: "/nowhere.wav".into(),
+                peaks: None,
+                channels: 1,
+                frames: 48_000,
+                rate: 48_000.0,
+            }),
+        )]));
+        for (tier, real_time, words, answer) in [
+            (
+                Tier::RealTime,
+                RealTimeStretch::Vocoder,
+                "the phase vocoder, real-time variant",
+                serde_json::json!({ "algorithm": "vocoder", "variant": "real_time" }),
+            ),
+            (
+                Tier::RealTime,
+                RealTimeStretch::Wsola,
+                "WSOLA",
+                serde_json::json!({ "algorithm": "wsola" }),
+            ),
+            (
+                Tier::Offline,
+                RealTimeStretch::Wsola,
+                "the phase vocoder, offline variant",
+                serde_json::json!({ "algorithm": "vocoder", "variant": "offline" }),
+            ),
+        ] {
+            let asked = Asked::Render {
+                render: Render {
+                    tier,
+                    ..Render::mixdown()
+                },
+                path: Some("/nowhere/out.wav".into()),
+                format: None,
+            };
+            let held = Held {
+                rate: 48_000.0,
+                shapes: &shapes,
+                sources: Arc::clone(&sources),
+                defs: HashMap::new(),
+                sends: Vec::new(),
+            };
+            let mut next = 10;
+            let rendering = prepare(asked, &kept(real_time), None, held, &mut || {
+                next += 1;
+                SourceId(next)
+            })
+            .expect("it prepares");
+            assert!(
+                rendering
+                    .label
+                    .ends_with(&format!("stretched with {words}")),
+                "{}",
+                rendering.label
+            );
+            assert_eq!(rendering.answer()["stretched"], answer);
+        }
     }
 }

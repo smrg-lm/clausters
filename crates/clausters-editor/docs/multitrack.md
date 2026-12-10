@@ -153,10 +153,14 @@ step of the undo history.
   faster. A stretch turns it on. The inspector's **Pitch** transposes the
   box by semitones whatever its speed, and **Keep the formants** keeps the
   colour of a voice where it was when it is transposed. A box whose pitch is
-  not its speed is heard through algorithms that work while it plays, from
-  wherever the transport is; a render may use better ones (see
-  [Rendering](#rendering)), and they keep the formants, which the real-time
-  ones move with the pitch.
+  not its speed is heard while it plays, from wherever the transport is,
+  through the algorithm **Stretch while playing** chooses for the whole
+  multitrack: the **phase vocoder, real-time variant**, or **WSOLA**, a
+  simpler algorithm at about half the cost and well below in quality (a
+  chord roughened, an attack doubled), which moves the formants with the
+  pitch. A render may read with the **phase vocoder's offline variant** (see
+  [Rendering](#rendering)): the same algorithm as the real-time variant,
+  which costs a little more and keeps the formants more closely.
   **Channels** chooses how its channels reach the track: as recorded,
   swapped, both into one, the left only or the right only; **Invert the
   polarity** turns its samples upside down. **Normalize** sets its level so
@@ -307,10 +311,12 @@ already chosen:
   plays.
 - **What it rendered is**: kept, muted or removed. A **tail** renders past
   the end for what rings on, and the **sample format** is a file's.
-- **Stretched boxes are read**: in real time, as heard, so the render is
-  what the transport played; or offline, with the best algorithms, which the
-  render is then knowingly not. A render that reads a stretched or
-  transposed box says which in its progress (*Render, stretched offline*).
+- **Stretched boxes are read**: **as heard, in real time**, so the render is
+  what the transport played (the algorithm Stretch while playing chose); or
+  with the **phase vocoder, offline variant**, which the render is then
+  knowingly not. A render that reads a stretched or transposed box says
+  with what in its progress (*Render, stretched with the phase vocoder,
+  offline variant*).
 
 **File → Export → Mixdown...** renders the master over everything to one
 file, and **Stems...** each track through the master, a file each, aligned

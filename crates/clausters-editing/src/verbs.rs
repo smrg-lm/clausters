@@ -402,6 +402,21 @@ pub const MULTITRACK: &[Verb] = &[
     verb("reverse", &[], "Reverse"),
     verb("keep_pitch", &[], "Keep the pitch"),
     verb("keep_formants", &[], "Keep the formants"),
+    // how a box kept at its pitch is read while the multitrack plays, the
+    // multitrack's default: the phase vocoder's real-time variant, or WSOLA,
+    // a simpler algorithm
+    choice(
+        "real_time_stretch",
+        "stretch_vocoder",
+        &[],
+        "Phase vocoder, real-time variant",
+    ),
+    choice(
+        "real_time_stretch",
+        "stretch_wsola",
+        &[],
+        "WSOLA, simpler and lighter",
+    ),
     verb("channels_normal", &[], "Channels as recorded"),
     verb("channels_swap", &[], "Swap the channels"),
     verb("channels_mono", &[], "Mono"),

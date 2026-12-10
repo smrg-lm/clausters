@@ -1513,11 +1513,12 @@ holds what is open.
   stretch and the pitch shift of a region are the core's
   (`clausters_core::dsp::stretch`), read by the application's take reader;
   the server has none. What a server would use them for is a signal it does
-  not hold whole: a live input or a bus shifted in pitch as it plays. The
-  real-time tier's grains fit a UGen (a delay line long enough for a grain
-  and its slide, the slides planned as it goes); the open questions are its
-  latency against the slide's search, and whether it is a UGen or a def of
-  the catalog the effects panel offers.
+  not hold whole: a live input or a bus shifted in pitch as it plays.
+  WSOLA fits a UGen (a delay line long enough for a grain and its slide,
+  the slides planned as it goes), and so does the phase vocoder's
+  real-time variant, at a window's latency (85 ms); the open questions are
+  that latency against WSOLA's, and whether it is a UGen or a def of the
+  catalog the effects panel offers.
 - ⬜ **Recording, monitoring and playback aligned as one model of the
   transport's latencies** *(asked by the user, 2026-10-23, deciding the
   disk readers' cue)*. Nothing compensates a recording yet: a take recorded

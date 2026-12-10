@@ -90,8 +90,10 @@ pub const FORMAT: &str = "format";
 /// The render's field of which tier reads a box whose pitch is not its
 /// speed.
 pub const TIER: &str = "tier";
-/// The tiers, as the form words them, in the order of `Tier`'s kinds.
-pub const TIERS: &[&str] = &["In real time, as heard", "Offline, the best"];
+/// The tiers, as the form words them, in the order of `Tier`'s kinds: as
+/// heard (the phase vocoder's real-time variant, or WSOLA, as the
+/// multitrack plays), or the phase vocoder's offline variant.
+pub const TIERS: &[&str] = &["As heard, in real time", "Phase vocoder, offline variant"];
 /// What a render takes in, as the form words it, in the order of
 /// `clausters_document::multitrack::render::Scope`'s kinds.
 pub const SCOPES: &[&str] = &[

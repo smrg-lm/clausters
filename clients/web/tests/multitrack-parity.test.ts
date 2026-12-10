@@ -240,6 +240,16 @@ test("each field is written through the multitrack's own verb", () => {
     assert.equal(multitrack.defaultFade, undefined);
     assert.equal((multitrack.write().defaults as { fade?: unknown }).fade, null);
     assert.equal(multitrack.crossfade, false, "one default set leaves the other");
+    assert.equal(multitrack.realTimeStretch, "vocoder", "the vocoder unless set");
+    multitrack.realTimeStretch = "wsola";
+    assert.equal(multitrack.realTimeStretch, "wsola");
+    assert.equal(
+        (multitrack.write().defaults as { real_time_stretch?: string }).real_time_stretch,
+        "wsola",
+    );
+    assert.throws(() => {
+        multitrack.realTimeStretch = "grains" as "wsola";
+    }, /no real-time stretch/);
     assert.ok(multitrack.version > 1, "every edit moves the multitrack's version");
 });
 

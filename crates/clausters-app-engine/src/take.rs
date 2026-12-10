@@ -35,7 +35,7 @@ use clausters::dsp::fed::{Fed, Feeder, feed};
 use clausters_core::dsp::resample::Interpolator;
 use clausters_core::dsp::stretch::grains::{self, Grains};
 use clausters_core::dsp::stretch::vocoder::{Input, Stretched};
-use clausters_core::dsp::stretch::{Stretch, Tier};
+use clausters_core::dsp::stretch::{RealTimeStretch, Stretch, Tier};
 use clausters_core::formats::pcm::{Layout, Reader};
 use clausters_core::takes::regions::RegionSpan;
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
@@ -333,8 +333,9 @@ pub struct PlacedRead {
 }
 
 /// **A region read at a pitch that is not its speed**, by the tier its
-/// track is read with: its grains and the slides planned for them, or the
-/// offline tier's vocoder, run on from the region's start as it is read.
+/// track is read with: its grains and the slides planned for them, when
+/// the multitrack reads real time in grains, or the vocoder, started where
+/// it is first read and run on as it is read.
 struct Stretching {
     tier: Tier,
     grains: Grains,
@@ -351,7 +352,7 @@ impl std::fmt::Debug for Stretching {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Stretching")
             .field("tier", &self.tier)
-            .field("grains", &self.grains)
+            .field("wsola", &self.grains)
             .finish_non_exhaustive()
     }
 }
@@ -489,13 +490,12 @@ impl PlacedRead {
                 let (lo, hi) = (region.first().max(at), region.end().min(end));
                 if hi > lo {
                     let part = &mut out[(lo - at) as usize..(hi - at) as usize];
-                    match stretching.tier {
-                        Tier::RealTime => {
-                            self.grained(i, stretching, lo, channel, &reads, part, files)
-                        }
-                        Tier::Offline => {
-                            self.vocoded(i, stretching, lo, channel, &reads, part, files)
-                        }
+                    let grains = stretching.tier == Tier::RealTime
+                        && stretching.stretch.real_time == RealTimeStretch::Wsola;
+                    if grains {
+                        self.grained(i, stretching, lo, channel, &reads, part, files)
+                    } else {
+                        self.vocoded(i, stretching, lo, channel, &reads, part, files)
                     }
                 }
                 continue;
@@ -638,10 +638,11 @@ impl PlacedRead {
         plan
     }
 
-    /// **Region `i` read by the offline tier** onto `out`, frames of the
-    /// track from `lo`, channel `channel`, from the source channels
-    /// `reads`: the region's vocoder run on from its start, and started
-    /// again when the reader went back past what it holds.
+    /// **Region `i` read by the vocoder** onto `out`, frames of the track
+    /// from `lo`, channel `channel`, from the source channels `reads`, in
+    /// the settings of the region's tier: the region's vocoder run on from
+    /// where it was first read, and started again where the reader went
+    /// when it went back past what it holds or far ahead of it.
     #[allow(clippy::too_many_arguments)] // the render's own state, passed down
     fn vocoded(
         &self,
@@ -664,15 +665,17 @@ impl PlacedRead {
             span: Vec::new(),
         };
         let mut held = stretching.offline.lock().expect("offline");
+        let from = region.inner(lo);
         let made = || {
             Stretched::new(
                 stretching.width,
                 stretching.source_rate,
                 cut.step,
                 &stretching.stretch,
+                stretching.tier,
+                from,
             )
         };
-        let from = region.inner(lo);
         let mut each: Vec<(usize, Vec<f32>)> = Vec::with_capacity(reads.len());
         for &sc in reads {
             let mut z = vec![0.0f32; out.len()];
@@ -1352,8 +1355,8 @@ mod tests {
     }
 
     /// A stereo tone at 440 Hz, two seconds of it, read twice as slow and
-    /// kept at its pitch, through `tier`.
-    fn slowed(name: &str, tier: Tier) -> (PlacedRead, String) {
+    /// kept at its pitch, through `tier`, real time by `real_time`.
+    fn slowed(name: &str, tier: Tier, real_time: RealTimeStretch) -> (PlacedRead, String) {
         let rate = 48_000.0;
         let path = wide_file(name, 48_000, 96_000, 2, |f, c| {
             let phase = if c == 1 { 0.5 } else { 0.0 };
@@ -1365,6 +1368,7 @@ mod tests {
             pitch: 1.0,
             formants: false,
             rate,
+            real_time,
         });
         let mut list = placed_over(&path, 96_000, 2, rate, cut);
         list.tier = tier;
@@ -1374,11 +1378,16 @@ mod tests {
     }
 
     /// **A region kept at its pitch is heard at it**, twice as long, in
-    /// both tiers, its channels a half radian apart as they were.
+    /// both tiers and by both real-time algorithms, its channels a half
+    /// radian apart as they were.
     #[test]
     fn a_region_kept_at_its_pitch_is_heard_at_it() {
-        for (name, tier) in [("rt", Tier::RealTime), ("off", Tier::Offline)] {
-            let (read, path) = slowed(name, tier);
+        for (name, tier, real_time) in [
+            ("rt", Tier::RealTime, RealTimeStretch::Vocoder),
+            ("wsola", Tier::RealTime, RealTimeStretch::Wsola),
+            ("off", Tier::Offline, RealTimeStretch::Vocoder),
+        ] {
+            let (read, path) = slowed(name, tier, real_time);
             let left = read.read(60_000, 24_000, 0);
             let right = read.read(60_000, 24_000, 1);
             let f = frequency(&left, 48_000.0);
@@ -1401,17 +1410,34 @@ mod tests {
         }
     }
 
-    /// **The real-time tier locates anywhere**: frames read starting in
-    /// the middle are the frames read on the way there.
+    /// **The grains locate exactly**: frames read starting in the middle
+    /// are the frames read on the way there.
     #[test]
     fn grains_read_from_the_middle_are_the_ones_read_through() {
-        let (read, path) = slowed("locate", Tier::RealTime);
+        let grains = RealTimeStretch::Wsola;
+        let (read, path) = slowed("locate", Tier::RealTime, grains);
         let through: Vec<f32> = (0..20).flat_map(|n| read.read(n * 4096, 4096, 0)).collect();
-        let (fresh, path2) = slowed("locate2", Tier::RealTime);
+        let (fresh, path2) = slowed("locate2", Tier::RealTime, grains);
         let middle = fresh.read(50_000, 8_192, 0);
         assert_eq!(&through[50_000..58_192], &middle[..]);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&path2);
+    }
+
+    /// **The vocoder in real time locates anywhere**: a reader that starts
+    /// in the middle, jumps far ahead or goes back hears the tone at its
+    /// pitch and level from the first frame it reads.
+    #[test]
+    fn the_vocoder_in_real_time_is_whole_wherever_a_reader_goes() {
+        let (read, path) = slowed("vlocate", Tier::RealTime, RealTimeStretch::Vocoder);
+        for at in [50_000, 140_000, 10_000, 12_000] {
+            let x = read.read(at, 4_096, 0);
+            let f = frequency(&x, 48_000.0);
+            assert!((f - 440.0).abs() < 3.0, "at {at}: {f} Hz");
+            let level = (x[..1_024].iter().map(|v| v * v).sum::<f32>() / 1_024.0).sqrt();
+            assert!((level - 0.354).abs() < 0.05, "at {at}: {level}");
+        }
+        let _ = std::fs::remove_file(&path);
     }
 
     /// **A take read at a rate other than its file's** is the same take

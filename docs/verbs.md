@@ -129,6 +129,8 @@ The verdict is one of three:
 | `multitrack` | `reverse` | `MultitrackEditor.reverse` | `MultitrackEditor.reverse` | **api**: on the structure, `Region.reverse` reads it |
 | `multitrack` | `keep_pitch` | `MultitrackEditor.keep_pitch` | `MultitrackEditor.keepPitch` | **api**: on the structure, `Region.keep_pitch` reads it |
 | `multitrack` | `keep_formants` | `MultitrackEditor.keep_formants` | `MultitrackEditor.keepFormants` | **api**: on the structure, `Region.formants` reads it |
+| `multitrack` | `stretch_vocoder` | `Multitrack.real_time_stretch` | `Multitrack.realTimeStretch` | **api**: `real_time_stretch = "vocoder"`, the phase vocoder's real-time variant; a default of the multitrack |
+| `multitrack` | `stretch_wsola` | `Multitrack.real_time_stretch` | `Multitrack.realTimeStretch` | **api**: `real_time_stretch = "wsola"`, the simpler algorithm; a default of the multitrack |
 | `multitrack` | `channels_normal` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("normal")`; on the structure, `Region.matrix` reads it |
 | `multitrack` | `channels_swap` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("swap")` |
 | `multitrack` | `channels_mono` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("mono")` |

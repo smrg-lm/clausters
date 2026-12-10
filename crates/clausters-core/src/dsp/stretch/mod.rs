@@ -157,46 +157,63 @@
 //! the window's: a Kaiser window of beta 8 over 16 zero crossings each side
 //! keeps the images about 80 dB down.
 //!
-//! # What is implemented: two tiers
+//! # What is implemented: one algorithm in two variants, and a simpler one
 //!
 //! A region is heard while it is edited, in real time, from wherever the
 //! transport is, and is rendered offline, from its start, where cost does not
-//! matter. The best method for one is unfit for the other, so there are two
-//! tiers, and each use says which it reads with ([`Tier`]):
+//! matter. Each use says which tier it reads with ([`Tier`]). The offline
+//! tier reads with the phase vocoder's offline variant; the real-time tier
+//! with the phase vocoder's real-time variant, or with WSOLA, a simpler
+//! algorithm, when the multitrack asks for it ([`RealTimeStretch`]).
 //!
-//! - **The real-time tier** ([`grains`]) is WSOLA. It locates anywhere: each
-//!   grain's slide is planned in blocks of [`grains::BLOCK`] grains, each
-//!   block's chain started [`grains::WARM`] grains before its first from a
-//!   grain taken where it belongs, so a block is a function of the source
-//!   alone and the same frame is the same sample whether the transport
-//!   arrived there or started there. Its channels stay together: the slides
-//!   are planned once, on the channels' sum, and every channel reads its
-//!   grains at the same places, so a stereo image does not wander. A pitch
-//!   is the grains read at the pitch's speed (linear interpolation, as every
-//!   real-time reader reads), so formants move with the pitch in this tier.
-//! - **The offline tier** ([`vocoder`]) is a phase vocoder whose phases are
-//!   integrated over the time-frequency plane in the order of the
-//!   magnitudes, as Prusa and Holighaus (2017) do, with one choice of its own
-//!   stated there: the step from a bin to its neighbour in one window keeps
-//!   the phase difference the analysis measured between them, which is
-//!   identity phase locking's relation (Laroche and Dolson, 1999) applied
-//!   by the heap rather than around picked peaks, and needs no constant of
-//!   the window. Its channels share one phase integration, made on their
-//!   sum, each channel keeping its own phase relative to the sum, so the
-//!   image is kept. An onset found by a rectified spectral flux resets the
-//!   phases (Duxbury, Davies and Sandler, 2002). Formants are kept, when a
-//!   region asks, by the true envelope (Robel and Rodet, 2005). The pitch is
-//!   the result read at a ratio by the windowed-sinc reader
-//!   ([`crate::dsp::resample::Sinc`]).
+//! - **The phase vocoder** ([`vocoder`]). Its phases are integrated over
+//!   the time-frequency plane in the order of the magnitudes, as Prusa and
+//!   Holighaus (2017) do, with one choice of its own stated there: the step
+//!   from a bin to its neighbour in one window keeps the phase difference
+//!   the analysis measured between them, which is identity phase locking's
+//!   relation (Laroche and Dolson, 1999) applied by the heap rather than
+//!   around picked peaks, and needs no constant of the window. Its channels
+//!   share one phase integration, made per bin on the loudest channel, each
+//!   channel keeping its own phase relative to that one, so the image is
+//!   kept. An onset found by a rectified spectral flux resets the phases
+//!   (Duxbury, Davies and Sandler, 2002). Formants are kept, when a region
+//!   asks, by the true envelope (Robel and Rodet, 2005). The pitch is the
+//!   result read at a ratio by the windowed-sinc reader
+//!   ([`crate::dsp::resample::Sinc`]). It starts anywhere: a reader that
+//!   locates starts it a few windows before the frame, from a phase reset,
+//!   which is what an onset does.
 //!
-//! Neither tier is used for a region that reads its source as a tape (its
+//!   Its two variants differ in two settings and in nothing else. The
+//!   **offline variant** reads its result through a sinc of sixteen zero
+//!   crossings each side and measures the formants' envelope on every
+//!   window; the **real-time variant** through one of eight, and measures
+//!   the envelope every fourth window. Measured against outputs synthesized
+//!   at the target, the two are within a hair of each other, but their
+//!   results are not the same: the real-time variant costs a little less,
+//!   and half as much when it keeps formants.
+//! - **WSOLA** ([`grains`]), another algorithm, simpler, for real time
+//!   only: about half the vocoder's real-time cost and well below its
+//!   quality (a chord or a glide roughened, an attack doubled), for a
+//!   multitrack whose stretched regions are too many for the vocoder in
+//!   real time. It locates exactly: each grain's slide is planned in blocks
+//!   of [`grains::BLOCK`] grains, each block's chain started
+//!   [`grains::WARM`] grains before its first from a grain taken where it
+//!   belongs, so a block is a function of the source alone and the same
+//!   frame is the same sample whether the transport arrived there or
+//!   started there. Its channels stay together: the slides are planned once,
+//!   on the channels' sum, and every channel reads its grains at the same
+//!   places. A pitch is the grains read at the pitch's speed (linear
+//!   interpolation, as every real-time reader reads), so formants move with
+//!   the pitch.
+//!
+//! None of them reads a region that reads its source as a tape (its
 //! pitch is its speed): that stays the linear reading every reader of a
 //! buffer makes, so nothing that played before sounds different now.
 
 pub mod grains;
 pub mod vocoder;
 
-/// **Which algorithms read a region whose pitch is not its speed**: the
+/// **Which tier reads a region whose pitch is not its speed**: the
 /// real-time tier a reader that follows a transport plays, or the offline
 /// tier a render runs from the region's start.
 #[derive(
@@ -204,24 +221,65 @@ pub mod vocoder;
 )]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
-    /// WSOLA, planned so it locates anywhere ([`grains`]): what is heard
-    /// while a multitrack plays, and what a render that sounds as it was
-    /// heard reads.
+    /// What is heard while a multitrack plays, and what a render that
+    /// sounds as it was heard reads: the algorithm the multitrack chose
+    /// for real time ([`RealTimeStretch`]).
     #[default]
     RealTime,
-    /// The phase vocoder with its phases integrated over the plane, onsets
-    /// kept and formants when asked ([`vocoder`]): a render's, knowingly not
-    /// what was heard.
+    /// The phase vocoder's offline variant ([`vocoder`]): a render's, at its
+    /// best, knowingly not what was heard.
     Offline,
 }
 
 impl Tier {
-    /// Its name, as a render's form and its report say it.
+    /// Its name, as a render's form says it.
     pub fn name(self) -> &'static str {
         match self {
             Tier::RealTime => "real time",
             Tier::Offline => "offline",
         }
+    }
+}
+
+/// **Which algorithm the real-time tier reads with**: a multitrack's
+/// choice, the phase vocoder's real-time variant unless it asks for WSOLA.
+///
+/// The phase vocoder is one algorithm in two variants: the real-time one
+/// reads its result through a shorter sinc and measures the formants'
+/// envelope every fourth window, which costs about half and measures
+/// within a hair of the offline one, but is not the same result. WSOLA is
+/// another algorithm, simpler, for real time only: about half the real-time
+/// variant's cost again, and well below it in quality.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RealTimeStretch {
+    /// The phase vocoder's real-time variant ([`vocoder`]).
+    #[default]
+    Vocoder,
+    /// WSOLA ([`grains`]), the simpler algorithm.
+    Wsola,
+}
+
+impl RealTimeStretch {
+    /// Its name as a file and a client write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            RealTimeStretch::Vocoder => "vocoder",
+            RealTimeStretch::Wsola => "wsola",
+        }
+    }
+}
+
+/// **The algorithm and the variant that read a region in `tier`**, when the
+/// multitrack reads real time with `real_time`: what a render says it
+/// read with.
+pub fn reading(tier: Tier, real_time: RealTimeStretch) -> &'static str {
+    match (tier, real_time) {
+        (Tier::Offline, _) => "the phase vocoder, offline variant",
+        (Tier::RealTime, RealTimeStretch::Vocoder) => "the phase vocoder, real-time variant",
+        (Tier::RealTime, RealTimeStretch::Wsola) => "WSOLA",
     }
 }
 
@@ -238,8 +296,10 @@ pub struct Stretch {
     /// over the track's for a region kept at its pitch.
     pub pitch: f64,
     /// Whether the spectral envelope stays where it is when the pitch moves.
-    /// The offline tier keeps it; the real-time tier moves it with the pitch.
+    /// The phase vocoder keeps it; WSOLA moves it with the pitch.
     pub formants: bool,
+    /// The algorithm the real-time tier reads with.
+    pub real_time: RealTimeStretch,
     /// The rate the track is read at, in frames a second: what the grains'
     /// and the windows' lengths are measured against.
     pub rate: f64,

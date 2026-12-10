@@ -12,11 +12,14 @@ sounds, and a box **transposed** sounds higher or lower and lasts as long:
 - The inspector's **Pitch** transposes a box by semitones, and **Keep the
   formants** keeps the colour of a voice where it was; the Region menu's
   **Keep the pitch** turns the stretch on and off.
-- While the multitrack plays, a stretched or transposed box is read in
-  grains that follow the transport from wherever it is. A **render** may
-  read it with better algorithms instead, which also keep the formants:
+- While the multitrack plays, a stretched or transposed box is read from
+  wherever the transport is by the algorithm the Region menu's **Stretch
+  while playing** chooses for the whole multitrack: the **phase vocoder,
+  real-time variant**, or **WSOLA**, a simpler algorithm, about half the
+  cost and well below in quality. A **render** may read it with the **phase
+  vocoder's offline variant** instead, the same algorithm at its best:
   Process > Render... asks how stretched boxes are read, and the render
-  says which it used.
+  says with what.
 
 The script renders a phrase (a glide pulsing twice a second), places it on
 three tracks, stretches the second to one and a half times its length,
@@ -27,8 +30,11 @@ of the history.
 What to do in the window:
 
 - **Play**: the first track pulses twice a second; the second pulses
-  slower at the same pitch; the third pulses as fast as the first, a fourth
-  higher; the render under the second is the second, read offline.
+  slower at the same pitch; the third, the render, is the second read by
+  the offline variant; the last pulses as fast as the first, a fourth
+  higher.
+- **Region > Stretch while playing > WSOLA**, and play again: the second
+  and the last tracks roughen, the render does not.
 - **Ctrl** and a drag on the end of a box: it stretches as the hand pulls.
   Without Ctrl the same drag trims it.
 - Ctrl+Z takes back each.
@@ -102,12 +108,14 @@ editor.stretch(1.5, regions=[slow])
 editor.transpose(5, regions=[high])
 editor.keep_formants(True, regions=[high])
 print("slow:", slow.length, "kept at its pitch:", slow.keep_pitch)
+print("heard while playing with:", multitrack.real_time_stretch)
 print("high:", high.pitch, "semitones, formants kept:", high.formants)
 
 # %% [markdown]
 # ## Rendered offline
 # The stretched box rendered with its effects onto a new track below its
-# own, read by the offline tier; the answer says which tier read it.
+# own, read by the phase vocoder's offline variant; the answer says with
+# what.
 
 # %%
 answer = editor.render(scope="regions", regions=[slow], tap="clip",

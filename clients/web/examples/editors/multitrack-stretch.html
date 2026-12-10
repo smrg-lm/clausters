@@ -31,10 +31,13 @@ a press makes there, a trim or a stretch with Ctrl. The inspector's
 <b>Pitch</b> transposes a box by semitones, and <b>Keep the formants</b> keeps
 the colour of a voice where it was; the Region menu's <b>Keep the pitch</b>
 turns the stretch on and off. While the multitrack plays, a stretched or
-transposed box is read in grains that follow the transport from wherever it
-is; a <b>render</b> may read it with better algorithms instead, which also
-keep the formants: Process &gt; Render... asks how stretched boxes are read,
-and the render says which it used.
+transposed box is read from wherever the transport is by the algorithm the
+Region menu's <b>Stretch while playing</b> chooses for the whole multitrack:
+the <b>phase vocoder, real-time variant</b>, or <b>WSOLA</b>, a simpler
+algorithm, about half the cost and well below in quality. A <b>render</b> may
+read it with the <b>phase vocoder's offline variant</b> instead, the same
+algorithm at its best: Process &gt; Render... asks how stretched boxes are
+read, and the render says with what.
 
 The page renders a phrase (a glide pulsing twice a second), places it on three
 tracks, stretches the second to one and a half times its length, transposes
@@ -42,8 +45,10 @@ the third up a fourth keeping its formants, and renders the stretched box
 offline onto a new track below its own. Each act is one entry of the history.
 
 What to do in the window: <b>play</b>, and the first track pulses twice a
-second, the second slower at the same pitch, the third as fast as the first a
-fourth higher, and the render under the second is the second read offline;
+second, the second slower at the same pitch, the third, the render, is the
+second read by the offline variant, and the last pulses as fast as the first,
+a fourth higher; <b>Region &gt; Stretch while playing &gt; WSOLA</b>, and
+play again: the second and the last tracks roughen, the render does not;
 <b>Ctrl</b> and a drag on the end of a box stretches it as the hand pulls,
 and without Ctrl the same drag trims it. Ctrl+Z takes back each.</div>
 
@@ -133,15 +138,16 @@ and without Ctrl the same drag trims it. Ctrl+Z takes back each.</div>
         await editor.transpose(5, { regions: [high] });
         await editor.keepFormants(true, { regions: [high] });
         log(`slow: ${slow.length} kept at its pitch: ${slow.keepPitch}`);
+        log(`heard while playing with: ${multitrack.realTimeStretch}`);
         log(`high: ${high.pitch} semitones, formants kept: ${high.formants}`);
 
         // ---- rendered offline ----
         // The stretched box rendered with its effects onto a new track below
-        // its own, read by the offline tier; the answer says which tier read
-        // it.
+        // its own, read by the phase vocoder's offline variant; the answer
+        // says with what.
         const answer = await editor.render({ scope: "regions", regions: [slow], tap: "clip",
                                              destination: "new_track", tier: "offline" });
-        log(`rendered, stretched ${answer.stretched}`);
+        log(`rendered, stretched ${JSON.stringify(answer.stretched)}`);
 
         log("play, and pull an edge with Ctrl");
         // The script's ending: there `wait()` blocks so the process stays alive

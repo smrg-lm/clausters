@@ -11,7 +11,7 @@ use clausters_core::analysis::statistics::amplitude;
 use clausters_document::multitrack::area::Policies;
 use clausters_document::multitrack::behaviour::Facet;
 use clausters_document::multitrack::regions::{self, Edge, Kin};
-use clausters_document::multitrack::{Content, Lock, Region, Timebase};
+use clausters_document::multitrack::{Content, Lock, RealTimeStretch, Region, Timebase};
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, SourceId};
 use clausters_editing::conversation::Correction;
@@ -75,7 +75,25 @@ pub const VERBS: &[&str] = &[
 /// `stretch` and `transpose`, which name their factor and their semitones
 /// (a hand stretches by an edge and transposes in the inspector).
 pub fn is_verb(tag: &str) -> bool {
-    VERBS.contains(&tag) || matches!(tag, "nudge" | "slip" | "align" | "stretch" | "transpose")
+    VERBS.contains(&tag)
+        || matches!(tag, "nudge" | "slip" | "align" | "stretch" | "transpose")
+        || real_time_stretch_of(tag).is_some()
+}
+
+/// **How a box kept at its pitch is read while the multitrack plays**, by
+/// its verbs: the phase vocoder's real-time variant, or WSOLA, the simpler
+/// algorithm. The multitrack's own default, so each is an edit.
+pub const REAL_TIME_STRETCHES: [(&str, RealTimeStretch); 2] = [
+    ("stretch_vocoder", RealTimeStretch::Vocoder),
+    ("stretch_wsola", RealTimeStretch::Wsola),
+];
+
+/// The real-time stretch `tag` chooses, if it is one of its verbs.
+pub fn real_time_stretch_of(tag: &str) -> Option<RealTimeStretch> {
+    REAL_TIME_STRETCHES
+        .iter()
+        .find(|(v, _)| *v == tag)
+        .map(|(_, s)| *s)
 }
 
 /// **What a verb over regions is handed by a script**, beside its name: the
