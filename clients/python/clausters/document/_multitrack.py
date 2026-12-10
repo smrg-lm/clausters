@@ -1197,7 +1197,8 @@ class Region(_Held):
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
                   "fade_in", "fade_out", "muted", "level", "pan", "color",
                   "automation", "snap", "lock", "timebase", "reverse", "matrix",
-                  "group", "link", "effects", "processed")
+                  "group", "link", "effects", "processed", "keep_pitch", "pitch",
+                  "formants")
 
 
 class Regions:

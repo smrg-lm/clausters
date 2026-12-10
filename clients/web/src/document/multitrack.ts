@@ -1088,7 +1088,7 @@ abstract class Held {
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
     "fade_in", "fade_out", "muted", "level", "pan", "color", "automation",
     "snap", "lock", "timebase", "reverse", "matrix", "group", "link", "effects",
-    "processed",
+    "processed", "keep_pitch", "pitch", "formants",
 ];
 
 /** The fields a track writes under their own names. */
