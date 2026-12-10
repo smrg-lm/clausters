@@ -51,10 +51,12 @@ impl Multitrack {
         // Adding a track and adding a curve are two gestures, and the second
         // one is the `A` beside it.
         made.curves = false;
+        let name = made.name.clone();
         self.tracks.insert(at, made);
         // The hand keeps hold of what it asked for, and the boxes it was
         // holding are on rows that may have moved under them.
         self.track = Some(at);
+        self.held_tracks = vec![name];
         self.selected.clear();
         Claim::Take(Take {
             events: self.tracks_event(),
@@ -69,15 +71,24 @@ impl Multitrack {
     /// tracks, and a track that is not in it is gone with its contents. So this
     /// sends one payload where a removal per box would send two and undo in
     /// two steps.
+    ///
+    /// **The tracks held by their headers go together**, or the one the hand
+    /// last pointed at when none is held.
     pub(super) fn remove_track(&mut self) -> Option<Events> {
         let at = self.track?;
         if at >= self.tracks.len() {
             return None;
         }
-        let name = self.tracks.remove(at).name;
-        self.clips.retain(|c| c.track != name);
+        let mut names = self.held_track_names();
+        if names.is_empty() {
+            names.push(self.tracks[at].name.clone());
+        }
+        let first = self.tracks.iter().position(|t| names.contains(&t.name))?;
+        self.tracks.retain(|t| !names.contains(&t.name));
+        self.clips.retain(|c| !names.contains(&c.track));
         self.selected.clear();
-        self.track = (!self.tracks.is_empty()).then(|| at.min(self.tracks.len() - 1));
+        self.held_tracks.clear();
+        self.track = (!self.tracks.is_empty()).then(|| first.min(self.tracks.len() - 1));
         Some(self.tracks_event())
     }
 
@@ -149,6 +160,34 @@ impl Multitrack {
             .filter_map(|&i| self.clips.get(i))
             .map(|clip| clip.name.clone())
             .collect()
+    }
+
+    /// **The tracks held by their headers**, in the stack's order, and only
+    /// those still in it.
+    pub(super) fn held_track_names(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .filter(|t| self.held_tracks.contains(&t.name))
+            .map(|t| t.name.clone())
+            .collect()
+    }
+
+    /// **The tracks held, when they changed since they were last told**, as
+    /// `"tracks_marked"` and their names, for an owner that follows them.
+    /// Told at the press that changed them as well as at a gesture's end, so
+    /// the owner knows the hold before any edit the same gesture makes.
+    pub(super) fn take_track_marks(&mut self) -> Option<Vec<OscType>> {
+        if !self.tell_marks {
+            return None;
+        }
+        let tracks = self.held_track_names();
+        if self.told_tracks.as_ref() == Some(&tracks) {
+            return None;
+        }
+        let mut args = vec![OscType::String("tracks_marked".into())];
+        args.extend(tracks.iter().cloned().map(OscType::String));
+        self.told_tracks = Some(tracks);
+        Some(args)
     }
 
     /// **Whether box `name`'s window wraps** -- what the `loops` prop names.

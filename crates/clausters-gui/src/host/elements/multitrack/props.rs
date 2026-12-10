@@ -118,6 +118,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .and_then(parse::truthy)
             .unwrap_or(false),
         told: None,
+        held_tracks: Vec::new(),
+        told_tracks: None,
         meters: parse_meters(props),
         zoom: HashMap::new(),
         curve_zoom: HashMap::new(),
@@ -130,6 +132,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snap: number_f64(props, "snap", 0.0).max(0.0),
         editor: EditorProps::parse(props, RulerY::Off),
         sizing: None,
+        carrying: None,
         comping: None,
         landing: None,
         label: label(props),
@@ -156,6 +159,14 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     made.mark_steps();
     if let Some(lists) = props.get("lists") {
         made.set_lists(parse_lists(lists));
+    }
+    // **What the hand holds, as the owner states it**: a window composed
+    // again keeps the boxes and the tracks held, and their owner's own hold
+    // is not told back
+    for key in ["selected", "held_tracks"] {
+        if let Some(v) = props.get(key) {
+            made.set(key, v);
+        }
     }
     made.state_heights();
     made.state_curve_heights();
@@ -679,6 +690,22 @@ impl Multitrack {
                     .collect();
                 // a hold set from outside is the owner's own, not told back
                 self.told = Some(self.held_names());
+                true
+            }
+            "held_tracks" => {
+                // The tracks to hold by their headers, by name, as `selected`
+                // holds boxes
+                self.held_tracks = parse::as_array_props("held_tracks", v)
+                    .get("held_tracks")
+                    .and_then(Value::as_array)
+                    .map(|list| {
+                        list.iter()
+                            .map(|n| n.as_str().map_or_else(|| n.to_string(), str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                // a hold set from outside is the owner's own, not told back
+                self.told_tracks = Some(self.held_track_names());
                 true
             }
             "tell_marks" => {

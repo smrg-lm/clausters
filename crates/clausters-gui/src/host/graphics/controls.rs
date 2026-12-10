@@ -1886,6 +1886,7 @@ mod tests {
             curve: 0.0,
             exponential: false,
             step: 0.0,
+            default: None,
             label: Some("cutoff".into()),
             text_size: Metrics::default().text_scale,
         };

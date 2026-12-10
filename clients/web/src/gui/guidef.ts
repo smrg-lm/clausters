@@ -2085,11 +2085,18 @@ export interface RangeOptions extends WidgetOptions {
      */
     step?: number;
     value?: number;
+    /**
+     * The value a **double click** puts back -- a fader's unity, a pan's
+     * centre -- reported as any change is; built from a def's control, it is
+     * the control's default. Without one, a double click is a press.
+     */
+    default?: number;
     textSize?: number;
 }
 
 function rangeProps(options: RangeOptions): [Props, Props] {
-    const { label: text, min, max, curve, warp, step, value, textSize, ...rest } = options;
+    const { label: text, min, max, curve, warp, step, value, default: reset, textSize, ...rest } =
+        options;
     return [
         rest,
         drop([
@@ -2100,6 +2107,7 @@ function rangeProps(options: RangeOptions): [Props, Props] {
             ["warp", warp],
             ["step", step],
             ["value", value],
+            ["default", reset],
             ["text_size", textSize],
         ]),
     ];
@@ -2198,6 +2206,7 @@ function fromControl(
         ["name", control.name],
         ["label", control.name],
         ["value", control.default],
+        ["default", control.default],
         ["min", lo],
         ["max", hi],
         ["step", step],

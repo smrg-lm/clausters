@@ -1749,6 +1749,10 @@ impl Range {
             curve: number(props, "curve", 0.0),
             exponential: props.get("warp").and_then(Value::as_str) == Some("exp"),
             step: number(props, "step", 0.0),
+            default: props
+                .get("default")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32),
             label: label(props),
             text_size: text_size(props),
         }

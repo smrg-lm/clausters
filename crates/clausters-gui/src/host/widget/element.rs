@@ -2357,12 +2357,13 @@ pub trait Element: fmt::Debug {
 
     /// **What the hand marked, when it changed since the element last said
     /// so** -- for an element whose owner follows its selection (a roll asked
-    /// to tell its marks): the report to send, or `None`. The machine asks at
-    /// the end of every gesture and every key, so a click, a marquee, a key
-    /// and a verb are told alike; a mark set from outside (`/gui_set
-    /// selected`) is the owner's own and is not told back.
-    fn take_marks(&mut self) -> Option<Vec<OscType>> {
-        None
+    /// to tell its marks): the reports to send, one per kind of thing marked
+    /// (a multitrack's boxes and its tracks), none when nothing changed. The
+    /// machine asks at the end of every gesture and every key, so a click, a
+    /// marquee, a key and a verb are told alike; a mark set from outside
+    /// (`/gui_set selected`) is the owner's own and is not told back.
+    fn take_marks(&mut self) -> Vec<Vec<OscType>> {
+        Vec::new()
     }
 
     /// **A command of this element's own**, by name: what an entry of its

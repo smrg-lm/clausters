@@ -141,6 +141,9 @@ impl Element for Knob {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
+        if let Some(reset) = control::reset(&mut self.range, input) {
+            return reset;
+        }
         let size = self.range.text_size * input.scale;
         let body_h = controls::knob_body(&self.range, input.rect, size, input.metrics).h;
         self.drag.press(&self.range, body_h, at)
@@ -230,6 +233,31 @@ mod tests {
             other => panic!("expected a take, got {other:?}"),
         }
         assert_eq!(k.range.value, 0.5, "and moves nothing");
+    }
+
+    /// **A double click puts the knob back at its default**, reported as the
+    /// value it now holds; with no default it is the press it always was, and
+    /// `/gui_set default` names one later.
+    #[test]
+    fn a_double_click_puts_it_back_at_its_default() {
+        let m = Metrics::default();
+        let twice = Input {
+            clicks: 2,
+            ..input(&m)
+        };
+        let mut k = from_props(&props(r#"{"value":0.2,"min":-1,"max":1,"default":0}"#));
+        match k.press((30.0, 40.0), &twice) {
+            Claim::Take(Take { events, .. }) => assert!(!events.is_empty(), "reported"),
+            other => panic!("expected a take, got {other:?}"),
+        }
+        assert_eq!(k.range.value, 0.0, "the centre");
+
+        let mut k = from_props(&props(r#"{"value":0.2}"#));
+        k.press((30.0, 40.0), &twice);
+        assert_eq!(k.range.value, 0.2, "no default: a press");
+        assert!(control::set(&mut k.range, "default", &Value::from(1.0)));
+        k.press((30.0, 40.0), &twice);
+        assert_eq!(k.range.value, 1.0, "set later");
     }
 
     /// Dragging up raises the value and dragging down lowers it, and what the

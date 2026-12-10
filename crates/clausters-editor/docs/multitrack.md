@@ -22,7 +22,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 - **The header** has the track's name, its **mute** and **solo** switches,
   three dials for its **volume**, **pan** and **width**, and an **A** that
   shows or hides the track's automation rows under it. A dial turns with a
-  drag up or down. A track's color is a strip down the left edge of its
+  drag up or down, and a double click puts it back at its default: unity
+  for the volume and the width, the centre for the pan. A track's color is a strip down the left edge of its
   header, and its boxes that have no color of their own are tinted with it.
   A drag on the track's bottom edge makes it taller or shorter.
 - **The sources** (View → Sources), a list on the left of every file the
@@ -192,8 +193,12 @@ step of the undo history.
 
 ## Tracks
 
-- A click on the space beside a header's controls selects the track; `Delete`
-  then removes it, with everything on it.
+- A click on the space beside a header's controls holds the track, and lets
+  go of the boxes held; `Ctrl` and a click adds a track to the ones held, or
+  lets go of it. A click on a box lets go of the tracks. `Delete` with no box
+  held removes the tracks held, with everything on them.
+- A drag from that space carries the track up or down the stack, and lands
+  it where it is let go, one step of the history.
 - A double click there adds a track after it; a double click under the last
   header adds one at the end. Track → Add track does the same.
 - View → Reset track heights and View → Compact tracks set every track to its
@@ -205,9 +210,9 @@ step of the undo history.
   the effect and the control, starting at the control's value), and adds a
   track.
 
-**The wheel** over the tracks zooms the time. With `Shift` it scrolls the
-tracks up and down, and with `Ctrl` it makes the row under the pointer taller
-or shorter.
+**The wheel** over the tracks zooms the time, and over the headers it scrolls
+the tracks up and down. With `Shift` it scrolls them anywhere, and with `Ctrl`
+it makes the row under the pointer taller or shorter.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
 or mute), drawn in a row under it, or over one control of a box, drawn inside
@@ -254,11 +259,12 @@ the window's size (the tracks above give way to it), keeps that height
 whichever tab is chosen, and scrolls sideways when the page is wider than
 the window. A strip is the track itself, never a copy:
 moving its fader moves the header's, in every window over the multitrack,
-and each change is one step of the history.
+and each change is one step of the history. A double click on a fader, a
+pan or a send's level puts it back at its default: unity, or the centre.
 
 - **Input**, at its top: what the track plays, its *Regions* or a **bus**.
-  A track fed by a bus is a **group** (or a return): it plays whatever the
-  tracks sending to that bus give it.
+  A track fed by a bus is the **bus's track** (a return): it plays whatever
+  the tracks sending to that bus give it.
 - **Effects**: the button names the track's chain and opens it in the
   effects panel.
 - **Sends**: each send carries the track to a bus at its own level, with
@@ -299,8 +305,8 @@ reaches that destination, by its output or a send. Turning a bus's cell on adds 
 send after the fader; turning it off takes the send away.
 
 **Groups.** A group is tracks that share what is done to one of them.
-**Track → Group the held tracks** makes one of the tracks of the boxes
-held; the Groups tab lists them as a table, a row
+**Track → Group the held tracks** makes one of the tracks held by their
+headers, or, with none, of the tracks of the boxes held; the Groups tab lists them as a table, a row
 per group under the names of what it may share, each switched on in its
 column:
 

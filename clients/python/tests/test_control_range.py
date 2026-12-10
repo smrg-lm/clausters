@@ -88,6 +88,7 @@ def test_a_knob_is_built_from_the_control_it_drives():
     k = knob(freq, min=110.0, max=880.0)
     assert k["name"] == "freq" and k["label"] == "freq"
     assert (k["min"], k["max"], k["value"]) == (110.0, 880.0, 220.0)
+    assert k["default"] == 220.0, "what a double click puts back"
 
 
 def test_a_widget_takes_a_control_off_any_def():

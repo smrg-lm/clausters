@@ -3762,24 +3762,17 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A track's header is not the track's handle** *(2026-12-10, a live
-  review with the user)*. **What is wanted:**
-  - **Tracks are selected by their headers.** Grouping asked for boxes
-    held on each track; a press on a header holds the track.
-  - **The wheel over the headers scrolls them.** The headers are a
-    vertical strip: the wheel with no modifier scrolls the tracks up and
-    down. Today it zooms the tracks, and a track pushed under the mixer's
-    panel (taller once a strip shows a send) cannot be reached.
-  - **A track is moved by dragging its header** from an empty part of
-    it, with no modifier. Nothing moves a track today, so a bus made
-    later stays under the tracks it gathers.
-  - **The header's knobs are the mixer's controls.** A fader or a pan
-    moved in the mixer leaves the header's knob where it was; the two
-    are one control and stand at one value, which recording automation
-    from the window also needs.
-  - **A control goes back to its default.** Every knob, fader or other
-    control with a default goes back to it by the field's usual gesture,
-    looked up in the field's manuals before it is chosen.
+- ⬜ **The mixer does not read the automation** *(2026-12-10, a live
+  review with the user)*. A track's header dial over a port a curve drives
+  reads the curve at the cursor and holds the port while a hand is on it;
+  the mixer strip's fader, pan and send level over the same port show the
+  track's own value and edit it. So on a track with automation the dial and
+  the fader stand at two values (a session's albanil: the dial at the
+  curve's 1, the fader at 0.36), and a hand on the fader writes a value the
+  curve overrides. One control in two places should read and hold alike,
+  which writing automation from the mixer also needs; reading the curve
+  live in a strip asks for a feed at the pace of the transport, not a
+  correction per frame.
 
 - ⬜ **A held box can hardly be seen, and some cannot be held by Alt**
   *(2026-12-10, a live review with the user)*. A box with a colour of its

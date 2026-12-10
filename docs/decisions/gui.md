@@ -3643,3 +3643,29 @@ woken, natively and in a page; a finger arrives as the pointer does,
 the first one followed and the rest left alone, so the page's own touch
 path went; and a press carries where it landed, which a page reports with
 no move before it.
+
+## A double click puts a control back at its default (2026-12-10)
+
+**Context.** A live review of the multitrack asked that every knob, fader
+and other control with a default go back to it by the gesture the field
+uses. The field does not agree on one: the three references read for this
+reset a fader with Ctrl and a click, with Alt (Option) and a click, and
+with a double click.
+
+**Decision.** A double click. A control states its `default` (a prop of
+`knob`, `slider` and `number`, and a builder keyword in both clients, which
+a control built from a def's control takes from the control's own default),
+and a double click on it sets the value to that default and reports it as
+any change is; with no default a double click is the press it always was.
+The multitrack's header dials take theirs from the strip's port table, the
+same table the mixer reads, so a dial and the fader it mirrors go back to
+the same value.
+
+**Why not a modifier.** Both modifiers are already spent where these
+controls live: Ctrl on the tracks holds or adds a track and zooms a row
+under the wheel, Alt holds a box and sweeps a range, and a host gesture map
+gives each modifier one plan for the whole element. A double click spends
+nothing a control did: a knob's and a fader's press takes the drag and
+reports nothing, so the second press of a double click was a second empty
+press.
+

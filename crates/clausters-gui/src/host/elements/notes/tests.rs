@@ -1604,24 +1604,27 @@ fn a_roll_that_tells_its_marks_says_each_change_once() {
     );
     assert_eq!(
         r.take_marks(),
-        Some(vec![OscType::String("marked".into())]),
+        vec![vec![OscType::String("marked".into())]],
         "nothing marked is said once"
     );
-    assert_eq!(r.take_marks(), None);
+    assert!(r.take_marks().is_empty());
     r.selected = vec![1, 0];
     assert_eq!(
         r.take_marks(),
-        Some(vec![
+        vec![vec![
             OscType::String("marked".into()),
             OscType::Double(7.0),
             OscType::Double(9.0)
-        ])
+        ]]
     );
     assert!(r.set("selected", &serde_json::json!([9])));
-    assert_eq!(r.take_marks(), None, "the owner's own marks");
+    assert!(r.take_marks().is_empty(), "the owner's own marks");
     let mut quiet = roll(r#"{"notes":[0.0,100.0,60.0,100.0,0.0],"note_ids":[7]}"#);
     quiet.selected = vec![0];
-    assert_eq!(quiet.take_marks(), None, "a roll not asked tells nothing");
+    assert!(
+        quiet.take_marks().is_empty(),
+        "a roll not asked tells nothing"
+    );
 }
 
 /// **The cut is the box arithmetic's, and the identity is the roll's.**

@@ -5964,3 +5964,43 @@ default and absolutely with a modifier, as the field does.
   and says on each lit cell how the track reaches it, `Out` or `Send`.
   Checked in a window: a send to a new bus from albanil's menu, the bus's
   strip reading `In: Bus 1`, and the grid's `Out` and `Send`.
+- ✅ **A track's header is not the track's handle** *(2026-12-10, a live
+  review with the user)*. **What is wanted:**
+  - **Tracks are selected by their headers.** Grouping asked for boxes
+    held on each track; a press on a header holds the track.
+  - **The wheel over the headers scrolls them.** The headers are a
+    vertical strip: the wheel with no modifier scrolls the tracks up and
+    down. Today it zooms the tracks, and a track pushed under the mixer's
+    panel (taller once a strip shows a send) cannot be reached.
+  - **A track is moved by dragging its header** from an empty part of
+    it, with no modifier. Nothing moves a track today, so a bus made
+    later stays under the tracks it gathers.
+  - **The header's knobs are the mixer's controls.** A fader or a pan
+    moved in the mixer leaves the header's knob where it was; the two
+    are one control and stand at one value, which recording automation
+    from the window also needs.
+  - **A control goes back to its default.** Every knob, fader or other
+    control with a default goes back to it by the field's usual gesture,
+    looked up in the field's manuals before it is chosen.
+  **Fixed 2026-12-10.** What was wrong: a press on a header's free space
+  only pointed at the track for a paste and told the owner nothing, so the
+  verbs over tracks read the tracks of the boxes held; the wheel over the
+  headers zoomed the time; nothing moved a track; a mixer edit corrected
+  the mixer and not the tracks' rows, so the header's dial stayed where it
+  was; and no control went back to a default. Now a plain press on a
+  header's free space holds the track and lets go of the boxes, Ctrl adds
+  or lets go of one, the host tells the owner (`tracks_marked`, at the
+  press) and the owner's `held_tracks` reads them before the boxes'
+  tracks; the window states the holds back when it is composed, so opening
+  the mixer keeps them. A drag from the same space carries the track
+  through the stack, one edit as it is let go. The plain wheel over the
+  headers scrolls the tracks. A mixer edit corrects the tracks' rows. A
+  `default` prop on `knob`, `slider` and `number` (and the builders'
+  keyword, a def's control giving its own) is what a double click puts
+  back, and the header's dials and the mixer's controls take the strip's
+  table's (`docs/decisions/gui.md`, "A double click puts a control back at
+  its default"). Checked in a window: two tracks held by headers grouped
+  from the Groups tab, a fader moved in the mixer moving the header's dial,
+  a pan reset by a double click, track 2 carried to the top and the move
+  undone. A dial over an automated port still differs from its fader:
+  "The mixer does not read the automation".

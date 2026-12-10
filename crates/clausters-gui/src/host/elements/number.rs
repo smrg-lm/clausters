@@ -174,6 +174,9 @@ impl Element for Number {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
+        if let Some(reset) = control::reset(&mut self.range, input) {
+            return reset;
+        }
         // An arrow of the stepper is a step, by the same rule the keys step
         // it; the rest of the field is the drag it always was.
         if let Some(key) = self.step_at(at, input) {

@@ -185,6 +185,9 @@ impl Element for Slider {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
+        if let Some(reset) = control::reset(&mut self.range, input) {
+            return reset;
+        }
         let track = self.track(input);
         self.drag.press(&mut self.range, track, self.vertical, at)
     }

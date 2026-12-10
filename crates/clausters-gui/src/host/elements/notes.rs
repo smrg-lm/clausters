@@ -1697,18 +1697,18 @@ impl Element for Notes {
         self.reading_at(ctx)
     }
 
-    fn take_marks(&mut self) -> Option<Vec<OscType>> {
+    fn take_marks(&mut self) -> Vec<Vec<OscType>> {
         if !self.tell_marks || !self.ids {
-            return None;
+            return Vec::new();
         }
         let ids = self.marked_ids();
         if self.told.as_ref() == Some(&ids) {
-            return None;
+            return Vec::new();
         }
         self.told = Some(ids.clone());
         let mut args = vec![OscType::String("marked".into())];
         args.extend(ids.into_iter().map(|id| OscType::Double(id as f64)));
-        Some(args)
+        vec![args]
     }
 
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {

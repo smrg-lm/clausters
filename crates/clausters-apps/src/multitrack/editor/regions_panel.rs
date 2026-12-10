@@ -305,11 +305,33 @@ impl MultitrackEditor {
         crate::panels::parted_section("Inspector", vec![("Boxes", numbers), ("State", state)])
     }
 
+    /// **The multitrack tells which boxes and tracks the hand holds**, with
+    /// panels or none, since the verbs over them read it; and the window
+    /// states what it holds, so a window composed again keeps it: the
+    /// host's hold would otherwise start empty and be told back so.
+    fn compose_holds(&self, def: &mut Value, widget: i32) {
+        fn find(node: &mut Value, widget: i32) -> Option<&mut Value> {
+            if node["id"] == json!(widget) {
+                return Some(node);
+            }
+            node.get_mut("children")?
+                .as_array_mut()?
+                .iter_mut()
+                .find_map(|child| find(child, widget))
+        }
+        let names = |ids: &[NodeId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>();
+        if let Some(multitrack) = find(def, widget) {
+            multitrack["tell_marks"] = json!(1);
+            multitrack["selected"] = json!(names(&self.held));
+            multitrack["held_tracks"] = json!(names(&self.held_by_header));
+        }
+    }
+
     /// **The window with the inspector right of the tracks and the mixer
     /// under them**: the ruler and the multitrack, wherever the window put
-    /// them, go above the mixer and beside the column, and the multitrack
-    /// tells which boxes the hand holds.
+    /// them, go above the mixer and beside the column.
     pub(super) fn compose_inspector(&self, def: &mut Value, widget: i32, ruler: i32) {
+        self.compose_holds(def, widget);
         let column = self.right_column();
         let mixer = crate::panels::band(self.mixer_sections());
         if column.is_none() && mixer.is_none() {
@@ -329,8 +351,7 @@ impl MultitrackEditor {
             if let (Some(r), Some(m)) = (at(ruler), at(widget))
                 && m == r + 1
             {
-                let mut multitrack = children.remove(m);
-                multitrack["tell_marks"] = json!(1);
+                let multitrack = children.remove(m);
                 let ruled = children.remove(r);
                 let gap = crate::chrome::SPACING;
                 let mut work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,

@@ -241,6 +241,12 @@ fn range(port: &str) -> (f64, f64) {
     strip_port(port).map_or((0.0, 1.0), |p| (p.min, p.max))
 }
 
+/// **What a double click on a control of `port` puts back**: the strip's
+/// table's initial, the value a track starts at (unity, the centre).
+fn initial(port: &str) -> f64 {
+    strip_port(port).map_or(0.0, |p| p.initial)
+}
+
 impl MultitrackEditor {
     /// Whether the mixer is shown.
     #[must_use]
@@ -387,6 +393,7 @@ impl MultitrackEditor {
         let labels = bus_labels(&buses);
         let (gain_min, gain_max) = range(GAIN);
         let (pan_min, pan_max) = range(PAN);
+        let (gain_default, pan_default) = (initial(GAIN), initial(PAN));
         let fx_text = |effects: &[clausters_document::multitrack::Effect]| {
             if effects.is_empty() {
                 "No effects".to_string()
@@ -450,6 +457,7 @@ impl MultitrackEditor {
                 ("min", json!(pan_min)),
                 ("max", json!(pan_max)),
                 ("value", json!(master.pan)),
+                ("default", json!(pan_default)),
             ]),
         ));
         out.push((
@@ -460,6 +468,7 @@ impl MultitrackEditor {
                 ("min", json!(gain_min)),
                 ("max", json!(gain_max)),
                 ("value", json!(master.level)),
+                ("default", json!(gain_default)),
             ]),
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
@@ -518,6 +527,7 @@ impl MultitrackEditor {
                         ("min", json!(gain_min)),
                         ("max", json!(gain_max)),
                         ("value", json!(picture::level_of(&track))),
+                        ("default", json!(gain_default)),
                     ]),
                 ));
                 for (part, label, on) in [("mute", "M", track.muted), ("solo", "S", track.soloed)] {
@@ -555,6 +565,7 @@ impl MultitrackEditor {
                         ("min", json!(gain_min)),
                         ("max", json!(gain_max)),
                         ("value", json!(send.level)),
+                        ("default", json!(gain_default)),
                     ]),
                 ));
                 let tap = TAPS.iter().position(|(_, t)| *t == send.tap).unwrap_or(2);
@@ -575,6 +586,7 @@ impl MultitrackEditor {
                     ("min", json!(pan_min)),
                     ("max", json!(pan_max)),
                     ("value", json!(track.pan)),
+                    ("default", json!(pan_default)),
                 ]),
             ));
             out.push((
@@ -585,6 +597,7 @@ impl MultitrackEditor {
                     ("min", json!(gain_min)),
                     ("max", json!(gain_max)),
                     ("value", json!(picture::level_of(&track))),
+                    ("default", json!(gain_default)),
                 ]),
             ));
             let (bus, channels) = self.meter_of(track.id.0);
@@ -1461,9 +1474,20 @@ impl MultitrackEditor {
         self.mixed(vec![payload], "set the master's width", out)
     }
 
-    /// The tracks of the boxes the hand holds, in the multitrack's order.
+    /// **The tracks the hand holds**, in the multitrack's order: those it
+    /// holds by their headers, or, with none, the tracks of the boxes it
+    /// holds.
     pub(super) fn held_tracks(&self) -> Vec<NodeId> {
         let multitrack = self.multitrack();
+        let by_header: Vec<NodeId> = multitrack
+            .tracks
+            .iter()
+            .filter(|t| self.held_by_header.contains(&t.id))
+            .map(|t| t.id)
+            .collect();
+        if !by_header.is_empty() {
+            return by_header;
+        }
         multitrack
             .tracks
             .iter()

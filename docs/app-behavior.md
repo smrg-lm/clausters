@@ -219,6 +219,19 @@ code that keeps it lives.
   name (`docs/gui-protocol.md`, `remember`). *(Found 2026-12-10: an edit
   unfolded every section beside the tracks, scrolled their column to its
   top and put the mixer back at the master.)*
+- **What the hand holds outlives a window composed again.** The boxes and
+  the tracks held are the host's, told to the owner as they change (the
+  tracks at the press that changed them, ahead of any edit the gesture
+  makes), and the owner states them back with every window it composes, so
+  opening a panel or reordering the tracks keeps them held. *(Found
+  2026-12-10: the tracks held by their headers were let go of when the
+  mixer opened, and a group made then had no tracks.)*
+- **One control in two places is one control.** A track's header dials and
+  its mixer strip's fader, pan and send levels stand at one value: a change
+  from either is an edit of the document, and the window is corrected with
+  the tracks' rows as well as with the mixer. A double click on either puts
+  it back at the strip's default. *(Found 2026-12-10: a fader moved in the
+  mixer left the header's dial where it was.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
   mixer, routing and groups are tabs of one panel, one page at a time over
   a stack as tall as its tallest page, so choosing a tab moves nothing
@@ -558,6 +571,12 @@ code that keeps it lives.
 - **Where the rows overflow, the plain wheel over the ruler scrolls them** and
   Ctrl zooms the amplitude, as a roll's keyboard gutter scrolls its octaves.
   Where they fit, the wheel zooms as it always did.
+- **A column of headers is a vertical strip, and the plain wheel over it
+  scrolls the rows it heads**: the multitrack's track headers scroll the
+  tracks, as the ruler of a stacked view scrolls its rows; over the content
+  the wheel keeps the time axis's. *(Found 2026-12-10: the wheel over the
+  headers zoomed the time, and a track pushed under the mixer could not be
+  reached.)*
 
 ## State, history and verbs
 

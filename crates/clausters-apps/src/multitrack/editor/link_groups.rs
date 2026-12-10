@@ -235,7 +235,7 @@ impl MultitrackEditor {
         let count = self.multitrack().links.len().min(GROUPS);
         if count == 0 {
             part.push(json!({"type": "label", "muted": 1,
-                "text": "No groups: hold boxes on the tracks to group, then group them"}));
+                "text": "No groups: hold the tracks by their headers (Ctrl adds one), then group them"}));
             return part;
         }
         // **a table**: what a group shares named once over its column, and

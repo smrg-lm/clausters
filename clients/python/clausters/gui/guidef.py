@@ -1516,7 +1516,8 @@ def _built_from(widget: View, control) -> View:
 
 def _from_control(control, given: dict, props: dict, *, needs_range: bool) -> dict:
     """A control's own props for a widget built from it: its name and its
-    default as the value -- plus how it is drawn, where the control says.
+    default, as the value and as what a double click puts back -- plus how it
+    is drawn, where the control says.
 
     The **entry point named once**, for what a def actually knows: what the
     control is called (which is what ``/node_set`` addresses) and what it starts
@@ -1563,6 +1564,7 @@ def _from_control(control, given: dict, props: dict, *, needs_range: bool) -> di
         given["name"] = props.pop("name")
     from_control = _drop_none(name=name, label=name,
                               value=getattr(control, "default", None),
+                              default=getattr(control, "default", None),
                               min=lo, max=hi, step=step, warp=warp)
     from_control.update({k: v for k, v in given.items() if v is not None})
     return from_control
@@ -1625,6 +1627,7 @@ def label(text: str = "", *, text_size: float | None = None, wrap: bool | None =
 def knob(control=None, *, label: str | None = None, min: float | None = None,
          max: float | None = None, curve: float | None = None, step: float | None = None,
          warp: str | None = None, value: float | None = None,
+         default: float | None = None,
          text_size: float | None = None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """A rotary ``knob`` over a continuous range. ``text_size`` scales its
@@ -1642,7 +1645,8 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
     ``curve`` and ``step`` say how the travel becomes the value; see `slider`,
     which spells them out."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, text_size=text_size, color=color)
+                       warp=warp, value=value, default=default,
+                       text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
     return _built_from(node("knob", id=id, **extra, **props), control)
@@ -1650,7 +1654,8 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
 
 def slider(control=None, *, label: str | None = None, min: float | None = None,
            max: float | None = None, curve: float | None = None, step: float | None = None,
-           warp: str | None = None, value: float | None = None, vertical: bool = False,
+           warp: str | None = None, value: float | None = None,
+           default: float | None = None, vertical: bool = False,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A continuous ``slider`` over a range. ``vertical=True`` lays it out along
@@ -1680,9 +1685,14 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
     than on an off-grid ``10``, and a reversed range (``min > max``) steps from
     its own ``min`` downward. A value *you* send
     (``value=``, or `clausters.gui.handle.WidgetHandle.set`) is drawn as sent:
-    the step is a rule about the hand, not a constraint on the document."""
+    the step is a rule about the hand, not a constraint on the document.
+
+    ``default`` is the value a **double click** puts back -- a fader's unity,
+    a pan's centre -- reported as any change is; built from a def's control,
+    it is the control's default. Without one, a double click is a press."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, text_size=text_size, color=color)
+                       warp=warp, value=value, default=default,
+                       text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
     if vertical:
@@ -1692,7 +1702,8 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
 
 def number(control=None, *, label: str | None = None, min: float | None = None,
            max: float | None = None, curve: float | None = None, step: float | None = None,
-           warp: str | None = None, value: float | None = None, stepper: bool | None = None,
+           warp: str | None = None, value: float | None = None,
+           default: float | None = None, stepper: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
@@ -1706,7 +1717,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     value one ``step`` each -- the same step the arrow keys take when the field
     holds the focus."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, text_size=text_size, color=color)
+                       warp=warp, value=value, default=default,
+                       text_size=text_size, color=color)
     if stepper is not None:
         extra["stepper"] = 1 if stepper else 0
     if control is not None:

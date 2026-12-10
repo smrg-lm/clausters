@@ -521,6 +521,22 @@ pub(super) const DIAL_PORTS: [&str; track::MAX_DIALS] = [
 ];
 
 /// What a track's own field says of `port`, where no curve drives it.
+/// **`port` of `track` set to `value`**: the one write a dial's drag and its
+/// double click share.
+pub(super) fn set_port(track: &mut TrackRow, port: &str, value: f32) {
+    match port {
+        clausters_core::graphs::mixer::PAN => track.pan = value,
+        clausters_core::graphs::mixer::WIDTH => track.width = value,
+        _ => track.gain = value,
+    }
+}
+
+/// **The value a dial of `port` goes back to**: the strip's table's initial,
+/// unity for the volume and the width, the centre for the pan.
+pub(super) fn port_default(port: &str) -> f32 {
+    clausters_core::graphs::mixer::ports::strip_port(port).map_or(0.0, |spec| spec.initial as f32)
+}
+
 pub(super) fn port_value(track: &TrackRow, port: &str) -> f32 {
     match port {
         clausters_core::graphs::mixer::PAN => track.pan,

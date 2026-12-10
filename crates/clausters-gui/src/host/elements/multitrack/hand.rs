@@ -51,6 +51,14 @@ pub(super) struct Sizing {
     pub(super) at: f64,
 }
 
+/// **A track a hand carries by its header**: where it was when the press
+/// landed, and whether the drag has moved it yet.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Carrying {
+    pub(super) from: usize,
+    pub(super) moved: bool,
+}
+
 /// The tag a hand on the control of a parameter a curve drives reports with: the
 /// track, the port and the value it holds, and the two alone as it lets go.
 const PORT_HOLD: &str = "port_hold";
@@ -259,6 +267,16 @@ impl Multitrack {
                 let Some(&port) = rows::DIAL_PORTS.get(dial) else {
                     return Claim::Decline;
                 };
+                // **A double click puts it back at its default**, as a knob's
+                // does (`control::reset`): unity, or the centre. A port a
+                // curve drives is the curve's, so the press is the drag's.
+                if input.clicks >= 2 && self.automation_of(&self.tracks[track], port).is_none() {
+                    rows::set_port(&mut self.tracks[track], port, rows::port_default(port));
+                    return Claim::Take(Take {
+                        events: self.tracks_event(),
+                        ..Take::default()
+                    });
+                }
                 // **Relative**: a knob turns by the distance a drag travels,
                 // and that is not a detail of the drawing -- a dial has no left
                 // and right end to put the pointer between, so an absolute
@@ -302,12 +320,41 @@ impl Multitrack {
             // other way to ask for. The new track goes **after** the one that
             // was pointed at, which is where a hand asking for one from this
             // row means it.
+            //
+            // **And it holds the track** *(asked by the user 2026-12-10: the
+            // tracks of a group were chosen by holding a box on each)*: a
+            // plain press holds it alone and lets go of the boxes, one kind of
+            // hold at a time; Ctrl adds it to the tracks held or lets go of
+            // it. What the owner's verbs over tracks act on, told to it.
             track::HeaderPart::Body => {
                 if input.clicks >= 2 {
                     return self.add_track(track + 1);
                 }
+                let name = self.tracks[track].name.clone();
+                if input.mods.ctrl {
+                    if let Some(at) = self.held_tracks.iter().position(|n| *n == name) {
+                        self.held_tracks.remove(at);
+                    } else {
+                        self.held_tracks.push(name);
+                    }
+                } else {
+                    self.held_tracks = vec![name];
+                    self.selected.clear();
+                }
                 self.track = Some(track);
-                Claim::take()
+                // **and carries it**: a drag from here moves the track to
+                // another place in the stack *(asked by the user 2026-12-10:
+                // a bus made later stayed under the tracks it gathers)*
+                self.carrying = Some(Carrying {
+                    from: track,
+                    moved: false,
+                });
+                Claim::Take(Take {
+                    events: self
+                        .take_track_marks()
+                        .map_or_else(Events::none, Events::message),
+                    ..Take::default()
+                })
             }
         }
     }
@@ -451,6 +498,7 @@ impl Multitrack {
         self.grab = None;
         self.fading = None;
         self.sizing = None;
+        self.carrying = None;
         self.comping = None;
         self.holding = None;
         self.block.clear();
@@ -481,6 +529,7 @@ impl Multitrack {
                 return self.add_track(self.tracks.len());
             }
             self.track = None;
+            self.held_tracks.clear();
             return Claim::take();
         }
         // **A press selects the layer it lands on**, and what lands on a curve
@@ -578,6 +627,7 @@ impl Multitrack {
         let r0 = self.track_toward(input.rect, input.metrics, from.1) as f32;
         let r1 = self.track_toward(input.rect, input.metrics, to.1) as f32;
         self.selected = boxes::in_rect(self, t0, t1, r0, r1);
+        self.held_tracks.clear();
         Swept {
             changed: before != self.selected.len() || !self.selected.is_empty(),
             band: self.rows_crossed(from, to, input),
@@ -625,6 +675,22 @@ impl Multitrack {
             }
             return Events::none();
         }
+        if let Some(mut c) = self.carrying {
+            // **The row moves under the hand**, and the stack is told once,
+            // as the hand lets go: one edit for one carry
+            let to = self
+                .track_toward(input.rect, input.metrics, at.1)
+                .min(self.tracks.len().saturating_sub(1));
+            let now = self.track.unwrap_or(c.from);
+            if to != now && now < self.tracks.len() {
+                let row = self.tracks.remove(now);
+                self.tracks.insert(to, row);
+                self.track = Some(to);
+                c.moved = true;
+                self.carrying = Some(c);
+            }
+            return Events::none();
+        }
         if let Some(s) = self.sizing {
             // The pointer moves in device pixels and the height is logical.
             let moved = (at.1 - s.at) as f32 / input.metrics.ui_scale;
@@ -647,12 +713,7 @@ impl Multitrack {
                     OscType::Float(level),
                 ]);
             }
-            let track = &mut self.tracks[f.track];
-            match f.port {
-                clausters_core::graphs::mixer::PAN => track.pan = level,
-                clausters_core::graphs::mixer::WIDTH => track.width = level,
-                _ => track.gain = level,
-            }
+            rows::set_port(&mut self.tracks[f.track], f.port, level);
             return self.tracks_event();
         }
         if let Some(mut comping) = self.comping {
@@ -755,6 +816,13 @@ impl Multitrack {
         if let Some(comping) = self.comping.take() {
             return self.promoted(comping);
         }
+        if let Some(c) = self.carrying.take() {
+            return if c.moved {
+                self.tracks_event()
+            } else {
+                Events::none()
+            };
+        }
         if self.sizing.take().is_some() {
             // Nothing leaves: how tall a row is drawn is this window's, and the
             // multitrack is not asked about it.
@@ -796,6 +864,7 @@ impl Multitrack {
             // time range goes, as any click lets go of it; the axis is the
             // machine's, so it is asked to.
             self.selected = vec![grab.clip];
+            self.held_tracks.clear();
             return Events::none().and_let_go_range();
         }
         // **a stretch is stated, not differenced**: a box whose edge moved
@@ -867,7 +936,13 @@ impl Multitrack {
             }
             return Some(Events::none());
         }
-        if input.mods.shift {
+        // **The plain wheel over the headers scrolls the tracks** *(asked by
+        // the user 2026-12-10)*: the headers are a vertical strip, the one
+        // place a hand looks for the tracks' scroll, and a track pushed under
+        // a panel below is reached there. Over the boxes the plain wheel
+        // keeps zooming the time, which is the timeline's.
+        let headers = at.0 < f64::from(input.rect.x + input.indent);
+        if input.mods.shift || (headers && !input.mods.alt) {
             // **Taken whether it moves or not** *(found 2026-09-12 by the user:
             // "cuando llega al limite pasa a hacer zoom temporal")*. Passing an
             // unusable wheel on is the right rule for a *surface* under the

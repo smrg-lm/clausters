@@ -422,6 +422,7 @@ test("a knob built from a control reads its name and default; the range is the w
         name: "freq",
         label: "freq",
         value: 440.0,
+        default: 440.0,
         min: 110.0,
         max: 880.0,
     });

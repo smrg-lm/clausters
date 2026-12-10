@@ -840,9 +840,9 @@ fn a_track_s_height_is_resolved_at_the_window_s_scale() {
 /// 2026-09-12, to make the example a multitrack editor worth trying)*: the
 /// wheel scrolls it and zooms one row.
 ///
-/// The plain wheel is left to the time axis, which is what it is over every
-/// timeline view here -- so this element declines it, and the machine behind
-/// it goes on to the axis.
+/// The plain wheel over the boxes is left to the time axis, which is what it
+/// is over every timeline view here -- so this element declines it, and the
+/// machine behind it goes on to the axis; over the headers it scrolls.
 #[test]
 fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     let m = Metrics::default();
@@ -866,12 +866,20 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
         f64::from(mt.track_rects(rect, &Metrics::default())[0].y) + 5.0,
     );
 
-    // The plain wheel is the axis', so nothing here answers it.
+    // The plain wheel over the boxes is the axis', so nothing here answers
+    // it; **over the headers it scrolls the tracks**, the strip they are.
+    let on_box = (f64::from(inp.indent) + 50.0, on_track.1);
     assert!(
-        mt.wheel(on_track, (0.0, 1.0), &plain(Mods::default()))
+        mt.wheel(on_box, (0.0, 1.0), &plain(Mods::default()))
             .is_none()
     );
     assert_eq!(mt.scroll, 0.0);
+    assert!(
+        mt.wheel(on_track, (0.0, -1.0), &plain(Mods::default()))
+            .is_some()
+    );
+    assert!(mt.scroll > 0.0, "the headers scrolled: {}", mt.scroll);
+    mt.scroll = 0.0;
 
     // Shift scrolls, and only as far as there is stack below.
     let shift = Mods {
@@ -1415,6 +1423,16 @@ fn the_headers_level_is_a_knob_and_turns_by_the_drag() {
     assert!(mt.tracks[0].gain < raised, "and back down lowers it");
     // It reports as it goes, like every other control.
     assert!(!mt.tracks_event().into_messages().is_empty());
+    mt.release(on, true, &inp);
+
+    // **A double click puts it back at its default**, unity, as the mixer's
+    // fader does, and reports it.
+    let twice = Input { clicks: 2, ..inp };
+    match mt.press(on, &twice) {
+        Claim::Take(take) => assert!(!take.events.is_empty(), "reported"),
+        other => panic!("expected a take, got {other:?}"),
+    }
+    assert_eq!(mt.tracks[0].gain, 1.0, "unity");
 }
 
 /// **A control and the curve over its parameter are one parameter.** The knob
@@ -1622,6 +1640,66 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
         Some(1),
         "a click on the header points at the track"
     );
+    // **and holds it**, alone; Ctrl adds another and lets go of it again,
+    // and a plain press on a box lets go of the tracks
+    let second = mt.tracks[1].name.clone();
+    assert_eq!(mt.held_tracks, std::slice::from_ref(&second));
+    let ctrl = Input {
+        mods: Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+        ..inp
+    };
+    mt.press(beside(0), &ctrl);
+    assert_eq!(
+        mt.held_track_names(),
+        [mt.tracks[0].name.clone(), second.clone()]
+    );
+    mt.press(beside(0), &ctrl);
+    assert_eq!(mt.held_track_names(), std::slice::from_ref(&second));
+    mt.tell_marks = true;
+    assert!(
+        mt.take_marks().contains(&vec![
+            OscType::String("tracks_marked".into()),
+            OscType::String(second)
+        ]),
+        "told to an owner that follows the hand"
+    );
+    // told by the press that changed them, ahead of what its release edits
+    let Claim::Take(take) = mt.press(beside(0), &inp) else {
+        panic!("the header takes it");
+    };
+    assert_eq!(
+        take.events.into_messages()[0][0],
+        OscType::String("tracks_marked".into())
+    );
+    mt.release(beside(0), true, &inp);
+    mt.press(beside(1), &inp);
+    mt.release(beside(1), true, &inp);
+    mt.tell_marks = false;
+
+    // **A drag from a header's free space carries its track** through the
+    // stack, and the rows are told once, as the hand lets go.
+    mt.release(beside(0), true, &inp);
+    let first = mt.tracks[0].name.clone();
+    mt.press(beside(0), &inp);
+    assert!(
+        mt.drag(beside(1), &inp).into_messages().is_empty(),
+        "on the way"
+    );
+    assert_eq!(mt.tracks[1].name, first, "the row moved under the hand");
+    let told = mt.release(beside(1), true, &inp).into_messages();
+    assert_eq!(told[0][0], OscType::String("tracks".into()));
+    mt.press(beside(1), &inp);
+    mt.drag(beside(0), &inp);
+    mt.release(beside(0), true, &inp);
+    assert_eq!(mt.tracks[0].name, first, "and back");
+    mt.press(beside(1), &inp);
+    assert!(
+        mt.release(beside(1), true, &inp).into_messages().is_empty(),
+        "a click carries nothing"
+    );
 
     // A double click on a header asks for a track, and it lands after the
     // one the hand was pointing at.
@@ -1639,11 +1717,12 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
     assert_eq!(mt.tracks.len(), 3);
     assert_eq!(mt.tracks[1].name, "track 1", "a word, never an id");
     assert_eq!(mt.track, Some(1), "and the hand holds what it asked for");
+    assert_eq!(mt.held_tracks, ["track 1"]);
 
     // Delete with a track in hand is the track's, and the boxes on it go
     // with it -- one payload, because the rows report is the multitrack's tracks
     // and a track that is not in it is gone with its contents.
-    mt.track = Some(0);
+    mt.press(beside(0), &input(&m, rect, len));
     let mut clipboard = crate::host::clipboard::Clip::default();
     let events = mt
         .verb(
@@ -3296,17 +3375,32 @@ fn a_moved_box_is_the_one_box_drawn_again() {
 fn the_boxes_held_are_told_to_an_owner_that_follows_them() {
     let mut mt = multitrack();
     mt.selected = vec![1];
-    assert_eq!(mt.take_marks(), None, "not asked to tell");
+    assert!(mt.take_marks().is_empty(), "not asked to tell");
     assert!(mt.set("tell_marks", &Value::from(1)));
     let name = OscType::String(mt.clips[1].name.clone());
     assert_eq!(
         mt.take_marks(),
-        Some(vec![OscType::String("marked".into()), name])
+        vec![
+            vec![OscType::String("marked".into()), name],
+            vec![OscType::String("tracks_marked".into())]
+        ]
     );
-    assert_eq!(mt.take_marks(), None, "said once");
+    assert!(mt.take_marks().is_empty(), "said once");
     let first = mt.clips[0].name.clone();
     assert!(mt.set("selected", &Value::from(format!("[\"{first}\"]"))));
-    assert_eq!(mt.take_marks(), None, "the owner's own hold");
+    assert!(mt.take_marks().is_empty(), "the owner's own hold");
+
+    // **a window composed again keeps what the hand held**: the owner states
+    // it, and its own hold is not told back
+    let track = mt.tracks[0].name.clone();
+    let mut again = from_props(&props(&format!(
+        r#"{{"tracks": ["{track}", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["{first}", "{track}", 0, 500, 0, "", 0],
+            "tell_marks": 1, "selected": ["{first}"], "held_tracks": ["{track}"]}}"#
+    )));
+    assert_eq!(again.held_names(), [first]);
+    assert_eq!(again.held_track_names(), [track]);
+    assert!(again.take_marks().is_empty(), "nothing told back");
 }
 
 /// **A box of a color of its own** is read from the `colors` pairs; one

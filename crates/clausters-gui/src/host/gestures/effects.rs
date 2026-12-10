@@ -228,9 +228,8 @@ pub(super) fn tell_marks(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: 
         tree.walk_mut(&mut |widget| {
             if let (Some(id), crate::host::widget::WidgetKind::Custom(element)) =
                 (widget.id, &mut widget.kind)
-                && let Some(args) = element.take_marks()
             {
-                said.push((id, args));
+                said.extend(element.take_marks().into_iter().map(|args| (id, args)));
             }
         });
     }

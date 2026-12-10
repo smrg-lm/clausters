@@ -638,6 +638,9 @@ pub struct MultitrackEditor {
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
     held: Vec<clausters_document::NodeId>,
+    /// **The tracks the hand holds by their headers**, as the window told
+    /// them: what the verbs over tracks act on before the boxes' tracks.
+    held_by_header: Vec<clausters_document::NodeId>,
     /// **What a snapshot's recall writes back**, chosen in the arrange
     /// panel: window state, every attribute until a hand says otherwise.
     recall_attributes: Vec<clausters_document::multitrack::snapshots::Attribute>,
@@ -935,6 +938,7 @@ impl MultitrackEditor {
             folded: std::collections::BTreeSet::new(),
             quick: None,
             held: Vec::new(),
+            held_by_header: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             passes: Vec::new(),
             arrange_panel: false,
@@ -3041,6 +3045,19 @@ impl MultitrackEditor {
         if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {
             return self.clipboard_verb(widget, tag, values, out);
         }
+        // the tracks the hand holds by their headers
+        if tag == "tracks_marked" && self.widget.map(i64::from) == Some(widget) {
+            let before = self.arrange_panel.then(|| self.lanes_track());
+            self.held_by_header = values
+                .iter()
+                .filter_map(|v| turn::text(v).parse::<u64>().ok())
+                .map(clausters_document::NodeId)
+                .collect();
+            if before.is_some_and(|t| t != self.lanes_track()) {
+                out.restructure = true;
+            }
+            return (None, Vec::new());
+        }
         // what the hand holds: the inspector follows
         if tag == "marked" && self.widget.map(i64::from) == Some(widget) {
             // the arrangement's panel lists the take lanes of the track held
@@ -3199,16 +3216,27 @@ impl MultitrackEditor {
     }
 
     /// **The props of the multitrack the owner works out rather than the hand
-    /// draws**: the curve layers and every curve's points, a box's fade
+    /// draws**: the tracks' strips, which the mixer moves as much as the
+    /// headers do, the curve layers and every curve's points, a box's fade
     /// envelope among them -- whose crossfade the edit writes from where the
     /// boxes beside it are, which no gesture on the box draws -- and the
     /// curve regions, which a verb makes and no hand draws.
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
-        ["layers", "points", "curve_regions", "lanes", "lane_clips"]
-            .into_iter()
-            .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
-            .collect()
+        // `tracks`: a track's level, pan, width, mute and solo, which the
+        // headers' dials and switches draw, moved by the mixer's strip as by
+        // the header itself -- one control in two places
+        [
+            "tracks",
+            "layers",
+            "points",
+            "curve_regions",
+            "lanes",
+            "lane_clips",
+        ]
+        .into_iter()
+        .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
+        .collect()
     }
 
     /// **What the ruler names on the timeline**: its markers and its spans,

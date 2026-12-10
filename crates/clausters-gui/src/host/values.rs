@@ -115,6 +115,10 @@ pub struct Range {
     /// script *sends* is drawn as sent -- the step is a rule about the hand, not
     /// a constraint on the document.
     pub step: f32,
+    /// **The value a double click puts back** (the `default` prop): a
+    /// fader's unity, a pan's centre. `None` where the script named none, and
+    /// a double click then does what a press does.
+    pub default: Option<f32>,
     pub label: Option<String>,
     /// The glyph scale the control's label and value read-out draw at.
     pub text_size: f32,

@@ -43,10 +43,27 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
         "curve" => parse::set_f(&mut r.curve, v),
         "warp" => v.as_str().map(|s| r.exponential = s == "exp").is_some(),
         "step" => parse::set_f(&mut r.step, v),
+        "default" => {
+            r.default = v.as_f64().map(|d| d as f32);
+            v.is_null() || r.default.is_some()
+        }
         "label" => parse::set_label(&mut r.label, v),
         "text_size" => parse::set_size(&mut r.text_size, v),
         _ => false,
     }
+}
+
+/// **A double click puts a control back at its default** *(asked by the
+/// user 2026-12-10; the field's programs differ on the gesture, Ctrl, Alt or a
+/// double click, and the double click is the one that takes no modifier the
+/// host already spends: `docs/decisions/gui.md`, "A double click puts a
+/// control back at its default (2026-12-10)")*: reported as the value it
+/// now holds, as a drag's last step is. `None` for a single press, and for
+/// a control whose script named no default.
+pub(super) fn reset(r: &mut Range, input: &Input) -> Option<Claim> {
+    let default = r.default.filter(|_| input.clicks >= 2)?;
+    r.set_value(default);
+    Some(Claim::value(OscType::Float(r.value)))
 }
 
 /// A control's current value, as `/gui_event` and `/gui_query` carry it.
@@ -356,6 +373,7 @@ mod tests {
             curve,
             exponential: false,
             step,
+            default: None,
             label: None,
             text_size: 2.0,
         }

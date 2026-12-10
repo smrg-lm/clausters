@@ -64,7 +64,7 @@ mod views;
 
 // The children share one type and see each other's helpers: what one question
 // needs of another's answer is named rather than re-derived.
-use hand::{Block, Comping, Fading, Grab, Sizing};
+use hand::{Block, Carrying, Comping, Fading, Grab, Sizing};
 use views::{BoxView, take_frames};
 
 /// **What a box is drawn from**: where it is and what clips it, in what ink,
@@ -297,6 +297,13 @@ pub struct Multitrack {
     pub(super) tell_marks: bool,
     /// The boxes it last told, by name.
     pub(super) told: Option<Vec<String>>,
+    /// **The tracks a hand holds by their headers**, by name: a plain press
+    /// on a header holds its track alone, Ctrl adds or lets go of one and
+    /// Shift the tracks between. Told to an owner that follows the hand as
+    /// `"tracks_marked"`, beside the boxes.
+    pub(super) held_tracks: Vec<String>,
+    /// The tracks it last told, by name.
+    pub(super) told_tracks: Option<Vec<String>>,
     /// Which layers are **not drawn**, by curve name. What is hidden is not
     /// edited either, so hiding the layer in hand hands it back to the
     /// placement.
@@ -400,6 +407,9 @@ pub struct Multitrack {
     fading: Option<Fading>,
     /// The row a drag is resizing, when it is on one.
     sizing: Option<Sizing>,
+    /// **The track a drag carries by its header**, to another place in the
+    /// stack, when it is carrying one.
+    carrying: Option<Carrying>,
     /// **A span a hand sweeps over a take lane**, to promote it, while one
     /// is swept.
     comping: Option<Comping>,
@@ -439,6 +449,8 @@ impl Default for Multitrack {
             fx_ports: Vec::new(),
             tell_marks: false,
             told: None,
+            held_tracks: Vec::new(),
+            told_tracks: None,
             meters: HashMap::new(),
             zoom: HashMap::new(),
             curve_zoom: HashMap::new(),
@@ -464,6 +476,7 @@ impl Default for Multitrack {
             block: Vec::new(),
             fading: None,
             sizing: None,
+            carrying: None,
             comping: None,
             landing: None,
         }
@@ -737,20 +750,23 @@ impl Element for Multitrack {
         ))
     }
 
-    /// **The boxes held, when they changed since they were last told**, as
-    /// `"marked"` and their names, for an owner that follows them.
-    fn take_marks(&mut self) -> Option<Vec<OscType>> {
+    /// **The boxes held, and the tracks held by their headers, when they
+    /// changed since they were last told**: `"marked"` and the boxes' names,
+    /// `"tracks_marked"` and the tracks', for an owner that follows them.
+    fn take_marks(&mut self) -> Vec<Vec<OscType>> {
         if !self.tell_marks {
-            return None;
+            return Vec::new();
         }
+        let mut said = Vec::new();
         let names = self.held_names();
-        if self.told.as_ref() == Some(&names) {
-            return None;
+        if self.told.as_ref() != Some(&names) {
+            let mut args = vec![OscType::String("marked".into())];
+            args.extend(names.iter().cloned().map(OscType::String));
+            self.told = Some(names);
+            said.push(args);
         }
-        let mut args = vec![OscType::String("marked".into())];
-        args.extend(names.iter().cloned().map(OscType::String));
-        self.told = Some(names);
-        Some(args)
+        said.extend(self.take_track_marks());
+        said
     }
 
     /// What `/gui_query` overlays: the two structures, each as the string its

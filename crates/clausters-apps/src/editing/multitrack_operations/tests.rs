@@ -3519,9 +3519,15 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let send = &tracks(&f)[1].sends[0];
     assert_eq!((send.to, send.tap, send.level), (bus, Tap::PreFader, 0.5));
 
-    // the hand: a strip's fader, the second send's tap
-    f.gesture(ids["mx:0:level"], 6, "0.5", json!([0.5]));
+    // the hand: a strip's fader, the second send's tap; **the header's dial
+    // is the same control**, told the level the strip set
+    let moved = f.gesture(ids["mx:0:level"], 6, "0.5", json!([0.5]));
     assert_eq!(tracks(&f)[0].level, 0.5);
+    let told = json!(moved.effects).to_string().replace('\\', "");
+    assert!(
+        told.contains(r#""widget":40"#) && told.contains(r#""tracks":"#),
+        "the multitrack's headers corrected: {told}"
+    );
     f.gesture(ids["mx:1:t0"], 7, "2", json!([2]));
     assert_eq!(tracks(&f)[1].sends[0].tap, Tap::PostFader);
 
@@ -3777,6 +3783,31 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     f.click(ids["mx:g2:remove"], 20);
     assert_eq!(f.editor().multitrack().links.len(), 2, "one removed");
     assert_eq!(tracks(&f).len(), before, "its track with it");
+
+    // **the tracks held by their headers are the group's**, before the
+    // tracks of a box held
+    f.gesture(
+        40,
+        21,
+        "tracks_marked",
+        json!([b.0.to_string(), c.0.to_string()]),
+    );
+    f.click(ids["mx:group"], 22);
+    let links = f.editor().multitrack().links.clone();
+    assert_eq!(
+        links.last().unwrap().members,
+        vec![b, c],
+        "the headers' tracks"
+    );
+    f.gesture(40, 23, "tracks_marked", json!([]));
+    f.click(ids["mx:group"], 24);
+    let links = f.editor().multitrack().links.clone();
+    // the boxes held: the first's and, by the quick link, the third's
+    assert_eq!(
+        links.last().unwrap().members,
+        vec![a, c],
+        "none: the boxes' tracks"
+    );
 }
 
 impl Fixture {
