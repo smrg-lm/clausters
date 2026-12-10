@@ -351,7 +351,7 @@ class MultitrackEditor(Marking, HostedEditor):
 
     # ---- the verbs over regions ----
 
-    def _region_verb(self, verb: str, regions=None, **numbers) -> bool:
+    def _region_verb(self, verb: str, regions=None, /, **numbers) -> bool:
         """**One verb over regions**, as the window's menu entry would do it
         over the boxes held, or over ``regions`` when named, with the numbers
         the window would otherwise ask or read off what it shows. Answers

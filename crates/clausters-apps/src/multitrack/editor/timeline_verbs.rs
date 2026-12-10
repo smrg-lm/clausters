@@ -407,13 +407,8 @@ impl MultitrackEditor {
                             trims::admits(clausters_document::multitrack::target::port_of(c))
                         })
                         .map(|c| {
-                            let mut trim = clausters_document::multitrack::Automation::new(
-                                NodeId(next),
-                                c.target.clone(),
-                            );
+                            let trim = trims::made(NodeId(next), c.target.clone());
                             next += 1;
-                            trim.trim = true;
-                            trim.visible = true;
                             trim
                         })
                         .collect();

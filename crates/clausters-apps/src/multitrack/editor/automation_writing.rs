@@ -195,9 +195,14 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
         None => {
             let id = NodeId(*fresh);
             *fresh += 1;
-            let mut made = Automation::new(id, CurveTarget::strip(pass.port.clone()).write());
-            made.trim = trim;
-            made.visible = true;
+            let target = CurveTarget::strip(pass.port.clone()).write();
+            let made = if trim {
+                clausters_document::multitrack::trims::made(id, target)
+            } else {
+                let mut made = Automation::new(id, target);
+                made.visible = true;
+                made
+            };
             track.automation.push(made);
             track.automation.len() - 1
         }

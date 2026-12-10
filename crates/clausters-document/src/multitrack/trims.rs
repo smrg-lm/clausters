@@ -157,6 +157,17 @@ pub fn played(
 /// value), and the trim taken away. One edit.
 ///
 /// # Errors
+/// **A trim made over `target`**, shown and flat at nothing added, named
+/// after its port (`gain trim`) so a lane of it says what it trims.
+pub fn made(id: NodeId, target: crate::Opaque) -> Automation<Second> {
+    let mut trim = Automation::new(id, target);
+    trim.trim = true;
+    trim.visible = true;
+    let port = port_of(&trim).map_or("curve", |p| p.name);
+    trim.name = Some(format!("{port} trim"));
+    trim
+}
+
 /// For a curve that is not a track's trim.
 pub fn coalesce(multitrack: &Multitrack, trim: NodeId) -> Result<Vec<MultitrackIntent>, String> {
     let mut tracks = multitrack.tracks.clone();
