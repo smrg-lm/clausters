@@ -73,6 +73,34 @@ fn a_section_copied_takes_what_it_covers() {
     assert_eq!(after.sections[2].span, Span::new(Second(8.0), Second(12.0)));
 }
 
+/// **A section copied carries every take lane**: an alternate under the
+/// intro is copied into its own lane, cut at the section's edges, and the
+/// lane that plays is still the one it was.
+#[test]
+fn a_section_copied_carries_the_lanes_not_played() {
+    let mut m = song();
+    let mut alternate = crate::multitrack::TakeLane::new(NodeId(5));
+    alternate.regions = vec![region(13, 1.0, 5.0)];
+    m.tracks[0].take_lanes.push(alternate);
+    let after = applied(&m, &copy(&m, NodeId(30), Second(8.0)).unwrap()).unwrap();
+    assert_eq!(after.tracks[0].active, 0, "the comp still plays");
+    let lane: Vec<(f64, f64)> = after.tracks[0].take_lanes[1]
+        .regions
+        .iter()
+        .map(|r| (r.position.0, r.length.0))
+        .collect();
+    assert_eq!(
+        lane,
+        vec![(1.0, 5.0), (9.0, 3.0)],
+        "the alternate, and its copy cut at the section's end"
+    );
+    assert_eq!(
+        positions(&after, 0),
+        vec![0.0, 4.0, 8.0],
+        "the comp as before"
+    );
+}
+
 /// **A section copied into the middle opens time**: the intro copied to 4
 /// moves the verse, its regions and its section on.
 #[test]

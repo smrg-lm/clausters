@@ -409,7 +409,9 @@ each is one entry of the history.
   it does not play.
 - **Sections**: *Section from the selection* names a span of the timeline;
   *Copy the section to the cursor* takes the section under the position
-  cursor there with everything it covers, every track and curve, its
+  cursor there with everything it covers, every track and curve, the
+  take lanes a track does not play as well as the one it plays (each copied
+  into its own lane, so the copy has its alternates to comp from), its
   markers, the time after it moved on; *Delete the section* takes it out
   and closes the gap; *Flatten the chain* lays the sections the chain lists
   one after another from the start.

@@ -2755,6 +2755,20 @@ default and absolutely with a modifier, as the field does.
   keys into integers, one rotation a bin for every channel's
   resynthesis, and the variants' settings.
 
+- ✅ **A section copied carries the lane each track plays** *(left out of
+  `X66`, 2026-12-09)*. A section's copy and delete act on the area of its
+  span, which is each track's comp and its curves: the take lanes a track
+  does not play are opened and closed with the time but get no copy of what
+  they hold there, so the copied span has no alternates to comp from.
+  Whether a section's copy is every lane's is a decision of the area's
+  copy, which knows only the comp.
+  **Done 2026-12-10**, decided as every lane's: a section's copy is the
+  comp's, as before, and then each lane a track does not play, copied and
+  pasted as though it were the one playing (`sections::alternates`), so
+  each region is cut at the section's edges and written into its own
+  lane, the lane that plays left as it was. The area's copy stays the
+  comp's; a section is the one verb that copies every lane.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

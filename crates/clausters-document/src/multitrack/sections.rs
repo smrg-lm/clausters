@@ -5,8 +5,10 @@
 //! chorus): a structure of the timeline, as a marker is, and not of any
 //! track. What it is for is rearranging: a section **copied** takes
 //! everything it covers with it ([`copy()`]): the regions of every track cut
-//! at its edges, the curves, the markers inside it, opened as new time
-//! where it lands, every lane and the markers after it moved on; a section
+//! at its edges, in the lane each plays and in every other, so the copy has
+//! its alternates to comp from, the curves, the markers inside it, opened as
+//! new time where it lands, every lane and the markers after it moved on; a
+//! section
 //! **deleted with what it covers** closes the gap ([`delete`]).
 //!
 //! **The chain** ([`Multitrack::chain`]) lists sections by id, in the order
@@ -113,8 +115,9 @@ pub(super) fn closed(multitrack: &mut Multitrack, start: Second, end: Second) {
 
 /// **A copy of section `id` at `to`**, with everything it covers: time as
 /// long as it opened at `to` on every lane (the markers and the sections
-/// after it moved on), and the regions, the curves and the markers of its
-/// span written there, with a new section over them named as it is.
+/// after it moved on), and the regions of every take lane, the curves and
+/// the markers of its span written there, with a new section over them
+/// named as it is.
 ///
 /// # Errors
 /// For a section that is not here, or an edit the multitrack refuses.
@@ -160,6 +163,19 @@ pub fn copy(
         after = applied(&after, &pasted.intents)?;
         intents.extend(pasted.intents);
     }
+    // **and the lanes the tracks do not play**, each written in its own
+    // lane, so the copy has the alternates to comp from
+    for lane in 0..multitrack
+        .tracks
+        .iter()
+        .map(|t| t.take_lanes.len())
+        .max()
+        .unwrap_or(0)
+    {
+        let pasted = alternates(multitrack, &after, lane, section.span, to)?;
+        after = applied(&after, &pasted)?;
+        intents.extend(pasted);
+    }
     // the markers inside it, and the section itself, new
     let mut mint = super::ids::fresh(&after);
     let mut next = || {
@@ -193,6 +209,56 @@ pub fn copy(
         chain: after.chain.clone(),
     });
     Ok(intents)
+}
+
+/// **The take lanes at place `lane` that their tracks do not play**, over
+/// `span` of `multitrack`, written at `to` in the same lanes of `after`:
+/// the copy and the paste of the comp, read as though each of those lanes
+/// were the one its track plays. The edits name the lanes, so they land in
+/// them whichever one plays.
+fn alternates(
+    multitrack: &Multitrack,
+    after: &Multitrack,
+    lane: usize,
+    span: Span,
+    to: Second,
+) -> Result<Vec<MultitrackIntent>, String> {
+    let playing = |m: &Multitrack| -> Multitrack {
+        let mut m = m.clone();
+        for track in &mut m.tracks {
+            if lane < track.take_lanes.len() {
+                track.active = lane;
+            }
+        }
+        m
+    };
+    let rects: Vec<area::Rect> = multitrack
+        .tracks
+        .iter()
+        .filter(|t| t.active != lane && lane < t.take_lanes.len())
+        .map(|t| area::Rect {
+            track: t.id,
+            curve: None,
+            start: span.start,
+            end: span.end,
+        })
+        .collect();
+    if rects.is_empty() {
+        return Ok(Vec::new());
+    }
+    let Ok(taken) = copy::copy_area(&playing(multitrack), &Area { rects }, "", &|_| None) else {
+        return Ok(Vec::new());
+    };
+    let landing = Landing { at: to, onto: None };
+    let pasted = copy::paste(
+        &playing(after),
+        &taken,
+        landing,
+        "",
+        &|_| None,
+        &Policies::default(),
+    )?;
+    Ok(pasted.intents)
 }
 
 /// **Section `id` deleted with everything it covers**: its span taken out

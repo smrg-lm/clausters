@@ -3753,14 +3753,6 @@ holds what is open.
   regions are read on `Automation.regions`; neither is drawn over the ruler
   or the curve it covers, so a hand finds them by name.
 
-- ⬜ **A section copied carries the lane each track plays** *(left out of
-  `X66`, 2026-12-09)*. A section's copy and delete act on the area of its
-  span, which is each track's comp and its curves: the take lanes a track
-  does not play are opened and closed with the time but get no copy of what
-  they hold there, so the copied span has no alternates to comp from.
-  Whether a section's copy is every lane's is a decision of the area's
-  copy, which knows only the comp.
-
 - ⬜ **The loudness of a master past stereo, and its integrated reading**
   *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair
   (the `Lufs` UGen); a master past stereo has none, since its channel
