@@ -293,10 +293,15 @@ impl RegionSpan {
     /// **Its grains**, when it is read in them: a region kept at its pitch
     /// or transposed ([`RegionCut::stretch`]).
     pub fn grains(&self) -> Option<Grains> {
-        self.cut
-            .stretch
-            .as_ref()
-            .map(|stretch| Grains::new(self.cut.start, self.cut.step, stretch))
+        self.cut.stretch.as_ref().map(|stretch| {
+            let grains = Grains::new(self.cut.start, self.cut.step, stretch);
+            // a loop has no edge
+            if self.cut.looping {
+                grains
+            } else {
+                grains.within(0.0, self.src_frames as f64)
+            }
+        })
     }
 
     /// **The frame of the region frame `k` of the track is**, from its own

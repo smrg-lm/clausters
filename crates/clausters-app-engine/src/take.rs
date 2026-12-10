@@ -1424,6 +1424,87 @@ mod tests {
         }
     }
 
+    /// **The worst 2 ms of what is not a low tone in `x`**: its fourth
+    /// difference (which takes a 440 Hz tone 99 dB down and leaves a click),
+    /// in dB under a tone of amplitude 0.5.
+    fn worst_click(x: &[f32]) -> f64 {
+        let d: Vec<f64> = x
+            .windows(5)
+            .map(|w| f64::from(w[0] - 4.0 * w[1] + 6.0 * w[2] - 4.0 * w[3] + w[4]))
+            .collect();
+        d.as_chunks::<96>()
+            .0
+            .iter()
+            .map(|s| {
+                10.0 * (s.iter().map(|v| v * v).sum::<f64>() / 96.0 / 0.125)
+                    .max(1e-20)
+                    .log10()
+            })
+            .fold(f64::MIN, f64::max)
+    }
+
+    /// **A far-stretched box is as clean at its file's edges as in its
+    /// middle**, by every reading: a window or a grain taken across the
+    /// file's cut carries it, and a stretch of 3.81 lays many of them over
+    /// the first and last 160 ms.
+    #[test]
+    fn a_far_stretch_keeps_a_file_s_edges_clean() {
+        let rate = 48_000.0;
+        let frames = 190_013;
+        // a glide around 660 Hz pulsing twice a second, cut mid-wave at
+        // both ends, as the stretch example's phrase is
+        let mut phase = 1.0f64;
+        let phrase: Vec<f32> = (0..frames)
+            .map(|n| {
+                let t = n as f64 / rate;
+                let pulse = (std::f64::consts::TAU * 2.0 * t).sin() * 0.5 + 0.5;
+                let v = phase.sin() * pulse * 0.5;
+                phase += std::f64::consts::TAU
+                    * (660.0 + 110.0 * (std::f64::consts::TAU * 0.5 * t).sin())
+                    / rate;
+                v as f32
+            })
+            .collect();
+        let path = wide_file("edges", 48_000, frames, 1, |f, _| phrase[f]);
+        let ratio = 3.81;
+        let length = (frames as f64 * ratio).floor() as usize;
+        for (name, tier, real_time) in [
+            ("vocoder", Tier::RealTime, RealTimeStretch::Vocoder),
+            ("offline", Tier::Offline, RealTimeStretch::Vocoder),
+            ("wsola", Tier::RealTime, RealTimeStretch::Wsola),
+        ] {
+            let mut cut = plain_cut(length as f64, 1);
+            cut.step = 1.0 / ratio;
+            cut.stretch = Some(Stretch {
+                pitch: 1.0,
+                formants: false,
+                rate,
+                real_time,
+            });
+            let mut list = placed_over(&path, frames as u64, 1, rate, cut);
+            list.tier = tier;
+            let counts = Arc::new(Counts::default());
+            let read = PlacedRead::over(&list, 1, &mut Headers::default(), &counts).unwrap();
+            let out: Vec<f32> = (0..length.div_ceil(4096))
+                .flat_map(|k| read.read(k as u64 * 4096, 4096, 0))
+                .take(length)
+                .collect();
+            // each edge as clean as the box's middle, by its own reading
+            let mid = worst_click(&out[length / 2..length / 2 + 12_000]);
+            let start = worst_click(&out[96..12_000]);
+            let end = worst_click(&out[length - 12_000..length - 96]);
+            assert!(
+                start < mid + 6.0,
+                "{name}: {start:.0} dB at the start, {mid:.0} within"
+            );
+            assert!(
+                end < mid + 6.0,
+                "{name}: {end:.0} dB at the end, {mid:.0} within"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
     /// **The grains locate exactly**: frames read starting in the middle
     /// are the frames read on the way there.
     #[test]

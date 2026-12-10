@@ -5605,3 +5605,25 @@ default and absolutely with a modifier, as the field does.
   did. Both edges now measure 95 to 111 dB under the tone, as a tape
   does; `a_far_stretch_keeps_a_file_s_edges_clean` holds it, and reads 18
   dB under the tone without the change.
+
+- ✅ **WSOLA reads a file's last frames across its end** *(2026-12-10,
+  measured while fixing the vocoder's edges)*. A box that reaches its
+  file's end, stretched 3.81 times and read by WSOLA, has energy above
+  1.2 kHz 32 dB under its tone over its last 60 ms, where the same box
+  read as a tape has 105 dB under it: the grains near the end read the
+  silence past the file and the cut into it. The vocoder's rule is the
+  one to follow (no window across what the file holds, `Input::extent`);
+  for grains it means where a grain is taken from, not a window.
+  **Fixed 2026-12-10.** The 32 dB at the end was partly the measure's (a
+  1023-tap high-pass saw the box's own final cut ring back), but measured
+  frame by frame (a fourth difference over every 2 ms) on a glide cut
+  mid-wave at both ends, stretched 3.81 times, WSOLA's first 250 ms came
+  out 27 dB under the tone where its middle was 85 under it: the grains
+  whose slide or length reached before the file's first frame carried its
+  cut. As the vocoder's windows, a grain is now never taken across what
+  its source holds (`Grains::within`, set by a region that does not
+  loop): one that would is taken from the nearest place wholly inside,
+  and slides from there. Both edges measure as its middle;
+  `a_far_stretch_keeps_a_file_s_edges_clean` holds every reading's edges
+  to its middle, and reads WSOLA's start 27 dB under the tone without the
+  change.

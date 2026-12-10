@@ -21,6 +21,18 @@
 //! searched over every other slide on every fourth frame and refined at
 //! every frame around the best; a silence keeps the natural continuation.
 //!
+//! # The source's edges
+//!
+//! No grain is taken across the edge of what the source holds
+//! ([`Grains::within`]): one that belongs where it would read before the
+//! source's first frame or past its last is taken from the nearest place
+//! wholly inside it, and slides from there as any grain does. A file that
+//! starts or ends on a sound cuts it, and the grains whose slide or length
+//! reaches across the cut each carry it, a stretch laying `ratio` times as
+//! many of them over it: stretched 3.81 times, the first 250 ms of a box
+//! came out 27 dB under its tone where its middle was 85 under it. The
+//! region's own edge cuts the sound where the file did.
+//!
 //! # Locating
 //!
 //! A slide depends on the one before. The chain is planned in **blocks** of
@@ -70,6 +82,8 @@ pub struct Grains {
     start: f64,
     step: f64,
     pitch: f64,
+    /// The source frames that hold its content, when they end.
+    within: Option<(f64, f64)>,
 }
 
 impl Grains {
@@ -87,6 +101,17 @@ impl Grains {
             start,
             step,
             pitch: direction * pitch,
+            within: None,
+        }
+    }
+
+    /// **The same grains over a source whose content is frames
+    /// `low..high`**: no grain is taken across them (see "The source's
+    /// edges").
+    pub fn within(self, low: f64, high: f64) -> Grains {
+        Grains {
+            within: Some((low, high)),
+            ..self
         }
     }
 
@@ -105,7 +130,24 @@ impl Grains {
     /// puts at the middle's instant.
     pub fn nominal(&self, g: i64) -> f64 {
         let hop = self.hop as f64;
-        self.start + (g + 1) as f64 * hop * self.step - hop * self.pitch
+        let at = self.start + (g + 1) as f64 * hop * self.step - hop * self.pitch;
+        let Some((low, high)) = self.within else {
+            return at;
+        };
+        // the frames a grain reads from its first, and the room its slide
+        // and the line between two frames need
+        let span = 2.0 * hop * self.pitch.abs();
+        let room = self.tolerance as f64 + 2.0;
+        let (first, last) = if self.pitch > 0.0 {
+            (low + room, high - span - room)
+        } else {
+            (low + span + room, high - room)
+        };
+        if first <= last {
+            at.clamp(first, last)
+        } else {
+            at
+        }
     }
 
     /// **The block grain `g` is planned in.**

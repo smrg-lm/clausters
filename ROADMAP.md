@@ -271,9 +271,6 @@ its plan; the plan is where its acceptance is read.
      where they are", "A section copied carries the lane each track plays"
      and "The loudness of a master past stereo, and its integrated
      reading".
-  5. **WSOLA's edges.** The apps plan's Found by use "WSOLA reads a
-     file's last frames across its end", by the rule the vocoder's edges
-     were fixed with.
 
   Not in the sequence: the document plan's Found by use "A script's own
   playback fits no effect" is taken when a client plays a multitrack on a

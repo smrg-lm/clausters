@@ -917,69 +917,6 @@ mod tests {
         );
     }
 
-    /// The worst 2 ms of `x` off a sinusoid of `freq` fitted to each, in
-    /// dB under a tone of amplitude 0.5.
-    fn worst_off_tone(x: &[f32], freq: f64) -> f64 {
-        x.as_chunks::<96>()
-            .0
-            .iter()
-            .map(|s| {
-                let (mut a, mut b, mut aa, mut bb, mut ab) = (0.0, 0.0, 0.0, 0.0, 0.0);
-                for (i, &v) in s.iter().enumerate() {
-                    let (sn, cs) = (TAU * freq * i as f64 / 48_000.0).sin_cos();
-                    a += f64::from(v) * sn;
-                    b += f64::from(v) * cs;
-                    aa += sn * sn;
-                    bb += cs * cs;
-                    ab += sn * cs;
-                }
-                let det = aa * bb - ab * ab;
-                let (ca, cb) = ((a * bb - b * ab) / det, (b * aa - a * ab) / det);
-                let e = s
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &v)| {
-                        let (sn, cs) = (TAU * freq * i as f64 / 48_000.0).sin_cos();
-                        (f64::from(v) - ca * sn - cb * cs).powi(2)
-                    })
-                    .sum::<f64>()
-                    / s.len() as f64;
-                10.0 * (e / 0.125).max(1e-20).log10()
-            })
-            .fold(f64::MIN, f64::max)
-    }
-
-    /// **A tone the file starts and ends on stays a tone when stretched
-    /// far**, at its first and its last frames: no window is analysed
-    /// across the file's edges, whose cut a stretch of 3.81 spread over the
-    /// first and last 160 ms as noise.
-    #[test]
-    fn a_far_stretch_keeps_a_file_s_edges_clean() {
-        let frames = 96_000;
-        let mut tone = Tone {
-            freq: 440.0,
-            rate: 48_000.0,
-            frames,
-        };
-        let stretch = Stretch {
-            pitch: 1.0,
-            formants: false,
-            rate: 48_000.0,
-            real_time: Default::default(),
-        };
-        let ratio = 3.81;
-        for tier in [Tier::RealTime, Tier::Offline] {
-            let mut s = Stretched::new(1, 48_000.0, 1.0 / ratio, &stretch, tier, 0.0);
-            let length = (frames as f64 * ratio) as usize;
-            let mut out = vec![0.0; length];
-            assert!(s.read(0.0, 0, &mut tone, &mut out));
-            let start = worst_off_tone(&out[..12_000], 440.0);
-            let end = worst_off_tone(&out[length - 12_000..length - 96], 440.0);
-            assert!(start < -60.0, "{tier:?}: {start:.0} dB at the start");
-            assert!(end < -60.0, "{tier:?}: {end:.0} dB at the end");
-        }
-    }
-
     /// A reader that goes back, or jumps far ahead, is told to start again.
     #[test]
     fn a_reader_that_locates_starts_again() {

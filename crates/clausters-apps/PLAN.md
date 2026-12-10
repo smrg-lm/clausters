@@ -3784,14 +3784,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **WSOLA reads a file's last frames across its end** *(2026-12-10,
-  measured while fixing the vocoder's edges)*. A box that reaches its
-  file's end, stretched 3.81 times and read by WSOLA, has energy above
-  1.2 kHz 32 dB under its tone over its last 60 ms, where the same box
-  read as a tape has 105 dB under it: the grains near the end read the
-  silence past the file and the cut into it. The vocoder's rule is the
-  one to follow (no window across what the file holds, `Input::extent`);
-  for grains it means where a grain is taken from, not a window.
 - ⬜ **A script cannot show a box's processes in the effects panel**
   *(2026-12-09, landing `X65`)*. The panel's chain chooser offers a held
   box's *processes*, and the window takes `{"processes": id}` as a chain's
