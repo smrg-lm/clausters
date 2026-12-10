@@ -150,7 +150,7 @@ pub fn prepare(
                     _ => format!(
                         "{}/{}.wav",
                         path.trim_end_matches('/'),
-                        file_name(&job.name)
+                        job_file_name(&job.name)
                     ),
                 };
                 if !chosen.insert(to.clone()) {
@@ -167,7 +167,7 @@ pub fn prepare(
                     .ok_or("the multitrack has no folder to render into yet: save it first")?;
                 let to = super::import::unique(
                     place,
-                    &format!("{}.w64", file_name(&job.name)),
+                    &format!("{}.w64", job_file_name(&job.name)),
                     &mut chosen,
                 );
                 let peaks = place.peaks_for(&to);
@@ -279,7 +279,7 @@ impl Rendering {
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.
-fn file_name(name: &str) -> String {
+fn job_file_name(name: &str) -> String {
     let named: String = name
         .chars()
         .map(|c| {

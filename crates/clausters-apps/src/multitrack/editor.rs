@@ -1569,6 +1569,22 @@ impl MultitrackEditor {
         self.project.as_deref()
     }
 
+    /// **Where what the window makes goes**: the folder of the file it is
+    /// saved to (or will be), or for one with no file yet the project its
+    /// host is in; none outside either. Where an import copies its files and
+    /// a render writes its sources.
+    pub(crate) fn made_place(&self) -> Option<super::sources::Place> {
+        let file = self.file();
+        let saved_at = match (&file.save_to, &file.path) {
+            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
+            _ => None,
+        };
+        match saved_at {
+            Some(path) => Some(super::sources::Place::of(&path)),
+            None => super::sources::Place::untitled(self.project()),
+        }
+    }
+
     /// **Every source the window knows**: the multitrack's and the table's,
     /// what a new source is minted past -- a source nothing windows any
     /// more may still be held by an undo.

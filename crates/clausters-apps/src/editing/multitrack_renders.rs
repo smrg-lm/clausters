@@ -15,10 +15,8 @@ use super::multitrack_imports::recorded;
 use super::multitrack_operations::Landed;
 use super::multitrack_runs::{Tracks, effect, effect_defs, effect_names};
 use super::{Caller, Editing, Member, MemberId, Ran};
-use crate::application::runtime::Dispatch;
 use crate::multitrack::operations::Command;
 use crate::multitrack::rendering::{self, Asked, Held, Rendering};
-use crate::multitrack::sources::Place;
 
 impl Editing {
     /// **A render asked of member `member`**: prepared, its files written
@@ -41,15 +39,7 @@ impl Editing {
             return Err("no file is open".into());
         }
         // a render's sources go where an import's files do
-        let file = editor.file();
-        let saved_at = match (&file.save_to, &file.path) {
-            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
-            _ => None,
-        };
-        let place = match saved_at {
-            Some(path) => Some(Place::of(&path)),
-            None => Place::untitled(editor.project()),
-        };
+        let place = editor.made_place();
         let (shapes, sources) = editor.read_sources();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
@@ -90,29 +80,14 @@ impl Editing {
             clausters_core::platform::files::create_dir_all(&folder)
                 .map_err(|e| format!("{folder}: {e}"))?;
         }
-        let seat = self
-            .seats
-            .get(member as usize)
-            .ok_or("the member is absent")?;
-        let Member::Multitrack(editor) = &seat.member else {
-            return Err("the member is not a multitrack".into());
-        };
-        let request = crate::multitrack::operations::Request {
-            target: crate::application::operations::Target {
-                member,
-                object: editor.document_binding(),
-                server: seat.server,
-            },
-            command: Command::Render(Box::new(rendering)),
-        };
-        let ticket =
-            self.multitrack_runtime
-                .prepare(editor.as_ref(), &mut self.services, request)?;
-        let dispatch = self.multitrack_runtime.next(ticket);
-        let waits = matches!(&dispatch, Dispatch::Response(protocol) if protocol.batch.is_some());
-        if let Some(Landed::Render(rendering)) =
-            self.drive_multitrack_operation(dispatch, caller, ids, ran)
-        {
+        let (landed, waits) = self.run_multitrack_operation(
+            member,
+            Command::Render(Box::new(rendering)),
+            caller,
+            ids,
+            ran,
+        )?;
+        if let Some(Landed::Render(rendering)) = landed {
             return self.land_render(member, tracks, *rendering, ids, ran);
         }
         Ok(json!({ "waits": waits }))

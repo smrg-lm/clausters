@@ -186,16 +186,8 @@ impl Editing {
         if !editor.has_document() {
             return Err("no file is open".into());
         }
-        let file = editor.file();
-        let saved_at = match (&file.save_to, &file.path) {
-            (Some(Some(path)), _) | (None, Some(path)) => Some(path.clone()),
-            _ => None,
-        };
         // one with no file yet has a place when the host is in a project
-        let place = match saved_at {
-            Some(path) => Some(Place::of(&path)),
-            None => Place::untitled(editor.project()),
-        };
+        let place = editor.made_place();
         let work = Place::at(editor.workspace().unwrap_or_default(), None);
         let at = request.at.or(editor.cursor()).unwrap_or(0.0).max(0.0);
         let multitrack = editor.multitrack().clone();
@@ -231,29 +223,14 @@ impl Editing {
                 .map_err(|e| format!("{}: {e}", folder.display()))?;
         }
         let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
-        let seat = self
-            .seats
-            .get(member as usize)
-            .ok_or("the member is absent")?;
-        let Member::Multitrack(editor) = &seat.member else {
-            return Err("the member is not a multitrack".into());
-        };
-        let request = crate::multitrack::operations::Request {
-            target: crate::application::operations::Target {
-                member,
-                object: editor.document_binding(),
-                server: seat.server,
-            },
-            command: Command::Import(Box::new(importing)),
-        };
-        let ticket =
-            self.multitrack_runtime
-                .prepare(editor.as_ref(), &mut self.services, request)?;
-        let dispatch = self.multitrack_runtime.next(ticket);
-        let waits = matches!(&dispatch, Dispatch::Response(protocol) if protocol.batch.is_some());
-        if let Some(super::multitrack_operations::Landed::Import(importing)) =
-            self.drive_multitrack_operation(dispatch, caller, ids, ran)
-        {
+        let (landed, waits) = self.run_multitrack_operation(
+            member,
+            Command::Import(Box::new(importing)),
+            caller,
+            ids,
+            ran,
+        )?;
+        if let Some(super::multitrack_operations::Landed::Import(importing)) = landed {
             let measures = self.place_import(member, tracks, *importing, ids, ran);
             return Ok(json!({"sources": sources, "waits": measures}));
         }

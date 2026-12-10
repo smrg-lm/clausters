@@ -134,6 +134,44 @@ impl Editing {
         ran
     }
 
+    /// **Operation `command` asked of member `member`'s multitrack and
+    /// run**: prepared in the runtime, its first dispatch driven. Answers
+    /// the import or the render it committed at once, if it did, and
+    /// whether it waits on a batch.
+    pub(super) fn run_multitrack_operation(
+        &mut self,
+        member: MemberId,
+        command: Command,
+        caller: &mut dyn Caller,
+        ids: &mut clausters_core::wire::ids::IdSpaces,
+        ran: &mut Ran,
+    ) -> Result<(Option<Landed>, bool), String> {
+        let seat = self
+            .seats
+            .get(member as usize)
+            .ok_or("the member is absent")?;
+        let Member::Multitrack(editor) = &seat.member else {
+            return Err("the member is not a multitrack".into());
+        };
+        let request = Request {
+            target: crate::application::operations::Target {
+                member,
+                object: editor.document_binding(),
+                server: seat.server,
+            },
+            command,
+        };
+        let ticket =
+            self.multitrack_runtime
+                .prepare(editor.as_ref(), &mut self.services, request)?;
+        let dispatch = self.multitrack_runtime.next(ticket);
+        let waits = matches!(&dispatch, Dispatch::Response(protocol) if protocol.batch.is_some());
+        Ok((
+            self.drive_multitrack_operation(dispatch, caller, ids, ran),
+            waits,
+        ))
+    }
+
     /// **An operation's dispatch, settled**: a batch it still waits on, a
     /// save confirmed and what waited for it, a refusal said. Answers the
     /// import or the render it committed, for the caller to land with the
