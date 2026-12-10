@@ -48,6 +48,7 @@ pub const TIMELINE_VERBS: &[&str] = &[
     "unlink_curve_regions",
     "dissolve_curve_regions",
     "promote",
+    "play_lane",
     "move_seam",
     "explode_lanes",
     "collapse_tracks",
@@ -543,6 +544,35 @@ impl MultitrackEditor {
                     .verb_span(args)
                     .ok_or("a promote covers a span: select one")?;
                 (comping::promote(&multitrack, lane, span)?, "promote a take")
+            }
+            "play_lane" => {
+                // from the menu, the next lane of the track held
+                let next = || {
+                    let track = multitrack.track(*self.verb_tracks(args).first()?)?;
+                    let at = (track.active + 1) % track.take_lanes.len().max(1);
+                    track.take_lanes.get(at).map(|l| l.id)
+                };
+                let lane = args
+                    .lane
+                    .map(NodeId)
+                    .or_else(next)
+                    .ok_or("a lane to play is a track's: hold a box on it")?;
+                let mut tracks = multitrack.tracks.clone();
+                let (track, at) = tracks
+                    .iter_mut()
+                    .find_map(|t| {
+                        let at = t.take_lanes.iter().position(|l| l.id == lane)?;
+                        Some((t, at))
+                    })
+                    .ok_or_else(|| format!("no take lane {}", lane.0))?;
+                if track.active == at {
+                    return Ok((Vec::new(), "play a take lane"));
+                }
+                track.active = at;
+                (
+                    vec![MultitrackIntent::SetTracks { tracks }],
+                    "play a take lane",
+                )
             }
             "move_seam" => {
                 let track = *self

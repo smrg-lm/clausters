@@ -317,6 +317,8 @@ pub fn names() -> Vec<String> {
     names.extend(super::editor::effects_names());
     // the mixer
     names.extend(super::editor::mixer_names());
+    // the arrangement: sections, the chain, snapshots and take lanes
+    names.extend(super::editor::arrange_names());
     names
 }
 

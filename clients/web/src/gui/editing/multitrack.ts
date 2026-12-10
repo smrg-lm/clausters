@@ -889,6 +889,23 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Whether the arrangement's panel is shown**, right of the tracks: the
+     * sections and the chain, the mix snapshots and the take lanes of the
+     * track held, each list with buttons over the row chosen in it, which
+     * call the verbs of this handler (`copySection`, `setChain`,
+     * `flattenChain`, `takeSnapshot`, `recallSnapshot`, `playLane`,
+     * `promote` ...). View > Arrange shows and hides it.
+     */
+    async arrangePanel(): Promise<boolean> {
+        return Boolean((await this.coreCall("arrange_panel")).shown ?? false);
+    }
+
+    /** Shows or hides the arrangement's panel: no edit. */
+    async setArrangePanel(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.arrangePanel())) await this.verb("arrange_panel");
+    }
+
+    /**
      * **One verb over a chain**, as the effects' panel does it, over the
      * chain of `owner` (`"master"`, a {@link Track} or a {@link Region}) or
      * the one the panel shows.
@@ -1511,6 +1528,11 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     promote(lane: TakeLane, start: number, end: number): Promise<boolean> {
         return this.timelineVerb("promote", { lane: lane.ident, start, end });
+    }
+
+    /** **Take lane `lane` made the one its track plays** (from the menu, the next lane of the track held). One edit. */
+    playLane(lane: TakeLane): Promise<boolean> {
+        return this.timelineVerb("play_lane", { lane: lane.ident });
     }
 
     /** **The comp's seam at `at` moved to `to`**: the region that ends there and the one that begins there, each reading on from its source. One edit. */

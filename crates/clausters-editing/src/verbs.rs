@@ -433,6 +433,9 @@ pub const MULTITRACK: &[Verb] = &[
     // the chains of the master, the tracks and the box held: the browser,
     // the chain and the effect's controls
     toggle("effects_panel", &["Alt+E"], "Effects"),
+    // the sections and the chain, the mix snapshots and the take lanes of
+    // the track held, each list with the buttons over its row
+    toggle("arrange_panel", &[], "Arrange"),
     // the strips of the tracks and the master's under the tracks, and the
     // routing as sources against destinations
     toggle("mixer_panel", &["Alt+M"], "Mixer"),
@@ -508,6 +511,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("dissolve_curve_regions", &[], "Dissolve curve regions"),
     verb("promote", &[], "Promote to the comp"),
     verb("move_seam", &[], "Move a seam"),
+    verb("play_lane", &[], "Play the next take lane"),
     verb("explode_lanes", &[], "Explode take lanes"),
     verb("collapse_tracks", &[], "Collapse tracks into lanes"),
     verb("crop_to_comp", &[], "Crop to the comp"),

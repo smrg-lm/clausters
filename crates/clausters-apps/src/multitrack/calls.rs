@@ -40,6 +40,8 @@ pub enum Call {
     InspectorPanel,
     /// Whether the effects' panel is shown.
     EffectsPanel,
+    /// Whether the arrangement's panel is shown.
+    ArrangePanel,
     /// Whether the mixer, its routing grid and an exclusive solo are on.
     MixerPanel,
     /// What the inspector shows of a source, and its statistics.
@@ -135,6 +137,7 @@ impl Call {
             "sources_panel" => Self::SourcesPanel,
             "inspector_panel" => Self::InspectorPanel,
             "effects_panel" => Self::EffectsPanel,
+            "arrange_panel" => Self::ArrangePanel,
             "mixer_panel" => Self::MixerPanel,
             "file_info" => Self::FileInfo(SourceId(get("source").as_u64().unwrap_or(u64::MAX))),
             "announce" => Self::Announce,
@@ -255,6 +258,7 @@ impl Call {
             Self::SourcesPanel => json!({"shown": editor.sources_panel()}),
             Self::InspectorPanel => json!({"shown": editor.inspector_panel()}),
             Self::EffectsPanel => json!({"shown": editor.effects_panel()}),
+            Self::ArrangePanel => json!({"shown": editor.arrange_panel()}),
             Self::MixerPanel => json!({
                 "shown": editor.mixer_panel(),
                 "routing": editor.routing_panel(),

@@ -571,6 +571,8 @@ editor.flatten_chain()
 editor.take_snapshot("rough")
 editor.recall_snapshot(editor.multitrack.snapshots[0], ["level"])
 editor.promote(track.take_lanes[1], 2.0, 4.0)       # into the comp
+editor.play_lane(track.take_lanes[1])
+editor.arrange_panel = True                         # View > Arrange
 editor.explode_lanes(track)
 editor.save_template(track, "vocal.cltrack")
 editor.add_from_template("vocal.cltrack", name="vocal 2")
@@ -591,6 +593,8 @@ await editor.flattenChain();
 await editor.takeSnapshot("rough");
 await editor.recallSnapshot(editor.multitrack.snapshots[0], ["level"]);
 await editor.promote(track.takeLanes.item(1), 2.0, 4.0);
+await editor.playLane(track.takeLanes.item(1));
+await editor.setArrangePanel(true);
 await editor.explodeLanes(track);
 await editor.saveTemplate(track, "vocal.cltrack");
 await editor.addFromTemplate("vocal.cltrack", { name: "vocal 2" });
@@ -648,9 +652,10 @@ Beside the members every application shares
 | `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
-| `promote`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp` | `promote`, ... | comping |
+| `promote`, `play_lane`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp` | `promote`, ... | comping |
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
+| `arrange_panel` | `arrangePanel()`, `setArrangePanel(on)` | the panel of sections, the chain, snapshots and take lanes |
 | `effects_panel`, `show_effects(owner)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner)` | the effects panel, and the chain it shows |
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |

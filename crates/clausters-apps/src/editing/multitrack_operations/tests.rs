@@ -3885,3 +3885,52 @@ fn a_hand_in_touch_writes_the_curve_it_holds() {
     f.import(json!({"verb": "undo"}));
     assert_eq!(curve_at(&f, 1.5), 1.0, "one entry");
 }
+
+/// **The arrangement's panel acts through the timeline's verbs**: a
+/// snapshot taken and a section added to the chain by its buttons, a take
+/// lane chosen and played, each one entry of the history.
+#[test]
+fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
+    let mut f = Fixture::new();
+    let measured = f.open("arrange", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    f.gesture(39, 2, "arrange_panel", json!([]));
+    assert!(f.editor().arrange_panel());
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(window.contains(&format!(r#""id":{}"#, ids["arrange:snapshots"])));
+    f.gesture(ids["arrange:take"], 3, "1", json!([1]));
+    assert_eq!(mt(&f).snapshots.len(), 1);
+
+    f.gesture(39, 4, "add_section", json!([{"start": 0.0, "end": 0.1}]));
+    f.gesture(ids["arrange:sections"], 5, "selected", json!([[0]]));
+    f.gesture(ids["arrange:to_chain"], 6, "1", json!([]));
+    assert_eq!(mt(&f).chain, vec![mt(&f).sections[0].id]);
+    let undone = f.import(json!({"verb": "undo"}));
+    assert!(mt(&f).chain.is_empty(), "one entry");
+    assert!(
+        undone.effects.iter().any(|e| e["kind"] == "publish"),
+        "the panel's rows moved: the window composed again"
+    );
+
+    // a second lane on the track, chosen and played
+    let mut tracks = mt(&f).tracks;
+    let lane = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
+    tracks[0]
+        .take_lanes
+        .push(clausters_document::multitrack::TakeLane::new(lane));
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let held = mt(&f).tracks[0].take_lanes[0].regions[0].id;
+    f.gesture(40, 7, "marked", json!([held.0.to_string()]));
+    f.gesture(ids["arrange:lanes"], 8, "selected", json!([[1]]));
+    f.gesture(ids["arrange:play_lane"], 9, "1", json!([]));
+    assert_eq!(mt(&f).tracks[0].active, 1);
+    let window = f.editor().clone().window(40, 41).to_string();
+    assert!(
+        window.contains("Takes of the track held"),
+        "the held track's lanes"
+    );
+}

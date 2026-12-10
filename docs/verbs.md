@@ -153,6 +153,7 @@ The verdict is one of three:
 | `multitrack` | `compact_tracks` | `MultitrackEditor.compact_tracks` | `MultitrackEditor.compactTracks` | **api** |
 | `multitrack` | `inspector_panel` | `MultitrackEditor.inspector_panel` | `MultitrackEditor.inspectorPanel` | **api** — a switch: `inspector_panel = True`; on the web `setInspectorPanel(true)`; what it edits is each held box's `Region` (`level`, `pan`, `color`, its fades, `muted`) |
 | `multitrack` | `effects_panel` | `MultitrackEditor.effects_panel` | `MultitrackEditor.effectsPanel` | **api** — a switch: `effects_panel = True`; on the web `setEffectsPanel(true)`; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
+| `multitrack` | `arrange_panel` | `MultitrackEditor.arrange_panel` | `MultitrackEditor.arrangePanel` | **api** — a switch: `arrange_panel = True`; on the web `setArrangePanel(true)`; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
 | `multitrack` | `mixer_panel` | `MultitrackEditor.mixer_panel` | `MultitrackEditor.mixerPanel` | **api** — a switch: `mixer_panel = True`; on the web `setMixerPanel(true)`; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
 | `multitrack` | `routing_panel` | `MultitrackEditor.routing_panel` | `MultitrackEditor.routingPanel` | **api** — a switch: `routing_panel = True`; on the web `setRoutingPanel(true)`; a cell is a track's `output` or a send |
 | `multitrack` | `solo_exclusive` | `MultitrackEditor.solo_exclusive` | `MultitrackEditor.soloExclusive` | **api** — a switch: `solo_exclusive = True`; on the web `setSoloExclusive(true)` |
@@ -208,6 +209,7 @@ The verdict is one of three:
 | `multitrack` | `unlink_curve_regions` | `MultitrackEditor.unlink_curve_regions` | `MultitrackEditor.unlinkCurveRegions` | **api** — `unlink_curve_regions(regions)` |
 | `multitrack` | `dissolve_curve_regions` | `MultitrackEditor.dissolve_curve_regions` | `MultitrackEditor.dissolveCurveRegions` | **api** — `dissolve_curve_regions(regions)` |
 | `multitrack` | `promote` | `MultitrackEditor.promote` | `MultitrackEditor.promote` | **api** — `promote(lane, start, end)` |
+| `multitrack` | `play_lane` | `MultitrackEditor.play_lane` | `MultitrackEditor.playLane` | **api** — `play_lane(lane)`; the menu's plays the next lane of the track held; on the structure, `Track.active` |
 | `multitrack` | `move_seam` | `MultitrackEditor.move_seam` | `MultitrackEditor.moveSeam` | **api** — `move_seam(track, at, to)` |
 | `multitrack` | `explode_lanes` | `MultitrackEditor.explode_lanes` | `MultitrackEditor.explodeLanes` | **api** — `explode_lanes(track)` |
 | `multitrack` | `collapse_tracks` | `MultitrackEditor.collapse_tracks` | `MultitrackEditor.collapseTracks` | **api** — `collapse_tracks(tracks)` |

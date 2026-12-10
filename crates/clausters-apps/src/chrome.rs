@@ -483,6 +483,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "sources_panel"),
             entry(app, "inspector_panel"),
             entry(app, "effects_panel"),
+            entry(app, "arrange_panel"),
             entry(app, "mixer_panel"),
             entry(app, "routing_panel"),
             entry(app, "reset_heights"),
@@ -580,9 +581,14 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 ),
                 sub(
                     "Take lanes",
-                    ["explode_lanes", "collapse_tracks", "crop_to_comp"]
-                        .map(|v| entry(app, v))
-                        .to_vec(),
+                    [
+                        "play_lane",
+                        "explode_lanes",
+                        "collapse_tracks",
+                        "crop_to_comp",
+                    ]
+                    .map(|v| entry(app, v))
+                    .to_vec(),
                 ),
                 sep(),
                 sub(

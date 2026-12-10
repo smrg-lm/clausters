@@ -336,7 +336,8 @@ each is one entry of the history.
   writes their points there, each copy independent; *Link* makes an edit of
   the points in one reach the others; *Dissolve* takes the regions away and
   keeps the points.
-- **Take lanes**: *Explode take lanes* makes each lane the track does not
+- **Take lanes**: *Play the next take lane* has the track play its next
+  lane, *Explode take lanes* makes each lane the track does not
   play a track of its own, *Collapse tracks into lanes* makes the held
   tracks the lanes of the first, and *Crop to the comp* takes away the lanes
   it does not play.
@@ -349,6 +350,13 @@ each is one entry of the history.
 - **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
   widths, mutes, solos, sends, effects and the master), *Recall the last
   snapshot* puts them back.
+- **View → Arrange** shows a panel right of the tracks with four lists:
+  the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one
+  chosen), the chain (*Clear*, *Flatten*), the snapshots (*Take*, *Recall*,
+  *Remove*) and the take lanes of the track of the box held, the one it
+  plays marked (*Play* the lane chosen, *Promote* the selection's span of
+  it into the comp, *Explode*, *Crop to comp*). Each button is the menu's
+  verb over the row chosen.
 - **Save as a template...** writes the held track, its strip, effects,
   routing and curves, with nothing placed, to a file; **New track from a
   template...** makes a track of one, finding the buses it names by their

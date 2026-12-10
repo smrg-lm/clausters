@@ -184,7 +184,9 @@ pub use link_groups::LINK_VERBS;
 mod renders;
 mod sources_panel;
 pub use renders::RENDER_VERBS;
+mod arrange_panel;
 mod automation_writing;
+pub use arrange_panel::{ARRANGE_PANEL_VERB, arrange_names};
 mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -314,6 +316,7 @@ impl Converse for MultitrackEditor {
             let answered = match self
                 .mixer_event(message.widget, &message.tag, values, out)
                 .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
+                .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
             {
                 Some(answered) => Some(answered),
                 None => match self.inspector_event(message.widget, &message.tag, values, out) {
@@ -632,6 +635,10 @@ pub struct MultitrackEditor {
     /// **The hand's passes over controls a curve moves**, open while the
     /// transport rolls in a mode that writes ([`automation_writing`]).
     passes: Vec<automation_writing::Pass>,
+    /// Whether the arrangement's panel is shown ([`arrange_panel`]).
+    arrange_panel: bool,
+    /// Which row each of its lists has chosen.
+    arrange: arrange_panel::Chosen,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
     /// `None` is one step of the grid, the field's default.
     nudge: Option<f64>,
@@ -889,6 +896,8 @@ impl MultitrackEditor {
             held: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             passes: Vec::new(),
+            arrange_panel: false,
+            arrange: arrange_panel::Chosen::default(),
             nudge: None,
             ungrouped: Vec::new(),
             copied: None,
@@ -1111,6 +1120,7 @@ impl MultitrackEditor {
                 SOURCES_PANEL_VERB => Some(self.sources_panel),
                 INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
                 effects_panel::EFFECTS_PANEL_VERB => Some(self.effects_panel),
+                ARRANGE_PANEL_VERB => Some(self.arrange_panel),
                 mixer_panel::MIXER_PANEL_VERB => Some(self.mixer_panel),
                 mixer_panel::ROUTING_VERB => Some(self.routing_panel),
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
@@ -2288,6 +2298,7 @@ impl MultitrackEditor {
                         | ANALYZE_VERB
                 )
                 || EFFECTS_VERBS.contains(&tag)
+                || tag == ARRANGE_PANEL_VERB
                 || MIXER_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
@@ -2742,6 +2753,14 @@ impl MultitrackEditor {
         // **The timeline's verbs** (`timeline_verbs`): a track's timebase,
         // inputs and automation mode, templates, snapshots, sections, trims,
         // curve regions and comping
+        if self.window.map(i64::from) == Some(widget) && tag == ARRANGE_PANEL_VERB {
+            if !self.has_document() {
+                return (Some("no file is open".into()), Vec::new());
+            }
+            self.arrange_panel = !self.arrange_panel;
+            out.restructure = true;
+            return (None, Vec::new());
+        }
         if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
             return self.timeline_verb(tag, values, out);
         }
@@ -2873,7 +2892,13 @@ impl MultitrackEditor {
         }
         // what the hand holds: the inspector follows
         if tag == "marked" && self.widget.map(i64::from) == Some(widget) {
-            return self.marked(values);
+            // the arrangement's panel lists the take lanes of the track held
+            let before = self.arrange_panel.then(|| self.lanes_track());
+            let answered = self.marked(values);
+            if before.is_some_and(|t| t != self.lanes_track()) {
+                out.restructure = true;
+            }
+            return answered;
         }
         if NOT_AN_EDIT.contains(&tag) {
             self.observe(tag, values, out);

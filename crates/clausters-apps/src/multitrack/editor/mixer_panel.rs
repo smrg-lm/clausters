@@ -602,8 +602,11 @@ impl MultitrackEditor {
     /// shown: a script's edit that moves it has the window composed again.
     #[must_use]
     pub fn panels_layout(&self) -> Option<String> {
-        self.mixer_panel
-            .then(|| format!("{:?}", self.mixer_layout()))
+        let mixer = self
+            .mixer_panel
+            .then(|| format!("{:?}", self.mixer_layout()));
+        let arrange = self.arrange_layout();
+        (mixer.is_some() || arrange.is_some()).then(|| format!("{mixer:?} {arrange:?}"))
     }
 
     /// What the mixer's composition depends on: the tracks of the page, the

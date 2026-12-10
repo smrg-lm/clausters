@@ -807,6 +807,23 @@ class MultitrackEditor(Marking, HostedEditor):
         if bool(on) != self.effects_panel:
             self.verb("effects_panel")
 
+    @property
+    def arrange_panel(self) -> bool:
+        """**Whether the arrangement's panel is shown**, right of the tracks:
+        the sections and the chain, the mix snapshots and the take lanes of
+        the track held, each list with buttons over the row chosen in it,
+        which call the verbs of this handler (``copy_section``,
+        ``set_chain``, ``flatten_chain``, ``take_snapshot``,
+        ``recall_snapshot``, ``play_lane``, ``promote`` ...). View > Arrange
+        shows and hides it, and setting it is no edit:
+        ``editor.arrange_panel = True``."""
+        return bool(self._call("arrange_panel").get("shown", False))
+
+    @arrange_panel.setter
+    def arrange_panel(self, on: bool) -> None:
+        if bool(on) != self.arrange_panel:
+            self.verb("arrange_panel")
+
     def _effects_verb(self, verb: str, owner=None, **numbers) -> bool:
         """**One verb over a chain**, as the effects' panel does it, over the
         chain of ``owner`` (``"master"``, a `clausters.document.Track` or a
@@ -1300,6 +1317,11 @@ class MultitrackEditor(Marking, HostedEditor):
         out, the lane's regions there written in. One edit."""
         return self._timeline_verb("promote", lane=int(lane._id), start=float(start),
                                    end=float(end))
+
+    def play_lane(self, lane) -> bool:
+        """**Take lane** ``lane`` **made the one its track plays** (from the
+        menu, the next lane of the track held). One edit."""
+        return self._timeline_verb("play_lane", lane=int(lane._id))
 
     def move_seam(self, track, at: float, to: float) -> bool:
         """**The comp's seam at** ``at`` **moved to** ``to``: the region that

@@ -146,8 +146,19 @@ impl Editing {
                 None => return refused("runtime", "the multitrack has no engine"),
             },
         };
-        let ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
+        let layout = |editing: &Self| match editing.member(member) {
+            Some(Member::Multitrack(editor)) => editor.panels_layout(),
+            _ => None,
+        };
+        let composed = layout(self);
+        let mut ran = self.multitrack_run(member, &mut tracks, action, caller, ids);
         self.tracks.insert(member, tracks);
+        // **a panel whose rows moved is composed again**, whatever moved
+        // them (a hand, a script's edit, an undo): a strip, a send, a
+        // group, a section or a take lane is a widget no correction adds
+        if layout(self) != composed && !ran.effects.iter().any(|e| e["kind"] == "publish") {
+            ran.effects.push(effect("publish", json!({})));
+        }
         ran
     }
 
@@ -739,7 +750,6 @@ impl Editing {
             unreachable!()
         };
         let shared = editor.shared();
-        let composed = editor.panels_layout();
         let (answer, entry) = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
             let handle::Request::Apply { intent, inverse } = request else {
@@ -774,14 +784,6 @@ impl Editing {
             self.moved();
         }
         self.sound(member, tracks, ids);
-        // a strip, a send or a group a script added is a window composed again
-        let recomposed = match self.member(member) {
-            Some(Member::Multitrack(editor)) => editor.panels_layout() != composed,
-            _ => false,
-        };
-        if recomposed {
-            ran.effects.push(effect("publish", json!({})));
-        }
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         Ok(answer)

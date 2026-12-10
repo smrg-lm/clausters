@@ -222,10 +222,14 @@ impl MultitrackEditor {
     /// effects' (`effects_panel`), whichever are shown, one under the other;
     /// `None` when neither is.
     fn right_column(&self) -> Option<Value> {
-        let sections: Vec<Value> = [self.inspector_section(), self.effects_section()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let sections: Vec<Value> = [
+            self.inspector_section(),
+            self.effects_section(),
+            self.arrange_section(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         crate::panels::column(sections, WIDTH.max(crate::effects::WIDTH))
     }
 
