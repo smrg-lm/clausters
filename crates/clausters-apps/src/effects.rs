@@ -458,7 +458,7 @@ impl Effects {
                 }
             },
             INSERT => {
-                if number.is_some_and(|n| n == 0.0) {
+                if !crate::panels::clicked(tag) {
                     return Some(Said::Shown { restructure: false });
                 }
                 let def = self.shown().get(self.chosen?)?["name"]
@@ -474,7 +474,7 @@ impl Effects {
                 Said::Shown { restructure: true }
             }
             BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), "bypass an effect"),
-            REMOVE | UP | DOWN | COPY | PASTE if number.is_some_and(|n| n == 0.0) => {
+            REMOVE | UP | DOWN | COPY | PASTE if !crate::panels::clicked(tag) => {
                 Said::Shown { restructure: false }
             }
             REMOVE => {
@@ -681,7 +681,10 @@ mod tests {
             panic!("bypassed");
         };
         assert!(chain[1].bypass);
+        // a button acts on its click alone
         fx.said("fx:copy", "1", &[json!(1)], &chain);
+        assert!(fx.copied.is_none(), "its value up asks nothing");
+        fx.said("fx:copy", "click", &[], &chain);
         let pasted_eq = pasted(&chain, 0, fx.copied.as_ref().unwrap());
         assert_eq!(
             pasted_eq[0].values, chain[0].values,

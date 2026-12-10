@@ -5864,3 +5864,26 @@ default and absolutely with a modifier, as the field does.
   a row of switches per group. The switches were checked by clicking them
   in a headless window: each sets what its column names, and a fader
   moved on a member moves the others while Gain is on.
+- ✅ **One press on a groups button makes five groups** *(2026-12-10,
+  a live review with the user)*. In the multitrack's mixer, one press on
+  "Group the held tracks" made five groups of the same two tracks (named
+  Group 35, 38, 41, 44 and 47), and one press on "VCA over the held
+  tracks" five VCAs; the press was played once, by script, to a window
+  nobody else touched. Also: a group is named by a number that is not
+  its rank (35, 38, ... rather than 1, 2, ...), and **Remove** on a VCA's
+  row leaves its track behind as an ordinary audio track, with regions,
+  sends and a fader.
+  **Fixed 2026-12-10.** What was wrong: the host reports a button five
+  times for one press (its value up and down, `press`, `release`,
+  `click`), and the multitrack's panels acted on every report but the
+  value down: the groups' buttons, the Arrange panel's (four snapshots
+  for one Take), the effects panel's and a strip's chain button. The
+  rule the score's tools and the sources panel already kept, that a
+  panel's command is the click, is now one function of the panels'
+  component (`panels::clicked`), and every panel's button reads it; the
+  tests press a button as the host reports it (`Fixture::click`). A group
+  made by hand is named as a track is, `Group N` by the first number
+  free, and one that a file named nothing is called by its rank. A VCA
+  removed takes its track, and leaves no other set holding it. Checked
+  in a window: one press made one group, one VCA, and Remove took the
+  VCA's strip away.

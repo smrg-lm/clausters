@@ -207,6 +207,12 @@ code that keeps it lives.
   inside it and parted by a line, as a menu's groups are
   (`clausters_apps::panels::parted`). Two titled sections folding apart
   would read as two panels.
+- **A panel's button acts once for a press.** The host reports a button
+  five times for one press: its value up and down, `press`, `release`
+  and `click`; a panel's command reads the click alone
+  (`clausters_apps::panels::clicked`). *(Found 2026-12-10: the
+  multitrack's panels acted on every report, so one press made five
+  groups, five VCAs or four snapshots.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
   mixer and the sections beside it (routing, groups) stand side by side on
   a strip that scrolls sideways only and is as tall as they are

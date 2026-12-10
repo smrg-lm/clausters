@@ -276,10 +276,6 @@ impl MultitrackEditor {
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        let number = values
-            .first()
-            .and_then(Value::as_f64)
-            .or_else(|| tag.parse::<f64>().ok());
         let row = || {
             values
                 .iter()
@@ -297,8 +293,8 @@ impl MultitrackEditor {
             SNAPSHOTS => chosen(&mut self.arrange.snapshot, row()),
             LANES => chosen(&mut self.arrange.lane, row()),
             CHAIN => {}
-            // a button's release does nothing
-            _ if number.is_some_and(|n| n == 0.0) => {}
+            // **a button acts on its click**, and on none of its other reports
+            _ if !crate::panels::clicked(tag) => return Some((None, Vec::new())),
             _ => {
                 let (verb, args) = self.arrange_call(&name)?;
                 return Some(self.timeline_verb(verb, &[args], out));

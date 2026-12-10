@@ -18,6 +18,17 @@
 
 use serde_json::{Map, Value, json};
 
+/// **Whether a button's report is its command.** A button says two things
+/// for each press: its value, a control signal that rises and falls with
+/// the hand, and what the hand did -- `"press"`, `"release"`, and `"click"`
+/// when the release landed on it (`docs/gui-protocol.md`). Only the click
+/// asks for anything: a panel that acted on every report would act five
+/// times for one press.
+#[must_use]
+pub fn clicked(tag: &str) -> bool {
+    tag == "click"
+}
+
 /// The room around the sections in their column, which is also where the
 /// column's scroll bar runs: wide enough that the bar covers no section.
 pub const MARGIN: f64 = 10.0;

@@ -3716,9 +3716,39 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
 
     f.gesture(39, 16, "remove_group", json!([{"group": group.id.0}]));
     assert_eq!(f.editor().multitrack().links.len(), 1);
+
+    // **one press on a button is one group**: the host reports a press
+    // five times (its value up and down, press, release, click)
+    f.gesture(40, 17, "marked", json!([box_of(&f, 0).0.to_string()]));
+    f.click(ids["mx:group"], 18);
+    let links = f.editor().multitrack().links.clone();
+    assert_eq!(links.len(), 2, "one group");
+    assert_eq!(
+        links[1].name.as_deref(),
+        Some("Group 1"),
+        "named by the first number free"
+    );
+    let before = tracks(&f).len();
+    f.click(ids["mx:vca"], 19);
+    assert_eq!(f.editor().multitrack().links.len(), 3, "one VCA");
+    assert_eq!(tracks(&f).len(), before + 1, "a track of its own");
+    // **a VCA removed takes its track**: nothing is left to scale
+    f.click(ids["mx:g2:remove"], 20);
+    assert_eq!(f.editor().multitrack().links.len(), 2, "one removed");
+    assert_eq!(tracks(&f).len(), before, "its track with it");
 }
 
 impl Fixture {
+    /// **A button pressed and let go on it**, reported as the host reports
+    /// it: its value up, `"press"`, its value down, `"release"`, `"click"`.
+    fn click(&mut self, widget: i32, seq: i64) {
+        self.gesture(widget, seq, "1", json!([1]));
+        self.gesture(widget, seq, "press", json!([]));
+        self.gesture(widget, seq, "0", json!([0]));
+        self.gesture(widget, seq, "release", json!([]));
+        self.gesture(widget, seq, "click", json!([]));
+    }
+
     /// A multitrack over one source, placed at the start: the region's id.
     fn one_region(&mut self, name: &str) -> u64 {
         let measured = self.open(name, 1);
@@ -4142,12 +4172,12 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
     assert!(f.editor().arrange_panel());
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["arrange:snapshots"])));
-    f.gesture(ids["arrange:take"], 3, "1", json!([1]));
-    assert_eq!(mt(&f).snapshots.len(), 1);
+    f.click(ids["arrange:take"], 3);
+    assert_eq!(mt(&f).snapshots.len(), 1, "one press, one snapshot");
 
     f.gesture(39, 4, "add_section", json!([{"start": 0.0, "end": 0.1}]));
     f.gesture(ids["arrange:sections"], 5, "selected", json!([[0]]));
-    f.gesture(ids["arrange:to_chain"], 6, "1", json!([]));
+    f.click(ids["arrange:to_chain"], 6);
     assert_eq!(mt(&f).chain, vec![mt(&f).sections[0].id]);
     let undone = f.import(json!({"verb": "undo"}));
     assert!(mt(&f).chain.is_empty(), "one entry");
@@ -4166,7 +4196,7 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
     let held = mt(&f).tracks[0].take_lanes[0].regions[0].id;
     f.gesture(40, 7, "marked", json!([held.0.to_string()]));
     f.gesture(ids["arrange:lanes"], 8, "selected", json!([[1]]));
-    f.gesture(ids["arrange:play_lane"], 9, "1", json!([]));
+    f.click(ids["arrange:play_lane"], 9);
     assert_eq!(mt(&f).tracks[0].active, 1);
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(

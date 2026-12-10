@@ -149,7 +149,15 @@ impl MultitrackEditor {
             (None, Some(vca)) => multitrack
                 .track(vca)
                 .map_or_else(|| "VCA".to_string(), picture::label),
-            (None, None) => format!("Group {}", set.id.0),
+            // a group of a file that named none: its rank in the list
+            (None, None) => format!(
+                "Group {}",
+                multitrack
+                    .links
+                    .iter()
+                    .position(|l| l.id == set.id)
+                    .map_or(0, |at| at + 1)
+            ),
         }
     }
 
@@ -253,10 +261,13 @@ impl MultitrackEditor {
     pub(super) fn groups_event(
         &mut self,
         name: &str,
+        tag: &str,
         value: Option<f64>,
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
+        let pressed = || crate::panels::clicked(tag);
         match name {
+            GROUP | VCA if !pressed() => return Some((None, Vec::new())),
             GROUP => return Some(self.link_verb("make_group", &[], out)),
             VCA => return Some(self.link_verb("make_vca", &[], out)),
             QUICK => {
@@ -274,6 +285,9 @@ impl MultitrackEditor {
         let set = self.multitrack().links.get(n)?.clone();
         let group = json!(set.id.0);
         if part == "remove" {
+            if !pressed() {
+                return Some((None, Vec::new()));
+            }
             return Some(self.link_verb("remove_group", &[json!({"group": group})], out));
         }
         let on = value? != 0.0;
@@ -373,7 +387,16 @@ impl MultitrackEditor {
                 } else {
                     LinkSet::linked(NodeId(fresh + 2), members)
                 };
-                set.name = args.name.clone();
+                // **a group is named as a track a hand adds is**: the
+                // first number no group is called by
+                set.name = args.name.clone().or_else(|| {
+                    (tag == "make_group").then(|| {
+                        (1..)
+                            .map(|n| format!("Group {n}"))
+                            .find(|n| !sets.iter().any(|s| s.name.as_deref() == Some(n)))
+                            .expect("a number no group is called by")
+                    })
+                });
                 if let Some(edit) = args.edit {
                     edit_with(&mut set.edit, EditLink::Selection, edit);
                 }
@@ -418,7 +441,14 @@ impl MultitrackEditor {
                     return (Some("no such group".into()), Vec::new());
                 };
                 if tag == "remove_group" {
-                    sets.remove(at);
+                    // **a VCA goes with its track**, which has no audio and
+                    // is nothing without the set it scales
+                    if let Some(vca) = sets.remove(at).vca {
+                        tracks.retain(|t| t.id != vca);
+                        for set in &mut sets {
+                            set.members.retain(|m| *m != vca);
+                        }
+                    }
                     "remove a group"
                 } else {
                     let set = &mut sets[at];

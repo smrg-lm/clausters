@@ -319,7 +319,10 @@ column:
 **Track → VCA over the held tracks** adds a **VCA**: a track of its own,
 with no audio, whose fader, mute and curve scale the tracks it holds
 without moving their faders. A VCA can be held by another, and soloing it
-solos what it scales. Its row draws its curve, as any track's does.
+solos what it scales. Its row draws its curve, as any track's does, and
+**Remove** on its row takes its track away with it. A group made by hand
+is named `Group 1`, `Group 2`, ..., the first number no group is called
+by.
 
 **Track → Quick link** (`Alt+L`) links the tracks of the boxes held for as
 long as it is on, sharing everything, and is never saved.

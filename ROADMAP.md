@@ -253,8 +253,7 @@ its plan; the plan is where its acceptance is read.
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
   1. **The live review's fixes**, asked by the user before the rest: the
-     apps plan's Found by use "One press on a groups button makes five
-     groups", "An edit loses where the panels were", "The mixer's text is
+     apps plan's Found by use "An edit loses where the panels were", "The mixer's text is
      cut short, and its band sized wrong", "The routing and the buses read
      wrong", "A track's header is not the track's handle", "A held box can
      hardly be seen, and some cannot be held by Alt", "Zoom to Fit does

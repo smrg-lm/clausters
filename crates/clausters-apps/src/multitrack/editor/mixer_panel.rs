@@ -822,11 +822,15 @@ impl MultitrackEditor {
             out.restructure = true;
             return Some((None, Vec::new()));
         }
-        if let Some(answered) = self.groups_event(&name, value, out) {
+        if let Some(answered) = self.groups_event(&name, tag, value, out) {
             return Some(answered);
         }
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
+        // **a strip's chain button** shows the chain, on its click alone
+        if part == "fx" && !crate::panels::clicked(tag) {
+            return Some((None, Vec::new()));
+        }
         let buses = self.multitrack().buses.clone();
         if who == "m" {
             if part == "fx" {

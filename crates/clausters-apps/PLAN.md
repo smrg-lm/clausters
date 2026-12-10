@@ -3762,16 +3762,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **One press on a groups button makes five groups** *(2026-12-10,
-  a live review with the user)*. In the multitrack's mixer, one press on
-  "Group the held tracks" made five groups of the same two tracks (named
-  Group 35, 38, 41, 44 and 47), and one press on "VCA over the held
-  tracks" five VCAs; the press was played once, by script, to a window
-  nobody else touched. Also: a group is named by a number that is not
-  its rank (35, 38, ... rather than 1, 2, ...), and **Remove** on a VCA's
-  row leaves its track behind as an ordinary audio track, with regions,
-  sends and a fader.
-
 - ⬜ **An edit loses where the panels were** *(2026-12-10, a live review
   with the user)*. Any edit (a group made or removed, a snapshot taken)
   puts the mixer's strip back at its start, scrolled to the master. In

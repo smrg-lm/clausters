@@ -352,7 +352,7 @@ impl MultitrackEditor {
             });
         }
         if name == crate::inspector::ANALYZE {
-            return Some(if tag == "click" {
+            return Some(if crate::panels::clicked(tag) {
                 self.analyze_chosen(out)
             } else {
                 (None, Vec::new())
