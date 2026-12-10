@@ -211,6 +211,7 @@ third column is empty is a concept with one implementation.
 | Track templates: a track with nothing placed and the buses it names, made again in any multitrack | `clausters_document::multitrack::templates` (`template_of`, `instantiate`) | |
 | Trim curves: a second curve on a port, added to the first and folded into it | `clausters_document::multitrack::trims` (`folded`, `played`, `coalesce`), folded by the node plan before it tabulates | |
 | Curve regions: spans of a curve that are objects, copied, linked and dissolved | `clausters_document::multitrack::curve_regions` (`make`, `copy`, `link`, `linked_points`), moved by the area's splice | |
+| Comping: a take lane's span promoted into the comp, a seam moved, lanes exploded, collapsed and cropped, alternates matched | `clausters_document::multitrack::comping` | |
 | Sections and the chain: named spans copied and deleted with what they cover, and the chain flattened into the timeline | `clausters_document::multitrack::sections` (`copy`, `delete`, `flatten`), set whole by `SetSections`, moved by a rippled insert or delete | |
 | A peak pyramid | `clausters_core::analysis::peaks` | |
 | A signal's statistics (peak, true peak, DC offset, RMS, loudness) | `clausters_core::analysis::statistics`, folded over a whole file by `formats::pcm::fold_blocks` (the one block reader the peaks' measure shares), and asked of the engine as a `Step::Measure` or a render's `statistics` | |

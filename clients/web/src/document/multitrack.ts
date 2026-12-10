@@ -1095,7 +1095,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "route_children", "solo_safe", "instrument",
-    "frozen", "timebase", "record_inputs"];
+    "frozen", "timebase", "record_inputs", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1805,6 +1805,19 @@ export class Track extends Held {
     set recordInputs(value: Iterable<number>) {
         const inputs = [...value].map((i) => Math.trunc(i));
         this.#set("record_inputs", inputs.length > 0 ? inputs : undefined, "set a track's record inputs");
+    }
+
+    /**
+     * **What its curves do while the transport rolls**: `"off"` (ignored),
+     * `"read"`, or a mode a hand on a control writes in -- `"touch"`,
+     * `"latch"`, `"write"`, `"trim"`. `undefined` is read.
+     */
+    get automationMode(): string | undefined {
+        return this.found(true).automation_mode as string | undefined;
+    }
+
+    set automationMode(value: string | undefined) {
+        this.#set("automation_mode", value, "set a track's automation mode");
     }
 
     get instrument(): string | undefined {

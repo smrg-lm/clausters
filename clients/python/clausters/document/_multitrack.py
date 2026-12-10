@@ -1519,6 +1519,18 @@ class Track(_Held):
         self._set("record_inputs", inputs or None, "set a track's record inputs")
 
     @property
+    def automation_mode(self) -> "str | None":
+        """**What its curves do while the transport rolls**: ``"off"``
+        (ignored), ``"read"``, or a mode a hand on a control writes in --
+        ``"touch"``, ``"latch"``, ``"write"``, ``"trim"``. ``None`` is
+        read."""
+        return self._field("automation_mode")
+
+    @automation_mode.setter
+    def automation_mode(self, value: "str | None") -> None:
+        self._set("automation_mode", value, "set a track's automation mode")
+
+    @property
     def instrument(self) -> "str | None":
         """**The def its notes play**, each note that names none of its own."""
         return self._field("instrument")
@@ -1658,7 +1670,8 @@ class Track(_Held):
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "route_children",
-                 "solo_safe", "instrument", "frozen", "timebase", "record_inputs")
+                 "solo_safe", "instrument", "frozen", "timebase", "record_inputs",
+                 "automation_mode")
 
 
 class Tracks:

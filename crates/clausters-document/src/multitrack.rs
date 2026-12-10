@@ -61,6 +61,7 @@ pub const MAX_BUS_CHANNELS: usize = 8;
 pub mod area;
 pub mod beats;
 pub mod behaviour;
+pub mod comping;
 pub mod copy;
 pub mod curve_regions;
 pub mod edit;
@@ -526,6 +527,36 @@ impl Lock {
 
     fn is_open(&self) -> bool {
         crate::value::omits() && !self.holds_any()
+    }
+}
+
+/// **What a track's curves do while the transport rolls**, as the field
+/// names the modes: whether they are heard, and whether a hand on a control
+/// they move writes into them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationMode {
+    /// The curves are ignored: the strip plays its own values.
+    Off,
+    /// The curves drive what they target; a hand writes nothing.
+    Read,
+    /// A hand on a control writes while it holds it, and the curve takes
+    /// the control back when it lets go.
+    Touch,
+    /// A hand writes from its first touch until the transport stops,
+    /// holding the last value after it lets go.
+    Latch,
+    /// Every control that is held writes from play to stop.
+    Write,
+    /// A hand writes a relative offset into the trim curve of what it
+    /// holds, the curve kept.
+    Trim,
+}
+
+impl AutomationMode {
+    /// Whether a hand on a control writes into a curve in this mode.
+    pub fn writes(self) -> bool {
+        matches!(self, Self::Touch | Self::Latch | Self::Write | Self::Trim)
     }
 }
 
@@ -1108,6 +1139,10 @@ pub struct Track {
     /// of how wide it plays ([`Track::channels`]). Empty records nothing.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub record_inputs: Vec<usize>,
+    /// **What its curves do while the transport rolls** ([`AutomationMode`]):
+    /// `None` is read, the curves driving what they target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation_mode: Option<AutomationMode>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1146,6 +1181,7 @@ impl Track {
             frozen: None,
             timebase: None,
             record_inputs: Vec::new(),
+            automation_mode: None,
             extra: Extra::new(),
         }
     }

@@ -820,13 +820,14 @@ fn planned_track(
     // A track's curves are on the timeline, which is the whole difference
     // between the two places a curve lives.
     let fixed = |target: &super::target::CurveTarget| super::trims::strip_value(track, target);
-    let mut curves = curves_with(
-        &track.automation,
-        &fixed,
-        0.0,
-        mixer::CURVE_STEP,
-        sample_rate,
-    );
+    // a track whose automation is off plays its strip's own values
+    let heard: &[Automation<Second>] = if track.automation_mode == Some(super::AutomationMode::Off)
+    {
+        &[]
+    } else {
+        &track.automation
+    };
+    let mut curves = curves_with(heard, &fixed, 0.0, mixer::CURVE_STEP, sample_rate);
     let (vca, vca_curve) = vca_stage(multitrack, track, sample_rate);
     curves.extend(vca_curve);
     let sends = track
@@ -1715,6 +1716,26 @@ mod curve_tests {
                 .collect(),
             ..Automation::new(NodeId(id), crate::Opaque::none())
         }
+    }
+
+    /// **A track whose automation is off plays no curve**, and a trim is
+    /// folded into the curve it trims: one table per port.
+    #[test]
+    fn an_off_track_plays_no_curve_and_a_trim_is_folded() {
+        let mut trim = curve(11, serde_json::json!({"port": "gain"}), &[(0.0, -6.0206)]);
+        trim.trim = true;
+        let mut multitrack = track_with(vec![
+            curve(10, serde_json::json!({"port": "gain"}), &[(0.0, 1.0)]),
+            trim,
+        ]);
+        let planned = plan(&multitrack, 48_000.0, &HashMap::new());
+        let [table] = &planned.tracks[0].curves[..] else {
+            panic!("one table for the port")
+        };
+        assert!((table.table[0] - 0.5).abs() < 1e-3, "the trim folded in");
+        multitrack.tracks[0].automation_mode = Some(super::super::AutomationMode::Off);
+        let planned = plan(&multitrack, 48_000.0, &HashMap::new());
+        assert!(planned.tracks[0].curves.is_empty());
     }
 
     fn track_with(automation: Vec<Automation<Second>>) -> Multitrack {
