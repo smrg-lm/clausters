@@ -9,17 +9,16 @@
 //!
 //! # A region is one object
 //!
-//! REAPER splits the slot in time (`MediaItem`: position, length, fades) from
-//! what fills it (`MediaItem_Take`: the source, its offset, its playrate). We
-//! do not, and the reason is not the cost of the extra level: **a track holding
-//! several take lanes is already the comping mechanism**, so the split would give a
-//! second one at a different level for the same job. REAPER 7 itself added
-//! fixed item lanes as the alternative to recording into takes, with an action
-//! named *convert takes to lanes*.
+//! A model can split the slot in time (position, length, fades) from what
+//! fills it (the source, its offset, its playrate), with several fillings per
+//! slot to choose among. We do not, and the reason is not the cost of the
+//! extra level: **a track holding several take lanes is already the comping
+//! mechanism**, so the split would give a second one at a different level for
+//! the same job.
 //!
 //! So a region carries both halves as **fields on one object**: [`Region`] is
 //! the span on the timeline, and [`Content`] is what fills it. The distinction
-//! REAPER draws is kept -- as types rather than as a nesting, which is where
+//! between the two is kept -- as types rather than as a nesting, which is where
 //! [`crate::timebase`] does its work, since the two halves are measured on two
 //! different axes and nothing used to say so.
 //!
@@ -241,7 +240,7 @@ pub struct Window {
 /// clipboard's is re-exported at the crate root, so an unqualified `Content` is
 /// always that one.
 ///
-/// The half REAPER puts in a `Take`: a window onto a source, and nothing else
+/// The half that fills the slot: a window onto a source, and nothing else
 /// this build knows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "fill", rename_all = "lowercase")]

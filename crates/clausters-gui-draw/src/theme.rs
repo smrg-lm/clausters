@@ -181,9 +181,8 @@ theme_roles! {
     trace_body = [0.85, 0.94, 0.70, 0.62];
     /// **The reconstruction** drawn over a signal's samples (the `signal`
     /// measure): the band-limited waveform between them. An ink of its own
-    /// because it is read *against* the samples it is drawn over -- the shape
-    /// iZotope RX states, the analog waveform in a colour apart from the
-    /// digital samples -- and warm so it does not read as another channel.
+    /// because it is read *against* the samples it is drawn over, and warm so
+    /// it does not read as another channel.
     trace_signal = [0.98, 0.55, 0.35, 0.95];
     /// **The loudness curve** drawn over a signal (the `momentary` and `short`
     /// measures): what a meter would have read at each point of the take.

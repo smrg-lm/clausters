@@ -32,7 +32,7 @@ import cases as case_table  # noqa: E402
 
 # The plugin libraries scsynth's build makes, by the sources each holds
 # (`server/plugins/CMakeLists.txt`). The platform ones (Bela, the mouse and
-# keyboard, Ableton Link) and the disk streamers are left out.
+# keyboard, the network tempo link) and the disk streamers are left out.
 LIBRARIES = {
     name: [name + ".cpp"]
     for name in [

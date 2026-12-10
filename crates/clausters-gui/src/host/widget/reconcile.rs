@@ -14,13 +14,12 @@
 //!
 //! # What decides that two widgets are the same widget
 //!
-//! **Identity by id, order by index, both** -- Tracktion's rule for finding a
-//! clip, and the same one here. A widget with an id is matched by it, wherever
-//! it moved to, which is what makes re-parenting a clip cheap: an id survives a
-//! move and a path does not, and re-parenting is the multitrack's most common
-//! gesture. A widget with **no** id -- a clip's bodies, which the wire
-//! deliberately does not address -- is matched by position among its siblings of
-//! the same kind.
+//! **Identity by id, order by index, both.** A widget with an id is matched by
+//! it, wherever it moved to, which is what makes re-parenting a clip cheap: an
+//! id survives a move and a path does not, and re-parenting is the
+//! multitrack's most common gesture. A widget with **no** id -- a clip's
+//! bodies, which the wire deliberately does not address -- is matched by
+//! position among its siblings of the same kind.
 //!
 //! A match also requires the same **kind**, read as the wire spells it -- the
 //! registry already holds one type string per registered id, so the comparison

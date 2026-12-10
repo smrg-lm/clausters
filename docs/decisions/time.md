@@ -62,9 +62,9 @@ holding.
 ## A transport can pause a piece it cannot seek
 
 Every transport protocol worth surveying — JACK's `jack_position_t` with its BBT
-and its slow-sync `Starting` state, Ableton Link, MIDI clock's Song Position
-Pointer, VST3's `ProcessContext`, CLAP's `clap_event_transport` — shares one
-assumption it never states: **position is an index into samples that already
+and its slow-sync `Starting` state, a network tempo link's shared beat
+timeline, MIDI clock's Song Position Pointer, VST3's `ProcessContext`, CLAP's
+`clap_event_transport` — shares one assumption it never states: **position is an index into samples that already
 exists**. `song_pos_beats` means something because something is addressable at
 that beat.
 

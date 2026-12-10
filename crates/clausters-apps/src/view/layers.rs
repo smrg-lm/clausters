@@ -76,11 +76,9 @@ pub enum Measure {
     /// envelope and polyline are continuous across every zoom, and this is
     /// drawn on top of them in its own ink, so nothing about the picture
     /// *changes* when the reconstruction becomes available -- something is
-    /// added. iZotope RX, the one editor that draws this at all, states the
-    /// same shape: the analog waveform is plotted "in red under digital sample
-    /// values (blue)". Replacing the one with the other is what makes a
-    /// waveform's amplitude appear to jump at a zoom threshold, since the two
-    /// differ by a fixed amount that is the signal's own inter-sample content.
+    /// added. Replacing the one with the other is what makes a waveform's
+    /// amplitude appear to jump at a zoom threshold, since the two differ by a
+    /// fixed amount that is the signal's own inter-sample content.
     Signal,
     /// **The momentary loudness**: what a meter would have read at each point
     /// of the take, over the 400 ms up to it (ITU-R BS.1770 and EBU R 128).
@@ -162,8 +160,7 @@ impl Default for Measures {
     /// only draws where the samples are separate points, so at every other zoom
     /// the default is the envelope every editor draws; where they are, it is
     /// the dots and the signal through them rather than straight segments --
-    /// the default iZotope RX ships, and the picture a reader zooming in to the
-    /// samples is asking for. A view that wants the bare samples says
+    /// the picture a reader zooming in to the samples is asking for. A view that wants the bare samples says
     /// `measure: "peak"`.
     fn default() -> Self {
         Measures(Measures::of(Measure::Peak).0 | Measures::of(Measure::Signal).0)

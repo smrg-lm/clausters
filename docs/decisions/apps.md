@@ -752,20 +752,20 @@ calls: a history is not copied for a sizing pass the way an editor is.
 
 ## A track's contents are a lane, not a playlist
 
-The field's structure for a track's contents is Ardour's **playlist**, inherited
-from Pro Tools: an ordered list of regions, several per track, one of them
-played — which is what takes, comping and alternate versions are. The structure
+The field's structure for a track's contents is the **playlist**: an ordered
+list of regions, several per track, one of them played — which is what takes,
+comping and alternate versions are. The structure
 is right and the name is not: in ordinary use a playlist is a list of songs, a
 word that has to be decoded before it means anything here, which is exactly what
 this project's naming rules refuse.
 
-So the structure is Ardour's and the name is ours, **`Lane`**: a track holds
+So the structure is the field's and the name is ours, **`Lane`**: a track holds
 several lanes, and a lane is an ordered list of regions. A track with three lanes
 draws as three rows, so the model's word and the view's word are one word about
-one thing. And it is the **lane** shape rather than takes inside the item, on
-evidence: REAPER kept takes inside the item for twenty years and had to add
-*Fixed Item Lanes* on top for real comping, and both models now coexist in it.
-The cost, stated when it was decided: `lane` also named a channel row inside a
+one thing. And it is the **lane** shape rather than takes inside the item: takes
+inside an item answer *an alternative* and do not scale to *assembling a
+composite*, which is what comping is, so a model built on them ends up growing
+lanes beside them and keeping both. The cost, stated when it was decided: `lane` also named a channel row inside a
 multichannel clip body in the host, and that sense is the one renamed to
 `channel`.
 
@@ -806,8 +806,8 @@ that met on a sample stopped meeting). A position lands on a whole sample throug
 the core's rounding, and a length is the difference of its two ends, each
 crossed (`tempoclock::secs_to_samples_over`); where two boxes meet is asked in
 samples. A length crossed on its own and an end crossed as a sum disagree in the
-last bit, and that bit is a gap. Integer ticks (Ardour's superclock) were weighed
-and not taken: seconds are what the server measures in, and the units stay
+last bit, and that bit is a gap. Integer ticks (a superclock dividing the second
+finely enough for every common rate) were weighed and not taken: seconds are what the server measures in, and the units stay
 readable; the rule is what makes them unambiguous.
 
 **An old file is migrated once, in Rust.** Format 3 keeps the field names and

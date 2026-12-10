@@ -85,10 +85,10 @@ pub const BODY_MERGE_RATIO: f32 = 0.8;
 /// window is the signal's -- the same 50 ms whatever the magnification -- and the
 /// body stops moving when you do.
 ///
-/// `50 ms` is the editors' number: WaveLab's default RMS window, adjustable up
-/// to 999 ms. It sits below the ear's own integration -- energy integrates over
-/// something like 200 ms and a VU meter's window is 300 ms -- so it is the floor
-/// of what still reads as a level rather than the window a meter would pick.
+/// `50 ms` is the usual default for an editor's RMS window. It sits below the
+/// ear's own integration -- energy integrates over something like 200 ms and a
+/// VU meter's window is 300 ms -- so it is the floor of what still reads as a
+/// level rather than the window a meter would pick.
 ///
 /// What ends the body is then the *other* side of the same picture: the
 /// **envelope** narrows as the zoom advances, since a column covers less of the
@@ -708,8 +708,8 @@ pub fn draw_channel(
         // drawn.** The straight segment between two samples exists because no
         // reconstruction is available; where the `Signal` layer draws one over
         // it, the segment is a second, wrong line between the same two dots,
-        // so it goes and the dots stay -- the shape iZotope RX draws, samples
-        // as points and the analog waveform as the curve through them.
+        // so it goes and the dots stay: samples as points and the
+        // reconstructed waveform as the curve through them.
         let line = !style.layers.has(Measure::Signal);
         // **A dot marks a sample of this view, and the view is half-open.** The
         // line reaches the samples just past each edge so it crosses them, but

@@ -1053,8 +1053,8 @@ answers `layers` with the form it was given.
   envelope sits under the signal's by a fixed amount that is the signal's own
   (a fifth of a decibel for an ordinary sawtooth, three for a tone at a quarter
   of the sample rate) at *every* zoom, so a picture that swapped one for the
-  other would jump at the swap. It is the shape iZotope RX draws, the analog
-  waveform over the digital samples in a colour apart. `"peak"` alone is the
+  other would jump at the swap: the reconstructed waveform is drawn over the
+  samples, in a colour apart. `"peak"` alone is the
   bare samples, dots joined by straight lines, as in any editor.
 
 - **The classic editor picture is `"peak rms"`: one body, a drawing per

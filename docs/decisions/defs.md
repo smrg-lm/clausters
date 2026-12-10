@@ -260,8 +260,8 @@ The M29 spike weighed how to make the spectral frame user-programmable — the
 long-term answer to the PV-catalog problem, so that a bin operation outside
 the curated set stops requiring a server release. The plan named two
 candidates: **(a) bin algebra** — magnitude/phase as frame-rate values the
-existing operator vocabulary composes in the graph (the Max/MSP `pfft~`
-model), and **(b) a JIT per-frame kernel** — a Faust callback over the frame
+existing operator vocabulary composes in the graph (a patcher's spectral
+subpatch model), and **(b) a JIT per-frame kernel** — a Faust callback over the frame
 via the existing factory/instance patterns. The spike concludes on a third
 design that dominates both on every axis the plan fixed: **a bin-expression
 program** — one `PV_Kernel` UGen holding a compile-time-validated postfix

@@ -9,7 +9,7 @@ sample counter with `/clock_query`, models
     sample(t_local) = a + b * t_local
 
 from (local monotonic time, counter) anchor pairs -- a least-squares line
-over a sliding window, in the spirit of JACK's DLL and Ableton Link -- and
+over a sliding window, in the spirit of a delay-locked loop -- and
 schedules everything **in samples** with `/sched_at`. Two properties fall out:
 
 - Query latency does not matter: an anchor only needs *bounded* uncertainty

@@ -930,9 +930,9 @@ reasoning:
   span on the timeline (position, length, fades, layer, mute) with a typed
   `Content` for what fills it — a window onto a source with its playrate and the
   arguments of its own evaluation, or a **composite** carrying the general tree
-  unchanged. REAPER splits that into an item and a take; we do not, because a
-  track holding several take lanes is already the comping mechanism, and REAPER 7
-  itself grew fixed item lanes beside its takes. The timebases are types
+  unchanged. A model could split that into a slot and the takes that fill it;
+  we do not, because a track holding several take lanes is already the comping
+  mechanism. The timebases are types
   (`timebase::Second`, `Beat`, `TimelineFrame`, `ContentFrame`, `ContentBeat`)
   with no conversion between them. **The multitrack is placed in `Second`s** —
   physical time, the way the server and the clients measure — so a region, a

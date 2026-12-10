@@ -13,8 +13,8 @@ choices were on the table and both are worth recording:
   the wheel over the
   body stays horizontal zoom and plain/Shift drag keep selecting/panning time.
   Spatial separation needs no modifier, leaves every existing body
-  gesture untouched, and matches the audio-editor convention (Audacity, most
-  DAWs pan/zoom an axis by grabbing its ruler). The strip only exists when the
+  gesture untouched, and matches the audio-editor convention (most editors
+  pan/zoom an axis by grabbing its ruler). The strip only exists when the
   ruler is on (`ruler_y != "off"`), which is also the only time the axis has
   visual feedback to navigate against.
 - **Prop shape: `y_start`/`y_len` in normalized display units** (0 = axis
@@ -1509,8 +1509,8 @@ and *refused* (the value is the previous one, unchanged). The host needs no
 branch for them: its whole rule is **drop every pending edit at or below the
 stamp, and adopt what arrived**. A refusal needs no error path either, because
 "the state after your gesture is the state you already had" is a state push like
-any other. It is Ardour's `rdiff()` seen over a wire: what reports the change is
-the model, never the hand.
+any other. It is a model reporting its own changes, seen over a wire: what
+reports the change is the model, never the hand.
 
 Three things follow, and each was a decision.
 
@@ -1745,8 +1745,8 @@ cycle, root-mean-square and peak converge — measured on the example's own boun
 at 88 samples a column, the ratio runs 0.6 to 0.9, so the body simply retraces
 the envelope — and on the way there it reads the wave's **phase**, beating
 against the period in a lattice nobody can interpret. Editors answer this the
-same way: Audacity's RMS "will disappear" as you zoom in, "because there are not
-enough samples to provide a meaningful average in the region being displayed".
+same way: their RMS drawing disappears as you zoom in, since too few samples are
+left under a column for an average to mean anything.
 
 **The window is fixed, and what ends the body is the envelope** (settled
 2026-08-19, by eye, after three answers that were not). Two rules, one picture:
@@ -1756,8 +1756,8 @@ enough samples to provide a meaningful average in the region being displayed".
   the column is narrower than that. A root-mean-square is an average over a
   *duration*, so a window that followed the column would make the body's own
   values follow the **zoom** — the level moving over samples that did not
-  change, which is the defect that decided this. 50 ms is WaveLab's default RMS
-  window (adjustable to 999 ms); it sits below the ear's own integration —
+  change, which is the defect that decided this. 50 ms is the usual default for
+  an editor's RMS window; it sits below the ear's own integration —
   energy integrates over something like 200 ms, a VU meter's window is 300 ms —
   so it is the floor of what still reads as a level rather than the window a
   meter would pick. A caller with no rate (a live bus window, already measured
@@ -2236,8 +2236,8 @@ and the widget the edit named does not. So which widget to publish is the
 **caller's** argument: an editor knows which node its intent touched, and
 nothing inside a publish can.
 
-The field's name for this is reconciliation (the DOM's, Qt's `DelegateModel`,
-kdenlive's timeline); it arrived here from a bug report, a lane split that reset
+The field's name for this is reconciliation (the DOM's, Qt's `DelegateModel`);
+it arrived here from a bug report, a lane split that reset
 the zoom of every other lane in the window.
 
 ## Two reconstruction filters: the standard's for the number, a designed one for the picture
@@ -2283,14 +2283,13 @@ measure different things, and swapping one for the other is a jump by
 construction.
 
 The field's two conventions each avoid it by never swapping. An **audio
-editor** draws samples at every zoom — Audacity's manual: the envelope is "the
-tallest peak in the area that pixel represents", and zoomed in "the waveform can
-now be clearly seen as joining together many individual sample points". An
-**oscilloscope** draws the reconstruction, as a selectable display mode ("most
-digital oscilloscopes offer a choice of either of two interpolation processes:
-linear or sin(x)/x"). The one editor that draws both, iZotope RX, draws them
-**together**: "Show analog waveform plots the analog waveform in red under
-digital sample values (blue)". That is the shape taken here. The reconstruction
+editor** draws samples at every zoom: the envelope is the tallest peak in the
+span a pixel represents, and zoomed in the waveform is the individual sample
+points joined together. An **oscilloscope** draws the reconstruction, as a
+selectable display mode ("most digital oscilloscopes offer a choice of either of
+two interpolation processes: linear or sin(x)/x"). Drawing both **together**,
+the reconstructed waveform under the sample values in a colour apart, is the
+shape taken here. The reconstruction
 is the `signal` **measure** — a layer in the same stack as `peak` and `rms`, in
 an ink of its own — so the sample picture under it is continuous at every zoom
 and the curve is *added* where the samples are separate points. Where it is
