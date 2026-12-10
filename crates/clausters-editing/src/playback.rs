@@ -686,6 +686,13 @@ impl<M: Medium> MultitrackPlayback<M> {
         samples_to_secs(samples, self.rate)
     }
 
+    /// **The bus the master's loudness is read from**: the momentary
+    /// reading and the short-term one after it, in LUFS.
+    pub fn loudness(&self) -> Option<i32> {
+        let handle = self.instance.loudness_bus()?;
+        self.applier.bus(&handle).map(|(bus, _)| bus)
+    }
+
     /// The meters the multitrack writes, as `(track id, first bus, channels)`: a run
     /// of `2 * channels`, the level first and the mark after it.
     pub fn meters(&self) -> Vec<(u64, i32, usize)> {

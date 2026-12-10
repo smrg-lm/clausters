@@ -473,6 +473,10 @@ fn meter_bus_handle(id: u64) -> Handle {
     format!("meterbus:{id}")
 }
 
+/// The master's loudness meter, and the bus it writes its two readings on.
+const LOUDNESS: &str = "loudness";
+const LOUDNESS_BUS: &str = "loudnessbus";
+
 fn meter_handle(id: u64, n: usize) -> Handle {
     format!("meter:{id}:{n}")
 }
@@ -635,6 +639,9 @@ pub struct Instance {
     /// Whether the master's meters are up.
     #[serde(default)]
     master_meter: bool,
+    /// Whether the master's loudness meter is up.
+    #[serde(default)]
+    loudness: bool,
 }
 
 /// The master's meters, as a track's are keyed: by an id no track has.
@@ -750,6 +757,13 @@ impl Instance {
     pub fn master_meter(&self) -> Option<(Handle, usize)> {
         self.master_meter
             .then(|| (meter_bus_handle(MASTER_METER), self.master_channels()))
+    }
+
+    /// **The master's loudness**: the bus its momentary and short-term
+    /// readings are written to, in LUFS; `None` for a master past stereo or
+    /// before it is up.
+    pub fn loudness_bus(&self) -> Option<Handle> {
+        self.loudness.then(|| LOUDNESS_BUS.to_string())
     }
 
     fn master_channels(&self) -> usize {
@@ -961,6 +975,7 @@ impl Instance {
             .insert("channels".into(), Port::Number(plan.channels as f64));
         if !self.master_meter {
             self.meter(MASTER_METER, plan.channels.max(1), ops);
+            self.loudness(plan.channels.max(1), ops);
             self.master_meter = true;
         }
         self.curves(MULTITRACK, false, 0, 0, &strip, ops);
@@ -1366,6 +1381,12 @@ impl Instance {
                 handle: meter_bus_handle(MASTER_METER),
             });
         }
+        if std::mem::take(&mut self.loudness) {
+            under.push(LOUDNESS.into());
+            ops.push(Op::FreeBus {
+                handle: LOUDNESS_BUS.into(),
+            });
+        }
         self.master_ports.clear();
 
         for (id, curve) in std::mem::take(&mut self.curves) {
@@ -1578,6 +1599,38 @@ impl Instance {
         for id in gone {
             self.free_track(id, ops);
         }
+    }
+
+    /// **The master's loudness meter**, momentary and short-term onto a bus
+    /// of two, for a master a pair is ([`mixer::loudness_def`]).
+    fn loudness(&mut self, channels: usize, ops: &mut Vec<Op>) {
+        if channels > mixer::MAX_CHANNELS {
+            return;
+        }
+        ops.push(Op::Bus {
+            handle: LOUDNESS_BUS.into(),
+            channels: 2,
+        });
+        let mut ports: Ports = BTreeMap::new();
+        for (offset, port) in [mixer::LOUDNESS_MOMENTARY, mixer::LOUDNESS_SHORT_TERM]
+            .into_iter()
+            .enumerate()
+        {
+            ports.insert(
+                port.into(),
+                Port::Bus {
+                    bus: LOUDNESS_BUS.into(),
+                    offset,
+                },
+            );
+        }
+        ops.push(Op::Slot {
+            handle: LOUDNESS.into(),
+            target: MULTITRACK.to_string(),
+            slot: mixer::LOUDNESS_SLOT.into(),
+            ports,
+        });
+        self.loudness = true;
     }
 
     /// Put this track's meters on it, and remember where they write.
@@ -3020,6 +3073,11 @@ mod tests {
                 (10, "meterbus:10".to_string(), 1),
             ]
         );
+        // **and the master's loudness**, momentary and short-term on a bus
+        // of two
+        assert!(ops.iter().any(|op| matches!(op, Op::Slot { slot, .. }
+                                            if slot == mixer::LOUDNESS_SLOT)));
+        assert_eq!(instance.loudness_bus(), Some(LOUDNESS_BUS.to_string()));
     }
 
     /// Everything made is given back, and an instance torn down believes
@@ -3042,9 +3100,9 @@ mod tests {
         );
         assert_eq!(
             of(&ops, "freeBus").len(),
-            6,
+            7,
             "two tracks' meters and their own buses into the master, the \
-             master's meter and one curve"
+             master's meter, its loudness and one curve"
         );
         assert!(!instance.is_sounding());
         // The defs stay known: they are on the server whatever this holds, and

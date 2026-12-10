@@ -41,6 +41,23 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         false,
         |_, _| Box::new(crate::dsp::measure::TruePeak::new()),
     ),
+    // --- the loudness of a pair in LUFS, momentary or short-term, as ITU-R
+    //     BS.1770 measures it (`dsp::measure`). ---
+    desc(
+        "Lufs",
+        Fixed(3),
+        &[
+            inp("left", 0.0),
+            inp_opt("right", 0.0),
+            inp_opt("window", 0.0),
+        ],
+        Kr,
+        R_KR_AR,
+        Normal,
+        BusRole::None,
+        false,
+        |_, b| Box::new(crate::dsp::measure::Lufs::new(b.sample_rate)),
+    ),
     // --- the clip count: how many times the signal was flattened, which is
     //     a run of samples at full scale and not a peak (`dsp::measure`). ---
     desc(

@@ -85,6 +85,20 @@ export const truePeak = (
 ): Ugen => new Ugen("TruePeak", [signal, decay, hold]);
 
 /**
+ * The **loudness of a pair** in LUFS, as ITU-R BS.1770 and EBU R 128 define
+ * it: the K-weighted energy of `left` and `right` (silence for a mono signal)
+ * over the last 400 ms with `window: 0`, the momentary loudness, or the last
+ * 3 s with `window: 1`, the short-term loudness. A stereo tone at -23 dBFS
+ * reads -23 LUFS.
+ *
+ * One number a block, floored at the absolute gate, -70 LUFS, so silence
+ * reads the floor. Hand it to a control bus and a `meter` widget at
+ * `rate: "control"` with a plain scale in LUFS.
+ */
+export const lufs = (left: Channel, right: Channel = 0.0, window: Channel = 0.0): Ugen =>
+    new Ugen("Lufs", [left, right, window]);
+
+/**
  * On each trigger of `trig`, sends `/nodeTrigger nodeID id value` to `/serverNotify`
  * clients. Output is silence; pass it as a `SynthDef` root.
  */

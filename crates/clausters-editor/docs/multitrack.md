@@ -229,6 +229,11 @@ and each change is one step of the history.
   silences it), and the **fader** beside the **meter**.
 - **Output**, at its foot: the master, or a bus. The master sums every
   output that goes nowhere else, through its own effects, pan and fader.
+- **LUFS**, beside the master's fader: the **loudness** of what it plays,
+  as ITU-R BS.1770 and EBU R 128 measure it, the momentary reading (the
+  last 400 ms) and the short-term one (the last 3 s) side by side, low
+  under -23 LUFS, the programme loudness EBU R 128 aims at, and high from
+  5 LU over it. A master past stereo has none.
 
 **A solo keeps the path**: the soloed track is heard through the groups it
 reaches, and a group soloed is heard with the tracks that feed it.

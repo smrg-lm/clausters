@@ -258,3 +258,36 @@ fn a_true_peak_is_never_below_the_sample_meter() {
         assert!(t >= &(s - 1e-4), "true peak {t} under the sample peak {s}");
     }
 }
+
+// ---- Lufs ----
+
+fn lufs(input: &[f32], window: f32) -> Vec<f32> {
+    render_with_input(
+        &format!(
+            r#"{{"kind": "Lufs", "rate": "kr", "inputs": [{{"ugen": 0}},
+               {{"ugen": 0}}, {{"const": {window}}}]}}"#
+        ),
+        input,
+    )
+}
+
+/// **EBU Tech 3341's first case**: a stereo 1 kHz tone at -23 dBFS reads
+/// -23 LUFS, momentary and short-term once their windows are full; silence
+/// reads the floor.
+#[test]
+fn a_tone_at_minus_23_dbfs_reads_minus_23_lufs() {
+    let amplitude = 10f32.powf(-23.0 / 20.0);
+    let n = SR as usize * 4;
+    let x: Vec<f32> = (0..n)
+        .map(|i| amplitude * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / SR).sin())
+        .collect();
+    for window in [0.0, 1.0] {
+        let reading = *lufs(&x, window).last().unwrap();
+        assert!(
+            (reading + 23.0).abs() < 0.1,
+            "window {window}: {reading:.3} LUFS"
+        );
+    }
+    let silent = vec![0.0; BLOCK_SIZE * 4];
+    assert_eq!(*lufs(&silent, 0.0).last().unwrap(), -70.0, "the floor");
+}

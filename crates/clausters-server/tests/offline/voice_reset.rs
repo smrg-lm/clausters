@@ -896,6 +896,11 @@ fn cases() -> Vec<Case> {
         )
         .source("sine"),
         Case::new(
+            "lufs",
+            json!([input(), {"kind": "Lufs", "inputs": [u(0), u(0), c(0.0)]}, out(1)]),
+        )
+        .source("sine"),
+        Case::new(
             "clipcount",
             json!([input(), {"kind": "Mul", "inputs": [u(0), c(2.0)]},
                    {"kind": "ClipCount", "inputs": [u(1), c(1.0), c(1.0)]}, out(2)]),

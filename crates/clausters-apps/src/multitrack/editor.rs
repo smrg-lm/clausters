@@ -517,6 +517,9 @@ pub struct MultitrackEditor {
     /// read it at.
     dirty: std::cell::Cell<Option<(DirtyKey, bool)>>,
     meters: Vec<Meter>,
+    /// The bus the master's loudness is read from, as last told: the
+    /// momentary reading and the short-term one after it, in LUFS.
+    loudness: Option<i32>,
     link: Option<i64>,
     transport: Transport,
     title: String,
@@ -850,6 +853,7 @@ impl MultitrackEditor {
             checkpoint: 0,
             dirty: std::cell::Cell::new(None),
             meters: Vec::new(),
+            loudness: None,
             link: None,
             transport: Transport::Absent,
             title: String::new(),
@@ -2164,6 +2168,12 @@ impl MultitrackEditor {
     /// Where each track's meters are read from.
     pub fn set_meters(&mut self, meters: Vec<Meter>) {
         self.meters = meters;
+    }
+
+    /// **Where the master's loudness is read from**: the momentary and the
+    /// short-term readings, in LUFS; `None` for a master that has none.
+    pub fn set_loudness(&mut self, bus: Option<i32>) {
+        self.loudness = bus;
     }
 
     /// The position cursor, in seconds.

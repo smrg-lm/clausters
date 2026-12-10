@@ -57,6 +57,17 @@ pub const SENDS: usize = 4;
 /// The destinations the routing grid shows: the master and the buses.
 pub const DESTINATIONS: usize = 9;
 
+/// The bottom of the loudness meter's scale, in LUFS.
+const LUFS_FLOOR: f64 = -60.0;
+/// **How the loudness meter is coloured**, in LUFS: under EBU R 128's
+/// programme loudness (-23) low, from it to 5 LU over it the middle, louder
+/// the top.
+const LUFS_ZONES: [(f64, &str); 3] = [
+    (-60.0, "meter_low"),
+    (-23.0, "meter_mid"),
+    (-18.0, "meter_high"),
+];
+
 /// How tall a strip's fader and meter stand.
 const FADER_HEIGHT: f64 = 120.0;
 
@@ -98,7 +109,7 @@ fn cell_name(n: usize, c: usize) -> String {
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string()];
     names.extend(super::link_groups::names());
-    for part in ["fx", "pan", "level", "meter"] {
+    for part in ["fx", "pan", "level", "meter", "lufs"] {
         names.push(format!("{MASTER}:{part}"));
     }
     for n in 0..STRIPS {
@@ -295,6 +306,25 @@ impl MultitrackEditor {
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
+        // **the loudness of what it plays**, momentary and short-term in
+        // LUFS, graded around EBU R 128's -23
+        if let Some(bus) = self.loudness {
+            out.push((
+                format!("{MASTER}:lufs"),
+                "meter",
+                props(&[
+                    ("bus", json!(bus)),
+                    ("rate", json!("control")),
+                    ("scale", json!("linear")),
+                    ("channels", json!(2)),
+                    ("min", json!(LUFS_FLOOR)),
+                    ("max", json!(0.0)),
+                    ("hold", json!(0.0)),
+                    ("reading", json!(true)),
+                    ("zones", json!(LUFS_ZONES)),
+                ]),
+            ));
+        }
         // each strip
         let mut inputs = vec!["Regions".to_string()];
         inputs.extend(labels.iter().cloned());
@@ -511,12 +541,20 @@ impl MultitrackEditor {
             strips.push(strip(at("name").unwrap_or(Value::Null), children));
         }
         let master = |part: &str| widget(&format!("{MASTER}:{part}"));
+        let lufs = master("lufs").map(|meter| {
+            json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
+                "h": FADER_HEIGHT, "children": [
+                    {"type": "label", "text": "LUFS", "muted": 1}, meter]})
+        });
         strips.push(strip(
             json!({"type": "label", "text": "Master"}),
             vec![
                 master("fx"),
                 master("pan"),
-                Some(fader(master("level"), master("meter"))),
+                Some(row(vec![
+                    Some(fader(master("level"), master("meter"))),
+                    lufs,
+                ])),
             ],
         ));
         let mut parts: Vec<(&str, Vec<Value>)> = Vec::new();
@@ -604,7 +642,7 @@ impl MultitrackEditor {
     pub fn panels_layout(&self) -> Option<String> {
         let mixer = self
             .mixer_panel
-            .then(|| format!("{:?}", self.mixer_layout()));
+            .then(|| format!("{:?} {}", self.mixer_layout(), self.loudness.is_some()));
         let arrange = self.arrange_layout();
         (mixer.is_some() || arrange.is_some()).then(|| format!("{mixer:?} {arrange:?}"))
     }

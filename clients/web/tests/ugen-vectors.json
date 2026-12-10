@@ -4026,6 +4026,24 @@
       ]
     },
     {
+      "name": "Lufs",
+      "arity": 3,
+      "inputs": [
+        {
+          "name": "left",
+          "default": 0.0
+        },
+        {
+          "name": "right",
+          "default": 0.0
+        },
+        {
+          "name": "window",
+          "default": 0.0
+        }
+      ]
+    },
+    {
       "name": "MFCC",
       "arity": 3,
       "inputs": [

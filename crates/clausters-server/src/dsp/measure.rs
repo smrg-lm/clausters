@@ -193,3 +193,57 @@ impl UGen for TruePeak {
         output.fill(level);
     }
 }
+
+/// **The loudness of a pair**, in LUFS, as ITU-R BS.1770 and EBU R 128
+/// define it. Inputs: 0 left, 1 right (silence for a mono signal, whose
+/// loudness is its one channel's), 2 the window: `0` the momentary reading
+/// (the last 400 ms), `1` the short-term one (the last 3 s).
+///
+/// The K-weighting, the windows and the readings are
+/// [`clausters_core::analysis::loudness::LoudnessMeter`]'s, which the
+/// constructor allocates whole, so the audio thread only feeds it. One
+/// number a block comes out, as a meter's does, floored at the absolute gate
+/// (-70 LUFS): silence reads the floor rather than minus infinity, which a
+/// control bus and a reader would both have to special-case.
+pub struct Lufs {
+    meter: clausters_core::analysis::loudness::LoudnessMeter,
+}
+
+impl Lufs {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            meter: clausters_core::analysis::loudness::LoudnessMeter::new(
+                2,
+                f64::from(sample_rate.max(10.0)),
+            ),
+        }
+    }
+}
+
+impl UGen for Lufs {
+    fn reset(&mut self) {
+        self.meter.reset();
+    }
+
+    fn resume(&mut self) {
+        // a window over the last pass's audio is not what this one sounds
+        self.meter.reset();
+    }
+
+    fn process(&mut self, _ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
+        let (left, right) = (inputs[0], inputs[1]);
+        // the input's samples, as `Meter` reads them: a `kr` reading is one
+        // number a block over the whole block
+        for (n, &l) in left.iter().enumerate() {
+            let r = right.get(n).copied().unwrap_or_else(|| at(right, 0));
+            self.meter.feed(&[l, r]);
+        }
+        let reading = if at(inputs[2], 0) >= 0.5 {
+            self.meter.short_term()
+        } else {
+            self.meter.momentary()
+        };
+        let floor = clausters_core::analysis::loudness::ABSOLUTE_GATE;
+        output.fill(reading.max(floor) as f32);
+    }
+}

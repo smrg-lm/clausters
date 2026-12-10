@@ -1350,8 +1350,10 @@ impl Editing {
                     }
                 }))
                 .collect();
+        let loudness = tracks.playback.loudness();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             editor.set_meters(meters);
+            editor.set_loudness(loudness);
             editor.set_unplayed(unplayed);
         }
     }

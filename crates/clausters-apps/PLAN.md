@@ -4078,6 +4078,33 @@ holds what is open.
   (kept in its file, like the zoom) and which the application's (the same
   for every document), and whether a script's verbs default to the window's.
 
+- ⬜ **Take lanes drawn as rows of the timeline** *(left out of `X66`,
+  2026-12-09)*. A track's lanes are listed in the Arrange panel and comped
+  by its buttons and the Track menu (promote the selection's span, play a
+  lane, the next alternate); the timeline draws only the lane a track
+  plays. Drawing every lane as a row under its track, where a drag over a
+  lane's span promotes it, is the comping a hand expects, and asks how a
+  track's height grows and what a box of a lane that is not played looks
+  like.
+
+- ⬜ **The chain of sections played live** *(left out of `X66`,
+  2026-12-09)*. A chain is heard by flattening it into the timeline, one
+  edit. Playing the timeline in the chain's order without writing it needs
+  the transport to jump between sections, which the playback's lanes do not
+  do.
+
+- ⬜ **Sections and curve regions drawn where they are** *(left out of
+  `X66`, 2026-12-09)*. Sections are listed in the Arrange panel and curve
+  regions are read on `Automation.regions`; neither is drawn over the ruler
+  or the curve it covers, so a hand finds them by name.
+
+- ⬜ **The loudness of a master past stereo, and its integrated reading**
+  *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair
+  (the `Lufs` UGen); a master past stereo has none, since its channel
+  weights are its layout's (a surround's 1.41), which the multitrack does
+  not state. The integrated loudness and the range of a pass need a reset
+  where the pass starts and a reading the window asks for at its end.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

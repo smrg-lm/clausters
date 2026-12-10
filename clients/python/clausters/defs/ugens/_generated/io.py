@@ -15,6 +15,7 @@ __all__ = [
     "meter",
     "clip_count",
     "true_peak",
+    "lufs",
     "send_trig",
     "local_in",
     "local_out",
@@ -95,6 +96,20 @@ def true_peak(signal, decay=20.0, hold=0.0) -> Ugen:
     the -1 dBTP ceiling rather than full scale.
     """
     return Ugen("TruePeak", [signal, decay, hold])
+
+
+def lufs(left, right=0.0, window=0.0) -> Ugen:
+    """The **loudness of a pair** in LUFS, as ITU-R BS.1770 and EBU R 128 define
+    it: the K-weighted energy of `left` and `right` (silence for a mono signal)
+    over the last 400 ms with `window=0`, the momentary loudness, or the last
+    3 s with `window=1`, the short-term loudness. A stereo tone at -23 dBFS
+    reads -23 LUFS.
+
+    One number a block, floored at the absolute gate, -70 LUFS, so silence
+    reads the floor. Hand it to a control bus and a `meter` widget at
+    `rate="control"` with a plain scale in LUFS.
+    """
+    return Ugen("Lufs", [left, right, window])
 
 
 def send_trig(trig, id=0.0, value=0.0) -> Ugen:

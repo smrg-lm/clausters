@@ -168,6 +168,7 @@
     "Logistic",
     "LorenzL",
     "Loudness",
+    "Lufs",
     "MantissaMask",
     "MaxLocalBufs",
     "Median",
