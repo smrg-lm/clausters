@@ -313,7 +313,44 @@ pub struct Curved {
 /// A name that is no automation's id is dropped rather than minted: a curve is
 /// declared by whoever holds the multitrack, and a hand that dragged a break-point
 /// made no new one.
+///
+/// **A hand's edit inside a linked curve region reaches the others of its
+/// link** ([`super::curve_regions::linked_points`]): such a curve's edit is
+/// the tracks stated whole, every linked region written.
 pub fn read_points(multitrack: &Multitrack, reported: &[Curved]) -> Vec<MultitrackIntent> {
+    let read = read_points_alone(multitrack, reported);
+    let links = |id: NodeId| {
+        multitrack
+            .automation(id)
+            .is_some_and(|c| c.regions.iter().any(|r| r.link.is_some()))
+    };
+    if !read.iter().any(
+        |i| matches!(i, MultitrackIntent::SetAutomation { automation, .. } if links(*automation)),
+    ) {
+        return read;
+    }
+    // each curve's edit carried through its links, over what the ones
+    // before it left
+    let mut working = multitrack.clone();
+    let mut out = Vec::new();
+    for intent in read {
+        let carried = match &intent {
+            MultitrackIntent::SetAutomation { automation, points } if links(*automation) => {
+                super::curve_regions::linked_points(&working, *automation, points)
+                    .unwrap_or_else(|_| vec![intent.clone()])
+            }
+            _ => vec![intent],
+        };
+        for intent in &carried {
+            let _ = edit::apply(&mut working, intent, &Against::unstated(), &Rules::none());
+        }
+        out.extend(carried);
+    }
+    out
+}
+
+/// The `"points"` report read curve by curve, each its own edit.
+fn read_points_alone(multitrack: &Multitrack, reported: &[Curved]) -> Vec<MultitrackIntent> {
     reported
         .iter()
         .flat_map(|curve| {

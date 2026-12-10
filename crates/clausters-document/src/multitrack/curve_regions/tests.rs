@@ -128,3 +128,31 @@ fn a_region_moves_with_time_and_dissolves_into_its_curve() {
     assert!(curve(&m).regions.is_empty());
     assert_eq!(curve(&m).points, points);
 }
+
+/// **The hand's report carries the edit through the link**: a curve
+/// report that moves the original's points is read as the linked copy
+/// moved with it.
+#[test]
+fn a_hand_s_report_reaches_the_linked_copy() {
+    let m = track();
+    let span = Span::new(Second(0.0), Second(2.0));
+    let m = applied(&m, &make(&m, NodeId(5), span, NodeId(50)).unwrap());
+    let m = applied(
+        &m,
+        &copy(&m, NodeId(50), Second(4.0), None, NodeId(51)).unwrap(),
+    );
+    let m = applied(&m, &link(&m, &[NodeId(50), NodeId(51)]).unwrap());
+    let mut points = curve(&m).points.clone();
+    for p in points.iter_mut().filter(|p| p.at.0 <= 2.0) {
+        p.value = 0.5;
+    }
+    let read = crate::multitrack::picture::read_points(
+        &m,
+        &[crate::multitrack::picture::Curved {
+            name: "5".into(),
+            points,
+        }],
+    );
+    let m = applied(&m, &read);
+    assert!((value_at(&curve(&m).points, Second(4.5)) - 0.5).abs() < 1e-9);
+}
