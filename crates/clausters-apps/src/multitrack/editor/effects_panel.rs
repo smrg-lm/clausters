@@ -187,6 +187,27 @@ impl MultitrackEditor {
         (owner, name, chain)
     }
 
+    /// **What the effects' panel's composition depends on**, while it is
+    /// shown: the chains it offers, the effects of the one it shows (a row
+    /// each) and the ones that are not heard. A value is a correction; a
+    /// row is a widget, so a chain an undo changed is a panel composed
+    /// again ([`Self::panels_layout`]).
+    pub(super) fn effects_layout(&self) -> Option<String> {
+        if !self.effects_panel || !self.has_document() {
+            return None;
+        }
+        let (owner, _, chain) = self.shown_chain();
+        let owners: Vec<String> = self.chain_owners().into_iter().map(|(n, _)| n).collect();
+        let rows: Vec<(u64, &str, Option<&str>)> = chain
+            .iter()
+            .map(|e| (e.id, e.def.as_str(), e.name.as_deref()))
+            .collect();
+        Some(format!(
+            "{owner:?} {owners:?} {rows:?} {:?}",
+            self.fx_unplayed
+        ))
+    }
+
     /// **The effects' panel's section**, or `None` when it is hidden or
     /// the holder numbered none of its widgets.
     pub(super) fn effects_section(&self) -> Option<Value> {

@@ -503,6 +503,14 @@ code that keeps it lives.
   added) keeps every take its boxes drew. *(Found 2026-12-10: the boxes
   went empty for a moment on every bypass, the multitrack element built
   anew with none of its takes until each was read again.)*
+- **A panel whose rows moved is composed again, whatever moved them.** A
+  correction carries a value; a row (a strip, a send, a section, an effect
+  of the chain shown, a chain the chooser offers) is a widget, and no
+  correction adds or takes one. So a hand, a script's edit and an undo or
+  a redo that changes what a shown panel's rows are have the window
+  composed again (`MultitrackEditor::panels_layout`). *(Found 2026-12-10:
+  an insert undone left its effect listed in the effects' panel, which
+  then offered its editor and its pages for an effect no longer there.)*
 - **Every application's window asks before a close loses its work**, by
   one reading (`closing::window_asks`): it asks where it holds its work
   alone and has its close form, whichever way it is closed (its own close,

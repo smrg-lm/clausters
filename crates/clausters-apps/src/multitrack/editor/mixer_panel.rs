@@ -952,15 +952,18 @@ impl MultitrackEditor {
         answered
     }
 
-    /// **What the panels' composition depends on**, when the mixer is
-    /// shown: a script's edit that moves it has the window composed again.
+    /// **What the panels' composition depends on**, when the mixer, the
+    /// arrangement's or the effects' panel is shown: a script's edit or an
+    /// undo that moves it has the window composed again.
     #[must_use]
     pub fn panels_layout(&self) -> Option<String> {
         let mixer = self
             .mixer_panel
             .then(|| format!("{:?} {}", self.mixer_layout(), self.loudness.is_some()));
         let arrange = self.arrange_layout();
-        (mixer.is_some() || arrange.is_some()).then(|| format!("{mixer:?} {arrange:?}"))
+        let effects = self.effects_layout();
+        (mixer.is_some() || arrange.is_some() || effects.is_some())
+            .then(|| format!("{mixer:?} {arrange:?} {effects:?}"))
     }
 
     /// What the mixer's composition depends on: the tracks of the page, the

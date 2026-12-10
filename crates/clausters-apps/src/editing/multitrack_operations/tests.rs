@@ -4529,3 +4529,33 @@ fn the_next_alternate_replaces_the_box_held() {
         "one entry"
     );
 }
+
+/// **An undo that changes the chain shown composes the effects' panel
+/// again**: its rows are widgets, so an insert undone is a row gone.
+#[test]
+fn an_undone_insert_takes_its_row_from_the_effects_panel() {
+    let mut f = Fixture::new();
+    let measured = f.open("undone insert", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    f.gesture(39, 2, "effects_panel", json!([]));
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": "master", "def": "verb"}]),
+    );
+    let undone = f.import(json!({"verb": "undo"}));
+    assert!(
+        f.editor().multitrack().master.effects.is_empty(),
+        "one entry"
+    );
+    assert!(
+        undone.effects.iter().any(|e| e["kind"] == "publish"),
+        "the panel's rows moved: the window composed again"
+    );
+    let redone = f.import(json!({"verb": "redo"}));
+    assert!(redone.effects.iter().any(|e| e["kind"] == "publish"));
+}
