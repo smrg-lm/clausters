@@ -1926,7 +1926,7 @@ one before made.
     the lone-region multitrack a list sounds over a take's span, which the
     region's `process` and the audio editor's both render.
 
-- ⬜ **O47 - Time, curve regions and the rest of the model.** With `X66`.
+- ✅ **O47 - Time, curve regions and the rest of the model.** With `X66`.
   The **timebase** of a track (a region's is `O42`'s); **sections** (named
   spans and the chain that plays them in an order); **curve regions** (point
   6) and **trim curves**; **mix snapshots**; **track templates**; a track's
@@ -1937,6 +1937,42 @@ one before made.
   time-fixed one; a curve region copied twice and linked once edits as
   stated; a trim curve adds to its curve and coalesces into it; a snapshot
   recalled is one undo step.
+
+  **Decided in landing:**
+  - **A track's timebase is the default of its regions**
+    (`Track.timebase`): `beats::retempo` reads a region's own, else its
+    track's, else time; `Track.automation_mode` (off, read, touch, latch,
+    write, trim) says what its curves do while it plays, and an Off track
+    plans no curve.
+  - **What a track records is a list of device inputs**
+    (`Track.record_inputs`, counted from zero), not a count: which inputs
+    is the question, and how many follows from it. Its output is its
+    playback width, which the document already states.
+  - **Sections are named spans and a chain of their ids**
+    (`Multitrack.sections`, `chain`; `SetSections`). A copy and a delete
+    act on everything the section covers through the area's insert and
+    delete with every lane rippled (`sections`); the chain is heard by
+    flattening it into the timeline as one edit, and the sections become
+    the chain's.
+  - **A curve region is a span over its curve's own points**
+    (`Automation.regions`), so the points stay the one truth for playback
+    and drawing. A copy writes the points into the span it lands on; a
+    link carries **a hand's** edit of the points inside one region to the
+    others (`curve_regions::linked_points`, through `picture::read_points`),
+    while a script's `SetAutomation` stays that curve's alone.
+  - **A trim is a second curve on a port** (`Automation.trim`), added to
+    it: in decibels over a gain, as a clamped offset otherwise; with no
+    main curve it adds to the strip's own value. `nodes::curves_with` folds
+    it before the curve is sounded, and `trims::coalesce` writes it in.
+  - **A snapshot is the strips' values by attribute** (level, pan, width,
+    mute, solo, sends, effects, and the master's); a recall states the
+    tracks and the master whole for the attributes asked, one edit.
+  - **A template is a track with nothing placed** (`templates`): its strip,
+    effects, routing and optionally curves, with the buses it names by
+    name, which an instantiation finds or adds.
+  - **Comping is the document's** (`comping`): promote a span of a lane
+    into the comp, move a seam, explode, collapse, crop, the alternates of
+    a region and the next of them, each one edit.
 
 ## What stays out of the crate
 

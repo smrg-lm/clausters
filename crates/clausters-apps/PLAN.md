@@ -3246,7 +3246,7 @@ default and absolutely with a modifier, as the field does.
     open's pending work, so the host now answers `/gui_app_open` after it
     (`docs/app-behavior.md`).
 
-- ⬜ **X66 - Takes, time and the rest.** With `O47`. Comping completed
+- ✅ **X66 - Takes, time and the rest.** With `O47`. Comping completed
   (promote a span from a lane, move a seam, explode lanes to tracks, collapse
   tracks to lanes, crop to the comp, match alternates); the timebase toggle;
   sections and their chain; the **automation modes** and writing from a
@@ -3258,6 +3258,42 @@ default and absolutely with a modifier, as the field does.
   **Acceptance:** each by the hand and by a script; a touch pass written
   over a curve returns to it on release; a section copied with everything it
   covers.
+
+  **Decided in landing:**
+  - **One verb per act, in the Track menu**: Timebase, Automation, Curves,
+    Take lanes and Sections submenus, Snapshots, Record inputs..., Save as
+    a template... and New track from a template...; each acts on what the
+    hand holds (the tracks of the boxes held, the selection's span, the
+    position cursor, the curves shown) and a script names it in one object
+    (`timeline_verbs`). Each lands as one entry of the history.
+  - **The Arrange panel** (View > Arrange) lists the sections, the chain,
+    the snapshots and the take lanes of the held box's track, each list
+    with buttons that are those verbs over the row chosen; the row chosen
+    is the window's. Comping by hand is there and in the menu (*Play the
+    next take lane*, *Next alternate*, Alt+T); lanes drawn as rows are a
+    Future direction.
+  - **Writing automation rides the host's hold of a control**
+    (`port_hold`): in a mode that writes and while the transport rolls,
+    each value is kept with the transport's position, a pass per control
+    (`automation_writing`); touch and trim write as the hand lets go,
+    latch and write at the stop, each pass one edit that replaces the span
+    it covers. The engine tells where a transport is
+    (`HeldEngine::position`).
+  - **A panel whose rows move is composed again whatever moved them**:
+    the comparison of the panels' layout wraps every run of the
+    multitrack, so an undo recomposes a mixer or an Arrange panel too.
+  - **The master's loudness is a UGen of the server** (`Lufs`, ITU-R
+    BS.1770 over a pair), filled into the master's loudness slot and drawn
+    as a meter in LUFS beside its fader, momentary and short-term; a master
+    past stereo has none (Future directions).
+  - **The verbs**, named alike in both clients: `track_timebase`,
+    `automation_mode`, `record_inputs`, `save_template`,
+    `add_from_template`, `take_snapshot`, `recall_snapshot`,
+    `remove_snapshot`, `add_section`, `copy_section`, `delete_section`,
+    `set_chain`, `flatten_chain`, `add_trim`, `coalesce_trims`, the curve
+    region verbs, `promote`, `play_lane`, `next_alternate`, `move_seam`,
+    `explode_lanes`, `collapse_tracks`, `crop_to_comp` and the
+    `arrange_panel` switch.
 
 - ⬜ **X67 - Stretch, pitch and resampling: a survey, then two tiers.**
   *(The user, 2026-12-07: the algorithms are the state of the art, read in
@@ -4097,6 +4133,14 @@ holds what is open.
   `X66`, 2026-12-09)*. Sections are listed in the Arrange panel and curve
   regions are read on `Automation.regions`; neither is drawn over the ruler
   or the curve it covers, so a hand finds them by name.
+
+- ⬜ **A section copied carries the lane each track plays** *(left out of
+  `X66`, 2026-12-09)*. A section's copy and delete act on the area of its
+  span, which is each track's comp and its curves: the take lanes a track
+  does not play are opened and closed with the time but get no copy of what
+  they hold there, so the copied span has no alternates to comp from.
+  Whether a section's copy is every lane's is a decision of the area's
+  copy, which knows only the comp.
 
 - ⬜ **The loudness of a master past stereo, and its integrated reading**
   *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair
