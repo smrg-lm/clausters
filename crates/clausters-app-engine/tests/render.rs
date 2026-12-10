@@ -107,8 +107,12 @@ fn rendered(
         },
     )]);
     let sources = Arc::new(BTreeMap::from([(SourceId(1), PlacedSource::File(file))]));
+    // tests run in parallel and several render the same job: each call
+    // writes a file of its own
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let out = std::env::temp_dir().join(format!(
-        "mt-rendered-{index}-{}-{}.wav",
+        "mt-rendered-{index}-{}-{call}-{}.wav",
         std::process::id(),
         job.name.replace(' ', "-")
     ));
