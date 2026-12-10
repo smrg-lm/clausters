@@ -3762,6 +3762,87 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **One press on a groups button makes five groups** *(2026-12-10,
+  a live review with the user)*. In the multitrack's mixer, one press on
+  "Group the held tracks" made five groups of the same two tracks (named
+  Group 35, 38, 41, 44 and 47), and one press on "VCA over the held
+  tracks" five VCAs; the press was played once, by script, to a window
+  nobody else touched. Also: a group is named by a number that is not
+  its rank (35, 38, ... rather than 1, 2, ...), and **Remove** on a VCA's
+  row leaves its track behind as an ordinary audio track, with regions,
+  sends and a fader.
+
+- ⬜ **An edit loses where the panels were** *(2026-12-10, a live review
+  with the user)*. Any edit (a group made or removed, a snapshot taken)
+  puts the mixer's strip back at its start, scrolled to the master. In
+  the column right of the tracks, with Inspector and Effects folded and
+  Arrange open, a press on Take unfolds every section and scrolls the
+  column to its top, so the control just pressed is out of sight; it
+  happens with any control there. The mixer's own section folds, which
+  has no use, and folded it changes the panel's height, so the tracks
+  above jump. **What is wanted:** a panel keeps its sections' folds, its
+  scroll and its height across every edit; the mixer does not fold.
+
+- ⬜ **The mixer's text is cut short, and its band sized wrong**
+  *(2026-12-10, a live review with the user)*. Cut with an ellipsis: a
+  fader's value under it (`...`, `1...`), the master's loudness meter's
+  label (`LU...`), the groups' buttons ("Group the held trac...", "VCA
+  over the held t..."), the routing's caption, a send's pre/post choice
+  (`Pos...`) and a group's name in its table. A send's block makes its
+  strip, and with it the whole band, taller, so the last track's row is
+  cut and nothing shows how to reach it. About 40 pixels stay empty under
+  the strips, and the Routing section is far wider than its grid with
+  one column.
+
+- ⬜ **The routing and the buses read wrong** *(2026-12-10, a live review
+  with the user)*. "New group" in a strip's "Add a send..." list makes a
+  bus named "Group 1", while the Groups section beside it means a link
+  between tracks. The list's prompt ("Add a send...") is offered as a
+  ticked choice of its own list. A bus's strip shows at its top a choice
+  named after the bus, with nothing saying what it is, where a track's
+  strip shows Regions. The routing grid offers a bus's cell to itself,
+  shows a VCA as a row (with a cell lit), though a VCA carries no audio,
+  and lights a track's output and its send the same way.
+
+- ⬜ **A track's header is not the track's handle** *(2026-12-10, a live
+  review with the user)*. **What is wanted:**
+  - **Tracks are selected by their headers.** Grouping asked for boxes
+    held on each track; a press on a header holds the track.
+  - **The wheel over the headers scrolls them.** The headers are a
+    vertical strip: the wheel with no modifier scrolls the tracks up and
+    down. Today it zooms the tracks.
+  - **A track is moved by dragging its header** from an empty part of
+    it, with no modifier. Nothing moves a track today, so a bus made
+    later stays under the tracks it gathers.
+  - **The header's knobs are the mixer's controls.** A fader or a pan
+    moved in the mixer leaves the header's knob where it was; the two
+    are one control and stand at one value, which recording automation
+    from the window also needs.
+  - **A control goes back to its default.** Every knob, fader or other
+    control with a default goes back to it by the field's usual gesture,
+    looked up in the field's manuals before it is chosen.
+
+- ⬜ **A held box can hardly be seen, and some cannot be held by Alt**
+  *(2026-12-10, a live review with the user)*. A box with a colour of its
+  own barely changes when held (a violet box goes from (85, 71, 135) to
+  (101, 79, 129)), and a box drawn dark with a curve shows no change at
+  all. Alt and a click did not add those dark boxes to the selection,
+  where a plain click held them. To check: the time axis zoomed out
+  (from 22 bars shown to 26) between a click on a box and an Alt-click on
+  another; and a press on an option of an open list, played 10 ms after
+  the pointer moved onto it, closed the list without choosing it.
+
+- ⬜ **Zoom to Fit does not fit** *(2026-12-10, a live review with the
+  user)*. View, Zoom to Fit showed bars 1 to 41 where the boxes end near
+  bar 19, half the width empty, and left the tracks as tall as they
+  were, four of eight in view.
+
+- ⬜ **The status line shows the owner's tags** *(2026-12-10, a live
+  review with the user)*. The line at the window's foot reads `menu
+  open_recent <90 characters>`, `menu mixer_panel`, `value 1`, `focus 1`:
+  the last gesture's tag as the owner hears it, which says nothing to
+  whoever uses the window.
+
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's
