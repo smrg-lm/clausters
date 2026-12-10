@@ -3784,6 +3784,20 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **A box read by the phase vocoder is noisy at its start and its end**
+  *(the user, 2026-12-10, by ear on the stretch example, after the
+  real-time tier moved to the vocoder; pitch and stretch otherwise sound
+  right)*. Heard at both edges of a stretched or transposed box, in real
+  time. Not yet measured. Likely causes, to check in this order: the
+  source starts and ends abruptly and the vocoder's 85 ms windows smear
+  each edge (the onset reset catches a rise, nothing catches the fall into
+  the silence past the source's end, whose phases are integrated across
+  it); the windows past the end read silence the reader then sums under
+  the region's fade; the start a reader locates to begins from a phase
+  reset a few windows early, which a box's first frame always is. A
+  measure first: the stretch example's phrase through `PlacedRead`, the
+  energy outside the tone's band in the first and last 100 ms, for both
+  variants and WSOLA.
 - ⬜ **A script cannot show a box's processes in the effects panel**
   *(2026-12-09, landing `X65`)*. The panel's chain chooser offers a held
   box's *processes*, and the window takes `{"processes": id}` as a chain's
