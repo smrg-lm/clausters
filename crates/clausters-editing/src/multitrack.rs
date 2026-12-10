@@ -54,6 +54,9 @@ pub const ROW_H: f64 = 96.0;
 /// How tall an automation's own row under a track is drawn.
 pub const CURVE_H: f64 = 40.0;
 
+/// How tall a take lane's row under its track is drawn.
+pub const TAKE_H: f64 = 48.0;
+
 /// **The tempo a multitrack that states none is drawn at**: the document's
 /// ([`clausters_document::multitrack::beats::DEFAULT_TEMPO`]), which a region
 /// fixed on beats is placed by too.
@@ -342,9 +345,14 @@ pub fn box_rate(box_: &picture::Box, look: &Look<'_>) -> f64 {
 /// the box's playrate. A box not named here reads one frame per sample, which
 /// is every box of a multitrack recorded at its own rate.
 pub fn rates(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    rates_of(&picture::boxes(multitrack), look)
+}
+
+/// [`rates`], of `boxes`.
+fn rates_of(boxes: &[picture::Box], look: &Look<'_>) -> Vec<Value> {
     let mut out = Vec::new();
-    for box_ in picture::boxes(multitrack) {
-        let rate = box_rate(&box_, look);
+    for box_ in boxes {
+        let rate = box_rate(box_, look);
         if (rate - 1.0).abs() > f64::EPSILON {
             out.extend([json!(box_.region.0.to_string()), json!(rate)]);
         }
@@ -373,8 +381,13 @@ pub fn snaps(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
 }
 
 pub fn clips(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    clips_of(&picture::boxes(multitrack), look)
+}
+
+/// [`clips`], of `boxes`.
+fn clips_of(boxes: &[picture::Box], look: &Look<'_>) -> Vec<Value> {
     let mut out = Vec::new();
-    for box_ in picture::boxes(multitrack) {
+    for box_ in boxes {
         out.extend([
             json!(box_.region.0.to_string()),
             json!(box_.row.0.to_string()),
@@ -434,8 +447,14 @@ pub fn curve_regions(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
 /// row. What a sweep's band of rows names.
 ///
 /// A track a folder of `folded` holds, at any depth, takes no row, as the
-/// host leaves it out of the stack.
-pub fn stack_rows(multitrack: &Multitrack, folded: &[NodeId]) -> Vec<(NodeId, Option<NodeId>)> {
+/// host leaves it out of the stack; each take lane a track of `lanes` does
+/// not play is a row under it, before its curves, and names the track's
+/// content as its own row does.
+pub fn stack_rows(
+    multitrack: &Multitrack,
+    folded: &[NodeId],
+    lanes: &[NodeId],
+) -> Vec<(NodeId, Option<NodeId>)> {
     let curves = picture::curves(multitrack);
     let mut out = Vec::new();
     for track in &multitrack.tracks {
@@ -443,6 +462,10 @@ pub fn stack_rows(multitrack: &Multitrack, folded: &[NodeId]) -> Vec<(NodeId, Op
             continue;
         }
         out.push((track.id, None));
+        if lanes.contains(&track.id) {
+            let alternates = track.take_lanes.len().saturating_sub(1);
+            out.extend(std::iter::repeat_n((track.id, None), alternates));
+        }
         out.extend(
             curves
                 .iter()
@@ -488,16 +511,22 @@ pub fn area(
     (start, end): (f64, f64),
     crossed: Option<(usize, usize)>,
     folded: &[NodeId],
+    lanes: &[NodeId],
 ) -> clausters_document::multitrack::area::Area {
     use clausters_document::multitrack::area::{Area, Rect};
     let span = clausters_document::multitrack::Span::new(Second(start), Second(end));
     let Some((first, last)) = crossed else {
         return Area::range(multitrack, span, &[]);
     };
-    let rects = stack_rows(multitrack, folded)
+    let mut crossed = stack_rows(multitrack, folded, lanes)
         .into_iter()
         .skip(first)
         .take(last.saturating_sub(first))
+        .collect::<Vec<_>>();
+    // a track's lanes name its content, as its own row does
+    crossed.dedup();
+    let rects = crossed
+        .into_iter()
         .map(|(track, curve)| Rect {
             track,
             curve,
@@ -629,7 +658,12 @@ pub fn automated(multitrack: &Multitrack) -> Vec<Value> {
 /// which is what an edge drag may do and how the samples draw under a box
 /// longer than they are.
 pub fn loops(multitrack: &Multitrack) -> String {
-    picture::boxes(multitrack)
+    loops_of(&picture::boxes(multitrack))
+}
+
+/// [`loops`], of `boxes`.
+fn loops_of(boxes: &[picture::Box]) -> String {
+    boxes
         .iter()
         .filter(|b| b.looping)
         .map(|b| b.region.0.to_string())
@@ -739,10 +773,19 @@ pub fn colors(multitrack: &Multitrack) -> Vec<Value> {
     let rows = picture::rows(multitrack)
         .into_iter()
         .filter_map(|row| Some([json!(row.track.0.to_string()), json!(row.color?)]));
-    let boxes = picture::boxes(multitrack)
-        .into_iter()
-        .filter_map(|box_| Some([json!(box_.region.0.to_string()), json!(box_.color?)]));
-    rows.chain(boxes).flatten().collect()
+    rows.flatten()
+        .chain(box_colors(&picture::boxes(multitrack)))
+        .collect()
+}
+
+/// The boxes of `boxes` drawn in a color of their own, as [`colors`] names
+/// them.
+fn box_colors(boxes: &[picture::Box]) -> Vec<Value> {
+    boxes
+        .iter()
+        .filter_map(|box_| Some([json!(box_.region.0.to_string()), json!(box_.color.clone()?)]))
+        .flatten()
+        .collect()
 }
 
 /// **Which port each curve drives**, as flat `curve port` pairs, rows and
@@ -906,6 +949,75 @@ pub fn heights(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
+/// **The take lanes each track holds and does not play**, as flat `lane
+/// track label height` quadruples by id: each a row of its own under its
+/// track when the window shows the track's lanes, labelled by its name, else
+/// by its place among the track's lanes (`take 2`).
+pub fn lanes(multitrack: &Multitrack) -> Vec<Value> {
+    let mut out = Vec::new();
+    for track in multitrack
+        .tracks
+        .iter()
+        .filter(|t| t.active_take_lane().is_some())
+    {
+        for (at, lane) in track.take_lanes.iter().enumerate() {
+            if at == track.active {
+                continue;
+            }
+            out.extend([
+                json!(lane.id.0.to_string()),
+                json!(track.id.0.to_string()),
+                json!(
+                    lane.name
+                        .clone()
+                        .unwrap_or_else(|| format!("take {}", at + 1))
+                ),
+                json!(TAKE_H),
+            ]);
+        }
+    }
+    out
+}
+
+/// **The take lanes of the tracks `shown` drawn as rows**, added to `props`
+/// ([`props`]): which tracks show them (`lanes_shown`), every lane a track
+/// does not play (`lanes`), the boxes on those of `shown` (`lane_clips`, as
+/// [`clips`] states a track's, each naming its lane as its row), and what
+/// those boxes need beside their place, appended to the lists that say it
+/// of a track's boxes (`rates`, `colors`, `notes`, `loops`). What a window
+/// whose lanes are shown adds to the document's picture: which are shown is
+/// the window's.
+pub fn with_lanes(
+    props: &mut Map<String, Value>,
+    multitrack: &Multitrack,
+    look: &Look<'_>,
+    shown: &[NodeId],
+) {
+    let boxes = picture::alternate_boxes(multitrack, shown);
+    let names: Vec<String> = shown.iter().map(|t| t.0.to_string()).collect();
+    props.insert("lanes_shown".into(), json!(names.join(" ")));
+    props.insert("lanes".into(), Value::Array(lanes(multitrack)));
+    props.insert("lane_clips".into(), Value::Array(clips_of(&boxes, look)));
+    let mut append = |key: &str, more: Vec<Value>| {
+        if let Some(Value::Array(list)) = props.get_mut(key) {
+            list.extend(more);
+        } else {
+            props.insert(key.into(), Value::Array(more));
+        }
+    };
+    append("rates", rates_of(&boxes, look));
+    append("colors", box_colors(&boxes));
+    append("notes", notes_of(&boxes, look));
+    let looping = loops_of(&boxes);
+    if !looping.is_empty() {
+        let all = match props.get("loops").and_then(Value::as_str) {
+            Some(was) if !was.is_empty() => format!("{was} {looping}"),
+            _ => looping,
+        };
+        props.insert("loops".into(), json!(all));
+    }
+}
+
 /// Every prop a multitrack has **from the document alone**, in one object.
 ///
 /// What a caller adds is what is a function of something other than the multitrack:
@@ -1062,9 +1174,14 @@ fn scaled(
 /// moves, with nothing to state again; and which notes the box holds is the
 /// window's to say, the host drawing none that starts before it.
 pub fn notes(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    notes_of(&picture::boxes(multitrack), look)
+}
+
+/// [`notes`], of `boxes`.
+fn notes_of(boxes: &[picture::Box], look: &Look<'_>) -> Vec<Value> {
     let domain = crate::notes::YDomain::midi();
     let mut out = Vec::new();
-    for box_ in picture::boxes(multitrack) {
+    for box_ in boxes {
         let Some(sequence) = box_.source.and_then(|s| look.sources.sequence(s)) else {
             continue;
         };
@@ -1582,7 +1699,7 @@ mod tests {
         multitrack.tracks[0].children = vec![NodeId(20)];
         multitrack.tracks[1].children = vec![NodeId(30)];
         let rows = |folded: &[NodeId]| -> Vec<u64> {
-            stack_rows(&multitrack, folded)
+            stack_rows(&multitrack, folded, &[])
                 .iter()
                 .map(|(t, _)| t.0)
                 .collect()
@@ -1591,7 +1708,7 @@ mod tests {
         assert_eq!(rows(&[NodeId(10)]), [10, 40], "at every depth");
         assert_eq!(rows(&[NodeId(20)]), [10, 20, 40]);
         // the second row swept, the folder folded: the track under it
-        let area = area(&multitrack, (0.0, 1.0), Some((1, 2)), &[NodeId(10)]);
+        let area = area(&multitrack, (0.0, 1.0), Some((1, 2)), &[NodeId(10)], &[]);
         let named: Vec<u64> = area.rects.iter().map(|r| r.track.0).collect();
         assert_eq!(named, [40]);
     }

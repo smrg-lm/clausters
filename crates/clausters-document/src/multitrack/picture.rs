@@ -187,36 +187,56 @@ pub fn boxes(multitrack: &Multitrack) -> Vec<Box> {
         let Some(lane) = active_take_lane(track) else {
             continue;
         };
-        for region in &lane.regions {
-            let (source, start, content, looping, _) = window_of(region);
-            let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
-            let (fade_in, fade_out) = (edge_in.length, edge_out.length);
-            out.push(Box {
-                region: region.id,
-                row: track.id,
-                position: region.position,
-                length: region.length,
-                start,
-                content,
-                source,
-                label: region
-                    .name
-                    .clone()
-                    .unwrap_or_else(|| format!("region {}", region.id.0)),
-                muted: region.muted,
-                color: region.color.clone(),
-                looping,
-                playrate: region.rate(),
-                fade_in,
-                fade_out,
-                fade_shapes: [
-                    (edge_in.shape, edge_in.curve),
-                    (edge_out.shape, edge_out.curve),
-                ],
-            });
+        lane_boxes(multitrack, lane, track.id, &mut out);
+    }
+    out
+}
+
+/// **The boxes of the take lanes `tracks` hold and do not play**, each on
+/// its lane's row ([`Box::row`] is the lane's id), lane by lane in each
+/// track's order: what a window that shows a track's lanes draws under it.
+pub fn alternate_boxes(multitrack: &Multitrack, tracks: &[NodeId]) -> Vec<Box> {
+    let mut out = Vec::new();
+    for track in multitrack.tracks.iter().filter(|t| tracks.contains(&t.id)) {
+        for (at, lane) in track.take_lanes.iter().enumerate() {
+            if at != track.active {
+                lane_boxes(multitrack, lane, lane.id, &mut out);
+            }
         }
     }
     out
+}
+
+/// The boxes of `lane`'s regions, on row `row`.
+fn lane_boxes(multitrack: &Multitrack, lane: &TakeLane, row: NodeId, out: &mut Vec<Box>) {
+    for region in &lane.regions {
+        let (source, start, content, looping, _) = window_of(region);
+        let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
+        let (fade_in, fade_out) = (edge_in.length, edge_out.length);
+        out.push(Box {
+            region: region.id,
+            row,
+            position: region.position,
+            length: region.length,
+            start,
+            content,
+            source,
+            label: region
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("region {}", region.id.0)),
+            muted: region.muted,
+            color: region.color.clone(),
+            looping,
+            playrate: region.rate(),
+            fade_in,
+            fade_out,
+            fade_shapes: [
+                (edge_in.shape, edge_in.curve),
+                (edge_out.shape, edge_out.curve),
+            ],
+        });
+    }
 }
 
 /// One **curve** of the view: an automation, and where it hangs.

@@ -2785,6 +2785,31 @@ default and absolutely with a modifier, as the field does.
   them, and its `"markers"` report is read back as the edits that place,
   rename or remove one.
 
+- ✅ **Take lanes drawn as rows of the timeline** *(left out of `X66`,
+  2026-12-09)*. A track's lanes are listed in the Arrange panel and comped
+  by its buttons and the Track menu (promote the selection's span, play a
+  lane, the next alternate); the timeline draws only the lane a track
+  plays. Drawing every lane as a row under its track, where a drag over a
+  lane's span promotes it, is the comping a hand expects, and asks how a
+  track's height grows and what a box of a lane that is not played looks
+  like. A group then shares its tracks' lanes shown, one more `EditLink`
+  carried by the view as the height is (the design's "lanes shown", left
+  from "A group shares no height, lanes, sends or inserts").
+  **Done 2026-12-10.** A track's lanes shown are rows of their own
+  under it, before its curves, each named in its header and as tall as
+  half a track (the projection's `lanes` and `lane_clips`, the window's
+  `lanes_shown`); their boxes are the track's boxes' drawing, the audio
+  editor's view of a take placed, veiled since they are not what plays,
+  and are never held, moved or reported with the track's. A header's `L`
+  toggle and Track > Take lanes > Show or hide the take lanes are the
+  `show_lanes` verb, the window's state, kept in the file's view as each
+  track's `take_lanes_shown` (the view the format already had); a group
+  shares it by `EditLink::Lanes`, in both clients' `LinkSet`. A drag over
+  a lane sweeps the span to promote, its ends caught by the lane's box
+  edges, and a click promotes the box it lands on; both report
+  `"promote"`, which is the `promote` verb. A time range swept over lane
+  rows names its track's content, as the track's row does.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

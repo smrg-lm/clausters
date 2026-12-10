@@ -8,8 +8,10 @@
 //!   member holds the boxes of the others over the same time, and every
 //!   region edit the hand makes on what it holds (a split, a move, a delete)
 //!   is made on all of them ([`linked_regions`]).
-//!   A member's row resized resizes the others' ([`EditLink::Height`]),
-//!   which the view that draws them carries, a height being the window's.
+//!   A member's row resized resizes the others' ([`EditLink::Height`]), and
+//!   its take lanes shown shows the others' ([`EditLink::Lanes`]), which the
+//!   window that draws them carries, a height and the lanes shown being the
+//!   window's.
 //! - **Mix attributes** ([`MixLink`]): a member's fader, pan, mute, solo,
 //!   sends or inserts' parameters moved moves the others' ([`propagate`]), by
 //!   the same offset when the set is **relative** (a fader or a send by the
@@ -47,6 +49,9 @@ pub enum EditLink {
     /// A member's row resized resizes the others': a height is the window's
     /// and not the document's, so the view that draws the rows carries it.
     Height,
+    /// A member's take lanes shown or hidden as rows shows or hides the
+    /// others': which are shown is the window's, so the window carries it.
+    Lanes,
 }
 
 /// **What a set's members share when one of them is mixed.**
@@ -143,7 +148,7 @@ impl LinkSet {
     /// attribute shared, relative.
     pub fn linked(id: NodeId, members: Vec<NodeId>) -> Self {
         Self {
-            edit: vec![EditLink::Selection, EditLink::Height],
+            edit: vec![EditLink::Selection, EditLink::Height, EditLink::Lanes],
             mix: MixLink::ALL.to_vec(),
             ..Self::new(id, members)
         }

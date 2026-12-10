@@ -89,6 +89,35 @@ impl TrackRow {
     }
 }
 
+/// **A take lane a track holds and does not play**, drawn as a row of its
+/// own under the track when the track's lanes are shown.
+///
+/// The lane the track plays is the track's own row; these are its
+/// alternates, what a hand comps from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaneRow {
+    /// Its identity, the client's own name: what a box on it names as its
+    /// track, and what a promote names it by.
+    pub name: String,
+    /// The track it is a lane of, by that track's name.
+    pub track: String,
+    /// What is drawn in its header; the name is drawn when this is empty.
+    pub label: String,
+    /// How tall its row is, in logical pixels.
+    pub height: f32,
+}
+
+impl LaneRow {
+    /// What its header shows: its label, or its name when it carries none.
+    pub fn shown(&self) -> &str {
+        if self.label.is_empty() {
+            &self.name
+        } else {
+            &self.label
+        }
+    }
+}
+
 /// One placed box: which track it is on, and where it sits there.
 ///
 /// The placement is [`Placement`] -- the same `offset`/`dur`/`start` triple every

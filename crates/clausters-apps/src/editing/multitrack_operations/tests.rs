@@ -118,6 +118,11 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::at_rate(0.0)
+    }
+    /// One whose window puts a second at `rate` samples, for a gesture
+    /// that says its times on the axis.
+    fn at_rate(rate: f64) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let folder = std::env::temp_dir().join(format!(
             "multitrack-operation-{}-{}",
@@ -129,7 +134,8 @@ impl Fixture {
         editing.hold_engine(Box::new(Engine));
         let opened: Value = serde_json::from_str(&call_json(
             &mut editing,
-            &json!({"verb":"openMultitrack", "key":"song", "multitrack":{}}).to_string(),
+            &json!({"verb":"openMultitrack", "key":"song", "multitrack":{}, "rate": rate})
+                .to_string(),
         ))
         .unwrap();
         Self {
@@ -4134,6 +4140,98 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
         window.contains("Takes of the track held"),
         "the held track's lanes"
     );
+}
+
+/// **A track's take lanes shown as rows, and a span promoted from one**:
+/// shown by a script and hidden by the header's toggle, the window's state
+/// and no edit; told to the multitrack with the boxes on them; a group that
+/// shares its lanes shown brings its members; a span the hand swept over a
+/// lane promoted into the comp, one entry; a track of one lane refused.
+#[test]
+fn a_track_s_take_lanes_are_shown_and_comped_from() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let measured = f.open("lanes", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let (a, b) = (mt(&f).tracks[0].id, mt(&f).tracks[1].id);
+    // a take of its own on a second lane of the first track
+    let mut tracks = mt(&f).tracks;
+    let mut take = tracks[0].take_lanes[0].clone();
+    take.id = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
+    take.regions[0].id = clausters_document::NodeId(take.id.0 + 1);
+    take.regions[0].name = Some("take 2".into());
+    let (lane, boxed) = (take.id, take.regions[0].id);
+    tracks[0].take_lanes.push(take);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+
+    let refused = f.gesture(39, 3, "show_lanes", json!([{"track": b.0}]));
+    assert!(json!(refused.effects).to_string().contains("one take lane"));
+    let before = mt(&f);
+    f.gesture(39, 4, "show_lanes", json!([{"track": a.0}]));
+    assert_eq!(f.editor().lanes_shown(), vec![a]);
+    let picture = f.editor().picture(40);
+    assert_eq!(picture["lanes_shown"], json!(a.0.to_string()));
+    assert_eq!(picture["lanes"][0], json!(lane.0.to_string()));
+    assert_eq!(picture["lanes"][1], json!(a.0.to_string()));
+    assert_eq!(picture["lane_clips"][0], json!(boxed.0.to_string()));
+    assert_eq!(picture["lane_clips"][1], json!(lane.0.to_string()));
+    assert_eq!(mt(&f), before, "showing lanes is no edit");
+    // hidden by the header's toggle
+    f.gesture(40, 5, "show_lanes", json!([a.0.to_string()]));
+    assert!(f.editor().lanes_shown().is_empty());
+    assert_eq!(f.editor().picture(40)["lane_clips"], json!([]));
+
+    // a group that shares them: the second track gets a lane, and showing
+    // the first's shows both
+    let mut tracks = mt(&f).tracks;
+    let other = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
+    tracks[1]
+        .take_lanes
+        .push(clausters_document::multitrack::TakeLane::new(other));
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 6, "make_group", json!([{"tracks": [a.0, b.0]}]));
+    f.gesture(39, 7, "show_lanes", json!([{"track": a.0}]));
+    assert_eq!(f.editor().lanes_shown(), vec![a, b]);
+
+    // a span swept over the lane, in the axis' samples: promoted, one entry
+    let rate = f.editor().picture(40)["sample_rate"].as_f64().unwrap();
+    let comp = |f: &Fixture| mt(f).tracks[0].take_lanes[0].regions.clone();
+    let was = comp(&f);
+    let length = was[0].length.0;
+    f.gesture(
+        40,
+        8,
+        "promote",
+        json!([
+            lane.0.to_string(),
+            0.25 * length * rate,
+            0.5 * length * rate
+        ]),
+    );
+    let now = comp(&f);
+    assert_eq!(now.len(), was.len() + 2, "cut in two around the take");
+    assert!(
+        now.iter().any(|r| r.name.as_deref() == Some("take 2")),
+        "the take written into the comp"
+    );
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(comp(&f), was, "one entry");
+
+    // a sweep over the first track's row and its lane's names the first
+    // track's content once, and the next row is the second track's
+    f.gesture(40, 9, "selection", json!([0.0, 0.5 * length * rate, 0, 3]));
+    let area = f.editor().area().expect("a range");
+    let named: Vec<_> = area.rects.iter().map(|r| (r.track, r.curve)).collect();
+    assert_eq!(named, [(a, None), (b, None)]);
 }
 
 /// **The box held of the comp read from its next alternate**, one entry.

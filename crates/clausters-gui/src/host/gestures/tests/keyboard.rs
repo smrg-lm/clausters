@@ -143,6 +143,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         solo: Some(false),
         freeze: None,
         fold: None,
+        lanes: None,
         dials: ["gain", "pan", "width"]
             .into_iter()
             .map(|port| crate::host::graphics::track::Dial {

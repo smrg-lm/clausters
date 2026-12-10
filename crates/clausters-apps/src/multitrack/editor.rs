@@ -692,6 +692,11 @@ pub(crate) struct WindowFile {
     /// **What the file kept of them when it was opened**, handed back in the
     /// window's `kept` until another file is opened.
     pub handed: serde_json::Map<String, Value>,
+    /// **The tracks whose take lanes the window shows** as rows, by id
+    /// (`show_lanes`): the window's state, written in the file's view as
+    /// each track's `take_lanes_shown` when it is saved and read back when
+    /// it is opened, so it marks nothing unsaved.
+    pub lanes: std::collections::BTreeSet<clausters_document::NodeId>,
 }
 
 impl WindowFile {
@@ -701,6 +706,17 @@ impl WindowFile {
         let kept = doc.views.first().map(|view| view.kept.clone());
         self.handed = kept.unwrap_or_default();
         self.kept = self.handed.clone();
+        self.lanes = doc
+            .views
+            .first()
+            .map(|view| {
+                view.tracks
+                    .iter()
+                    .filter(|(_, t)| t.take_lanes_shown)
+                    .map(|(id, _)| *id)
+                    .collect()
+            })
+            .unwrap_or_default();
     }
 }
 
@@ -822,6 +838,19 @@ impl DocumentState {
                 doc.views.push(Default::default());
             }
             doc.views[0].kept = self.file.kept.clone();
+        }
+        // the tracks whose take lanes it shows, in the same view
+        let shown = &self.file.lanes;
+        if !shown.is_empty() && doc.views.is_empty() {
+            doc.views.push(Default::default());
+        }
+        if let Some(view) = doc.views.first_mut() {
+            for (id, track) in &mut view.tracks {
+                track.take_lanes_shown = shown.contains(id);
+            }
+            for id in shown {
+                view.track_mut(*id).take_lanes_shown = true;
+            }
         }
         doc
     }
@@ -1173,6 +1202,16 @@ impl MultitrackEditor {
             } else if verb == "clear_processes" && !processed {
                 state.refuse("the box has no processes");
             }
+        }
+        // **Showing take lanes needs a track that holds more than one**
+        if let Some(state) = actions.get_mut(timeline_verbs::SHOW_LANES_VERB)
+            && !self
+                .multitrack()
+                .tracks
+                .iter()
+                .any(|t| t.take_lanes.len() > 1)
+        {
+            state.refuse("no track holds more than one take lane");
         }
         // **A fold needs a folder**
         if let Some(state) = actions.get_mut(mixer_panel::FOLD_VERB)
@@ -2233,13 +2272,14 @@ impl MultitrackEditor {
     /// named none. `None` with no range.
     pub fn area(&self) -> Option<clausters_document::multitrack::area::Area> {
         let (start, end) = self.range.filter(|(a, b)| b > a)?;
-        // read before the multitrack is held, since it reads it too
-        let folded = self.folded();
+        // read before the multitrack is held, since each reads it too
+        let (folded, lanes) = (self.folded(), self.lanes_shown());
         Some(projection::area(
             &self.multitrack(),
             (start, end),
             self.rows,
             &folded,
+            &lanes,
         ))
     }
 
@@ -2607,6 +2647,8 @@ impl MultitrackEditor {
         dialogs: Option<&[Value]>,
         f: impl FnOnce(&Window<'_>) -> T,
     ) -> T {
+        // read before the multitrack is held, since it reads it too
+        let lanes = self.lanes_shown();
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table = Table {
@@ -2641,6 +2683,7 @@ impl MultitrackEditor {
             grid: self.grid,
             snap: self.snap,
             grid_relative: self.grid_relative,
+            lanes: &lanes,
         })
     }
 
@@ -2962,6 +3005,26 @@ impl MultitrackEditor {
                 Err(why) => (Some(why), Vec::new()),
             };
         }
+        // **A track's take lanes' toggle**: the window's state, as a fold
+        // is
+        if tag == timeline_verbs::SHOW_LANES_VERB && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            return match named.parse::<u64>() {
+                Ok(id) => self.show_lanes(Some(clausters_document::NodeId(id)), None),
+                Err(_) => (Some("no such track".into()), Vec::new()),
+            };
+        }
+        // **A span swept over a take lane**, promoted into its track's
+        // comp: the verb a script calls, in the axis' samples
+        if tag == "promote" && self.widget.map(i64::from) == Some(widget) {
+            let lane = values.first().map(crate::turn::text).unwrap_or_default();
+            let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
+            let Ok(lane) = lane.parse::<u64>() else {
+                return (Some("no such take lane".into()), Vec::new());
+            };
+            let args = json!({"lane": lane, "start": at(1), "end": at(2)});
+            return self.timeline_verb("promote", &[args], out);
+        }
         // **A folder's fold toggle**: the window's state, so nothing is
         // recorded and the picture is corrected
         if tag == mixer_panel::FOLD_VERB && self.widget.map(i64::from) == Some(widget) {
@@ -3138,7 +3201,7 @@ impl MultitrackEditor {
     /// curve regions, which a verb makes and no hand draws.
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
-        ["layers", "points", "curve_regions"]
+        ["layers", "points", "curve_regions", "lanes", "lane_clips"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()

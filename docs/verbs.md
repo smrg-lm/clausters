@@ -222,6 +222,7 @@ The verdict is one of three:
 | `multitrack` | `explode_lanes` | `MultitrackEditor.explode_lanes` | `MultitrackEditor.explodeLanes` | **api** — `explode_lanes(track)` |
 | `multitrack` | `collapse_tracks` | `MultitrackEditor.collapse_tracks` | `MultitrackEditor.collapseTracks` | **api** — `collapse_tracks(tracks)` |
 | `multitrack` | `crop_to_comp` | `MultitrackEditor.crop_to_comp` | `MultitrackEditor.cropToComp` | **api** — `crop_to_comp(track)` |
+| `multitrack` | `show_lanes` | `MultitrackEditor.show_lanes`, `MultitrackEditor.lanes_shown` | `MultitrackEditor.showLanes`, `MultitrackEditor.lanesShown` | **api** — `show_lanes(track, shown=)`; the window's state, kept in the file's view, no edit |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |

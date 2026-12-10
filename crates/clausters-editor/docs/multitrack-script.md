@@ -502,7 +502,7 @@ the folders the window folds. A fold is the window's state and no edit.
 
 A multitrack's `links` are its link sets, each a `LinkSet` of member
 tracks and what they share: `edit` (the selection), `height` (their
-rows' height in a window), `mix` (`"gain"`, `"pan"`, `"mute"`, `"solo"`,
+rows' height in a window), `lanes` (their take lanes shown in a window), `mix` (`"gain"`, `"pan"`, `"mute"`, `"solo"`,
 `"sends"`, `"inserts"`), `relative`, and `vca`, the track whose fader,
 mute and curve scale the members. A member's fader, send or effect's
 control moved by a script moves the others' as a hand's does.
@@ -604,6 +604,7 @@ editor.set_chain([verse, chorus, verse])
 editor.flatten_chain()
 editor.take_snapshot("rough")
 editor.recall_snapshot(editor.multitrack.snapshots[0], ["level"])
+editor.show_lanes(track)                            # its lanes as rows
 editor.promote(track.take_lanes[1], 2.0, 4.0)       # into the comp
 editor.play_lane(track.take_lanes[1])
 editor.next_alternate(box)                          # the next take of its span
@@ -627,6 +628,7 @@ await editor.setChain([verse, chorus, verse]);
 await editor.flattenChain();
 await editor.takeSnapshot("rough");
 await editor.recallSnapshot(editor.multitrack.snapshots[0], ["level"]);
+await editor.showLanes(track);
 await editor.promote(track.takeLanes.item(1), 2.0, 4.0);
 await editor.playLane(track.takeLanes.item(1));
 await editor.nextAlternate(box);
@@ -689,7 +691,7 @@ Beside the members every application shares
 | `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
-| `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp` | `promote`, ... | comping |
+| `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
 | `arrange_panel` | `arrangePanel()`, `setArrangePanel(on)` | the panel of sections, the chain, snapshots and take lanes |

@@ -158,6 +158,8 @@ pub struct Window<'a> {
     pub snap: bool,
     /// Whether a box moves by whole steps of it, rather than onto its lines.
     pub grid_relative: bool,
+    /// **The tracks whose take lanes the window shows** as rows under them.
+    pub lanes: &'a [clausters_document::NodeId],
 }
 
 impl Window<'_> {
@@ -292,6 +294,8 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     // boxes loop. What is added here is a function of something other than the
     // multitrack.
     let mut props = projection::props(w.multitrack, w.look);
+    // the take lanes, and the boxes on those the window shows
+    projection::with_lanes(&mut props, w.multitrack, w.look, w.lanes);
     // **Where each track's level is read from**: the control buses its meters
     // write, read by the host every frame straight out of the shared segment.
     let meters: Vec<Value> = w
@@ -490,6 +494,7 @@ mod tests {
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
+            lanes: &[],
         })
     }
 

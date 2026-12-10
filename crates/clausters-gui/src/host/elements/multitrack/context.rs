@@ -46,6 +46,10 @@ impl Multitrack {
                 .curves
                 .get(n)
                 .and_then(|c| self.tracks.iter().position(|t| t.name == c.owner)),
+            Some(stack::Row::Lane(n)) => self
+                .lanes
+                .get(n)
+                .and_then(|l| self.tracks.iter().position(|t| t.name == l.track)),
             None => None,
         };
         if let Some(i) = track.filter(|_| out.is_empty()) {

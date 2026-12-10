@@ -299,6 +299,8 @@ shares, switched on its row:
   same time, so a split, a move or a delete is made on all of them.
 - **Height**: a member's row resized, by its edge or `Ctrl`+wheel,
   resizes the others'.
+- **Lanes**: a member's take lanes shown or hidden as rows shows or hides
+  the others'.
 - **Gain**, **Pan**, **Mute**, **Solo**: moving one on a member moves it on
   the others, by the same offset (**Rel** on: a fader by the same decibels,
   a pan by the same amount) or to the same value (**Rel** off).
@@ -412,7 +414,14 @@ each is one entry of the history.
   next take that covers the same span, cycling through them, *Explode take lanes* makes each lane the track does not
   play a track of its own, *Collapse tracks into lanes* makes the held
   tracks the lanes of the first, and *Crop to the comp* takes away the lanes
-  it does not play.
+  it does not play. *Show or hide the take lanes* draws the lanes the held
+  tracks do not play as rows under them (every track's, with none held);
+  a track that holds such lanes has an `L` toggle in its header that does
+  the same for it, and a group that shares its lanes shown shows them on
+  every member. A lane's boxes are veiled: they are takes to choose from,
+  not what plays. A drag over a lane promotes the span it sweeps into the
+  comp, its ends caught by the lane's box edges, and a click on a box of a
+  lane promotes the whole box. Which lanes are shown is kept with the file.
 - **Sections**: *Section from the selection* names a span of the timeline;
   *Copy the section to the cursor* takes the section under the position
   cursor there with everything it covers, every track and curve, the

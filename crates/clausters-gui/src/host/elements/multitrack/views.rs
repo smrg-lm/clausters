@@ -41,9 +41,14 @@ impl Multitrack {
     /// before its summary arrived is drawn once it does
     /// ([`Self::refresh_views`]).
     pub(super) fn sync_views(&mut self) {
-        let names: HashSet<&str> = self.clips.iter().map(|c| c.name.as_str()).collect();
+        let names: HashSet<&str> = self
+            .clips
+            .iter()
+            .chain(&self.lane_clips)
+            .map(|c| c.name.as_str())
+            .collect();
         self.views.retain(|name, _| names.contains(name.as_str()));
-        for clip in &self.clips {
+        for clip in self.clips.iter().chain(&self.lane_clips) {
             let Some(take) = self.takes.get(&clip.source) else {
                 continue;
             };
@@ -143,7 +148,7 @@ impl Multitrack {
     pub(super) fn view_slots(&self, ctx: &Ctx) -> Vec<(SlotKey, SlotFrame)> {
         let mut out = Vec::new();
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            let clip = &self.clips[n];
+            let clip = self.drawn_box(n);
             let Some(view) = self.views.get(&clip.name) else {
                 continue;
             };

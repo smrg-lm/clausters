@@ -12,7 +12,8 @@
  "links": [
   {
    "edit": [
-    "height"
+    "height",
+    "lanes"
    ],
    "id": 46,
    "members": [

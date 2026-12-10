@@ -537,6 +537,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("explode_lanes", &[], "Explode take lanes"),
     verb("collapse_tracks", &[], "Collapse tracks into lanes"),
     verb("crop_to_comp", &[], "Crop to the comp"),
+    verb("show_lanes", &[], "Show or hide the take lanes"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures
     choice("views", "view_wave", &["W"], "Waveform"),

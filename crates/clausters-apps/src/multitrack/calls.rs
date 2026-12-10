@@ -258,7 +258,10 @@ impl Call {
             Self::SourcesPanel => json!({"shown": editor.sources_panel()}),
             Self::InspectorPanel => json!({"shown": editor.inspector_panel()}),
             Self::EffectsPanel => json!({"shown": editor.effects_panel()}),
-            Self::ArrangePanel => json!({"shown": editor.arrange_panel()}),
+            Self::ArrangePanel => json!({
+                "shown": editor.arrange_panel(),
+                "lanes_shown": editor.lanes_shown().iter().map(|id| id.0).collect::<Vec<_>>(),
+            }),
             Self::MixerPanel => json!({
                 "shown": editor.mixer_panel(),
                 "routing": editor.routing_panel(),

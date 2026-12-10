@@ -37,9 +37,10 @@ const VCA: &str = "mx:vca";
 const QUICK: &str = "mx:quick";
 
 /// What a group shares, by the name its toggle ends in, and its label.
-const SHARED: [(&str, &str); 10] = [
+const SHARED: [(&str, &str); 11] = [
     ("edit", "Edit"),
     ("height", "Height"),
+    ("lanes", "Lanes"),
     ("gain", "Gain"),
     ("pan", "Pan"),
     ("mute", "Mute"),
@@ -83,6 +84,7 @@ fn edit_of(part: &str) -> Option<EditLink> {
     Some(match part {
         "edit" => EditLink::Selection,
         "height" => EditLink::Height,
+        "lanes" => EditLink::Lanes,
         _ => return None,
     })
 }
@@ -93,7 +95,7 @@ fn edit_with(edit: &mut Vec<EditLink>, link: EditLink, on: bool) {
     if on {
         edit.push(link);
     }
-    edit.sort_by_key(|e| matches!(e, EditLink::Height));
+    edit.sort_by_key(|e| *e as u8);
 }
 
 /// **What a groups' verb is handed by a script**, beside its name.
@@ -115,6 +117,9 @@ struct Args {
     /// Whether it shares its rows' height.
     #[serde(default)]
     height: Option<bool>,
+    /// Whether it shares its take lanes shown.
+    #[serde(default)]
+    lanes: Option<bool>,
     /// The mix attributes it shares.
     #[serde(default)]
     mix: Option<Vec<MixLink>>,
@@ -186,7 +191,9 @@ impl MultitrackEditor {
             ));
             for (part, label) in SHARED {
                 let on = match part {
-                    "edit" | "height" => edit_of(part).is_some_and(|e| set.edit.contains(&e)),
+                    "edit" | "height" | "lanes" => {
+                        edit_of(part).is_some_and(|e| set.edit.contains(&e))
+                    }
                     "relative" => set.relative,
                     "active" => set.active,
                     part => mix_of(part).is_some_and(|m| set.mix.contains(&m)),
@@ -256,6 +263,7 @@ impl MultitrackEditor {
         let args = match part {
             "edit" => json!({"group": group, "edit": on}),
             "height" => json!({"group": group, "height": on}),
+            "lanes" => json!({"group": group, "lanes": on}),
             "relative" => json!({"group": group, "relative": on}),
             "active" => json!({"group": group, "active": on}),
             part => {
@@ -355,6 +363,9 @@ impl MultitrackEditor {
                 if let Some(height) = args.height {
                     edit_with(&mut set.edit, EditLink::Height, height);
                 }
+                if let Some(lanes) = args.lanes {
+                    edit_with(&mut set.edit, EditLink::Lanes, lanes);
+                }
                 if let Some(mix) = &args.mix {
                     set.mix = mix.clone();
                 }
@@ -409,6 +420,9 @@ impl MultitrackEditor {
                     }
                     if let Some(height) = args.height {
                         edit_with(&mut set.edit, EditLink::Height, height);
+                    }
+                    if let Some(lanes) = args.lanes {
+                        edit_with(&mut set.edit, EditLink::Lanes, lanes);
                     }
                     if let Some(mix) = &args.mix {
                         set.mix = mix.clone();

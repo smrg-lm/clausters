@@ -595,6 +595,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                         "explode_lanes",
                         "collapse_tracks",
                         "crop_to_comp",
+                        "show_lanes",
                     ]
                     .map(|v| entry(app, v))
                     .to_vec(),

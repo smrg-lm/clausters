@@ -160,7 +160,8 @@ class LinkSet:
     """**A link set**: tracks that share attributes -- an edit group, a mix
     group or a VCA. ``members`` are track ids. ``edit`` shares the selection,
     so a box held on one member holds the boxes of the others over the same
-    time, and ``height`` their rows' height in a window; ``mix`` names what a
+    time, ``height`` their rows' height in a window and ``lanes`` their take
+    lanes shown in a window; ``mix`` names what a
     member moved moves on the others (``"gain"``, ``"pan"``, ``"mute"``,
     ``"solo"``, ``"sends"``, a send's level and mute onto the members' sends
     to the same bus, and ``"inserts"``, a control of an effect onto the
@@ -179,12 +180,14 @@ class LinkSet:
     active: bool = True
     name: "str | None" = None
     height: bool = False
+    lanes: bool = False
 
     def write(self) -> dict:
         out: dict = {"id": int(self.id), "members": [int(m) for m in self.members]}
         if self.name is not None:
             out["name"] = self.name
-        edit = (["selection"] if self.edit else []) + (["height"] if self.height else [])
+        edit = ((["selection"] if self.edit else []) + (["height"] if self.height else [])
+                + (["lanes"] if self.lanes else []))
         if edit:
             out["edit"] = edit
         if self.mix:
@@ -203,7 +206,8 @@ class LinkSet:
                    edit="selection" in written.get("edit", []), mix=list(written.get("mix", [])),
                    relative=bool(written.get("relative", True)), vca=written.get("vca"),
                    active=bool(written.get("active", True)), name=written.get("name"),
-                   height="height" in written.get("edit", []))
+                   height="height" in written.get("edit", []),
+                   lanes="lanes" in written.get("edit", []))
 
 
 @dataclass
@@ -2141,7 +2145,7 @@ class Multitrack:
     def add_link(self, tracks, *, edit: bool = True,
                  mix=("gain", "pan", "mute", "solo", "sends", "inserts"),
                  relative: bool = True, vca=None, name: "str | None" = None,
-                 height: bool = True) -> LinkSet:
+                 height: bool = True, lanes: bool = True) -> LinkSet:
         """**A new link set over** ``tracks``, at the end of the
         multitrack's: an edit group and a mix group sharing every attribute
         by default, or a VCA's set with ``vca`` (the VCA's track). One edit.
@@ -2150,7 +2154,7 @@ class Multitrack:
         link = LinkSet(id=id, members=[int(t._id) for t in tracks], edit=bool(edit),
                        mix=list(mix), relative=bool(relative),
                        vca=None if vca is None else int(vca._id), name=name,
-                       height=bool(height))
+                       height=bool(height), lanes=bool(lanes))
         self.links = [*self.links, link]
         return link
 

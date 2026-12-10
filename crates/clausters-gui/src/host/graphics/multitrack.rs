@@ -22,7 +22,7 @@
 //! numbers and places the boxes.
 
 use crate::host::bands::Bands;
-use crate::host::structures::clips::{Clip, Curve, TrackRow};
+use crate::host::structures::clips::{Clip, Curve, LaneRow, TrackRow};
 use crate::viewport::View;
 use clausters_gui_draw::rect::Rect;
 
@@ -43,6 +43,9 @@ pub enum Row {
     TrackRow(usize),
     /// A track automation drawn under that track, by index into the curves.
     Curve(usize),
+    /// A take lane the track does not play, drawn under that track, by index
+    /// into the lanes.
+    Lane(usize),
 }
 
 /// **The stack as rows**: every track, each followed by the automation rows that
@@ -70,6 +73,45 @@ impl Stack {
     /// so with [`Stack::shown`].
     pub fn new(tracks: &[TrackRow], curves: &[Curve], gap: f32) -> Stack {
         Self::shown(tracks, curves, gap, 1.0, |_| true, |_| true)
+    }
+
+    /// [`Stack::shown`], with **the take lanes of each track `lanes_shown`
+    /// answers `true` for** drawn as rows under it, before its curves: the
+    /// lanes a hand comps from, under the lane the track plays.
+    #[allow(clippy::too_many_arguments)] // the four lists and their three answers are one question
+    pub fn with_lanes(
+        tracks: &[TrackRow],
+        lanes: &[LaneRow],
+        curves: &[Curve],
+        gap: f32,
+        scale: f32,
+        track_shown: impl Fn(&TrackRow) -> bool,
+        lanes_shown: impl Fn(&TrackRow) -> bool,
+        shown: impl Fn(&Curve) -> bool,
+    ) -> Stack {
+        let mut entries = Vec::with_capacity(tracks.len() + lanes.len() + curves.len());
+        for (i, track) in tracks.iter().enumerate() {
+            if !track_shown(track) {
+                continue;
+            }
+            entries.push((Row::TrackRow(i), track.height * scale));
+            if lanes_shown(track) {
+                for (n, lane) in lanes.iter().enumerate() {
+                    if lane.track == track.name {
+                        entries.push((Row::Lane(n), lane.height * scale));
+                    }
+                }
+            }
+            for (n, curve) in curves.iter().enumerate() {
+                if curve.owner == track.name && shown(curve) {
+                    entries.push((Row::Curve(n), curve.height * scale));
+                }
+            }
+        }
+        Stack {
+            entries,
+            gap: gap * scale,
+        }
     }
 
     /// The rows, with the curves `shown` answers `false` for **left out
@@ -100,22 +142,16 @@ impl Stack {
         track_shown: impl Fn(&TrackRow) -> bool,
         shown: impl Fn(&Curve) -> bool,
     ) -> Stack {
-        let mut entries = Vec::with_capacity(tracks.len() + curves.len());
-        for (i, track) in tracks.iter().enumerate() {
-            if !track_shown(track) {
-                continue;
-            }
-            entries.push((Row::TrackRow(i), track.height * scale));
-            for (n, curve) in curves.iter().enumerate() {
-                if curve.owner == track.name && shown(curve) {
-                    entries.push((Row::Curve(n), curve.height * scale));
-                }
-            }
-        }
-        Stack {
-            entries,
-            gap: gap * scale,
-        }
+        Self::with_lanes(
+            tracks,
+            &[],
+            curves,
+            gap,
+            scale,
+            track_shown,
+            |_| false,
+            shown,
+        )
     }
 
     /// The bands the rows make, each carrying its own gap.
@@ -185,7 +221,7 @@ impl Stack {
     pub fn track_at(&self, rect: Rect, scroll: f32, y: f64) -> Option<usize> {
         match self.row(self.row_at(rect, scroll, y)?)? {
             Row::TrackRow(i) => Some(i),
-            Row::Curve(_) => None,
+            Row::Curve(_) | Row::Lane(_) => None,
         }
     }
 
@@ -209,7 +245,7 @@ impl Stack {
             .rev()
             .find_map(|(r, _)| match r {
                 Row::TrackRow(n) => Some(*n),
-                Row::Curve(_) => None,
+                Row::Curve(_) | Row::Lane(_) => None,
             })
             .unwrap_or(0)
     }
@@ -223,6 +259,21 @@ impl Stack {
         }
         let at = self.bands().index_of(y as f32 - rect.y + scroll);
         (at.max(0.0).floor() as usize).min(self.entries.len() - 1)
+    }
+
+    /// Where each **take lane** lands, by lane index -- what places the boxes
+    /// on it. A lane the stack leaves out lands at the top with no height.
+    pub fn lane_rects(&self, rect: Rect, scroll: f32, lanes: usize) -> Vec<Rect> {
+        let rects = self.rects(rect, scroll);
+        let mut out = vec![Rect::new(rect.x, rect.y, rect.w, 0.0); lanes];
+        for (i, (row, _)) in self.entries.iter().enumerate() {
+            if let Row::Lane(n) = row
+                && let Some(slot) = out.get_mut(*n)
+            {
+                *slot = rects[i];
+            }
+        }
+        out
     }
 
     /// Where each **track** lands, by track index -- what places the clips. A

@@ -54,7 +54,19 @@ pub const TIMELINE_VERBS: &[&str] = &[
     "explode_lanes",
     "collapse_tracks",
     "crop_to_comp",
+    SHOW_LANES_VERB,
 ];
+
+/// **The verb that shows a track's take lanes as rows**, or hides them:
+/// the window's state and no edit, as a fold is. A script names the track
+/// (`track`) and may say which (`shown`); with none named, the tracks of
+/// the boxes held, else every track that holds a lane it does not play,
+/// shown where any is hidden and hidden where all are shown. A track in a
+/// group that shares its lanes shown ([`EditLink::Lanes`]) brings the
+/// group's.
+///
+/// [`EditLink::Lanes`]: clausters_document::multitrack::links::EditLink::Lanes
+pub const SHOW_LANES_VERB: &str = "show_lanes";
 
 /// **What a verb is handed by a script**, beside its name.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -113,6 +125,10 @@ pub(super) struct Args {
     /// A take lane, by id.
     #[serde(default)]
     pub lane: Option<u64>,
+    /// Whether a track's take lanes are shown; the other state when none
+    /// is given.
+    #[serde(default)]
+    pub shown: Option<bool>,
 }
 
 fn ids(list: &[u64]) -> Vec<NodeId> {
@@ -199,11 +215,100 @@ impl MultitrackEditor {
             return self.ask_timeline(form);
         }
         let args = args.unwrap_or_default();
+        if tag == SHOW_LANES_VERB {
+            return self.show_lanes(args.track.map(NodeId), args.shown);
+        }
         match self.timeline_edits(tag, &args) {
             Ok((intents, _)) if intents.is_empty() => (None, Vec::new()),
             Ok((intents, label)) => self.mixed(payloads(intents), label, out),
             Err(why) => (Some(why), Vec::new()),
         }
+    }
+
+    /// **The tracks whose take lanes this window shows**, by id: those of
+    /// the multitrack that still hold a lane they do not play, in its order.
+    /// Kept with the file, in its view.
+    #[must_use]
+    pub fn lanes_shown(&self) -> Vec<NodeId> {
+        self.multitrack()
+            .tracks
+            .iter()
+            .filter(|t| t.take_lanes.len() > 1 && self.file().lanes.contains(&t.id))
+            .map(|t| t.id)
+            .collect()
+    }
+
+    /// **Show `track`'s take lanes as rows, or hide them**
+    /// ([`SHOW_LANES_VERB`]): `shown` says which, the other state when it
+    /// is `None`. The window's state, so nothing is recorded; the
+    /// multitrack is corrected.
+    pub(super) fn show_lanes(
+        &mut self,
+        track: Option<NodeId>,
+        shown: Option<bool>,
+    ) -> (Option<String>, Vec<Correction>) {
+        use clausters_document::multitrack::links::EditLink;
+        let multitrack = self.multitrack().clone();
+        let comped: Vec<NodeId> = multitrack
+            .tracks
+            .iter()
+            .filter(|t| t.take_lanes.len() > 1)
+            .map(|t| t.id)
+            .collect();
+        let named = match track {
+            Some(id) if comped.contains(&id) => vec![id],
+            Some(id) if multitrack.track(id).is_some() => {
+                return (Some("the track holds one take lane".into()), Vec::new());
+            }
+            Some(_) => return (Some("no such track".into()), Vec::new()),
+            None if comped.is_empty() => {
+                return (
+                    Some("no track holds more than one take lane".into()),
+                    Vec::new(),
+                );
+            }
+            None => {
+                let held: Vec<NodeId> = self
+                    .held_tracks()
+                    .into_iter()
+                    .filter(|t| comped.contains(t))
+                    .collect();
+                if held.is_empty() {
+                    comped.clone()
+                } else {
+                    held
+                }
+            }
+        };
+        let on = shown.unwrap_or_else(|| !named.iter().all(|id| self.file().lanes.contains(id)));
+        // a group that shares its lanes shown brings its members along
+        let mut reached = named.clone();
+        for set in multitrack
+            .links
+            .iter()
+            .filter(|s| s.active && s.edit.contains(&EditLink::Lanes))
+        {
+            if set.members.iter().any(|m| named.contains(m)) {
+                reached.extend(set.members.iter().filter(|m| comped.contains(m)));
+            }
+        }
+        for id in reached {
+            if on {
+                self.file_mut().lanes.insert(id);
+            } else {
+                self.file_mut().lanes.remove(&id);
+            }
+        }
+        let corrections = self
+            .widget
+            .map(|id| {
+                vec![Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(self.picture(id)),
+                }]
+            })
+            .unwrap_or_default();
+        (None, corrections)
     }
 
     /// The edits a verb makes, and what the history calls them.

@@ -104,6 +104,12 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
         heights: parse_name_pairs("heights", props.get("heights")),
+        lanes: parse_lanes(props.get("lanes")),
+        lane_clips: parse_clips(&parse::as_array_props(
+            "clips",
+            props.get("lane_clips").unwrap_or(&Value::Null),
+        )),
+        lanes_shown: props.get("lanes_shown").map(names_of),
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
@@ -124,6 +130,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snap: number_f64(props, "snap", 0.0).max(0.0),
         editor: EditorProps::parse(props, RulerY::Off),
         sizing: None,
+        comping: None,
         landing: None,
         label: label(props),
         view: props
@@ -252,6 +259,31 @@ pub(super) fn parse_clips(props: &Map<String, Value>) -> Vec<Clip> {
                 },
                 label: c[5].as_str().unwrap_or_default().to_string(),
                 source: c[6].as_i64().unwrap_or(i64::from(model::NO_SOURCE)) as i32,
+            })
+        })
+        .collect()
+}
+
+/// The `lanes` prop: the flat `lane track label height` quadruple array --
+/// **a take lane a track does not play**, a row of its own under the track
+/// when its lanes are shown.
+pub(super) fn parse_lanes(value: Option<&Value>) -> Vec<LaneRow> {
+    let Some(Value::Array(items)) = value
+        .map(|v| parse::as_array_props("lanes", v))
+        .and_then(|props| props.get("lanes").cloned())
+    else {
+        return Vec::new();
+    };
+    items
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter_map(|c| {
+            Some(LaneRow {
+                name: c[0].as_str()?.to_string(),
+                track: c[1].as_str().unwrap_or_default().to_string(),
+                label: c[2].as_str().unwrap_or_default().to_string(),
+                height: c[3].as_f64().unwrap_or(f64::from(TAKE_H)) as f32,
             })
         })
         .collect()
@@ -790,6 +822,20 @@ impl Multitrack {
             }
             "folded" => {
                 self.folded = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            // **The take lanes, the boxes on those shown, and whose are
+            // shown**, each replaced whole like every other list here
+            "lanes" => {
+                self.lanes = parse_lanes(Some(v));
+                true
+            }
+            "lane_clips" => {
+                self.lane_clips = parse_clips(&parse::as_array_props("clips", v));
+                true
+            }
+            "lanes_shown" => {
+                self.lanes_shown = (!v.is_null()).then(|| names_of(v));
                 true
             }
             "fx_ports" => {

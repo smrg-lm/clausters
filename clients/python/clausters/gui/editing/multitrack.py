@@ -1060,22 +1060,26 @@ class MultitrackEditor(Marking, HostedEditor):
 
     def make_group(self, tracks=None, *, name: "str | None" = None, edit: "bool | None" = None,
                    mix=None, relative: "bool | None" = None,
-                   height: "bool | None" = None) -> bool:
+                   height: "bool | None" = None, lanes: "bool | None" = None) -> bool:
         """**A group of** ``tracks`` (those of the boxes held when none are
-        given), sharing the selection, its rows' height and every mix
-        attribute, relative, unless ``edit``, ``height``, ``mix`` (a list of
-        ``"gain"``, ``"pan"``, ``"mute"``, ``"solo"``, ``"sends"``,
-        ``"inserts"``) or ``relative`` say otherwise. One edit."""
+        given), sharing the selection, its rows' height, its take lanes
+        shown and every mix attribute, relative, unless ``edit``,
+        ``height``, ``lanes``, ``mix`` (a list of ``"gain"``, ``"pan"``,
+        ``"mute"``, ``"solo"``, ``"sends"``, ``"inserts"``) or ``relative``
+        say otherwise. One edit."""
         return self._group_verb("make_group", tracks, name=name, edit=edit, height=height,
-                                mix=None if mix is None else list(mix), relative=relative)
+                                lanes=lanes, mix=None if mix is None else list(mix),
+                                relative=relative)
 
     def set_group(self, group: int, *, tracks=None, name: "str | None" = None,
                   edit: "bool | None" = None, mix=None, relative: "bool | None" = None,
-                  active: "bool | None" = None, height: "bool | None" = None) -> bool:
+                  active: "bool | None" = None, height: "bool | None" = None,
+                  lanes: "bool | None" = None) -> bool:
         """**Group** ``group`` (its id) **changed**, each value given: its
         members, its name, what it shares, whether it acts. One edit."""
         return self._group_verb("set_group", tracks, group=int(group), name=name, edit=edit,
-                                height=height, mix=None if mix is None else list(mix),
+                                height=height, lanes=lanes,
+                                mix=None if mix is None else list(mix),
                                 relative=relative, active=active)
 
     def remove_group(self, group: int) -> bool:
@@ -1428,6 +1432,26 @@ class MultitrackEditor(Marking, HostedEditor):
         """**``track``'s take lanes but the one it plays, gone.** One
         edit."""
         return self._timeline_verb("crop_to_comp", track=int(track._id))
+
+    def show_lanes(self, track=None, shown: "bool | None" = None) -> bool:
+        """**Show** ``track``'s **take lanes as rows under it, or hide them**;
+        the other state when ``shown`` is not given. With no ``track``, the
+        tracks of the boxes held, else every track that holds a lane it does
+        not play, as Track > Take lanes > Show or hide the take lanes does. A
+        group that shares its lanes shown brings its members. The window's
+        state, so no edit; a track of one lane is refused."""
+        return self._timeline_verb("show_lanes",
+                                   track=None if track is None else int(track._id),
+                                   shown=shown)
+
+    @property
+    def lanes_shown(self) -> list:
+        """**The tracks whose take lanes this window shows** as rows, as the
+        `clausters.document.Track` of each, in the multitrack's order."""
+        ids = set(self._call("arrange_panel").get("lanes_shown", []))
+        if self.multitrack is None:
+            return []
+        return [t for t in self.multitrack.tracks if int(t._id) in ids]
 
 
 

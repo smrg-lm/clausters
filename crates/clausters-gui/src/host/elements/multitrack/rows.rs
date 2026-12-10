@@ -44,14 +44,55 @@ impl Multitrack {
     /// scroll are kept logical, as the wire states them, and only the stack a
     /// picture or a hit test reads is in device pixels.
     pub(super) fn stack(&self, m: &Metrics) -> stack::Stack {
-        stack::Stack::shown(
+        stack::Stack::with_lanes(
             &self.tracks,
+            &self.lanes,
             &self.curves,
             self.gap,
             m.ui_scale,
             |t| !self.folded_away(&t.name),
+            |t| self.shows_lanes(&t.name),
             |c| !self.is_hidden(&c.name),
         )
+    }
+
+    /// **Whether this track's take lanes are drawn as rows**: the window
+    /// shows them, by `lanes_shown`.
+    pub(super) fn shows_lanes(&self, track: &str) -> bool {
+        self.lanes_shown
+            .as_ref()
+            .is_some_and(|shown| shown.iter().any(|t| t == track))
+    }
+
+    /// Whether this track holds a take lane it does not play.
+    pub(super) fn has_lanes(&self, track: &str) -> bool {
+        self.lanes.iter().any(|l| l.track == track)
+    }
+
+    /// **Every box drawn**: the tracks' own, then those on the take lanes
+    /// shown -- the index of one is its place in this order
+    /// ([`Self::drawn_box`]).
+    pub(super) fn every_box(&self) -> impl Iterator<Item = &Clip> {
+        self.clips.iter().chain(&self.lane_clips)
+    }
+
+    /// The box drawn at `n` of [`Self::every_box`].
+    pub(super) fn drawn_box(&self, n: usize) -> &Clip {
+        self.clips
+            .get(n)
+            .unwrap_or_else(|| &self.lane_clips[n - self.clips.len()])
+    }
+
+    /// Whether the box drawn at `n` is on a take lane: one a hand comps
+    /// from, and never holds.
+    pub(super) fn on_lane(&self, n: usize) -> bool {
+        n >= self.clips.len()
+    }
+
+    /// Where each **take lane** lands, by lane index.
+    pub(super) fn lane_rects(&self, rect: Rect, m: &Metrics) -> Vec<Rect> {
+        self.stack(m)
+            .lane_rects(rect, self.scrolled(m), self.lanes.len())
     }
 
     /// **Track `i` drawn `height` tall**, and every track that shares its
@@ -349,6 +390,11 @@ impl Multitrack {
                 .as_ref()
                 .filter(|_| self.is_folder(&track.name))
                 .map(|folded| folded.contains(&track.name)),
+            lanes: self
+                .lanes_shown
+                .as_ref()
+                .filter(|_| self.has_lanes(&track.name))
+                .map(|shown| shown.contains(&track.name)),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a curve drives it.

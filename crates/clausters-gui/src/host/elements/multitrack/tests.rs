@@ -3551,3 +3551,129 @@ fn a_curve_s_regions_are_read_by_its_name() {
     assert!(mt.apply_prop("curve_regions", &serde_json::json!([])));
     assert!(mt.curve_regions.is_empty());
 }
+
+/// **A track's take lanes shown are rows under it**, before the next track,
+/// with their boxes drawn on them and never reported as the track's; the
+/// header offers the lanes' toggle on a track that holds some, and a press
+/// asks the owner by name. A sweep over a lane reports the span to promote,
+/// its ends pulled onto the lane's box edges; a click on a box of a lane
+/// reports the box's span; neither holds a box.
+#[test]
+fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 800.0);
+    let len = 1000.0;
+    let body = |extra: &str| {
+        from_props(&props(&format!(
+            r#"{{"tracks": ["10", "a", 96, 0, 0, 1, 0, 0, 1, "20", "b", 96, 0, 0, 1, 0, 0, 1],
+                "clips": ["r1", "10", 0, 500, 0, "", -1, "r2", "20", 0, 500, 0, "", -1],
+                "lanes": ["31", "10", "take 2", 48, "32", "10", "take 3", 48],
+                "lane_clips": ["r5", "31", 200, 200, 0, "", -1, "r6", "32", 0, 300, 0, "", -1],
+                {extra}}}"#
+        )))
+    };
+    let mut mt = body(r#""lanes_shown": "10""#);
+    let tracks = mt.track_rects(rect, &m);
+    let lanes = mt.lane_rects(rect, &m);
+    assert_eq!(lanes[0].y, tracks[0].y + tracks[0].h + mt.gap, "under it");
+    assert_eq!(lanes[0].h, 48.0);
+    assert_eq!(
+        tracks[1].y,
+        lanes[1].y + lanes[1].h + mt.gap,
+        "before the next track"
+    );
+    assert_eq!(mt.header(&mt.tracks[0], 0.0).lanes, Some(true), "lit");
+    assert_eq!(
+        mt.header(&mt.tracks[1], 0.0).lanes,
+        None,
+        "a track with one lane offers none"
+    );
+    assert_eq!(mt.boxes_on_screen(rect, 0.0, &m, None).len(), 4);
+    let Value::Array(reported) = model::clips_json(&mt.clips) else {
+        panic!("a report")
+    };
+    assert_eq!(reported.len(), 2 * 7, "a lane's boxes are not the track's");
+
+    let inp = input(&m, rect, len);
+    let x = |t: f64| {
+        let b = track::track_body(rect, false, 100.0, &m);
+        f64::from(b.x) + t / len * f64::from(b.w)
+    };
+    let mid = |r: Rect| f64::from(r.y + r.h / 2.0);
+    // a sweep over the first lane, let go near its box's end
+    assert!(matches!(
+        mt.press((x(100.0), mid(lanes[0])), &inp),
+        Claim::Take(_)
+    ));
+    mt.drag((x(395.0), mid(lanes[0])), &inp);
+    let swept = mt
+        .release((x(395.0), mid(lanes[0])), true, &inp)
+        .into_messages();
+    assert_eq!(
+        swept[0],
+        vec![
+            OscType::String("promote".into()),
+            OscType::String("31".into()),
+            OscType::Double(100.0),
+            OscType::Double(400.0),
+        ],
+        "pulled onto the box's end"
+    );
+    assert!(mt.selected.is_empty(), "no box is held");
+    // a click on the second lane's box: its whole span
+    mt.press((x(100.0), mid(lanes[1])), &inp);
+    let clicked = mt
+        .release((x(100.0), mid(lanes[1])), true, &inp)
+        .into_messages();
+    assert_eq!(
+        clicked[0][1..],
+        [
+            OscType::String("32".into()),
+            OscType::Double(0.0),
+            OscType::Double(300.0),
+        ]
+    );
+    // a click on bare lane promotes nothing
+    mt.press((x(700.0), mid(lanes[1])), &inp);
+    assert!(
+        mt.release((x(700.0), mid(lanes[1])), true, &inp)
+            .into_messages()
+            .is_empty()
+    );
+
+    // the toggle asks the owner by the track's name
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, len)
+    };
+    let band = crate::host::timeline::gutter_band(tracks[0], indent);
+    let cell = track::header_parts(band, &mt.header(&mt.tracks[0], indent), &m)
+        .lanes
+        .expect("the toggle");
+    let Claim::Take(take) = mt.press(
+        (
+            f64::from(cell.x + cell.w / 2.0),
+            f64::from(cell.y + cell.h / 2.0),
+        ),
+        &inp,
+    ) else {
+        panic!("the header takes it")
+    };
+    assert_eq!(
+        take.events.into_messages()[0],
+        vec![
+            OscType::String("lanes".into()),
+            OscType::String("10".into())
+        ]
+    );
+
+    // hidden, the lanes take no row and their boxes are drawn nowhere
+    let hidden = body(r#""lanes_shown": """#);
+    assert_eq!(
+        hidden.track_rects(rect, &m)[1].y,
+        tracks[0].y + tracks[0].h + hidden.gap
+    );
+    assert_eq!(hidden.boxes_on_screen(rect, 0.0, &m, None).len(), 2);
+    assert_eq!(hidden.header(&hidden.tracks[0], 0.0).lanes, Some(false));
+}

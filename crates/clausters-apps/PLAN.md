@@ -3731,17 +3731,6 @@ holds what is open.
   (kept in its file, like the zoom) and which the application's (the same
   for every document), and whether a script's verbs default to the window's.
 
-- ⬜ **Take lanes drawn as rows of the timeline** *(left out of `X66`,
-  2026-12-09)*. A track's lanes are listed in the Arrange panel and comped
-  by its buttons and the Track menu (promote the selection's span, play a
-  lane, the next alternate); the timeline draws only the lane a track
-  plays. Drawing every lane as a row under its track, where a drag over a
-  lane's span promotes it, is the comping a hand expects, and asks how a
-  track's height grows and what a box of a lane that is not played looks
-  like. A group then shares its tracks' lanes shown, one more `EditLink`
-  carried by the view as the height is (the design's "lanes shown", left
-  from "A group shares no height, lanes, sends or inserts").
-
 - ⬜ **The chain of sections played live** *(left out of `X66`,
   2026-12-09)*. A chain is heard by flattening it into the timeline, one
   edit. Playing the timeline in the chain's order without writing it needs
@@ -3773,6 +3762,19 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **The mixer scrolls away with the panel under the multitrack**
+  *(2026-12-10, the user)*. The mixer, the routing and the other
+  sections under the timeline sit in one panel whose contents scroll, so
+  the strips can be scrolled out of sight and are not seen whole.
+  **What is wanted:** the mixer is a fixed section, always shown at its
+  whole height and scrolled horizontally, on the left; the routing and
+  the other options are sections added to its right. The master is the
+  first strip, on the left, and the other strips follow it as they do
+  now; neither the master nor its panel can be dragged about in two
+  dimensions. The sections beside it are read badly too: the routing
+  view is a stack of check boxes and nothing on it says what is routed
+  where, and the groups' buttons say nothing of what they do and may not
+  work as they should, so both are redrawn as the mixer is.
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's

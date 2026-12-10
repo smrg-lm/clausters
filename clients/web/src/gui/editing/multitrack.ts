@@ -1079,14 +1079,21 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **A group of** `tracks` (those of the boxes held when none are given),
-     * sharing the selection, its rows' height and every mix attribute,
-     * relative, unless `edit`, `height`, `mix` (a list of `"gain"`, `"pan"`,
-     * `"mute"`, `"solo"`, `"sends"`, `"inserts"`) or `relative` say otherwise.
-     * One edit.
+     * sharing the selection, its rows' height, its take lanes shown and every
+     * mix attribute, relative, unless `edit`, `height`, `lanes`, `mix` (a list
+     * of `"gain"`, `"pan"`, `"mute"`, `"solo"`, `"sends"`, `"inserts"`) or
+     * `relative` say otherwise. One edit.
      */
     makeGroup(
         tracks?: Iterable<Track>,
-        options: { name?: string; edit?: boolean; mix?: string[]; relative?: boolean; height?: boolean } = {},
+        options: {
+            name?: string;
+            edit?: boolean;
+            mix?: string[];
+            relative?: boolean;
+            height?: boolean;
+            lanes?: boolean;
+        } = {},
     ): Promise<boolean> {
         return this.groupVerb("make_group", tracks, options);
     }
@@ -1105,6 +1112,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             relative?: boolean;
             active?: boolean;
             height?: boolean;
+            lanes?: boolean;
         } = {},
     ): Promise<boolean> {
         const { tracks, ...values } = options;
@@ -1658,6 +1666,28 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /** **`track`'s take lanes but the one it plays, gone.** One edit. */
     cropToComp(track: Track): Promise<boolean> {
         return this.timelineVerb("crop_to_comp", { track: track.ident });
+    }
+
+    /**
+     * **Show** `track`'s **take lanes as rows under it, or hide them**; the
+     * other state when `shown` is not given. With no `track`, the tracks of
+     * the boxes held, else every track that holds a lane it does not play,
+     * as Track > Take lanes > Show or hide the take lanes does. A group that
+     * shares its lanes shown brings its members. The window's state, so no
+     * edit; a track of one lane is refused.
+     */
+    showLanes(track?: Track, shown?: boolean): Promise<boolean> {
+        return this.timelineVerb("show_lanes", { track: track?.ident, shown });
+    }
+
+    /**
+     * **The tracks whose take lanes this window shows** as rows, as the
+     * {@link Track} of each, in the multitrack's order.
+     */
+    async lanesShown(): Promise<Track[]> {
+        const ids = new Set(((await this.coreCall("arrange_panel")).lanes_shown as number[] | undefined) ?? []);
+        if (this.multitrack === null) return [];
+        return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
     }
 }
 

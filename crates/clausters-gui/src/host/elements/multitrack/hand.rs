@@ -76,6 +76,19 @@ pub(super) struct Fading {
     pub(super) held: Option<f32>,
 }
 
+/// **A span swept over a take lane**, to be promoted into its track's comp
+/// when the hand lets go: the lane, by index, and the span's two ends on
+/// the axis, where the press landed and where the hand is.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Comping {
+    pub(super) lane: usize,
+    pub(super) from: f64,
+    pub(super) to: f64,
+    /// Whether the hand left the press' spot: a press that never did is a
+    /// click, which promotes the box it landed on whole.
+    pub(super) moved: bool,
+}
+
 /// The block a hand took, as `(index, offset, row)` per clip -- the snapshot
 /// `boxes::move_block` clamps against, so a block stopped at an edge does
 /// not fold against it.
@@ -177,6 +190,16 @@ impl Multitrack {
             track::HeaderPart::Fold => Claim::Take(Take {
                 events: Events::message(vec![
                     OscType::String("fold".into()),
+                    OscType::String(self.tracks[track].name.clone()),
+                ]),
+                ..Take::default()
+            }),
+            // **Show or hide this track's take lanes**: the window's state,
+            // the owner's to keep, so the press says which track and the
+            // owner answers with `lanes_shown`
+            track::HeaderPart::Lanes => Claim::Take(Take {
+                events: Events::message(vec![
+                    OscType::String("lanes".into()),
                     OscType::String(self.tracks[track].name.clone()),
                 ]),
                 ..Take::default()
@@ -402,6 +425,10 @@ impl Multitrack {
                 return Some(p);
             }
         }
+        // a take lane is swept, as a span is
+        if matches!(self.row_kind(input, at.1), Some(stack::Row::Lane(_))) {
+            return Some(Pointer::Text);
+        }
         let (_, part) = self.clip_at(input, at)?;
         // Alt adds the box to the selection, or takes it out: a click
         if input.mods.alt {
@@ -424,6 +451,7 @@ impl Multitrack {
         self.grab = None;
         self.fading = None;
         self.sizing = None;
+        self.comping = None;
         self.holding = None;
         self.block.clear();
         // The header band first: it is drawn over the gutter, and nothing of
@@ -438,7 +466,10 @@ impl Multitrack {
             // press there addresses no track: it selects none, lets go of none
             // and asks for none. The press is consumed rather than declined,
             // because the header band is this widget's whatever is drawn in it.
-            if matches!(self.row_kind(input, at.1), Some(stack::Row::Curve(_))) {
+            if matches!(
+                self.row_kind(input, at.1),
+                Some(stack::Row::Curve(_) | stack::Row::Lane(_))
+            ) {
                 return Claim::take();
             }
             // **The band under the last header**, where there is no track to
@@ -458,6 +489,22 @@ impl Multitrack {
         // leaves that box draggable by every pixel the line is not on.
         if let Some(claim) = self.press_curve(at, input) {
             return claim;
+        }
+        // **A press on a take lane sweeps a span of it** to promote into
+        // the comp, which is what a hand does on a lane: its boxes are a
+        // take to choose from, never held or moved
+        if let Some(stack::Row::Lane(lane)) = self.row_kind(input, at.1) {
+            let t = self.time_at(input, at.0);
+            self.comping = Some(Comping {
+                lane,
+                from: t,
+                to: t,
+                moved: false,
+            });
+            return Claim::Take(Take {
+                edge_scroll: true,
+                ..Take::default()
+            });
         }
         let Some((clip, part)) = self.clip_at(input, at) else {
             return Claim::Decline;
@@ -608,6 +655,13 @@ impl Multitrack {
             }
             return self.tracks_event();
         }
+        if let Some(mut comping) = self.comping {
+            let t = self.time_at(input, at.0);
+            comping.to = t + self.pull_to_lane(input, comping.lane, t);
+            comping.moved = true;
+            self.comping = Some(comping);
+            return Events::none();
+        }
         let Some(grab) = self.grab else {
             return Events::none();
         };
@@ -697,6 +751,9 @@ impl Multitrack {
             } else {
                 self.points_event()
             };
+        }
+        if let Some(comping) = self.comping.take() {
+            return self.promoted(comping);
         }
         if self.sizing.take().is_some() {
             // Nothing leaves: how tall a row is drawn is this window's, and the
@@ -805,6 +862,8 @@ impl Multitrack {
                     curve.height = (curve.height * factor).clamp(MIN_CURVE_H, MAX_LANE_H);
                     self.curve_zoom.insert(curve.name.clone(), curve.height);
                 }
+                // a take lane's row is as tall as the owner states
+                stack::Row::Lane(_) => {}
             }
             return Some(Events::none());
         }
@@ -986,5 +1045,59 @@ impl Multitrack {
             }
             _ => None,
         }
+    }
+}
+
+impl Multitrack {
+    /// **The span a sweep over a take lane promotes**, reported as `"promote"
+    /// <lane> <start> <end>` in the axis' samples for the owner to make the
+    /// comp's: the span swept, or the box a click landed on whole. Nothing
+    /// for a click on bare lane or a span of no length.
+    fn promoted(&self, comping: Comping) -> Events {
+        let Some(lane) = self.lanes.get(comping.lane) else {
+            return Events::none();
+        };
+        let (start, end) = if comping.moved {
+            (comping.from.min(comping.to), comping.from.max(comping.to))
+        } else {
+            match self
+                .lane_clips
+                .iter()
+                .filter(|c| c.track == lane.name)
+                .find(|c| comping.from >= c.place.offset && comping.from < c.end())
+            {
+                Some(clip) => (clip.place.offset, clip.end()),
+                None => return Events::none(),
+            }
+        };
+        let start = start.max(0.0);
+        if end <= start {
+            return Events::none();
+        }
+        Events::message(vec![
+            OscType::String("promote".into()),
+            OscType::String(lane.name.clone()),
+            OscType::Double(start),
+            OscType::Double(end),
+        ])
+    }
+
+    /// **The correction that lands a swept end on an edge of a box of take
+    /// lane `lane`**, or zero when none is near enough: a take is promoted
+    /// from where it begins and ends, which a hand reaches without zooming
+    /// to the sample.
+    pub(super) fn pull_to_lane(&self, input: &Input, lane: usize, at: f64) -> f64 {
+        let reach = self.snap_reach(input);
+        let Some(lane) = self.lanes.get(lane) else {
+            return 0.0;
+        };
+        self.lane_clips
+            .iter()
+            .filter(|c| c.track == lane.name)
+            .flat_map(|c| [c.place.offset, c.end()])
+            .map(|edge| edge - at)
+            .filter(|d| d.abs() <= reach)
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0)
     }
 }

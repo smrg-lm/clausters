@@ -32,7 +32,7 @@ use crate::host::graphics::multitrack as stack;
 use crate::host::graphics::track;
 use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
-use crate::host::structures::clips::{self as model, Clip, TrackRow};
+use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
     SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
@@ -64,7 +64,7 @@ mod views;
 
 // The children share one type and see each other's helpers: what one question
 // needs of another's answer is named rather than re-derived.
-use hand::{Block, Fading, Grab, Sizing};
+use hand::{Block, Comping, Fading, Grab, Sizing};
 use views::{BoxView, take_frames};
 
 /// **What a box is drawn from**: where it is and what clips it, in what ink,
@@ -113,6 +113,10 @@ const SNAP_PX: f32 = 8.0;
 /// slip of the hand cannot leave a stack nobody can scroll back out of.
 const MIN_LANE_H: f32 = 40.0;
 const MAX_LANE_H: f32 = 8.0 * LANE_H;
+
+/// A take lane's row's thickness when nothing says otherwise -- half a
+/// track's, since what it is read for is which take is where.
+const TAKE_H: f32 = 48.0;
 
 /// An automation row's thickness when nothing says otherwise -- shorter than a
 /// track, because what it draws is one line and not a stack of boxes.
@@ -232,6 +236,21 @@ pub struct Multitrack {
     /// share it in -- the `heights` prop, flat `track group` pairs: a row
     /// resized, by its edge or a wheel, resizes every track of its group.
     pub(super) heights: HashMap<String, String>,
+    /// **The take lanes each track holds and does not play** -- the `lanes`
+    /// prop, flat `lane track label height` quadruples: drawn as rows under
+    /// their track when its lanes are shown.
+    pub(super) lanes: Vec<LaneRow>,
+    /// **The boxes on those lanes**, as `clips` names them, each naming its
+    /// lane as its track -- the `lane_clips` prop, stated for the tracks
+    /// whose lanes are shown. Drawn as the boxes of a track are, veiled,
+    /// and never held, moved or reported: a hand comps from them.
+    pub(super) lane_clips: Vec<Clip>,
+    /// **Whose take lanes are shown**, by track name -- the `lanes_shown`
+    /// prop, a name set as `folded` is, and the window's state. Given at
+    /// all, every track that holds a lane it does not play offers the lanes'
+    /// toggle, lit on the tracks it names; a press reports `"lanes"
+    /// <track>`, for the owner to answer.
+    pub(super) lanes_shown: Option<Vec<String>>,
     /// **The spans of each track curve that are objects** -- the
     /// `curve_regions` prop, by the curve's name: each drawn as a named band
     /// along the top of the curve's row, over the span it covers.
@@ -381,6 +400,9 @@ pub struct Multitrack {
     fading: Option<Fading>,
     /// The row a drag is resizing, when it is on one.
     sizing: Option<Sizing>,
+    /// **A span a hand sweeps over a take lane**, to promote it, while one
+    /// is swept.
+    comping: Option<Comping>,
     /// **Where a carry over the tracks would land** ([`mod@drop`]), while one
     /// is over them.
     landing: Option<drop::Landing>,
@@ -403,6 +425,9 @@ impl Default for Multitrack {
             folders: HashMap::new(),
             folded: None,
             heights: HashMap::new(),
+            lanes: Vec::new(),
+            lane_clips: Vec::new(),
+            lanes_shown: None,
             curve_regions: HashMap::new(),
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
@@ -439,6 +464,7 @@ impl Default for Multitrack {
             block: Vec::new(),
             fading: None,
             sizing: None,
+            comping: None,
             landing: None,
         }
     }
@@ -647,8 +673,7 @@ impl Element for Multitrack {
     /// one recording are one download.
     fn needs(&self) -> Needs {
         let mut takes: Vec<i32> = self
-            .clips
-            .iter()
+            .every_box()
             .map(|c| c.source)
             .filter(|n| *n >= 0 && !self.listed.contains_key(n))
             .collect();
@@ -864,6 +889,11 @@ impl OnAxis for Multitrack {
                 .collect(),
             curves: Some(true),
             freeze: self.frozen.as_ref().map(|_| false),
+            lanes: self
+                .lanes_shown
+                .as_ref()
+                .filter(|_| !self.lanes.is_empty())
+                .map(|_| false),
             fold: self
                 .folded
                 .as_ref()

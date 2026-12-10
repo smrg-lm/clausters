@@ -23,13 +23,23 @@ impl Multitrack {
     ) -> Vec<(usize, Rect, View)> {
         let nav = self.view(time);
         let at = self.track_rects(rect, metrics);
+        let lanes = self.lane_rects(rect, metrics);
         let shown = |r: Rect| Self::on_screen(r, rect);
         let mut out = Vec::new();
-        for (n, clip) in self.clips.iter().enumerate() {
-            let Some(i) = self.track_of(clip).filter(|i| shown(at[*i])) else {
+        for (n, clip) in self.every_box().enumerate() {
+            // **a box of a take lane, on its lane's row**
+            let row = if self.on_lane(n) {
+                self.lanes
+                    .iter()
+                    .position(|l| l.name == clip.track)
+                    .map(|i| lanes[i])
+            } else {
+                self.track_of(clip).map(|i| at[i])
+            };
+            let Some(row) = row.filter(|r| shown(*r)) else {
                 continue;
             };
-            let body = track::track_body(at[i], false, indent, metrics);
+            let body = track::track_body(row, false, indent, metrics);
             if body.w <= 0.0 || body.h <= 0.0 {
                 continue;
             }
@@ -91,7 +101,7 @@ impl Multitrack {
             ));
         }
         for (n, cr, local) in self.boxes_on_screen(rect, indent, metrics, time) {
-            let clip = &self.clips[n];
+            let clip = self.drawn_box(n);
             for curve in &self.layers {
                 if curve.owner != clip.name || self.is_hidden(&curve.name) {
                     continue;
@@ -209,15 +219,44 @@ impl Multitrack {
                 }
             }
         }
+        // **A take lane is a row of its own** under the track that holds it,
+        // named in its header and with no controls: what is on it is drawn
+        // with the boxes below.
+        for (i, row) in stack
+            .rects(ctx.rect, self.scrolled(ctx.metrics))
+            .iter()
+            .enumerate()
+        {
+            let Some(stack::Row::Lane(n)) = stack.row(i) else {
+                continue;
+            };
+            let Some(lane) = self.lanes.get(n) else {
+                continue;
+            };
+            if shown(*row) {
+                track::draw(
+                    d,
+                    *row,
+                    Some(lane.shown()),
+                    &track::Header {
+                        w: (ctx.indent > 0.0).then_some(ctx.indent),
+                        ..track::Header::default()
+                    },
+                    false,
+                    ctx.indent,
+                    false,
+                );
+            }
+        }
         // **One pass over the clips, each onto the track it names.** A clip
         // whose track is gone draws nowhere and is still held, which is what
         // lets it come back in a report to be re-homed.
         // **Each box is kept**, its frame and its body: a box whose key is
         // the one it was drawn under is copied, so a drag draws the box under
         // the hand again and no other.
-        self.kept.keep(self.clips.len());
+        self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            let clip = &self.clips[n];
+            let clip = self.drawn_box(n);
             let space = TimeSpace::of(local, clip.place.dur).with_window(SourceWindow {
                 start: clip.place.start,
                 // Frames of the sequence per sample of the box: one, unless
@@ -252,7 +291,7 @@ impl Multitrack {
     /// **One box, its frame and its body**: what [`paint`](Self::paint)
     /// keeps of it.
     fn paint_box(&self, d: &mut Draw, n: usize, cr: Rect, space: &TimeSpace, selected: bool) {
-        let clip = &self.clips[n];
+        let clip = self.drawn_box(n);
         track::draw_clip(d, cr, selected, self.box_color(clip));
         // **The base view is what its contents are.** Samples are the
         // audio editor's view of the take, drawn in the box's own slot
@@ -273,7 +312,12 @@ impl Multitrack {
     pub(super) fn paint_over(&self, d: &mut Draw, ctx: &Ctx) {
         let nav = self.view(ctx.time);
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            let clip = &self.clips[n];
+            let clip = self.drawn_box(n);
+            // **A box of a take lane is veiled**: it is not what plays, and
+            // is drawn as a take to choose from
+            if self.on_lane(n) {
+                track::draw_clip_veil(d, cr);
+            }
             // **The silenced part of its fades, veiled**, read off the box's
             // own fade layer -- the envelope a hand drags -- so the veil moves
             // with the curve while it is dragged, rather than waiting for
@@ -350,8 +394,34 @@ impl Multitrack {
                 theme.ruler_text,
             );
         }
+        self.paint_comping(d, ctx);
         self.paint_landing(d, ctx);
         self.draw_readout(d, ctx);
+    }
+
+    /// **The span a hand sweeps over a take lane**, over the lane's row, in
+    /// the selection's wash: what a release promotes.
+    fn paint_comping(&self, d: &mut Draw, ctx: &Ctx) {
+        let Some(comping) = self.comping.filter(|c| c.moved) else {
+            return;
+        };
+        let Some(row) = self
+            .lane_rects(ctx.rect, ctx.metrics)
+            .get(comping.lane)
+            .copied()
+        else {
+            return;
+        };
+        let body = track::track_body(row, false, ctx.indent, ctx.metrics);
+        let nav = self.view(ctx.time);
+        let (a, b) = (comping.from.min(comping.to), comping.from.max(comping.to));
+        let Some((x0, x1)) = track::clip_x_range(body, &nav, a, b - a, 1.0) else {
+            return;
+        };
+        let (mesh, m, theme) = d.parts();
+        let span = Rect::new(x0, body.y, x1 - x0, body.h);
+        mesh.rect(span, theme.selected_fill);
+        mesh.border(span, m.divider_w, theme.selected_edge);
     }
 
     /// **What the hover reads over a curve**: its label and its value, in the

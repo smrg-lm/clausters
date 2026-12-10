@@ -69,6 +69,9 @@ pub struct Header {
     /// **Whether the folder is folded**, when the track is a folder and offers
     /// the toggle: the tracks it holds hidden from the stack.
     pub fold: Option<bool>,
+    /// **Whether the track's take lanes are shown**, when it holds lanes it
+    /// does not play and offers the toggle: each drawn as a row under it.
+    pub lanes: Option<bool>,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
     /// left them ([`clausters_core::analysis::measure::Ballistics`]).
@@ -108,6 +111,7 @@ impl Header {
             || self.curves.is_some()
             || self.freeze.is_some()
             || self.fold.is_some()
+            || self.lanes.is_some()
     }
 
     /// What the meter strip takes off the right edge of the band, in the
@@ -131,10 +135,17 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [self.mute, self.solo, self.curves, self.freeze, self.fold]
-            .iter()
-            .filter(|t| t.is_some())
-            .count();
+        let toggles = [
+            self.mute,
+            self.solo,
+            self.curves,
+            self.lanes,
+            self.freeze,
+            self.fold,
+        ]
+        .iter()
+        .filter(|t| t.is_some())
+        .count();
         let controls = toggles + self.dials.len().min(MAX_DIALS);
         m.header_w
             .max(controls as f32 * (m.box_side + m.pad) + 2.0 * m.pad)
@@ -159,6 +170,8 @@ pub struct HeaderParts {
     pub freeze: Option<Rect>,
     /// The fold toggle, when the track is a folder that offers it.
     pub fold: Option<Rect>,
+    /// The take lanes' toggle, when the track offers it.
+    pub lanes: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
     /// [`HeaderPart`]: it is the one thing in the band a hand cannot press, so
     /// a press over it falls through to the band itself.
@@ -184,6 +197,9 @@ pub enum HeaderPart {
     Freeze,
     /// **The fold toggle** of a folder: the tracks it holds hidden or shown.
     Fold,
+    /// **The take lanes' toggle**: the lanes the track does not play shown
+    /// as rows under it, or hidden.
+    Lanes,
     /// **The bottom edge of the band**, where a drag resizes the row -- the
     /// vertical zoom of one track, which is what a hand reaches for when one
     /// take needs to be read closely and the rest do not.
@@ -237,6 +253,7 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         curves: None,
         freeze: None,
         fold: None,
+        lanes: None,
         meters,
     };
     // The control row needs a row of its own under the name; a track too short
@@ -272,6 +289,9 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.curves.is_some() {
         parts.curves = square(&mut x);
     }
+    if header.lanes.is_some() {
+        parts.lanes = square(&mut x);
+    }
     if header.freeze.is_some() {
         parts.freeze = square(&mut x);
     }
@@ -303,6 +323,8 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Freeze)
     } else if over(parts.fold) {
         Some(HeaderPart::Fold)
+    } else if over(parts.lanes) {
+        Some(HeaderPart::Lanes)
     } else if band.contains(x, y) {
         Some(HeaderPart::Body)
     } else {
@@ -360,6 +382,8 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     // -- the toggle reads as on when there is something to see, the way the two
     // beside it read as on when they are doing something.
     toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
+    // **`L` for the take lanes**, lit while they are shown as rows
+    toggle(parts.lanes, header.lanes == Some(true), "L", theme.accent);
     // **`F` for a frozen track**, lit in the cold of a selection
     toggle(
         parts.freeze,
@@ -848,6 +872,21 @@ pub fn draw_clip_selection(d: &mut Draw, cr: Rect) {
     let (mesh, m, theme) = d.parts();
     mesh.border(cr, m.divider_w, theme.selected_edge);
 }
+
+/// **A box veiled whole**: the panel's color over its picture, so what is
+/// on it reads as there and not as what plays -- a box of a take lane a
+/// track does not play.
+pub fn draw_clip_veil(d: &mut Draw, cr: Rect) {
+    let (mesh, _m, theme) = d.parts();
+    mesh.rect(
+        cr,
+        clausters_gui_draw::theme::with_alpha(theme.panel, LANE_VEIL),
+    );
+}
+
+/// **How much of a box of a take lane its veil hides**: enough to tell it
+/// from the comp's, little enough to read its take.
+const LANE_VEIL: f32 = 0.5;
 
 /// Draws a clip's **name**, into whichever mesh is painted over its bodies.
 ///

@@ -282,8 +282,9 @@ export class Send {
 /**
  * **A link set**: tracks that share attributes -- an edit group, a mix group
  * or a VCA. `members` are track ids. `edit` shares the selection, so a box
- * held on one member holds the boxes of the others over the same time, and
- * `height` their rows' height in a window; `mix` names what a member moved
+ * held on one member holds the boxes of the others over the same time,
+ * `height` their rows' height in a window and `lanes` their take lanes shown
+ * in a window; `mix` names what a member moved
  * moves on the others (`"gain"`, `"pan"`, `"mute"`, `"solo"`, `"sends"`, a
  * send's level and mute onto the members' sends to the same bus, and
  * `"inserts"`, a control of an effect onto the effect at the same place of
@@ -303,6 +304,7 @@ export class LinkSet {
     active: boolean;
     name: string | undefined;
     height: boolean;
+    lanes: boolean;
 
     constructor(
         id: number,
@@ -315,6 +317,7 @@ export class LinkSet {
             active?: boolean;
             name?: string;
             height?: boolean;
+            lanes?: boolean;
         } = {},
     ) {
         this.id = id;
@@ -326,12 +329,17 @@ export class LinkSet {
         this.active = options.active ?? true;
         this.name = options.name;
         this.height = options.height ?? false;
+        this.lanes = options.lanes ?? false;
     }
 
     write(): Extra {
         const out: Extra = { id: this.id, members: [...this.members] };
         if (this.name !== undefined) out.name = this.name;
-        const edit = [...(this.edit ? ["selection"] : []), ...(this.height ? ["height"] : [])];
+        const edit = [
+            ...(this.edit ? ["selection"] : []),
+            ...(this.height ? ["height"] : []),
+            ...(this.lanes ? ["lanes"] : []),
+        ];
         if (edit.length > 0) out.edit = edit;
         if (this.mix.length > 0) out.mix = [...this.mix];
         if (!this.relative) out.relative = false;
@@ -349,6 +357,7 @@ export class LinkSet {
             active: written.active !== false,
             name: written.name as string | undefined,
             height: ((written.edit as string[] | undefined) ?? []).includes("height"),
+            lanes: ((written.edit as string[] | undefined) ?? []).includes("lanes"),
         });
     }
 }
@@ -2486,6 +2495,7 @@ export class Multitrack implements CurveHolder {
             vca?: Track;
             name?: string;
             height?: boolean;
+            lanes?: boolean;
         } = {},
     ): LinkSet {
         const [id] = this.mint(1);
@@ -2499,6 +2509,7 @@ export class Multitrack implements CurveHolder {
                 vca: options.vca?.ident,
                 name: options.name,
                 height: options.height ?? true,
+                lanes: options.lanes ?? true,
             },
         );
         this.links = [...this.links, link];

@@ -125,7 +125,7 @@ def build() -> Multitrack:
     multitrack.add_link([guitars, multitrack.tracks[0]], edit=False,
                         mix=["gain", "mute", "sends"], relative=False, name="band")
     multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=[], vca=vca,
-                        height=False)
+                        height=False, lanes=False)
     return multitrack
 
 
