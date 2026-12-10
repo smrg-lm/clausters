@@ -200,7 +200,8 @@ mod tests {
         let curve = read("automation", json!({"id": 3, "swing": 1}));
         assert_eq!(
             curve["value"],
-            json!({"id": 3, "points": [], "visible": false, "enabled": true, "swing": 1})
+            json!({"id": 3, "points": [], "visible": false, "enabled": true, "trim": false,
+                "regions": [], "swing": 1})
         );
         assert_eq!(
             read("tempo", json!({"at": 0.0, "tempo": 2.0}))["value"]["ramp"],

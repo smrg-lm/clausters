@@ -192,6 +192,78 @@ class LinkSet:
                    active=bool(written.get("active", True)), name=written.get("name"))
 
 
+@dataclass
+class Section:
+    """**A section**: a named span of the timeline (an intro, a verse), in
+    seconds from ``start`` to ``end``. What it is for is rearranging: copied
+    with everything it covers (`MultitrackEditor.copy_section`), deleted with
+    it, and played in an order by the multitrack's ``chain``."""
+
+    id: int
+    start: float
+    end: float
+    name: "str | None" = None
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id),
+                     "span": {"start": float(self.start), "end": float(self.end)}}
+        if self.name is not None:
+            out["name"] = self.name
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "Section":
+        span = written.get("span", {})
+        return cls(id=int(written["id"]), start=float(span.get("start", 0.0)),
+                   end=float(span.get("end", 0.0)), name=written.get("name"))
+
+
+@dataclass
+class Snapshot:
+    """**A mix snapshot**: what each strip was set to when it was taken --
+    ``strips`` a list of ``{track, level, pan, width, muted, soloed, sends,
+    effects}``, ``master`` the master's ``{level, pan, effects}`` -- recalled
+    whole or by attribute as one edit (`MultitrackEditor.recall_snapshot`)."""
+
+    id: int
+    name: "str | None" = None
+    strips: list = field(default_factory=list)
+    master: dict = field(default_factory=dict)
+
+    def write(self) -> dict:
+        out: dict = {"id": int(self.id), "strips": [dict(s) for s in self.strips],
+                     "master": dict(self.master or {"level": 1.0})}
+        if self.name is not None:
+            out["name"] = self.name
+        return out
+
+    @classmethod
+    def read(cls, written: dict) -> "Snapshot":
+        return cls(id=int(written["id"]), name=written.get("name"),
+                   strips=[dict(s) for s in written.get("strips", [])],
+                   master=dict(written.get("master", {})))
+
+
+@dataclass
+class CurveRegion:
+    """**A curve region**: a span of a track's curve that is an object, from
+    ``start`` to ``end`` in seconds. The points are the curve's; a region
+    names the span they are in. Regions with the same ``link`` share the
+    hand's edits of their points; ``None`` is independent."""
+
+    id: int
+    start: float
+    end: float
+    link: "int | None" = None
+    name: "str | None" = None
+
+    @classmethod
+    def read(cls, written: dict) -> "CurveRegion":
+        return cls(id=int(written["id"]), start=float(written.get("start", 0.0)),
+                   end=float(written.get("end", 0.0)), link=written.get("link"),
+                   name=written.get("name"))
+
+
 def _sends(sends) -> list:
     """**Sends as a track is told them**: a new one (``id`` ``0``) given the
     next id the track has free."""
@@ -424,10 +496,11 @@ class Automation:
     brings it back.
     """
 
-    _FIELDS = ("id", "target", "name", "points", "visible", "enabled", "extra")
+    _FIELDS = ("id", "target", "name", "points", "visible", "enabled", "trim", "regions",
+               "extra")
 
     def __init__(self, target=None, points=(), name: "str | None" = None, *,
-                 visible: bool = False, enabled: bool = True,
+                 visible: bool = False, enabled: bool = True, trim: bool = False,
                  extra: "dict | None" = None, id: int = 0):
         #: ``(holder, scope)`` while something holds it: a sequence and the
         #: event id or ``None``, or a multitrack and ``("track"|"region", id)``.
@@ -435,7 +508,7 @@ class Automation:
         self._id = int(id)
         self._value = {"target": target, "name": name, "points": _points(points),
                        "visible": bool(visible), "enabled": bool(enabled),
-                       "extra": dict(extra or {})}
+                       "trim": bool(trim), "extra": dict(extra or {})}
 
     @classmethod
     def _held_by(cls, holder, scope, id: int) -> "Automation":
@@ -600,6 +673,24 @@ class Automation:
     @enabled.setter
     def enabled(self, value: bool) -> None:
         self._write("enabled", bool(value))
+
+    @property
+    def trim(self) -> bool:
+        """**Whether it is a trim curve**: its values are added to the curve
+        of the same target -- in decibels over a gain, as an offset
+        otherwise -- so a level is adjusted over existing automation without
+        rewriting it (`MultitrackEditor.coalesce_trims` folds it in)."""
+        return bool(self._field("trim"))
+
+    @trim.setter
+    def trim(self, value: bool) -> None:
+        self._write("trim", bool(value))
+
+    @property
+    def regions(self) -> "list[CurveRegion]":
+        """**Its curve regions**: spans of it that are objects, made, copied,
+        linked and dissolved by `MultitrackEditor`'s curve region verbs."""
+        return [CurveRegion.read(r) for r in (self._field("regions") or [])]
 
     @property
     def extra(self) -> dict:
@@ -1406,6 +1497,28 @@ class Track(_Held):
         return self._field("frozen") is not None
 
     @property
+    def timebase(self) -> "str | None":
+        """**Which axis its regions are fixed on** when the tempo map
+        changes, each that states none of its own: ``"time"``, ``"beats"``
+        or ``"beats_stretched"``; ``None`` is time."""
+        return self._field("timebase")
+
+    @timebase.setter
+    def timebase(self, value: "str | None") -> None:
+        self._set("timebase", value, "set a track's timebase")
+
+    @property
+    def record_inputs(self) -> "list[int]":
+        """**The device's input channels it records**, in order, counted from
+        zero: as many as what it records is wide. Empty records nothing."""
+        return [int(i) for i in (self._field("record_inputs") or [])]
+
+    @record_inputs.setter
+    def record_inputs(self, value) -> None:
+        inputs = [int(i) for i in value]
+        self._set("record_inputs", inputs or None, "set a track's record inputs")
+
+    @property
     def instrument(self) -> "str | None":
         """**The def its notes play**, each note that names none of its own."""
         return self._field("instrument")
@@ -1545,7 +1658,7 @@ class Track(_Held):
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "route_children",
-                 "solo_safe", "instrument", "frozen")
+                 "solo_safe", "instrument", "frozen", "timebase", "record_inputs")
 
 
 class Tracks:
@@ -1919,6 +2032,50 @@ class Multitrack:
     def links(self, links) -> None:
         self._edit({"intent": "setlinks", "links": [s.write() for s in links]},
                    "set the link sets")
+
+    @property
+    def sections(self) -> "list[Section]":
+        """**The sections**: named spans of the timeline, in position order.
+        Setting the list is one edit, which keeps the chain."""
+        return [Section.read(s) for s in self._mt.call("state").get("sections", [])]
+
+    @sections.setter
+    def sections(self, sections) -> None:
+        self._edit({"intent": "setsections", "sections": [s.write() for s in sections],
+                    "chain": [int(c) for c in self.chain]}, "set the sections")
+
+    @property
+    def chain(self) -> "list[int]":
+        """**The chain**: section ids, in the order they play, a section as
+        many times as it is listed (`MultitrackEditor.flatten_chain` makes it
+        the timeline). Setting it is one edit."""
+        return [int(c) for c in self._mt.call("state").get("chain", [])]
+
+    @chain.setter
+    def chain(self, chain) -> None:
+        self._edit({"intent": "setsections",
+                    "sections": [s.write() for s in self.sections],
+                    "chain": [int(getattr(c, "id", c)) for c in chain]}, "set the chain")
+
+    def add_section(self, start: float, end: float, name: "str | None" = None) -> Section:
+        """**A new section** from ``start`` to ``end`` seconds, named
+        ``name``. One edit. Answers it, with the id it took."""
+        (id,) = self._mint(1)
+        section = Section(id=id, start=float(start), end=float(end), name=name)
+        self.sections = [*self.sections, section]
+        return section
+
+    @property
+    def snapshots(self) -> "list[Snapshot]":
+        """**The mix snapshots**, in the order they were taken. Setting the
+        list is one edit; taking and recalling one are the editor's
+        (`MultitrackEditor.take_snapshot`, `recall_snapshot`)."""
+        return [Snapshot.read(s) for s in self._mt.call("state").get("snapshots", [])]
+
+    @snapshots.setter
+    def snapshots(self, snapshots) -> None:
+        self._edit({"intent": "setsnapshots", "snapshots": [s.write() for s in snapshots]},
+                   "set the snapshots")
 
     def add_link(self, tracks, *, edit: bool = True, mix=("gain", "pan", "mute", "solo"),
                  relative: bool = True, vca=None, name: "str | None" = None) -> LinkSet:

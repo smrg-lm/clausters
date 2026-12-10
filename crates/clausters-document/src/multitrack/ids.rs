@@ -45,6 +45,12 @@ pub enum Holder {
     Bus,
     /// A link set.
     Link,
+    /// A section of the timeline.
+    Section,
+    /// A mix snapshot.
+    Snapshot,
+    /// A curve region.
+    CurveRegion,
 }
 
 impl Holder {
@@ -57,12 +63,15 @@ impl Holder {
             Self::Curve => "a curve",
             Self::Bus => "a bus",
             Self::Link => "a link set",
+            Self::Section => "a section",
+            Self::Snapshot => "a mix snapshot",
+            Self::CurveRegion => "a curve region",
         }
     }
 }
 
 /// The order a repair hands ids out in: what an id names first keeps it.
-const PRIORITY: [Holder; 7] = [
+const PRIORITY: [Holder; 10] = [
     Holder::Track,
     Holder::TakeLane,
     Holder::Region,
@@ -70,6 +79,9 @@ const PRIORITY: [Holder; 7] = [
     Holder::Curve,
     Holder::Bus,
     Holder::Link,
+    Holder::Section,
+    Holder::Snapshot,
+    Holder::CurveRegion,
 ];
 
 /// **An id a repair took away**, and the one it gave.
@@ -89,6 +101,19 @@ fn visit(multitrack: &mut Multitrack, kind: Holder, f: &mut dyn FnMut(&mut NodeI
         Holder::Marker => multitrack.markers.iter_mut().for_each(|m| f(&mut m.id)),
         Holder::Bus => multitrack.buses.iter_mut().for_each(|b| f(&mut b.id)),
         Holder::Link => multitrack.links.iter_mut().for_each(|l| f(&mut l.id)),
+        Holder::Section => multitrack.sections.iter_mut().for_each(|s| f(&mut s.id)),
+        Holder::Snapshot => multitrack.snapshots.iter_mut().for_each(|s| f(&mut s.id)),
+        Holder::CurveRegion => {
+            let curves = multitrack.master.automation.iter_mut().chain(
+                multitrack
+                    .tracks
+                    .iter_mut()
+                    .flat_map(|t| t.automation.iter_mut()),
+            );
+            for curve in curves {
+                curve.regions.iter_mut().for_each(|r| f(&mut r.id));
+            }
+        }
         _ => {
             if kind == Holder::Curve {
                 multitrack
@@ -147,6 +172,13 @@ fn ids_of(
             .chain(regions().flat_map(|r| r.automation.iter()))
             .map(|a| (a.id.0, Holder::Curve)),
     );
+    out.extend(
+        tracks
+            .iter()
+            .flat_map(|t| t.automation.iter())
+            .flat_map(|a| a.regions.iter())
+            .map(|r| (r.id.0, Holder::CurveRegion)),
+    );
     out
 }
 
@@ -159,7 +191,7 @@ fn every(multitrack: &Multitrack) -> Vec<(u64, Holder)> {
 }
 
 /// The ids of what is neither a track nor a marker: the master's curves,
-/// the buses and the link sets.
+/// the buses, the link sets, the sections and the snapshots.
 fn beside(multitrack: &Multitrack) -> Vec<(u64, Holder)> {
     multitrack
         .master
@@ -168,7 +200,23 @@ fn beside(multitrack: &Multitrack) -> Vec<(u64, Holder)> {
         .map(|a| (a.id.0, Holder::Curve))
         .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
         .chain(links_of(&multitrack.links))
+        .chain(timeline_of(multitrack))
         .collect()
+}
+
+/// The ids of the sections and the snapshots.
+fn timeline_of(multitrack: &Multitrack) -> impl Iterator<Item = (u64, Holder)> + '_ {
+    sections_of(&multitrack.sections).chain(snapshots_of(&multitrack.snapshots))
+}
+
+fn sections_of(sections: &[super::sections::Section]) -> impl Iterator<Item = (u64, Holder)> + '_ {
+    sections.iter().map(|s| (s.id.0, Holder::Section))
+}
+
+fn snapshots_of(
+    snapshots: &[super::snapshots::Snapshot],
+) -> impl Iterator<Item = (u64, Holder)> + '_ {
+    snapshots.iter().map(|s| (s.id.0, Holder::Snapshot))
 }
 
 fn links_of(links: &[super::LinkSet]) -> impl Iterator<Item = (u64, Holder)> + '_ {
@@ -280,7 +328,8 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), S
                         .map(|a| (a.id.0, Holder::Curve)),
                 )
                 .chain(buses.iter().map(|b| (b.id.0, Holder::Bus)))
-                .chain(links_of(&multitrack.links)),
+                .chain(links_of(&multitrack.links))
+                .chain(timeline_of(multitrack)),
             "once the buses are these",
         ),
         MultitrackIntent::SetMaster { master } => twice(
@@ -288,7 +337,8 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), S
                 .into_iter()
                 .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
                 .chain(master.automation.iter().map(|a| (a.id.0, Holder::Curve)))
-                .chain(links_of(&multitrack.links)),
+                .chain(links_of(&multitrack.links))
+                .chain(timeline_of(multitrack)),
             "once the master is this",
         ),
         MultitrackIntent::SetLinks { links } => twice(
@@ -302,8 +352,41 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), S
                         .map(|a| (a.id.0, Holder::Curve)),
                 )
                 .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
-                .chain(links_of(links)),
+                .chain(links_of(links))
+                .chain(timeline_of(multitrack)),
             "once the link sets are these",
+        ),
+        MultitrackIntent::SetSections { sections, .. } => twice(
+            ids_of(&multitrack.tracks, &multitrack.markers, None)
+                .into_iter()
+                .chain(
+                    multitrack
+                        .master
+                        .automation
+                        .iter()
+                        .map(|a| (a.id.0, Holder::Curve)),
+                )
+                .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
+                .chain(links_of(&multitrack.links))
+                .chain(sections_of(sections))
+                .chain(snapshots_of(&multitrack.snapshots)),
+            "once the sections are these",
+        ),
+        MultitrackIntent::SetSnapshots { snapshots } => twice(
+            ids_of(&multitrack.tracks, &multitrack.markers, None)
+                .into_iter()
+                .chain(
+                    multitrack
+                        .master
+                        .automation
+                        .iter()
+                        .map(|a| (a.id.0, Holder::Curve)),
+                )
+                .chain(multitrack.buses.iter().map(|b| (b.id.0, Holder::Bus)))
+                .chain(links_of(&multitrack.links))
+                .chain(sections_of(&multitrack.sections))
+                .chain(snapshots_of(snapshots)),
+            "once the snapshots are these",
         ),
         MultitrackIntent::SetTakeLane { take_lane, regions } => twice(
             // everything but what this take lane holds now, and what it will

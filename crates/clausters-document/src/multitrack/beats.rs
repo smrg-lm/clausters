@@ -17,8 +17,9 @@
 use super::area;
 use super::edit::MultitrackIntent;
 use super::nodes::tempo_map;
-use super::{Content, Fade, Multitrack, Region, Tempo, Timebase};
+use super::{Content, Fade, Multitrack, Region, Tempo, Timebase, Track};
 use crate::timebase::Second;
+use clausters_core::timing::tempomap::TempoMap;
 
 /// **The tempo a multitrack that states none is read at**, in beats per
 /// second: one, so a beat of its ruler is a second. What its ruler counts
@@ -26,6 +27,12 @@ use crate::timebase::Second;
 /// that was empty is measured from. Not written into a multitrack that said
 /// no tempo: it did not say one.
 pub const DEFAULT_TEMPO: f64 = 1.0;
+
+/// **The axis `region` is fixed on**, on `track`: its own, or its
+/// track's where it states none, or time.
+pub fn timebase_of(track: &Track, region: &Region) -> Timebase {
+    region.timebase.or(track.timebase).unwrap_or(Timebase::Time)
+}
 
 /// **The edits that make `tempo` the multitrack's tempo map**: the map,
 /// and each region fixed on beats moved (and stretched, where it says so)
@@ -38,32 +45,40 @@ pub fn retempo(multitrack: &Multitrack, tempo: &[Tempo]) -> Vec<MultitrackIntent
     let mut after = multitrack.clone();
     after.tempo.clone_from(&ordered);
     let now = tempo_map(&after, DEFAULT_TEMPO);
-    for region in after
-        .tracks
-        .iter_mut()
-        .flat_map(|t| t.take_lanes.iter_mut())
-        .flat_map(|l| l.regions.iter_mut())
-    {
-        let Some(timebase) = region.timebase else {
-            continue;
-        };
-        if timebase == Timebase::Time || region.lock.holds_position() {
-            continue;
+    for track in &mut after.tracks {
+        let track_base = track.timebase;
+        for region in track
+            .take_lanes
+            .iter_mut()
+            .flat_map(|l| l.regions.iter_mut())
+        {
+            retime(region, region.timebase.or(track_base), &before, &now);
         }
-        let start = before.beats_at(region.position.get());
-        let position = now.secs_at(start);
-        if timebase == Timebase::BeatsStretched && !region.lock.holds_length() {
-            let end = now.secs_at(before.beats_at(region.end().get()));
-            let length = end - position;
-            if length > 0.0 && region.length.get() > 0.0 {
-                stretch(region, length / region.length.get());
-            }
-        }
-        region.position = Second(position);
     }
     let mut out = vec![MultitrackIntent::SetTempoMap { tempo: ordered }];
     out.extend(area::stated(multitrack, &after));
     out
+}
+
+/// **One region kept on its beats** from the map `before` to the map `now`,
+/// on the axis `timebase` says.
+fn retime(region: &mut Region, timebase: Option<Timebase>, before: &TempoMap, now: &TempoMap) {
+    let Some(timebase) = timebase else {
+        return;
+    };
+    if timebase == Timebase::Time || region.lock.holds_position() {
+        return;
+    }
+    let start = before.beats_at(region.position.get());
+    let position = now.secs_at(start);
+    if timebase == Timebase::BeatsStretched && !region.lock.holds_length() {
+        let end = now.secs_at(before.beats_at(region.end().get()));
+        let length = end - position;
+        if length > 0.0 && region.length.get() > 0.0 {
+            stretch(region, length / region.length.get());
+        }
+    }
+    region.position = Second(position);
 }
 
 /// **A region stretched in time by `k`**: `k` times as long, reading the
@@ -169,5 +184,25 @@ mod tests {
         let m = holding(vec![held]);
         let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
         assert_eq!(after.locate(NodeId(11)).unwrap().2.position, Second(4.0));
+    }
+
+    /// **A track fixed on beats moves its regions that state no axis of
+    /// their own**, and leaves one that says time where it was.
+    #[test]
+    fn a_track_s_timebase_is_its_regions_unless_they_state_one() {
+        let mut m = holding(vec![
+            region(10, 4.0, None),
+            region(11, 4.0, Some(Timebase::Time)),
+        ]);
+        m.tracks[0].timebase = Some(Timebase::Beats);
+        let after = applied(&m, &retempo(&m, &[Tempo::at(Beat(0.0), 2.0)]));
+        let r = |id| after.locate(NodeId(id)).unwrap().2.clone();
+        assert_eq!(r(10).position, Second(2.0), "on the track's beats");
+        assert_eq!(r(11).position, Second(4.0), "its own axis, time");
+        assert_eq!(
+            timebase_of(&after.tracks[0], &r(10)),
+            Timebase::Beats,
+            "read through its track"
+        );
     }
 }

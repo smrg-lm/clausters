@@ -62,6 +62,7 @@ pub mod area;
 pub mod beats;
 pub mod behaviour;
 pub mod copy;
+pub mod curve_regions;
 pub mod edit;
 pub mod effects;
 pub mod handle;
@@ -75,7 +76,11 @@ pub mod read;
 pub mod regions;
 pub mod render;
 pub mod routing;
+pub mod sections;
+pub mod snapshots;
 pub mod target;
+pub mod templates;
+pub mod trims;
 
 /// Anything a newer writer wrote that this build has no field for, carried so a
 /// round trip through an older reader does not lose it.
@@ -405,7 +410,8 @@ pub struct Region {
     #[serde(default, skip_serializing_if = "Lock::is_open")]
     pub lock: Lock,
     /// **Which axis the region is fixed on** when the tempo map changes
-    /// ([`Timebase`]); `None` is time, until a track states one of its own.
+    /// ([`Timebase`]); `None` is its track's ([`Track::timebase`]), and
+    /// time when the track states none either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timebase: Option<Timebase>,
     /// **Read backwards**: the window is read from its `start` toward the
@@ -944,6 +950,17 @@ pub struct Automation<T = f64> {
     /// without being deleted, which is what an arm/bypass is.
     #[serde(default = "yes", skip_serializing_if = "crate::value::omit_true")]
     pub enabled: bool,
+    /// **A trim curve**: its values are added to the curve of the same
+    /// target, in decibels over a gain ([`trims`]), so a level is adjusted
+    /// over existing automation without rewriting it. A trim with no curve
+    /// beside it adds to the strip's own value.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub trim: bool,
+    /// **Its curve regions**: spans of it that are objects, copied, moved
+    /// and linked as a region is ([`curve_regions`]). The points are the
+    /// curve's; a region names the span they are in.
+    #[serde(default = "Vec::new", skip_serializing_if = "crate::value::omit_empty")]
+    pub regions: Vec<curve_regions::CurveRegion<T>>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -963,6 +980,8 @@ impl<T: Axis> Automation<T> {
             points: Vec::new(),
             visible: false,
             enabled: true,
+            trim: false,
+            regions: Vec::new(),
             extra: Extra::new(),
         }
     }
@@ -1079,6 +1098,16 @@ pub struct Track {
     /// to unfreeze to. `None` for a track that plays itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frozen: Option<render::Frozen>,
+    /// **Which axis its regions are fixed on** when the tempo map changes,
+    /// each that states none of its own ([`Timebase`],
+    /// [`beats::timebase_of`]); `None` is time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timebase: Option<Timebase>,
+    /// **The device's input channels it records**, in order, counted from
+    /// zero: as many as what it records is wide, which is not the question
+    /// of how wide it plays ([`Track::channels`]). Empty records nothing.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub record_inputs: Vec<usize>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1115,6 +1144,8 @@ impl Track {
             solo_safe: false,
             instrument: None,
             frozen: None,
+            timebase: None,
+            record_inputs: Vec::new(),
             extra: Extra::new(),
         }
     }
@@ -1348,6 +1379,17 @@ pub struct Multitrack {
     /// **The master**: the strip every track's output reaches last.
     #[serde(default, skip_serializing_if = "Master::is_default")]
     pub master: Master,
+    /// **The sections** ([`sections::Section`]): named spans of the
+    /// timeline, in position order.
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub sections: Vec<sections::Section>,
+    /// **The chain**: sections by id, in the order they play
+    /// ([`sections::flatten`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub chain: Vec<NodeId>,
+    /// **The mix snapshots** ([`snapshots::Snapshot`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
+    pub snapshots: Vec<snapshots::Snapshot>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1424,6 +1466,12 @@ struct WrittenMultitrack {
     links: Vec<LinkSet>,
     #[serde(default)]
     master: Master,
+    #[serde(default)]
+    sections: Vec<sections::Section>,
+    #[serde(default)]
+    chain: Vec<NodeId>,
+    #[serde(default)]
+    snapshots: Vec<snapshots::Snapshot>,
     #[serde(flatten, default)]
     extra: Extra,
 }
@@ -1443,6 +1491,9 @@ impl From<WrittenMultitrack> for Multitrack {
             buses: written.buses,
             links: written.links,
             master: written.master,
+            sections: written.sections,
+            chain: written.chain,
+            snapshots: written.snapshots,
             extra: written.extra,
         };
         ids::repair(&mut multitrack);
@@ -1531,6 +1582,9 @@ impl Default for Multitrack {
             buses: Vec::new(),
             links: Vec::new(),
             master: Master::default(),
+            sections: Vec::new(),
+            chain: Vec::new(),
+            snapshots: Vec::new(),
             extra: Extra::new(),
         }
     }

@@ -206,6 +206,12 @@ third column is empty is a concept with one implementation.
 | A downmix between widths (the standard table, ITU-R BS.775, for 5.1 and quad to stereo and mono) | `clausters_core::dsp::channel_matrix::ChannelMatrix::downmix` | |
 | The mixer of an application: a strip per track and the master's, the routing grid | `clausters_apps` multitrack editor's `mixer_panel`, over the document's tracks, buses and master | |
 | Link sets: edit groups, mix groups, quick links and the VCA (what a moved member carries, the boxes a held one takes, the gain a VCA resolves to) | `clausters_document::multitrack::links` (`propagate`, `linked_regions`, `vca_of`), carried by `SetTracks`, planned into each member's `vca` port; the groups' list is the multitrack editor's `link_groups` | |
+| What a tempo change moves: a region's axis, its own or its track's | `clausters_document::multitrack::beats` (`retempo`, `timebase_of`) | |
+| Mix snapshots: the strips' values taken and recalled, whole or by attribute | `clausters_document::multitrack::snapshots` (`take`, `recall`), set whole by `SetSnapshots` | |
+| Track templates: a track with nothing placed and the buses it names, made again in any multitrack | `clausters_document::multitrack::templates` (`template_of`, `instantiate`) | |
+| Trim curves: a second curve on a port, added to the first and folded into it | `clausters_document::multitrack::trims` (`folded`, `played`, `coalesce`), folded by the node plan before it tabulates | |
+| Curve regions: spans of a curve that are objects, copied, linked and dissolved | `clausters_document::multitrack::curve_regions` (`make`, `copy`, `link`, `linked_points`), moved by the area's splice | |
+| Sections and the chain: named spans copied and deleted with what they cover, and the chain flattened into the timeline | `clausters_document::multitrack::sections` (`copy`, `delete`, `flatten`), set whole by `SetSections`, moved by a rippled insert or delete | |
 | A peak pyramid | `clausters_core::analysis::peaks` | |
 | A signal's statistics (peak, true peak, DC offset, RMS, loudness) | `clausters_core::analysis::statistics`, folded over a whole file by `formats::pcm::fold_blocks` (the one block reader the peaks' measure shares), and asked of the engine as a `Step::Measure` or a render's `statistics` | |
 | A sound file's tags | `clausters_core::formats::pcm::tags` for a PCM file's INFO list, `dsp::decode::Probed::tags` for a compressed one; carried by `SoundInfo.tags` and a take's `Header.tags` | |

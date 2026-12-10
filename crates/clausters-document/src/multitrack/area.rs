@@ -393,6 +393,7 @@ fn splice(
     length: f64,
 ) {
     curve.points = super::nodes::splice_points(&curve.points, start, end, inside, length);
+    super::curve_regions::spliced(&mut curve.regions, start, end, length);
     if let Some(port) = target::port_of(curve) {
         target::conformed(port, &mut curve.points);
     }
@@ -517,6 +518,7 @@ pub fn delete(
             for marker in after.markers.iter_mut().filter(|m| m.at >= e) {
                 marker.at -= by;
             }
+            super::sections::closed(&mut after, s, e);
         }
         ripple => {
             let close = ripple == Ripple::Track;
@@ -573,6 +575,7 @@ pub fn insert(
         for marker in after.markers.iter_mut().filter(|m| m.at >= at) {
             marker.at += by;
         }
+        super::sections::opened(&mut after, at, by);
         return Ok(stated(multitrack, &after));
     }
     for (rect, t, curve) in &lanes {
@@ -888,8 +891,9 @@ fn replace_behind(before: &Multitrack, after: &mut Multitrack) {
 
 /// **What changed from `before` to `after`, stated whole**: each take lane
 /// whose regions differ, each track curve whose points differ, each marker
-/// that moved and each that went. The one way a verb here answers, so what
-/// it did is the edits that undo it.
+/// that moved and each that went, the sections when they moved, and the
+/// tracks whole when a curve's regions moved. The one way a verb here
+/// answers, so what it did is the edits that undo it.
 pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> {
     let mut out = Vec::new();
     for lane in after.tracks.iter().flat_map(|t| t.take_lanes.iter()) {
@@ -924,6 +928,26 @@ pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> 
         if !after.markers.iter().any(|m| m.id == marker.id) {
             out.push(MultitrackIntent::RemoveMarker { marker: marker.id });
         }
+    }
+    if after.sections != before.sections || after.chain != before.chain {
+        out.push(MultitrackIntent::SetSections {
+            sections: after.sections.clone(),
+            chain: after.chain.clone(),
+        });
+    }
+    // a curve region is its curve's, and a curve is stated whole with its
+    // track
+    let regions = |m: &Multitrack| -> Vec<Vec<super::curve_regions::CurveRegion<Second>>> {
+        m.tracks
+            .iter()
+            .flat_map(|t| t.automation.iter())
+            .map(|c| c.regions.clone())
+            .collect()
+    };
+    if regions(after) != regions(before) {
+        out.push(MultitrackIntent::SetTracks {
+            tracks: after.tracks.clone(),
+        });
     }
     out
 }

@@ -722,9 +722,25 @@ pub(crate) fn curves(
     step: f64,
     rate: f64,
 ) -> Vec<PlannedCurve> {
+    // a lone trim adds to its port's initial value
+    let initial = |target: &super::target::CurveTarget| target.port().map_or(0.0, |p| p.initial);
+    curves_with(automation, &initial, origin, step, rate)
+}
+
+/// **The curves over one thing**, as [`curves`], each trim folded into the
+/// curve of its target first ([`super::trims::played`]), a lone one over
+/// what `fixed` says the holder's own value is.
+pub(crate) fn curves_with(
+    automation: &[Automation<Second>],
+    fixed: &dyn Fn(&super::target::CurveTarget) -> f64,
+    origin: f64,
+    step: f64,
+    rate: f64,
+) -> Vec<PlannedCurve> {
+    let automation = super::trims::played(automation, fixed);
     let frames = |secs: f64| secs * rate;
     let mut out = Vec::new();
-    for curve in automation {
+    for curve in &automation {
         if !curve.enabled || curve.points.is_empty() {
             continue;
         }
@@ -803,7 +819,14 @@ fn planned_track(
     let channels = input.map_or(track.channels.max(1), |r| r.channels);
     // A track's curves are on the timeline, which is the whole difference
     // between the two places a curve lives.
-    let mut curves = curves(&track.automation, 0.0, mixer::CURVE_STEP, sample_rate);
+    let fixed = |target: &super::target::CurveTarget| super::trims::strip_value(track, target);
+    let mut curves = curves_with(
+        &track.automation,
+        &fixed,
+        0.0,
+        mixer::CURVE_STEP,
+        sample_rate,
+    );
     let (vca, vca_curve) = vca_stage(multitrack, track, sample_rate);
     curves.extend(vca_curve);
     let sends = track

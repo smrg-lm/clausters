@@ -921,6 +921,27 @@ fn vocabulary() -> Vec<MultitrackIntent> {
                 vec![NodeId(10)],
             )],
         },
+        MultitrackIntent::SetSections {
+            sections: vec![crate::multitrack::sections::Section::new(
+                NodeId(42),
+                crate::multitrack::Span::new(Second(0.0), Second(1.0)),
+                Some("intro".into()),
+            )],
+            chain: vec![NodeId(42)],
+        },
+        MultitrackIntent::SetSnapshots {
+            snapshots: vec![crate::multitrack::snapshots::Snapshot {
+                id: NodeId(43),
+                name: None,
+                strips: Vec::new(),
+                master: crate::multitrack::snapshots::MasterValues {
+                    level: 1.0,
+                    pan: 0.0,
+                    effects: Vec::new(),
+                },
+                extra: crate::multitrack::Extra::new(),
+            }],
+        },
     ];
     // Every verb once: `verb` is an exhaustive match, so a verb added to the
     // enum fails to compile here, and one added there without an entry here
@@ -939,7 +960,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
 }
 
 /// How many verbs the enum has: the slots [`verb`] numbers.
-const VERBS: usize = 21;
+const VERBS: usize = 23;
 
 /// The slot each verb takes in [`vocabulary`]'s check.
 fn verb(intent: &MultitrackIntent) -> usize {
@@ -965,6 +986,8 @@ fn verb(intent: &MultitrackIntent) -> usize {
         MultitrackIntent::SetBuses { .. } => 18,
         MultitrackIntent::SetMaster { .. } => 19,
         MultitrackIntent::SetLinks { .. } => 20,
+        MultitrackIntent::SetSections { .. } => 21,
+        MultitrackIntent::SetSnapshots { .. } => 22,
     }
 }
 

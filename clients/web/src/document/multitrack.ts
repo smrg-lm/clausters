@@ -336,6 +336,107 @@ export class LinkSet {
     }
 }
 
+/**
+ * **A section**: a named span of the timeline (an intro, a verse), in seconds
+ * from `start` to `end`. What it is for is rearranging: copied with
+ * everything it covers (`MultitrackEditor.copySection`), deleted with
+ * it, and played in an order by the multitrack's `chain`.
+ */
+export class Section {
+    id: number;
+    start: number;
+    end: number;
+    name: string | undefined;
+
+    constructor(id: number, start: number, end: number, name?: string) {
+        this.id = id;
+        this.start = start;
+        this.end = end;
+        this.name = name;
+    }
+
+    write(): Extra {
+        const out: Extra = { id: this.id, span: { start: this.start, end: this.end } };
+        if (this.name !== undefined) out.name = this.name;
+        return out;
+    }
+
+    static read(written: Extra): Section {
+        const span = (written.span as Extra | undefined) ?? {};
+        return new Section(num(written.id), num(span.start ?? 0), num(span.end ?? 0), written.name as
+            | string
+            | undefined);
+    }
+}
+
+/**
+ * **A mix snapshot**: what each strip was set to when it was taken -- `strips`
+ * a list of `{track, level, pan, width, muted, soloed, sends, effects}`,
+ * `master` the master's `{level, pan, effects}` -- recalled whole or by
+ * attribute as one edit (`MultitrackEditor.recallSnapshot`).
+ */
+export class Snapshot {
+    id: number;
+    name: string | undefined;
+    strips: Extra[];
+    master: Extra;
+
+    constructor(id: number, options: { name?: string; strips?: Extra[]; master?: Extra } = {}) {
+        this.id = id;
+        this.name = options.name;
+        this.strips = options.strips ?? [];
+        this.master = options.master ?? {};
+    }
+
+    write(): Extra {
+        const out: Extra = {
+            id: this.id,
+            strips: this.strips.map((s) => ({ ...s })),
+            master: { ...(Object.keys(this.master).length > 0 ? this.master : { level: 1 }) },
+        };
+        if (this.name !== undefined) out.name = this.name;
+        return out;
+    }
+
+    static read(written: Extra): Snapshot {
+        return new Snapshot(num(written.id), {
+            name: written.name as string | undefined,
+            strips: ((written.strips as Extra[] | undefined) ?? []).map((s) => ({ ...s })),
+            master: { ...((written.master as Extra | undefined) ?? {}) },
+        });
+    }
+}
+
+/**
+ * **A curve region**: a span of a track's curve that is an object, from
+ * `start` to `end` in seconds. The points are the curve's; a region names the
+ * span they are in. Regions with the same `link` share the hand's edits of
+ * their points; `undefined` is independent.
+ */
+export class CurveRegion {
+    id: number;
+    start: number;
+    end: number;
+    link: number | undefined;
+    name: string | undefined;
+
+    constructor(id: number, start: number, end: number, options: { link?: number; name?: string } = {}) {
+        this.id = id;
+        this.start = start;
+        this.end = end;
+        this.link = options.link;
+        this.name = options.name;
+    }
+
+    static read(written: Extra): CurveRegion {
+        const link = written.link;
+        return new CurveRegion(num(written.id), num(written.start ?? 0), num(written.end ?? 0), {
+            link: link === undefined || link === null ? undefined : num(link),
+            name: written.name as string | undefined,
+        });
+    }
+}
+
 /** **Sends as a track is told them**: a new one given the next free id. */
 function writeSends(sends: Iterable<Send>): Extra[] {
     const list = [...sends];
@@ -562,7 +663,8 @@ interface CurveDestination {
 }
 
 /** The fields a curve writes under their own names. */
-const CURVE_FIELDS = ["id", "target", "name", "points", "visible", "enabled", "extra"];
+const CURVE_FIELDS = ["id", "target", "name", "points", "visible", "enabled", "trim", "regions",
+    "extra"];
 
 /**
  * A curve over one parameter, in its holder's time.
@@ -595,6 +697,7 @@ export class Automation {
         points: Extra[];
         visible: boolean;
         enabled: boolean;
+        trim: boolean;
         extra: Extra;
     } | null;
 
@@ -604,6 +707,7 @@ export class Automation {
         name?: string;
         visible?: boolean;
         enabled?: boolean;
+        trim?: boolean;
         extra?: Extra;
         id?: number;
     } = {}) {
@@ -614,6 +718,7 @@ export class Automation {
             points: documentPoints(fields.points ?? []),
             visible: fields.visible ?? false,
             enabled: fields.enabled ?? true,
+            trim: fields.trim ?? false,
             extra: { ...(fields.extra ?? {}) },
         };
     }
@@ -796,6 +901,28 @@ export class Automation {
         this.#write("enabled", Boolean(value));
     }
 
+    /**
+     * **Whether it is a trim curve**: its values are added to the curve of the
+     * same target -- in decibels over a gain, as an offset otherwise -- so a
+     * level is adjusted over existing automation without rewriting it
+     * (`MultitrackEditor.coalesceTrims` folds it in).
+     */
+    get trim(): boolean {
+        return this.#fields().trim === true;
+    }
+
+    set trim(value: boolean) {
+        this.#write("trim", Boolean(value));
+    }
+
+    /**
+     * **Its curve regions**: spans of it that are objects, made, copied, linked
+     * and dissolved by `MultitrackEditor`'s curve region verbs.
+     */
+    get regions(): CurveRegion[] {
+        return ((this.#fields().regions as Extra[] | undefined) ?? []).map((r) => CurveRegion.read(r));
+    }
+
     /** Fields a newer writer wrote, carried as they are. */
     get extra(): Extra {
         const written = this.#written();
@@ -968,7 +1095,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "route_children", "solo_safe", "instrument",
-    "frozen"];
+    "frozen", "timebase", "record_inputs"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1654,6 +1781,32 @@ export class Track extends Held {
     }
 
     /** **The def its notes play**, each note that names none of its own. */
+    /**
+     * **Which axis its regions are fixed on** when the tempo map changes, each
+     * that states none of its own: `"time"`, `"beats"` or `"beats_stretched"`;
+     * `undefined` is time.
+     */
+    get timebase(): string | undefined {
+        return this.found(true).timebase as string | undefined;
+    }
+
+    set timebase(value: string | undefined) {
+        this.#set("timebase", value, "set a track's timebase");
+    }
+
+    /**
+     * **The device's input channels it records**, in order, counted from zero:
+     * as many as what it records is wide. Empty records nothing.
+     */
+    get recordInputs(): number[] {
+        return ((this.found(true).record_inputs as number[] | undefined) ?? []).map(num);
+    }
+
+    set recordInputs(value: Iterable<number>) {
+        const inputs = [...value].map((i) => Math.trunc(i));
+        this.#set("record_inputs", inputs.length > 0 ? inputs : undefined, "set a track's record inputs");
+    }
+
     get instrument(): string | undefined {
         return this.found(true).instrument as string | undefined;
     }
@@ -2186,6 +2339,68 @@ export class Multitrack implements CurveHolder {
      * **The link sets**: edit groups, mix groups and VCAs. Setting the list is
      * one edit.
      */
+    /**
+     * **The sections**: named spans of the timeline, in position order. Setting
+     * the list is one edit, which keeps the chain.
+     */
+    get sections(): Section[] {
+        return ((this.write().sections as Extra[] | undefined) ?? []).map((s) => Section.read(s));
+    }
+
+    set sections(sections: Iterable<Section>) {
+        this.editIntent(
+            { intent: "setsections", sections: [...sections].map((s) => s.write()), chain: this.chain },
+            "set the sections",
+        );
+    }
+
+    /**
+     * **The chain**: section ids, in the order they play, a section as many
+     * times as it is listed (`MultitrackEditor.flattenChain` makes it the
+     * timeline). Setting it is one edit.
+     */
+    get chain(): number[] {
+        return ((this.write().chain as number[] | undefined) ?? []).map(num);
+    }
+
+    set chain(chain: Iterable<Section | number>) {
+        this.editIntent(
+            {
+                intent: "setsections",
+                sections: this.sections.map((s) => s.write()),
+                chain: [...chain].map((c) => (typeof c === "number" ? c : c.id)),
+            },
+            "set the chain",
+        );
+    }
+
+    /**
+     * **A new section** from `start` to `end` seconds, named `name`. One edit.
+     * Answers it, with the id it took.
+     */
+    addSection(start: number, end: number, name?: string): Section {
+        const [id] = this.mint(1);
+        const section = new Section(id, start, end, name);
+        this.sections = [...this.sections, section];
+        return section;
+    }
+
+    /**
+     * **The mix snapshots**, in the order they were taken. Setting the list is
+     * one edit; taking and recalling one are the editor's
+     * (`MultitrackEditor.takeSnapshot`, `recallSnapshot`).
+     */
+    get snapshots(): Snapshot[] {
+        return ((this.write().snapshots as Extra[] | undefined) ?? []).map((s) => Snapshot.read(s));
+    }
+
+    set snapshots(snapshots: Iterable<Snapshot>) {
+        this.editIntent(
+            { intent: "setsnapshots", snapshots: [...snapshots].map((s) => s.write()) },
+            "set the snapshots",
+        );
+    }
+
     get links(): LinkSet[] {
         return ((this.write().links as Extra[] | undefined) ?? []).map((s) => LinkSet.read(s));
     }

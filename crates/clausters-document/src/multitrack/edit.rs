@@ -365,6 +365,23 @@ pub enum MultitrackIntent {
         /// Every link set, in order.
         links: Vec<super::LinkSet>,
     },
+    /// **The sections and the chain, whole** ([`super::sections`]): a
+    /// section added, renamed, moved or removed, and the chain reordered,
+    /// are this verb.
+    SetSections {
+        /// Every section, in position order.
+        sections: Vec<super::sections::Section>,
+        /// The chain: sections by id, in the order they play.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        chain: Vec<NodeId>,
+    },
+    /// **The mix snapshots, whole** ([`super::snapshots`]): taking one,
+    /// renaming one and removing one are this verb. Recalling one is the
+    /// tracks and the master stated.
+    SetSnapshots {
+        /// Every snapshot, in order.
+        snapshots: Vec<super::snapshots::Snapshot>,
+    },
 }
 
 impl MultitrackIntent {
@@ -391,6 +408,8 @@ impl MultitrackIntent {
             Self::SetEffects { .. } => "seteffects",
             Self::SetBuses { .. } => "setbuses",
             Self::SetLinks { .. } => "setlinks",
+            Self::SetSections { .. } => "setsections",
+            Self::SetSnapshots { .. } => "setsnapshots",
             Self::SetMaster { .. } => "setmaster",
         }
     }
@@ -421,6 +440,8 @@ impl MultitrackIntent {
             | Self::SetRange { .. }
             | Self::SetBuses { .. }
             | Self::SetLinks { .. }
+            | Self::SetSections { .. }
+            | Self::SetSnapshots { .. }
             | Self::SetMaster { .. } => None,
             Self::SetTempoMap { .. } | Self::SetMeterMap { .. } | Self::SetDefaults { .. } => None,
         }
@@ -482,6 +503,8 @@ impl MultitrackIntent {
             | Self::SetEffects { .. }
             | Self::SetBuses { .. }
             | Self::SetLinks { .. }
+            | Self::SetSections { .. }
+            | Self::SetSnapshots { .. }
             | Self::SetMaster { .. } => {}
         }
         out
@@ -628,6 +651,10 @@ fn edit(
         MultitrackIntent::SetEffects { owner, effects } => set_effects(multitrack, *owner, effects),
         MultitrackIntent::SetBuses { buses } => set_buses(multitrack, buses),
         MultitrackIntent::SetLinks { links } => set_links(multitrack, links),
+        MultitrackIntent::SetSections { sections, chain } => {
+            set_sections(multitrack, sections, chain)
+        }
+        MultitrackIntent::SetSnapshots { snapshots } => set_snapshots(multitrack, snapshots),
         MultitrackIntent::SetMaster { master } => set_master(multitrack, master),
     }
 }
@@ -753,6 +780,13 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
         }),
         MultitrackIntent::SetLinks { .. } => Some(MultitrackIntent::SetLinks {
             links: multitrack.links.clone(),
+        }),
+        MultitrackIntent::SetSections { .. } => Some(MultitrackIntent::SetSections {
+            sections: multitrack.sections.clone(),
+            chain: multitrack.chain.clone(),
+        }),
+        MultitrackIntent::SetSnapshots { .. } => Some(MultitrackIntent::SetSnapshots {
+            snapshots: multitrack.snapshots.clone(),
         }),
     }
 }
@@ -1414,6 +1448,48 @@ fn set_links(multitrack: &mut Multitrack, links: &[super::LinkSet]) -> Outcome<M
         return Outcome::unchanged(stated);
     }
     multitrack.links = links.to_vec();
+    Outcome::changed(stated)
+}
+
+fn set_sections(
+    multitrack: &mut Multitrack,
+    sections: &[super::sections::Section],
+    chain: &[NodeId],
+) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetSections {
+        sections: sections.to_vec(),
+        chain: chain.to_vec(),
+    };
+    if sections.iter().any(|s| s.span.is_empty()) {
+        return Outcome::refused(stated, "a section covers some time");
+    }
+    if let Some(id) = chain
+        .iter()
+        .find(|id| !sections.iter().any(|s| s.id == **id))
+    {
+        return Outcome::refused(stated, format!("the chain names no section {}", id.0));
+    }
+    if multitrack.sections == sections && multitrack.chain == chain {
+        return Outcome::unchanged(stated);
+    }
+    let mut ordered = sections.to_vec();
+    ordered.sort_by(|a, b| a.span.start.0.total_cmp(&b.span.start.0));
+    multitrack.sections = ordered;
+    multitrack.chain = chain.to_vec();
+    Outcome::changed(stated)
+}
+
+fn set_snapshots(
+    multitrack: &mut Multitrack,
+    snapshots: &[super::snapshots::Snapshot],
+) -> Outcome<MultitrackIntent> {
+    let stated = MultitrackIntent::SetSnapshots {
+        snapshots: snapshots.to_vec(),
+    };
+    if multitrack.snapshots == snapshots {
+        return Outcome::unchanged(stated);
+    }
+    multitrack.snapshots = snapshots.to_vec();
     Outcome::changed(stated)
 }
 
