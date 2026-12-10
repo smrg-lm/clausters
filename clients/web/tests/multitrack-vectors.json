@@ -327,6 +327,7 @@
     "bus": 43
    },
    "id": 40,
+   "meter_tap": "pre_fader",
    "name": "sections",
    "solo_safe": true,
    "take_lanes": [
@@ -367,5 +368,5 @@
    ]
   }
  ],
- "version": 19
+ "version": 20
 }

@@ -922,6 +922,7 @@ test("the routing the other client wrote is read here", async () => {
     assert.deepEqual([verb.name, verb.channels], ["verb", 2]);
     assert.equal(track(multitrack, 40).feed, verb.id);
     assert.equal(track(multitrack, 40).soloSafe, true);
+    assert.equal(track(multitrack, 40).meterTap, "pre_fader");
     const [send] = track(multitrack, 30).sends;
     assert.deepEqual([send.to, send.tap, send.level], [verb.id, "pre_fader", 0.5]);
     assert.equal(track(multitrack, 10).output, verb.id);

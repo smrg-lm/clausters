@@ -369,6 +369,15 @@ pub struct PlannedTrack {
     /// **The track's effects**, inserted on its mix before its fader.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<PlannedEffect>,
+    /// **The slot its meters fill** (`mixer::meter_slot`), which is where
+    /// they read it: after its fader unless [`Track::meter_tap`] says
+    /// otherwise.
+    #[serde(default = "post_meters")]
+    pub meters: String,
+}
+
+fn post_meters() -> String {
+    mixer::METER_SLOT.to_string()
 }
 
 /// The whole multitrack as instances: one graph, and everything else a slot.
@@ -837,11 +846,7 @@ fn planned_track(
             Some(PlannedSend {
                 id: send.id,
                 to: route(send.to)?,
-                slot: mixer::send_slot(match send.tap {
-                    super::routing::Tap::PreEffects => mixer::Tap::PreEffects,
-                    super::routing::Tap::PreFader => mixer::Tap::PreFader,
-                    super::routing::Tap::PostFader => mixer::Tap::PostFader,
-                }),
+                slot: mixer::send_slot(send.tap.mixer()),
                 gain: send.level as f32,
                 pan: send.pan as f32,
                 mute: if send.muted { 1.0 } else { 0.0 },
@@ -869,6 +874,7 @@ fn planned_track(
         curves,
         feed: None,
         effects: planned_chain(&track.effects, channels),
+        meters: mixer::meter_slot(track.meter_tap.mixer()),
     }
 }
 

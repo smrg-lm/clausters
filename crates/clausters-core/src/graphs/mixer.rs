@@ -326,6 +326,32 @@ pub const SEND_GAIN: &str = "send/gain";
 /// that waits) are two instances of one def rather than a second def.
 pub const METER_SLOT: &str = "meters";
 
+/// **The slot a track's meters fill to read it at `tap`**: [`METER_SLOT`]
+/// after its fader, which is what a meter reads unless its strip says
+/// otherwise, and `meters.<bus>` before it -- after its effects
+/// (`meters.mix`) or before them (`meters.src`). The master's meters read
+/// after its fader alone.
+pub fn meter_slot(tap: Tap) -> String {
+    match tap {
+        Tap::PostFader => METER_SLOT.to_string(),
+        tap => format!("{METER_SLOT}.{}", tap.bus()),
+    }
+}
+
+/// **The port `control` of the meters in `slot`** ([`meter_slot`]):
+/// `meter/<control>` for [`METER_SLOT`] ([`METER_OUT0`], [`METER_HOLD_PORT`]
+/// ...), `meter.<bus>/<control>` for a meter before the fader, since a
+/// port drives the members of one slot.
+pub fn meter_port(slot: &str, control: &str) -> String {
+    match slot
+        .strip_prefix(METER_SLOT)
+        .and_then(|s| s.strip_prefix('.'))
+    {
+        Some(bus) => format!("meter.{bus}/{control}"),
+        None => format!("meter/{control}"),
+    }
+}
+
 /// The slot the master's loudness meter fills: a slot for the reason the
 /// level's meter is one ([`METER_SLOT`]), so a multitrack nobody meters
 /// measures nothing.
@@ -1392,7 +1418,7 @@ fn meter_wiring(input: &str, channels: usize) -> Value {
 /// The meter port of channel `channel`: where a host says that channel's level
 /// is written ([`METER_OUT0`], [`METER_OUT1`], and on past stereo).
 pub fn meter_out_port(channel: usize) -> String {
-    format!("meter/out{channel}")
+    meter_port(METER_SLOT, &format!("out{channel}"))
 }
 
 /// The surface a track and the master share: the four controls of their own
@@ -1409,20 +1435,24 @@ fn surface_of(meter: usize, channels: usize) -> Value {
         VCA: [{"member": 0, "control": VCA}],
         SEND_GAIN: [{"member": 1, "control": GAIN}],
     });
+    meter_surface(&mut surface, meter, METER_SLOT, channels);
+    surface
+}
+
+/// **The ports of the meters in `slot`**, the member `meter` of the graph:
+/// one `out` per channel of a strip `channels` wide, its fall and its hold,
+/// each named by [`meter_port`].
+fn meter_surface(surface: &mut Value, meter: usize, slot: &str, channels: usize) {
     let object = surface.as_object_mut().expect("an object");
-    for channel in 0..channels.max(MAX_CHANNELS) {
+    let controls = (0..channels.max(MAX_CHANNELS))
+        .map(|channel| format!("out{channel}"))
+        .chain(["decay".to_string(), "hold".to_string()]);
+    for control in controls {
         object.insert(
-            meter_out_port(channel),
-            json!([{"member": meter, "control": format!("out{channel}")}]),
-        );
-    }
-    for (port, control) in [(METER_DECAY_PORT, "decay"), (METER_HOLD_PORT, "hold")] {
-        object.insert(
-            port.to_string(),
+            meter_port(slot, &control),
             json!([{"member": meter, "control": control}]),
         );
     }
-    surface
 }
 
 /// **A clip**: readers onto a private bus, then a strip onto the bus the track
@@ -1710,6 +1740,18 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
         json!({"def": track_meter_name(channels), "slot": METER_SLOT,
                         "controls": meter_wiring(POST_BUS, channels)}),
     );
+    // **the meters before the fader**, a slot each, which the strip fills
+    // in place of the one after it when it reads there
+    let before: Vec<(usize, String)> = [Tap::PreFader, Tap::PreEffects]
+        .into_iter()
+        .map(|tap| {
+            members.push(
+                json!({"def": track_meter_name(channels), "slot": meter_slot(tap),
+                                "controls": meter_wiring(tap.bus(), channels)}),
+            );
+            (members.len() - 1, meter_slot(tap))
+        })
+        .collect();
     members.push(
         json!({"def": voices_name(channels), "kind": "graph", "slot": VOICE_SLOT,
                         "controls": {OUT_BUS: SRC_BUS}}),
@@ -1737,6 +1779,9 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
                             "controls": in_wiring(tap.bus(), channels)}));
     }
     let mut surface = surface_of(meter, channels);
+    for (member, slot) in &before {
+        meter_surface(&mut surface, *member, slot, channels);
+    }
     if channels < master && master <= MAX_CHANNELS {
         surface[PAN] = json!([{"member": 1, "control": PAN}]);
     }
@@ -2001,6 +2046,39 @@ pub struct Defs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A track is metered at any of its taps**: a meter slot each, reading
+    /// the tap's bus, with ports of their own -- after the fader the ports a
+    /// host has always named, before it the slot's own.
+    #[test]
+    fn a_track_has_a_meter_slot_at_each_tap() {
+        assert_eq!(meter_slot(Tap::PostFader), METER_SLOT);
+        assert_eq!(meter_slot(Tap::PreFader), "meters.mix");
+        assert_eq!(meter_port(METER_SLOT, "out1"), METER_OUT1);
+        assert_eq!(meter_port(METER_SLOT, "hold"), METER_HOLD_PORT);
+        assert_eq!(meter_port("meters.mix", "out0"), "meter.mix/out0");
+        let graph = track_graph(2, 2).unwrap();
+        let members = graph["members"].as_array().expect("members");
+        let surface = graph["surface"].as_object().expect("a surface");
+        for tap in Tap::ALL {
+            let slot = meter_slot(tap);
+            let at = members
+                .iter()
+                .position(|m| m["slot"] == json!(slot))
+                .unwrap_or_else(|| panic!("no slot {slot}"));
+            assert_eq!(
+                members[at]["controls"]["in0"],
+                json!(format!("{}:0", tap.bus())),
+                "{slot} reads its tap"
+            );
+            for control in ["out0", "out1", "hold", "decay"] {
+                assert_eq!(
+                    surface[&meter_port(&slot, control)],
+                    json!([{"member": at, "control": control}])
+                );
+            }
+        }
+    }
 
     /// **The port vocabulary is the same set everywhere it is spoken.** A knob,
     /// a curve and a `/node_set` write the same name, and this is what says so

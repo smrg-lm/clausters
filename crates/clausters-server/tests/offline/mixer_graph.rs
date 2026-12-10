@@ -227,6 +227,56 @@ fn meter(s: &mut NrtSession, instance: i32, id: i32, bus: i32, hold: f32) {
     s.settle_for(4);
 }
 
+/// **A meter before the fader reads what the fader is given**: with the
+/// track's fader down, its meter in the pre-fader slot still reads the
+/// take, and the one after the fader reads nothing.
+#[test]
+fn a_meter_before_the_fader_reads_past_it() {
+    let mut s = session();
+    send_defs(&mut s, &[(1, 1)], 2);
+    dc(&mut s, 0, 48_000, 1.0);
+    let (_multitrack, track, ..) = one_box_on(&mut s, 2, 1, 48_000.0, 0.0);
+    let before = mixer::meter_slot(mixer::Tap::PreFader);
+    for (slot, id, bus) in [
+        (before.as_str(), 960, 110.0),
+        (mixer::METER_SLOT, 961, 112.0),
+    ] {
+        send(
+            &mut s,
+            "/graph_addSlot",
+            vec![
+                OscType::Int(track),
+                OscType::String(slot.into()),
+                OscType::Int(id),
+                OscType::String(mixer::meter_port(slot, "out0")),
+                OscType::Float(bus),
+            ],
+        );
+    }
+    send(
+        &mut s,
+        "/node_set",
+        vec![
+            OscType::Int(track),
+            OscType::String(mixer::GAIN.into()),
+            OscType::Float(0.0),
+        ],
+    );
+    s.settle_for(4);
+    let refused = fails(&mut s);
+    assert!(refused.is_empty(), "nothing was refused: {refused:?}");
+    send(&mut s, "/transport_play", vec![OscType::Int(0)]);
+    s.settle_for(2);
+    let _ = peaks(&mut s, 8);
+    let pre = bus_value(&mut s, 110);
+    assert!(
+        (pre - 1.0).abs() < 0.05,
+        "before the fader, the take: {pre}"
+    );
+    let post = bus_value(&mut s, 112);
+    assert!(post < 1e-3, "after it, the fader's silence: {post}");
+}
+
 /// **A multitrack is one `/graph_new`, and everything else is added to what is
 /// already sounding.** Four levels of nesting -- multitrack, track, clip, reader --
 /// and the sound comes out of the hardware bus at the end of them.

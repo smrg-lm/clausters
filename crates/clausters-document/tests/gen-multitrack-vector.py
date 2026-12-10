@@ -115,6 +115,7 @@ def build() -> Multitrack:
     sections = multitrack.tracks[2]
     sections.feed = verb.id
     sections.solo_safe = True
+    sections.meter_tap = "pre_fader"
     guitars.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
     multitrack.tracks[0].output = verb.id
     multitrack.master.level = 0.8

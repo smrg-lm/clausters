@@ -470,6 +470,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("make_folder", &[], "Make a folder"),
     verb("fold", &[], "Fold or unfold the folders"),
     verb("solo_safe", &[], "Solo safe"),
+    verb("set_meter_tap", &[], "Where the meter reads"),
     // link sets: groups sharing edits and mix, VCAs, and the window's
     // quick link over the tracks held
     verb("make_group", &[], "Group the held tracks"),

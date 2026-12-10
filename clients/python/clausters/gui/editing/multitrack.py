@@ -1003,6 +1003,12 @@ class MultitrackEditor(Marking, HostedEditor):
         ids = None if tracks is None else [int(t._id) for t in tracks]
         return self._mixer_verb("make_folder", tracks=ids, name=name)
 
+    def set_meter_tap(self, track, tap: str) -> bool:
+        """**Where** ``track`` **is metered**: ``"post_fader"``,
+        ``"pre_fader"`` or ``"pre_effects"``, as its strip's choice under the
+        meter sets it (`clausters.document.Track.meter_tap`). One edit."""
+        return self._mixer_verb("set_meter_tap", track, tap=tap)
+
     def fold(self, folder=None, folded: "bool | None" = None) -> bool:
         """**Fold** ``folder`` **or unfold it**: the tracks it holds hidden
         from the stack, or shown again; the other state when ``folded`` is

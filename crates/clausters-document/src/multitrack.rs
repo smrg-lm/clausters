@@ -1170,6 +1170,11 @@ pub struct Track {
     /// **Never silenced by a solo** elsewhere.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub solo_safe: bool,
+    /// **Where its meter reads it**: after its fader, the default, before
+    /// it, or before its effects -- the taps a send reads at. What it
+    /// sounds like is not changed.
+    #[serde(default, skip_serializing_if = "routing::Tap::is_default")]
+    pub meter_tap: routing::Tap,
     /// **The def its notes play**, a note that names none of its own: a
     /// track's instrument.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1227,6 +1232,7 @@ impl Track {
             children: Vec::new(),
             route_children: false,
             solo_safe: false,
+            meter_tap: routing::Tap::PostFader,
             instrument: None,
             frozen: None,
             timebase: None,

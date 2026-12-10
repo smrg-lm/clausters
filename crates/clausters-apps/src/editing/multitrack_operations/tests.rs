@@ -3465,6 +3465,20 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     f.gesture(ids["mx:r0:0"], 13, "1", json!([1]));
     assert_eq!(tracks(&f)[0].output, None, "back to the master");
 
+    // where a strip is metered: before its fader by a script, before its
+    // effects by the strip's choice, a verb with no tap refused
+    f.gesture(
+        39,
+        20,
+        "set_meter_tap",
+        json!([{"track": a.0, "tap": "pre_fader"}]),
+    );
+    assert_eq!(tracks(&f)[0].meter_tap, Tap::PreFader);
+    f.gesture(ids["mx:1:point"], 21, "0", json!([0]));
+    assert_eq!(tracks(&f)[1].meter_tap, Tap::PreEffects);
+    let refused = f.gesture(39, 22, "set_meter_tap", json!([{"track": a.0}]));
+    assert!(json!(refused.effects).to_string().contains("names its tap"));
+
     // a folder over the two
     f.gesture(39, 14, "make_folder", json!([{"tracks": [a.0, b.0]}]));
     let folder = tracks(&f)[0].clone();

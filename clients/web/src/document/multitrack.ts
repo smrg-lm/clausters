@@ -1800,6 +1800,20 @@ export class Track extends Held {
     }
 
     /**
+     * **Where its meter reads it**: `"post_fader"` (the default),
+     * `"pre_fader"` or `"pre_effects"`, the taps a send reads at. What it
+     * sounds like is not changed.
+     */
+    get meterTap(): string {
+        return (this.found(true).meter_tap as string | undefined) ?? "post_fader";
+    }
+
+    set meterTap(tap: string) {
+        if (!["pre_effects", "pre_fader", "post_fader"].includes(tap)) throw new RangeError(`no tap ${tap}`);
+        this.#set("meter_tap", tap === "post_fader" ? undefined : tap, "set where a track is metered");
+    }
+
+    /**
      * **Whether it plays a render of itself** in place of its regions and
      * its effects (`MultitrackEditor.freeze`), which a render sets.
      */

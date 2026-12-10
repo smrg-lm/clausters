@@ -25,6 +25,7 @@
 //!   solo silences, written into a port of their own so a hand's mute is
 //!   never touched.
 
+use clausters_core::graphs::mixer;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -113,8 +114,17 @@ pub enum Tap {
 }
 
 impl Tap {
-    fn is_default(&self) -> bool {
+    pub(crate) fn is_default(&self) -> bool {
         crate::value::omits() && *self == Self::PostFader
+    }
+
+    /// The tap as the strip's graph names it.
+    pub fn mixer(self) -> mixer::Tap {
+        match self {
+            Tap::PreEffects => mixer::Tap::PreEffects,
+            Tap::PreFader => mixer::Tap::PreFader,
+            Tap::PostFader => mixer::Tap::PostFader,
+        }
     }
 }
 

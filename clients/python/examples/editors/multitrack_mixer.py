@@ -30,7 +30,8 @@ What to do in the window:
   it; the second track is silent. Track > Exclusive solo makes a second
   solo let go of the first.
 - **Move a fader** in the mixer: the header's moves with it, and Ctrl+Z
-  takes it back.
+  takes it back. Down to nothing, the choice under the strip's meter set
+  to *Pre fader* still reads the take, and *Post fader* reads silence.
 - **A cell of the routing grid** adds a send to that bus, or takes it away.
 - **A folder**: hold a box of each take and Track > Make a folder, then its
   header's ``-`` folds the two tracks out of the stack and its ``+`` brings

@@ -37,9 +37,10 @@ pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 pub const FOLD_VERB: &str = "fold";
 
 /// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
-/// shown or chosen, and each edit of the routing, which a script names with
-/// its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`,
-/// `pan`, `muted`, `safe`, `tracks`, `channels`, `name`).
+/// shown or chosen, the folders folded, and each edit of the routing and of
+/// where a strip is metered, which a script names with its numbers in one
+/// object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
+/// `safe`, `tracks`, `channels`, `name`, `folded`).
 pub const MIXER_VERBS: &[&str] = &[
     MIXER_PANEL_VERB,
     ROUTING_VERB,
@@ -54,6 +55,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "make_folder",
     FOLD_VERB,
     "solo_safe",
+    "set_meter_tap",
 ];
 
 /// The tracks one page of the mixer shows.
@@ -92,7 +94,8 @@ const TAPS: [(&str, Tap); 3] = [
 
 /// The parts of a strip, by the name its widget ends in.
 const PARTS: &[&str] = &[
-    "name", "input", "fx", "send", "pan", "level", "meter", "mute", "solo", "safe", "output",
+    "name", "input", "fx", "send", "pan", "level", "meter", "point", "mute", "solo", "safe",
+    "output",
 ];
 
 fn strip_name(n: usize, part: &str) -> String {
@@ -507,6 +510,19 @@ impl MultitrackEditor {
             ));
             let (bus, channels) = self.meter_of(track.id.0);
             out.push((at("meter"), "meter", meter(bus, channels)));
+            // where the meter reads the strip, one of the taps a send reads at
+            let point = TAPS
+                .iter()
+                .position(|(_, t)| *t == track.meter_tap)
+                .unwrap_or(2);
+            out.push((
+                at("point"),
+                "choice",
+                props(&[
+                    ("options", json!(TAPS.map(|(n, _)| n))),
+                    ("index", json!(point)),
+                ]),
+            ));
             for (part, label, on) in [
                 ("mute", "M", track.muted),
                 ("solo", "S", track.soloed),
@@ -621,6 +637,7 @@ impl MultitrackEditor {
                     ),
                 ])),
                 Some(fader(at("level"), at("meter"))),
+                at("point"),
                 at("output"),
             ]);
             strips.push(strip(at("name").unwrap_or(Value::Null), children));
@@ -853,6 +870,12 @@ impl MultitrackEditor {
                 let on = value? != 0.0;
                 self.tracks_with(id, |t| t.solo_safe = on)
                     .map(|p| (vec![p], "make a track solo safe"))
+            }
+            // where its meter reads it
+            "point" => {
+                let tap = TAPS[index?.min(TAPS.len() - 1)].1;
+                self.tracks_with(id, |t| t.meter_tap = tap)
+                    .map(|p| (vec![p], "set where a track is metered"))
             }
             send if send.starts_with('s') || send.starts_with('t') => {
                 let k: usize = send[1..].parse().ok()?;
@@ -1242,6 +1265,13 @@ impl MultitrackEditor {
                     "make a track solo safe",
                 ))
             }
+            "set_meter_tap" => match args.tap {
+                Some(tap) => Ok((
+                    self.tracks_with(id, |t| t.meter_tap = tap),
+                    "set where a track is metered",
+                )),
+                None => Err("a meter's verb names its tap".into()),
+            },
             _ => return (None, Vec::new()),
         };
         match edited {

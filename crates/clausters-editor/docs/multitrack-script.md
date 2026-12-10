@@ -485,6 +485,11 @@ await editor.makeFolder([track, other]);
 await editor.fold();
 ```
 
+`set_meter_tap(track, tap)` (`setMeterTap`) says where a strip's meter
+reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the choice
+under the strip's meter does; on the structure it is the track's
+`meter_tap` (`meterTap`).
+
 `fold(folder, folded)` folds a folder or unfolds it (the other state when
 `folded` is not given; every folder when none is named), and `folded` lists
 the folders the window folds. A fold is the window's state and no edit.

@@ -1199,6 +1199,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Where** `track` **is metered**: `"post_fader"`, `"pre_fader"` or
+     * `"pre_effects"`, as its strip's choice under the meter sets it
+     * ({@link Track.meterTap}). One edit.
+     */
+    setMeterTap(track: Track, tap: string): Promise<boolean> {
+        return this.mixerVerb("set_meter_tap", track, { tap });
+    }
+
+    /**
      * **Fold** `folder` **or unfold it**: the tracks it holds hidden from the
      * stack, or shown again; the other state when `folded` is not given. With
      * no `folder`, every folder is folded where any is open and unfolded

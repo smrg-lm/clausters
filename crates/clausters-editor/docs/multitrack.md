@@ -256,7 +256,12 @@ and each change is one step of the history.
   or *Post fader*. **Add a send...** adds one to a bus, or **New group**:
   a bus, a track fed by it, and the send to it, in one step.
 - **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
-  silences it), and the **fader** beside the **meter**.
+  silences it), and the **fader** beside the **meter**. The choice under
+  them is where the meter reads the track, at the taps a send reads at:
+  *Post fader* (the default, what the track gives the mix), *Pre fader*
+  (what its fader is given, whatever the fader says) or *Pre effects*
+  (what its regions or its bus give it). It changes what is read, never
+  what is heard, and is saved with the multitrack.
 - **Output**, at its foot: the master, or a bus. The master sums every
   output that goes nowhere else, through its own effects, pan and fader.
 - **LUFS**, beside the master's fader: the **loudness** of what it plays,

@@ -252,10 +252,9 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The mixer's strips.** The apps plan's Found by use "A meter reads
-     after the fader only", "The master's width is not chosen in the
-     window" and "A group shares no height, lanes, sends or inserts", as
-     one pass.
+  1. **The mixer's strips.** The apps plan's Found by use "The master's
+     width is not chosen in the window" and "A group shares no height,
+     lanes, sends or inserts", as one pass.
   2. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
      chain of sections played live", "Sections and curve regions drawn

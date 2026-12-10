@@ -1518,6 +1518,20 @@ class Track(_Held):
         self._set("solo_safe", True if value else None, "make a track solo safe")
 
     @property
+    def meter_tap(self) -> str:
+        """**Where its meter reads it**: ``"post_fader"`` (the default),
+        ``"pre_fader"`` or ``"pre_effects"``, the taps a send reads at. What
+        it sounds like is not changed."""
+        return str(self._field("meter_tap") or "post_fader")
+
+    @meter_tap.setter
+    def meter_tap(self, tap: str) -> None:
+        if tap not in ("pre_effects", "pre_fader", "post_fader"):
+            raise ValueError(f"no tap {tap!r}")
+        self._set("meter_tap", None if tap == "post_fader" else tap,
+                  "set where a track is metered")
+
+    @property
     def frozen(self) -> bool:
         """**Whether it plays a render of itself** in place of its regions
         and its effects (`MultitrackEditor.freeze`), which a render sets."""

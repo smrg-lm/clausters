@@ -3789,10 +3789,6 @@ finished work, where a pending item reads as done.
   attributes are gain, pan, mute and solo; the design also lists a track's
   height and lanes shown, its sends and its insert parameters, each one
   more `EditLink` or `MixLink` and its carry.
-- ⬜ **A meter reads after the fader only** *(2026-12-08, landing `X63`)*.
-  The design asks for a meter on either side of the fader; the track's
-  meter reads `post`. A choice per strip, the meter's slot reading `mix`,
-  is what is missing.
 - ⬜ **The master's width is not chosen in the window** *(2026-12-08,
   landing `X63`)*. A multitrack's `channels` plays up to eight channels and
   downmixes where it must, but nothing in the window sets it, and the

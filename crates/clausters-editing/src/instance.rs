@@ -532,6 +532,8 @@ struct TrackState {
     /// the track was made.
     master: usize,
     ports: Ports,
+    /// The slot its meters are in, which is where they read it.
+    meters: String,
 }
 
 /// What a clip is, once it is sounding.
@@ -1542,13 +1544,18 @@ impl Instance {
                             })
                             .collect(),
                     });
-                    self.meter(id, channels, ops);
+                    ops.push(Op::Bus {
+                        handle: meter_bus_handle(id),
+                        channels: 2 * channels,
+                    });
+                    self.meter_in(id, channels, &track.meters, ops);
                     self.tracks.insert(
                         id,
                         TrackState {
                             channels,
                             master,
                             ports: ports.clone(),
+                            meters: track.meters.clone(),
                         },
                     );
                 }
@@ -1560,12 +1567,24 @@ impl Instance {
                             ports: moved,
                         });
                     }
+                    // **its meters read it elsewhere**: taken out of the
+                    // slot they were in and made again in the new one
+                    if held.meters != track.meters {
+                        for n in 0..2 {
+                            ops.push(Op::Free {
+                                handle: meter_handle(id, n),
+                                forget: Vec::new(),
+                            });
+                        }
+                        self.meter_in(id, channels, &track.meters, ops);
+                    }
                     self.tracks.insert(
                         id,
                         TrackState {
                             channels,
                             master,
                             ports: ports.clone(),
+                            meters: track.meters.clone(),
                         },
                     );
                 }
@@ -1639,15 +1658,23 @@ impl Instance {
     /// with the core's hold it is the mark that stays up long enough to be
     /// read. Both are slot instances, so a multitrack nobody meters holds none.
     fn meter(&mut self, id: u64, channels: usize, ops: &mut Vec<Op>) {
+        ops.push(Op::Bus {
+            handle: meter_bus_handle(id),
+            channels: 2 * channels,
+        });
+        self.meter_in(id, channels, mixer::METER_SLOT, ops);
+    }
+
+    /// **The two meters of `id` in `slot`**, over the run its bus holds:
+    /// the slot is where they read the strip ([`mixer::meter_slot`]), so a
+    /// strip that reads elsewhere has its meters taken out and made again
+    /// there, writing the same run.
+    fn meter_in(&mut self, id: u64, channels: usize, slot: &str, ops: &mut Vec<Op>) {
         let target = if id == MASTER_METER {
             MULTITRACK.to_string()
         } else {
             track_handle(id)
         };
-        ops.push(Op::Bus {
-            handle: meter_bus_handle(id),
-            channels: 2 * channels,
-        });
         for (n, (run, hold)) in [(0, 0.0), (channels, mixer::METER_HOLD)]
             .into_iter()
             .enumerate()
@@ -1655,18 +1682,18 @@ impl Instance {
             let mut ports: Ports = BTreeMap::new();
             for channel in 0..channels {
                 ports.insert(
-                    mixer::meter_out_port(channel),
+                    mixer::meter_port(slot, &format!("out{channel}")),
                     Port::Bus {
                         bus: meter_bus_handle(id),
                         offset: run + channel,
                     },
                 );
             }
-            ports.insert("meter/hold".into(), Port::from(hold));
+            ports.insert(mixer::meter_port(slot, "hold"), Port::from(hold));
             ops.push(Op::Slot {
                 handle: meter_handle(id, n),
                 target: target.clone(),
-                slot: "meters".into(),
+                slot: slot.into(),
                 ports,
             });
         }
@@ -3038,6 +3065,48 @@ mod tests {
         assert_eq!(
             instance.reconcile(&planned(&wider), 0.5, PLAYS_ON),
             Vec::new()
+        );
+    }
+
+    /// **A strip metered before its fader** has its two meters in that
+    /// tap's slot, over the same run, and a change of tap takes them out
+    /// and makes them again there, the run untouched.
+    #[test]
+    fn a_meter_moves_to_the_tap_its_strip_reads() {
+        let multitrack = multitrack();
+        let mut instance = Instance::new();
+        let mut plan = planned(&multitrack);
+        instance.reconcile(&plan, 0.5, PLAYS_ON);
+        plan.tracks[0].meters = mixer::meter_slot(mixer::Tap::PreFader);
+        let ops = instance.reconcile(&plan, 0.5, PLAYS_ON);
+        let freed: Vec<&Op> = ops
+            .iter()
+            .filter(|op| matches!(op, Op::Free { handle, .. } if handle.starts_with("meter:1:")))
+            .collect();
+        assert_eq!(freed.len(), 2, "both meters taken out");
+        let made: Vec<&Op> = ops
+            .iter()
+            .filter(|op| matches!(op, Op::Slot { slot, .. } if slot == "meters.mix"))
+            .collect();
+        assert_eq!(made.len(), 2, "and made again before the fader");
+        let Op::Slot { ports, target, .. } = made[0] else {
+            unreachable!()
+        };
+        assert_eq!(target, "track:1");
+        assert_eq!(
+            ports.get("meter.mix/out0"),
+            Some(&Port::Bus {
+                bus: "meterbus:1".into(),
+                offset: 0
+            })
+        );
+        assert!(
+            !ops.iter().any(|op| matches!(op, Op::Bus { .. })),
+            "the run is the one it had"
+        );
+        assert!(
+            instance.reconcile(&plan, 0.5, PLAYS_ON).is_empty(),
+            "and nothing moves again"
         );
     }
 

@@ -5727,3 +5727,17 @@ default and absolutely with a modifier, as the field does.
   `"fold" <folder>`; the window's `fold` verb (Track > Fold or unfold the
   folders, every folder; a script names one) and both clients'
   `MultitrackEditor.fold` and `folded` reach the same state.
+
+- ✅ **A meter reads after the fader only** *(2026-12-08, landing `X63`)*.
+  The design asks for a meter on either side of the fader; the track's
+  meter reads `post`. A choice per strip, the meter's slot reading `mix`,
+  is what is missing.
+  **Fixed 2026-12-10.** A track's graph has a meter slot at each tap
+  (`mixer::meter_slot`: `meters` after the fader, `meters.mix` and
+  `meters.src` before it and before the effects), each with ports of
+  its own (`mixer::meter_port`). The track's `meter_tap` says which
+  (after the fader unless set); the plan names the slot and the
+  playback moves the two meters there over the same run when it
+  changes. The strip's choice under its meter sets it, as the window's
+  `set_meter_tap` verb and both clients' `MultitrackEditor.set_meter_tap`
+  and `Track.meter_tap` do. The master's meter reads after its fader.

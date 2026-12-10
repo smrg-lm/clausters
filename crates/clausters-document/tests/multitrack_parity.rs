@@ -173,6 +173,7 @@ fn the_routing_the_client_wrote_is_read_here() {
     let sections = multitrack.track(NodeId(40)).unwrap();
     assert_eq!(sections.feed, Feed::Bus(verb.id));
     assert!(sections.solo_safe);
+    assert_eq!(sections.meter_tap, Tap::PreFader);
     let guitars = multitrack.track(NodeId(30)).unwrap();
     assert_eq!(guitars.sends[0].to, verb.id);
     assert_eq!(guitars.sends[0].tap, Tap::PreFader);
