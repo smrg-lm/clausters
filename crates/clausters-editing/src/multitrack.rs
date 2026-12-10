@@ -429,13 +429,19 @@ pub fn curve_regions(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
 }
 
 /// **The rows of the stack, top to bottom**, as the host lays them out: each
-/// track, then each of its curves that is shown, in the order [`curves`]
-/// lists them: a track's id, and the curve's for a curve's row. What a
-/// sweep's band of rows names.
-pub fn stack_rows(multitrack: &Multitrack) -> Vec<(NodeId, Option<NodeId>)> {
+/// track drawn ([`tracks`]), then each of its curves that is shown, in the
+/// order [`curves`] lists them: a track's id, and the curve's for a curve's
+/// row. What a sweep's band of rows names.
+///
+/// A track a folder of `folded` holds, at any depth, takes no row, as the
+/// host leaves it out of the stack.
+pub fn stack_rows(multitrack: &Multitrack, folded: &[NodeId]) -> Vec<(NodeId, Option<NodeId>)> {
     let curves = picture::curves(multitrack);
     let mut out = Vec::new();
     for track in &multitrack.tracks {
+        if track.active_take_lane().is_none() || folded_away(multitrack, folded, track.id) {
+            continue;
+        }
         out.push((track.id, None));
         out.extend(
             curves
@@ -445,6 +451,30 @@ pub fn stack_rows(multitrack: &Multitrack) -> Vec<(NodeId, Option<NodeId>)> {
         );
     }
     out
+}
+
+/// **Whether a folder of `folded` holds `track`**, at any depth: the host's
+/// rule for a track that takes no row. A folder that holds itself, however
+/// far round, folds nothing it is not already inside.
+fn folded_away(multitrack: &Multitrack, folded: &[NodeId], track: NodeId) -> bool {
+    let holder = |id: NodeId| {
+        multitrack
+            .tracks
+            .iter()
+            .find(|t| t.children.contains(&id))
+            .map(|t| t.id)
+    };
+    let mut at = track;
+    for _ in 0..multitrack.tracks.len() {
+        let Some(folder) = holder(at) else {
+            return false;
+        };
+        if folded.contains(&folder) {
+            return true;
+        }
+        at = folder;
+    }
+    false
 }
 
 /// **The area a time range over rows `[first, end)` is**: the span on the
@@ -457,13 +487,14 @@ pub fn area(
     multitrack: &Multitrack,
     (start, end): (f64, f64),
     crossed: Option<(usize, usize)>,
+    folded: &[NodeId],
 ) -> clausters_document::multitrack::area::Area {
     use clausters_document::multitrack::area::{Area, Rect};
     let span = clausters_document::multitrack::Span::new(Second(start), Second(end));
     let Some((first, last)) = crossed else {
         return Area::range(multitrack, span, &[]);
     };
-    let rects = stack_rows(multitrack)
+    let rects = stack_rows(multitrack, folded)
         .into_iter()
         .skip(first)
         .take(last.saturating_sub(first))
@@ -1535,6 +1566,34 @@ mod tests {
         let mut multitrack = Multitrack::default();
         multitrack.tracks.push(track);
         multitrack
+    }
+
+    /// **A sweep names the rows the host drew**: a track a folded folder
+    /// holds, at any depth, takes no row, so the row under it is the next
+    /// track's, as the host's stack has it.
+    #[test]
+    fn a_sweep_s_rows_skip_the_tracks_a_fold_hides() {
+        let mut multitrack = Multitrack::default();
+        for id in [10, 20, 30, 40] {
+            multitrack
+                .tracks
+                .push(Track::new(NodeId(id), NodeId(id + 1)));
+        }
+        multitrack.tracks[0].children = vec![NodeId(20)];
+        multitrack.tracks[1].children = vec![NodeId(30)];
+        let rows = |folded: &[NodeId]| -> Vec<u64> {
+            stack_rows(&multitrack, folded)
+                .iter()
+                .map(|(t, _)| t.0)
+                .collect()
+        };
+        assert_eq!(rows(&[]), [10, 20, 30, 40]);
+        assert_eq!(rows(&[NodeId(10)]), [10, 40], "at every depth");
+        assert_eq!(rows(&[NodeId(20)]), [10, 20, 40]);
+        // the second row swept, the folder folded: the track under it
+        let area = area(&multitrack, (0.0, 1.0), Some((1, 2)), &[NodeId(10)]);
+        let named: Vec<u64> = area.rects.iter().map(|r| r.track.0).collect();
+        assert_eq!(named, [40]);
     }
 
     /// **A box's matrix is drawn in its routing form**: a swap and a

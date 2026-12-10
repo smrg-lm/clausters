@@ -2233,10 +2233,13 @@ impl MultitrackEditor {
     /// named none. `None` with no range.
     pub fn area(&self) -> Option<clausters_document::multitrack::area::Area> {
         let (start, end) = self.range.filter(|(a, b)| b > a)?;
+        // read before the multitrack is held, since it reads it too
+        let folded = self.folded();
         Some(projection::area(
             &self.multitrack(),
             (start, end),
             self.rows,
+            &folded,
         ))
     }
 
