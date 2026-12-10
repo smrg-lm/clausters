@@ -655,7 +655,7 @@ pub struct Host {
     pub outbox: std::cell::RefCell<ack::Outbox>,
     /// **What each window last told its owner it keeps with the document**
     /// (`"kept"`), or was handed (its `kept` prop): told again only once it
-    /// moved ([`concerns::kept`]).
+    /// moved (`concerns::kept`).
     pub(crate) told_kept: HashMap<i32, serde_json::Map<String, Value>>,
     /// **What each window's owner last handed it of what its document kept**
     /// (its `kept` prop): laid once, not again with every tree it draws.
@@ -790,7 +790,7 @@ pub struct Host {
     /// where an application set them, and the host's own otherwise.
     pub dock_opens: Option<(String, (u32, u32))>,
     /// **The sizes windows were last left at**, by their `remember` key
-    /// ([`sizes`]). The native shell points it at its file; elsewhere it
+    /// ([`remember`]). The native shell points it at its file; elsewhere it
     /// remembers for as long as the host runs.
     pub remembered: remember::Remembered,
     /// **What each project was left as**, by its folder: the owners'

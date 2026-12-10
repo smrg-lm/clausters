@@ -57,10 +57,11 @@ faust = ["dep:sha2"]
 # The C ABI for embedding the server in-process (clausters_* exports).
 embed = []
 # Isolated native hosting infrastructure; the def family is added separately.
-plugin = ["dep:clausters-plugin-host"]
+# The host crate comes with an adapter, the first thing that uses it.
+plugin = []
 # Independently selectable first native adapter. Native plugins are Linux-only.
-plugin-clap = ["plugin", "clausters-plugin-host/clap"]
-plugin-vst3 = ["plugin", "clausters-plugin-host/vst3"]
+plugin-clap = ["plugin", "dep:clausters-plugin-host", "clausters-plugin-host/clap"]
+plugin-vst3 = ["plugin", "dep:clausters-plugin-host", "clausters-plugin-host/vst3"]
 # Native PipeWire audio backend (Linux/BSD) via cpal's pipewire host. Default,
 # since the target systems always ship PipeWire: `cpal::default_host()` prefers
 # PipeWire, falling back to ALSA at runtime if it is unavailable, so no code

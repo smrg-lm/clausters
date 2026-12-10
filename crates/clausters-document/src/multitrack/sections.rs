@@ -4,7 +4,7 @@
 //! A section ([`Section`]) is a span with a name (an intro, a verse, a
 //! chorus): a structure of the timeline, as a marker is, and not of any
 //! track. What it is for is rearranging: a section **copied** takes
-//! everything it covers with it ([`copy`]): the regions of every track cut
+//! everything it covers with it ([`copy()`]): the regions of every track cut
 //! at its edges, the curves, the markers inside it, opened as new time
 //! where it lands, every lane and the markers after it moved on; a section
 //! **deleted with what it covers** closes the gap ([`delete`]).

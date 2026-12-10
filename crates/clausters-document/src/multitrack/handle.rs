@@ -56,7 +56,7 @@ use crate::intent::{Against, Rules};
 /// - `"retempo"` with `tempo`: `{"intents"}`, the edits that make `tempo`
 ///   the tempo map, each region fixed on beats moved with them
 ///   ([`super::beats::retempo`]). Read only.
-/// - `"mint" with `count`: `{"ids": [id]}`, ids nothing in the multitrack
+/// - `"mint"` with `count`: `{"ids": [id]}`, ids nothing in the multitrack
 ///   names, in order. Minted from what is there: an id an undo took away may
 ///   come back, which is safe because recording any edit drops the redo that
 ///   could have brought the old one back.

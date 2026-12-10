@@ -4,7 +4,7 @@
 //! the order of the magnitudes, with onsets kept and, when asked, formants.
 //! The variant is the [`Tier`] it is made for; the two differ only in the
 //! sinc their result is read through and in how often the formants'
-//! envelope is measured ([`ENVELOPE_HELD`], [`REAL_TIME_ZEROS`]).
+//! envelope is measured (`ENVELOPE_HELD`, `REAL_TIME_ZEROS`).
 //!
 //! # A window
 //!

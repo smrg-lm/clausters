@@ -901,7 +901,7 @@ fn take(to: &mut Region, from: &Region, facet: Facet, mint: &mut Mint) {
 }
 
 /// **`from`'s `facets` written onto each region of `ids`** (paste
-/// attributes): the facets chosen, each whole ([`take`]).
+/// attributes): the facets chosen, each whole (`take`).
 pub fn paste_attributes(
     multitrack: &Multitrack,
     ids: &[NodeId],
