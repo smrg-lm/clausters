@@ -56,6 +56,8 @@ pub struct FaustDef {
     pub params: Vec<ParamSpec>,
     pub num_inputs: usize,
     pub num_outputs: usize,
+    /// What its source declares it is (`declare kind`, `declare tags`).
+    pub declared: clausters_core::graphs::plugin_catalog::Declared,
     /// Each `soundfile` the def declares. The wasm backend moves those fields
     /// to the front of the DSP struct and leaves them for whoever instantiates
     /// it to fill.
@@ -88,6 +90,7 @@ impl FaustDef {
             num_inputs,
             num_outputs,
             soundfiles,
+            declared,
         } = layout;
         if compute == 0 || init == 0 {
             return Err("faust module exports landed at table slot 0".into());
@@ -134,6 +137,7 @@ impl FaustDef {
             params,
             num_inputs,
             num_outputs,
+            declared,
             soundfiles,
         })
     }

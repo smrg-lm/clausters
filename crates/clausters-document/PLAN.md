@@ -1487,10 +1487,6 @@ finished work, where a pending item reads as done.
   missing; the milestone's `PluginReference` (what makes the def again)
   and the plugin's own state (`/plugin_saveState` into `Effect::state`)
   are not written yet.
-- ⬜ **A FaustDef states no kind or tags** *(2026-12-07, landing `O43`)*.
-  A SynthDef and a GraphDef carry their author's `metadata`; a FaustDef is
-  read by its inputs and outputs only, and its source's own declarations
-  (`declare`) are the natural place to read it from.
 
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(found 2026-09-29, with the user, designing

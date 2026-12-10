@@ -1976,3 +1976,15 @@ one before made.
   **Fixed with `O44`:** a region with a pan of its own, or a curve over
   it, is read apart (`read::reads_apart`) as one with effects is, and the
   clip that plays its take pans it, with the curves over its pan.
+
+- ✅ **A FaustDef states no kind or tags** *(2026-12-07, landing `O43`)*.
+  A SynthDef and a GraphDef carry their author's `metadata`; a FaustDef is
+  read by its inputs and outputs only, and its source's own declarations
+  (`declare`) are the natural place to read it from.
+  **Fixed 2026-12-10.** `Declared::declare` reads a declaration written
+  as text (`kind` by its name in any spelling, `tags` apart by commas or
+  spaces), and both ends of a FaustDef go through it: natively the
+  probe walks the instance's global metadata (`metadataCDSPInstance`,
+  bound with its `MetaGlue`), in a page the compiler's JSON (`"meta"`).
+  The catalog lists a FaustDef by them as it does a SynthDef by its
+  metadata; `docs/schemas.md` says how a source states them.

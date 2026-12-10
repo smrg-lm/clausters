@@ -558,6 +558,31 @@ impl Declared {
     pub fn is_empty(&self) -> bool {
         self.kind.is_none() && self.tags.is_empty()
     }
+
+    /// **Reads one of its author's declarations, written as text**, as a
+    /// Faust source writes them (`declare kind "effect";`, `declare tags
+    /// "filter, eq";`): `kind` names a [`Kind`] (`note effect` and
+    /// `note-effect` read as `note_effect`), `tags` lists tags apart by
+    /// commas or spaces. A kind it does not know and any other key say
+    /// nothing.
+    pub fn declare(&mut self, key: &str, value: &str) {
+        match key {
+            "kind" => {
+                let word = value.trim().to_lowercase().replace([' ', '-'], "_");
+                if let Ok(kind) = serde_json::from_value(serde_json::Value::String(word)) {
+                    self.kind = Some(kind);
+                }
+            }
+            "tags" => {
+                for tag in value.split([',', ' ', '\t']).filter(|t| !t.is_empty()) {
+                    if !self.tags.iter().any(|t| t == tag) {
+                        self.tags.push(tag.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// **A def of the server's store, read as a plugin is read**: to the server a
@@ -1161,6 +1186,25 @@ pub fn reference_request(request: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A declaration written as text** reads as the JSON one does: a kind
+    /// by its name in any of its spellings, tags apart by commas or spaces,
+    /// each once; what it does not know says nothing.
+    #[test]
+    fn a_declaration_written_as_text_is_read() {
+        let mut declared = Declared::default();
+        declared.declare("kind", "Note Effect");
+        declared.declare("tags", "filter, eq  filter");
+        declared.declare("author", "someone");
+        assert_eq!(declared.kind, Some(Kind::NoteEffect));
+        assert_eq!(declared.tags, ["filter", "eq"]);
+        declared.declare("kind", "toaster");
+        assert_eq!(
+            declared.kind,
+            Some(Kind::NoteEffect),
+            "an unknown kind says nothing"
+        );
+    }
 
     fn port(id: u32, name: &str, channels: u32, main: bool) -> AudioPort {
         AudioPort {

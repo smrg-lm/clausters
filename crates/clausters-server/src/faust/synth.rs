@@ -65,6 +65,8 @@ pub struct FaustDef {
     pub params: Vec<ParamSpec>,
     pub num_inputs: usize,
     pub num_outputs: usize,
+    /// What its source declares it is (`declare kind`, `declare tags`).
+    pub declared: clausters_core::graphs::plugin_catalog::Declared,
     /// Instances nobody plays, the next synths' (see the module docs).
     idle: Mutex<Vec<Idle>>,
 }
@@ -124,6 +126,7 @@ impl FaustDef {
         // No buffers during the probe: any `soundfile` zone gets a silent
         // placeholder, kept with the idle instance its zones point into.
         let ui = collect_ui(dsp.as_ptr(), None);
+        let declared = collect_declared(dsp.as_ptr());
         let num_inputs = unsafe { ffi::getNumInputsCDSPInstance(dsp.as_ptr()) } as usize;
         let num_outputs = unsafe { ffi::getNumOutputsCDSPInstance(dsp.as_ptr()) } as usize;
         let probed = Idle {
@@ -143,6 +146,7 @@ impl FaustDef {
             params: ui.specs,
             num_inputs,
             num_outputs,
+            declared,
             idle: Mutex::new(vec![probed]),
         })
     }
@@ -476,6 +480,30 @@ unsafe extern "C" fn add_soundfile(
     unsafe { *sf_zone = &*data.soundfile as *const ffi::Soundfile as *mut c_void };
     ui.soundfiles.push(data);
 }
+/// **What a DSP's source declares it is**: its global `declare`s, read
+/// through `Declared::declare`, the rule the page's JSON reading follows
+/// too.
+fn collect_declared(dsp: *mut ffi::llvm_dsp) -> clausters_core::graphs::plugin_catalog::Declared {
+    unsafe extern "C" fn meta(out: *mut c_void, key: *const c_char, value: *const c_char) {
+        if out.is_null() || key.is_null() || value.is_null() {
+            return;
+        }
+        // SAFETY: `out` is the `Declared` below, alive for the walk.
+        let declared =
+            unsafe { &mut *out.cast::<clausters_core::graphs::plugin_catalog::Declared>() };
+        let text = |p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+        declared.declare(&text(key), &text(value));
+    }
+    let mut declared = clausters_core::graphs::plugin_catalog::Declared::default();
+    let mut glue = ffi::MetaGlue {
+        metaInterface: (&raw mut declared).cast(),
+        declare: meta,
+    };
+    // SAFETY: a live instance, and the glue outlives the call.
+    unsafe { ffi::metadataCDSPInstance(dsp, &mut glue) };
+    declared
+}
+
 /// A metadata declaration (`[unit:Hz]`, `[scale:log]`), kept for the widget
 /// added next on the same zone (`add_param`).
 unsafe extern "C" fn declare(

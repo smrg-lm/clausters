@@ -37,6 +37,8 @@ pub struct DefLayout {
     pub num_inputs: usize,
     pub num_outputs: usize,
     pub soundfiles: Vec<SoundfileSlot>,
+    /// What its source declares it is (`declare kind`, `declare tags`).
+    pub declared: clausters_core::graphs::plugin_catalog::Declared,
 }
 
 /// The top level of the compiler's JSON.
@@ -48,6 +50,9 @@ pub struct FaustJson {
     pub outputs: usize,
     #[serde(default)]
     pub ui: Vec<UiNode>,
+    /// The source's global declarations, one key each (`{"kind": "effect"}`).
+    #[serde(default)]
+    pub meta: Vec<std::collections::BTreeMap<String, serde_json::Value>>,
 }
 
 /// One node of the UI tree: a group with items, or a widget.
@@ -122,6 +127,12 @@ impl FaustJson {
         for node in &self.ui {
             walk(node, &mut params, &mut offsets, &mut soundfiles);
         }
+        let mut declared = clausters_core::graphs::plugin_catalog::Declared::default();
+        for (key, value) in self.meta.iter().flatten() {
+            if let Some(value) = value.as_str() {
+                declared.declare(key, value);
+            }
+        }
         DefLayout {
             struct_bytes: self.size,
             params,
@@ -129,6 +140,7 @@ impl FaustJson {
             num_inputs: self.inputs,
             num_outputs: self.outputs,
             soundfiles,
+            declared,
         }
     }
 }

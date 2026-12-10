@@ -786,3 +786,21 @@ fn instances_and_defs_freed_beside_a_compile_do_not_race_it() {
         "{made} instances, {compiles} compiles"
     );
 }
+
+/// **A FaustDef states what it is in its source**: `declare kind` and
+/// `declare tags` are read into its declarations, as a SynthDef's metadata
+/// is, so the catalog lists it by them.
+#[test]
+fn a_faust_def_declares_its_kind_and_tags() {
+    use clausters::clausters_core::graphs::plugin_catalog::Kind;
+    let def = compile_def(
+        "declared",
+        r#"declare kind "analyzer";
+declare tags "meter, loudness";
+process = _ * hslider("gain", 0.5, 0.0, 1.0, 0.001);"#,
+    );
+    assert_eq!(def.declared.kind, Some(Kind::Analyzer));
+    assert_eq!(def.declared.tags, ["meter", "loudness"]);
+    let plain = compile_def("plain", GAIN_SRC);
+    assert!(plain.declared.is_empty(), "a source that states nothing");
+}

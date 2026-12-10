@@ -148,6 +148,19 @@ pub struct UIGlue {
     pub declare: DeclareFun,
 }
 
+/// The callback of a DSP's global metadata walk: one `declare key "value";`
+/// of its source per call.
+pub type MetaDeclareFun =
+    unsafe extern "C" fn(meta: *mut c_void, key: *const c_char, value: *const c_char);
+
+/// C metadata visitor (`CInterface.h`): `metaInterface` is passed back as
+/// the first argument.
+#[repr(C)]
+pub struct MetaGlue {
+    pub metaInterface: *mut c_void,
+    pub declare: MetaDeclareFun,
+}
+
 unsafe extern "C" {
     // ---- lib context (libfaust-signal-c.h) ----
     pub fn createLibContext();
@@ -459,6 +472,7 @@ unsafe extern "C" {
     pub fn getNumInputsCDSPInstance(dsp: *mut llvm_dsp) -> c_int;
     pub fn getNumOutputsCDSPInstance(dsp: *mut llvm_dsp) -> c_int;
     pub fn buildUserInterfaceCDSPInstance(dsp: *mut llvm_dsp, ui: *mut UIGlue);
+    pub fn metadataCDSPInstance(dsp: *mut llvm_dsp, meta: *mut MetaGlue);
     /// The only call allowed on the audio thread.
     pub fn computeCDSPInstance(
         dsp: *mut llvm_dsp,

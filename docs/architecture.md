@@ -198,7 +198,7 @@ third column is empty is a concept with one implementation.
 | Snapping to a grid | `host::structures::boxes::snap`, over `TempoMap::snap_beats` | |
 | A forward FFT, an analysis window | `clausters_core::dsp::fft`, `clausters_core::dsp::window` | |
 | A random stream | `clausters_core::math::rng` | |
-| What a def is to a hand inserting one (its kind, its tags, its width), and the browse over a catalog of them | `clausters_core::graphs::plugin_catalog` (`DefEntry`, read by the server from a def's declared `in` and `out` and its author's `metadata`, `effects_catalog` and `browse`); the engine an application holds lists its store through `HeldEngine::defs` | |
+| What a def is to a hand inserting one (its kind, its tags, its width), and the browse over a catalog of them | `clausters_core::graphs::plugin_catalog` (`DefEntry`, read by the server from a def's declared `in` and `out` and its author's `metadata` (a FaustDef's global `declare`s, through `Declared::declare`), `effects_catalog` and `browse`); the engine an application holds lists its store through `HeldEngine::defs` | |
 | The widget a def's control is set with, and its value as text | `clausters_core::graphs::node_editor` (`widget`, `text`), which the generic node editor binds to a node and an application's effects panel reports to its owner | |
 | A chain of effects in an application: the browser, the chain and the effect's panel | `clausters_apps::effects`, composed by the multitrack over its tracks', regions' and master's chains | |
 | An effect inserted on a strip (its dry copy, the effect in place, the blend a bypass fades) | `clausters_core::graphs::mixer` (`fx_members`, `with_effects`, over the server's open slot, `"open": true`); a mono effect on a wider bus is `mono_graph` | |

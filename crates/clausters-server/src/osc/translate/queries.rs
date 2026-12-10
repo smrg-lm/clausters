@@ -141,12 +141,7 @@ impl CmdTranslator {
         #[cfg(feature = "faust")]
         if let Some(def) = self.faust_defs.get(name) {
             let ports = (def.num_inputs, def.num_outputs);
-            return Some(entry(
-                "faust",
-                ports,
-                false,
-                clausters_core::graphs::plugin_catalog::Declared::default(),
-            ));
+            return Some(entry("faust", ports, false, def.declared.clone()));
         }
         #[cfg(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
