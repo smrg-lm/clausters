@@ -247,29 +247,40 @@ its plan; the plan is where its acceptance is read.
 ### The near work
 
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
-  *(`crates/clausters-apps/PLAN.md`, Future directions and Found by use)*.
-  The multitrack's milestones are done (its two tracks closed, "The
-  multitrack whole: what the field's editors agree on" and "The multitrack
-  editor, whole"). What `X66` left for later is the apps plan's Future
-  directions "Take lanes drawn as rows of the timeline", "The chain of
-  sections played live", "Sections and curve regions drawn where they are",
-  "A section copied carries the lane each track plays" and "The loudness of
-  a master past stereo, and its integrated reading", taken with the next
-  pass over the timeline's drawing.
-  The gaps the region verbs left are taken beside the phase that touches
-  them: "A box does not draw its channel matrix" and "The text inside a
-  reversed box is mirrored" with the next pass over the box's picture, "A
-  script's own playback fits no effect" when a client plays a multitrack on
-  a server of its own, "A join refuses reversed boxes" and "Nothing writes a
-  source's time stamp yet" when their open questions are taken. The
-  mixer's gaps ("A folder does not collapse in the view", "A meter reads
-  after the fader only", "The master's width is not chosen in the window",
-  "A group shares no height, lanes, sends or inserts") are taken together,
-  as one pass over the strips; "A script cannot show a box's processes in
-  the effects panel" goes with "A hand adds no curve over an effect's
-  control", the next pass over the effects panel. "A box read by the phase vocoder is noisy at its
-  start and its end" is taken first of these. The server plan's Future
-  direction "A UGen over the stretch tiers" waits for a use.
+  *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,
+  Future directions and Found by use)*. The multitrack's milestones are
+  done (its two tracks closed, "The multitrack whole: what the field's
+  editors agree on" and "The multitrack editor, whole"). What is left is
+  taken in this order, one pass at a time:
+  1. **The vocoder's edges.** The apps plan's Found by use "A box read by
+     the phase vocoder is noisy at its start and its end", measured first
+     as the entry says.
+  2. **The effects panel.** The apps plan's Found by use "A script cannot
+     show a box's processes in the effects panel", "A hand adds no curve
+     over an effect's control" and "The effects panel reads the catalog
+     when it opens", with the document plan's Found by use "An effect names
+     a plugin by its def alone" and "A FaustDef states no kind or tags":
+     all five are about how an effect is named, listed and reached.
+  3. **The box's picture.** The apps plan's Found by use "A box does not
+     draw its channel matrix" and "The text inside a reversed box is
+     mirrored".
+  4. **The mixer's strips.** The apps plan's Found by use "A folder does
+     not collapse in the view", "A meter reads after the fader only", "The
+     master's width is not chosen in the window" and "A group shares no
+     height, lanes, sends or inserts", as one pass.
+  5. **The timeline's drawing.** What `X66` left for later, the apps plan's
+     Future directions "Take lanes drawn as rows of the timeline", "The
+     chain of sections played live", "Sections and curve regions drawn
+     where they are", "A section copied carries the lane each track plays"
+     and "The loudness of a master past stereo, and its integrated
+     reading".
+
+  Not in the sequence: the document plan's Found by use "A script's own
+  playback fits no effect" is taken when a client plays a multitrack on a
+  server of its own, and "A join refuses reversed boxes" and "Nothing
+  writes a source's time stamp yet" when their open questions are taken.
+  The server plan's Future direction "A UGen over the stretch tiers" waits
+  for a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
