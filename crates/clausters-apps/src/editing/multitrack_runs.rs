@@ -1037,10 +1037,9 @@ impl Editing {
             Kind::Stale | Kind::Route => {}
         }
         // **a curve made or gone changes what its parameter's views read**:
-        // the window is composed again over the buses the engine made
-        if outcome.changed && self.sound(member, tracks, ids) {
-            ran.effects.push(effect("resync", json!({})));
-        }
+        // the window is composed again over the buses the engine made, after
+        // the answer, whose corrections were read before they were made
+        let curves_moved = outcome.changed && self.sound(member, tracks, ids);
         // **The rules every editor plays by** (`clausters_editing::pass`),
         // read off this window's selection and position cursor
         let (range, cursor) = self.multitrack_view(member);
@@ -1182,6 +1181,9 @@ impl Editing {
                 let settled = editor.settle(version);
                 ran.effects.push(effect("echo", json!({"answer": settled})));
             }
+        }
+        if curves_moved {
+            ran.effects.push(effect("resync", json!({})));
         }
         // **The close form's Save** (or Ctrl+S): the multitrack written where it
         // saves, and a close only once it is -- a save that fails keeps the

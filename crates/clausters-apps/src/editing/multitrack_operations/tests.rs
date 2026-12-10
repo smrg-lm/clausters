@@ -3429,19 +3429,26 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     );
     let mt = |f: &Fixture| f.editor().multitrack().clone();
     let effect = mt(&f).chain(ChainOwner::Track(track)).unwrap()[0].clone();
-    let mut tracks = mt(&f).tracks;
-    let mut curve = clausters_document::multitrack::Automation::new(
-        clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f))),
-        clausters_document::Opaque(json!({"owner": format!("fx/{}", effect.id), "port": "room"})),
+    // **a curve made by a gesture**: the window is composed again over its
+    // bus after the answer, whose corrections were read before the engine
+    // made it, so they cannot take the bus back off the views
+    let made = f.gesture(
+        40,
+        7,
+        "curve",
+        json!([track.0.to_string(), format!("fx/{}/room", effect.id), 0.9]),
     );
-    let flat = |at: f64| clausters_document::Point {
-        at: clausters_document::timebase::Second(at),
-        value: 0.9,
-        data: clausters_document::Opaque::none(),
-    };
-    curve.points = vec![flat(0.0), flat(10.0)];
-    tracks[0].automation.push(curve);
-    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let kinds: Vec<&str> = made
+        .effects
+        .iter()
+        .filter_map(|e| e["kind"].as_str())
+        .collect();
+    let resynced = kinds
+        .iter()
+        .rposition(|k| *k == "resync")
+        .expect("composed again");
+    let answered = kinds.iter().rposition(|k| *k == "echo").expect("answered");
+    assert!(answered < resynced, "the answer first: {kinds:?}");
 
     let window = f.editor().clone().window(40, 41);
     let control = find(&window, &|n| n["id"] == ids["fx:ctl:0"]).expect("the room's control");

@@ -242,6 +242,14 @@ code that keeps it lives.
   (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
   in the mixer left the header's dial where it was; over a curve the
   dial read the curve and the fader the track's own value, 1 and 0.36.)*
+- **What the engine makes for an edit reaches the window after the edit's
+  answer.** An answer's corrections are read before the engine makes what
+  the edit asked for (a curve's node and its bus), so a window composed
+  again over what the engine made is composed after the answer, or the
+  answer would put the views back on what was there before. *(Found
+  2026-12-10: a curve made on a track left the header's dial at the
+  track's own value, at the top for a track at unity, until the next
+  composition.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
   mixer, routing and groups are tabs of one panel, one page at a time over
   a stack as tall as its tallest page, so choosing a tab moves nothing
