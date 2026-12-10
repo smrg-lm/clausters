@@ -1191,10 +1191,11 @@ impl Host {
             self.window_sources.insert(def_id, source);
         }
         diag::info!("audio: opened window {def_id}");
-        // **the opener is answered once the window is there**: the
-        // application publishes it in answer to the binding, so the answer
-        // goes round its thread behind that, and a script's next step finds
-        // the window
+        // **the opener is answered once the window is there and its file
+        // open**: the application publishes it in answer to the binding, so
+        // the answer goes round its thread behind that, where it waits for
+        // the open's work, and a script's next step finds the window and
+        // acts on the file
         if let Some((to, seq)) = opener
             && let Some(audio) = self.audio.as_mut()
             && audio

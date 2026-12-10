@@ -1596,6 +1596,59 @@ fn answered(host: &mut Host, first: Vec<HostEffect>, seq: i32) -> Value {
     }
 }
 
+/// **A client is answered once the file is open**, not when the window
+/// appears: the open reads the take into the engine, and a script's next
+/// step acts on the file, which pending work would refuse.
+#[test]
+fn a_client_s_open_is_answered_once_the_file_is_open() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    // a minute of samples, whose open outlasts the window appearing
+    let path = take("opening", 48_000 * 60);
+    let mut host = host();
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_998)));
+    let options = json!({"path": path, "title": "take"}).to_string();
+    let first = door(
+        &mut host,
+        GUI_APP_OPEN,
+        vec![
+            OscType::Int(1),
+            OscType::String("audio".into()),
+            OscType::String(options),
+        ],
+        client,
+    );
+    let opened = answered(&mut host, first, 1);
+    let window = opened["ok"]["window"].as_i64().expect("a window") as i32;
+    // no settling: the answer came after the open's work
+    let actions = ask(&mut host, window, json!({"query": "actions"}));
+    assert_eq!(actions["save"]["pending"], false, "{actions}");
+    // a save that writes a copy, which work pending on the take would refuse
+    let out =
+        std::env::temp_dir().join(format!("host-audio-opening-out-{}.wav", std::process::id()));
+    let save = json!({"do": {"verb": "save",
+            "request": {"path": out.to_string_lossy(), "format": "int16"}}});
+    let first = door(
+        &mut host,
+        GUI_APP_CALL,
+        vec![
+            OscType::Int(2),
+            OscType::Int(window),
+            OscType::String(save.to_string()),
+        ],
+        client,
+    );
+    let saved = answered(&mut host, first, 2);
+    assert_eq!(
+        saved["ok"]["destination"]["path"],
+        json!(out.to_string_lossy()),
+        "{saved}"
+    );
+    host.close_audio(window);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&out);
+}
+
 /// **A client opens the audio editor through the door and is its
 /// handler**: the open answers the window once it opened, a member's
 /// verb and a query are answered, a save that renders is answered when

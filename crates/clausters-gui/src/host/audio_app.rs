@@ -477,6 +477,11 @@ struct App {
     /// A door's actions waiting on a render, by the token they started with,
     /// and the window each was asked through.
     asked: HashMap<u64, (i32, Reply)>,
+    /// **The windows whose file is still opening**, by the token their open
+    /// started with, and the openers' answers held until it lands: a script
+    /// answered as the window appears acts on the file at once, and an edit
+    /// of a file still opening is refused.
+    opening: HashMap<i32, (u64, Vec<(ClientId, i32)>)>,
     next_token: u64,
     out: Said,
     /// **The document a quit is saving**: its window and which of its files,
@@ -644,6 +649,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         editing,
         windows: HashMap::new(),
         asked: HashMap::new(),
+        opening: HashMap::new(),
         next_token: 1,
         out,
         quit_saves: None,
@@ -865,6 +871,16 @@ impl App {
                 call,
                 reply,
             } => self.call(def_id, &call, reply),
+            ToApp::After {
+                def_id,
+                call,
+                to,
+                seq,
+            } if call["opened"].is_i64() && self.opening.contains_key(&def_id) => {
+                if let Some((_, held)) = self.opening.get_mut(&def_id) {
+                    held.push((to, seq));
+                }
+            }
             ToApp::After {
                 def_id,
                 call,
@@ -1569,7 +1585,7 @@ impl App {
         if let Some(save_to) = save_to {
             action["saveTo"] = json!(save_to);
         }
-        let ran = self.app.act(&mut self.editing, member, action, 0, None);
+        let ran = self.open_run(def_id, member, action);
         let mut first = Ran {
             member,
             token: 0,
@@ -1584,6 +1600,37 @@ impl App {
             .effects
             .push(json!({"kind": "transport", "transport": transport}));
         self.said(def_id, first, true);
+    }
+
+    /// **A window's file opened**, by its own token: when the open waits on
+    /// work (its takes read into the engine), the openers' answers wait
+    /// with it ([`App::opening`]).
+    fn open_run(&mut self, def_id: i32, member: MemberId, action: Value) -> Ran {
+        let token = self.next_token;
+        self.next_token += 1;
+        let ran = self.app.act(&mut self.editing, member, action, token, None);
+        if ran.end.is_none() {
+            self.opening.insert(def_id, (token, Vec::new()));
+        }
+        ran
+    }
+
+    /// The openers of window `def_id` answered, its file open or not.
+    fn opened(&mut self, def_id: i32) {
+        let Some((_, held)) = self.opening.remove(&def_id) else {
+            return;
+        };
+        for (to, seq) in held {
+            self.out.send(
+                self.editing.said(),
+                FromApp::After {
+                    def_id,
+                    call: json!({ "opened": def_id }),
+                    to,
+                    seq,
+                },
+            );
+        }
     }
 
     /// The window's ids bound: the window synced, drawn, and its file opened.
@@ -1622,9 +1669,7 @@ impl App {
                         "title": title}),
                 );
                 // its own transport, taken now: what its play cursor reads
-                let ran = self
-                    .app
-                    .act(&mut self.editing, member, json!({"verb": "open"}), 0, None);
+                let ran = self.open_run(def_id, member, json!({"verb": "open"}));
                 let mut first = Ran {
                     member,
                     token: 0,
@@ -1643,9 +1688,7 @@ impl App {
                 let sync = json!({"verb": "sync", "window": def_id, "title": title, "path": file,
                     "asks": asks});
                 self.member_call(member, sync);
-                let ran = self
-                    .app
-                    .act(&mut self.editing, member, json!({"verb": "open"}), 0, None);
+                let ran = self.open_run(def_id, member, json!({"verb": "open"}));
                 let mut first = Ran {
                     member,
                     token: 0,
@@ -1671,12 +1714,10 @@ impl App {
             effects: vec![json!({"kind": "publish"})],
             end: Some(Ok(Value::Null)),
         };
-        let ran = self.app.act(
-            &mut self.editing,
+        let ran = self.open_run(
+            def_id,
             member,
             json!({"verb": "open", "empty": empty, "window": true}),
-            0,
-            None,
         );
         first.effects.extend(ran.effects);
         first.end = ran.end;
@@ -1851,10 +1892,18 @@ impl App {
                 (Some(reply), Some(end)) => Some((reply, ended(end))),
                 _ => None,
             };
+            let opened = ran.end.is_some()
+                && self
+                    .opening
+                    .get(&def_id)
+                    .is_some_and(|(token, _)| *token == ran.token);
             // the window first: a client answered acts on what it drew
             self.said(def_id, ran, say);
             if let Some((reply, answer)) = answered {
                 self.answer(reply, answer);
+            }
+            if opened {
+                self.opened(def_id);
             }
             hands |= hand;
         }
@@ -2224,6 +2273,8 @@ impl App {
             }
             self.outlived.push(window.workspace);
         }
+        // its openers answered: what they find is a window that closed
+        self.opened(def_id);
         let editing = &self.editing;
         self.outlived
             .retain(|workspace| editing.reads_under(workspace.path()));

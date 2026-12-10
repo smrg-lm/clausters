@@ -536,6 +536,11 @@ code that keeps it lives.
   adds a strip, a send or a group composes the window again. A fader a
   script moved drawn where it was is how this was found, by a check of the
   mixer.
+- **A script's open is answered once the file is open**, not when the
+  window appears: what the open reads into the engine is read, so the
+  script's next call (a process, a save) acts on the file instead of being
+  refused for work pending on it. An audio editor opened over a mixdown
+  and processed on the next line is how this was found.
 - **An edit's policy is an argument of the verb, never a field of the
   edit.** What a delete closes up, what an overlap does, whether automation
   follows and what a paste does to what is under it are passed to the verb

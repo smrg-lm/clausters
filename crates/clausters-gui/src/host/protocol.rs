@@ -230,7 +230,7 @@ pub const GUI_CLOSED: &str = "/gui_closed";
 /// owns**. `app` names which (`"audio"`, the audio editor) and `json` its
 /// options (`{"path", "title"}`). Answered by [`GUI_APP_REPLY`] with the
 /// window it opened in, `{"ok": {"window": id}}`, which is the handle every
-/// later call names. The window is the host's: its gestures are answered
+/// later call names, once its file is open. The window is the host's: its gestures are answered
 /// here and reach no client, and the client that opened it is told
 /// [`GUI_CLOSED`] when it goes.
 pub const GUI_APP_OPEN: &str = "/gui_app_open";
