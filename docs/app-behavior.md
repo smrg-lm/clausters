@@ -498,7 +498,11 @@ code that keeps it lives.
   without counting as an edit of the take. It keeps its place in the dock
   the same way: a window whose menu the dock's bar shows goes on showing it
   there and draws no bar of its own, not even for a frame, and the dock's
-  bar shows the menu as the new tree has it.
+  bar shows the menu as the new tree has it. A multitrack's boxes are such
+  views: a window its owner composes again (an effect bypassed, a strip
+  added) keeps every take its boxes drew. *(Found 2026-12-10: the boxes
+  went empty for a moment on every bypass, the multitrack element built
+  anew with none of its takes until each was read again.)*
 - **Every application's window asks before a close loses its work**, by
   one reading (`closing::window_asks`): it asks where it holds its work
   alone and has its close form, whichever way it is closed (its own close,

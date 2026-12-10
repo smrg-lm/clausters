@@ -2419,6 +2419,47 @@ fn a_take_is_asked_for_once_and_again_when_forgotten() {
     assert!(mt.ask_takes(false).is_empty());
 }
 
+/// **A window composed again keeps what its boxes drew.** An owner that
+/// composes its window again (a panel's row, an effect bypassed) builds the
+/// element anew, and its takes were drawn empty until each was read again
+/// (found 2026-12-10: the boxes blinked on every bypass). The new element
+/// carries each take as it was drawn and asks for none of them again.
+#[test]
+fn a_window_composed_again_keeps_what_its_boxes_drew() {
+    let mut was = multitrack();
+    assert_eq!(was.ask_takes(true), vec![0]);
+    was.bulk_of(
+        0,
+        Loaded::Raw {
+            samples: vec![0.25; 4096],
+            channels: 1,
+        },
+    );
+    assert!(was.takes.contains_key(&0), "drawn");
+
+    let mut now = multitrack();
+    assert!(now.takes.is_empty(), "built anew, it holds nothing");
+    assert!(now.carry_resolved(&was), "the take is carried");
+    assert!(now.takes.contains_key(&0));
+    assert!(
+        now.views.contains_key("a") && now.views.contains_key("b"),
+        "and every box views it"
+    );
+    assert!(
+        now.ask_takes(false).is_empty(),
+        "nothing is read again: {:?}",
+        now.ask_takes(true)
+    );
+
+    // a window whose boxes name another buffer carries nothing of it
+    let mut other = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 5]}"#,
+    ));
+    assert!(!other.carry_resolved(&was));
+    assert_eq!(other.ask_takes(false), vec![5]);
+}
+
 /// **Buffer 0 is a buffer.** It is the first one an allocator hands out, so
 /// a zero sentinel would make the first take a script loads the one take it
 /// cannot draw -- which is exactly how this was found, by eye, on the first

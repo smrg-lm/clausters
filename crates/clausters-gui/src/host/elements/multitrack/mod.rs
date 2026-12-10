@@ -580,6 +580,10 @@ impl Element for Multitrack {
         &[]
     }
 
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         self.apply_prop(key, v)
     }
@@ -1029,6 +1033,56 @@ impl Samples for Multitrack {
 
     fn forget_take(&mut self, bufnum: i32) -> bool {
         self.asked.remove(&bufnum)
+    }
+
+    /// **What the boxes drew, carried across a redefine**: an owner
+    /// composing its window again (a panel's row, a bypass) builds this
+    /// element anew, and its takes' pictures would be gone until each was
+    /// read again, a frame or more of empty boxes. Each take carries by its
+    /// body's own rule ([`SignalElement`]'s), the one a change of view uses:
+    /// a list's take by its key and its summary, a take of a server buffer
+    /// whole, as it was. A list that changed is read again, drawn as it was
+    /// until the new one comes.
+    fn carry_resolved(&mut self, from: &dyn Element) -> bool {
+        let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Multitrack>()) else {
+            return false;
+        };
+        let mut carried = false;
+        for (source, body) in &mut self.takes {
+            let Some(old) = was.takes.get(source) else {
+                continue;
+            };
+            if body.carry_resolved(old) {
+                carried = true;
+                if was.listed.get(source) == self.listed.get(source)
+                    && let Some(bufnum) = body.source_buffer()
+                    && was.asked.contains(&bufnum)
+                {
+                    self.asked.insert(bufnum);
+                }
+            }
+        }
+        // a server buffer's take is made when its samples arrive, so the
+        // new element has none of its own: the one drawn is the one kept
+        let boxed: HashSet<i32> = self.every_box().map(|c| c.source).collect();
+        for (source, old) in &was.takes {
+            if self.takes.contains_key(source)
+                || self.listed.contains_key(source)
+                || was.listed.contains_key(source)
+                || !boxed.contains(source)
+            {
+                continue;
+            }
+            self.takes.insert(*source, old.clone());
+            if was.asked.contains(source) {
+                self.asked.insert(*source);
+            }
+            carried = true;
+        }
+        if carried {
+            self.sync_views();
+        }
+        carried
     }
 
     /// **The bodies drawn from their files' peaks**: each names a list,
