@@ -67,10 +67,11 @@
 //! Three details keep it on them: each pass raises the target twice as far
 //! as the shortfall (the paper's acceleration), the log spectrum stands no
 //! lower than 60 dB under the window's loudest bin, and it stands at the
-//! lowest partial's level below that partial, down to DC. Without the last
-//! two the empty stretches pull the smooth envelope down, and it rises past
-//! the peak after them: a voice shifted with its formants kept came out
-//! with its lowest partial up to 15 dB too loud.
+//! lowest partial's level below that partial, down to DC, and at the
+//! highest one's above it, up to Nyquist. Without them the empty stretches
+//! pull the smooth envelope down: a voice shifted with its formants kept
+//! came out with its lowest partial up to 15 dB too loud, and a single tone
+//! shifted up faded by 20 to 45 dB.
 
 use std::collections::BinaryHeap;
 use std::collections::VecDeque;
@@ -491,6 +492,21 @@ impl Vocoder {
                 *l = l.max(level);
             }
         }
+        // and above the highest partial likewise, up to Nyquist, past the
+        // last bin above the floor (where the spectrum ended, not where it
+        // grew weak): a partial moved up past it keeps its level rather than
+        // falling down a slope that only says the spectrum ended (a single
+        // tone kept at its formants would otherwise fade as it rises)
+        let empty = floor.ln() + 1e-6;
+        if let Some(mut last) = log.iter().rposition(|&l| l > empty) {
+            while last > 0 && log[last - 1] > log[last] {
+                last -= 1;
+            }
+            let level = log[last];
+            for l in &mut log[last + 1..] {
+                *l = l.max(level);
+            }
+        }
         let envelope = self.true_envelope(&log);
         let q = self.transposition;
         (0..bins)
@@ -795,7 +811,8 @@ mod tests {
         }
     }
 
-    /// **Transposed, a tone moves by the transposition** and lasts as long.
+    /// **Transposed, a tone moves by the transposition**, lasts as long and
+    /// keeps its level, its formants kept.
     #[test]
     fn a_transposed_tone_moves() {
         let mut tone = Tone {
@@ -815,6 +832,10 @@ mod tests {
         assert!(s.read(48_000.0, 0, &mut tone, &mut out));
         let f = frequency(&out, 48_000.0);
         assert!((f - 330.0 * q).abs() < 1.5, "{f}");
+        // a single tone has no envelope but itself: kept at its formants,
+        // it moves at its level rather than down the envelope's slope
+        let level = rms(&out);
+        assert!((level - 0.5 / 2f64.sqrt()).abs() < 0.03, "{level}");
     }
 
     /// Harmonics of one fundamental at one level: a flat envelope.
