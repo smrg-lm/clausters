@@ -1876,7 +1876,7 @@ one before made.
   - **A quick link is the window's** (`X64`), never stored; the document
     gives it `links::propagate_quick` and `linked_regions` takes it.
 
-- ⬜ **O46 - Render, one verb, and a region's processes.** With `X65`. The
+- ✅ **O46 - Render, one verb, and a region's processes.** With `X65`. The
   design's points 13, 14 and 16.
   - The **render planner** in the shared crates: from a scope, a tap, a
     result, the originals' fate, the tail, the format and the tier, the
@@ -1891,6 +1891,40 @@ one before made.
   checked against a real-time capture where the tier is the same; a process
   changed in the middle of a list re-renders the rest; clearing the list
   keeps the sound and drops the intermediate sources.
+
+  **Decided in landing:**
+  - **The planner is `multitrack::render`**: a `Render` of four axes and a
+    tail (`Scope` session, range, tracks or regions; `Tap` source, clip,
+    pre-fader, post-strip, through the master or the master; `Destination`
+    a file, a file per track or per region, in place, a new track or a new
+    lane; `Originals` kept, muted or removed), and `plan` answers its `Job`s:
+    a multitrack to sound, with the scope kept and every stage past the tap
+    made neutral, its span and its width. `land` states what the rendered
+    files leave as one edit. Mixdown, stems, glue, render in place and
+    consolidation are constructors of `Render`, not verbs of their own.
+  - **A job is sounded as the multitrack plays**: `clausters_editing::render`
+    turns it into the OSC score of the multitrack's own playback (the same
+    node plan, the tracks read through the document's `PlacedList`, the
+    store's defs sent first), so a render is what was heard at its tap. A
+    mixdown equals the real-time capture of the same multitrack within
+    1e-6. **There is one tier** until `X67` gives the offline one its own
+    algorithms; the form names none.
+  - **A freeze keeps its render on the multitrack** (`Frozen` on the
+    track): the track plays it, after its effects and before its fader,
+    through `played`, which the node plan and the reads take every
+    multitrack through, and an unfreeze forgets it. Its regions and its
+    effects stay as they were.
+  - **A region's processes are rendered from the original, whole**
+    (`Processed`): the source it read before the first process, a second
+    past each edge (`HANDLE`) for what a trim reveals, the whole list in
+    one render. A list changed anywhere renders the list again from that
+    source, so there are no intermediate sources to drop: each change makes
+    one render and the one before is unreferenced. An empty list puts the
+    original back, and `clear_processes` forgets the list and keeps reading
+    the last render.
+  - **The audio editor's process is the same module**: `processing` builds
+    the lone-region multitrack a list sounds over a take's span, which the
+    region's `process` and the audio editor's both render.
 
 - ⬜ **O47 - Time, curve regions and the rest of the model.** With `X66`.
   The **timebase** of a track (a region's is `O42`'s); **sections** (named

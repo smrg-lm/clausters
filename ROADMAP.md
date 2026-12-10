@@ -246,17 +246,16 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The multitrack, whole: `O46`-`O47` with `X65`-`X67`**
+- ⬜ **The multitrack, whole: `O47` with `X66`-`X67`**
   *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
   field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
   multitrack editor, whole")*. The design is in the first: one track over
   three relations, a region's facets and the behaviour table, curves by
   owner and port, the area and the policies, effects as defs in one catalog,
   routing, link sets, render as one verb. **Taken in the phases' order**,
-  each pair closing together: render (`O46` with `X65`), then
-  `O47`/`X66`. **Why this order:** each
-  later phase stands on the facets the earlier ones made. `X67` (stretch,
-  pitch and resampling) opens on its survey and can run beside any of them.
+  each pair closing together: `O47`/`X66`, the last. **Why this order:**
+  it stands on the facets the earlier ones made. `X67` (stretch, pitch and
+  resampling) opens on its survey and can run beside it.
   The gaps the region verbs left are taken beside the phase that touches
   them: "A box does not draw its channel matrix" and "The text inside a
   reversed box is mirrored" with the next pass over the box's picture, "A
@@ -266,7 +265,9 @@ its plan; the plan is where its acceptance is read.
   mixer's gaps ("A folder does not collapse in the view", "A meter reads
   after the fader only", "The master's width is not chosen in the window",
   "A group shares no height, lanes, sends or inserts") are taken together,
-  as one pass over the strips, after `O47`/`X66`.
+  as one pass over the strips, after `O47`/`X66`; "A script cannot show a
+  box's processes in the effects panel" goes with "A hand adds no curve
+  over an effect's control", the next pass over the effects panel.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

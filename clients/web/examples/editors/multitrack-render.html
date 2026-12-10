@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: rendering a multitrack</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+      #audio { width: 1000px; max-width: 100%; height: 360px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">Rendering a multitrack: a mixdown, a frozen track and an
+offline process.
+
+A render plays the multitrack offline, the same score the transport plays, and
+writes what it heard to files. What it plays (the session, a range, some
+tracks, some regions), where it listens (a box's output, a track's after its
+effects, the master) and where the files land (a file, a file per track, a new
+track, in place) are three choices of one form, File &gt; Render...; the usual
+ones have a name of their own: the <b>mixdown</b> (File &gt; Export &gt;
+Mixdown...), the master to one file; <b>freeze</b> (the <code>F</code> toggle
+in a track's header), the track playing a render of itself, after its effects,
+its regions and effects kept as they are for unfreezing to play again; and a
+<b>process</b> (the box's <i>processes</i> chain in the Effects panel), effects
+rendered into what a box reads, over the source it read before its first
+process, so a list changed later renders again from that source and nothing
+is rendered twice over itself.
+
+The audio editor renders a take the same way: Process &gt; Processes shows the
+same browser and chain right of the take, and Process &gt; Apply processes
+renders that list over the selection, or over the whole take.
+
+The page sends a low-pass filter (<code>darken</code>), renders a take of a
+chord, places it on a track and then, as a script: the mixdown, written in
+<code>out/</code>; the filter applied to the box as a process, its cutoff low;
+the track frozen; the mixdown opened in the audio editor and the filter applied
+to it there. Every render that changes the multitrack or the take is one entry
+of its history.
+
+What to do in the windows: <b>play</b> the multitrack, and the track plays its
+frozen render, the box darker than the chord in the mixdown; <b>unfreeze</b>
+the track (<code>F</code> in its header) and freeze it again, Ctrl+Z taking
+back each; unfrozen, click the box and choose its <i>processes</i> chain at the
+top of the <b>Effects panel</b>, then move the filter's <i>freq</i>, and each
+move renders the box again from its source; in the <b>audio editor</b>,
+select a part of the mixdown, change the filter in the Processes panel and
+press Process &gt; Apply processes.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <div id="audio"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_render.py,
+      call for call: the same effect sent, the same take rendered offline and
+      written as the same file, the same multitrack saved, the same mixdown,
+      process and freeze, and the same mixdown opened in the audio editor and
+      processed. The files are in the page's own storage (the origin private
+      file system, `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-render.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { control, in_, lpf, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { Effect } from "../../dist/document.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const TAKE_DUR = 4.0;
+
+      // ---- an effect ----
+      // It reads the bus its `in` names and writes the one its `out` names in
+      // place, which makes it an effect to the catalog, a process as much as
+      // an insert of a chain.
+      async function effects(server) {
+        const darken = new SynthDef("darken", replaceOut(
+          control("out"),
+          lpf(in_(control("in")),
+              control("freq", 1200.0, { min: 200.0, max: 8000.0, warp: "exp", unit: "Hz" }))));
+        darken.metadata = { tags: ["filter"] };
+        await darken.send(server);
+      }
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function gentake(name, expr, secs = TAKE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_render-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- a take on disk ----
+        // A chord of three tones.
+        const CHORD = await gentake("chord", sine(523.25).add(sine(659.25)).add(sine(783.99)).mul(0.2));
+
+        // ---- the multitrack ----
+        // The effect sent to the session's server, which keeps it where the
+        // multitrack's engine finds it; the chord placed on a track.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_render.clmt");
+
+        const session = await Session.embed();
+        await effects(session.server);
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "render", stage: $("stage") });
+
+        const chord = (await editor.importAudio([CHORD], { place: false }))[0];
+        await editor.place(chord, { at: 0.5 });
+        const track = editor.multitrack.tracks.item(0);
+        const box = track.takeLanes.item(0).regions.item(0);
+
+        // ---- renders, by a script ----
+        // The mixdown writes a file and changes nothing; the process and the
+        // freeze are each one entry of the history.
+        const MIX = "out/multitrack_render-mix.wav";
+        log(`${(await editor.mixdown(MIX, { tail: 0.5 })).files}`);
+        await editor.process(box, [new Effect("darken", { values: { freq: 600.0 } })]);
+        log(`${box.processes.map((e) => `${e.defName} ${JSON.stringify(e.values)}`)}`);
+        await editor.freeze(track);
+        log(`frozen: ${track.frozen}`);
+
+        await editor.setEffectsPanel(true);
+
+        // ---- the mixdown in the audio editor ----
+        // The same filter, applied to the whole take from the editor's own
+        // list of processes, which its panel shows.
+        const audio = await gui.openApp(await SoundFile.open(MIX), { title: "mixdown", stage: $("audio") });
+        await audio.process([new Effect("darken")]);
+        await audio.showProcesses();
+
+        log("play the multitrack, and apply the processes in the audio editor");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the windows are on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        Promise.all([editor.wait(), audio.wait()]).then(() => log("the windows are closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

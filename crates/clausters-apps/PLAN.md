@@ -3205,7 +3205,7 @@ default and absolutely with a modifier, as the field does.
     those, and a script's edit that adds a strip, a send or a group
     composes the window again (`docs/app-behavior.md`).
 
-- ⬜ **X65 - Render, and a region's processes.** With `O46`. Freeze and
+- ✅ **X65 - Render, and a region's processes.** With `O46`. Freeze and
   unfreeze in the header; render in place, glue, stems and mixdown from the
   File and Edit menus with one dialog over the render's axes; an offline
   process applied to regions, its **list** in the inspector (change one,
@@ -3218,6 +3218,33 @@ default and absolutely with a modifier, as the field does.
   **Acceptance:** each render by the hand and by a script; a frozen track
   plays its render and unfreezes; a process list edited in the middle
   re-renders; the audio editor applies a process through the same module.
+
+  **Decided in landing:**
+  - **A render is one operation of the window** (`Command::Render`): File >
+    Export > Mixdown... and Stems..., Edit > Glue and Render in place...,
+    Process > Render... (the one form over the render's axes), Freeze,
+    Unfreeze and Clear the processes, and the header's `F` toggle. What
+    lands is one entry of the history; a mixdown or stems change nothing.
+  - **A region's processes are a chain of the effects panel**, not of the
+    inspector: the panel's chain chooser offers the held box's
+    *processes* beside its effects, and the browser, the controls and the
+    order are the effects' own. Each change of that chain renders the list
+    again (`O46`).
+  - **The audio editor's processes reuse the same panel**: Process >
+    Processes shows the effects' browser and chain right of the take
+    (`effects` and `panels`), and Process > Apply processes renders the
+    list in hand over the selection, or the whole take, through
+    `render::processing`, one undo step. **The list is window state**, kept
+    while the window lives and in no history; what an apply rendered is.
+  - **The verbs**, named alike in both clients: `render`, `mixdown`,
+    `stems`, `render_in_place`, `glue`, `freeze`, `unfreeze`, `process`
+    and `clear_processes` on the multitrack's handler, `process`,
+    `show_processes` and `hide_processes` on the audio editor's; on the
+    structure, `Region.processes` and `Track.frozen`.
+  - **An open is answered once its file is open**: the mixdown opened in
+    the audio editor and processed on the next line was refused for the
+    open's pending work, so the host now answers `/gui_app_open` after it
+    (`docs/app-behavior.md`).
 
 - ⬜ **X66 - Takes, time and the rest.** With `O47`. Comping completed
   (promote a span from a lane, move a seam, explode lanes to tracks, collapse
@@ -3837,7 +3864,11 @@ holds what is open.
   audio editor's spectrogram settings), its widgets named by the
   application, numbered by the caller with the dialogs' and read as the
   application's verbs; the spectrogram settings are the first one the
-  View menu shows and hides.
+  View menu shows and hides. *Since 2026-12-09 (`X65`)* a process's
+  options have a panel: Process > Processes docks the effects' browser and
+  chain beside the take, its list applied by *Apply processes*. The gain
+  envelope is not in it yet: its curve, its preview and its Cancel are
+  this entry's still.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
@@ -3882,7 +3913,10 @@ holds what is open.
   eighth decision), and Edit holds only *Apply gain envelope*. *Since
   2026-10-25* the gain curve's entries (*Edit audio*, *Edit gain envelope*,
   *Apply gain envelope*) are in Process beside *Reverse*, so Edit holds no
-  process; the one Apply is still the open question.
+  process; the one Apply is still the open question. *Since 2026-12-09
+  (`X65`)* Process also holds *Processes* and *Apply processes*, an Apply
+  for a list of effects in a panel; whether the gain envelope becomes a
+  process of that list, so one Apply renders both, is what is left.
 
 - ⬜ **A roll may need its tempo and its barlines as parameters** *(the
   user, 2026-10-06, hearing the page of a sequence against the rolls over
@@ -4062,6 +4096,13 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **A script cannot show a box's processes in the effects panel**
+  *(2026-12-09, landing `X65`)*. The panel's chain chooser offers a held
+  box's *processes*, and the window takes `{"processes": id}` as a chain's
+  owner, but neither client names that owner: `show_effects` and the
+  effects verbs take the master, a track or a region, so a script sets a
+  box's processes with `process` and cannot show or edit that chain as the
+  hand does. The example over the render leaves choosing it to the hand.
 - ⬜ **A hand adds no curve over an effect's control** *(2026-12-07,
   landing `X62`)*. A curve over `fx/<id>` is heard and a script adds one,
   but the menu over the tracks offers a curve over each strip control
