@@ -21,7 +21,7 @@ use crate::host::widget::Range;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
 };
-use crate::host::widget::size::{Natural, body_inset, text_box};
+use crate::host::widget::size::{Natural, body_inset};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
@@ -107,7 +107,7 @@ impl Element for Knob {
             .range
             .label
             .as_deref()
-            .map_or(0.0, |t| text_box(t, size, m));
+            .map_or(0.0, |t| controls::caption_w(t, size, m));
         let w = (controls::knob_disc_d(&self.range, m) + body_inset(m))
             .max(label)
             .max(controls::readout_w(&self.range, size, m));

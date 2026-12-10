@@ -247,10 +247,12 @@ track or box works on each channel apart.
 ## The mixer
 
 **View → Mixer** (`Alt+M`) shows a **strip** for each track under the
-tracks, the master's first, on the left. The mixer is seen at its whole
-height whatever the window's size (the tracks above give way to it) and
-scrolls sideways when its strips, the routing grid and the groups beside
-it are wider than the window. A strip is the track itself, never a copy:
+tracks, the master's first, on the left. The panel under the tracks has
+a tab for each of its pages, **Mixer**, **Routing** when it is shown and
+**Groups**, one page at a time; it is seen at its whole height whatever
+the window's size (the tracks above give way to it), keeps that height
+whichever tab is chosen, and scrolls sideways when the page is wider than
+the window. A strip is the track itself, never a copy:
 moving its fader moves the header's, in every window over the multitrack,
 and each change is one step of the history.
 
@@ -288,15 +290,15 @@ reaches, and a group soloed is heard with the tracks that feed it.
 **Track → Exclusive solo** makes a solo let go of every other one. A track's
 own mute is kept under a solo.
 
-**View → Routing** (`Alt+R`) adds the **routing grid** right of the
-strips: a row per track against a column per destination, the master and
+**View → Routing** (`Alt+R`) adds the **routing grid** as a tab of its
+own, chosen as it is shown: a row per track against a column per destination, the master and
 each bus, each named over its column; a cell is lit where the track
 reaches that destination, by its output or a send. Turning a bus's cell on adds a
 send after the fader; turning it off takes the send away.
 
 **Groups.** A group is tracks that share what is done to one of them.
 **Track → Group the held tracks** makes one of the tracks of the boxes
-held; the mixer lists the groups right of its strips as a table, a row
+held; the Groups tab lists them as a table, a row
 per group under the names of what it may share, each switched on in its
 column:
 

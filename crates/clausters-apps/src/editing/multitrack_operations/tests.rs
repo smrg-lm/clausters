@@ -3428,25 +3428,30 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["mx:0:level"])));
     assert!(window.contains(r#""Master""#), "the master's strip");
-    // **a strip under the tracks, scrolled sideways only**: the mixer's
-    // sections side by side, the master's strip first
+    // **a strip under the tracks, scrolled sideways only**: the mixer, the
+    // routing and the groups as tabs over one stack, the master's strip
+    // first; the routing shown is the tab in view
     f.gesture(39, 30, "routing_panel", json!([]));
     let window = f.editor().clone().window(40, 41);
     let band = find(&window, &|n| n["type"] == "plane" && n["axis"] == "x").expect("the band");
     assert_eq!(band["flow"], "row");
-    assert!(band.get("h").is_none(), "as tall as its sections");
-    let titles: Vec<&str> = band["children"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|s| s["title"].as_str())
-        .collect();
-    assert_eq!(titles, ["Mixer", "Routing", "Groups"]);
-    let strips = &band["children"][0]["children"];
-    let first = find(strips, &|n| n["frame"] == true).expect("a strip");
+    assert!(band.get("h").is_none(), "as tall as its pages");
+    let tabs = find(band, &|n| n["view"] == "tabs").expect("the tabs");
+    assert_eq!(tabs["options"], json!(["Mixer", "Routing", "Groups"]));
+    assert_eq!(tabs["index"], 1, "the routing, as it was shown");
+    let stack = find(band, &|n| n["flow"] == "stack").expect("the pages");
+    assert_eq!(stack["index"], 1);
+    let first = find(&stack["children"][0], &|n| n["frame"] == true).expect("a strip");
     assert_eq!(first["children"][0]["text"], "Master", "the master first");
-    let grid = find(&band["children"][1], &|n| n["flow"] == "grid").expect("a grid");
+    let grid = find(&stack["children"][1], &|n| n["flow"] == "grid").expect("a grid");
     assert_eq!(grid["children"][0]["text"], "From / To");
+    // a tab chosen turns the stack's page, and composes nothing again
+    let chosen = f.gesture(ids["mx:tabs"], 32, "2", json!([2]));
+    let told = json!(chosen.effects).to_string();
+    assert!(
+        told.contains(&format!(r#""widget":{}"#, ids["mx:pages"])) && told.contains(r#""index":2"#),
+        "{told}"
+    );
     f.gesture(39, 31, "routing_panel", json!([]));
 
     // a group from a send of the first track, by a script

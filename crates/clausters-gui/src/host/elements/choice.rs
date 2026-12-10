@@ -22,13 +22,14 @@ use serde_json::{Map, Value};
 use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::choice::{self, Part, View};
+use crate::host::graphics::controls;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
     Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, PopupRequest,
 };
 use crate::host::widget::parse;
-use crate::host::widget::size::{Natural, label_strip, text_box};
+use crate::host::widget::size::{Natural, label_strip};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -263,7 +264,10 @@ impl Element for Choice {
     fn hug(&self, m: &Metrics, scale: f32) -> Natural {
         let size = self.text_size * scale;
         let body = choice::body_w(self.view, &self.options, size, m) + 2.0 * m.pad;
-        let label = self.label.as_deref().map_or(0.0, |t| text_box(t, size, m));
+        let label = self
+            .label
+            .as_deref()
+            .map_or(0.0, |t| controls::caption_w(t, size, m));
         (Some(body.max(label)), self.natural(m, scale).1)
     }
 

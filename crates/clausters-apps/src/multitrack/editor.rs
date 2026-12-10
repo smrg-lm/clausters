@@ -619,6 +619,9 @@ pub struct MultitrackEditor {
     routing_panel: bool,
     /// The page of tracks the mixer shows.
     mixer_page: usize,
+    /// **The tab of the panel under the tracks in view**, by the name it
+    /// shows: the mixer, the routing or the groups.
+    mixer_tab: &'static str,
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
     solo_exclusive: bool,
@@ -927,6 +930,7 @@ impl MultitrackEditor {
             mixer_panel: false,
             routing_panel: false,
             mixer_page: 0,
+            mixer_tab: mixer_panel::MIXER_TAB,
             solo_exclusive: false,
             folded: std::collections::BTreeSet::new(),
             quick: None,

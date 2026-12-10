@@ -225,9 +225,11 @@ impl MultitrackEditor {
     /// **The groups' part of the mixer**: what makes one, the quick link,
     /// and a table of the groups, what each shares named over its column.
     pub(super) fn groups_part(&self, widget: &dyn Fn(&str) -> Option<Value>) -> Vec<Value> {
+        // **packed**: each button as wide as what it says, never an equal
+        // share of the row that cuts the longer caption
         let row = |widgets: Vec<Option<Value>>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4, "hug": true,
-                "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
+                "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
         };
         let mut part = vec![row(vec![widget(GROUP), widget(VCA), widget(QUICK)])];
         let count = self.multitrack().links.len().min(GROUPS);
@@ -247,10 +249,11 @@ impl MultitrackEditor {
             table.extend(SHARED.iter().filter_map(|(p, _)| widget(&group_name(n, p))));
             table.extend(widget(&group_name(n, "remove")));
         }
-        part.push(
-            json!({"type": "layout", "flow": "grid", "cols": SHARED.len() + 2,
-            "margin": 0, "gap": 4, "hug": true, "children": table}),
-        );
+        part.push(crate::panels::unstretched(
+            json!({"type": "layout", "flow": "grid",
+                "cols": SHARED.len() + 2, "margin": 0, "gap": 4, "hug": true,
+                "children": table}),
+        ));
         part.push(json!({"type": "label", "muted": 1,
             "text": "A switch on: what is done to one track of the group is done to the others"}));
         part

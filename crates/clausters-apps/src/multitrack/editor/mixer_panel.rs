@@ -84,6 +84,15 @@ const FADER_HEIGHT: f64 = 120.0;
 
 const PREFIX: &str = "mx";
 const PAGE: &str = "mx:page";
+/// **The panel's tabs**: the mixer, the routing grid when it is shown, the
+/// groups, one page at a time on one stack ([`PAGES`]), so the panel is as
+/// tall as its tallest page whichever is shown.
+const TABS: &str = "mx:tabs";
+const PAGES: &str = "mx:pages";
+/// The pages, by the name their tab shows.
+pub(super) const MIXER_TAB: &str = "Mixer";
+const ROUTING_TAB: &str = "Routing";
+const GROUPS_TAB: &str = "Groups";
 const MASTER: &str = "mx:m";
 
 /// **What a master of each width is called**, by its width less one: the
@@ -112,21 +121,11 @@ const PARTS: &[&str] = &[
     "output",
 ];
 
-/// **One section of the mixer's band**: `children` in a column under
-/// `title`, which folds it, as wide as they are.
-fn section(title: &str, children: Vec<Value>) -> Value {
-    let mut section = crate::panels::section(title, false, children);
-    section.insert("flow".into(), json!("col"));
-    Value::Object(section)
-}
-
-/// **The mixer's own section**, which does not fold: the strips are what
-/// the panel is for, and folded they would leave it a strip of titles and
-/// change its height under the tracks.
-fn strips_section(children: Vec<Value>) -> Value {
-    let mut section = crate::panels::titled("Mixer", children);
-    section.insert("flow".into(), json!("col"));
-    Value::Object(section)
+/// **One page of the panel's tabs**: `children` in a column, as wide as
+/// they are.
+fn page(children: Vec<Value>) -> Value {
+    json!({"type": "layout", "flow": "col", "margin": 0, "gap": 4, "hug": true,
+        "children": children})
 }
 
 fn strip_name(n: usize, part: &str) -> String {
@@ -149,7 +148,7 @@ fn cell_name(n: usize, c: usize) -> String {
 /// its dialogs.
 #[must_use]
 pub fn mixer_names() -> Vec<String> {
-    let mut names = vec![PAGE.to_string()];
+    let mut names = vec![PAGE.to_string(), TABS.to_string(), PAGES.to_string()];
     names.extend(super::link_groups::names());
     for part in ["fx", "width", "pan", "level", "meter", "lufs"] {
         names.push(format!("{MASTER}:{part}"));
@@ -249,6 +248,25 @@ impl MultitrackEditor {
     #[must_use]
     pub fn routing_panel(&self) -> bool {
         self.routing_panel
+    }
+
+    /// **The panel's tabs**, by the name each shows: the routing's only
+    /// while it is shown.
+    fn mixer_tabs(&self) -> Vec<&'static str> {
+        let mut tabs = vec![MIXER_TAB];
+        if self.routing_panel {
+            tabs.push(ROUTING_TAB);
+        }
+        tabs.push(GROUPS_TAB);
+        tabs
+    }
+
+    /// The tab shown, by its place among [`Self::mixer_tabs`].
+    fn mixer_tab_at(&self) -> usize {
+        self.mixer_tabs()
+            .iter()
+            .position(|t| *t == self.mixer_tab)
+            .unwrap_or(0)
     }
 
     /// Whether a solo is exclusive.
@@ -384,7 +402,15 @@ impl MultitrackEditor {
                 ("channels", json!(channels)),
             ])
         };
-        let mut out: Vec<Shown> = Vec::new();
+        let mut out: Vec<Shown> = vec![(
+            TABS.into(),
+            "choice",
+            props(&[
+                ("options", json!(self.mixer_tabs())),
+                ("index", json!(self.mixer_tab_at())),
+                ("view", json!("tabs")),
+            ]),
+        )];
         let pages = self.multitrack().tracks.len().div_ceil(STRIPS).max(1);
         if pages > 1 {
             let options: Vec<String> = (1..=pages).map(|p| format!("Tracks, page {p}")).collect();
@@ -634,10 +660,12 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "col", "frame": true, "hug": true,
                 "margin": 4, "gap": 2, "children": all})
         };
-        // widgets side by side, as many as there are
+        // widgets side by side, as many as there are, **packed**: each as
+        // wide as what it shows (a send's level beside its tap's choice),
+        // never an equal share that cuts the wider one
         let row = |widgets: Vec<Option<Value>>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2, "hug": true,
-                "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
+                "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
         };
         let fader = |level: Option<Value>, meter: Option<Value>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2,
@@ -707,12 +735,26 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
             "hug": true, "children": strips}),
         );
-        let mut sections = vec![strips_section(mixer)];
+        // **one page at a time, under their tabs**: side by side they were
+        // read as one panel, and a stack is as tall as its tallest page, so
+        // the panel keeps its height whichever is shown
+        let mut pages = vec![self::page(mixer)];
         if self.routing_panel {
-            sections.push(section("Routing", self.routing_part(&page, &widget)));
+            pages.push(self::page(self.routing_part(&page, &widget)));
         }
-        sections.push(section("Groups", self.groups_part(&widget)));
-        sections
+        pages.push(self::page(self.groups_part(&widget)));
+        let mut stack = json!({"type": "layout", "flow": "stack", "margin": 0, "hug": true,
+            "index": self.mixer_tab_at(), "children": pages});
+        if let Some(id) = self.dialogs.ids.get(PAGES) {
+            stack["id"] = json!(id);
+        }
+        let mut panel = vec![];
+        panel.extend(widget(TABS));
+        panel.push(stack);
+        vec![
+            json!({"type": "layout", "flow": "col", "name": "Mixer", "margin": 0,
+            "gap": 4, "hug": true, "children": panel}),
+        ]
     }
 
     /// **The routing grid**: a row per track of the page against a column
@@ -736,8 +778,10 @@ impl MultitrackEditor {
         vec![
             json!({"type": "label", "muted": 1,
                 "text": "A lit cell: the track reaches it, by its output or a send"}),
-            json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
-                "gap": 4, "hug": true, "children": grid}),
+            crate::panels::unstretched(
+                json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
+                    "gap": 4, "hug": true, "children": grid}),
+            ),
         ]
     }
 
@@ -830,6 +874,16 @@ impl MultitrackEditor {
             self.mixer_page = index.unwrap_or(0);
             out.restructure = true;
             return Some((None, Vec::new()));
+        }
+        // **a tab chosen** is the stack's page, and nothing else moves
+        if name == TABS {
+            let tabs = self.mixer_tabs();
+            self.mixer_tab = tabs[index.unwrap_or(0).min(tabs.len() - 1)];
+            let stack = self.dialogs.ids.get(PAGES).map(|id| Correction {
+                widget: i64::from(*id),
+                props: json!({"index": self.mixer_tab_at()}),
+            });
+            return Some((None, stack.into_iter().collect()));
         }
         if let Some(answered) = self.groups_event(&name, tag, value, out) {
             return Some(answered);
@@ -1183,8 +1237,12 @@ impl MultitrackEditor {
             }
             ROUTING_VERB => {
                 self.routing_panel = !self.routing_panel;
+                // shown, it is the tab in view; hidden, the mixer's is
                 if self.routing_panel {
                     self.mixer_panel = true;
+                    self.mixer_tab = ROUTING_TAB;
+                } else if self.mixer_tab == ROUTING_TAB {
+                    self.mixer_tab = MIXER_TAB;
                 }
                 out.restructure = true;
                 return (None, Vec::new());

@@ -216,18 +216,18 @@ code that keeps it lives.
 - **An edit leaves the panels as the hand left them.** A window composed
   again after an edit keeps its sections' folds, its panels' scroll and
   its dividers: the host lays a remembered widget's state back by its
-  name (`docs/gui-protocol.md`, `remember`). A section that is what its
-  panel is for does not fold (`clausters_apps::panels::titled`, the
-  mixer's strips). *(Found 2026-12-10: an edit unfolded every section
-  beside the tracks, scrolled their column to its top and put the mixer
-  back at the master.)*
+  name (`docs/gui-protocol.md`, `remember`). *(Found 2026-12-10: an edit
+  unfolded every section beside the tracks, scrolled their column to its
+  top and put the mixer back at the master.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
-  mixer and the sections beside it (routing, groups) stand side by side on
-  a strip that scrolls sideways only and is as tall as they are
+  mixer, routing and groups are tabs of one panel, one page at a time over
+  a stack as tall as its tallest page, so choosing a tab moves nothing
+  above it; the panel scrolls sideways only and is as tall as that
   (`clausters_apps::panels::band`); the work above gives way, and the
-  window's minimum holds the strip. A panel there that scrolled down, or
-  panned both ways, hid the foot of every strip. *(Found 2026-12-10, the
-  user.)*
+  window's minimum holds it. A panel there that scrolled down, or panned
+  both ways, hid the foot of every strip; pages side by side read as one
+  panel, and a section of them folded changed its height. *(Found
+  2026-12-10, the user.)*
 - **The pointer says what a press will do, before the press.** Over text
   a press puts a caret in or selects, the I-beam (a field, the code, the
   post window's lines, a documentation page's text, a sweep over samples);

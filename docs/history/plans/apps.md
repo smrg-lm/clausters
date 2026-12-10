@@ -5909,3 +5909,34 @@ default and absolutely with a modifier, as the field does.
   Checked in a window: with Inspector and Effects folded and the mixer
   scrolled, two Takes left both folded, the column and the strip where
   they were, and one snapshot each.
+- ✅ **The mixer's text is cut short, and its band sized wrong**
+  *(2026-12-10, a live review with the user)*. Cut with an ellipsis: a
+  fader's value under it (`...`, `1...`), the master's loudness meter's
+  label (`LU...`), the groups' buttons ("Group the held trac...", "VCA
+  over the held t..."), the routing's caption, a send's pre/post choice
+  (`Pos...`) and a group's name in its table. A send's block makes its
+  strip, and with it the whole band, taller, so the last track's row is
+  cut and nothing shows how to reach it. About 40 pixels stay empty under
+  the strips, and the Routing section is far wider than its grid with
+  one column.
+  **Fixed 2026-12-10.** What was wrong, three things in the host and one
+  in the panel. A plane that flows its children measured them at unit
+  scale and drew them at the window's: a caption's width and a snapped
+  margin do not grow in proportion, so at 1.25 every section came out
+  short of what it asked, cut its captions and let the last strip spill
+  over the next section; such a plane now measures and lays out its row
+  or column at the scale it draws. A vertical slider was as wide as its
+  grip, though it writes its value under it (`0.36` read `...`); it is as
+  wide as its read-out. A knob and a choice measured their caption in the
+  regular weight and drew it in the medium one (`To Grou...`). And the
+  groups' buttons and a send's level and tap shared their rows equally;
+  those rows are packed. **Decided with the user:** the mixer, the routing
+  and the groups are tabs of the panel, one page at a time over a stack
+  as tall as its tallest page, since side by side they read as one panel;
+  the routing grid and the groups' table stand at their own width. The
+  space under the strips is the panel's margin and its scroll bar's lane.
+  A track pushed under the panel is reached by scrolling the tracks, which
+  "A track's header is not the track's handle" takes. Checked in a window
+  over a real session at its own scale: every caption and value whole,
+  the last strip inside its page, the tabs turning the page without
+  moving the tracks, a group made and the Groups tab kept across it.

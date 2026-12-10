@@ -549,18 +549,36 @@ fn place_scrolled<'a>(
     // Two spaces: the children are placed in the plane's content units, and
     // each one's subtree then lives in an ordinary space at the accumulated zoom.
     let plane = space.plane();
-    let inner = Rect::new(0.0, 0.0, content_w, content_h).inset(margin(flow, plane));
     let inside = space.scrolled(zoom as f32);
     let clip = Some(clip.map_or(area, |c| c.intersect(area)));
     let kids = flow_children(widget, me, modals);
-    let rects = child_rects(inner, &kids, layout, flow, plane);
-    let fit = symbol_fit(&kids, &rects, plane);
+    // **A plane that flows its children lays them out at the scale they are
+    // drawn at**: a row or a column is measured child by child, and a
+    // caption's width or a snapped margin does not grow in proportion to the
+    // scale, so children measured at unit scale and scaled up came out short
+    // of what they ask (a strip of sections at 1.25 cut its captions and let
+    // its last strip spill over the next section). Placed children keep the
+    // plane's content units, where their positions are stated.
+    let flows = matches!(layout, Layout::Row | Layout::Col);
+    let (laid, unit) = if flows { (inside, zoom) } else { (plane, 1.0) };
+    let inner = Rect::new(
+        0.0,
+        0.0,
+        (content_w as f64 * unit) as f32,
+        (content_h as f64 * unit) as f32,
+    )
+    .inset(margin(flow, laid));
+    let rects = child_rects(inner, &kids, layout, flow, laid);
+    let fit = symbol_fit(&kids, &rects, laid);
+    // a rectangle of the laid space, onto the pane: scaled by what is left of
+    // the zoom, and panned
+    let rest = zoom / unit;
     for (child, r) in kids.iter().zip(rects) {
         let rect = Rect::new(
-            area.x + ((r.x as f64 - vx) * zoom) as f32,
-            area.y + ((r.y as f64 - vy) * zoom) as f32,
-            (r.w as f64 * zoom) as f32,
-            (r.h as f64 * zoom) as f32,
+            area.x + ((r.x as f64 * rest) - vx * zoom) as f32,
+            area.y + ((r.y as f64 * rest) - vy * zoom) as f32,
+            (r.w as f64 * rest) as f32,
+            (r.h as f64 * rest) as f32,
         );
         let at = out.len();
         place(rect, child, clip, inside, ctx, Some(me), out, None, modals);
@@ -618,11 +636,16 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     let free = layout == Layout::Free;
     // **A plane that flows its children is as long as they are, along the
     // flow**: a column of sections scrolls when it is taller than its pane,
-    // and is the pane's width across. Measured with the logical table at unit
-    // scale, which is the plane's own space, so it is a content extent like
-    // the others -- and never under the viewport, so a short list still fills
-    // its pane.
-    let (flow_w, flow_h) = widget.flowed_content(&metrics.at(1.0), 1.0);
+    // and is the pane's width across. Measured at the scale the children are
+    // drawn at, the plane's natural one, and brought back to content units
+    // by it: a text's width and a snapped margin do not grow in proportion
+    // to the scale, so a content measured at unit scale and scaled up fell
+    // short of what the children ask, and a strip of sections at 1.25 cut
+    // its captions. Constant under zooming still, since the natural scale is
+    // the plane's own and never the zoom it is at; and never under the
+    // viewport, so a short list still fills its pane.
+    let (flow_w, flow_h) = widget.flowed_content(metrics, natural);
+    let (flow_w, flow_h) = (flow_w.map(|w| w / natural), flow_h.map(|h| h / natural));
     let along = |wanted: Option<f32>, visible: f32, flows: bool| {
         wanted.filter(|_| flows).map(|w| w.max(visible))
     };

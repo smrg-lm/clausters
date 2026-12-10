@@ -3762,17 +3762,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The mixer's text is cut short, and its band sized wrong**
-  *(2026-12-10, a live review with the user)*. Cut with an ellipsis: a
-  fader's value under it (`...`, `1...`), the master's loudness meter's
-  label (`LU...`), the groups' buttons ("Group the held trac...", "VCA
-  over the held t..."), the routing's caption, a send's pre/post choice
-  (`Pos...`) and a group's name in its table. A send's block makes its
-  strip, and with it the whole band, taller, so the last track's row is
-  cut and nothing shows how to reach it. About 40 pixels stay empty under
-  the strips, and the Routing section is far wider than its grid with
-  one column.
-
 - ⬜ **The routing and the buses read wrong** *(2026-12-10, a live review
   with the user)*. "New group" in a strip's "Add a send..." list makes a
   bus named "Group 1", while the Groups section beside it means a link
@@ -3789,7 +3778,8 @@ finished work, where a pending item reads as done.
     held on each track; a press on a header holds the track.
   - **The wheel over the headers scrolls them.** The headers are a
     vertical strip: the wheel with no modifier scrolls the tracks up and
-    down. Today it zooms the tracks.
+    down. Today it zooms the tracks, and a track pushed under the mixer's
+    panel (taller once a strip shows a send) cannot be reached.
   - **A track is moved by dragging its header** from an empty part of
     it, with no modifier. Nothing moves a track today, so a bus made
     later stays under the tracks it gathers.

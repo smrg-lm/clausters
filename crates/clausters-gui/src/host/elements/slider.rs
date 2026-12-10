@@ -58,6 +58,22 @@ fn from_props(props: &Map<String, Value>) -> Slider {
 }
 
 impl Slider {
+    /// **How wide a vertical slider is**: its grip, or its read-out where
+    /// that is wider -- the widest of its ends and of a value with two
+    /// decimals inside them, which is how a value between them is written.
+    fn across(&self, m: &Metrics, scale: f32) -> f32 {
+        let grip = slider_across(m);
+        if !self.readout {
+            return grip;
+        }
+        let size = self.range.text_size * scale;
+        let inside = clausters_gui_draw::font::width(&format!("{:.2}", self.range.max), size).max(
+            clausters_gui_draw::font::width(&format!("{:.2}", self.range.min), size),
+        ) + 3.0 * m.pad;
+        grip.max(controls::readout_w(&self.range, size, m))
+            .max(inside)
+    }
+
     /// The groove, not the whole body: the grab has to agree with what the
     /// renderer drew, at the placement's own size table.
     fn track(&self, input: &Input) -> clausters_gui_draw::rect::Rect {
@@ -95,9 +111,12 @@ impl Element for Slider {
         );
     }
 
+    /// A vertical slider is as wide as its grip, or as its read-out under
+    /// it where that is wider: the number is the slider's to show whole,
+    /// whatever width the column it stands in would have given it.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
         if self.vertical {
-            (Some(slider_across(m)), None)
+            (Some(self.across(m, scale)), None)
         } else {
             (
                 None,
@@ -126,7 +145,7 @@ impl Element for Slider {
                 } else {
                     0.0
                 };
-            (Some(slider_across(m)), Some(along + strip))
+            (Some(self.across(m, scale)), Some(along + strip))
         } else {
             (
                 Some(along),
@@ -325,6 +344,13 @@ mod tests {
             s.range.value, 1.0,
             "the top of a vertical groove is the max"
         );
-        assert_eq!(s.natural(&m, 1.0), (Some(slider_across(&m)), None));
+        // as wide as its read-out under it, a value with two decimals whole
+        let (w, h) = s.natural(&m, 1.0);
+        let shown = clausters_gui_draw::font::width("1.00", s.range.text_size);
+        assert!(w.unwrap() >= shown.max(slider_across(&m)), "{w:?}");
+        assert_eq!(h, None);
+        // and as its grip alone with none
+        let bare = from_props(&props(r#"{"vertical":1,"readout":0}"#));
+        assert_eq!(bare.natural(&m, 1.0), (Some(slider_across(&m)), None));
     }
 }

@@ -148,6 +148,14 @@ pub(crate) fn label_strip(d: &mut Draw, label: Option<&str>, rect: Rect, size: f
     label_strip_at(d, label, rect, size, pad);
 }
 
+/// **How wide a control's caption is drawn** ([`label_strip`]): in the
+/// medium weight it is drawn in, a pad in from the cell and a pad short of
+/// its end. A caption measured in the regular weight is narrower than it is
+/// drawn, and a control fitted to it cut its own caption.
+pub(crate) fn caption_w(text: &str, size: f32, m: &Metrics) -> f32 {
+    font::width_in(Family::UiMedium, text, size) + 2.0 * m.pad
+}
+
 /// **A control's label strip**, as the design system's label: the medium
 /// weight, its start `inset` in from the cell's -- where the control's body
 /// starts, so the caption stands flush with what it names (a field's box

@@ -253,11 +253,10 @@ its plan; the plan is where its acceptance is read.
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
   1. **The live review's fixes**, asked by the user before the rest: the
-     apps plan's Found by use "The mixer's text is cut short, and its band
-     sized wrong", "The routing and the buses read wrong", "A track's
-     header is not the track's handle", "A held box can hardly be seen,
-     and some cannot be held by Alt", "Zoom to Fit does not fit" and "The
-     status line shows the owner's tags", in that order.
+     apps plan's Found by use "The routing and the buses read wrong", "A
+     track's header is not the track's handle", "A held box can hardly be
+     seen, and some cannot be held by Alt", "Zoom to Fit does not fit" and
+     "The status line shows the owner's tags", in that order.
   2. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "The chain of sections played live" and "The
      loudness of a master past stereo, and its integrated reading".

@@ -29,6 +29,14 @@ pub fn clicked(tag: &str) -> bool {
     tag == "click"
 }
 
+/// **`node` as wide as it is**, in a column that stretches what it holds
+/// across: a grid of equal cells stretched to a panel's width spreads its
+/// columns apart and leaves its headings far from their rows.
+pub fn unstretched(node: Value) -> Value {
+    json!({"type": "layout", "flow": "row", "pack": true, "margin": 0, "hug": true,
+        "children": [node]})
+}
+
 /// The room around the sections in their column, which is also where the
 /// column's scroll bar runs: wide enough that the bar covers no section.
 pub const MARGIN: f64 = 10.0;
@@ -37,24 +45,15 @@ pub const MARGIN: f64 = 10.0;
 /// open to begin with. The caller adds how they are laid out (`flow`, `cols`)
 /// to what it answers.
 pub fn section(title: &str, folded: bool, children: Vec<Value>) -> Map<String, Value> {
-    let mut section = titled(title, children);
-    section.insert("collapsed".into(), json!(folded));
-    // folded or open as a hand left it, for every document
-    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
-    section
-}
-
-/// **A section that does not fold**: `children` in a frame under `title`,
-/// for the part a panel is for, which folded would leave the panel with
-/// nothing to show and change its height under the work (the mixer's
-/// strips in the panel under the tracks).
-pub fn titled(title: &str, children: Vec<Value>) -> Map<String, Value> {
     let mut section = Map::new();
     section.insert("type".into(), json!("layout"));
     section.insert("title".into(), json!(title));
     section.insert("frame".into(), json!(true));
+    section.insert("collapsed".into(), json!(folded));
     section.insert("hug".into(), json!(true));
     section.insert("children".into(), Value::Array(children));
+    // folded or open as a hand left it, for every document
+    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
     section
 }
 
@@ -132,7 +131,13 @@ pub fn band(sections: Vec<Value>) -> Option<Value> {
     if sections.is_empty() {
         return None;
     }
-    let name = format!("{} panel", sections[0]["title"].as_str().unwrap_or(""));
+    let name = format!(
+        "{} panel",
+        sections[0]["title"]
+            .as_str()
+            .or_else(|| sections[0]["name"].as_str())
+            .unwrap_or("")
+    );
     let mut band = json!({
         "type": "plane",
         "flow": "row",
