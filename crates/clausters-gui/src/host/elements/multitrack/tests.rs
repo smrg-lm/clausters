@@ -3815,3 +3815,25 @@ fn a_held_box_is_framed_over_its_contents() {
     mt.selected = vec![0];
     assert!(edge(&mt) > 0, "the held box is framed");
 }
+
+/// **Zoom to Fit fits the tracks to the height they were drawn in**: the
+/// whole stack in view, each track as tall as that shares out, and never
+/// below a track's floor.
+#[test]
+fn zoom_to_fit_fits_the_tracks_to_the_height_drawn() {
+    let mut mt = multitrack();
+    assert!(!mt.fit_rows(), "not drawn yet: nothing to fit to");
+    mt.scroll = 30.0;
+    mt.seen.set((600.0, 1.0));
+    assert!(mt.fit_rows());
+    let m = Metrics::default();
+    let fitted = mt.stack(&m).content_height();
+    assert!((fitted - 600.0).abs() < 1.0, "the stack fills it: {fitted}");
+    assert_eq!(mt.scroll, 0.0, "from the top");
+    mt.seen.set((10.0, 1.0));
+    mt.fit_rows();
+    assert!(
+        mt.tracks.iter().all(|t| t.height == MIN_LANE_H),
+        "never below the floor"
+    );
+}

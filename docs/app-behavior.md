@@ -394,6 +394,15 @@ code that keeps it lives.
   lengthens it. A curve over the take (the gain envelope), a
   marker list are read *on* that axis. A shortened take shortens the axis
   even where a curve's points still reach past it.
+- **Zoom to Fit shows what is there, on both axes.** The time from the
+  start to the end of what a view holds, its own extent and not that of
+  what it shows inside: a multitrack spans its boxes, and a box's take,
+  whole, does not lengthen it (`Host::set_take_total` keeps the extent an
+  element states). A view whose vertical is its rows fits them to the
+  height it is drawn in (`Element::fit_rows`). *(Found 2026-12-10: each
+  box's source registered as the multitrack's extent, and Zoom to Fit
+  showed three times the boxes' length and left the tracks as tall as
+  they were.)*
 - **An edit does not zoom.** A take's first picture fits its view; a take
   that changes length under a view already drawn (a paste, a cut, an undo)
   keeps the window's length, as a drag does, and only re-clamps it

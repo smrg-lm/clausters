@@ -6024,3 +6024,18 @@ default and absolutely with a modifier, as the field does.
   framed. The two left to check did not come back: the time axis kept its
   span between a click and an Alt-click, and an option of an open list
   pressed 10 ms after the pointer reached it was chosen.
+- ✅ **Zoom to Fit does not fit** *(2026-12-10, a live review with the
+  user)*. View, Zoom to Fit showed bars 1 to 41 where the boxes end near
+  bar 19, half the width empty, and left the tracks as tall as they
+  were, four of eight in view.
+  **Fixed 2026-12-10.** What was wrong: every placement of a box's take
+  registered the take's whole length under the multitrack's id, the same
+  door a take's own view registers its extent through, so the axis
+  became the longest source (164 s, then 261 s, over boxes that end at
+  72 s), and Zoom to Fit fitted that; and nothing fitted the tracks. Now
+  `Host::set_take_total` leaves an element that states its own extent
+  (`content_span`) at it, and Zoom to Fit asks each view to fit its rows
+  to the height it was last drawn in (`Element::fit_rows`, the
+  multitrack's tracks between their floor and ceiling). Checked in a
+  window with the mixer open: bars 1 to 19, the last box at the edge, the
+  five tracks in the height left.

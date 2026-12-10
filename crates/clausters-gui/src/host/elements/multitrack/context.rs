@@ -216,6 +216,33 @@ impl Multitrack {
         self.scroll = 0.0;
     }
 
+    /// **The tracks as tall as the height they were last drawn in shares
+    /// out**, between their floor and their ceiling, the curves and the take
+    /// lanes kept as they are: the vertical half of Zoom to Fit, kept as a
+    /// reader's zoom. `false` before the stack was drawn, or with no track.
+    pub(super) fn fit_heights(&mut self) -> bool {
+        let (seen, scale) = self.seen.get();
+        let shown: Vec<usize> = (0..self.tracks.len())
+            .filter(|&i| !self.folded_away(&self.tracks[i].name))
+            .collect();
+        if seen <= 0.0 || shown.is_empty() {
+            return false;
+        }
+        let m = Metrics {
+            ui_scale: scale,
+            ..Metrics::default()
+        };
+        let tracks: f32 = shown.iter().map(|&i| self.tracks[i].height * scale).sum();
+        let other = self.stack(&m).content_height() - tracks;
+        let height = ((seen - other) / (shown.len() as f32 * scale)).clamp(MIN_LANE_H, MAX_LANE_H);
+        for i in shown {
+            self.tracks[i].height = height;
+            self.zoom.insert(self.tracks[i].name.clone(), height);
+        }
+        self.scroll = 0.0;
+        true
+    }
+
     /// **Every row at its floor**, so the whole stack is in view at once --
     /// kept as a reader's zoom, which the next payload does not take away.
     pub(super) fn compact_heights(&mut self) {

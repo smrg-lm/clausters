@@ -1005,6 +1005,15 @@ impl Gestures {
             // The reset also restores the full vertical axis (and reports it).
             set_y_view(host, &mut out, def_id, id, 0.0, 1.0);
         }
+        // **and a view's stacked rows fit the height it is drawn in**: the
+        // vertical of a multitrack is its tracks, not an amplitude
+        if let Some(tree) = host.window_def_mut(def_id) {
+            tree.walk_mut(&mut |widget| {
+                if let crate::host::widget::WidgetKind::Custom(element) = &mut widget.kind {
+                    element.fit_rows();
+                }
+            });
+        }
         // A spectrum is in no group, so its frequency window resets on its own
         // -- the same key, since to a reader it is the same "show me all of it".
         let spectra = host

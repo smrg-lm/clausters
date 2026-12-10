@@ -145,6 +145,9 @@ pub struct Multitrack {
     /// width the takes' summaries are asked for
     /// ([`Element::drawn_width`]).
     pub(crate) drawn_px: std::cell::Cell<f32>,
+    /// **The height it was last drawn in, and the scale**: what fitting its
+    /// rows to the window reads ([`Element::fit_rows`]).
+    pub(super) seen: std::cell::Cell<(f32, f32)>,
     /// The clips, each naming the track it is on.
     pub(crate) clips: Vec<Clip>,
     /// **The track automations**: each a row of its own under the track it
@@ -423,6 +426,7 @@ impl Default for Multitrack {
         Self {
             tracks: Vec::new(),
             drawn_px: std::cell::Cell::new(0.0),
+            seen: std::cell::Cell::new((0.0, 1.0)),
             clips: Vec::new(),
             curves: Vec::new(),
             layers: Vec::new(),
@@ -642,6 +646,9 @@ impl Element for Multitrack {
     }
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
         self.verbed(verb, input)
+    }
+    fn fit_rows(&mut self) -> bool {
+        self.fit_heights()
     }
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
         self.commanded(name)

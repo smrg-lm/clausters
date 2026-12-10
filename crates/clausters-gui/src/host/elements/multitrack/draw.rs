@@ -150,6 +150,7 @@ impl Multitrack {
     }
 
     pub(super) fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        self.seen.set((ctx.rect.h, ctx.metrics.ui_scale));
         let at = self.track_rects(ctx.rect, ctx.metrics);
         // A track scrolled off either end is skipped rather than drawn and
         // clipped: `stack` reports every track so a hit test reads the same

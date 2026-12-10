@@ -333,7 +333,22 @@ impl Host {
     /// the picture of the take before it on screen until the new one has
     /// come, and registering that picture's length put the axis back to the
     /// take before the edit -- for good, where the new picture never came.
+    ///
+    /// **An element that states its own extent keeps it**
+    /// ([`OnAxis::content_span`](crate::host::widget::element::OnAxis::content_span)):
+    /// a multitrack spans its boxes, and the takes it shows inside them are
+    /// read on that axis rather than lengthening it *(found 2026-12-10: each
+    /// box's source, whole, registered as the multitrack's extent, and Zoom
+    /// to Fit showed three times the boxes' length)*.
     pub fn set_take_total(&mut self, id: i32, total: usize) {
+        let states_its_own = self
+            .window_defs
+            .values()
+            .find_map(|tree| tree.find(id))
+            .is_some_and(|w| w.kind.content_span().is_some());
+        if states_its_own {
+            return;
+        }
         let total = self.list_frames_of(id).unwrap_or(total);
         let drawn = self
             .timelines

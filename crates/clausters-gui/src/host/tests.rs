@@ -2645,3 +2645,25 @@ fn a_dialog_over_a_dialog_is_the_one_in_reach() {
     let placed = super::layout::layout(area, &two, &m);
     assert_eq!(modal_start(&placed), modals_start(&placed));
 }
+
+/// **A multitrack spans its boxes, not the takes in them**: a box's source,
+/// whole, arriving under the multitrack's id leaves the axis at the boxes'
+/// end, so Zoom to Fit shows them.
+#[test]
+fn a_multitrack_spans_its_boxes_not_the_takes_in_them() {
+    let mut host = Host::new();
+    let def = r#"{"type":"window","children":[
+        {"id":5,"type":"multitrack","link":1,
+         "tracks":["one","",100,0,0,1.0,1,0,1],
+         "clips":["a","one",0,48000,0,"a",-1]}]}"#;
+    host.handle_packet(def_msg(1, def), from());
+    host.sync_track_totals();
+    let total = |host: &Host| host.timeline_nav(5).map(|(_, total)| total);
+    assert_eq!(total(&host), Some(48000), "the boxes' end");
+    host.set_take_total(5, 480_000);
+    assert_eq!(
+        total(&host),
+        Some(48000),
+        "a take inside a box is not the axis"
+    );
+}

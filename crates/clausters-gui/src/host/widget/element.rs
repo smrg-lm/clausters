@@ -2347,6 +2347,14 @@ pub trait Element: fmt::Debug {
         None
     }
 
+    /// **Its stacked rows fitted to the height it was last drawn in**: what
+    /// Zoom to Fit asks, beside the time, of a view whose rows are its
+    /// vertical (a multitrack's tracks). `false` for one with no such rows,
+    /// or not drawn yet.
+    fn fit_rows(&mut self) -> bool {
+        false
+    }
+
     /// **What the point under the pointer is, said**: a short line the
     /// status band shows beside its history while the pointer is over the
     /// element (a roll's note, its pitch, velocity and channel), or `None`.

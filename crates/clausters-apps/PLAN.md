@@ -3774,11 +3774,6 @@ finished work, where a pending item reads as done.
   live in a strip asks for a feed at the pace of the transport, not a
   correction per frame.
 
-- ⬜ **Zoom to Fit does not fit** *(2026-12-10, a live review with the
-  user)*. View, Zoom to Fit showed bars 1 to 41 where the boxes end near
-  bar 19, half the width empty, and left the tracks as tall as they
-  were, four of eight in view.
-
 - ⬜ **The status line shows the owner's tags** *(2026-12-10, a live
   review with the user)*. The line at the window's foot reads `menu
   open_recent <90 characters>`, `menu mixer_panel`, `value 1`, `focus 1`:
