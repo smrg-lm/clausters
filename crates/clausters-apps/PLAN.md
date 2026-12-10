@@ -3774,16 +3774,6 @@ finished work, where a pending item reads as done.
   live in a strip asks for a feed at the pace of the transport, not a
   correction per frame.
 
-- ⬜ **A held box can hardly be seen, and some cannot be held by Alt**
-  *(2026-12-10, a live review with the user)*. A box with a colour of its
-  own barely changes when held (a violet box goes from (85, 71, 135) to
-  (101, 79, 129)), and a box drawn dark with a curve shows no change at
-  all. Alt and a click did not add those dark boxes to the selection,
-  where a plain click held them. To check: the time axis zoomed out
-  (from 22 bars shown to 26) between a click on a box and an Alt-click on
-  another; and a press on an option of an open list, played 10 ms after
-  the pointer moved onto it, closed the list without choosing it.
-
 - ⬜ **Zoom to Fit does not fit** *(2026-12-10, a live review with the
   user)*. View, Zoom to Fit showed bars 1 to 41 where the boxes end near
   bar 19, half the width empty, and left the tracks as tall as they

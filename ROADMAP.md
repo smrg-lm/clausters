@@ -253,8 +253,7 @@ its plan; the plan is where its acceptance is read.
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
   1. **The live review's fixes**, asked by the user before the rest: the
-     apps plan's Found by use "A held box can hardly be seen, and some
-     cannot be held by Alt", "Zoom to Fit does not fit", "The status line
+     apps plan's Found by use "Zoom to Fit does not fit", "The status line
      shows the owner's tags" and "The mixer does not read the automation",
      in that order.
   2. **The timeline's drawing.** What `X66` left for later, the apps plan's

@@ -332,6 +332,9 @@ impl Multitrack {
             } else {
                 track::draw_clip_label(d, cr, clip.shown());
             }
+            if self.selected.contains(&n) {
+                track::draw_clip_held(d, cr);
+            }
             // **An edge carries no mark**: the pointer says what a press there
             // does (a trim, a stretch with Ctrl), so nothing is drawn over the
             // take to say it.

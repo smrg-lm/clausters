@@ -3771,3 +3771,47 @@ fn a_track_s_take_lanes_are_rows_a_sweep_promotes_from() {
     assert_eq!(hidden.boxes_on_screen(rect, 0.0, &m, None).len(), 2);
     assert_eq!(hidden.header(&hidden.tracks[0], 0.0).lanes, Some(false));
 }
+
+/// **A held box is framed over everything drawn in it**: its fill alone says
+/// so only where nothing covers it, and a color of its own, a long fade's
+/// veil or a take's picture covers most of it.
+#[test]
+fn a_held_box_is_framed_over_its_contents() {
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+    let world = crate::host::world::World::default();
+    let metrics = Metrics::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 1000.0, 200.0),
+        indent: 0.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(
+            View {
+                start: 0.0,
+                len: 1000.0,
+            },
+            1000.0,
+        )),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    let edge = |mt: &Multitrack| {
+        let mut mesh = Mesh::new();
+        let theme = Theme::default();
+        mt.paint_over(&mut Draw::new(&mut mesh, &metrics, &theme), &ctx);
+        mesh.colors_by_y()
+            .filter(|(_, c)| *c == theme.selected_edge)
+            .count()
+    };
+    let mut mt = multitrack();
+    assert_eq!(edge(&mt), 0, "nothing held, no frame");
+    mt.selected = vec![0];
+    assert!(edge(&mt) > 0, "the held box is framed");
+}

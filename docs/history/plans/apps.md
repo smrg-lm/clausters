@@ -6004,3 +6004,23 @@ default and absolutely with a modifier, as the field does.
   a pan reset by a double click, track 2 carried to the top and the move
   undone. A dial over an automated port still differs from its fader:
   "The mixer does not read the automation".
+- ✅ **A held box can hardly be seen, and some cannot be held by Alt**
+  *(2026-12-10, a live review with the user)*. A box with a colour of its
+  own barely changes when held (a violet box goes from (85, 71, 135) to
+  (101, 79, 129)), and a box drawn dark with a curve shows no change at
+  all. Alt and a click did not add those dark boxes to the selection,
+  where a plain click held them. To check: the time axis zoomed out
+  (from 22 bars shown to 26) between a click on a box and an Alt-click on
+  another; and a press on an option of an open list, played 10 ms after
+  the pointer moved onto it, closed the list without choosing it.
+  **Fixed 2026-12-10.** What was wrong: a held box was told apart only by
+  its fill and a hairline edge, and the fill is what a color of its own,
+  a long fade's veil and a take's picture cover, so a violet box changed
+  by a few levels and a box under a long fade not at all. The dark boxes
+  were held by Alt all along: nothing showed it. Now a held box is framed
+  in the selection's edge, at twice a divider's width, over everything
+  drawn in it (`track::draw_clip_held`). Checked in a window: two boxes
+  under long fades and the violet one held by a click and Alt-clicks, each
+  framed. The two left to check did not come back: the time axis kept its
+  span between a click and an Alt-click, and an option of an open list
+  pressed 10 ms after the pointer reached it was chosen.

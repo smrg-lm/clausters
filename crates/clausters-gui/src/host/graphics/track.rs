@@ -884,6 +884,17 @@ pub fn draw_clip_veil(d: &mut Draw, cr: Rect) {
     );
 }
 
+/// **A held box's frame, over everything drawn in it**: the selection's edge
+/// at twice a divider's width. A box's fill says it is held only where
+/// nothing covers it, and a box of a color of its own, a long fade's veil or
+/// a take's picture covers most of it *(found 2026-12-10: a violet box held
+/// changed by a few levels, and a box under a long fade not at all)*; the
+/// field marks a selected box by its frame as well as its fill.
+pub fn draw_clip_held(d: &mut Draw, cr: Rect) {
+    let (mesh, m, theme) = d.parts();
+    mesh.border(cr, 2.0 * m.divider_w, theme.selected_edge);
+}
+
 /// **How much of a box of a take lane its veil hides**: enough to tell it
 /// from the comp's, little enough to read its take.
 const LANE_VEIL: f32 = 0.5;

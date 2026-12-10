@@ -51,6 +51,10 @@ zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
 
 ## Boxes
 
+A box held is drawn in the selection's color with a frame around it, over
+whatever is drawn in it, so a box of a color of its own or under a long fade
+still shows it is held.
+
 | Gesture | What it does |
 |---|---|
 | Click on a box | selects it alone, and places the position cursor |
