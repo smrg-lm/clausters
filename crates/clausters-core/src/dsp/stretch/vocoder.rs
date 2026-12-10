@@ -48,6 +48,18 @@
 //! reference: its synthesis phase is its analysis phase plus what the
 //! reference's moved by, so two channels that differed by a phase still do.
 //!
+//! # The input's edges
+//!
+//! A window is never analysed across the edge of what the input holds
+//! ([`Input::extent`]): one that would read before its first frame or past
+//! its last analyses the nearest window wholly inside it. A file that
+//! starts or ends on a sound cuts it, and a window across the cut sees the
+//! cut's broad spectrum, which a stretch spreads over `ratio` times as many
+//! windows: stretched three or four times, the first and last 160 ms of a
+//! box came out as noise. A window is the vocoder's finest time anyway, so
+//! the frames within half a window of an edge are made from the window
+//! there, and the region's own edge cuts the sound where the file did.
+//!
 //! # Onsets
 //!
 //! A window whose spectrum rose -- a rectified spectral flux over the
@@ -119,6 +131,13 @@ const FLUX_MEMORY: usize = 8;
 pub trait Input {
     /// Fills `out` with input frames from `first` of `channel`.
     fn read(&mut self, channel: usize, first: i64, out: &mut [f32]);
+
+    /// **The frames that hold the input's content**, the first and the one
+    /// past the last: a file's, where what is outside it is not silence
+    /// recorded but nothing. `None` where it has no edge (a loop).
+    fn extent(&self) -> Option<(i64, i64)> {
+        None
+    }
 }
 
 /// **A bin taken from the heap**, packed in one word so the heap compares
@@ -286,7 +305,14 @@ impl Vocoder {
         let bins = size / 2 + 1;
         let lag = (size / 16) as i64;
         let centre = ((n * self.hop as i64) as f64 / self.ratio).round() as i64;
-        let first = centre - size as i64 / 2;
+        // a window that would read past the input's edge analyses the
+        // nearest one inside it, with its later analysis
+        let first = match input.extent() {
+            Some((low, high)) if high - low >= size as i64 + lag => {
+                (centre - size as i64 / 2).clamp(low, high - size as i64 - lag)
+            }
+            _ => centre - size as i64 / 2,
+        };
         // the channels' spectra, now and a sixteenth of a window later
         for c in 0..self.channels {
             for (spectrum, at) in [(0, first), (1, first + lag)] {
@@ -714,6 +740,10 @@ mod tests {
                 };
             }
         }
+
+        fn extent(&self) -> Option<(i64, i64)> {
+            (self.frames != i64::MAX).then_some((0, self.frames))
+        }
     }
 
     /// The frequency of `x` by its zero crossings.
@@ -885,6 +915,69 @@ mod tests {
             (low - mid).abs() < 3.0,
             "440 Hz {low:.1} dB, 1760 Hz {mid:.1} dB"
         );
+    }
+
+    /// The worst 2 ms of `x` off a sinusoid of `freq` fitted to each, in
+    /// dB under a tone of amplitude 0.5.
+    fn worst_off_tone(x: &[f32], freq: f64) -> f64 {
+        x.as_chunks::<96>()
+            .0
+            .iter()
+            .map(|s| {
+                let (mut a, mut b, mut aa, mut bb, mut ab) = (0.0, 0.0, 0.0, 0.0, 0.0);
+                for (i, &v) in s.iter().enumerate() {
+                    let (sn, cs) = (TAU * freq * i as f64 / 48_000.0).sin_cos();
+                    a += f64::from(v) * sn;
+                    b += f64::from(v) * cs;
+                    aa += sn * sn;
+                    bb += cs * cs;
+                    ab += sn * cs;
+                }
+                let det = aa * bb - ab * ab;
+                let (ca, cb) = ((a * bb - b * ab) / det, (b * aa - a * ab) / det);
+                let e = s
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &v)| {
+                        let (sn, cs) = (TAU * freq * i as f64 / 48_000.0).sin_cos();
+                        (f64::from(v) - ca * sn - cb * cs).powi(2)
+                    })
+                    .sum::<f64>()
+                    / s.len() as f64;
+                10.0 * (e / 0.125).max(1e-20).log10()
+            })
+            .fold(f64::MIN, f64::max)
+    }
+
+    /// **A tone the file starts and ends on stays a tone when stretched
+    /// far**, at its first and its last frames: no window is analysed
+    /// across the file's edges, whose cut a stretch of 3.81 spread over the
+    /// first and last 160 ms as noise.
+    #[test]
+    fn a_far_stretch_keeps_a_file_s_edges_clean() {
+        let frames = 96_000;
+        let mut tone = Tone {
+            freq: 440.0,
+            rate: 48_000.0,
+            frames,
+        };
+        let stretch = Stretch {
+            pitch: 1.0,
+            formants: false,
+            rate: 48_000.0,
+            real_time: Default::default(),
+        };
+        let ratio = 3.81;
+        for tier in [Tier::RealTime, Tier::Offline] {
+            let mut s = Stretched::new(1, 48_000.0, 1.0 / ratio, &stretch, tier, 0.0);
+            let length = (frames as f64 * ratio) as usize;
+            let mut out = vec![0.0; length];
+            assert!(s.read(0.0, 0, &mut tone, &mut out));
+            let start = worst_off_tone(&out[..12_000], 440.0);
+            let end = worst_off_tone(&out[length - 12_000..length - 96], 440.0);
+            assert!(start < -60.0, "{tier:?}: {start:.0} dB at the start");
+            assert!(end < -60.0, "{tier:?}: {end:.0} dB at the end");
+        }
     }
 
     /// A reader that goes back, or jumps far ahead, is told to start again.

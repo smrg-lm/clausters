@@ -799,6 +799,20 @@ impl Input for SourceInput<'_> {
             out.reverse();
         }
     }
+
+    fn extent(&self) -> Option<(i64, i64)> {
+        let region = &self.read.regions[self.region];
+        if region.cut().looping {
+            return None;
+        }
+        let frames = region.src_frames() as i64;
+        Some(if self.backwards {
+            // input frame `f` reads source frame `start - f`
+            (self.start - frames + 1, self.start + 1)
+        } else {
+            (-self.start, frames - self.start)
+        })
+    }
 }
 
 /// **What a reading thread renders**: a take's parts back to back, or a

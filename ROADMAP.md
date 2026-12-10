@@ -252,28 +252,28 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The vocoder's edges.** The apps plan's Found by use "A box read by
-     the phase vocoder is noisy at its start and its end", measured first
-     as the entry says.
-  2. **The effects panel.** The apps plan's Found by use "A script cannot
+  1. **The effects panel.** The apps plan's Found by use "A script cannot
      show a box's processes in the effects panel", "A hand adds no curve
      over an effect's control" and "The effects panel reads the catalog
      when it opens", with the document plan's Found by use "An effect names
      a plugin by its def alone" and "A FaustDef states no kind or tags":
      all five are about how an effect is named, listed and reached.
-  3. **The box's picture.** The apps plan's Found by use "A box does not
+  2. **The box's picture.** The apps plan's Found by use "A box does not
      draw its channel matrix" and "The text inside a reversed box is
      mirrored".
-  4. **The mixer's strips.** The apps plan's Found by use "A folder does
+  3. **The mixer's strips.** The apps plan's Found by use "A folder does
      not collapse in the view", "A meter reads after the fader only", "The
      master's width is not chosen in the window" and "A group shares no
      height, lanes, sends or inserts", as one pass.
-  5. **The timeline's drawing.** What `X66` left for later, the apps plan's
+  4. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
      chain of sections played live", "Sections and curve regions drawn
      where they are", "A section copied carries the lane each track plays"
      and "The loudness of a master past stereo, and its integrated
      reading".
+  5. **WSOLA's edges.** The apps plan's Found by use "WSOLA reads a
+     file's last frames across its end", by the rule the vocoder's edges
+     were fixed with.
 
   Not in the sequence: the document plan's Found by use "A script's own
   playback fits no effect" is taken when a client plays a multitrack on a

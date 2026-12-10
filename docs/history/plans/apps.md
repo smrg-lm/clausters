@@ -5575,3 +5575,33 @@ default and absolutely with a modifier, as the field does.
   `clausters_document::multitrack::copy::paste` gives each region and
   curve a new id, keeps everything else, and in another multitrack reads
   the same file there or refuses naming it.
+
+- ✅ **A box read by the phase vocoder is noisy at its start and its end**
+  *(the user, 2026-12-10, by ear on the stretch example, after the
+  real-time tier moved to the vocoder; pitch and stretch otherwise sound
+  right)*. Heard at both edges of a stretched or transposed box, in real
+  time. Not yet measured. Likely causes, to check in this order: the
+  source starts and ends abruptly and the vocoder's 85 ms windows smear
+  each edge (the onset reset catches a rise, nothing catches the fall into
+  the silence past the source's end, whose phases are integrated across
+  it); the windows past the end read silence the reader then sums under
+  the region's fade; the start a reader locates to begins from a phase
+  reset a few windows early, which a box's first frame always is. A
+  measure first: the stretch example's phrase through `PlacedRead`, the
+  energy outside the tone's band in the first and last 100 ms, for both
+  variants and WSOLA.
+  **Fixed 2026-12-10.** Measured on the example's phrase, nothing showed
+  at a stretch of 1.5: the noise needs a far one, three to four times.
+  Stretched 3.81 times, the first and last 160 ms came out 16 to 40 dB
+  under the tone where the middle was 95 under it, in both variants, and
+  neither onsets nor the reading (chunks, restarts, the fed ring, the
+  device's pace) had any part in it. The cause was the first one listed:
+  a window across the file's start or end sees the cut's broad spectrum,
+  and a stretch analyses the cut in `ratio` times as many windows
+  (`size / 2` input frames, 163 ms of output at 3.81). The vocoder now
+  analyses no window across what its input holds (`Input::extent`, the
+  region's source unless it loops): one that would analyses the nearest
+  window inside it, and the region's edge cuts the sound where the file
+  did. Both edges now measure 95 to 111 dB under the tone, as a tape
+  does; `a_far_stretch_keeps_a_file_s_edges_clean` holds it, and reads 18
+  dB under the tone without the change.
