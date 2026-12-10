@@ -647,3 +647,53 @@ mod faust {
         s.quit();
     }
 }
+
+/// **A render carries the defs the store keeps**: what the server reads
+/// from its store becomes the `/def_send`s a score sends first, so an
+/// offline render plays a def it has no store for. A def nobody kept is
+/// named, for the render to refuse.
+#[test]
+fn a_store_s_defs_are_the_sends_of_a_render() {
+    use clausters::osc::server::{OscServer, ServerInfo};
+    use clausters::rosc::{OscMessage, OscType};
+    use clausters::server::engine::engine_pair;
+    use clausters::server::render::{OscScore, RenderConfig, render_to_vec};
+
+    let dir = TempDir::new("sends");
+    let store = DefStore::open(dir.path()).unwrap();
+    let spec = br#"{"name":"kept","ugens":[
+        {"kind":"Out","inputs":[{"const":0.0},{"const":0.25}]}]}"#;
+    store.save_synthdef("kept", spec).unwrap();
+    let (_engine, handle) = engine_pair(48_000.0, 2);
+    let info = ServerInfo {
+        nominal_sample_rate: 48_000.0,
+        actual_sample_rate: 48_000.0,
+    };
+    let mut server = OscServer::bind(("127.0.0.1", 0), info, handle).unwrap();
+    server.attach_store(DefStore::open(dir.path()).unwrap());
+    let (mut sends, missing) = server.def_sends(&["kept".into(), "lost".into()]);
+    assert_eq!(missing, ["lost"]);
+    assert_eq!(sends.len(), 1);
+    sends.push(OscMessage {
+        addr: "/synth_new".into(),
+        args: vec![
+            OscType::String("kept".into()),
+            OscType::Int(1),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    });
+    let score = OscScore::new([
+        (0.0, sends),
+        (
+            8.0 / 48_000.0,
+            vec![OscMessage {
+                addr: "/node_free".into(),
+                args: vec![OscType::Int(1)],
+            }],
+        ),
+    ])
+    .unwrap();
+    let (out, _) = render_to_vec(&score, &RenderConfig::default()).unwrap();
+    assert_eq!(out[0], 0.25, "the kept def plays offline");
+}

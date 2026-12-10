@@ -121,10 +121,13 @@ is what its synths write: a `DiskOut`.
 clients to tell, so of the transport commands it takes the ones the engine
 carries out itself, each at its exact sample like the rest of the bundle:
 `/transport_group` (the group it governs, which the score makes with
-`/group_new`), `/transport_play` with no position, `/transport_stop` and
-`/transport_locateSample`. That is what a render playing a take at the
-transport's position needs (`TransportDiskIn` over a buffer the render's
-application feeds); a play from a beat is refused, since a beat needs a grid.
+`/group_new`), `/transport_follow`, `/transport_play` with no position,
+`/transport_stop`, `/transport_locateSample`, `/transport_loop`,
+`/transport_end` and `/transport_fade`. That is what a render playing a take
+at the transport's position needs (`TransportDiskIn` over a buffer the
+render's application feeds), and what a multitrack's playback sends, so a
+render of a multitrack is the steps its playback answers; a play from a beat
+is refused, since a beat needs a grid.
 Offline the streams wait for what they read, so a take is read from its first
 frame.
 

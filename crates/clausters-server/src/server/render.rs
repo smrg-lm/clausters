@@ -982,9 +982,14 @@ impl Renderer {
             // governs, roll it, stop it and stand it at a sample -- each at
             // its exact sample, like the rest of the event -- which is what a
             // render that plays a fed take at the transport's position
-            // (`TransportDiskIn`) needs. A play from a beat needs a grid,
-            // which a render keeps none of, and is refused.
+            // (`TransportDiskIn`) needs, and a group that follows it what a
+            // multitrack's tracks are. A play from a beat needs a grid, which
+            // a render keeps none of, and is refused.
             "/transport_group"
+            | "/transport_follow"
+            | "/transport_loop"
+            | "/transport_end"
+            | "/transport_fade"
             | "/transport_play"
             | "/transport_stop"
             | "/transport_locateSample" => {
@@ -1005,6 +1010,47 @@ impl Renderer {
                 cmds.push(match (msg.addr.as_str(), rest) {
                     ("/transport_group", [OscType::Int(id)]) => {
                         Cmd::TransportGroup { transport, id: *id }
+                    }
+                    ("/transport_follow", [OscType::Int(id)]) => {
+                        Cmd::TransportFollow { transport, id: *id }
+                    }
+                    ("/transport_loop", []) => Cmd::TransportLoop {
+                        transport,
+                        span: None,
+                    },
+                    ("/transport_loop", [OscType::Long(start), OscType::Long(end)])
+                        if 0 <= *start && start < end =>
+                    {
+                        Cmd::TransportLoop {
+                            transport,
+                            span: Some(*start as u64..*end as u64),
+                        }
+                    }
+                    ("/transport_end", []) => Cmd::TransportEnd {
+                        transport,
+                        mark: None,
+                    },
+                    ("/transport_end", [OscType::Long(end), back @ ..])
+                        if *end >= 0 && back.len() <= 1 =>
+                    {
+                        let back = match back {
+                            [OscType::Long(b)] if *b >= 0 => Some(*b as u64),
+                            [] => None,
+                            _ => return Err("an end mark and its return are >= 0".into()),
+                        };
+                        Cmd::TransportEnd {
+                            transport,
+                            mark: Some(crate::server::engine::EndMark {
+                                end: *end as u64,
+                                back,
+                            }),
+                        }
+                    }
+                    ("/transport_fade", [OscType::Long(samples)]) if *samples >= 0 => {
+                        Cmd::TransportFade {
+                            transport,
+                            samples: *samples as u64,
+                        }
                     }
                     ("/transport_play", []) => Cmd::TransportRun {
                         transport,

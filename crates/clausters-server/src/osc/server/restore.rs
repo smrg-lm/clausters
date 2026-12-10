@@ -359,6 +359,80 @@ impl OscServer {
         (read, missing)
     }
 
+    /// **The `/def_send`s an offline render carries for `names`**, read from
+    /// the store's records: a render has no store of its own, so a score
+    /// that plays a def the store keeps sends it first, as a client would.
+    /// A graph's member defs come with it, before it. Answers the messages
+    /// and the names the store holds no record of (a def a client sent and
+    /// did not keep, or one of the server's own, which a render already
+    /// has).
+    pub fn def_sends(&self, names: &[String]) -> (Vec<OscMessage>, Vec<String>) {
+        let (mut sends, mut missing) = (Vec::new(), Vec::new());
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut left: Vec<String> = names.iter().rev().cloned().collect();
+        let mut graphs = Vec::new();
+        while let Some(name) = left.pop() {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let found = self.store.as_ref().and_then(|store| store.find(&name));
+            let Some((kind, path, _)) = found else {
+                missing.push(name);
+                continue;
+            };
+            let Ok(bytes) = clausters_core::platform::files::read(&path) else {
+                missing.push(name);
+                continue;
+            };
+            let family = |family: &str| OscType::String(family.into());
+            let record = || serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+            match kind {
+                DefKind::Synth => sends.push(OscMessage {
+                    addr: "/def_send".into(),
+                    args: vec![family("synth"), OscType::Blob(bytes)],
+                }),
+                DefKind::Graph => {
+                    if let Some(graph) = self.translator.graph_defs.get(&name) {
+                        left.extend(graph.members.iter().map(|m| m.def.clone()));
+                    }
+                    graphs.push(OscMessage {
+                        addr: "/def_send".into(),
+                        args: vec![family("graph"), OscType::Blob(bytes)],
+                    });
+                }
+                // a Faust record keeps the payload it was compiled from
+                DefKind::Faust => {
+                    match record().and_then(|r| Some(r["payload"].as_str()?.to_string())) {
+                        Some(payload) => sends.push(OscMessage {
+                            addr: "/def_send".into(),
+                            args: vec![
+                                family("faust"),
+                                OscType::String(name),
+                                OscType::String(payload),
+                            ],
+                        }),
+                        None => missing.push(name),
+                    }
+                }
+                // a plugin's record keeps the reference it was probed from
+                DefKind::Plugin => match record().map(|r| r["reference"].clone()) {
+                    Some(reference) if !reference.is_null() => sends.push(OscMessage {
+                        addr: "/def_send".into(),
+                        args: vec![
+                            family("plugin"),
+                            OscType::String(name),
+                            OscType::String(reference.to_string()),
+                        ],
+                    }),
+                    _ => missing.push(name),
+                },
+            }
+        }
+        // a graph after the defs its members are
+        sends.extend(graphs.into_iter().rev());
+        (sends, missing)
+    }
+
     /// **Every def the store holds, looked up again**: one another program
     /// kept since the store was attached is read, as [`Self::refresh_defs`]
     /// reads one by name. What a catalog of the defs an application may

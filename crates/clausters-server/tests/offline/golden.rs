@@ -495,6 +495,81 @@ fn a_score_writes_samples_and_plays_them_back() {
     );
 }
 
+/// **A score carries what a multitrack's playback sends its transport**: the
+/// group that follows it, its loop, its end mark and its ramp, each at its
+/// sample as the rest of the event -- so a render of a multitrack is the
+/// steps its playback answers, played offline.
+#[cfg(feature = "synth")]
+#[test]
+fn a_score_sets_a_transport_s_loop_end_ramp_and_follower() {
+    let def = serde_json::json!({
+        "name": "position",
+        "ugens": [
+            {"kind": "TransportPos", "inputs": [{"const": 0.0}]},
+            {"kind": "Out", "inputs": [{"const": 0.0}, {"ugen": 0}]}
+        ]
+    });
+    let long = |v: i64| OscType::Long(v);
+    let score = OscScore::new([
+        (
+            0.0,
+            vec![
+                msg(
+                    "/def_send",
+                    vec![
+                        OscType::String("synth".into()),
+                        OscType::Blob(serde_json::to_vec(&def).unwrap()),
+                    ],
+                ),
+                msg(
+                    "/group_new",
+                    vec![OscType::Int(5), OscType::Int(0), OscType::Int(0)],
+                ),
+                msg(
+                    "/synth_new",
+                    vec![
+                        OscType::String("position".into()),
+                        OscType::Int(6),
+                        OscType::Int(0),
+                        OscType::Int(5),
+                    ],
+                ),
+                msg("/transport_follow", vec![OscType::Int(0), OscType::Int(5)]),
+                msg("/transport_fade", vec![OscType::Int(0), long(0)]),
+                msg("/transport_loop", vec![OscType::Int(0), long(0), long(64)]),
+                msg("/transport_end", vec![OscType::Int(0), long(32), long(0)]),
+                msg("/transport_play", vec![OscType::Int(0)]),
+            ],
+        ),
+        (
+            256.0 / 48000.0,
+            vec![msg("/node_free", vec![OscType::Int(5)])],
+        ),
+    ])
+    .unwrap();
+    let (out, _) = render_to_vec(&score, &RenderConfig::default()).unwrap();
+    let channels = RenderConfig::default().channels;
+    let read: Vec<f32> = out.iter().step_by(channels).take(200).copied().collect();
+    let wrapped: Vec<f32> = (0..200).map(|n| (n % 64) as f32).collect();
+    assert_eq!(read, wrapped, "a loop wins over the end mark, unramped");
+
+    // the loop cleared, the end mark stops it on its sample
+    let mut events = score.events().to_vec();
+    events[0].messages.retain(|m| m.addr != "/transport_loop");
+    let (out, _) = render_to_vec(
+        &OscScore::new(events.into_iter().map(|e| (e.time, e.messages))).unwrap(),
+        &RenderConfig::default(),
+    )
+    .unwrap();
+    let read: Vec<f32> = out.iter().step_by(channels).take(64).copied().collect();
+    assert_eq!(&read[..32], &wrapped[..32]);
+    assert!(
+        read[32..].iter().all(|&p| p == 0.0),
+        "back at its return: {:?}",
+        &read[30..40]
+    );
+}
+
 /// Every buffer command the live server runs as a job is one an NRT score can
 /// carry: the `*Channel` writes were once missing from the renderer's list and
 /// failed there as unschedulable.
