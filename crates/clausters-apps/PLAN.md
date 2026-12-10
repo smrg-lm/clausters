@@ -3476,10 +3476,26 @@ holds what is open.
   in phase; their chain restarts every block for locating, a join that may
   not meet; and a transposition reads them linearly, with no anti-alias.
   The reader reads ahead of the playhead, so a vocoder fits the real-time
-  tier too, its phases reset where a reader locates. To decide: a measure
-  of both tiers against the factor (an objective proxy over a test set of
-  a voice, a mixture and clicks), then whether the real-time tier becomes
-  the vocoder, keeps the grains for speech, or chooses by the material.
+  tier too, its phases reset where a reader locates.
+  **Measured 2026-12-10**, through the take reader, against outputs
+  synthesized at the target length and pitch (a chord of harmonic tones, a
+  glide, noise bursts, a vowel with vibrato under three formants), by the
+  mean log-spectral distance over 85 ms windows (dB, lower is closer):
+  - a chord stretched 0.5 to 3 times: grains 1.6-2.7, vocoder 1.0-1.3; a
+    glide: 0.32-0.48 against 0.09-0.14; a vowel: 4.7-7.1 against 2.6-6.3;
+  - transposed -12 to +12 semitones, a glide: grains 0.26-0.80, getting
+    worse upward, vocoder 0.08-0.18; a vowel upward 5.3-8.2 against
+    2.5-2.9, but **downward the vocoder is worse** (4.0-4.1 against
+    3.1-3.6): a transposition down compresses first, and the vocoder's
+    compression is its weak side (a vowel at 0.5 times: 5.1);
+  - noise bursts: the grains double every burst once the factor leaves
+    1 (the spectral error is above the burst's own energy at any factor
+    from 0.75); the vocoder smears them less near 1 and as much at 3.
+  The grains lose everywhere but downward transposition. The measure also
+  found the vocoder's kept formants wrong (the lowest partial up to 15 dB
+  loud), fixed on the day. Still to decide: whether the real-time tier
+  becomes the vocoder, and the vocoder's compression (an analysis hop no
+  wider than a quarter of the window when it shortens).
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with

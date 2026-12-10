@@ -49,6 +49,13 @@
 //! envelope of Robel and Rodet (2005): the cepstrum of the log magnitude,
 //! kept to [`ENVELOPE_SECONDS`] of quefrency, iterated with the log
 //! spectrum raised to it where it fell below, until it rests on the peaks.
+//! Three details keep it on them: each pass raises the target twice as far
+//! as the shortfall (the paper's acceleration), the log spectrum stands no
+//! lower than 60 dB under the window's loudest bin, and it stands at the
+//! lowest partial's level below that partial, down to DC. Without the last
+//! two the empty stretches pull the smooth envelope down, and it rises past
+//! the peak after them: a voice shifted with its formants kept came out
+//! with its lowest partial up to 15 dB too loud.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -68,11 +75,17 @@ pub const ONSET: f32 = 0.3;
 /// the formants, coarser than a voice's partials.
 pub const ENVELOPE_SECONDS: f64 = 0.0015;
 
+/// How far below the window's loudest bin the lowest partial may be, in
+/// natural log (40 dB).
+const PARTIAL_BELOW: f64 = 4.6;
+
 /// Iterations of the true envelope at most.
-const ENVELOPE_PASSES: usize = 24;
+const ENVELOPE_PASSES: usize = 64;
 
 /// The envelope rests on the peaks when it is this close below each, in
 /// natural log (2 dB).
+const ENVELOPE_STEP: f64 = 2.0;
+
 const ENVELOPE_CLOSE: f64 = 0.23;
 
 /// How many recent windows an onset is measured against.
@@ -390,10 +403,29 @@ impl Vocoder {
         let size = self.size;
         let bins = size / 2 + 1;
         let mean = self.channels as f64;
-        let log: Vec<f64> = weight
+        // the floor is the window's own loudest bin less 60 dB: an empty
+        // stretch (below the fundamental, above the content) stands close
+        // enough to the peaks for the envelope to bridge it, rather than
+        // pulling it down toward silence
+        let peak = weight.iter().fold(0.0f32, |a, &w| a.max(w));
+        let floor = (f64::from(peak) / mean * 1e-3).max(1e-9);
+        let mut log: Vec<f64> = weight
             .iter()
-            .map(|&w| (f64::from(w) / mean).max(1e-9).ln())
+            .map(|&w| (f64::from(w) / mean).max(floor).ln())
             .collect();
+        // below the lowest partial the spectrum is empty, and an envelope
+        // that falls into it rises again past the partial, over the next
+        // ones: it stands at the lowest partial's level down to DC
+        let top = log.iter().fold(f64::MIN, |a, &b| a.max(b));
+        if let Some(mut first) = log.iter().position(|&l| l > top - PARTIAL_BELOW) {
+            while first + 1 < log.len() && log[first + 1] > log[first] {
+                first += 1;
+            }
+            let level = log[first];
+            for l in &mut log[..first] {
+                *l = l.max(level);
+            }
+        }
         let envelope = self.true_envelope(&log);
         let q = self.transposition;
         (0..bins)
@@ -445,7 +477,7 @@ impl Vocoder {
             for k in 0..bins {
                 let below = log[k] - envelope[k];
                 worst = worst.max(below);
-                target[k] = log[k].max(envelope[k]);
+                target[k] = envelope[k] + ENVELOPE_STEP * below.max(0.0);
             }
             if worst < ENVELOPE_CLOSE {
                 break;
@@ -680,6 +712,54 @@ mod tests {
         assert!(s.read(48_000.0, 0, &mut tone, &mut out));
         let f = frequency(&out, 48_000.0);
         assert!((f - 330.0 * q).abs() < 1.5, "{f}");
+    }
+
+    /// Harmonics of one fundamental at one level: a flat envelope.
+    struct Comb;
+
+    impl Input for Comb {
+        fn read(&mut self, _channel: usize, first: i64, out: &mut [f32]) {
+            for (i, o) in out.iter_mut().enumerate() {
+                let t = (first + i as i64) as f64 / 48_000.0;
+                *o = (1..=20)
+                    .map(|h| (TAU * 220.0 * h as f64 * t + h as f64).sin())
+                    .sum::<f64>() as f32
+                    * 0.02;
+            }
+        }
+    }
+
+    /// The level of `x` at `freq`.
+    fn level_at(x: &[f32], freq: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, &v) in x.iter().enumerate() {
+            let w = 0.5 - 0.5 * (TAU * i as f64 / x.len() as f64).cos();
+            let a = TAU * freq * i as f64 / 48_000.0;
+            re += f64::from(v) * w * a.cos();
+            im += f64::from(v) * w * a.sin();
+        }
+        20.0 * re.hypot(im).log10()
+    }
+
+    /// **Kept formants keep a flat envelope flat**, the lowest harmonic
+    /// included: the stretch below the fundamental, where the spectrum
+    /// is empty, does not pull the envelope down under it.
+    #[test]
+    fn kept_formants_keep_a_flat_envelope_flat() {
+        let stretch = Stretch {
+            pitch: 2.0,
+            formants: true,
+            rate: 48_000.0,
+        };
+        let mut s = Stretched::new(1, 48_000.0, 1.0, &stretch);
+        let mut out = vec![0.0; 24_000];
+        assert!(s.read(48_000.0, 0, &mut Comb, &mut out));
+        let low = level_at(&out, 440.0);
+        let mid = level_at(&out, 1760.0);
+        assert!(
+            (low - mid).abs() < 3.0,
+            "440 Hz {low:.1} dB, 1760 Hz {mid:.1} dB"
+        );
     }
 
     /// A reader that goes back is told to start again.
