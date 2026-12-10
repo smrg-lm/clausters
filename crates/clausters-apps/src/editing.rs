@@ -62,6 +62,7 @@ pub mod held;
 mod multitrack_action;
 mod multitrack_imports;
 mod multitrack_operations;
+mod multitrack_renders;
 mod multitrack_runs;
 mod multitrack_walks;
 mod roll_runs;

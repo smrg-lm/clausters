@@ -824,3 +824,28 @@ def test_a_source_the_general_tree_names_is_dangling_too():
             "config": {"instrument": "playbuf"}}},
     })
     assert file.dangling() == [9]
+
+
+def test_what_a_render_leaves_is_read_and_written_back():
+    # A region's processes and a track's freeze are set by a render, never
+    # by an edit here: read off what the multitrack holds, and carried
+    # through a round trip as they came.
+    multitrack = Multitrack()
+    track = multitrack.tracks.add("drums")
+    place(track.active_take_lane, 0.0, 2.0)
+    written = multitrack.write()
+    source = written["tracks"][0]["take_lanes"][0]["regions"][0]["content"]
+    written["tracks"][0]["take_lanes"][0]["regions"][0]["processed"] = {
+        "source": source.get("source", {"source": 1, "lifetime": "session", "generation": 0}),
+        "duration": 2.0, "at": 0.0,
+        "processes": [{"id": 1, "def": "eq", "values": {"gain": -3.0}}]}
+    written["tracks"][0]["frozen"] = {
+        "source": {"source": 9, "lifetime": "session", "generation": 0}, "duration": 2.0}
+    back = Multitrack.read(written)
+    region = back.tracks[0].take_lanes[0].regions[0]
+    assert [p.def_name for p in region.processes] == ["eq"]
+    assert region.processes[0].values == {"gain": -3.0}
+    assert back.tracks[0].frozen
+    assert not multitrack.tracks[0].frozen
+    assert multitrack.tracks[0].take_lanes[0].regions[0].processes == []
+    assert back.write() == written

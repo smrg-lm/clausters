@@ -32,6 +32,9 @@ impl Editing {
     ) -> Ran {
         let mut ran = Ran::default();
         self.audio_start(member, action, window, lease, false, caller, ids, &mut ran);
+        // the processes' panel opened: the catalog it browses, read before
+        // the window is drawn again
+        self.audio_catalog(member);
         ran
     }
 

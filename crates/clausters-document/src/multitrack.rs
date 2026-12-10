@@ -73,6 +73,7 @@ pub mod nodes;
 pub mod picture;
 pub mod read;
 pub mod regions;
+pub mod render;
 pub mod routing;
 pub mod target;
 
@@ -452,6 +453,11 @@ pub struct Region {
     /// its clip, before its level and its pan ([`effects`]).
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub effects: Vec<Effect>,
+    /// **The processes rendered into what it reads**, over what it read
+    /// before ([`render::Processed`]): a list to change, take one out of or
+    /// clear. `None` for a region nothing was applied to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processed: Option<render::Processed>,
     /// What fills it.
     pub content: Content,
     /// Fields a newer writer wrote. See [`Extra`].
@@ -702,6 +708,7 @@ impl Region {
             link: None,
             automation: Vec::new(),
             effects: Vec::new(),
+            processed: None,
             content,
             extra: Extra::new(),
         }
@@ -1067,6 +1074,11 @@ pub struct Track {
     /// track's instrument.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instrument: Option<String>,
+    /// **Frozen**: what it plays, after its effects and before its fader,
+    /// rendered ([`render::Frozen`]); its regions and its effects are kept
+    /// to unfreeze to. `None` for a track that plays itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<render::Frozen>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -1102,6 +1114,7 @@ impl Track {
             route_children: false,
             solo_safe: false,
             instrument: None,
+            frozen: None,
             extra: Extra::new(),
         }
     }

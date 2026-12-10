@@ -452,6 +452,16 @@ class AudioEditor(HostedEditor):
         """Hide the spectrogram's settings panel."""
         self._do("verb", call={"verb": "hide_spectrogram_settings"})
 
+    def show_processes(self) -> None:
+        """Show the processes' panel to the right of the take: the effects'
+        browser over the list `process` renders, the one the multitrack's
+        effects panel shows."""
+        self._do("verb", call={"verb": "show_processes"})
+
+    def hide_processes(self) -> None:
+        """Hide the processes' panel."""
+        self._do("verb", call={"verb": "hide_processes"})
+
     def retry_pending(self) -> None:
         """Retry failed repairs of this editor's files without repeating edits.
 
@@ -571,6 +581,22 @@ class AudioEditor(HostedEditor):
         """Render gain into a new take and reset the curve to unity, in one
         undo step."""
         return self._envelope("apply_envelope")
+
+    def process(self, processes=None) -> bool:
+        """**``processes`` rendered over the selection**, or the whole take
+        with nothing selected, into a file the list then names: a list of
+        effects (`clausters.document.Effect`, or def names), rendered offline
+        as a multitrack's region renders its processes. The list becomes the
+        one the processes' panel shows; with none, the panel's list is
+        rendered. One undo step. Raises `ValueError` naming a def the engine
+        does not hold."""
+        if processes is None:
+            return self._envelope("process")
+        from ...document import Effect
+        from ...document._multitrack import _chain
+
+        listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in processes]
+        return self._envelope("process", processes=_chain(listed))
 
     def _envelope(self, verb: str, **args) -> bool:
         result = self._do("act", call={"verb": verb, **args}) or {}

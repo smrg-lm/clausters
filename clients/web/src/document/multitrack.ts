@@ -183,7 +183,7 @@ export class Effect {
  * **A chain as the multitrack is told it**: each effect written, a new one
  * (`id` `0`) given the next id the chain has free.
  */
-function writeChain(effects: Iterable<Effect>): Extra[] {
+export function writeChain(effects: Iterable<Effect>): Extra[] {
     const list = [...effects];
     let next = list.reduce((m, e) => Math.max(m, Number(e.id)), 0) + 1;
     return list.map((effect) => {
@@ -961,12 +961,14 @@ abstract class Held {
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
     "fade_in", "fade_out", "muted", "level", "pan", "color", "automation",
     "snap", "lock", "timebase", "reverse", "matrix", "group", "link", "effects",
+    "processed",
 ];
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
-    "output", "sends", "children", "route_children", "solo_safe", "instrument"];
+    "output", "sends", "children", "route_children", "solo_safe", "instrument",
+    "frozen"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1163,6 +1165,17 @@ export class Region extends Held {
             { intent: "seteffects", owner: { region: this.ident }, effects: writeChain(effects) },
             "set a region's effects",
         );
+    }
+
+    /**
+     * **The processes rendered into what it reads**, in the order they were
+     * applied over the source it read before the first: an offline process
+     * applied to it (`MultitrackEditor.process`), which a render sets, never
+     * an edit of the list. Empty when none was.
+     */
+    get processes(): Effect[] {
+        const processed = (this.#fields().processed as Extra | undefined) ?? {};
+        return readChain(processed.processes);
     }
 
     /** **Its pan**, -1 (left) to 1 (right), before the track's. */
@@ -1630,6 +1643,14 @@ export class Track extends Held {
 
     set soloSafe(value: boolean) {
         this.#set("solo_safe", value ? true : undefined, "make a track solo safe");
+    }
+
+    /**
+     * **Whether it plays a render of itself** in place of its regions and
+     * its effects (`MultitrackEditor.freeze`), which a render sets.
+     */
+    get frozen(): boolean {
+        return this.found(true).frozen !== undefined;
     }
 
     /** **The def its notes play**, each note that names none of its own. */

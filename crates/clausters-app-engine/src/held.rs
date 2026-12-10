@@ -96,6 +96,13 @@ impl HeldEngine for Readers {
         }
     }
 
+    fn def_sends(
+        &self,
+        names: &[String],
+    ) -> (Vec<clausters_core::wire::osc::OscMessage>, Vec<String>) {
+        self.engine().server.def_sends(names)
+    }
+
     fn defs(&self) -> Vec<serde_json::Value> {
         let engine = self.engine();
         let translator = engine.server.translator();

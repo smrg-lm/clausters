@@ -121,6 +121,7 @@ fn fed(index: i32, list: &List, backwards: bool) -> Read {
         channels: list.channels,
         rate: list.rate,
         backwards,
+        placed: None,
     }
 }
 

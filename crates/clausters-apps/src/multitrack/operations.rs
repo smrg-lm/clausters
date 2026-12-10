@@ -92,6 +92,10 @@ pub enum Command {
     /// **A source's statistics measured** into a file of the window's
     /// working folder, for the inspector: the multitrack is as it was.
     Analyze(SourceId),
+    /// **A render**: its scores rendered, the sources it made the
+    /// window's takes, and then what lands on the multitrack
+    /// ([`super::rendering`]).
+    Render(Box<super::rendering::Rendering>),
 }
 
 #[derive(Debug)]
@@ -104,6 +108,7 @@ enum Change {
     Save(Box<Saved>),
     Import(Box<super::import::Importing>),
     Analyze(SourceId, TakeFile, String),
+    Render(Box<super::rendering::Rendering>),
 }
 
 /// A multitrack delta, unpublished until its dependencies settle.
@@ -190,6 +195,18 @@ impl Application for MultitrackEditor {
                 }
                 Change::Import(importing)
             }
+            Command::Render(rendering) => {
+                // what lands is written against the multitrack it lands on
+                access = Access::Write;
+                if !rendering.steps.is_empty() {
+                    batches.push(Batch {
+                        member: request.target.member,
+                        server: request.target.server,
+                        steps: rendering.steps.clone(),
+                    });
+                }
+                Change::Render(rendering)
+            }
             Command::Save(mut saved) => {
                 let place = super::sources::Place::of(&saved.path);
                 if let Some(path) = &self.file().path {
@@ -269,7 +286,8 @@ impl Application for MultitrackEditor {
             | Change::Open(_)
             | Change::Restore
             | Change::Save(_)
-            | Change::Import(_) => false,
+            | Change::Import(_)
+            | Change::Render(_) => false,
         };
         if self.document_binding() != delta.target.object
             || self.binding_generation() != delta.binding_generation
@@ -355,6 +373,14 @@ impl Application for MultitrackEditor {
                     }
                 }
                 outcome.imported = Some(importing);
+            }
+            Change::Render(rendering) => {
+                for made in &rendering.made {
+                    if let Some(source) = made.source {
+                        self.set_take(source, made.file.clone());
+                    }
+                }
+                outcome.rendered = Some(rendering);
             }
         }
         // a multitrack let go of takes its order with it: one file per

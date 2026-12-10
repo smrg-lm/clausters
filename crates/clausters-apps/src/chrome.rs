@@ -334,10 +334,14 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         ]
     } else if app == App::Multitrack {
         // files brought in, each asking which and then how
-        vec![vec![sub(
-            "Import",
-            vec![entry(app, "import_audio"), entry(app, "import_midi")],
-        )]]
+        vec![vec![
+            sub(
+                "Import",
+                vec![entry(app, "import_audio"), entry(app, "import_midi")],
+            ),
+            // what a render writes to files
+            sub("Export", vec![entry(app, "mixdown"), entry(app, "stems")]),
+        ]]
     } else {
         Vec::new()
     };
@@ -365,6 +369,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         edit.extend([sep(), entry(app, "split"), entry(app, "join")]);
         if app == App::Notes {
             edit.push(entry(app, "unjoin"));
+        }
+        if app == App::Multitrack {
+            // the boxes held made one, and rendered where they are
+            edit.extend([entry(app, "glue"), entry(app, "render_in_place")]);
         }
         edit.push(entry(app, "quantize"));
     }
@@ -507,6 +515,9 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             vec![
                 entry(app, "reverse"),
                 sep(),
+                entry(app, "processes"),
+                entry(app, "process"),
+                sep(),
                 entry(app, "analyze"),
                 sep(),
                 entry(app, "layer_take"),
@@ -534,8 +545,21 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         // the verbs over the boxes held, after the tracks, as the field
         // keeps its clip menu
         bar.push(sub("Region", region_menu(app)));
+        // the renders, a track frozen, a box's processes forgotten, and
         // the statistics of the source chosen in the list
-        bar.push(sub("Process", vec![entry(app, "analyze")]));
+        bar.push(sub(
+            "Process",
+            vec![
+                entry(app, "render"),
+                sep(),
+                entry(app, "freeze"),
+                entry(app, "unfreeze"),
+                sep(),
+                entry(app, "clear_processes"),
+                sep(),
+                entry(app, "analyze"),
+            ],
+        ));
     }
     if app == App::Notes {
         // what the notation mode shows, edits and writes: the mode is the
@@ -944,6 +968,8 @@ pub(crate) mod tests {
             processes,
             [
                 "reverse",
+                "processes",
+                "process",
                 "analyze",
                 "layer_take",
                 "show_envelope",
@@ -1049,7 +1075,10 @@ pub(crate) mod tests {
         // the file and no save, the roll as the multitrack
         let file = ["New", "Open...", "Open Recent", "Close File", "-"];
         let multitrack = file_labels(&menu(App::Multitrack, true, false));
-        assert_eq!(multitrack, [&file[..], &["Import", "-", "Close"]].concat());
+        assert_eq!(
+            multitrack,
+            [&file[..], &["Import", "Export", "-", "Close"]].concat()
+        );
         let roll = file_labels(&menu(App::Notes, true, false));
         assert_eq!(roll[..file.len()], file);
         assert_eq!(roll[file.len()], "Convert to Notation...");

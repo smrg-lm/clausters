@@ -1143,6 +1143,8 @@ fn join_regions(
     joined.fade_out = held.last().expect("two at least").fade_out.clone();
     if let Some(content) = content {
         joined.content = content.clone();
+        // the joined source is what plays, with nothing under it
+        joined.processed = None;
     }
     for id in regions {
         take_region(multitrack, *id);
@@ -1354,6 +1356,9 @@ fn set_effects(
     let mut ids = std::collections::BTreeSet::new();
     if let Some(twice) = effects.iter().find(|e| !ids.insert(e.id)) {
         return Outcome::refused(stated, format!("the chain names effect {} twice", twice.id));
+    }
+    if let super::ChainOwner::Processes(_) = owner {
+        return Outcome::refused(stated, "a region's processes are applied by a render");
     }
     let Some(chain) = multitrack.chain_mut(owner) else {
         return Outcome::refused(stated, "there is no such track or region");

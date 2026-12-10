@@ -63,6 +63,9 @@ pub struct Header {
     /// the toggle. `None` on a track with no automation to show or hide -- a
     /// button for rows that do not exist is a button that does nothing.
     pub curves: Option<bool>,
+    /// **Whether the track is frozen**, when it offers the toggle: played
+    /// from a render of itself rather than from its regions and effects.
+    pub freeze: Option<bool>,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
     /// left them ([`clausters_core::analysis::measure::Ballistics`]).
@@ -100,6 +103,7 @@ impl Header {
             || self.solo.is_some()
             || !self.dials.is_empty()
             || self.curves.is_some()
+            || self.freeze.is_some()
     }
 
     /// What the meter strip takes off the right edge of the band, in the
@@ -123,7 +127,7 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [self.mute, self.solo, self.curves]
+        let toggles = [self.mute, self.solo, self.curves, self.freeze]
             .iter()
             .filter(|t| t.is_some())
             .count();
@@ -147,6 +151,8 @@ pub struct HeaderParts {
     pub dials: [Option<Rect>; MAX_DIALS],
     /// The automation toggle, when the track offers it.
     pub curves: Option<Rect>,
+    /// The freeze toggle, when the track offers it.
+    pub freeze: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
     /// [`HeaderPart`]: it is the one thing in the band a hand cannot press, so
     /// a press over it falls through to the band itself.
@@ -167,6 +173,9 @@ pub enum HeaderPart {
     /// shortest thing that makes a multitrack with automation readable while
     /// the rules that replace it are worked out.
     Curves,
+    /// **The freeze toggle**: the track played from a render of itself, or
+    /// from its regions again.
+    Freeze,
     /// **The bottom edge of the band**, where a drag resizes the row -- the
     /// vertical zoom of one track, which is what a hand reaches for when one
     /// take needs to be read closely and the rest do not.
@@ -218,6 +227,7 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         solo: None,
         dials: [None; MAX_DIALS],
         curves: None,
+        freeze: None,
         meters,
     };
     // The control row needs a row of its own under the name; a track too short
@@ -253,6 +263,9 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.curves.is_some() {
         parts.curves = square(&mut x);
     }
+    if header.freeze.is_some() {
+        parts.freeze = square(&mut x);
+    }
     let _ = right;
     parts
 }
@@ -274,6 +287,8 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Dial(i))
     } else if over(parts.curves) {
         Some(HeaderPart::Curves)
+    } else if over(parts.freeze) {
+        Some(HeaderPart::Freeze)
     } else if band.contains(x, y) {
         Some(HeaderPart::Body)
     } else {
@@ -331,6 +346,13 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     // -- the toggle reads as on when there is something to see, the way the two
     // beside it read as on when they are doing something.
     toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
+    // **`F` for a frozen track**, lit in the cold of a selection
+    toggle(
+        parts.freeze,
+        header.freeze == Some(true),
+        "F",
+        theme.selection,
+    );
     let mut d = Draw::new(mesh, m, theme);
     for (dial, cell) in header.dials.iter().zip(parts.dials) {
         if !dial.live {

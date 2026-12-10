@@ -8,12 +8,8 @@
 //! and the editing context (`crate::editing`) carries either to the engine
 //! it holds without the editors knowing the context.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
-
-use clausters_document::SourceId;
-use clausters_document::multitrack::read::PlacedRegion;
-use clausters_document::parts::{FileList, TakeFile};
+use clausters_document::multitrack::read::PlacedList;
+use clausters_document::parts::FileList;
 
 /// **What a reader's take is made of**: an audio editor's parts back to
 /// back, or a multitrack's track, its regions placed on it.
@@ -25,27 +21,6 @@ pub enum HeldList {
     /// A track's regions, each a window onto a source, summed where they
     /// overlap.
     Placed(PlacedList),
-}
-
-/// **A track as an engine the application holds reads it**: its regions
-/// placed on its frames at the engine's rate, and what each source is.
-#[derive(Clone, Debug)]
-pub struct PlacedList {
-    /// The regions, by where they start.
-    pub regions: Arc<[PlacedRegion]>,
-    /// What each source the regions name is.
-    pub sources: Arc<BTreeMap<SourceId, PlacedSource>>,
-    /// One past the last frame any region sounds on.
-    pub frames: u64,
-}
-
-/// **What a region's source is**, as its reader reads it.
-#[derive(Clone, Debug)]
-pub enum PlacedSource {
-    /// A sound file.
-    File(TakeFile),
-    /// A join: the parts of other sources, read back to back.
-    Parts(FileList),
 }
 
 /// **A reader's take, as an engine the application holds reads it**: its

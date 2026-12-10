@@ -995,6 +995,10 @@ pub fn plan_voiced(
     sources: &HashMap<SourceId, SourceInfo>,
     voiced: &BTreeSet<NodeId>,
 ) -> Plan {
+    // **a frozen track plays its render** in place of its regions and its
+    // effects
+    let played = super::render::played(multitrack);
+    let multitrack: &Multitrack = &played;
     let frames = |secs: f64| secs * sample_rate;
     let mut widths: Vec<(usize, usize)> = Vec::new();
     let mut tracks = Vec::new();
@@ -1202,6 +1206,8 @@ pub fn plan_fed(
     feeds: &HashMap<NodeId, PlannedFeed>,
 ) -> Plan {
     let mut plan = plan_voiced(multitrack, sample_rate, &HashMap::new(), voiced);
+    let played = super::render::played(multitrack);
+    let multitrack: &Multitrack = &played;
     for track in &mut plan.tracks {
         // a track fed by a bus plays the bus, never its regions
         if track.input.is_some() {

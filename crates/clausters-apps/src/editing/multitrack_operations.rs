@@ -16,6 +16,13 @@ pub(super) struct SaveTo {
     pub asked: bool,
 }
 
+/// **What an operation leaves to land** once it commits: an import's files
+/// to place, or a render's to land on the multitrack.
+pub(super) enum Landed {
+    Import(Box<crate::multitrack::import::Importing>),
+    Render(Box<crate::multitrack::rendering::Rendering>),
+}
+
 impl Editing {
     pub(super) fn measure_multitrack(
         &mut self,
@@ -78,8 +85,24 @@ impl Editing {
             },
             self.version,
         );
-        let imported = self.drive_multitrack_operation(dispatch, caller, ids, &mut ran);
-        if let Some(importing) = imported {
+        let landed = self.drive_multitrack_operation(dispatch, caller, ids, &mut ran);
+        if let Some(Landed::Render(rendering)) = landed {
+            let mut tracks = self.tracks.remove(&member);
+            let answer = match tracks.as_mut() {
+                Some(tracks) => self.land_render(member, tracks, *rendering, ids, &mut ran),
+                None => Err("the multitrack has no engine to land its render on".into()),
+            };
+            if let Some(tracks) = tracks {
+                self.tracks.insert(member, tracks);
+            }
+            ran.end = Some(answer.map_err(|why| {
+                ran.effects.push(json!({"kind":"say", "reason": why}));
+                Raised {
+                    kind: "command".into(),
+                    message: why,
+                }
+            }));
+        } else if let Some(Landed::Import(importing)) = landed {
             let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
             let mut tracks = self.tracks.remove(&member);
             let measures = match tracks.as_mut() {
@@ -113,15 +136,15 @@ impl Editing {
 
     /// **An operation's dispatch, settled**: a batch it still waits on, a
     /// save confirmed and what waited for it, a refusal said. Answers the
-    /// import it committed, for the caller to place with the member's
-    /// tracks.
+    /// import or the render it committed, for the caller to land with the
+    /// member's tracks.
     pub(super) fn drive_multitrack_operation(
         &mut self,
         dispatch: Dispatch<Commit, multitrack::Outcome>,
         caller: &mut dyn Caller,
         ids: &mut clausters_core::wire::ids::IdSpaces,
         ran: &mut Ran,
-    ) -> Option<Box<crate::multitrack::import::Importing>> {
+    ) -> Option<Landed> {
         let mut settled = super::settle_operation(
             &mut self.multitrack_runtime,
             &mut self.services,
@@ -137,10 +160,13 @@ impl Editing {
             self.wait_multitrack_operation(work, ran);
             return None;
         }
-        let imported = settled
-            .outcome
-            .as_mut()
-            .and_then(|outcome| outcome.imported.take());
+        let landed = settled.outcome.as_mut().and_then(|outcome| {
+            outcome
+                .imported
+                .take()
+                .map(Landed::Import)
+                .or_else(|| outcome.rendered.take().map(Landed::Render))
+        });
         // **a measure's statistics, landed**: the client that asked is
         // answered them, and the window's inspector shows them
         if let Some(statistics) = settled
@@ -227,7 +253,7 @@ impl Editing {
         for freed in freed {
             caller.delete(&freed.files);
         }
-        imported
+        landed
     }
 
     pub(super) fn wait_multitrack_operation(&mut self, work: Prepared, ran: &mut Ran) {

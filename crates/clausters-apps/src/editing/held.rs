@@ -79,4 +79,13 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     /// since is read, as a play reads the defs its notes name. Nothing on an
     /// engine that keeps no store.
     fn read_defs(&mut self, _names: Option<&[String]>) {}
+    /// **The `/def_send`s a render of what plays `names` carries**, from
+    /// the store the engine keeps its defs in, and the names it holds no
+    /// record of. None on an engine that keeps no store.
+    fn def_sends(
+        &self,
+        names: &[String],
+    ) -> (Vec<clausters_core::wire::osc::OscMessage>, Vec<String>) {
+        (Vec::new(), names.to_vec())
+    }
 }

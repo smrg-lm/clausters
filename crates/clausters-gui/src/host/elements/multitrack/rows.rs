@@ -287,6 +287,10 @@ impl Multitrack {
             w: (indent > 0.0).then_some(indent),
             mute: Some(track.mute),
             solo: Some(track.solo),
+            freeze: self
+                .frozen
+                .as_ref()
+                .map(|frozen| frozen.contains(&track.name)),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a curve drives it.

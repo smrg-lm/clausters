@@ -405,6 +405,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         "dialogs" => {
             let mut names = dialogs::names();
             names.extend(crate::audio::settings::names());
+            names.extend(crate::effects::names());
             names.extend(crate::inspector::names());
             json!({"dialogs": names})
         }
@@ -554,6 +555,9 @@ const TURN_VERBS: &[&str] = &[
     "show_spectrogram_settings",
     "hide_spectrogram_settings",
     "toggle_spectrogram_settings",
+    "show_processes",
+    "hide_processes",
+    "toggle_processes",
     "show_files",
     "hide_files",
     "toggle_files",
@@ -641,6 +645,15 @@ impl AudioEditor {
                     "hide_spectrogram_settings" => false,
                     _ => !self.window_state.settings_visible,
                 };
+                Ok(route(true))
+            }
+            "show_processes" | "hide_processes" | "toggle_processes" => {
+                let shown = match verb {
+                    "show_processes" => true,
+                    "hide_processes" => false,
+                    _ => !self.window_state.processes_visible,
+                };
+                self.show_processes(shown);
                 Ok(route(true))
             }
             "show_files" | "hide_files" | "toggle_files" => {

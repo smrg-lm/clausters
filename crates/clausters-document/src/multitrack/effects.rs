@@ -110,7 +110,10 @@ pub fn repair(chain: &mut [Effect]) {
     }
 }
 
-/// **What holds a chain**: a track, a region, or the master.
+/// **What holds a chain**: a track, a region, or the master -- and a
+/// region's processes, the list a render applied over what it read before
+/// ([`super::render::Processed`]), which is read as a chain and set only by
+/// a render.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChainOwner {
@@ -120,13 +123,15 @@ pub enum ChainOwner {
     Region(NodeId),
     /// The master.
     Master,
+    /// The processes of the region with this id.
+    Processes(NodeId),
 }
 
 impl ChainOwner {
     /// The id it names, for a track or a region.
     pub fn id(self) -> Option<NodeId> {
         match self {
-            Self::Track(id) | Self::Region(id) => Some(id),
+            Self::Track(id) | Self::Region(id) | Self::Processes(id) => Some(id),
             Self::Master => None,
         }
     }
@@ -139,10 +144,19 @@ impl Multitrack {
             ChainOwner::Track(id) => self.track(id).map(|t| &t.effects),
             ChainOwner::Region(id) => self.locate(id).map(|(_, _, r)| &r.effects),
             ChainOwner::Master => Some(&self.master.effects),
+            ChainOwner::Processes(id) => {
+                static NONE: Vec<Effect> = Vec::new();
+                self.locate(id).map(|(_, _, r)| {
+                    r.processed
+                        .as_ref()
+                        .map_or(&NONE, |processed| &processed.processes)
+                })
+            }
         }
     }
 
-    /// The chain `owner` holds, to be edited.
+    /// The chain `owner` holds, to be edited: none for a region's
+    /// processes, which a render sets.
     pub fn chain_mut(&mut self, owner: ChainOwner) -> Option<&mut Vec<Effect>> {
         match owner {
             ChainOwner::Track(id) => self.track_mut(id).map(|t| &mut t.effects),
@@ -154,6 +168,7 @@ impl Multitrack {
                 .find(|r| r.id == id)
                 .map(|r| &mut r.effects),
             ChainOwner::Master => Some(&mut self.master.effects),
+            ChainOwner::Processes(_) => None,
         }
     }
 }

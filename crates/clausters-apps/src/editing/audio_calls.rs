@@ -115,6 +115,7 @@ impl Editing {
         let version = self.version;
         let editor = self.audio_mut(member).expect("checked above");
         let mut outcome = turn(editor, version)?;
+        self.audio_catalog(member);
         self.select_member(member);
         if self.audio(member).map(AudioEditor::focused_file) != Some(before) {
             self.version += 1;

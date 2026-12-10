@@ -1,0 +1,204 @@
+//! **A render job as the score an offline server sounds.**
+//!
+//! [`clausters_document::multitrack::render::plan`] says what to render: a
+//! multitrack whose stages past the tap are neutral, and a span. This makes
+//! it a score: the very steps a multitrack's playback answers when it is
+//! sounded on a server ([`MultitrackPlayback`] in a [`crate::apply::Applier`]) -- its defs,
+//! its graph, its curves and its effects -- put at the score's first
+//! instant, the transport rolled over the span and freed at its end. So a
+//! render sounds what the multitrack plays, by the same plan and the same
+//! defs, and an offline server renders it sample for sample as a live one
+//! would.
+//!
+//! The tracks are read as the application reads them when it plays them
+//! ([`Read::placed`]): each track's regions, placed on its frames, fed into
+//! buffers of the score's by the endpoint that carries the render out.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape, Space};
+use clausters_core::wire::osc::{OscMessage, OscType, score};
+use clausters_document::NodeId;
+use clausters_document::multitrack::nodes::{EffectDef, PlannedFeed};
+use clausters_document::multitrack::read::PlacedList;
+use clausters_document::multitrack::render::Job;
+
+use crate::apply::{Endpoint, Placed, Read, Render, Step};
+use crate::pass::View;
+use crate::playback::MultitrackPlayback;
+
+/// **What a job reads**: each reader's regions, by the identity its feed
+/// is planned under (a track, or a region read apart), and how wide.
+pub struct Take {
+    pub reader: NodeId,
+    pub list: TakeList,
+    pub channels: usize,
+}
+
+/// **What a reader of a job reads**: a multitrack's track as it plays, or
+/// a take's parts back to back -- what an audio editor's process renders.
+pub enum TakeList {
+    Placed(Arc<PlacedList>),
+    Parts(Vec<clausters_document::clipboard::SegmentPart>),
+}
+
+impl TakeList {
+    /// How many frames it comes to.
+    fn frames(&self) -> u64 {
+        match self {
+            TakeList::Placed(list) => list.frames,
+            TakeList::Parts(parts) => parts.iter().map(|p| p.frames).sum(),
+        }
+    }
+}
+
+/// **What the readers of `multitrack` read at `rate`**: its tracks' takes
+/// and its regions read apart ([`clausters_document::multitrack::read::takes`]),
+/// over the sources `sources` says each is, as wide as `shapes` makes them.
+pub fn takes(
+    multitrack: &clausters_document::multitrack::Multitrack,
+    rate: f64,
+    shapes: &HashMap<
+        clausters_document::SourceId,
+        clausters_document::multitrack::read::SourceShape,
+    >,
+    sources: &Arc<
+        std::collections::BTreeMap<
+            clausters_document::SourceId,
+            clausters_document::multitrack::read::PlacedSource,
+        >,
+    >,
+) -> Vec<Take> {
+    use clausters_document::multitrack::read;
+    let reads = read::track_reads(multitrack, rate, shapes, &Default::default());
+    read::takes(&reads)
+        .into_iter()
+        .map(|(reader, regions, frames, channels)| Take {
+            reader,
+            list: TakeList::Placed(Arc::new(PlacedList {
+                regions: regions.into(),
+                sources: Arc::clone(sources),
+                frames,
+            })),
+            channels,
+        })
+        .collect()
+}
+
+/// **Where a render goes**: the file, its peaks, its format and what its
+/// progress is shown as.
+pub struct Output {
+    pub path: String,
+    pub peaks: String,
+    pub format: String,
+    pub label: String,
+}
+
+/// **The render a job is**, at `rate`: its score and what it reads.
+///
+/// `takes` are what the job's tracks read, `defs` what each def an effect
+/// names is (the plan fits a chain to its bus by it), and `sends` the
+/// `/def_send`s of those defs, which the offline server holds no store of.
+/// Answers the render, or why it cannot be one.
+pub fn render(
+    job: &Job,
+    rate: f64,
+    takes: Vec<Take>,
+    defs: HashMap<String, EffectDef>,
+    sends: Vec<OscMessage>,
+    out: &Output,
+) -> Result<Step, String> {
+    let shape = ServerShape {
+        outputs: job.channels.max(1),
+        ..ServerShape::DEFAULT
+    };
+    let mut ids = IdSpaces::new(shape, IdShare::WHOLE);
+    let mut reads = Vec::new();
+    let mut feeds = HashMap::new();
+    for take in takes {
+        let channels = take.channels.max(1);
+        let first = ids
+            .alloc(Space::Buffers, channels)
+            .map_err(|e| e.to_string())? as i32;
+        feeds.insert(
+            take.reader,
+            PlannedFeed {
+                buffers: (0..channels as i32).map(|c| first + c).collect(),
+                frames: take.list.frames() as f64,
+            },
+        );
+        let (parts, placed) = match take.list {
+            TakeList::Placed(list) => (Vec::new(), Some(Placed(list))),
+            TakeList::Parts(parts) => (parts, None),
+        };
+        reads.push(Read {
+            buffer: first,
+            parts,
+            channels: channels as u32,
+            rate,
+            backwards: false,
+            placed,
+        });
+    }
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    playback.set_effect_defs(defs);
+    let mut steps = playback
+        .sync_fed(&job.multitrack, rate, &feeds, 1.0, &mut ids)
+        .map_err(|e| e.to_string())?;
+    let left = playback.unplayed();
+    if !left.is_empty() {
+        let named: Vec<String> = left.iter().map(|(_, id)| format!("effect {id}")).collect();
+        return Err(format!(
+            "the render would leave out {}: a def it names is not known",
+            named.join(", ")
+        ));
+    }
+    let from = (job.from * rate).round().max(0.0) as u64;
+    let to = (job.to * rate).round().max(0.0) as u64;
+    if to <= from {
+        return Err("there is nothing to render".into());
+    }
+    // **no ramp**: a play's fade in declicks a hand's play, and a render
+    // starts on its first sample as the multitrack sounds there
+    if let Some(transport) = playback.transport() {
+        steps.push(Step::Send(OscMessage {
+            addr: "/transport_fade".into(),
+            args: vec![OscType::Int(transport), OscType::Long(0)],
+        }));
+    }
+    steps.extend(playback.play(
+        false,
+        View {
+            selection: Some((from, to)),
+            cursor: Some(from),
+        },
+    ));
+    let mut first: Vec<OscMessage> = sends;
+    first.extend(steps.into_iter().filter_map(|step| match step {
+        Step::Send(message) => Some(message),
+        _ => None,
+    }));
+    let mut events = vec![(0.0, first)];
+    let end = (to - from) as f64 / rate;
+    if let Some(group) = playback.group() {
+        events.push((
+            end,
+            vec![OscMessage {
+                addr: "/node_free".into(),
+                args: vec![OscType::Int(group)],
+            }],
+        ));
+    }
+    Ok(Step::Render(Render {
+        score: score::write(events),
+        path: out.path.clone(),
+        peaks: out.peaks.clone(),
+        statistics: String::new(),
+        reads,
+        rate,
+        channels: job.channels.max(1),
+        format: out.format.clone(),
+        label: out.label.clone(),
+    }))
+}

@@ -60,6 +60,7 @@ impl AudioEditor {
                     "loop" => Some(view.looping),
                     "toggle_files" => Some(self.window_state.files_visible),
                     "spectrogram_settings" => Some(self.window_state.settings_visible),
+                    "processes" => Some(self.window_state.processes_visible),
                     _ if crate::ruler::Unit::of_verb(name).is_some() => {
                         self.window_state.ruler_unit.chosen_by(name)
                     }
@@ -75,6 +76,9 @@ impl AudioEditor {
                         state.refuse("this window has no envelope body");
                     }
                     "ruler_beats" => state.refuse(super::NO_BEATS),
+                    "process" if self.window_state.processes.is_empty() => {
+                        state.refuse("the processes' list is empty");
+                    }
                     _ => {}
                 }
                 // Work on the file in focus holds back what would edit, save or
@@ -93,6 +97,7 @@ impl AudioEditor {
                         | "apply"
                         | "apply_envelope"
                         | "reverse"
+                        | "process"
                 ) {
                     state.pending = pending;
                     if pending {

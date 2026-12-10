@@ -1,0 +1,298 @@
+//! **A multitrack rendered is what it plays**: a render job of the
+//! document's planner, made a score by the editing crate and rendered by the
+//! application's offline render, reading its tracks as it plays them.
+
+#![cfg(feature = "synth")]
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use clausters_document::multitrack::read::{PlacedSource, SourceShape};
+use clausters_document::multitrack::render::{self, Render, Tap};
+use clausters_document::multitrack::{Content, Fade, Multitrack, Region, Track, Window};
+use clausters_document::parts::TakeFile;
+use clausters_document::timebase::Second;
+use clausters_document::{Lifetime, NodeId, SourceId, SourceRef};
+use clausters_editing::render::{Output, render as score, takes};
+
+const SR: f64 = 48_000.0;
+/// A second of the source.
+const FRAMES: usize = 48_000;
+
+/// A mono float file of a constant `level`, a second long.
+fn constant(name: &str, level: f32) -> String {
+    let path = std::env::temp_dir().join(format!("mt-render-{name}-{}.wav", std::process::id()));
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SR as u32,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for _ in 0..FRAMES {
+        w.write_sample(level).unwrap();
+    }
+    w.finalize().unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// A mono track `id` playing source 1 from `at` for half a second, at
+/// `level` on its fader, with butt edges.
+fn track(id: u64, at: f64, level: f64) -> Track {
+    let mut track = Track::new(NodeId(id), NodeId(id + 1));
+    track.channels = 1;
+    track.level = level;
+    let mut region = Region::new(
+        NodeId(id + 2),
+        Second(at),
+        Second(0.5),
+        Content::window(Window {
+            source: SourceRef {
+                source: SourceId(1),
+                lifetime: Lifetime::Session,
+                generation: 0,
+                range: None,
+            },
+            start: 0.0,
+            duration: 1.0,
+        }),
+    );
+    region.fade_in = Some(Fade::of(Second::ZERO));
+    region.fade_out = Some(Fade::of(Second::ZERO));
+    track.take_lanes[0].place(region);
+    track
+}
+
+/// The job of `render` over `multitrack` at `index`, rendered into a file
+/// read back, interleaved.
+fn rendered(
+    multitrack: &Multitrack,
+    render: &Render,
+    index: usize,
+    path: &str,
+) -> (Vec<f32>, usize) {
+    let jobs = render::plan(multitrack, render).expect("it plans");
+    let job = &jobs[index];
+    let file = TakeFile {
+        path: path.into(),
+        peaks: None,
+        channels: 1,
+        frames: FRAMES as u64,
+        rate: SR,
+    };
+    let shapes = HashMap::from([(
+        SourceId(1),
+        SourceShape {
+            channels: 1,
+            frames: FRAMES as u64,
+            rate: SR,
+        },
+    )]);
+    let sources = Arc::new(BTreeMap::from([(SourceId(1), PlacedSource::File(file))]));
+    let out = std::env::temp_dir().join(format!(
+        "mt-rendered-{index}-{}-{}.wav",
+        std::process::id(),
+        job.name.replace(' ', "-")
+    ));
+    let step = score(
+        job,
+        SR,
+        takes(&job.multitrack, SR, &shapes, &sources),
+        HashMap::new(),
+        Vec::new(),
+        &Output {
+            path: out.to_string_lossy().into_owned(),
+            peaks: String::new(),
+            format: "float".into(),
+            label: "Render".into(),
+        },
+    )
+    .expect("a score");
+    clausters_app_engine::steps::carry(&[step], |_, _, _| {}).expect("it renders");
+    let mut reader = hound::WavReader::open(&out).unwrap();
+    let channels = reader.spec().channels as usize;
+    let samples: Vec<f32> = reader.samples::<f32>().map(Result::unwrap).collect();
+    std::fs::remove_file(&out).unwrap();
+    (samples, channels)
+}
+
+/// The frame `at` seconds in, channel `channel`.
+fn at(samples: &[f32], channels: usize, secs: f64, channel: usize) -> f32 {
+    samples[(secs * SR) as usize * channels + channel]
+}
+
+/// **A mixdown is the mix, from the start**: two mono tracks one after the
+/// other, each at the centre of a stereo master at its fader, the master's
+/// own fader last; as long as the session.
+#[test]
+fn a_mixdown_renders_the_mix_over_the_session() {
+    let path = constant("mixdown", 0.5);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![track(10, 0.0, 1.0), track(20, 0.5, 0.5)],
+        ..Multitrack::default()
+    };
+    multitrack.master.level = 0.5;
+    let (samples, channels) = rendered(&multitrack, &Render::mixdown(), 0, &path);
+    assert_eq!(channels, 2);
+    assert_eq!(samples.len() / channels, FRAMES, "the session's second");
+    let centre = 0.5 / 2f32.sqrt();
+    let first = at(&samples, channels, 0.25, 0);
+    assert!(
+        (first - centre * 0.5).abs() < 1e-3,
+        "the first track: {first}"
+    );
+    let second = at(&samples, channels, 0.75, 1);
+    assert!(
+        (second - centre * 0.25).abs() < 1e-3,
+        "the second, at its fader: {second}"
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+/// **Before the fader, alone**: a track's region rendered in place is the
+/// track's width, its fader and the master left out, from where the region
+/// starts.
+#[test]
+fn a_render_before_the_fader_is_the_track_alone() {
+    let path = constant("prefader", 0.5);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![track(10, 0.0, 0.25), track(20, 0.5, 1.0)],
+        ..Multitrack::default()
+    };
+    multitrack.master.level = 0.1;
+    let render = Render::in_place(vec![NodeId(12)], Tap::PreFader);
+    let (samples, channels) = rendered(&multitrack, &render, 0, &path);
+    assert_eq!(channels, 1, "the track's width");
+    assert_eq!(samples.len(), FRAMES / 2, "the region's span");
+    assert!(
+        samples.iter().all(|s| (s - 0.5).abs() < 1e-4),
+        "the take at unity: {:?}",
+        &samples[..4]
+    );
+    // a span that starts past the session's start reads from there
+    let render = Render::in_place(vec![NodeId(22)], Tap::PreFader);
+    let (samples, _) = rendered(&multitrack, &render, 0, &path);
+    assert_eq!(samples.len(), FRAMES / 2);
+    assert!(samples.iter().all(|s| (s - 0.5).abs() < 1e-4));
+    std::fs::remove_file(path).unwrap();
+}
+
+/// **Stems are each track's part of the mix**: the master's fader in it,
+/// the other track not.
+#[test]
+fn a_stem_is_a_track_through_the_master() {
+    let path = constant("stems", 0.5);
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![track(10, 0.0, 1.0), track(20, 0.0, 1.0)],
+        ..Multitrack::default()
+    };
+    multitrack.master.level = 0.5;
+    let render = Render::stems(vec![NodeId(10), NodeId(20)]);
+    let (samples, channels) = rendered(&multitrack, &render, 1, &path);
+    let centre = 0.5 / 2f32.sqrt();
+    let level = at(&samples, channels, 0.25, 0);
+    assert!(
+        (level - centre * 0.5).abs() < 1e-3,
+        "one track through the master: {level}"
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+/// A mono effect that scales what it is given by `by`.
+const MONO_HALVE: &str = r#"{
+    "name": "mono_halve",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0},
+                 {"name": "by", "default": 0.5}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"control": 2}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+    ]
+}"#;
+
+/// **A region's process renders its list over what it read**, the effect
+/// sent by the score: half of a constant, from the handle before the box.
+#[test]
+fn a_process_renders_its_effects_over_the_region_s_source() {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+    use clausters_document::multitrack::render::process;
+
+    let path = constant("process", 0.5);
+    let mut multitrack = Multitrack {
+        channels: 1,
+        tracks: vec![track(10, 0.0, 1.0)],
+        ..Multitrack::default()
+    };
+    multitrack.tracks[0].take_lanes[0].regions[0].length = Second(0.25);
+    let (job, at) = process(&multitrack, NodeId(12), &[Effect::new(1, "mono_halve")]).unwrap();
+    assert_eq!(at, 0.0, "no source before the box to take a handle from");
+    let shapes = HashMap::from([(
+        SourceId(1),
+        SourceShape {
+            channels: 1,
+            frames: FRAMES as u64,
+            rate: SR,
+        },
+    )]);
+    let sources = Arc::new(BTreeMap::from([(
+        SourceId(1),
+        PlacedSource::File(TakeFile {
+            path: path.as_str().into(),
+            peaks: None,
+            channels: 1,
+            frames: FRAMES as u64,
+            rate: SR,
+        }),
+    )]));
+    let out = std::env::temp_dir().join(format!("mt-processed-{}.wav", std::process::id()));
+    let step = score(
+        &job,
+        SR,
+        takes(&job.multitrack, SR, &shapes, &sources),
+        HashMap::from([(
+            "mono_halve".to_string(),
+            EffectDef {
+                inputs: 1,
+                controls: vec!["in".into(), "out".into(), "by".into()],
+            },
+        )]),
+        vec![clausters_core::wire::osc::OscMessage {
+            addr: "/def_send".into(),
+            args: vec![
+                clausters_core::wire::osc::OscType::String("synth".into()),
+                clausters_core::wire::osc::OscType::String(MONO_HALVE.into()),
+            ],
+        }],
+        &Output {
+            path: out.to_string_lossy().into_owned(),
+            peaks: String::new(),
+            format: "float".into(),
+            label: "Process".into(),
+        },
+    )
+    .expect("a score");
+    clausters_app_engine::steps::carry(&[step], |_, _, _| {}).expect("it renders");
+    let samples: Vec<f32> = hound::WavReader::open(&out)
+        .unwrap()
+        .samples::<f32>()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        samples.len(),
+        FRAMES,
+        "the box and a handle after, as far as the source"
+    );
+    assert!(
+        samples[..FRAMES / 4]
+            .iter()
+            .all(|s| (s - 0.25).abs() < 1e-5),
+        "halved: {:?}",
+        &samples[..4]
+    );
+    std::fs::remove_file(out).unwrap();
+    std::fs::remove_file(path).unwrap();
+}

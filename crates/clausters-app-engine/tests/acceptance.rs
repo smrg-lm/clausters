@@ -302,12 +302,17 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
         &Default::default(),
     )
     .remove(0);
-    let list = clausters_apps::takes::PlacedList {
+    let list = clausters_document::multitrack::read::PlacedList {
         regions: read.regions.into(),
         sources: Arc::new(
             take_files
                 .into_iter()
-                .map(|(id, f)| (id, clausters_apps::takes::PlacedSource::File(f)))
+                .map(|(id, f)| {
+                    (
+                        id,
+                        clausters_document::multitrack::read::PlacedSource::File(f),
+                    )
+                })
                 .collect(),
         ),
         frames: read.frames,

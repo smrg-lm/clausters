@@ -211,6 +211,12 @@ pub struct Multitrack {
     /// here is what an edge drag may do and how the samples are drawn under a
     /// box longer than they are.
     loops: Vec<String>,
+    /// **Which tracks are frozen**, by name -- the `frozen` prop, a name set
+    /// as `loops` is. Given at all, every header offers the freeze toggle,
+    /// lit on the tracks it names; not given, none does. A press reports
+    /// `"freeze" <track>`, since freezing is the owner's render and not a
+    /// fact this widget can state.
+    pub(super) frozen: Option<Vec<String>>,
     /// **Which parameter of its track's graph each track automation moves**, as
     /// `(curve, port)` -- the `automated` prop, which only the owner can say,
     /// since what a curve drives is written in the document.
@@ -364,6 +370,7 @@ impl Default for Multitrack {
             hidden: Vec::new(),
             holding: None,
             loops: Vec::new(),
+            frozen: None,
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
@@ -820,6 +827,7 @@ impl OnAxis for Multitrack {
                 })
                 .collect(),
             curves: Some(true),
+            freeze: self.frozen.as_ref().map(|_| false),
             meters: vec![(0.0, 0.0); widest],
             color: None,
         };

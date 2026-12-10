@@ -41,6 +41,7 @@ pub mod editor;
 pub mod file;
 pub mod import;
 pub mod operations;
+pub mod rendering;
 pub mod sequences;
 pub mod sources;
 pub mod view;

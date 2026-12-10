@@ -109,6 +109,10 @@ pub struct Outcome {
     /// Captured multitrack and destination after storage confirmation.
     #[serde(skip)]
     pub saved: Option<Box<super::operations::Saved>>,
+    /// **A render whose files are written**, for what it leaves on the
+    /// multitrack to land.
+    #[serde(skip)]
+    pub rendered: Option<Box<super::rendering::Rendering>>,
     /// **The multitrack the window let go of** in this turn, whose holder is
     /// handed what the window left it as.
     #[serde(skip)]
@@ -126,6 +130,11 @@ pub struct Outcome {
     /// prepares them and places them ([`super::import`]).
     #[serde(skip)]
     pub import: Option<super::import::Request>,
+    /// **A render to carry out**, as a chain of processes edited, a header's
+    /// freeze or the render's form asked: the holder renders it and lands
+    /// what it leaves ([`super::rendering`]).
+    #[serde(skip)]
+    pub render: Option<Box<super::rendering::Asked>>,
     /// **An import whose files are the window's now**, for its holder to
     /// place in one entry of the history.
     #[serde(skip)]
@@ -172,7 +181,9 @@ mod mixer_panel;
 pub use mixer_panel::{MIXER_VERBS, mixer_names};
 mod link_groups;
 pub use link_groups::LINK_VERBS;
+mod renders;
 mod sources_panel;
+pub use renders::RENDER_VERBS;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
 };
@@ -552,6 +563,8 @@ pub struct MultitrackEditor {
     /// **The import the window's forms are asking about**: what it brings
     /// in, the track the first file lands on, and the files once chosen.
     importing: Option<(super::import::Kind, Option<u64>, Vec<String>)>,
+    /// **A render the form asked, waiting for where it writes**.
+    rendering: Option<renders::Pending>,
     /// **The window's working folder**, where the peaks of the files an
     /// untitled multitrack reads are kept: the holder's, said as it opens.
     workspace: Option<String>,
@@ -844,6 +857,7 @@ impl MultitrackEditor {
             untitled: false,
             dialogs: dialogs::Dialogs::default(),
             importing: None,
+            rendering: None,
             workspace: None,
             project: None,
             bare: false,
@@ -1094,6 +1108,39 @@ impl MultitrackEditor {
                     .or_else(|| self.ruler_unit.chosen_by(verb)),
             },
         );
+        // **A render of what the hand holds needs a box held**, and a
+        // freeze a track that is not frozen, an unfreeze one that is
+        let held_track = self.held_tracks().first().copied();
+        let frozen = held_track.map(|t| {
+            self.multitrack()
+                .track(t)
+                .is_some_and(|t| t.frozen.is_some())
+        });
+        let processed = self.held.first().is_some_and(|id| {
+            self.multitrack()
+                .locate(*id)
+                .is_some_and(|(_, _, r)| r.processed.is_some())
+        });
+        for verb in [
+            "glue",
+            "render_in_place",
+            "freeze",
+            "unfreeze",
+            "clear_processes",
+        ] {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if verb == "freeze" && frozen == Some(true) {
+                state.refuse("the track is frozen");
+            } else if verb == "unfreeze" && frozen != Some(true) {
+                state.refuse("the track is not frozen");
+            } else if verb == "clear_processes" && !processed {
+                state.refuse("the box has no processes");
+            }
+        }
         // **The verbs over regions need a box held** (a regroup, a group
         // undone), and a fill and a trim to the range a time range too
         for verb in REGION_VERBS {
@@ -1308,6 +1355,7 @@ impl MultitrackEditor {
             }
             Said::Cancel | Said::Apart => {
                 self.importing = None;
+                self.rendering = None;
                 self.leaving = None;
                 (None, crate::forms::corrections(self.dialogs.hide()))
             }
@@ -1322,6 +1370,14 @@ impl MultitrackEditor {
                     .unwrap_or_default();
                 corrections.splice(0..0, hidden);
                 (reason, corrections)
+            }
+            Said::Accept
+                if matches!(
+                    open.form,
+                    dialogs::Form::Render | dialogs::Form::RenderFile | dialogs::Form::RenderFolder
+                ) =>
+            {
+                self.render_answered(&open, out)
             }
             Said::Accept
                 if matches!(
@@ -1988,9 +2044,9 @@ impl MultitrackEditor {
         &self,
     ) -> (
         HashMap<SourceId, clausters_document::multitrack::read::SourceShape>,
-        std::collections::BTreeMap<SourceId, crate::takes::PlacedSource>,
+        std::collections::BTreeMap<SourceId, clausters_document::multitrack::read::PlacedSource>,
     ) {
-        use crate::takes::PlacedSource;
+        use clausters_document::multitrack::read::PlacedSource;
         use clausters_document::multitrack::read::SourceShape;
         use clausters_document::parts::{FileList, Rates, Tree};
         let mut shapes = HashMap::new();
@@ -2213,6 +2269,7 @@ impl MultitrackEditor {
                 || EFFECTS_VERBS.contains(&tag)
                 || MIXER_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
+                || RENDER_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
@@ -2655,6 +2712,11 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && MIXER_VERBS.contains(&tag) {
             return self.mixer_verb(tag, values, out);
         }
+        // **The renders' verbs** (`renders`): a form over the axes, or a
+        // render of what the hand holds, which the holder carries out
+        if self.window.map(i64::from) == Some(widget) && RENDER_VERBS.contains(&tag) {
+            return self.render_verb(tag, out);
+        }
         // **The groups' verbs** (`link_groups`)
         if self.window.map(i64::from) == Some(widget) && LINK_VERBS.contains(&tag) {
             if !self.has_document() {
@@ -2765,6 +2827,18 @@ impl MultitrackEditor {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
             out.open = self.roll_source(&named);
             return (None, Vec::new());
+        }
+        // **A header's freeze toggle**: the track rendered and played from
+        // the render, or from its regions again -- the holder's render
+        if tag == "freeze" && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            return match self.freeze_asked(&named) {
+                Ok(asked) => {
+                    out.render = Some(Box::new(asked));
+                    (None, Vec::new())
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
         }
         if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {
             return self.clipboard_verb(widget, tag, values, out);

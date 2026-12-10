@@ -11,7 +11,7 @@ type Carried = (parts::Tree, Vec<Step>);
 
 /// What a gesture made: its label, the list after it and the steps that make
 /// its new takes -- or nothing at all.
-type Edited = Option<(String, parts::Tree, Vec<Step>)>;
+pub(super) type Edited = Option<(String, parts::Tree, Vec<Step>)>;
 
 /// **A history entry's half**: the take kept under `take`
 /// ([`shared::Shared::keep_take`]), which is the file's content revision `revision`.
@@ -136,6 +136,20 @@ impl AudioEditor {
             "reverse" => self.reverse(values),
             _ => return (None, Vec::new()),
         };
+        self.land_edited(tag, values, edited, out)
+    }
+
+    /// **What an edit left, landed**: the take's list replaced, its entry,
+    /// the steps that make its files, and the window corrected -- the cursor
+    /// and the view where a cut or a paste leaves them. What every gesture
+    /// that renders lands through, and an offline process.
+    pub(super) fn land_edited(
+        &mut self,
+        tag: &str,
+        values: &[Value],
+        edited: Result<Edited, String>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
         match edited {
             Ok(Some((label, list, steps))) => {
                 let before = self.file.contents.clone();

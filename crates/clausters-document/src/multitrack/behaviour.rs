@@ -299,6 +299,17 @@ pub const REGION: &[Row] = &[
         reversed: KEEPS,
     },
     Row {
+        field: "processed",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: "copied: the copy reads the same render over the same original",
+        trimmed: "kept: it is stated against the window, which slides with the trim",
+        split: "both halves keep it, each over its own side of the render",
+        joined: "dropped: the joined source is what plays, with nothing under it",
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
         field: "content",
         facet: Facet::Content,
         moved: KEEPS,
@@ -372,6 +383,17 @@ pub(crate) mod tests {
             Opaque(serde_json::json!({"port": "gain"})),
         )];
         region.effects = vec![crate::multitrack::Effect::new(1, "verb")];
+        region.processed = Some(crate::multitrack::render::Processed {
+            source: SourceRef {
+                source: SourceId(2),
+                lifetime: Lifetime::Session,
+                generation: 0,
+                range: None,
+            },
+            duration: 2.0,
+            at: 0.5,
+            processes: vec![crate::multitrack::Effect::new(1, "eq")],
+        });
         region
             .extra
             .insert("written_later".into(), serde_json::json!(true));

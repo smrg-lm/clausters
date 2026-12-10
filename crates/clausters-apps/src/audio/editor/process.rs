@@ -1,0 +1,356 @@
+//! **An offline process of the take**: a list of effects rendered over the
+//! selection, or the whole take with none, into a file the list then names
+//! -- through the module a multitrack's region is processed by
+//! ([`clausters_document::multitrack::render::processing`], made a score by
+//! [`clausters_editing::render`]), so the take sounds through the effects
+//! as a box with that list of processes sounds.
+
+use std::collections::HashMap;
+
+use clausters_core::wire::osc::OscMessage;
+use clausters_document::multitrack::nodes::EffectDef;
+use clausters_document::multitrack::render::{self, Job, Processing, Replaces};
+use clausters_document::multitrack::{Defaults, Effect, Window};
+use clausters_document::{Lifetime, NodeId, SourceRef};
+
+use super::gestures::Edited;
+use super::*;
+
+/// The region a take's process renders, and the track it is alone on.
+const REGION: NodeId = NodeId(2);
+const TRACK: NodeId = NodeId(1);
+
+/// **A process asked of the take**: its list of effects, what each def an
+/// effect names is, and the `/def_send`s of the defs the engine's store
+/// keeps -- what an offline render has no store to read itself.
+#[derive(Debug, Clone, Default)]
+pub struct Process {
+    pub processes: Vec<Effect>,
+    pub defs: HashMap<String, EffectDef>,
+    pub sends: Vec<OscMessage>,
+}
+
+impl AudioEditor {
+    /// **`process` rendered over the selection**, or the whole take with
+    /// none, in place of what it read.
+    pub(super) fn process(&mut self, process: &Process) -> Result<Edited, String> {
+        if process.processes.is_empty() {
+            return Err("a process names its effects".into());
+        }
+        let (start, end) = match self.file.presentation.selection {
+            Some((a, b)) if b > a => (a, b),
+            _ => (0, self.length()),
+        };
+        let end = end.min(self.length());
+        if end <= start {
+            return Ok(None);
+        }
+        let list = self.render_list(start, end)?;
+        let frames = end - start;
+        let seconds = frames as f64 / list.rate;
+        let channels = list.channels.max(1) as usize;
+        let multitrack = render::processing(
+            &Processing {
+                window: Window {
+                    source: SourceRef {
+                        source: SourceId(1),
+                        lifetime: Lifetime::Session,
+                        generation: 0,
+                        range: None,
+                    },
+                    start: 0.0,
+                    duration: seconds,
+                },
+                seconds,
+                processes: &process.processes,
+                matrix: None,
+                channels,
+            },
+            TRACK,
+            REGION,
+            &Defaults::default(),
+        );
+        let job = Job {
+            multitrack,
+            from: 0.0,
+            to: seconds,
+            channels,
+            name: "process".into(),
+            replaces: Replaces::Nothing,
+        };
+        let out = self.render_output("processed", "process")?;
+        let step = clausters_editing::render::render(
+            &job,
+            list.rate,
+            vec![clausters_editing::render::Take {
+                reader: REGION,
+                list: clausters_editing::render::TakeList::Parts(list.parts.clone()),
+                channels,
+            }],
+            process.defs.clone(),
+            process.sends.clone(),
+            &clausters_editing::render::Output {
+                path: out.path.clone(),
+                peaks: out.peaks.clone(),
+                format: out.format.clone(),
+                label: out.label.clone(),
+            },
+        )?;
+        let id = self.rendered(&out, frames, list.rate);
+        let replaced = self.file.contents.parts.replace(
+            start,
+            end,
+            &self.tree_of(&[part(id, 0, frames)]),
+            &self.rates_of(),
+        )?;
+        Ok(Some(("process".into(), replaced, vec![step])))
+    }
+
+    /// **The processes' panel shown or put away**: when shown, the
+    /// catalog it browses is read for it ([`Self::wants_catalog`]).
+    pub(super) fn show_processes(&mut self, shown: bool) {
+        self.window_state.processes_visible = shown;
+        self.window_state.wants_catalog = shown;
+    }
+
+    /// Whether the processes' panel stands beside the take.
+    #[must_use]
+    pub fn processes_panel(&self) -> bool {
+        self.window_state.processes_visible
+    }
+
+    /// **The take's processes in hand**: the list *Apply processes*
+    /// renders, which the panel edits.
+    #[must_use]
+    pub fn processes(&self) -> &[Effect] {
+        &self.window_state.processes
+    }
+
+    /// **Whether the panel waits for the catalog it browses**, which only
+    /// the context holding the engine reads: asked once, as the panel opens.
+    pub(crate) fn wants_catalog(&mut self) -> bool {
+        std::mem::take(&mut self.window_state.wants_catalog)
+    }
+
+    /// **The catalog the processes' panel browses**, as the engine read its
+    /// def store: each row a def's entry with its `controls`.
+    pub fn set_catalog(&mut self, catalog: Vec<serde_json::Value>) {
+        self.window_state.fx.catalog = catalog;
+    }
+
+    /// **The processes' panel, beside the take**, when it is shown and the
+    /// window numbered its widgets: the effects' browser and chain the
+    /// multitrack's panel shows ([`crate::effects`]), over the list in hand.
+    pub(super) fn compose_processes(&self, tree: &mut serde_json::Value) {
+        let ids = &self.window_state.dialogs.ids;
+        if !self.window_state.processes_visible
+            || !self.open_files.open
+            || !ids.contains_key(crate::effects::names()[0].as_str())
+        {
+            return;
+        }
+        let parts = self
+            .window_state
+            .fx
+            .sections(ids, "Processes", &self.window_state.processes);
+        let parts: Vec<(&str, Vec<serde_json::Value>)> = parts
+            .iter()
+            .map(|(title, widgets)| (title.as_str(), widgets.clone()))
+            .collect();
+        if let Some(panel) = crate::panels::parted("Processes", parts, crate::effects::WIDTH) {
+            Self::compose_beside(tree, panel);
+        }
+    }
+
+    /// **A widget of the processes' panel spoke**: the list in hand edited,
+    /// or what the panel shows moved; `None` for a widget not its own. The
+    /// list is the window's and enters no history: what a render of it
+    /// leaves does.
+    pub(super) fn processes_event(
+        &mut self,
+        name: &str,
+        tag: &str,
+        values: &[serde_json::Value],
+        out: &mut Outcome,
+    ) -> Option<(Option<String>, Vec<Correction>)> {
+        let said = self
+            .window_state
+            .fx
+            .said(name, tag, values, &self.window_state.processes)?;
+        match said {
+            crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
+            crate::effects::Said::Chain(effects, _) => {
+                self.window_state.processes = effects;
+                // a list of another length is a panel of other rows
+                out.restructure = true;
+            }
+        }
+        Some((None, self.processes_corrections()))
+    }
+
+    /// **What the processes' panel is corrected with**, when what it shows
+    /// moved.
+    fn processes_corrections(&self) -> Vec<Correction> {
+        if !self.window_state.processes_visible {
+            return Vec::new();
+        }
+        self.window_state
+            .fx
+            .corrections(&self.window_state.dialogs.ids, &self.window_state.processes)
+            .into_iter()
+            .map(|(id, props)| Correction {
+                widget: i64::from(id),
+                props: serde_json::Value::Object(props),
+            })
+            .collect()
+    }
+
+    /// **A process asked, landed** as an edit of the take is.
+    pub(crate) fn process_event(
+        &mut self,
+        process: &Process,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        // **what was rendered is the list in hand**, so the panel shows it
+        // and a second Apply renders it again elsewhere
+        if self.window_state.processes != process.processes {
+            self.window_state.processes = process.processes.clone();
+            out.restructure |= self.window_state.processes_visible;
+        }
+        let edited = self.process(process);
+        self.land_edited("process", &[], edited, out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editing::{Editing, Member};
+    use clausters_document::multitrack::nodes::EffectDef;
+
+    fn editor() -> AudioEditor {
+        let mut e =
+            new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":48000}"#).unwrap();
+        call_json(&mut e, r#"{"verb":"window","widget":10}"#);
+        e
+    }
+
+    fn halving() -> Process {
+        Process {
+            processes: vec![Effect::new(1, "mono_halve")],
+            defs: HashMap::from([(
+                "mono_halve".to_string(),
+                EffectDef {
+                    inputs: 1,
+                    controls: vec!["in".into(), "out".into(), "by".into()],
+                },
+            )]),
+            sends: Vec::new(),
+        }
+    }
+
+    /// **The selection is rendered through the list into a file the take
+    /// then reads there**, by the score a region's process is.
+    #[test]
+    fn a_process_renders_the_selection_into_a_file_the_take_reads() {
+        let mut e = editor();
+        e.file.presentation.selection = Some((12_000, 24_000));
+        let (label, list, steps) = e.process(&halving()).unwrap().unwrap();
+        assert_eq!(label, "process");
+        assert_eq!(list.frames(), 48_000, "the take keeps its length");
+        let wire = clausters_editing::apply::steps_json(&steps).to_string();
+        assert!(wire.contains("processed.w64"), "{wire}");
+        assert!(
+            wire.contains(r#""start":12000"#),
+            "the job reads the selection"
+        );
+        let flat = list.to_vec();
+        assert_eq!(flat.len(), 3, "before, the render, after");
+        assert_eq!(flat[1].source.range.map(|r| r.end - r.start), Some(12_000));
+    }
+
+    /// **A def nobody knows is refused**, and nothing is rendered; with no
+    /// engine, an editing context knows none.
+    #[test]
+    fn a_process_over_a_def_nobody_knows_is_refused() {
+        let mut e = editor();
+        let mut process = halving();
+        process.defs.clear();
+        let why = e.process(&process).unwrap_err();
+        assert!(why.contains("not known"), "{why}");
+        let mut editing = Editing::default();
+        let id = editing.join("take", Member::Audio(Box::new(editor())));
+        let asked = editing.act(
+            id,
+            &serde_json::json!({"verb": "process", "processes": [{"id": 1, "def": "mono_halve"}]}),
+        );
+        let Some(turned) = asked else {
+            return;
+        };
+        let crate::editing::Outcome::Audio(out) = turned.outcome else {
+            panic!("audio");
+        };
+        assert!(!out.changed, "nothing was rendered");
+    }
+}
+
+#[cfg(test)]
+mod panel_tests {
+    use super::*;
+
+    fn numbered() -> AudioEditor {
+        let mut e =
+            new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":48000}"#).unwrap();
+        let names: Value =
+            serde_json::from_str(&call_json(&mut e, r#"{"verb":"dialogs"}"#)).unwrap();
+        let ids: serde_json::Map<String, Value> = names["dialogs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.as_str().unwrap().to_string(), json!(100 + i)))
+            .collect();
+        call_json(
+            &mut e,
+            &json!({"verb": "window", "widget": 10, "dialogs": ids}).to_string(),
+        );
+        e
+    }
+
+    fn has_title(tree: &Value, title: &str) -> bool {
+        tree["title"] == title
+            || tree["children"]
+                .as_array()
+                .is_some_and(|c| c.iter().any(|c| has_title(c, title)))
+    }
+
+    /// **The panel stands beside the take while shown**, the effects'
+    /// browser over the list in hand, and a script's list is what it shows.
+    #[test]
+    fn the_processes_panel_shows_the_list_in_hand() {
+        let mut e = numbered();
+        let tree: Value =
+            serde_json::from_str(&call_json(&mut e, r#"{"verb":"window","widget":10}"#)).unwrap();
+        assert!(!has_title(&tree, "Processes"));
+        let out = e
+            .turn_verb(&json!({"verb": "show_processes"}), 1)
+            .unwrap()
+            .unwrap();
+        assert!(out.restructure);
+        assert!(e.processes_panel());
+        assert!(e.wants_catalog(), "the catalog is asked once, as it opens");
+        assert!(!e.wants_catalog());
+        e.window_state.processes = vec![Effect::new(1, "mono_halve")];
+        let tree: Value =
+            serde_json::from_str(&call_json(&mut e, r#"{"verb":"window","widget":10}"#)).unwrap();
+        assert!(has_title(&tree, "Processes"));
+        assert!(
+            tree.to_string().contains("mono_halve"),
+            "the chain lists it"
+        );
+        e.turn_verb(&json!({"verb": "hide_processes"}), 2)
+            .unwrap()
+            .unwrap();
+        assert!(!e.processes_panel());
+    }
+}

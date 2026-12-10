@@ -938,3 +938,30 @@ test("the link sets the other client wrote are read here", async () => {
     track(multitrack, 10).level = 0.5;
     assert.equal(track(multitrack, 40).level, 0.5);
 });
+
+test("what a render leaves is read and written back", async () => {
+    // A region's processes and a track's freeze are set by a render, never
+    // by an edit here: read off what the multitrack holds, and carried
+    // through a round trip as they came -- as the Python client's test reads
+    // them.
+    const written = (await vector()) as Record<string, any>;
+    const lane = written.tracks[0].take_lanes[0];
+    lane.regions[0].processed = {
+        source: { source: 1, lifetime: "session", generation: 0 },
+        duration: 2.0,
+        at: 0.0,
+        processes: [{ id: 1, def: "eq", values: { gain: -3.0 } }],
+    };
+    written.tracks[0].frozen = {
+        source: { source: 9, lifetime: "session", generation: 0 },
+        duration: 2.0,
+    };
+    const multitrack = Multitrack.read(written);
+    const first = [...multitrack.tracks][0];
+    const region = first.takeLanes.item(0).regions.item(0);
+    assert.deepEqual(region.processes.map((p) => p.defName), ["eq"]);
+    assert.equal(region.processes[0].values.gain, -3.0);
+    assert.equal(first.frozen, true);
+    assert.equal([...multitrack.tracks][1].frozen, false);
+    assert.deepEqual(multitrack.write(), written);
+});

@@ -66,35 +66,13 @@ impl Editing {
                     &placed, &tempo,
                 ));
             }
-            let (mut legs, mut undo) = (Vec::new(), Vec::new());
-            for intent in &intents {
-                let applied = handle::apply(&mut multitrack, intent, true);
-                if !applied.applied {
-                    let why = applied
-                        .reason
-                        .unwrap_or_else(|| "the import was refused".into());
+            match recorded(&mut multitrack, &intents, label) {
+                Ok(record) => record,
+                Err(why) => {
                     ran.effects.push(effect("say", json!({ "reason": why })));
-                    // what the import already did is taken back
-                    for back in undo.iter().rev() {
-                        handle::apply(&mut multitrack, back, false);
-                    }
                     return false;
                 }
-                if let Some(current) = applied.current {
-                    undo.push(current.clone());
-                    legs.push(Leg {
-                        holds_forward: Vec::new(),
-                        holds_backward: Vec::new(),
-                        key: String::new(),
-                        forward: json!({ "edit": payload(intent).0 }),
-                        backward: payload(&current).0,
-                    });
-                }
             }
-            (!legs.is_empty()).then(|| Record {
-                label: label.to_string(),
-                legs,
-            })
         };
         let taken = record.is_some_and(|record| self.record(member, &record, false));
         if !taken {
@@ -273,7 +251,9 @@ impl Editing {
                 .prepare(editor.as_ref(), &mut self.services, request)?;
         let dispatch = self.multitrack_runtime.next(ticket);
         let waits = matches!(&dispatch, Dispatch::Response(protocol) if protocol.batch.is_some());
-        if let Some(importing) = self.drive_multitrack_operation(dispatch, caller, ids, ran) {
+        if let Some(super::multitrack_operations::Landed::Import(importing)) =
+            self.drive_multitrack_operation(dispatch, caller, ids, ran)
+        {
             let measures = self.place_import(member, tracks, *importing, ids, ran);
             return Ok(json!({"sources": sources, "waits": measures}));
         }
@@ -349,4 +329,42 @@ impl Editing {
         }
         false
     }
+}
+
+/// **`intents` applied to `multitrack` as one entry of the history called
+/// `label`**: each leg forward and the state it replaced, or the entry
+/// refused whole -- what the first of them that does not apply leaves taken
+/// back, and why it did not. None when nothing changed.
+pub(super) fn recorded(
+    multitrack: &mut clausters_document::multitrack::Multitrack,
+    intents: &[clausters_document::multitrack::edit::MultitrackIntent],
+    label: &str,
+) -> Result<Option<Record>, String> {
+    let (mut legs, mut undo) = (Vec::new(), Vec::new());
+    for intent in intents {
+        let applied = handle::apply(multitrack, intent, true);
+        if !applied.applied {
+            // what the entry already did is taken back
+            for back in undo.iter().rev() {
+                handle::apply(multitrack, back, false);
+            }
+            return Err(applied
+                .reason
+                .unwrap_or_else(|| format!("the {label} was refused")));
+        }
+        if let Some(current) = applied.current {
+            undo.push(current.clone());
+            legs.push(Leg {
+                holds_forward: Vec::new(),
+                holds_backward: Vec::new(),
+                key: String::new(),
+                forward: json!({ "edit": payload(intent).0 }),
+                backward: payload(&current).0,
+            });
+        }
+    }
+    Ok((!legs.is_empty()).then(|| Record {
+        label: label.to_string(),
+        legs,
+    }))
 }

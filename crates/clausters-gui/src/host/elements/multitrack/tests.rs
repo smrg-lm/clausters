@@ -3288,3 +3288,55 @@ fn with_no_box_held_the_verbs_ask_for_the_area() {
         Some(OscType::String("copy".into()))
     );
 }
+
+/// **The freeze toggle is offered when the owner says which tracks are
+/// frozen**, lit on those, and a press asks the owner by the track's name:
+/// freezing is a render, so the press states nothing of its own.
+#[test]
+fn a_freeze_press_asks_the_owner_for_its_track() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let tracks = r#""tracks": ["10", "a", 96, 0, 0, 1, 0, 0, 1, "11", "b", 96, 0, 0, 1, 0, 0, 1]"#;
+    let bare = from_props(&props(&format!("{{{tracks}, \"clips\": []}}")));
+    assert_eq!(
+        bare.header(&bare.tracks[0], 0.0).freeze,
+        None,
+        "not offered"
+    );
+    let mut mt = from_props(&props(&format!(
+        "{{{tracks}, \"clips\": [], \"frozen\": \"11\"}}"
+    )));
+    assert_eq!(mt.header(&mt.tracks[0], 0.0).freeze, Some(false));
+    assert_eq!(mt.header(&mt.tracks[1], 0.0).freeze, Some(true), "lit");
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[1], indent);
+    let cell = track::header_parts(band, &mt.header(&mt.tracks[1], indent), &m)
+        .freeze
+        .expect("the toggle");
+    let Claim::Take(take) = mt.press(
+        (
+            f64::from(cell.x + cell.w / 2.0),
+            f64::from(cell.y + cell.h / 2.0),
+        ),
+        &inp,
+    ) else {
+        panic!("the header takes it")
+    };
+    let msgs = take.events.into_messages();
+    assert_eq!(
+        msgs[0],
+        vec![
+            OscType::String("freeze".into()),
+            OscType::String("11".into())
+        ]
+    );
+    assert_eq!(
+        mt.header(&mt.tracks[1], indent).freeze,
+        Some(true),
+        "until told"
+    );
+}

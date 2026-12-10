@@ -405,7 +405,7 @@ pub fn stem(path: &str) -> String {
 /// **Where a file named `name` goes in the `audio/` of a multitrack at
 /// `place`**: that name, or the stem numbered (`take-2.wav`) when a file
 /// is there already or this import chose it for another.
-fn unique(place: &Place, name: &str, chosen: &mut HashSet<String>) -> String {
+pub(crate) fn unique(place: &Place, name: &str, chosen: &mut HashSet<String>) -> String {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (name, String::new()),

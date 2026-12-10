@@ -139,6 +139,28 @@ console.log(await editor.envelope());
 await editor.applyEnvelope();   // one step of the history
 ```
 
+## Processes
+
+A list of effects renders over the selection, or the whole take with nothing
+selected, offline and as one step of the history: the render a multitrack's
+region is processed by. The list given becomes the one the processes' panel
+shows; called with none, the panel's list is rendered. A def the engine does
+not hold is refused.
+
+```python
+from clausters.document import Effect
+
+editor.show_processes()
+editor.process([Effect(def_name="my_filter")])
+```
+
+```javascript
+import { Effect } from "clausters/document";
+
+await editor.showProcesses();
+await editor.process([new Effect("my_filter")]);
+```
+
 ## Playing
 
 ```python
@@ -225,6 +247,7 @@ Beside the members every application shares
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
+| `show_processes()`, `hide_processes()`, `process(processes)` | `showProcesses()`, ... | the processes' panel and Apply processes |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)`, `show_spectrogram_settings()` | `spectrogram()`, ... | the spectrogram's settings |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |

@@ -43,6 +43,9 @@ pub enum Command {
     GainEnvelope(Vec<f64>),
     /// Render the current gain envelope into new samples.
     ApplyGain,
+    /// **Render a list of effects over the selection**, or the whole take
+    /// with none ([`super::process`]).
+    Process(Box<super::process::Process>),
     /// Finish removal from the original object after a successful copy.
     FinishCut {
         file: i64,
@@ -174,6 +177,12 @@ impl AudioEditor {
             return Some(Command::Analyze);
         }
         match tag {
+            // the list in hand, rendered: the defs it names are the
+            // context's to read ([`crate::editing::Editing`])
+            "process" if is_window => Some(Command::Process(Box::new(super::process::Process {
+                processes: self.window_state.processes.clone(),
+                ..Default::default()
+            }))),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
             "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse"
             | "apply_envelope" | "apply" | "points" => Some(Command::Edit(event.clone())),
@@ -394,6 +403,16 @@ impl Application for AudioEditor {
                     }
                     Command::GainEnvelope(points) => {
                         let (reason, corrections) = draft.set_envelope(&points, &mut outcome);
+                        outcome.answer = Some(conversation::answer(
+                            0,
+                            outcome.version,
+                            reason,
+                            corrections,
+                        ));
+                        outcome.planned_steps.clone()
+                    }
+                    Command::Process(process) => {
+                        let (reason, corrections) = draft.process_event(&process, &mut outcome);
                         outcome.answer = Some(conversation::answer(
                             0,
                             outcome.version,

@@ -1,0 +1,299 @@
+//! **A render of a multitrack, asked of its window**: the document's plan
+//! ([`clausters_document::multitrack::render`]) made the scores the
+//! application renders ([`clausters_editing::render`]), the files they
+//! write, and what lands on the multitrack once they are written.
+//!
+//! Three verbs ask for one: a render over its four axes (a mixdown, stems,
+//! a glue, a render in place, a consolidation), a freeze of a track, and an
+//! offline process of a region. Each is one operation of the window's
+//! multitrack (`super::operations::Command::Render`): the scores rendered
+//! as one batch, the sources it made the window's takes, and then -- the
+//! files written -- one entry of the history, as an import lands.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use clausters_core::wire::osc::OscMessage;
+use clausters_document::multitrack::edit::MultitrackIntent;
+use clausters_document::multitrack::nodes::EffectDef;
+use clausters_document::multitrack::read::{PlacedSource, SourceShape};
+use clausters_document::multitrack::render::{self, Destination, Job, Render};
+use clausters_document::multitrack::{Effect, Multitrack};
+use clausters_document::parts::TakeFile;
+use clausters_document::{NodeId, SourceId};
+use clausters_editing::apply::Step;
+
+use super::sources::Place;
+
+/// **What a render is asked to do.**
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "verb", rename_all = "snake_case")]
+pub enum Asked {
+    /// A render over its axes.
+    Render {
+        render: Render,
+        /// Where a render to files writes: the file, or the folder a file
+        /// per track or per region goes into. None for one that lands on
+        /// the multitrack.
+        #[serde(default)]
+        path: Option<String>,
+        /// The sample format of the files it writes to a path.
+        #[serde(default)]
+        format: Option<String>,
+    },
+    /// A track rendered after its effects, and played from that render.
+    Freeze {
+        track: NodeId,
+        #[serde(default)]
+        tail: f64,
+    },
+    /// A region's list of processes, applied over what it read before the
+    /// first: the list empty puts the original back.
+    Process {
+        region: NodeId,
+        processes: Vec<Effect>,
+    },
+    /// A frozen track played from its regions and its effects again.
+    Unfreeze { track: NodeId },
+    /// A region's processes forgotten: its render is what it reads, with
+    /// nothing under it.
+    ClearProcesses { region: NodeId },
+}
+
+impl Asked {
+    /// The words its progress and its entry of the history are shown with.
+    pub fn label(&self) -> &'static str {
+        match self {
+            Asked::Render { render, .. } => match render.destination {
+                Destination::File | Destination::FilePerTrack | Destination::FilePerRegion => {
+                    "Render"
+                }
+                _ => "Render in place",
+            },
+            Asked::Freeze { .. } => "Freeze",
+            Asked::Unfreeze { .. } => "Unfreeze",
+            Asked::Process { .. } => "Process",
+            Asked::ClearProcesses { .. } => "Clear processes",
+        }
+    }
+}
+
+/// **A file a job writes**: the source it is the window's under, for one
+/// that lands on the multitrack, and the file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Made {
+    pub source: Option<SourceId>,
+    pub file: TakeFile,
+}
+
+/// **A render prepared**: what was asked, its jobs, a file a job, the
+/// steps that write them, and where a process reads from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rendering {
+    pub asked: Asked,
+    pub jobs: Vec<Job>,
+    pub made: Vec<Made>,
+    pub steps: Vec<Step>,
+    /// Where in its original a process's render starts, in its seconds.
+    pub at: f64,
+}
+
+/// **What the application holds that a render reads**: the rate it runs
+/// at, the sources' shapes and files, what each def an effect names is,
+/// and the `/def_send`s of the ones its store keeps.
+pub struct Held<'a> {
+    pub rate: f64,
+    pub shapes: &'a HashMap<SourceId, SourceShape>,
+    pub sources: Arc<BTreeMap<SourceId, PlacedSource>>,
+    pub defs: HashMap<String, EffectDef>,
+    pub sends: Vec<OscMessage>,
+}
+
+/// **The render `asked` of `multitrack`**: its jobs planned, a file for
+/// each -- under `place` for one that becomes a source, numbered as an
+/// import's are, with `fresh` naming the source -- and its scores.
+pub fn prepare(
+    asked: Asked,
+    multitrack: &Multitrack,
+    place: Option<&Place>,
+    held: Held<'_>,
+    fresh: &mut dyn FnMut() -> SourceId,
+) -> Result<Rendering, String> {
+    let mut at = 0.0;
+    let jobs = match &asked {
+        Asked::Render { render, .. } => render::plan(multitrack, render)?,
+        Asked::Freeze { track, tail } => vec![render::freeze(multitrack, *track, *tail)?],
+        Asked::Unfreeze { .. } | Asked::ClearProcesses { .. } => Vec::new(),
+        Asked::Process { region, processes } => {
+            if processes.is_empty() {
+                Vec::new()
+            } else {
+                let (job, start) = render::process(multitrack, *region, processes)?;
+                at = start;
+                vec![job]
+            }
+        }
+    };
+    let label = asked.label();
+    let mut chosen = HashSet::new();
+    let mut made = Vec::with_capacity(jobs.len());
+    let mut steps = Vec::with_capacity(jobs.len());
+    for job in &jobs {
+        let (path, peaks, format, source) = match &asked {
+            Asked::Render {
+                path: Some(path),
+                format,
+                render,
+            } if job.replaces == render::Replaces::Nothing => {
+                let to = match render.destination {
+                    Destination::File => path.clone(),
+                    _ => format!(
+                        "{}/{}.wav",
+                        path.trim_end_matches('/'),
+                        file_name(&job.name)
+                    ),
+                };
+                if !chosen.insert(to.clone()) {
+                    return Err(format!("two files of the render are both {to}"));
+                }
+                let format = format.clone().unwrap_or_else(|| crate::kinds::FLOAT.into());
+                (to, String::new(), format, None)
+            }
+            Asked::Render { path: None, .. } if job.replaces == render::Replaces::Nothing => {
+                return Err("a render to files needs a path".into());
+            }
+            _ => {
+                let place = place
+                    .ok_or("the multitrack has no folder to render into yet: save it first")?;
+                let to = super::import::unique(
+                    place,
+                    &format!("{}.w64", file_name(&job.name)),
+                    &mut chosen,
+                );
+                let peaks = place.peaks_for(&to);
+                (to, peaks, crate::kinds::FLOAT.to_string(), Some(fresh()))
+            }
+        };
+        let takes = clausters_editing::render::takes(
+            &job.multitrack,
+            held.rate,
+            held.shapes,
+            &held.sources,
+        );
+        let step = clausters_editing::render::render(
+            job,
+            held.rate,
+            takes,
+            held.defs.clone(),
+            held.sends.clone(),
+            &clausters_editing::render::Output {
+                path: path.clone(),
+                peaks: peaks.clone(),
+                format,
+                label: label.to_string(),
+            },
+        )?;
+        steps.push(step);
+        made.push(Made {
+            source,
+            file: TakeFile {
+                path: path.as_str().into(),
+                peaks: (!peaks.is_empty()).then(|| peaks.as_str().into()),
+                channels: job.channels.max(1) as u32,
+                frames: (job.seconds() * held.rate).round() as u64,
+                rate: held.rate,
+            },
+        });
+    }
+    Ok(Rendering {
+        asked,
+        jobs,
+        made,
+        steps,
+        at,
+    })
+}
+
+impl Rendering {
+    /// **The folders its files go into**, for the caller to make before
+    /// they are written.
+    pub fn folders(&self) -> Vec<String> {
+        let mut folders: Vec<String> = self
+            .made
+            .iter()
+            .filter_map(|m| {
+                std::path::Path::new(&*m.file.path)
+                    .parent()
+                    .map(|p| p.to_string_lossy().into_owned())
+            })
+            .collect();
+        folders.sort();
+        folders.dedup();
+        folders
+    }
+
+    /// **What lands on `multitrack`** once the files are written: one edit,
+    /// or none for a render to files.
+    pub fn landing(&self, multitrack: &Multitrack) -> Result<Option<MultitrackIntent>, String> {
+        let sources: Vec<SourceId> = self.made.iter().filter_map(|m| m.source).collect();
+        match &self.asked {
+            Asked::Render { render, .. } => {
+                if sources.len() != self.made.len() {
+                    return Ok(None);
+                }
+                render::land(multitrack, render, &self.jobs, &sources)
+            }
+            Asked::Freeze { track, .. } => {
+                let (source, job) = sources
+                    .first()
+                    .zip(self.jobs.first())
+                    .ok_or("nothing was frozen")?;
+                render::frozen(multitrack, *track, render::session(*source), job.seconds())
+                    .map(Some)
+            }
+            Asked::Process { region, processes } => {
+                let source = sources
+                    .first()
+                    .zip(self.jobs.first())
+                    .map(|(source, job)| (*source, self.at, job.seconds()));
+                render::processed(multitrack, *region, processes.clone(), source).map(Some)
+            }
+            Asked::Unfreeze { track } => render::unfreeze(multitrack, *track).map(Some),
+            Asked::ClearProcesses { region } => {
+                render::clear_processes(multitrack, *region).map(Some)
+            }
+        }
+    }
+
+    /// **What the run answers**: the files written, and the sources the
+    /// window holds them as.
+    pub fn answer(&self) -> serde_json::Value {
+        let files: Vec<&str> = self.made.iter().map(|m| &*m.file.path).collect();
+        let sources: Vec<u64> = self
+            .made
+            .iter()
+            .filter_map(|m| m.source.map(|s| s.0))
+            .collect();
+        serde_json::json!({ "files": files, "sources": sources })
+    }
+}
+
+/// A job's name as a file's: what a path cannot hold made a dash.
+fn file_name(name: &str) -> String {
+    let named: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || " -_.()".contains(c) {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let named = named.trim().to_string();
+    if named.is_empty() {
+        "render".into()
+    } else {
+        named
+    }
+}

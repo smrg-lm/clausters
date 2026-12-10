@@ -13,10 +13,10 @@ use clausters::dsp::buffer::Buffer;
 use clausters::server::engine::{BLOCK_SIZE, Cmd, engine_pair};
 use clausters_app_engine::take::{Headers, PlacedRead};
 use clausters_app_engine::{AppEngine, EngineMedium};
-use clausters_apps::takes::{PlacedList, PlacedSource};
 use clausters_core::graphs::mixer;
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape, Space};
 use clausters_document::multitrack::nodes::{self, SourceInfo};
+use clausters_document::multitrack::read::{PlacedList, PlacedSource};
 use clausters_document::multitrack::read::{SourceShape, track_reads};
 use clausters_document::multitrack::{Content, Fade, Multitrack, Region, TakeLane, Track, Window};
 use clausters_document::parts::TakeFile;
@@ -958,7 +958,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         revision: 1,
         list: HeldList::Placed(PlacedList {
             regions: vec![placed.clone()].into(),
-            sources: Arc::new(sources),
+            sources: Arc::new(sources.clone()),
             frames,
         }),
         channels: 1,
@@ -1006,6 +1006,54 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             left[i]
         );
     }
+
+    // **and rendered offline it is what played**: the mixdown of the same
+    // multitrack, its effect sent by the score from what the engine was sent
+    use clausters_document::multitrack::render::{Render, plan};
+    let job = plan(&multitrack, &Render::mixdown()).unwrap().remove(0);
+    let out = std::env::temp_dir().join(format!("mt-rt-offline-{}.wav", std::process::id()));
+    let sends = vec![clausters_core::wire::osc::OscMessage {
+        addr: "/def_send".into(),
+        args: vec![
+            OscType::String("synth".into()),
+            OscType::String(MONO_HALVE.into()),
+        ],
+    }];
+    let step = clausters_editing::render::render(
+        &job,
+        SR,
+        clausters_editing::render::takes(&job.multitrack, SR, &shapes, &Arc::new(sources)),
+        HashMap::from([(
+            "mono_halve".to_string(),
+            EffectDef {
+                inputs: 1,
+                controls: vec!["in".into(), "out".into(), "by".into()],
+            },
+        )]),
+        sends,
+        &clausters_editing::render::Output {
+            path: out.to_string_lossy().into_owned(),
+            peaks: String::new(),
+            format: "float".into(),
+            label: "Render".into(),
+        },
+    )
+    .expect("a score");
+    clausters_app_engine::steps::carry(&[step], |_, _, _| {}).expect("it renders");
+    let offline: Vec<f32> = hound::WavReader::open(&out)
+        .unwrap()
+        .samples::<f32>()
+        .map(Result::unwrap)
+        .collect();
+    for i in 2048..8_000 {
+        assert!(
+            (offline[i] - left[rolled + i]).abs() < 1e-6,
+            "sample {i}: {} offline against {} in real time",
+            offline[i],
+            left[rolled + i]
+        );
+    }
+    let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&path);
 }
 

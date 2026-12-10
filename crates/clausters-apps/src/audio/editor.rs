@@ -144,6 +144,7 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "apply"
             | "apply_envelope"
             | "reverse"
+            | "process"
     )
 }
 
@@ -572,6 +573,9 @@ impl Converse for AudioEditor {
                 let value = values.first().cloned().unwrap_or_else(|| json!(tag));
                 return self.settings_event(&name, &value);
             }
+            if let Some(said) = self.processes_event(&name, tag, values, out) {
+                return said;
+            }
             return self.form_event(&name, tag, values, out);
         }
         if !self.open_files.open {
@@ -644,7 +648,7 @@ impl Converse for AudioEditor {
         }
         if matches!(
             message.tag.as_str(),
-            "toggle_files" | "spectrogram_settings" | "close_file"
+            "toggle_files" | "spectrogram_settings" | "processes" | "close_file"
         ) {
             out.turn = Kind::Route;
             let mut asked = (None, Vec::new());
@@ -653,6 +657,10 @@ impl Converse for AudioEditor {
                 out.restructure = true;
             } else if message.tag == "spectrogram_settings" {
                 self.window_state.settings_visible = !self.window_state.settings_visible;
+                out.restructure = true;
+            } else if message.tag == "processes" {
+                let shown = !self.window_state.processes_visible;
+                self.show_processes(shown);
                 out.restructure = true;
             } else {
                 // by the rule a close asks by
@@ -1006,6 +1014,14 @@ struct AudioWindowState {
     /// and whether their panel stands beside the take.
     settings: settings::Settings,
     settings_visible: bool,
+    /// **The take's processes in hand**: the list of effects the
+    /// processes' panel edits and *Apply processes* renders, the panel's
+    /// browser and chain, whether it stands beside the take, and whether
+    /// the catalog it browses is still to be read.
+    processes: Vec<clausters_document::multitrack::Effect>,
+    fx: crate::effects::Effects,
+    processes_visible: bool,
+    wants_catalog: bool,
     playing: Option<i64>,
     // What its lists, copies and history entries are kept under: its
     // context's, once a context holds it.
@@ -1114,6 +1130,10 @@ impl AudioEditor {
                 files_visible: true,
                 settings: settings::Settings::default(),
                 settings_visible: false,
+                processes: Vec::new(),
+                fx: crate::effects::Effects::default(),
+                processes_visible: false,
+                wants_catalog: false,
                 playing: None,
                 shared: shared::Shared::default(),
             },
@@ -1711,6 +1731,7 @@ impl AudioEditor {
         });
         self.compose_envelope(&mut tree);
         self.compose_settings(&mut tree);
+        self.compose_processes(&mut tree);
         self.refresh_files();
         self.compose_files(&mut tree);
         if let Some(root) = tree.as_object_mut() {
@@ -1732,6 +1753,12 @@ impl AudioEditor {
         else {
             return;
         };
+        Self::compose_beside(tree, panel);
+    }
+
+    /// **`panel` beside the take**, at the right of what the window gives
+    /// its weight to.
+    fn compose_beside(tree: &mut Value, panel: Value) {
         let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
             return;
         };
@@ -2055,6 +2082,7 @@ mod channels;
 mod door;
 mod envelope;
 mod gestures;
+pub mod process;
 
 mod files;
 /// Typed two-phase audio operations.

@@ -587,6 +587,19 @@ pub fn loops(multitrack: &Multitrack) -> String {
         .join(" ")
 }
 
+/// **The tracks played from a render of themselves**, by name, space
+/// separated: the `frozen` prop, which also offers every header its freeze
+/// toggle.
+pub fn frozen(multitrack: &Multitrack) -> String {
+    multitrack
+        .tracks
+        .iter()
+        .filter(|t| t.frozen.is_some())
+        .map(|t| t.id.0.to_string())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **What the multitrack calls its rows and its boxes**, by the names the wire
 /// carries them under.
 ///
@@ -694,6 +707,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("hidden".into(), json!(hidden(multitrack)));
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
+    out.insert("frozen".into(), json!(frozen(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));

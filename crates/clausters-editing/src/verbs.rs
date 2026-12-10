@@ -321,6 +321,10 @@ pub const AUDIO: &[Verb] = &[
     verb("apply", &[], "Apply effect"),
     verb("apply_envelope", &[], "Apply gain envelope"),
     verb("reverse", &[], "Reverse"),
+    // the take's processes: their panel, and the list in it rendered over
+    // the selection, or the whole take with none
+    toggle("processes", &[], "Processes"),
+    verb("process", &[], "Apply processes"),
     // the statistics of the take as it is, in the inspector under the list
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
@@ -453,6 +457,17 @@ pub const MULTITRACK: &[Verb] = &[
     verb("make_vca", &[], "VCA over the held tracks"),
     toggle("quick_link", &["Alt+L"], "Quick link"),
     verb("analyze", &[], "Analyze statistics"),
+    // **renders**: a form over the axes, its two presets for files and the
+    // one that lands in place, the boxes held glued, a track frozen, and
+    // a box's processes forgotten over the render they left
+    verb("render", &[], "Render..."),
+    verb("mixdown", &[], "Mixdown..."),
+    verb("stems", &[], "Stems..."),
+    verb("render_in_place", &[], "Render in place..."),
+    verb("glue", &[], "Glue"),
+    verb("freeze", &[], "Freeze the track"),
+    verb("unfreeze", &[], "Unfreeze the track"),
+    verb("clear_processes", &[], "Clear the processes"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures
     choice("views", "view_wave", &["W"], "Waveform"),

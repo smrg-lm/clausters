@@ -507,6 +507,47 @@ await editor.makeVca([kick, snare]);
 await editor.setQuickLink(true);
 ```
 
+## Rendering
+
+`render` is Process → Render...'s form, its axes named: `scope`
+(`"session"`, `"range"` over `span`, `"tracks"`, `"regions"`), `tap`
+(`"source"`, `"clip"`, `"pre_fader"`, `"post_strip"`, `"through_master"`,
+`"master"`), `destination` (`"file"`, `"file_per_track"`,
+`"file_per_region"`, `"in_place"`, `"new_track"`, `"new_lane"`),
+`originals` (`"kept"`, `"muted"`, `"removed"`), a `tail` and a file's
+`format`. It answers the `files` it wrote and the `sources` they are once
+they land.
+
+```python
+editor.mixdown("mix.wav", tail=2.0)                 # File > Export > Mixdown...
+editor.stems("stems/")                              # a file per track
+editor.render(scope="regions", regions=[box], tap="pre_fader",
+              destination="new_track")
+editor.glue(list(track.active_take_lane.regions))   # Edit > Glue
+editor.freeze(track)                                # the header's F
+print(track.frozen)
+editor.unfreeze(track)
+editor.process(box, [Effect("eq", values={"gain": -3.0})])
+print(box.processes)                                # the list, re-editable
+editor.process(box, [])                             # the source it read before
+editor.clear_processes(box)                         # keep the render alone
+```
+
+```javascript
+await editor.mixdown("mix.wav", { tail: 2.0 });
+await editor.stems("stems/");
+await editor.render({ scope: "regions", regions: [box], tap: "pre_fader",
+                      destination: "new_track" });
+await editor.glue([...track.activeTakeLane.regions]);
+await editor.freeze(track);
+console.log(track.frozen);
+await editor.unfreeze(track);
+await editor.process(box, [new Effect("eq", { values: { gain: -3.0 } })]);
+console.log(box.processes);
+await editor.process(box, []);
+await editor.clearProcesses(box);
+```
+
 ## Files and history
 
 ```python
@@ -558,6 +599,9 @@ Beside the members every application shares
 | `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
 | `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
 | `effects_panel`, `show_effects(owner)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner)` | the effects panel, and the chain it shows |
+| `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
+| `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
+| `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
 | `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `reset_heights()`, `compact_tracks()` | `resetHeights()`, `compactTracks()` | the View menu |
 | `view_wave()`, `view_spectrogram()` | `viewWave()`, `viewSpectrogram()` | how boxes of samples are drawn |

@@ -21,6 +21,8 @@
  * @module
  */
 
+import { Effect } from "../../document.ts";
+import { writeChain } from "../../document/multitrack.ts";
 import { SoundFile } from "../../soundfile.ts";
 import { Segment } from "../../segments.ts";
 import type { GuiHost, Stage } from "../host.ts";
@@ -546,6 +548,20 @@ export class AudioEditor extends HostedEditor {
         await this.act("verb", { call: { verb: "show_spectrogram_settings" } });
     }
 
+    /**
+     * Show the processes' panel to the right of the take: the effects'
+     * browser over the list {@link process} renders, the one the
+     * multitrack's effects panel shows.
+     */
+    async showProcesses(): Promise<void> {
+        await this.act("verb", { call: { verb: "show_processes" } });
+    }
+
+    /** Hide the processes' panel. */
+    async hideProcesses(): Promise<void> {
+        await this.act("verb", { call: { verb: "hide_processes" } });
+    }
+
     /** Hide the spectrogram's settings panel. */
     async hideSpectrogramSettings(): Promise<void> {
         await this.act("verb", { call: { verb: "hide_spectrogram_settings" } });
@@ -680,6 +696,20 @@ export class AudioEditor extends HostedEditor {
     /** Render gain into a new take and reset the curve to unity, in one undo step. */
     applyEnvelope(): Promise<boolean> {
         return this.envelopeAct("apply_envelope");
+    }
+
+    /**
+     * **`processes` rendered over the selection**, or the whole take with
+     * nothing selected, into a file the list then names: a list of effects
+     * (`Effect`, or def names), rendered offline as a multitrack's region
+     * renders its processes. The list becomes the one the processes' panel
+     * shows; with none, the panel's list is rendered. One undo step. Rejects
+     * with a `RangeError` naming a def the engine does not hold.
+     */
+    process(processes?: Iterable<Effect | string>): Promise<boolean> {
+        if (processes === undefined) return this.envelopeAct("process");
+        const listed = [...processes].map((p) => (p instanceof Effect ? p : new Effect(String(p))));
+        return this.envelopeAct("process", { processes: writeChain(listed) });
     }
 
     private async envelopeAct(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {

@@ -264,6 +264,50 @@ long as it is on, sharing everything, and is never saved.
 folder** a folder over the tracks of the boxes held: a track fed by a bus of
 its own that holds them and takes the output of each that names none.
 
+## Rendering
+
+A render plays what the multitrack plays, through the server's offline
+render, and writes it: the same effects, the same curves and the same mix
+as the transport sounds, sample for sample. **Process → Render...** asks for
+it along four axes, and every other render is the same form with its axes
+already chosen:
+
+- **What it takes in**: everything, the time range, the tracks of the boxes
+  held, or the boxes held (each track over the span its boxes cover).
+- **Where the sound is taken**: the sources, dry; the boxes, with their
+  effects, fades and level; a track before its fader or after its strip; a
+  track through the master (its part of the mix, as a solo of it sounds);
+  or the master.
+- **Where it goes**: one file, a file per track or per box (into a folder),
+  or onto the multitrack: **in place** of what it rendered, on a **new
+  track** below each track, or on a **new take lane** of each, the one that
+  plays.
+- **What it rendered is**: kept, muted or removed. A **tail** renders past
+  the end for what rings on, and the **sample format** is a file's.
+
+**File → Export → Mixdown...** renders the master over everything to one
+file, and **Stems...** each track through the master, a file each, aligned
+from the start. **Edit → Render in place...** renders the boxes held where
+they are, muting them, and **Edit → Glue** makes them one box per track, as
+they sound. What lands on the multitrack is one step of the history, its
+files in the multitrack's folder.
+
+**Freezing a track.** The **F** on a track's header (or **Process → Freeze
+the track** for the track of the box held) renders the track after its
+effects and plays it from that render: what it costs to play is one reader.
+Its boxes, its effects and its curves stay as they were, and **F** again
+plays them again. The fader, the pan and the sends after the render still
+work.
+
+**Processing a box offline.** The effects panel lists, for the box held,
+the chain of its **processes** beside its effects. An effect inserted there
+is rendered into the box's source: the box then reads the render, a second
+past each edge kept for a later trim. The list stays: changing an effect in
+the middle of it, removing one or reordering them renders the box again
+from the source it read before the first, and emptying it reads that source
+again. **Process → Clear the processes** keeps what the box sounds like and
+forgets the source under it.
+
 ## Bringing files in
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for

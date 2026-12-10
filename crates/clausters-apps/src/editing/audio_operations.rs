@@ -156,6 +156,7 @@ impl Editing {
                 | Command::Paste { .. }
                 | Command::GainEnvelope(_)
                 | Command::ApplyGain
+                | Command::Process(_)
                 | Command::FinishCut { .. }
         );
         let file = object.unwrap_or_else(|| editor.focused_file());
@@ -231,7 +232,10 @@ impl Editing {
         member: MemberId,
         event: &Event,
     ) -> Option<Turned> {
-        let command = self.decode_audio_event(member, event)?;
+        let mut command = self.decode_audio_event(member, event)?;
+        if let Command::Process(process) = command {
+            command = Command::Process(Box::new(self.audio_process(process.processes)));
+        }
         let saves = matches!(command, Command::WindowSave(_));
         let mut turned = self.prepare_audio_turn(member, command, event.args.get(1).map_or(0, int));
         if saves
@@ -266,6 +270,16 @@ impl Editing {
                     .collect(),
             ),
             "apply_envelope" => Command::ApplyGain,
+            // **a list of effects rendered over the take**, the defs they
+            // name as the engine holds them and its store keeps them
+            "process" => {
+                let processes: Vec<clausters_document::multitrack::Effect> = match &request["processes"]
+                {
+                    Value::Null => self.audio(member)?.processes().to_vec(),
+                    list => serde_json::from_value(list.clone()).ok()?,
+                };
+                Command::Process(Box::new(self.audio_process(processes)))
+            }
             "finish_cut" => Command::FinishCut {
                 file: request["file"].as_i64()?,
                 revision: request["beforeRevision"].as_u64()?,
@@ -274,6 +288,49 @@ impl Editing {
             _ => return None,
         };
         Some(self.prepare_audio_turn(member, command, request["seq"].as_i64().unwrap_or(0)))
+    }
+
+    /// **A list of effects as the take's process renders it**: the defs
+    /// they name read from the engine, and the sends of the ones its store
+    /// keeps.
+    pub(super) fn audio_process(
+        &mut self,
+        processes: Vec<clausters_document::multitrack::Effect>,
+    ) -> crate::audio::editor::process::Process {
+        let mut named: Vec<String> = processes.iter().map(|e| e.def.clone()).collect();
+        named.sort();
+        named.dedup();
+        let (defs, sends) = match self.engine.as_mut() {
+            Some(engine) if !named.is_empty() => {
+                engine.read_defs(Some(&named));
+                (
+                    super::multitrack_runs::effect_defs(&engine.defs()),
+                    engine.def_sends(&named).0,
+                )
+            }
+            _ => Default::default(),
+        };
+        crate::audio::editor::process::Process {
+            processes,
+            defs,
+            sends,
+        }
+    }
+
+    /// **The catalog an audio member's processes' panel browses**, read
+    /// from the engine's def store as the panel opens.
+    pub(crate) fn audio_catalog(&mut self, member: MemberId) {
+        let wants = self
+            .audio_mut(member)
+            .is_some_and(AudioEditor::wants_catalog);
+        let Some(engine) = self.engine.as_mut().filter(|_| wants) else {
+            return;
+        };
+        engine.read_defs(None);
+        let catalog = engine.defs();
+        if let Some(editor) = self.audio_mut(member) {
+            editor.set_catalog(catalog);
+        }
     }
 
     /// [`Self::prepare_audio_action`]'s `finish_cut`, typed.

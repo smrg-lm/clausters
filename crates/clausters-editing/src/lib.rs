@@ -47,6 +47,7 @@ pub mod notes_playback;
 pub mod pass;
 pub mod playback;
 pub mod points;
+pub mod render;
 pub mod run;
 pub mod samples;
 pub mod verbs;

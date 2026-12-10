@@ -84,6 +84,8 @@ The verdict is one of three:
 | `audio` | `apply` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** — the one effect today is the gain envelope |
 | `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
+| `audio` | `processes` | `AudioEditor.show_processes` `AudioEditor.hide_processes` | `AudioEditor.showProcesses` `AudioEditor.hideProcesses` | **api** — the processes' panel beside the take, the multitrack's effects browser over the list in hand |
+| `audio` | `process` | `AudioEditor.process` | `AudioEditor.process` | **api** — the list in hand rendered over the selection, or the whole take; a script passes the list, which the panel then shows |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |
@@ -170,6 +172,14 @@ The verdict is one of three:
 | `multitrack` | `quick_link` | `MultitrackEditor.quick_link` | `MultitrackEditor.quickLink` | **api** — a switch: `quick_link = True`; on the web `setQuickLink(true)`; the window's, never stored |
 | `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
+| `multitrack` | `render` | `MultitrackEditor.render` | `MultitrackEditor.render` | **api** — `render(scope=, tap=, destination=, originals=, tail=, tracks=, regions=, span=, path=, format=)`; in the window, a form over the four axes, then the file or the folder for one that writes files |
+| `multitrack` | `mixdown` | `MultitrackEditor.mixdown` | `MultitrackEditor.mixdown` | **api** — `mixdown(path, tail=, format=)`; in the window, the render's form over a mixdown's axes |
+| `multitrack` | `stems` | `MultitrackEditor.stems` | `MultitrackEditor.stems` | **api** — `stems(folder, tracks=, format=)`; in the window, the render's form over the tracks of the boxes held, every track with none |
+| `multitrack` | `render_in_place` | `MultitrackEditor.render_in_place` | `MultitrackEditor.renderInPlace` | **api** — `render_in_place(regions, tap=)`; in the window, the render's form over the boxes held |
+| `multitrack` | `glue` | `MultitrackEditor.glue` | `MultitrackEditor.glue` | **api** — `glue(regions)`, the boxes held in the window |
+| `multitrack` | `freeze` | `MultitrackEditor.freeze` | `MultitrackEditor.freeze` | **api** — `freeze(track, tail=)`; in the window, a header's `F` or the track of the box held; on the structure, `Track.frozen` |
+| `multitrack` | `unfreeze` | `MultitrackEditor.unfreeze` | `MultitrackEditor.unfreeze` | **api** — `unfreeze(track)` |
+| `multitrack` | `clear_processes` | `MultitrackEditor.clear_processes` | `MultitrackEditor.clearProcesses` | **api** — `clear_processes(region)`, the box held in the window; what `process(region, processes)` applied, read as `Region.processes`, and in the effects' panel the chain of the box's processes |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |

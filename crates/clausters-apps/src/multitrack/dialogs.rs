@@ -1,7 +1,8 @@
 //! **The multitrack editor's dialogs**: the path a multitrack is saved under,
 //! the multitrack to open, the files an import brings in and what it does
-//! with them, and the numbers a repeat and a strip of silence ask -- forms of the shared mechanism ([`crate::forms`]), the audio
-//! editor's Save as and Open for a multitrack.
+//! with them, the numbers a repeat and a strip of silence ask, and a
+//! render's axes and where it writes -- forms of the shared mechanism
+//! ([`crate::forms`]), the audio editor's Save as and Open for a multitrack.
 
 use crate::forms::{self, FileRequest, Spec};
 
@@ -39,6 +40,15 @@ pub enum Form {
     /// **What a strip of silence takes as silent**: the threshold, the
     /// shortest silence and the pad kept at each edge of what stays.
     Strip,
+    /// **A render's axes** ([`clausters_document::multitrack::render`]):
+    /// what it takes in, where the sound is taken, where it goes, what
+    /// becomes of what it rendered, the tail and the sample format.
+    Render,
+    /// The file a render to one file writes, chosen in the host's file
+    /// dialog.
+    RenderFile,
+    /// The folder a render to a file per track or per box writes into.
+    RenderFolder,
 }
 
 /// The repeat's fields: how many copies, and whether they are linked.
@@ -55,6 +65,54 @@ pub const THRESHOLD: &str = "threshold";
 pub const SHORTEST: &str = "shortest";
 /// The strip's pad, in milliseconds.
 pub const PAD: &str = "pad";
+
+/// The render's field of what it takes in.
+pub const SCOPE: &str = "scope";
+/// The render's field of where the sound is taken.
+pub const TAP: &str = "tap";
+/// The render's field of where it goes.
+pub const DESTINATION: &str = "destination";
+/// The render's field of what becomes of what it rendered.
+pub const ORIGINALS: &str = "originals";
+/// The render's tail, in seconds.
+pub const TAIL: &str = "tail";
+/// The render's sample format, for what it writes to files.
+pub const FORMAT: &str = "format";
+/// What a render takes in, as the form words it, in the order of
+/// `clausters_document::multitrack::render::Scope`'s kinds.
+pub const SCOPES: &[&str] = &[
+    "Everything",
+    "The time range",
+    "The tracks of the boxes held",
+    "The boxes held",
+];
+/// Where the sound is taken, in the order of `render::Tap`.
+pub const TAPS: &[&str] = &[
+    "The sources, dry",
+    "The boxes, with their effects",
+    "The tracks, before the fader",
+    "The tracks, after the strip",
+    "The tracks, through the master",
+    "The master",
+];
+/// Where it goes, in the order of `render::Destination`.
+pub const DESTINATIONS: &[&str] = &[
+    "One file",
+    "A file per track",
+    "A file per box",
+    "In place",
+    "A new track",
+    "A new take lane",
+];
+/// What becomes of what it rendered, in the order of `render::Originals`.
+pub const ORIGINALS_KEPT: &[&str] = &["Kept", "Muted", "Removed"];
+/// The sample formats, as the form words them, and as a render names them.
+pub const FORMATS: &[(&str, &str)] = &[
+    ("32-bit float", "float"),
+    ("24-bit integer", "int24"),
+    ("16-bit integer", "int16"),
+];
+const FORMAT_WORDS: &[&str] = &["32-bit float", "24-bit integer", "16-bit integer"];
 
 /// The audio options' field: where the files are read from.
 pub const FILES: &str = "files";
@@ -94,6 +152,9 @@ impl Spec for Form {
             Form::Changed => "changed",
             Form::Repeat => "repeat",
             Form::Strip => "strip_silence",
+            Form::Render => "render",
+            Form::RenderFile => "render_file",
+            Form::RenderFolder => "render_folder",
         }
     }
 
@@ -107,6 +168,9 @@ impl Spec for Form {
             Form::Changed => crate::on_disk::CHANGED.title,
             Form::Repeat => "Repeat",
             Form::Strip => "Strip silence",
+            Form::Render => "Render",
+            Form::RenderFile => "Render to a file",
+            Form::RenderFolder => "Render into a folder",
         }
     }
 
@@ -119,6 +183,14 @@ impl Spec for Form {
                 (THRESHOLD, "Threshold (dB)"),
                 (SHORTEST, "Shortest silence (ms)"),
                 (PAD, "Pad (ms)"),
+            ],
+            Form::Render => vec![
+                (SCOPE, "What it takes in"),
+                (TAP, "Where the sound is taken"),
+                (DESTINATION, "Where it goes"),
+                (ORIGINALS, "What it rendered is"),
+                (TAIL, "Tail (s)"),
+                (FORMAT, "Sample format"),
             ],
             _ => Vec::new(),
         }
@@ -133,12 +205,15 @@ impl Spec for Form {
             Form::SaveAs => FileRequest::save(MULTITRACKS),
             Form::ImportAudio => FileRequest::open(crate::kinds::AUDIO, true),
             Form::ImportMidi => FileRequest::open(MIDI, true),
+            Form::RenderFile => FileRequest::save(crate::kinds::AUDIO_WRITES),
+            Form::RenderFolder => FileRequest::folder(),
             Form::AudioOptions
             | Form::MidiOptions
             | Form::Over
             | Form::Changed
             | Form::Repeat
-            | Form::Strip => return None,
+            | Form::Strip
+            | Form::Render => return None,
         })
     }
 
@@ -149,6 +224,11 @@ impl Spec for Form {
             (Form::MidiOptions, TRACKS) => Some(&[SPLIT, WHOLE]),
             (Form::MidiOptions, TEMPO) => Some(&[KEEP_TEMPO, FILE_TEMPO]),
             (Form::Repeat, COPIES) => Some(&[INDEPENDENT, LINKED]),
+            (Form::Render, SCOPE) => Some(SCOPES),
+            (Form::Render, TAP) => Some(TAPS),
+            (Form::Render, DESTINATION) => Some(DESTINATIONS),
+            (Form::Render, ORIGINALS) => Some(ORIGINALS_KEPT),
+            (Form::Render, FORMAT) => Some(FORMAT_WORDS),
             _ => None,
         }
     }
@@ -170,6 +250,8 @@ impl Spec for Form {
             Form::Over | Form::Changed => "OK",
             Form::Repeat => "Repeat",
             Form::Strip => "Strip",
+            Form::Render => "Render",
+            Form::RenderFile | Form::RenderFolder => "Choose",
         }
     }
 }
@@ -183,7 +265,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 10] = [
+const FORMS: [Form; 13] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -194,6 +276,9 @@ const FORMS: [Form; 10] = [
     Form::Changed,
     Form::Repeat,
     Form::Strip,
+    Form::Render,
+    Form::RenderFile,
+    Form::RenderFolder,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

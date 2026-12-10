@@ -930,6 +930,15 @@ class Region(_Held):
                                 "effects": _chain(effects)}, "set a region's effects")
 
     @property
+    def processes(self) -> "list[Effect]":
+        """**The processes rendered into what it reads**, in the order they
+        were applied over the source it read before the first: an offline
+        process applied to it (`MultitrackEditor.process`), which a render
+        sets, never an edit of the list. Empty when none was."""
+        processed = self._fields().get("processed") or {}
+        return _effects_of(processed.get("processes"))
+
+    @property
     def pan(self) -> float:
         """**Its pan**, -1 (left) to 1 (right), before the track's."""
         return float(self._fields().get("pan", 0.0))
@@ -1078,7 +1087,7 @@ class Region(_Held):
 _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
                   "fade_in", "fade_out", "muted", "level", "pan", "color",
                   "automation", "snap", "lock", "timebase", "reverse", "matrix",
-                  "group", "link", "effects")
+                  "group", "link", "effects", "processed")
 
 
 class Regions:
@@ -1391,6 +1400,12 @@ class Track(_Held):
         self._set("solo_safe", True if value else None, "make a track solo safe")
 
     @property
+    def frozen(self) -> bool:
+        """**Whether it plays a render of itself** in place of its regions
+        and its effects (`MultitrackEditor.freeze`), which a render sets."""
+        return self._field("frozen") is not None
+
+    @property
     def instrument(self) -> "str | None":
         """**The def its notes play**, each note that names none of its own."""
         return self._field("instrument")
@@ -1530,7 +1545,7 @@ class Track(_Held):
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "route_children",
-                 "solo_safe", "instrument")
+                 "solo_safe", "instrument", "frozen")
 
 
 class Tracks:

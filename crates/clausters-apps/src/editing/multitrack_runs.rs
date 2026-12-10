@@ -30,15 +30,16 @@ use serde_json::{Value, json};
 use super::multitrack_action::{Action, Handle, HandleCall, Kind as ActionKind};
 use super::{Caller, Editing, Member, MemberId, Raised, Ran};
 use crate::multitrack::editor::{FileChange, Kind, TransportVerb};
-use crate::takes::{HeldList, HeldTake, PlacedList};
+use crate::takes::{HeldList, HeldTake};
 use crate::turn::Event;
+use clausters_document::multitrack::read::PlacedList;
 
 /// **One multitrack member's playback**, and what its tracks' readers were
 /// last handed.
 #[derive(Debug)]
 pub(super) struct Tracks {
     playback: MultitrackPlayback<Box<dyn Medium + Send>>,
-    rate: f64,
+    pub(super) rate: f64,
     /// Each track's regions as last handed to the engine, and the buffers
     /// its readers play.
     taken: HashMap<NodeId, (Vec<PlacedRegion>, PlannedFeed)>,
@@ -537,6 +538,16 @@ impl Editing {
                         Ok(json!({}))
                     }
                     Err(why) => Err(why),
+                }
+            }
+            ActionKind::Render(asked) => {
+                match self.start_render(member, tracks, asked, caller, ids, &mut ran) {
+                    // a render that writes files ends when they land
+                    Ok(answer) if answer["waits"] == json!(true) => {
+                        tracks.storing = true;
+                        Ok(answer)
+                    }
+                    other => other,
                 }
             }
             ActionKind::Import(request) => {
@@ -1123,6 +1134,15 @@ impl Editing {
         {
             ran.effects.push(effect("say", json!({"reason": why})));
         }
+        // **a render**: a chain of processes edited, a freeze, the render's
+        // form answered -- its files written, then landed
+        if let Some(asked) = &outcome.render {
+            match self.start_render(member, tracks, asked, caller, ids, ran) {
+                Ok(answer) if answer["waits"] == json!(true) => tracks.storing = true,
+                Ok(_) => {}
+                Err(why) => ran.effects.push(effect("say", json!({"reason": why}))),
+            }
+        }
         if outcome.close {
             self.close_tracks(member, tracks, ids);
             ran.effects.push(self.closing(member, "closeWindow"));
@@ -1173,15 +1193,7 @@ impl Editing {
         // **Each track's take, and each region read apart** (one with
         // effects, `TrackRead::apart`): a take of its own, keyed by the
         // region, which the clip its effects are inserts on plays
-        let mut takes: Vec<(NodeId, Vec<PlacedRegion>, u64, usize)> = Vec::new();
-        for read in &reads {
-            if !read.regions.is_empty() {
-                takes.push((read.track, read.regions.clone(), read.frames, read.channels));
-            }
-            for (placed, end) in &read.apart {
-                takes.push((placed.region, vec![placed.clone()], *end, read.channels));
-            }
-        }
+        let takes = clausters_document::multitrack::read::takes(&reads);
         for (reader, regions, frames, channels) in takes {
             seen.insert(reader);
             let same = tracks
@@ -1422,7 +1434,7 @@ impl Editing {
 }
 
 /// **The defs the chains of `multitrack` name**, each once.
-fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
+pub(super) fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
     let chains =
         std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
             std::iter::once(&t.effects).chain(
@@ -1439,7 +1451,7 @@ fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<
 
 /// **The defs a catalog lists, as a chain is fitted with them**: each
 /// one's audio inputs and its controls' names.
-fn effect_defs(
+pub(super) fn effect_defs(
     catalog: &[Value],
 ) -> HashMap<String, clausters_document::multitrack::nodes::EffectDef> {
     catalog

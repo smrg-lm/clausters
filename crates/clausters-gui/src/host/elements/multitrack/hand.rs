@@ -160,6 +160,15 @@ impl Multitrack {
                     ..Take::default()
                 })
             }
+            // **Freeze or unfreeze this track**: the owner's render, so the
+            // press says which track and the owner answers with `frozen`
+            track::HeaderPart::Freeze => Claim::Take(Take {
+                events: Events::message(vec![
+                    OscType::String("freeze".into()),
+                    OscType::String(self.tracks[track].name.clone()),
+                ]),
+                ..Take::default()
+            }),
             track::HeaderPart::Solo => {
                 self.tracks[track].solo = !self.tracks[track].solo;
                 Claim::Take(Take {

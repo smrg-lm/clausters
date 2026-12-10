@@ -3474,3 +3474,215 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     f.gesture(39, 16, "remove_group", json!([{"group": group.id.0}]));
     assert_eq!(f.editor().multitrack().links.len(), 1);
 }
+
+impl Fixture {
+    /// A multitrack over one source, placed at the start: the region's id.
+    fn one_region(&mut self, name: &str) -> u64 {
+        let measured = self.open(name, 1);
+        self.land(measured.run, Ok(()));
+        let placed = self.import(json!({"verb":"place", "sources":[1], "at": 0.0}));
+        assert!(matches!(placed.end, Some(Ok(_))), "{:?}", placed.end);
+        let multitrack = self.editor().multitrack().clone();
+        multitrack.regions().next().expect("placed").id.0
+    }
+}
+
+/// **A render in place is one operation and one entry of the history**:
+/// its score rendered into the multitrack's folder, reading the track as it
+/// plays, and only once the file is written is the region there, over the
+/// source it is; one undo takes it back.
+#[test]
+fn a_render_in_place_lands_once_its_file_is_written() {
+    let mut f = Fixture::new();
+    let region = f.one_region("in-place");
+    let ran = f.import(json!({"verb":"render", "render": {
+        "scope": {"kind": "regions", "regions": [region]},
+        "tap": "clip", "destination": "in_place", "originals": "removed"}}));
+    assert!(ran.end.is_none(), "the run ends when the file lands");
+    let batch = ran.render.expect("the render is carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert!(render.path.ends_with(".w64"), "{}", render.path);
+    assert!(render.path.starts_with(&*f.folder.to_string_lossy()));
+    assert!(!render.peaks.is_empty(), "its peaks written with it");
+    assert!(render.reads.iter().all(|r| r.placed.is_some()));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1))], "not yet");
+
+    let landed = f.land(batch.run, Ok(()));
+    let Some(Ok(answer)) = &landed.end else {
+        panic!("{:?}", landed.end)
+    };
+    assert_eq!(answer["sources"], json!([2]));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(2))]);
+    let take = f.editor().take(SourceId(2)).cloned().expect("a take");
+    assert_eq!(&*take.path, render.path.as_str());
+    f.import(json!({"verb":"undo"}));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1))]);
+}
+
+/// A render whose file fails to be written leaves the multitrack as it was
+/// and says why.
+#[test]
+fn a_render_that_fails_lands_nothing() {
+    let mut f = Fixture::new();
+    let region = f.one_region("failed");
+    let ran = f.import(json!({"verb":"render", "render": {
+        "scope": {"kind": "regions", "regions": [region]},
+        "tap": "clip", "destination": "in_place", "originals": "removed"}}));
+    let batch = ran.render.expect("carried out");
+    let landed = f.land(batch.run, Err("the disk is full".into()));
+    assert!(matches!(landed.end, Some(Err(_))), "{:?}", landed.end);
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1))]);
+    assert!(f.editor().take(SourceId(2)).is_none());
+}
+
+/// **A mixdown writes where it is asked** and leaves the multitrack alone:
+/// no source, no entry of the history.
+#[test]
+fn a_mixdown_writes_a_file_and_edits_nothing() {
+    let mut f = Fixture::new();
+    f.one_region("mixdown");
+    let to = f.folder.join("mix.wav").to_string_lossy().into_owned();
+    let ran = f.import(json!({"verb":"render", "render": {
+        "scope": {"kind": "session"}, "tap": "master",
+        "destination": "file", "originals": "kept"},
+        "path": to, "format": "int24"}));
+    let batch = ran.render.expect("carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!()
+    };
+    assert_eq!(
+        (render.path.as_str(), render.format.as_str()),
+        (to.as_str(), "int24")
+    );
+    let version = f.editing.version;
+    let landed = f.land(batch.run, Ok(()));
+    let Some(Ok(answer)) = &landed.end else {
+        panic!("{:?}", landed.end)
+    };
+    assert_eq!(answer["files"], json!([to]));
+    assert_eq!(answer["sources"], json!([]));
+    assert_eq!(f.editing.version, version, "nothing edited");
+}
+
+/// **A freeze plays the track from its render, and an unfreeze puts its
+/// regions back at once**: nothing to write.
+#[test]
+fn a_frozen_track_unfreezes_at_once() {
+    let mut f = Fixture::new();
+    f.one_region("frozen");
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let ran = f.import(json!({"verb":"freeze", "track": track}));
+    let batch = ran.render.expect("its render");
+    f.land(batch.run, Ok(()));
+    assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+    let ran = f.import(json!({"verb":"unfreeze", "track": track}));
+    assert!(ran.render.is_none(), "nothing is written");
+    assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+    assert!(f.editor().multitrack().tracks[0].frozen.is_none());
+    f.import(json!({"verb":"undo"}));
+    assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+}
+
+/// **A process over a def the engine does not hold is refused** before
+/// anything is written: the render would leave it out.
+#[test]
+fn a_process_over_an_unknown_def_is_refused() {
+    let mut f = Fixture::new();
+    let region = f.one_region("unknown");
+    let ran = f.import(json!({"verb":"process", "region": region,
+        "processes": [{"id": 1, "def": "nobody.has"}]}));
+    assert!(ran.render.is_none());
+    let Some(Err(raised)) = &ran.end else {
+        panic!("{:?}", ran.end)
+    };
+    assert!(raised.message.contains("not known"), "{}", raised.message);
+}
+
+/// **File > Export > Mixdown... asks its axes, then where**: the form
+/// opens over a mixdown's, its answer asks for the file, and the file
+/// chosen is what the render writes.
+#[test]
+fn a_mixdown_from_the_menu_asks_its_axes_then_its_file() {
+    let mut f = Fixture::new();
+    f.one_region("menu-mixdown");
+    let ids = f.windowed(true);
+    let opened = |ran: &Ran, id: i32| {
+        ran.effects.iter().any(|effect| {
+            effect["kind"] == "echo"
+                && effect["answer"]
+                    .to_string()
+                    .contains(&format!(r#""widget":{id}"#))
+        })
+    };
+    let shown = f.gesture(39, 1, "mixdown", json!([]));
+    assert!(opened(&shown, ids["render"]), "{shown:?}");
+    let asked = f.gesture(ids["render:ok"], 2, "click", json!([]));
+    assert!(asked.render.is_none(), "nothing rendered before the file");
+    assert!(opened(&asked, ids["render_file"]), "{asked:?}");
+    let to = f.folder.join("mix.wav").to_string_lossy().into_owned();
+    let chosen = f.gesture(ids["render_file"], 3, "chosen", json!(["WAV", to]));
+    let batch = chosen.render.expect("the render is carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert_eq!(render.path, to);
+    assert_eq!(render.format, "float");
+}
+
+/// **A header's freeze toggle freezes its track**, and the window is told
+/// which tracks are frozen; pressed again it unfreezes at once.
+#[test]
+fn the_header_s_toggle_freezes_and_unfreezes_its_track() {
+    let mut f = Fixture::new();
+    f.one_region("header-freeze");
+    f.windowed(true);
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let pressed = f.gesture(40, 1, "freeze", json!([track.to_string()]));
+    let batch = pressed.render.expect("its render");
+    let landed = f.land(batch.run, Ok(()));
+    assert!(matches!(landed.end, Some(Ok(_))), "{:?}", landed.end);
+    assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+    let props = clausters_editing::multitrack::frozen(&f.editor().multitrack());
+    assert_eq!(props, track.to_string());
+    let again = f.gesture(40, 2, "freeze", json!([track.to_string()]));
+    assert!(again.render.is_none(), "an unfreeze writes nothing");
+    assert!(f.editor().multitrack().tracks[0].frozen.is_none());
+}
+
+/// **A box held, glued**: Edit > Glue renders it where it is, in place of
+/// it, without asking.
+#[test]
+fn a_glue_of_the_boxes_held_asks_nothing() {
+    let mut f = Fixture::new();
+    let region = f.one_region("glue");
+    f.windowed(true);
+    f.gesture(40, 1, "marked", json!([region.to_string()]));
+    let glued = f.gesture(39, 2, "glue", json!([]));
+    let batch = glued.render.expect("its render");
+    f.land(batch.run, Ok(()));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(2))]);
+}
+
+/// **A box's processes are a chain the effects' verbs edit**, and an edit
+/// of it is a render over what the box read before: one over a def the
+/// engine does not hold is refused before anything is written.
+#[test]
+fn a_process_inserted_as_an_effect_is_a_render() {
+    let mut f = Fixture::new();
+    let region = f.one_region("chain");
+    f.windowed(true);
+    let ran = f.gesture(
+        39,
+        1,
+        "insert_effect",
+        json!([{"owner": {"processes": region}, "def": "nobody.has"}]),
+    );
+    assert!(ran.render.is_none());
+    let said = ran
+        .effects
+        .iter()
+        .any(|e| e["kind"] == "say" && e["reason"].to_string().contains("not known"));
+    assert!(said, "{:?}", ran.effects);
+}

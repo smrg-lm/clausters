@@ -1047,12 +1047,134 @@ class MultitrackEditor(Marking, HostedEditor):
         them, and the inspector shows them."""
         return dict((self._do("analyze", source=int(source)) or {})["statistics"])
 
+    # ---- renders ----
+
+    def render(self, *, scope: str = "session", tap: str = "master",
+               destination: str = "file", originals: str = "kept", tail: float = 0.0,
+               tracks=None, regions=None, span=None, path=None,
+               format: "str | None" = None) -> dict:
+        """**The multitrack rendered**, by the four axes of Process >
+        Render...'s form, in the server's offline render, of what plays:
+
+        - ``scope``, what it takes in: ``"session"`` (everything, from the
+          start to the end of the last region), ``"range"`` (everything over
+          ``span``, a ``(from, to)`` pair of seconds), ``"tracks"`` (the
+          `clausters.document.Track` s of ``tracks``) or ``"regions"`` (the
+          `clausters.document.Region` s of ``regions``, over the span they
+          cover on each track);
+        - ``tap``, where the sound is taken: ``"source"`` (what the regions
+          read, dry), ``"clip"`` (with their effects, fades and level),
+          ``"pre_fader"`` (the track after its effects), ``"post_strip"``
+          (after its fader and pan), ``"through_master"`` (its part of the
+          mix) or ``"master"`` (the mix);
+        - ``destination``, where it goes: ``"file"`` (one file at ``path``),
+          ``"file_per_track"`` and ``"file_per_region"`` (into the folder
+          ``path``, each named after what it renders), ``"in_place"`` (a
+          region per track over the span, in place of what it rendered),
+          ``"new_track"`` (a track below each) or ``"new_lane"`` (a take lane
+          of each, made the one that plays);
+        - ``originals``, what becomes of what it rendered where it lands:
+          ``"kept"``, ``"muted"`` or ``"removed"``.
+
+        ``tail`` renders that many seconds past the end, for what rings on;
+        ``format`` is a file's sample format (``"float"``, ``"int24"``,
+        ``"int16"``). What lands on the multitrack is one entry of the
+        history, the files the render made sources of the multitrack's
+        folder. Answers the ``files`` written and the ``sources`` they are.
+        """
+        if scope == "range":
+            if span is None:
+                raise ValueError("a range is rendered over a span")
+            scoped = {"kind": "range", "from": float(span[0]), "to": float(span[1])}
+        elif scope == "tracks":
+            scoped = {"kind": "tracks", "tracks": _ids(tracks)}
+        elif scope == "regions":
+            scoped = {"kind": "regions", "regions": _ids(regions)}
+        else:
+            scoped = {"kind": "session"}
+        args: dict = {"render": {"scope": scoped, "tap": tap, "destination": destination,
+                                 "originals": originals, "tail": float(tail)}}
+        if path is not None:
+            args["path"] = self._sent(path)
+        if format is not None:
+            args["format"] = format
+        return dict(self._do("render", **args) or {})
+
+    def mixdown(self, path, *, tail: float = 0.0, format: "str | None" = None) -> dict:
+        """**The mix, to one file at** ``path``, from the start to the end of
+        the last region and ``tail`` seconds past it: File > Export >
+        Mixdown... (`render` of the master over the session)."""
+        return self.render(tail=tail, path=path, format=format)
+
+    def stems(self, folder, *, tracks=None, format: "str | None" = None) -> dict:
+        """**Each track's part of the mix, a file each** in ``folder``,
+        named after its track and aligned from the start: File > Export >
+        Stems... over ``tracks``, every track when none are given."""
+        if tracks is None:
+            tracks = list(self.multitrack.tracks) if self.multitrack is not None else []
+        return self.render(scope="tracks", tap="through_master",
+                           destination="file_per_track", tracks=tracks, path=folder,
+                           format=format)
+
+    def render_in_place(self, regions, *, tap: str = "clip") -> dict:
+        """**``regions`` rendered where they are**, at ``tap``: a region per
+        track over the span they cover, above them, and they muted (Edit >
+        Render in place...)."""
+        return self.render(scope="regions", tap=tap, destination="in_place",
+                           originals="muted", regions=regions)
+
+    def glue(self, regions) -> dict:
+        """**``regions`` made one per track**, as their boxes sound, in
+        their place (Edit > Glue)."""
+        return self.render(scope="regions", tap="clip", destination="in_place",
+                           originals="removed", regions=regions)
+
+    def freeze(self, track, *, tail: float = 0.0) -> dict:
+        """**``track`` played from a render of itself**, after its effects
+        and before its fader, from the start and ``tail`` seconds past its
+        end: its regions and its effects are kept as they are, and are what
+        `unfreeze` plays again. Its header's freeze toggle. One entry of the
+        history."""
+        return dict(self._do("freeze", track=int(track._id), tail=float(tail)) or {})
+
+    def unfreeze(self, track) -> dict:
+        """**``track`` played from its regions and its effects again**; its
+        render is forgotten. One entry of the history."""
+        return dict(self._do("unfreeze", track=int(track._id)) or {})
+
+    def process(self, region, processes) -> dict:
+        """**``processes`` applied to ``region`` offline**: the list of
+        effects (`clausters.document.Effect`) rendered over the source it
+        read before its first process, a second past each edge for what an
+        edit reveals, and the region then reading the render. Its list is
+        `clausters.document.Region.processes`; a list changed in the middle
+        renders it again from that source, and an empty list puts the
+        source back. In the window, the effects' panel's chain of the box's
+        processes. One entry of the history."""
+        from ...document import Effect
+        from ...document._multitrack import _chain
+
+        listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in processes]
+        return dict(self._do("process", region=int(region._id),
+                             processes=_chain(listed)) or {})
+
+    def clear_processes(self, region) -> dict:
+        """**``region``'s processes forgotten**: it keeps reading their
+        render, with nothing under it to render them again from. One entry
+        of the history."""
+        return dict(self._do("clear_processes", region=int(region._id)) or {})
+
 
 def is_multitrack(structure) -> bool:
     """Whether ``structure`` is a `clausters.document.Multitrack`."""
     from ...document import Multitrack
 
     return isinstance(structure, Multitrack)
+
+
+def _ids(items) -> list:
+    """Tracks or regions as the ids a render names them by."""
+    return [int(item) if isinstance(item, int) else int(item._id) for item in items or []]
 
 
 def _chain_owner(owner):

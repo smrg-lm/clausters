@@ -97,6 +97,10 @@ pub(super) enum Kind {
     Redo,
     Close,
     Closed,
+    /// A render, a freeze, an offline process and their undoing, by their
+    /// own verbs: a client's `render`, `freeze`, `process`...
+    #[serde(untagged)]
+    Render(crate::multitrack::rendering::Asked),
 }
 
 #[derive(Deserialize)]

@@ -78,6 +78,17 @@ the curve back.
 **Process → Reverse** reverses the selection, or the whole take when nothing is
 selected.
 
+## Processes
+
+**Process → Processes** opens a panel to the right of the take: the same
+browser and chain the multitrack's effects panel shows, over a list of effects
+in your hand. Insert, reorder, bypass and set them there; the list changes
+nothing in the take until **Process → Apply processes**, which renders the
+selection through it (the whole take when nothing is selected) into a new file
+the take then reads, as one undo step. The list stays, so the same processes
+can be applied to another selection. A region of the multitrack is processed
+by the same render.
+
 ## New files and saving
 
 **File → New...** asks the sample rate, the number of channels and the bit

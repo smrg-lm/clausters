@@ -1,0 +1,298 @@
+use super::*;
+use crate::SourceId;
+use crate::multitrack::handle;
+
+fn window(source: u64, start: f64, duration: f64) -> Content {
+    Content::window(Window {
+        source: session(SourceId(source)),
+        start,
+        duration,
+    })
+}
+
+fn region(id: u64, at: f64, length: f64) -> Region {
+    let mut region = Region::new(NodeId(id), Second(at), Second(length), window(1, 0.0, 60.0));
+    region.level = 0.5;
+    region.effects = vec![Effect::new(1, "verb")];
+    region
+}
+
+/// Two tracks, a region each and a third on the first; the first with an
+/// effect, a fader, a send and a pan; the master with an effect.
+fn multitrack() -> Multitrack {
+    let mut first = Track::new(NodeId(1), NodeId(2)).named("drums");
+    first.level = 0.5;
+    first.pan = 0.25;
+    first.effects = vec![Effect::new(1, "eq")];
+    first.sends = vec![crate::multitrack::Send::new(1, NodeId(50))];
+    first.take_lanes[0].place(region(10, 1.0, 2.0));
+    first.take_lanes[0].place(region(11, 4.0, 1.0));
+    let mut second = Track::new(NodeId(3), NodeId(4)).named("bass");
+    second.channels = 1;
+    second.take_lanes[0].place(region(12, 0.5, 6.0));
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![first, second],
+        buses: vec![crate::multitrack::Bus::new(NodeId(50), 2)],
+        ..Multitrack::default()
+    };
+    multitrack.master.level = 0.25;
+    multitrack.master.effects = vec![Effect::new(1, "limiter")];
+    multitrack
+}
+
+#[test]
+fn a_mixdown_is_the_master_over_the_whole_session() {
+    let multitrack = multitrack();
+    let jobs = plan(&multitrack, &Render::mixdown()).unwrap();
+    let [job] = &jobs[..] else {
+        panic!("one file: {jobs:?}")
+    };
+    assert_eq!((job.from, job.to, job.channels), (0.0, 6.5, 2));
+    assert_eq!(job.multitrack, multitrack, "the mix as it is");
+    assert_eq!(job.replaces, Replaces::Nothing);
+    let mut tailed = Render::mixdown();
+    tailed.tail = 2.0;
+    assert_eq!(
+        plan(&multitrack, &tailed).unwrap()[0].to,
+        8.5,
+        "and its tail"
+    );
+}
+
+#[test]
+fn stems_solo_each_track_through_the_master() {
+    let multitrack = multitrack();
+    let jobs = plan(&multitrack, &Render::stems(vec![NodeId(1), NodeId(3)])).unwrap();
+    assert_eq!(jobs.len(), 2);
+    for (job, soloed) in jobs.iter().zip([NodeId(1), NodeId(3)]) {
+        assert_eq!((job.from, job.to), (0.0, 6.5), "aligned from the start");
+        let marked: Vec<NodeId> = job
+            .multitrack
+            .tracks
+            .iter()
+            .filter(|t| t.soloed)
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(marked, vec![soloed]);
+        assert_eq!(job.multitrack.master.level, 0.25, "through the master");
+    }
+    assert_eq!(jobs[0].name, "drums");
+}
+
+#[test]
+fn a_glue_renders_each_track_s_clips_and_lands_one_region_in_their_place() {
+    let multitrack = multitrack();
+    let render = Render::glue(vec![NodeId(10), NodeId(11), NodeId(12)]);
+    let jobs = plan(&multitrack, &render).unwrap();
+    assert_eq!(jobs.len(), 2, "a job per track");
+    let drums = &jobs[0];
+    assert_eq!((drums.from, drums.to), (1.0, 5.0));
+    assert_eq!(drums.channels, 2, "the track's width");
+    let track = &drums.multitrack.tracks[0];
+    assert_eq!(drums.multitrack.tracks.len(), 1, "the track alone");
+    assert_eq!((track.level, track.pan), (1.0, 0.0), "its fader neutral");
+    assert!(track.effects.is_empty() && track.sends.is_empty());
+    let clip = &track.take_lanes[0].regions[0];
+    assert_eq!(clip.level, 0.5, "the clip's strip is heard");
+    assert_eq!(clip.effects.len(), 1);
+    assert!(drums.multitrack.master.effects.is_empty());
+    assert_eq!(drums.multitrack.master.level, 1.0, "a master doing nothing");
+    assert_eq!(jobs[1].channels, 1, "the mono track's");
+
+    let landed = land(&multitrack, &render, &jobs, &[SourceId(7), SourceId(8)])
+        .unwrap()
+        .expect("an edit");
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &landed, true).applied);
+    let lane = &after.tracks[0].take_lanes[0];
+    assert_eq!(lane.regions.len(), 1, "the originals removed");
+    let glued = &lane.regions[0];
+    assert_eq!((glued.position, glued.length), (Second(1.0), Second(4.0)));
+    assert_eq!(glued.content.source(), Some(SourceId(7)));
+    assert_eq!(
+        after.tracks[1].take_lanes[0].regions[0].content.source(),
+        Some(SourceId(8))
+    );
+}
+
+#[test]
+fn a_render_in_place_mutes_what_it_renders_and_lies_above_it() {
+    let multitrack = multitrack();
+    let render = Render::in_place(vec![NodeId(10)], Tap::PreFader);
+    let jobs = plan(&multitrack, &render).unwrap();
+    let [job] = &jobs[..] else { panic!("{jobs:?}") };
+    let track = &job.multitrack.tracks[0];
+    assert_eq!(
+        track.effects.len(),
+        1,
+        "before the fader, after the effects"
+    );
+    assert_eq!(track.take_lanes[0].regions.len(), 1, "the region alone");
+    let landed = land(&multitrack, &render, &jobs, &[SourceId(7)])
+        .unwrap()
+        .unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &landed, true).applied);
+    let lane = &after.tracks[0].take_lanes[0];
+    let original = lane.regions.iter().find(|r| r.id == NodeId(10)).unwrap();
+    assert!(original.muted);
+    let rendered = lane
+        .regions
+        .iter()
+        .find(|r| r.content.source() == Some(SourceId(7)))
+        .unwrap();
+    assert_eq!(rendered.layer, original.layer + 1);
+}
+
+#[test]
+fn a_render_to_a_new_track_or_lane_lands_beside_the_original() {
+    let multitrack = multitrack();
+    let mut render = Render::in_place(vec![NodeId(12)], Tap::PostStrip);
+    render.destination = Destination::NewTrack;
+    let jobs = plan(&multitrack, &render).unwrap();
+    assert_eq!(
+        jobs[0].channels, 2,
+        "after the strip, as wide as the master"
+    );
+    let landed = land(&multitrack, &render, &jobs, &[SourceId(7)])
+        .unwrap()
+        .unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &landed, true).applied);
+    assert_eq!(after.tracks.len(), 3);
+    assert_eq!(after.tracks[2].name.as_deref(), Some("bass (rendered)"));
+    assert!(after.tracks[1].muted, "the original muted");
+
+    render.destination = Destination::NewLane;
+    let jobs = plan(&multitrack, &render).unwrap();
+    let landed = land(&multitrack, &render, &jobs, &[SourceId(7)])
+        .unwrap()
+        .unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &landed, true).applied);
+    let bass = &after.tracks[1];
+    assert_eq!(bass.take_lanes.len(), 2);
+    assert_eq!(bass.active, 1, "the new lane plays");
+}
+
+#[test]
+fn a_consolidation_reads_the_regions_dry() {
+    let multitrack = multitrack();
+    let jobs = plan(&multitrack, &Render::consolidate(vec![NodeId(1)])).unwrap();
+    let region = &jobs[0].multitrack.tracks[0].take_lanes[0].regions[0];
+    assert_eq!(region.level, 1.0);
+    assert!(region.effects.is_empty());
+    assert_eq!(region.fade_in, Some(Fade::of(Second::ZERO)));
+    assert_eq!((jobs[0].from, jobs[0].to), (0.0, 6.5));
+}
+
+#[test]
+fn what_a_render_cannot_be_is_refused() {
+    let multitrack = multitrack();
+    let mut render = Render::mixdown();
+    render.destination = Destination::InPlace;
+    assert!(plan(&multitrack, &render).is_err(), "in place needs tracks");
+    render.scope = Scope::Range { from: 2.0, to: 2.0 };
+    assert!(plan(&multitrack, &render).is_err(), "an empty range");
+    assert!(plan(&multitrack, &Render::glue(vec![NodeId(99)])).is_err());
+}
+
+#[test]
+fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
+    let multitrack = multitrack();
+    let job = freeze(&multitrack, NodeId(1), 1.0).unwrap();
+    assert_eq!(
+        (job.from, job.to),
+        (0.0, 6.0),
+        "from the start, with the tail"
+    );
+    assert_eq!(
+        job.multitrack.tracks[0].effects.len(),
+        1,
+        "after its effects"
+    );
+    assert_eq!(job.multitrack.tracks[0].level, 1.0, "before its fader");
+
+    let intent = frozen(&multitrack, NodeId(1), session(SourceId(9)), 6.0).unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &intent, true).applied);
+    let heard = played(&after);
+    let track = heard.track(NodeId(1)).unwrap();
+    assert!(track.effects.is_empty());
+    assert_eq!(track.level, 0.5, "its fader still its own");
+    let regions = &track.take_lanes[0].regions;
+    assert_eq!(regions.len(), 1);
+    assert_eq!(regions[0].content.source(), Some(SourceId(9)));
+    assert!(freeze(&after, NodeId(1), 0.0).is_err(), "frozen already");
+    // the document keeps what the track was
+    assert_eq!(
+        after.track(NodeId(1)).unwrap().take_lanes[0].regions.len(),
+        2
+    );
+
+    let intent = unfreeze(&after, NodeId(1)).unwrap();
+    assert!(handle::apply(&mut after, &intent, true).applied);
+    assert_eq!(after.tracks, multitrack.tracks);
+}
+
+#[test]
+fn a_process_renders_over_what_the_region_read_before_with_handles() {
+    let mut multitrack = multitrack();
+    // a region showing 2 s from 10 s of its source
+    if let Content::Window { window, .. } =
+        &mut multitrack.tracks[1].take_lanes[0].regions[0].content
+    {
+        window.start = 10.0;
+    }
+    multitrack.tracks[1].take_lanes[0].regions[0].length = Second(2.0);
+    let processes = vec![Effect::new(1, "eq")];
+    let (job, at) = process(&multitrack, NodeId(12), &processes).unwrap();
+    assert_eq!(at, 9.0, "a handle before");
+    assert_eq!((job.from, job.to), (0.0, 4.0), "the handles either side");
+    let read = &job.multitrack.tracks[0].take_lanes[0].regions[0];
+    assert_eq!(read.effects, processes);
+    assert_eq!(read.level, 1.0, "the process alone");
+
+    let intent = processed(
+        &multitrack,
+        NodeId(12),
+        processes.clone(),
+        Some((SourceId(20), at, 4.0)),
+    )
+    .unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &intent, true).applied);
+    let held = after.regions().find(|r| r.id == NodeId(12)).unwrap();
+    let Content::Window { window, .. } = &held.content else {
+        panic!()
+    };
+    assert_eq!((window.source.source, window.start), (SourceId(20), 1.0));
+    let kept = held.processed.as_ref().unwrap();
+    assert_eq!(kept.processes, processes);
+    assert_eq!(kept.original(&held.content).source(), Some(SourceId(1)));
+
+    // a second list renders over the same original, not over the render
+    let (again, at) = process(&after, NodeId(12), &[Effect::new(2, "comp")]).unwrap();
+    assert_eq!(at, 9.0);
+    let Content::Window { window, .. } =
+        &again.multitrack.tracks[0].take_lanes[0].regions[0].content
+    else {
+        panic!()
+    };
+    assert_eq!(window.source.source, SourceId(1));
+
+    // the list emptied puts back what it read before
+    let back = processed(&after, NodeId(12), Vec::new(), None).unwrap();
+    let mut undone = after.clone();
+    assert!(handle::apply(&mut undone, &back, true).applied);
+    assert_eq!(undone.tracks, multitrack.tracks);
+
+    // the list cleared keeps the render and forgets the original
+    let cleared = clear_processes(&after, NodeId(12)).unwrap();
+    assert!(handle::apply(&mut after, &cleared, true).applied);
+    let held = after.regions().find(|r| r.id == NodeId(12)).unwrap();
+    assert!(held.processed.is_none());
+    assert_eq!(held.content.source(), Some(SourceId(20)));
+    assert!(clear_processes(&after, NodeId(12)).is_err());
+}

@@ -34,7 +34,8 @@
  * @module
  */
 
-import { Multitrack, Region, Track } from "../../document.ts";
+import { Effect, Multitrack, Region, Track } from "../../document.ts";
+import { writeChain } from "../../document/multitrack.ts";
 import { MultitrackFile } from "./multitrack-file.ts";
 import type { Extra } from "../../document/format.ts";
 import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
@@ -1187,6 +1188,178 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     async analyze(source: number): Promise<Record<string, any>> {
         return { ...((await this.act("analyze", { source: Math.trunc(source) })) ?? {}).statistics };
     }
+
+    // ---- renders ----
+
+    /**
+     * **The multitrack rendered**, by the four axes of Process > Render...'s
+     * form, in the server's offline render, of what plays:
+     *
+     * - `scope`, what it takes in: `"session"` (everything, from the start to
+     *   the end of the last region), `"range"` (everything over `span`, a
+     *   `[from, to]` pair of seconds), `"tracks"` (the {@link Track}s of
+     *   `tracks`) or `"regions"` (the {@link Region}s of `regions`, over the
+     *   span they cover on each track);
+     * - `tap`, where the sound is taken: `"source"` (what the regions read,
+     *   dry), `"clip"` (with their effects, fades and level), `"pre_fader"`
+     *   (the track after its effects), `"post_strip"` (after its fader and
+     *   pan), `"through_master"` (its part of the mix) or `"master"` (the
+     *   mix);
+     * - `destination`, where it goes: `"file"` (one file at `path`),
+     *   `"file_per_track"` and `"file_per_region"` (into the folder `path`,
+     *   each named after what it renders), `"in_place"` (a region per track
+     *   over the span, in place of what it rendered), `"new_track"` (a track
+     *   below each) or `"new_lane"` (a take lane of each, made the one that
+     *   plays);
+     * - `originals`, what becomes of what it rendered where it lands:
+     *   `"kept"`, `"muted"` or `"removed"`.
+     *
+     * `tail` renders that many seconds past the end, for what rings on;
+     * `format` is a file's sample format (`"float"`, `"int24"`, `"int16"`).
+     * What lands on the multitrack is one entry of the history, the files the
+     * render made sources of the multitrack's folder. Resolves to the `files`
+     * written and the `sources` they are.
+     */
+    async render(
+        options: {
+            scope?: string;
+            tap?: string;
+            destination?: string;
+            originals?: string;
+            tail?: number;
+            tracks?: Iterable<Track | number>;
+            regions?: Iterable<Region | number>;
+            span?: [number, number];
+            path?: string;
+            format?: string;
+        } = {},
+    ): Promise<Record<string, any>> {
+        const scope = options.scope ?? "session";
+        let scoped: Record<string, unknown>;
+        if (scope === "range") {
+            if (options.span === undefined) throw new RangeError("a range is rendered over a span");
+            scoped = { kind: "range", from: Number(options.span[0]), to: Number(options.span[1]) };
+        } else if (scope === "tracks") {
+            scoped = { kind: "tracks", tracks: ids(options.tracks) };
+        } else if (scope === "regions") {
+            scoped = { kind: "regions", regions: ids(options.regions) };
+        } else {
+            scoped = { kind: "session" };
+        }
+        const args: Record<string, unknown> = {
+            render: {
+                scope: scoped,
+                tap: options.tap ?? "master",
+                destination: options.destination ?? "file",
+                originals: options.originals ?? "kept",
+                tail: Number(options.tail ?? 0),
+            },
+        };
+        if (options.path !== undefined) args.path = this.sent(options.path);
+        if (options.format !== undefined) args.format = options.format;
+        return { ...((await this.actFollowed("render", args)) ?? {}) };
+    }
+
+    /**
+     * **The mix, to one file at `path`**, from the start to the end of the
+     * last region and `tail` seconds past it: File > Export > Mixdown...
+     * ({@link render} of the master over the session).
+     */
+    async mixdown(path: string, options: { tail?: number; format?: string } = {}): Promise<Record<string, any>> {
+        return this.render({ tail: options.tail, path, format: options.format });
+    }
+
+    /**
+     * **Each track's part of the mix, a file each** in `folder`, named after
+     * its track and aligned from the start: File > Export > Stems... over
+     * `tracks`, every track when none are given.
+     */
+    async stems(
+        folder: string,
+        options: { tracks?: Iterable<Track | number>; format?: string } = {},
+    ): Promise<Record<string, any>> {
+        return this.render({
+            scope: "tracks",
+            tap: "through_master",
+            destination: "file_per_track",
+            tracks: options.tracks ?? [...(this.multitrack?.tracks ?? [])],
+            path: folder,
+            format: options.format,
+        });
+    }
+
+    /**
+     * **`regions` rendered where they are**, at `tap`: a region per track over
+     * the span they cover, above them, and they muted (Edit > Render in
+     * place...).
+     */
+    async renderInPlace(regions: Iterable<Region | number>, options: { tap?: string } = {}): Promise<Record<string, any>> {
+        return this.render({
+            scope: "regions",
+            tap: options.tap ?? "clip",
+            destination: "in_place",
+            originals: "muted",
+            regions,
+        });
+    }
+
+    /** **`regions` made one per track**, as their boxes sound, in their place (Edit > Glue). */
+    async glue(regions: Iterable<Region | number>): Promise<Record<string, any>> {
+        return this.render({
+            scope: "regions",
+            tap: "clip",
+            destination: "in_place",
+            originals: "removed",
+            regions,
+        });
+    }
+
+    /**
+     * **`track` played from a render of itself**, after its effects and before
+     * its fader, from the start and `tail` seconds past its end: its regions
+     * and its effects are kept as they are, and are what {@link unfreeze}
+     * plays again. Its header's freeze toggle. One entry of the history.
+     */
+    async freeze(track: Track, options: { tail?: number } = {}): Promise<Record<string, any>> {
+        return { ...((await this.actFollowed("freeze", { track: track.ident, tail: Number(options.tail ?? 0) })) ?? {}) };
+    }
+
+    /**
+     * **`track` played from its regions and its effects again**; its render is
+     * forgotten. One entry of the history.
+     */
+    async unfreeze(track: Track): Promise<Record<string, any>> {
+        return { ...((await this.actFollowed("unfreeze", { track: track.ident })) ?? {}) };
+    }
+
+    /**
+     * **`processes` applied to `region` offline**: the list of effects
+     * ({@link Effect}) rendered over the source it read before its first
+     * process, a second past each edge for what an edit reveals, and the
+     * region then reading the render. Its list is {@link Region.processes}; a
+     * list changed in the middle renders it again from that source, and an
+     * empty list puts the source back. In the window, the effects' panel's
+     * chain of the box's processes. One entry of the history.
+     */
+    async process(region: Region, processes: Iterable<Effect | string>): Promise<Record<string, any>> {
+        const listed = [...processes].map((p) => (p instanceof Effect ? p : new Effect(String(p))));
+        return {
+            ...((await this.actFollowed("process", { region: region.ident, processes: writeChain(listed) })) ?? {}),
+        };
+    }
+
+    /**
+     * **`region`'s processes forgotten**: it keeps reading their render, with
+     * nothing under it to render them again from. One entry of the history.
+     */
+    async clearProcesses(region: Region): Promise<Record<string, any>> {
+        return { ...((await this.actFollowed("clear_processes", { region: region.ident })) ?? {}) };
+    }
+}
+
+/** Tracks or regions as the ids a render names them by. */
+function ids(items: Iterable<Track | Region | number> | undefined): number[] {
+    return [...(items ?? [])].map((item) => (typeof item === "number" ? Math.trunc(item) : item.ident));
 }
 
 // The marking surface, merged so `editor.selected()` types as its own. A line

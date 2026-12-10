@@ -112,7 +112,7 @@ impl MultitrackEditor {
             owners.push((name, ChainOwner::Track(track.id)));
         }
         let mut regions: Vec<NodeId> = self.held.first().copied().into_iter().collect();
-        if let ChainOwner::Region(id) = self.fx_owner
+        if let ChainOwner::Region(id) | ChainOwner::Processes(id) = self.fx_owner
             && !regions.contains(&id)
         {
             regions.push(id);
@@ -121,6 +121,10 @@ impl MultitrackEditor {
             if let Some((_, _, region)) = multitrack.locate(id) {
                 let name = region.name.clone().unwrap_or_else(|| format!("{}", id.0));
                 owners.push((format!("Box {name}"), ChainOwner::Region(id)));
+                // what an offline process applied, rendered over its source
+                if region.content.source().is_some() {
+                    owners.push((format!("Box {name}: processes"), ChainOwner::Processes(id)));
+                }
             }
         }
         owners
@@ -232,6 +236,15 @@ impl MultitrackEditor {
         label: &str,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        // **a region's processes are a render** over what it read before
+        // the first of them, which lands as its own entry
+        if let ChainOwner::Processes(region) = owner {
+            out.render = Some(Box::new(crate::multitrack::rendering::Asked::Process {
+                region,
+                processes: effects,
+            }));
+            return (None, Vec::new());
+        }
         let payload = serde_json::to_value(MultitrackIntent::SetEffects { owner, effects })
             .unwrap_or_default();
         let (reason, mut corrections) = self.edited(vec![payload], label.into(), out);
@@ -351,5 +364,6 @@ fn owner_path(owner: ChainOwner) -> String {
         ChainOwner::Master => "master".into(),
         ChainOwner::Track(id) => format!("track/{}", id.0),
         ChainOwner::Region(id) => format!("region/{}", id.0),
+        ChainOwner::Processes(id) => format!("processes/{}", id.0),
     }
 }

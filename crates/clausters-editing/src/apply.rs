@@ -130,6 +130,23 @@ pub struct Read {
     /// Read from its last frame to its first: a reverse.
     #[serde(default)]
     pub backwards: bool,
+    /// **A multitrack's track, read as it plays**: its regions placed on
+    /// its frames, in place of `parts`. What a render of a multitrack reads,
+    /// which the application that holds the files carries out; it is not
+    /// written with the step.
+    #[serde(skip)]
+    pub placed: Option<Placed>,
+}
+
+/// **A track's regions, held for a render**: compared by the list they
+/// share, since one is the same reading of one track.
+#[derive(Debug, Clone)]
+pub struct Placed(pub std::sync::Arc<clausters_document::multitrack::read::PlacedList>);
+
+impl PartialEq for Placed {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl Step {

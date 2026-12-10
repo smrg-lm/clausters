@@ -91,6 +91,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         layer: props.get("layer").and_then(Value::as_str).and_then(named),
         hidden: parse_hidden(props),
         loops: parse_names(props, "loops"),
+        frozen: props.get("frozen").map(names_of),
         automated: props
             .get("automated")
             .map(parse_automated)
@@ -645,6 +646,10 @@ impl Multitrack {
             }
             "loops" => {
                 self.loops = names_of(v);
+                true
+            }
+            "frozen" => {
+                self.frozen = (!v.is_null()).then(|| names_of(v));
                 true
             }
             "automated" => {

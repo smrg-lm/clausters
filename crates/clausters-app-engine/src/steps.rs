@@ -254,21 +254,35 @@ fn fed(reads: &[clausters_editing::apply::Read]) -> Result<Fed, String> {
     let mut headers = crate::take::Headers::default();
     let mut feeds = Vec::new();
     let mut buffers = Vec::new();
+    let counts = Arc::new(crate::take::Counts::default());
     for read in reads {
         let channels = read.channels.max(1) as usize;
-        let list = Arc::new(crate::take::ReadList::of(
-            &read.parts,
-            channels,
-            read.rate,
-            &mut headers,
-        )?);
+        // **a multitrack's track**, its regions read as it plays them
+        let list: crate::take::TakeRead = match &read.placed {
+            Some(placed) => Arc::new(crate::take::PlacedRead::over(
+                &placed.0,
+                channels,
+                &mut headers,
+                &counts,
+            )?)
+            .into(),
+            None => {
+                let list = Arc::new(crate::take::ReadList::of(
+                    &read.parts,
+                    channels,
+                    read.rate,
+                    &mut headers,
+                )?);
+                if read.backwards {
+                    crate::take::TakeRead::Backwards(list)
+                } else {
+                    crate::take::TakeRead::Parts(list)
+                }
+            }
+        };
         let frames = list.frames() as usize;
         let feed = crate::take::TakeFeed::start(channels);
-        feed.set(if read.backwards {
-            crate::take::TakeRead::Backwards(list)
-        } else {
-            crate::take::TakeRead::Parts(list)
-        });
+        feed.set(list);
         for c in 0..channels {
             let Some(stream) = feed.stream(c) else {
                 continue;

@@ -17,7 +17,8 @@
 //! wide as the matrix, and reads its source through it first. A region read
 //! backwards reads its window from its start toward the source's beginning.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use clausters_core::dsp::channel_matrix::ChannelMatrix;
 use clausters_core::graphs::mixer;
@@ -25,6 +26,7 @@ use clausters_core::takes::regions::{Curve, RegionCut};
 use clausters_core::takes::segments::FadeShape;
 
 use crate::multitrack::{Content, Multitrack, Track};
+use crate::parts::{FileList, TakeFile};
 use crate::{NodeId, SourceId};
 
 /// **What a reader knows of a source**: how wide it is, how many frames it
@@ -68,6 +70,45 @@ pub struct TrackRead {
     /// and its clip pans it alone, and one past the last frame it sounds on.
     /// Not in [`Self::regions`].
     pub apart: Vec<(PlacedRegion, u64)>,
+}
+
+/// **A track as an engine reads it**: an application's, or a render's: its regions
+/// placed on its frames at the engine's rate, and what each source is.
+#[derive(Clone, Debug)]
+pub struct PlacedList {
+    /// The regions, by where they start.
+    pub regions: Arc<[PlacedRegion]>,
+    /// What each source the regions name is.
+    pub sources: Arc<BTreeMap<SourceId, PlacedSource>>,
+    /// One past the last frame any region sounds on.
+    pub frames: u64,
+}
+
+/// **What a region's source is**, as its reader reads it.
+#[derive(Clone, Debug)]
+pub enum PlacedSource {
+    /// A sound file.
+    File(TakeFile),
+    /// A join: the parts of other sources, read back to back.
+    Parts(FileList),
+}
+
+/// **What each reader of a multitrack reads**, out of its tracks' reads: a
+/// track's take under the track's identity, and each region read apart as
+/// a take of its own under the region's, with the frames each lasts and how
+/// wide it is. What an engine is handed to play the tracks and what a
+/// render reads, alike.
+pub fn takes(reads: &[TrackRead]) -> Vec<(NodeId, Vec<PlacedRegion>, u64, usize)> {
+    let mut out = Vec::new();
+    for read in reads {
+        if !read.regions.is_empty() {
+            out.push((read.track, read.regions.clone(), read.frames, read.channels));
+        }
+        for (placed, end) in &read.apart {
+            out.push((placed.region, vec![placed.clone()], *end, read.channels));
+        }
+    }
+    out
 }
 
 /// **How wide `track` is**: as wide as the widest source its active take
@@ -119,6 +160,9 @@ pub fn track_reads(
     shapes: &HashMap<SourceId, SourceShape>,
     voiced: &std::collections::BTreeSet<NodeId>,
 ) -> Vec<TrackRead> {
+    // **a frozen track reads its render** in place of its regions
+    let played = super::render::played(multitrack);
+    let multitrack: &Multitrack = &played;
     let frames = |secs: f64| secs * rate;
     multitrack
         .tracks
