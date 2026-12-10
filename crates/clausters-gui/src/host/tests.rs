@@ -962,6 +962,54 @@ fn a_window_finds_its_widgets_as_they_were_left() {
     assert_eq!(state(&host, 2, 10)["index"], 0);
 }
 
+/// **A window defined again keeps what a hand left its remembered widgets
+/// as**, those with no id among them: a section folded and a strip scrolled
+/// stay so when the owner composes the window again, though it states the
+/// section's first fold.
+#[test]
+fn a_window_defined_again_keeps_its_folds_and_scrolls() {
+    let mut host = Host::new();
+    let def = r#"{"type":"window","w":420,"h":300,"children":[
+        {"type":"plane","flow":"row","axis":"x","remember":"band","children":[
+            {"type":"layout","title":"Mixer","frame":true,"collapsed":false,
+             "remember":"Mixer","children":[{"id":5,"type":"label","text":"x"}]},
+            {"type":"layout","title":"Groups","frame":true,"collapsed":false,
+             "remember":"Groups","children":[
+                {"type":"label","text":"a long row of words, wider than the window is"}]}
+        ]}
+    ]}"#;
+    host.handle_packet(def_msg(1, def), from());
+    let named = |host: &mut Host, name: &str, key: &str, value: Value| {
+        let tree = host.window_defs.get_mut(&1).expect("the window");
+        let mut stack = vec![tree];
+        while let Some(w) = stack.pop() {
+            if w.remember.as_ref().is_some_and(|r| r.name == name) {
+                assert!(super::widget::apply_widget(w, key, &value), "{key}");
+                return;
+            }
+            stack.extend(w.children.iter_mut());
+        }
+        panic!("no {name}");
+    };
+    named(&mut host, "Groups", "collapsed", Value::from(true));
+    named(&mut host, "band", "view_x", Value::from(120.0));
+    let state = |host: &Host, name: &str| {
+        host.window_def(1)
+            .and_then(|tree| {
+                tree.descendants()
+                    .find(|w| w.remember.as_ref().is_some_and(|r| r.name == name))
+                    .map(Widget::kept)
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(state(&host, "Groups")["collapsed"], true);
+    // the owner composes its window again, the section's first fold stated
+    host.handle_packet(def_msg(1, def), from());
+    assert_eq!(state(&host, "Groups")["collapsed"], true, "the fold");
+    assert_eq!(state(&host, "Mixer")["collapsed"], false, "the other");
+    assert_eq!(state(&host, "band")["view_x"], 120.0, "the scroll");
+}
+
 /// **A view on a timeline finds the window over it as it was left**, held
 /// by its group, though the extent it is a window of is known only after
 /// the window is defined again.

@@ -37,15 +37,24 @@ pub const MARGIN: f64 = 10.0;
 /// open to begin with. The caller adds how they are laid out (`flow`, `cols`)
 /// to what it answers.
 pub fn section(title: &str, folded: bool, children: Vec<Value>) -> Map<String, Value> {
+    let mut section = titled(title, children);
+    section.insert("collapsed".into(), json!(folded));
+    // folded or open as a hand left it, for every document
+    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
+    section
+}
+
+/// **A section that does not fold**: `children` in a frame under `title`,
+/// for the part a panel is for, which folded would leave the panel with
+/// nothing to show and change its height under the work (the mixer's
+/// strips in the panel under the tracks).
+pub fn titled(title: &str, children: Vec<Value>) -> Map<String, Value> {
     let mut section = Map::new();
     section.insert("type".into(), json!("layout"));
     section.insert("title".into(), json!(title));
     section.insert("frame".into(), json!(true));
-    section.insert("collapsed".into(), json!(folded));
     section.insert("hug".into(), json!(true));
     section.insert("children".into(), Value::Array(children));
-    // folded or open as a hand left it, for every document
-    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
     section
 }
 

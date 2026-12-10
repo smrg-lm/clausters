@@ -3762,17 +3762,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **An edit loses where the panels were** *(2026-12-10, a live review
-  with the user)*. Any edit (a group made or removed, a snapshot taken)
-  puts the mixer's strip back at its start, scrolled to the master. In
-  the column right of the tracks, with Inspector and Effects folded and
-  Arrange open, a press on Take unfolds every section and scrolls the
-  column to its top, so the control just pressed is out of sight; it
-  happens with any control there. The mixer's own section folds, which
-  has no use, and folded it changes the panel's height, so the tracks
-  above jump. **What is wanted:** a panel keeps its sections' folds, its
-  scroll and its height across every edit; the mixer does not fold.
-
 - ⬜ **The mixer's text is cut short, and its band sized wrong**
   *(2026-12-10, a live review with the user)*. Cut with an ellipsis: a
   fader's value under it (`...`, `1...`), the master's loudness meter's

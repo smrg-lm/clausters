@@ -213,6 +213,14 @@ code that keeps it lives.
   (`clausters_apps::panels::clicked`). *(Found 2026-12-10: the
   multitrack's panels acted on every report, so one press made five
   groups, five VCAs or four snapshots.)*
+- **An edit leaves the panels as the hand left them.** A window composed
+  again after an edit keeps its sections' folds, its panels' scroll and
+  its dividers: the host lays a remembered widget's state back by its
+  name (`docs/gui-protocol.md`, `remember`). A section that is what its
+  panel is for does not fold (`clausters_apps::panels::titled`, the
+  mixer's strips). *(Found 2026-12-10: an edit unfolded every section
+  beside the tracks, scrolled their column to its top and put the mixer
+  back at the master.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
   mixer and the sections beside it (routing, groups) stand side by side on
   a strip that scrolls sideways only and is as tall as they are

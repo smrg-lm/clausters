@@ -153,6 +153,52 @@ pub fn reconcile(
     let empty = Map::new();
     let top = said.props.get(&root_id).copied().unwrap_or(&empty);
     carry(held, fresh, &said, was, &index, top);
+    // **A widget that remembers keeps what the hand left it as**, matched by
+    // the name it remembers under rather than by id or position: a section a
+    // hand folded, a panel's column it scrolled, the divider it moved. That
+    // state is the hand's, the same a window's close keeps and its next
+    // definition finds, so an owner composing its window again (an edit, a
+    // panel's row added) says nothing of it even where it states the
+    // section's first fold; the sections and the strips of an application's
+    // panels have no id, which is why the name is the match.
+    let mut kept = HashMap::new();
+    kept_by_name(held, &mut kept);
+    if !kept.is_empty() {
+        lay_by_name(fresh, &kept);
+    }
+}
+
+/// What each widget of `widget`'s tree that remembers keeps now, by its name.
+fn kept_by_name(widget: &Widget, into: &mut HashMap<String, Map<String, Value>>) {
+    if let Some(remember) = &widget.remember {
+        let state = widget.kept();
+        if !state.is_empty() {
+            into.insert(remember.name.clone(), state);
+        }
+    }
+    for child in &widget.children {
+        kept_by_name(child, into);
+    }
+}
+
+/// `kept`, by name, set on the widgets of `widget`'s tree that remember
+/// those names, as a set of their props.
+fn lay_by_name(widget: &mut Widget, kept: &HashMap<String, Map<String, Value>>) {
+    if let Some(state) = widget.remember.as_ref().and_then(|r| kept.get(&r.name)) {
+        for (key, value) in state {
+            super::apply_widget(widget, key, value);
+        }
+        // a divider a hand moved stays the hand's
+        if state
+            .keys()
+            .any(|k| matches!(k.as_str(), "weight" | "w" | "h"))
+        {
+            widget.place.split_moved = true;
+        }
+    }
+    for child in &mut widget.children {
+        lay_by_name(child, kept);
+    }
 }
 
 fn index_by_id<'a>(widget: &'a Widget, into: &mut HashMap<i32, &'a Widget>) {

@@ -120,6 +120,15 @@ fn section(title: &str, children: Vec<Value>) -> Value {
     Value::Object(section)
 }
 
+/// **The mixer's own section**, which does not fold: the strips are what
+/// the panel is for, and folded they would leave it a strip of titles and
+/// change its height under the tracks.
+fn strips_section(children: Vec<Value>) -> Value {
+    let mut section = crate::panels::titled("Mixer", children);
+    section.insert("flow".into(), json!("col"));
+    Value::Object(section)
+}
+
 fn strip_name(n: usize, part: &str) -> String {
     format!("{PREFIX}:{n}:{part}")
 }
@@ -698,7 +707,7 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
             "hug": true, "children": strips}),
         );
-        let mut sections = vec![section("Mixer", mixer)];
+        let mut sections = vec![strips_section(mixer)];
         if self.routing_panel {
             sections.push(section("Routing", self.routing_part(&page, &widget)));
         }

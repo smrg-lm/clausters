@@ -5887,3 +5887,25 @@ default and absolutely with a modifier, as the field does.
   removed takes its track, and leaves no other set holding it. Checked
   in a window: one press made one group, one VCA, and Remove took the
   VCA's strip away.
+- ✅ **An edit loses where the panels were** *(2026-12-10, a live review
+  with the user)*. Any edit (a group made or removed, a snapshot taken)
+  puts the mixer's strip back at its start, scrolled to the master. In
+  the column right of the tracks, with Inspector and Effects folded and
+  Arrange open, a press on Take unfolds every section and scrolls the
+  column to its top, so the control just pressed is out of sight; it
+  happens with any control there. The mixer's own section folds, which
+  has no use, and folded it changes the panel's height, so the tracks
+  above jump. **What is wanted:** a panel keeps its sections' folds, its
+  scroll and its height across every edit; the mixer does not fold.
+  **Fixed 2026-12-10.** What was wrong: an edit has the application
+  compose its window again, and the host's reconcile carried only the
+  views' windows and selections across; a section's fold and a plane's
+  scroll were taken from the new tree, which states every section's
+  first fold and no scroll. Those widgets already remember their state
+  by name, which a window's close keeps and its next definition lays
+  back; the reconcile now lays it back on a redefinition too, matched by
+  the name, since the panels' sections and strips have no id. The mixer's
+  own section is a titled frame that does not fold (`panels::titled`).
+  Checked in a window: with Inspector and Effects folded and the mixer
+  scrolled, two Takes left both folded, the column and the strip where
+  they were, and one snapshot each.
