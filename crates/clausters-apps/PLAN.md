@@ -3804,26 +3804,6 @@ finished work, where a pending item reads as done.
   downmixes where it must, but nothing in the window sets it, and the
   application's engine is booted at its own width: choosing it means the
   engine reconfigured and rebooted.
-- ⬜ **The text inside a reversed box is mirrored** *(2026-12-07, landing
-  `X61`; design decided with the user 2026-12-10)*. A box read backwards
-  mirrors every layer of its picture at once, after drawing them, and the
-  glyphs a layer draws (a measure's captions, a loudness read-out) are
-  turned with them. **The design:** the mirror belongs to each layer, not
-  to the picture. The layers that *display* the take (its samples, its
-  spectrogram, a measure's trace) are the source read backwards and are
-  mirrored; the layers that *annotate* it (text, instants, values, regions,
-  images) are placed on the axis and are never mirrored -- they are the
-  same kind of thing as a box's automation, which the multitrack already
-  draws outside the mirror, in the box's own time. That is the layer stack
-  the document plan decided (display layers and annotation layers over one
-  axis, the pane's), so the fix is the frame mirroring layer by layer (a
-  mark per display layer) and a measure's captions becoming a text layer
-  of their own rather than glyphs its trace draws. Without it, an
-  annotation over a waveform (an analysis's or a hand's) cannot be drawn
-  in a reversed box. A first fix moved each text as a block inside the
-  mesh's mirror and was reverted the same day: it patched the mesh rather
-  than the owner of the rule.
-
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,
   paste, delete, mix, reverse, the gain curve) and none of the gestures

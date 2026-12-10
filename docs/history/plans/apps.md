@@ -5686,3 +5686,26 @@ default and absolutely with a modifier, as the field does.
   alike): a swap crosses the rows, a channel alone is one row, a silent
   row is drawn empty. A matrix that mixes is drawn as recorded and the
   box's label says `(mix)`.
+
+- ✅ **The text inside a reversed box is mirrored** *(2026-12-07, landing
+  `X61`; design decided with the user 2026-12-10)*. A box read backwards
+  mirrors every layer of its picture at once, after drawing them, and the
+  glyphs a layer draws (a measure's captions, a loudness read-out) are
+  turned with them. **The design:** the mirror belongs to each layer, not
+  to the picture. The layers that *display* the take (its samples, its
+  spectrogram, a measure's trace) are the source read backwards and are
+  mirrored; the layers that *annotate* it (text, instants, values, regions,
+  images) are placed on the axis and are never mirrored -- they are the
+  same kind of thing as a box's automation, which the multitrack already
+  draws outside the mirror, in the box's own time. A first fix moved each
+  text as a block inside the mesh's mirror and was reverted the same day:
+  it patched the mesh rather than the owner of the rule.
+  **Fixed 2026-12-10.** The frame mirrors layer by layer
+  (`display_layer`: each display layer drawn forwards under the mirror of
+  its clip, then turned), and what a layer wrote over itself became an
+  annotation drawn after the layers, never turned: the trace answers the
+  loudest inter-sample over it marked and writes no figure
+  (`trace::over_caption` writes it, for the frame, a plot and a meter
+  alike), and the loudness group's LU ruler and numbers are
+  `loudness::annotate`, apart from its curve. The spectrogram's texture
+  keeps turning by its own framing.

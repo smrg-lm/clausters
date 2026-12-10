@@ -353,16 +353,6 @@ pub struct TraceStyle {
     /// (the default) marks none, which is what a view with no amplitude
     /// meaning wants.
     pub over: Color,
-    /// The glyph scale the over figure is written at -- the placement's caption
-    /// scale, handed over like every other size here, so a drawing never reads
-    /// a size table of its own. `0` writes no figure.
-    pub over_text: f32,
-    /// **The ground a figure is written on**, as `(colour, corner radius)` --
-    /// set where this layer draws over a picture of its own (a spectrogram
-    /// under it), where a figure written straight onto the texture is
-    /// unreadable wherever the analysis is bright. `None` writes the text
-    /// bare, which is what a layer over a plain field does.
-    pub plate: Option<(Color, f32)>,
     /// **How much of the samples exists**, in frames -- `None` for the
     /// ordinary case, where all of it does.
     ///
@@ -434,11 +424,9 @@ impl TraceStyle {
             width,
             dot_radius: 0.0,
             over: [0.0, 0.0, 0.0, 0.0],
-            over_text: 0.0,
             measure: Measure::Peak,
             layers: Measures::of(Measure::Peak),
             body_window: 0.0,
-            plate: None,
             written: None,
             grid: None,
         }
@@ -453,13 +441,6 @@ impl TraceStyle {
         self
     }
 
-    /// The same trace, writing its figures on a plate -- what a layer drawn
-    /// over a texture does with text.
-    pub fn with_plate(mut self, color: Color, radius: f32) -> Self {
-        self.plate = Some((color, radius));
-        self
-    }
-
     /// The same trace, marking each sample once they are far enough apart.
     pub fn with_dots(mut self, radius: f32) -> Self {
         self.dot_radius = radius;
@@ -467,10 +448,10 @@ impl TraceStyle {
     }
 
     /// The same trace, marking the peaks **between** its samples that leave
-    /// full scale -- see [`draw_channel`].
-    pub fn with_overs(mut self, over: Color, text: f32) -> Self {
+    /// full scale -- see [`draw_channel`], which answers the loudest of them
+    /// for [`over_caption`] to write.
+    pub fn with_overs(mut self, over: Color) -> Self {
         self.over = over;
-        self.over_text = text;
         self
     }
 
@@ -525,6 +506,12 @@ impl TraceStyle {
 /// through every visible sample **plus the one beyond each edge**, so the
 /// segments that cross the edges are drawn and the trace enters and leaves the
 /// rect instead of stopping at the last sample it can see.
+///
+/// It answers **the loudest over it marked between two samples**, as a linear
+/// magnitude past full scale, and writes no figure for it: a figure is text,
+/// which annotates the picture rather than being part of it, so the caller
+/// writes it ([`over_caption`]) where the picture's annotations go -- which
+/// is not where its samples go when a box reads them backwards.
 // The rect, the source, the channel, three coordinate maps and a style: all
 // distinct inputs to one drawing pass, clearer flat than bundled.
 #[allow(clippy::too_many_arguments)]
@@ -537,10 +524,10 @@ pub fn draw_channel(
     x_of: impl Fn(f64) -> f32,
     y_at: impl Fn(f32) -> f32,
     style: TraceStyle,
-) {
+) -> Option<f32> {
     let frames = trace.frames();
     if frames < 2 || rect.w < 1.0 || rect.h <= 0.0 {
-        return;
+        return None;
     }
     // **A measure is drawn by the source that can answer it, and by no other.**
     // A loudness layer is the profile's curve and an amplitude layer is the
@@ -549,7 +536,7 @@ pub fn draw_channel(
     // and draws nothing for it from the samples, which is what lets every
     // caller loop over the measures without knowing which sources it holds.
     if style.measure.is_loudness() != matches!(trace, Trace::Loudness { .. }) {
-        return;
+        return None;
     }
     // **The trace bounds itself to its lane.** It reads a *span* per pixel and
     // deliberately reaches past the pixels it fills -- the sample before the
@@ -607,7 +594,7 @@ pub fn draw_channel(
     // layer that is absent is not a picture that jumped.
     if style.measure == Measure::Signal && columns {
         mesh.set_clip(outer);
-        return;
+        return None;
     }
     if style.measure == Measure::Rms {
         if columns
@@ -617,7 +604,7 @@ pub fn draw_channel(
             draw_body(mesh, rect, trace, ch, &src, &y_at, style, cols, cw, per_px);
         }
         mesh.set_clip(outer);
-        return;
+        return None;
     }
     if columns {
         // What the column before this one reached -- see [`peaks::join`].
@@ -675,7 +662,7 @@ pub fn draw_channel(
             .map_or(frames, |w| (w.max(0.0) as usize).min(frames));
         if end == 0 {
             mesh.set_clip(outer);
-            return;
+            return None;
         }
         let last = (src(rect.x + rect.w).ceil().max(0.0) as usize).min(end - 1);
         // Where the samples land decides whether each one is marked: the line
@@ -698,11 +685,11 @@ pub fn draw_channel(
             // same pixels, and the layer still appears at the same moment as
             // the dots.
             let step = step.unwrap_or(resample::FINE.factor());
-            draw_signal(
+            let over = draw_signal(
                 mesh, rect, trace, ch, first, last, end, step, &x_of, &y_at, style,
             );
             mesh.set_clip(outer);
-            return;
+            return over;
         }
         // **The sample layer keeps its line only where nothing better is
         // drawn.** The straight segment between two samples exists because no
@@ -747,6 +734,7 @@ pub fn draw_channel(
         }
     }
     mesh.set_clip(outer);
+    None
 }
 
 /// **A column narrower than two samples, measured as the line between them.**
@@ -784,8 +772,8 @@ fn line_column(trace: &Trace, ch: usize, s0: f64, s1: f64, frames: usize) -> (f3
 }
 
 /// **The `Signal` layer**: the band-limited reconstruction through the
-/// visible samples, with the peaks between them that leave full scale marked,
-/// and how far past full scale the loudest went written once.
+/// visible samples, with the peaks between them that leave full scale marked;
+/// it answers the loudest of them, for [`over_caption`] to write once.
 ///
 /// It draws **no dots** -- they are the sample layer's, under it -- and its
 /// ink is its own ([`measure_color`]), so the curve is read *against* the
@@ -805,7 +793,7 @@ fn draw_signal(
     x_of: &impl Fn(f64) -> f32,
     y_at: &impl Fn(f32) -> f32,
     style: TraceStyle,
-) {
+) -> Option<f32> {
     // The loudest inter-sample over on screen, for the one figure.
     let mut worst = 0.0f32;
     let mut sub = [0.0f32; resample::MAX_FACTOR];
@@ -841,36 +829,57 @@ fn draw_signal(
         }
         mesh.line(at, p, style.width, style.color);
     }
-    // **How far past full scale the loudest went**, in dBTP, once for the
-    // view -- the question a lit clip lamp raises, and the same answer.
-    if worst > 1.0 && style.over_text > 0.0 {
-        let text = format!("{:+.1}", 20.0 * worst.log10());
-        let w = clausters_gui_draw::font::width(&text, style.over_text);
-        if w < rect.w {
-            if let Some((plate, radius)) = style.plate {
-                let h = clausters_gui_draw::font::height(style.over_text);
-                let inset = style.width;
-                mesh.round_rect(
-                    Rect::new(
-                        rect.x + rect.w - w - 2.0 - inset,
-                        rect.y + 2.0 - inset,
-                        w + 2.0 * inset,
-                        h + 2.0 * inset,
-                    ),
-                    radius,
-                    plate,
-                );
-            }
-            clausters_gui_draw::font::text(
-                mesh,
-                &text,
-                rect.x + rect.w - w - 2.0,
-                rect.y + 2.0,
-                style.over_text,
-                style.over,
-            );
-        }
+    (worst > 1.0).then_some(worst)
+}
+
+/// **How far past full scale the loudest over went**, in dBTP, written once
+/// in the top right of `rect` -- the question a lit clip lamp raises, and the
+/// same answer. `peak` is what [`draw_channel`] answered.
+///
+/// It is the trace's caption and not part of its picture: it stands where
+/// the view's corner is and reads forwards, wherever the samples under it are
+/// drawn. `plate` is the ground it is written on, as `(colour, corner radius)`,
+/// for a caption over a picture of its own (a spectrogram under it), where a
+/// figure written straight onto the texture is unreadable wherever the
+/// analysis is bright; `None` writes it bare, over a plain field.
+pub fn over_caption(
+    mesh: &mut Mesh,
+    rect: Rect,
+    peak: f32,
+    ink: Color,
+    scale: f32,
+    plate: Option<(Color, f32)>,
+    inset: f32,
+) {
+    if peak <= 1.0 || scale <= 0.0 || ink[3] <= 0.0 {
+        return;
     }
+    let text = format!("{:+.1}", 20.0 * peak.log10());
+    let w = clausters_gui_draw::font::width(&text, scale);
+    if w >= rect.w {
+        return;
+    }
+    if let Some((plate, radius)) = plate {
+        let h = clausters_gui_draw::font::height(scale);
+        mesh.round_rect(
+            Rect::new(
+                rect.x + rect.w - w - 2.0 - inset,
+                rect.y + 2.0 - inset,
+                w + 2.0 * inset,
+                h + 2.0 * inset,
+            ),
+            radius,
+            plate,
+        );
+    }
+    clausters_gui_draw::font::text(
+        mesh,
+        &text,
+        rect.x + rect.w - w - 2.0,
+        rect.y + 2.0,
+        scale,
+        ink,
+    );
 }
 
 /// **Whether the curve between two samples is worth drawing, and how finely.**
@@ -1174,7 +1183,7 @@ mod tests {
         let n = samples.len() as f64;
         let draw = |over: Color| {
             let mut mesh = Mesh::new();
-            draw_channel(
+            let peak = draw_channel(
                 &mut mesh,
                 rect,
                 &trace,
@@ -1184,16 +1193,28 @@ mod tests {
                 |v| rect.y + rect.h * 0.5 * (1.0 - v.clamp(-1.0, 1.0)),
                 TraceStyle::new([1.0, 1.0, 1.0, 1.0], 1.0)
                     .with_measure(Measure::Signal)
-                    .with_overs(over, 1.0),
+                    .with_overs(over),
             );
-            mesh.vertex_count()
+            (mesh.vertex_count(), peak)
         };
-        let marked = draw([1.0, 0.0, 0.0, 1.0]);
-        let plain = draw([0.0, 0.0, 0.0, 0.0]);
+        let (marked, peak) = draw([1.0, 0.0, 0.0, 1.0]);
+        let (plain, _) = draw([0.0, 0.0, 0.0, 0.0]);
         assert!(
             marked > plain,
-            "the overs and their figure are drawn: {marked} against {plain}"
+            "the overs are drawn: {marked} against {plain}"
         );
+        let peak = peak.expect("the loudest over is answered");
+        assert!(
+            peak > 1.3 && peak < 1.5,
+            "the over between the samples, near sqrt(2): {peak}"
+        );
+        // The figure is the caller's to write, and only where it fits.
+        let mut mesh = Mesh::new();
+        over_caption(&mut mesh, rect, peak, [1.0, 0.0, 0.0, 1.0], 1.0, None, 1.0);
+        assert!(mesh.vertex_count() > 0, "the figure is written");
+        let mut none = Mesh::new();
+        over_caption(&mut none, rect, 0.9, [1.0, 0.0, 0.0, 1.0], 1.0, None, 1.0);
+        assert_eq!(none.vertex_count(), 0, "no over, no figure");
     }
 
     /// **The reconstruction is a layer, never a replacement** -- which is what

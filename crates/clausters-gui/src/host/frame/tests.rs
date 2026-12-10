@@ -697,3 +697,61 @@ fn stft_channels_keep_the_hop_past_a_textures_width() {
     assert!(stacks[0].n_frames() <= crate::spectrogram::max_frames(256));
     assert_eq!(stacks[0].total_samples(), n);
 }
+
+/// **A box read backwards turns each layer that displays its take, and
+/// nothing drawn after them**: a layer drawn right of the body's middle lands
+/// as far left of it, under the mirror of its clip and with the clips put
+/// back, while a
+/// caption written once the layers are drawn stays where it was placed. A
+/// box read forwards draws its layers as they are.
+#[test]
+fn a_reversed_box_turns_its_layers_and_not_their_captions() {
+    let body = Rect::new(0.0, 0.0, 100.0, 20.0);
+    let clip = Some(Rect::new(0.0, 0.0, 80.0, 20.0));
+    let layer = |mirrored: bool| {
+        let (mut mesh, mut over) = (Mesh::new(), Mesh::new());
+        mesh.set_clip(clip);
+        over.set_clip(clip);
+        let mut seen = None;
+        super::draw::display_layer(
+            &mut mesh,
+            &mut over,
+            mirrored.then_some(body.x + body.w * 0.5),
+            |mesh, over| {
+                seen = Some((mesh.clip(), over.clip()));
+                mesh.rect(Rect::new(60.0, 0.0, 10.0, 20.0), [1.0; 4]);
+                over.rect(Rect::new(90.0, 0.0, 5.0, 5.0), [1.0; 4]);
+            },
+        );
+        assert_eq!((mesh.clip(), over.clip()), (clip, clip), "the clips back");
+        // a caption, written after the layers
+        mesh.rect(Rect::new(10.0, 0.0, 10.0, 5.0), [1.0; 4]);
+        let xs: Vec<f32> = mesh.positions().map(|(x, _)| x).collect();
+        let over_xs: Vec<f32> = over.positions().map(|(x, _)| x).collect();
+        (xs, over_xs, seen.unwrap())
+    };
+    let (xs, over_xs, seen) = layer(true);
+    let (layer_xs, caption_xs) = xs.split_at(6);
+    assert!(
+        layer_xs.iter().all(|x| (30.0..=40.0).contains(x)),
+        "{layer_xs:?}"
+    );
+    assert!(
+        over_xs.iter().all(|x| (5.0..=10.0).contains(x)),
+        "{over_xs:?}"
+    );
+    assert!(
+        caption_xs.iter().all(|x| (10.0..=20.0).contains(x)),
+        "{caption_xs:?}"
+    );
+    let turned = Some(Rect::new(20.0, 0.0, 80.0, 20.0));
+    assert_eq!(seen, (turned, turned), "drawn under the mirror of its clip");
+
+    let (xs, _, seen) = layer(false);
+    let (layer_xs, _) = xs.split_at(6);
+    assert!(
+        layer_xs.iter().all(|x| (60.0..=70.0).contains(x)),
+        "{layer_xs:?}"
+    );
+    assert_eq!(seen, (clip, clip));
+}

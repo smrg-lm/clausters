@@ -751,20 +751,28 @@ pub(super) fn draw_timeline_meshes(
         let measures = look.layers.measures();
         let mut above_texture = false;
         let mut loudness_drawn = false;
-        // **A box read backwards is drawn forwards and mirrored**: every
-        // layer by the code that draws it, under the mirror of the clip it
-        // is cut to, then turned about the body's middle
-        let middle = body.x + body.w * 0.5;
-        let mirror =
-            |clip: Option<Rect>| clip.map(|c| Rect::new(2.0 * middle - c.x - c.w, c.y, c.w, c.h));
-        let marks = item.mirrored.then(|| {
-            let kept = (mesh.clip(), over.clip());
-            mesh.set_clip(mirror(kept.0));
-            over.set_clip(mirror(kept.1));
-            (mesh.mark(), over.mark(), kept)
-        });
+        // **A box read backwards mirrors each layer that displays its take**
+        // -- the samples, a measure's trace, the loudness curve, each drawn
+        // forwards by its own code under the mirror of the clip it is cut
+        // to and then turned about the body's middle -- and **never what
+        // annotates it**: a caption, a ruler, a read-out are placed on the
+        // body and read forwards, as the box's automation is, drawn by its
+        // container outside the mirror. The spectrogram's texture is turned
+        // by its own framing, where the frame's pass draws it.
+        let middle = item.mirrored.then_some(body.x + body.w * 0.5);
+        // What the layers write rather than draw, written once they are all
+        // drawn: each over figure with the row it stands in and whether a
+        // texture is under it, and the loudness group's ruler and numbers.
+        let mut overs: Vec<(Rect, f32, bool)> = Vec::new();
+        let mut loudness_over: Option<bool> = None;
+        let loudness_params = crate::host::graphics::signal::loudness::LoudnessParams {
+            layer: &look.loudness,
+            layers: &look.layers,
+            selection: item.editor.sel_len > 0.0,
+            y: look.y,
+        };
         for layer in look.layers.drawn() {
-            match layer.paint {
+            display_layer(mesh, over, middle, |mesh, over| match layer.paint {
                 // The texture is uploaded and drawn by the frame's own pass
                 // (it samples a texture, which the window's mesh cannot); what
                 // the walk does with it is note that the layers after it are
@@ -777,84 +785,94 @@ pub(super) fn draw_timeline_meshes(
                 // weights, so it has no lane to sit in and is drawn once over
                 // the whole body.
                 Paint::Measure(measure) if measure.is_loudness() => {
-                    if loudness_drawn {
-                        continue;
-                    }
-                    loudness_drawn = true;
-                    let target = if above_texture {
-                        &mut *over
-                    } else {
-                        &mut *mesh
-                    };
-                    crate::host::graphics::signal::loudness::draw(
-                        &mut Draw::new(target, m, th),
-                        body,
-                        &local,
-                        &crate::host::graphics::signal::loudness::LoudnessParams {
-                            layer: &look.loudness,
-                            layers: &look.layers,
-                            selection: item.editor.sel_len > 0.0,
-                            y: look.y,
-                        },
-                    );
-                }
-                Paint::Measure(measure) => {
-                    let Some(slot) = wave else { continue };
-                    let trace = crate::host::graphics::signal::trace::Trace::Data(slot.view.data());
-                    let target = if above_texture {
-                        &mut *over
-                    } else {
-                        &mut *mesh
-                    };
-                    for &(at, ch) in &drawn {
-                        let row = look
-                            .lanes
-                            .rect(body, rows, if look.overlay { 0 } else { at });
-                        let mut style = crate::host::graphics::signal::trace::TraceStyle::new(
-                            with_alpha(
-                                crate::host::graphics::signal::trace::measure_color(
-                                    th,
-                                    measure,
-                                    th.series(channel_series(look.overlay, ch)),
-                                ),
-                                layer.alpha,
-                            ),
-                            m.trace_w,
-                        )
-                        .with_dots(m.point_radius)
-                        .with_measure(measure)
-                        .with_layers(measures)
-                        .with_overs(th.meter_clip, m.caption_scale)
-                        .with_rate(item.editor.sample_rate)
-                        .with_written(item.written);
-                        // **Text over a picture stands on a plate**, the same
-                        // ground every caption over a texture already gets: a
-                        // figure written straight onto a spectrogram is
-                        // unreadable wherever the analysis happens to be
-                        // bright.
-                        if above_texture {
-                            style = style.with_plate(th.plate, m.plate_radius);
-                        }
-                        crate::waveform::draw_channel(
-                            target,
-                            row,
-                            &trace,
-                            ch,
+                    if !loudness_drawn {
+                        loudness_drawn = true;
+                        loudness_over = Some(above_texture);
+                        let target = if above_texture {
+                            &mut *over
+                        } else {
+                            &mut *mesh
+                        };
+                        crate::host::graphics::signal::loudness::draw(
+                            &mut Draw::new(target, m, th),
+                            body,
                             &local,
-                            look.domain,
-                            look.y,
-                            style,
+                            &loudness_params,
                         );
                     }
                 }
-            }
+                Paint::Measure(measure) => {
+                    if let Some(slot) = wave {
+                        let trace =
+                            crate::host::graphics::signal::trace::Trace::Data(slot.view.data());
+                        let target = if above_texture {
+                            &mut *over
+                        } else {
+                            &mut *mesh
+                        };
+                        for &(at, ch) in &drawn {
+                            let row =
+                                look.lanes
+                                    .rect(body, rows, if look.overlay { 0 } else { at });
+                            let style = crate::host::graphics::signal::trace::TraceStyle::new(
+                                with_alpha(
+                                    crate::host::graphics::signal::trace::measure_color(
+                                        th,
+                                        measure,
+                                        th.series(channel_series(look.overlay, ch)),
+                                    ),
+                                    layer.alpha,
+                                ),
+                                m.trace_w,
+                            )
+                            .with_dots(m.point_radius)
+                            .with_measure(measure)
+                            .with_layers(measures)
+                            .with_overs(th.meter_clip)
+                            .with_rate(item.editor.sample_rate)
+                            .with_written(item.written);
+                            if let Some(peak) = crate::waveform::draw_channel(
+                                target,
+                                row,
+                                &trace,
+                                ch,
+                                &local,
+                                look.domain,
+                                look.y,
+                                style,
+                            ) {
+                                overs.push((row, peak, above_texture));
+                            }
+                        }
+                    }
+                }
+            });
         }
-        if let Some((under, above, (mesh_clip, over_clip))) = marks {
-            let turned = clausters_gui_draw::paint::Motion::mirror(middle);
-            mesh.move_since(under, turned);
-            over.move_since(above, turned);
-            mesh.set_clip(mesh_clip);
-            over.set_clip(over_clip);
+        // **The annotations**, placed on the body and never mirrored, each
+        // in the mesh its layer was drawn into.
+        for (row, peak, above) in overs {
+            // **Text over a picture stands on a plate**, the same ground
+            // every caption over a texture already gets: a figure written
+            // straight onto a spectrogram is unreadable wherever the analysis
+            // happens to be bright.
+            let target = if above { &mut *over } else { &mut *mesh };
+            crate::host::graphics::signal::trace::over_caption(
+                target,
+                row,
+                peak,
+                th.meter_clip,
+                m.caption_scale,
+                above.then_some((th.plate, m.plate_radius)),
+                m.trace_w,
+            );
+        }
+        if let Some(above) = loudness_over {
+            let target = if above { &mut *over } else { &mut *mesh };
+            crate::host::graphics::signal::loudness::annotate(
+                &mut Draw::new(target, m, th),
+                body,
+                &loudness_params,
+            );
         }
         for ch in 1..rows {
             let row = look.lanes.rect(body, rows, ch);
@@ -892,6 +910,35 @@ pub(super) fn draw_timeline_meshes(
         );
     }
     empty
+}
+
+/// **One layer that displays a take**, drawn by `draw` into the two meshes.
+/// With a `middle`, the take is read backwards: the layer is drawn forwards
+/// under the mirror of the clips it is cut to, then turned about that x, and
+/// the clips are put back. Each display layer goes through this on its own,
+/// and what annotates the take is drawn outside it, so it is never turned.
+pub(super) fn display_layer(
+    mesh: &mut Mesh,
+    over: &mut Mesh,
+    middle: Option<f32>,
+    draw: impl FnOnce(&mut Mesh, &mut Mesh),
+) {
+    let Some(middle) = middle else {
+        draw(mesh, over);
+        return;
+    };
+    let mirror =
+        |clip: Option<Rect>| clip.map(|c| Rect::new(2.0 * middle - c.x - c.w, c.y, c.w, c.h));
+    let kept = (mesh.clip(), over.clip());
+    mesh.set_clip(mirror(kept.0));
+    over.set_clip(mirror(kept.1));
+    let marks = (mesh.mark(), over.mark());
+    draw(mesh, over);
+    let turned = clausters_gui_draw::paint::Motion::mirror(middle);
+    mesh.move_since(marks.0, turned);
+    over.move_since(marks.1, turned);
+    mesh.set_clip(kept.0);
+    over.set_clip(kept.1);
 }
 
 /// **The axes a take of no samples bounds**: the groups whose pictures

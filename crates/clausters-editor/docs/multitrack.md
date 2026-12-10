@@ -146,7 +146,9 @@ step of the undo history.
 - **Split at the grid**, **Split at the transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.
-- **Reverse** plays the box backwards, and draws it mirrored.
+- **Reverse** plays the box backwards, and draws its picture mirrored;
+  what is written over the picture (a peak figure, a ruler, the loudness
+  numbers) still reads forwards.
   **Keep the pitch** makes a change of its speed (a stretch, a change of
   tempo on a box fixed on the beats, stretched) change how long it lasts and
   not how high it sounds; off, the box plays as a tape does, higher when

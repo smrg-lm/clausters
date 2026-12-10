@@ -252,13 +252,11 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The box's picture.** The apps plan's Found by use "The text inside
-     a reversed box is mirrored", the mirror made each layer's.
-  2. **The mixer's strips.** The apps plan's Found by use "A folder does
+  1. **The mixer's strips.** The apps plan's Found by use "A folder does
      not collapse in the view", "A meter reads after the fader only", "The
      master's width is not chosen in the window" and "A group shares no
      height, lanes, sends or inserts", as one pass.
-  3. **The timeline's drawing.** What `X66` left for later, the apps plan's
+  2. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
      chain of sections played live", "Sections and curve regions drawn
      where they are", "A section copied carries the lane each track plays"

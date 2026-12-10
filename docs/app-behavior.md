@@ -272,6 +272,17 @@ code that keeps it lives.
   picture: the box's frame, fades and label, the curves, the
   selection and the cursor, over the picture.
 
+- **A box read backwards mirrors what displays its take, never what
+  annotates it.** The layers that are the take (its samples, its
+  spectrogram, a measure's trace, a loudness curve) are its source read
+  backwards, and each is turned on its own; what is written over them (a
+  true-peak figure, a ruler, a read-out) is placed on the box and reads
+  forwards, as the box's curves do. A layer that draws text puts it in an
+  annotation drawn after the layers, never inside its own picture. Check
+  it on a reversed box with every measure on, the loudness numbers
+  included. *(Found 2026-12-07: a reversed box's captions were drawn as
+  mirror writing.)*
+
 - **Four words, each its own question.** A **view** is one picture of an
   object on a lane (the waveform, the spectrogram). A **visualization layer** is
   a measure drawn inside one view, on that view's vertical (peak, RMS). An **edit layer** is a body a hand edits, superposed on a view in a

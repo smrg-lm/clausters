@@ -1151,7 +1151,8 @@ pub fn value_to_y(v: f32, domain: (f32, f32), amp: (f64, f64), channel: Rect) ->
 /// It is three coordinate maps handed to the one signal renderer
 /// ([`trace::draw_channel`]): `view` places the horizontal window, `domain` and
 /// the vertical window `amp` place the values. Nothing else distinguishes a
-/// navigable view from a clip's take or a plot's series.
+/// navigable view from a clip's take or a plot's series. It answers what that
+/// renderer answers: the loudest over between two samples, for the caption.
 // The row, the source, the channel and the two axes it is placed on: distinct
 // inputs to one drawing pass, clearer flat than bundled -- as in `draw_channel`,
 // which this hands them to.
@@ -1165,7 +1166,7 @@ pub fn draw_channel(
     domain: (f32, f32),
     amp: (f64, f64),
     style: TraceStyle,
-) {
+) -> Option<f32> {
     let w = channel.w.max(1.0) as f64;
     trace::draw_channel(
         mesh,
@@ -1176,7 +1177,7 @@ pub fn draw_channel(
         |s| channel.x + ((s - view.start) / view.len * w) as f32,
         |v| value_to_y(v, domain, amp, channel),
         style,
-    );
+    )
 }
 
 /// The row channel `ch` of `channels` occupies inside `body`, stacked top to

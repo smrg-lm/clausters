@@ -15,13 +15,12 @@
 //! says otherwise, drawn as a line the way a loudness track draws it.
 //!
 //! **The curve is not measured here.** It is read off the
-//! [`Profile`] the element measured at its
+//! [`Profile`](clausters_core::analysis::loudness::Profile) the element measured at its
 //! mutation points, through the one renderer every signal against time is drawn
 //! by ([`trace::draw_channel`]) -- with a vertical map in LU instead of the
 //! picture's own, which is the only difference between drawing this and drawing
 //! a waveform.
 
-use clausters_core::analysis::loudness::Profile;
 use std::sync::Arc;
 
 use crate::host::graphics::signal::trace::{self, Trace, TraceStyle};
@@ -121,7 +120,11 @@ pub(crate) struct LoudnessParams<'a> {
     pub y: (f64, f64),
 }
 
-/// Draws the layer over `body`, on the time window `nav`.
+/// Draws the layer's picture over `body`, on the time window `nav`: the
+/// target line and the curves. Its ruler and its numbers are text standing
+/// over the picture and are [`annotate`]'s, so a box that reads its take
+/// backwards turns the curve with the samples and leaves them reading
+/// forwards where they stand.
 pub(crate) fn draw(d: &mut Draw, body: Rect, nav: &View, p: &LoudnessParams) {
     let drawn: Vec<(trace::Measure, f32)> = p
         .layers
@@ -173,11 +176,25 @@ pub(crate) fn draw(d: &mut Draw, body: Rect, nav: &View, p: &LoudnessParams) {
             .with_layers(measures),
         );
     }
+}
+
+/// **What is written over the layer**: its LU ruler along the inside of the
+/// body's right edge, and the numbers in its top left. Annotations of the
+/// picture rather than part of it: placed on the body, never mirrored.
+pub(crate) fn annotate(d: &mut Draw, body: Rect, p: &LoudnessParams) {
+    let has_curve = p.layers.drawn_measures().any(|(m, _)| m.is_loudness());
+    let (lo, hi) = p.layer.domain;
+    if !has_curve || body.w <= 0.0 || body.h <= 0.0 || hi <= lo {
+        return;
+    }
+    if p.layer.profile.is_none() {
+        return;
+    }
     if p.layer.ruler {
         lu_ruler(d, body, (lo, hi), p.layer.target, p.y);
     }
     if p.layer.stats {
-        numbers(d, body, p, profile);
+        numbers(d, body, p);
     }
 }
 
@@ -262,7 +279,7 @@ fn lu_ruler(d: &mut Draw, body: Rect, domain: (f32, f32), target: f64, y: (f64, 
 /// the programme loudness, its range, the true peak, and the distance between
 /// the last two -- the peak-to-loudness ratio, which is the number a reader
 /// means by "how compressed is this".
-fn numbers(d: &mut Draw, body: Rect, p: &LoudnessParams, _profile: &Profile) {
+fn numbers(d: &mut Draw, body: Rect, p: &LoudnessParams) {
     let Some(summary) = p.layer.summary else {
         return;
     };

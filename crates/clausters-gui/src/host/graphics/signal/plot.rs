@@ -342,7 +342,7 @@ fn draw_signal(d: &mut Draw, g: &Geom, p: &PlotParams) {
         // level body inside it.
         let measures = p.layers.measures();
         for (measure, alpha) in p.layers.drawn_measures() {
-            trace::draw_channel(
+            let peak = trace::draw_channel(
                 mesh,
                 row,
                 &Trace::samples(p.samples, channels),
@@ -360,10 +360,21 @@ fn draw_signal(d: &mut Draw, g: &Geom, p: &PlotParams) {
                 .with_dots(m.point_radius)
                 .with_measure(measure)
                 .with_layers(measures)
-                .with_overs(theme.meter_clip, m.caption_scale)
+                .with_overs(theme.meter_clip)
                 .with_rate(p.sample_rate)
                 .with_written(p.written),
             );
+            if let Some(peak) = peak {
+                trace::over_caption(
+                    mesh,
+                    row,
+                    peak,
+                    theme.meter_clip,
+                    m.caption_scale,
+                    None,
+                    m.trace_w,
+                );
+            }
         }
     }
 }

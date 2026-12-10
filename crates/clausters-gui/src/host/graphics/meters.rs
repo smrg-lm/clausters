@@ -705,7 +705,7 @@ fn trace_row(
     }
     // A live window is drawn whole: its span is the row, end to end.
     let span = (frames - 1) as f64;
-    trace::draw_channel(
+    let peak = trace::draw_channel(
         mesh,
         row,
         &trace::Trace::samples(samples, channels),
@@ -717,8 +717,19 @@ fn trace_row(
             .with_dots(m.point_radius)
             .with_measure(measure)
             .with_layers(layers)
-            .with_overs(theme.meter_clip, m.caption_scale),
+            .with_overs(theme.meter_clip),
     );
+    if let Some(peak) = peak {
+        trace::over_caption(
+            mesh,
+            row,
+            peak,
+            theme.meter_clip,
+            m.caption_scale,
+            None,
+            m.trace_w,
+        );
+    }
 }
 
 /// Draws the label strip above a view body, if it has a label.
