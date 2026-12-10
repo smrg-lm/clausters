@@ -127,6 +127,8 @@ The verdict is one of three:
 | `multitrack` | `split_transients` | `MultitrackEditor.split_transients` | `MultitrackEditor.splitTransients` | **api**: read off the takes' peaks |
 | `multitrack` | `strip_silence` | `MultitrackEditor.strip_silence` | `MultitrackEditor.stripSilence` | **api**: `strip_silence(threshold, shortest, pad)`; in the window, a form asks them |
 | `multitrack` | `reverse` | `MultitrackEditor.reverse` | `MultitrackEditor.reverse` | **api**: on the structure, `Region.reverse` reads it |
+| `multitrack` | `keep_pitch` | `MultitrackEditor.keep_pitch` | `MultitrackEditor.keepPitch` | **api**: on the structure, `Region.keep_pitch` reads it |
+| `multitrack` | `keep_formants` | `MultitrackEditor.keep_formants` | `MultitrackEditor.keepFormants` | **api**: on the structure, `Region.formants` reads it |
 | `multitrack` | `channels_normal` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("normal")`; on the structure, `Region.matrix` reads it |
 | `multitrack` | `channels_swap` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("swap")` |
 | `multitrack` | `channels_mono` | `MultitrackEditor.channels` | `MultitrackEditor.channels` | **api**: `channels("mono")` |

@@ -1545,48 +1545,6 @@ fn a_box_that_loops_may_be_pulled_past_its_source_and_one_that_does_not_may_not(
     assert!(mt.contents_of(1).total.is_none());
 }
 
-/// **The trim grip stops blinking.** An edge drag takes the pointer off the
-/// box it is resizing -- that is what pulling an edge is -- so a mark drawn
-/// only where the pointer is disappeared under the hand that was using it.
-#[test]
-fn a_held_edge_draws_its_grip_wherever_the_pointer_went() {
-    let m = Metrics::default();
-    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
-    let len = 1000.0;
-    let mut mt = multitrack();
-    let inp = input(&m, rect, len);
-    let (cr, ends) = {
-        let (n, cr, local) = mt
-            .boxes_on_screen(rect, 100.0, &m, inp.time)
-            .into_iter()
-            .find(|(n, ..)| *n == 0)
-            .expect("the first box is on screen");
-        assert_eq!(n, 0);
-        (
-            cr,
-            track::clip_ends_on_screen(&local, mt.clips[0].place.dur),
-        )
-    };
-    let ends_x = f64::from(cr.x + cr.w) - 1.0;
-    let midy = f64::from(cr.y + cr.h * 0.5);
-
-    // Nothing held: the pointer's own side, and nothing off the box.
-    assert!(mt.lit_grip(0, cr, ends, &m, Some((ends_x, midy))).is_some());
-    assert!(mt.lit_grip(0, cr, ends, &m, None).is_none());
-    let outside = (ends_x + 40.0, midy + 80.0);
-    assert!(mt.lit_grip(0, cr, ends, &m, Some(outside)).is_none());
-
-    // Held: the edge in hand keeps its mark wherever the pointer got to.
-    assert!(matches!(mt.press((ends_x, midy), &inp), Claim::Take(_)));
-    assert_eq!(mt.grab.expect("an edge").part, Part::End);
-    let (_, side) = mt
-        .lit_grip(0, cr, ends, &m, Some(outside))
-        .expect("the held edge is still lit");
-    assert_eq!(side, track::ClipSide::End);
-    // And the box that is *not* held draws nothing from someone else's grab.
-    assert!(mt.lit_grip(1, cr, ends, &m, Some(outside)).is_none());
-}
-
 /// **The header is a surface, and the track is what it addresses.** A click
 /// on the space beside its three controls selects that track -- the second
 /// coordinate a paste needs, since the position cursor only says *when* --
@@ -2229,11 +2187,10 @@ fn a_drag_off_a_group_reads_the_axis_the_press_found() {
         "and the multitrack did grow"
     );
 }
-/// **A grip is hit on the pixels it is drawn on.** The press asks the same
-/// call the drawing made, so the handle and its hit area cannot disagree --
-/// which is exactly the case nobody tests.
+/// **An edge is taken on the strip the graphics name for it**, at each end
+/// of the box.
 #[test]
-fn an_edge_is_grabbed_by_the_grip_that_is_drawn_there() {
+fn an_edge_is_grabbed_on_its_strip() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
     let len = 1000.0;
@@ -2354,11 +2311,10 @@ fn an_anchored_playhead_asks_the_window_for_frames() {
     mt.set("playhead_at", &Value::from(0.0));
     assert!(mt.needs().clock, "and an anchored one drives the window");
 }
-/// **A held grip is shown because it is held.** The edge moves under the
-/// hand, so asking where the pointer is each frame makes the mark blink as
-/// the box catches up with it -- which is what a trim looked like.
+/// **A held edge is the drag's, not the pointer's**: the edge moves under
+/// the hand, and the pointer keeps the shape of what the drag does.
 #[test]
-fn the_grip_a_drag_is_holding_does_not_depend_on_the_pointer() {
+fn the_edge_a_drag_is_holding_does_not_depend_on_the_pointer() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
     let len = 1000.0;
@@ -2399,6 +2355,10 @@ fn the_grip_a_drag_is_holding_does_not_depend_on_the_pointer() {
     assert!(
         matches!(mt.grab.map(|g| g.part), Some(Part::End)),
         "the side is the drag's, not the pointer's"
+    );
+    assert_eq!(
+        mt.held_pointer(&input(&m, rect, len)),
+        Some(Pointer::EwResize)
     );
 }
 
@@ -3338,5 +3298,39 @@ fn a_freeze_press_asks_the_owner_for_its_track() {
         mt.header(&mt.tracks[1], indent).freeze,
         Some(true),
         "until told"
+    );
+}
+
+/// **Ctrl on an edge stretches**: the box takes the new length, its window
+/// stays where it began, its picture's rate scales so it fills the box, and
+/// the owner is told which box now fills which span -- a stretch is stated,
+/// since a box whose edge moved over the same window reads as a trim.
+#[test]
+fn ctrl_on_an_edge_stretches_the_box() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    let mut held = input(&m, rect, len);
+    held.mods.ctrl = true;
+    let edge = xy(&mt, &m, rect, 500.0, len, 0);
+    let pulled = xy(&mt, &m, rect, 750.0, len, 0);
+    assert_eq!(mt.pointer_at(edge, &held), Some(Pointer::Stretch));
+    assert!(matches!(mt.press(edge, &held), Claim::Take(_)));
+    mt.drag(pulled, &held);
+    assert_eq!(mt.held_pointer(&held), Some(Pointer::Stretch));
+    let stated = mt.release(pulled, true, &held);
+    let args = stated.into_messages().remove(0);
+    assert_eq!(args[0], OscType::String("stretch".into()));
+    assert_eq!(args[1], OscType::String("a".into()));
+    let OscType::Double(dur) = args[3] else {
+        panic!("a length");
+    };
+    assert!(dur > 700.0, "it got longer past what a trim allows: {dur}");
+    assert_eq!(mt.clips[0].place.start, 0.0, "the window did not slide");
+    let rate = mt.rate_of("a");
+    assert!(
+        (rate - 500.0 / dur).abs() < 1e-9,
+        "its picture fills it: {rate}"
     );
 }

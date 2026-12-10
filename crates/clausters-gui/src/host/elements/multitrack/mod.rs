@@ -531,11 +531,12 @@ impl Element for Multitrack {
         self.pointer_at(at, input)
     }
     fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
-        // a box carried, rather than an edge pulled
-        self.grab
-            .as_ref()
-            .filter(|g| g.part == Part::Body)
-            .map(|_| Pointer::Grabbing)
+        // a box carried, an edge trimmed or an edge stretching what it shows
+        self.grab.as_ref().map(|g| match (g.part, g.stretch) {
+            (Part::Body, _) => Pointer::Grabbing,
+            (_, Some(_)) => Pointer::Stretch,
+            (_, None) => Pointer::EwResize,
+        })
     }
     fn select_in(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) -> Swept {
         self.swept(from, to, input)

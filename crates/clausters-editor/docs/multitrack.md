@@ -27,8 +27,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   Process → Analyze statistics measures it. A double click opens the file in
   the audio editor.
 - **The inspector** (View → Inspector), on the right: the boxes held as
-  fields (where they are and how long, their level in dB, pan, fades, mute
-  and color). A field the boxes disagree on says *varies* and shows the
+  fields (where they are and how long, their level in dB, pan, fades, their
+  transposition in semitones, mute, whether they keep their pitch and their
+  formants, and color). A field the boxes disagree on says *varies* and shows the
   first's value. A value typed there moves every box held by what the shown
   value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
   at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
@@ -50,11 +51,18 @@ zoomed in down to the samples; View → Waveform (`W`) and View → Spectrogram
 | `Alt` and a click on a box | adds it to the selection, or takes it out |
 | Drag a box | moves it, with the rest of the selection, along the time and across tracks |
 | Drag the edge of a box | trims it: its start or its end, without moving what it plays |
+| `Ctrl` and a drag on the edge of a box | stretches it: what it plays fills its new length, at its pitch |
 | Drag the fade drawn at a box's start or end | makes the fade in or out longer or shorter |
 | Drag the top of the fade, between its corners, up or down | sets the box's level: its samples are drawn and heard turned down, before the track's level |
 | Drag on empty space | selects the boxes the rectangle crosses |
 | Click on empty space | places the position cursor, and lets go of the selection |
 | Double click on a box of notes | opens its roll |
+
+The edges of a box carry no mark: the pointer's shape over one says what a
+press there does, and changes as a modifier is held -- a two-way arrow for a
+trim, an unfolding one for a stretch with `Ctrl`, the plain arrow with `Alt`,
+which selects. While the edge is held the pointer keeps the shape of what
+the drag is doing.
 
 A box moved or trimmed with **Snap to grid** on (`G`, View → Snap to grid)
 lands on the grid; with **View → Relative grid** on it moves by whole grid
@@ -139,6 +147,16 @@ step of the undo history.
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.
 - **Reverse** plays the box backwards, and draws it mirrored.
+  **Keep the pitch** makes a change of its speed (a stretch, a change of
+  tempo on a box fixed on the beats, stretched) change how long it lasts and
+  not how high it sounds; off, the box plays as a tape does, higher when
+  faster. A stretch turns it on. The inspector's **Pitch** transposes the
+  box by semitones whatever its speed, and **Keep the formants** keeps the
+  colour of a voice where it was when it is transposed. A box whose pitch is
+  not its speed is heard through algorithms that work while it plays, from
+  wherever the transport is; a render may use better ones (see
+  [Rendering](#rendering)), and they keep the formants, which the real-time
+  ones move with the pitch.
   **Channels** chooses how its channels reach the track: as recorded,
   swapped, both into one, the left only or the right only; **Invert the
   polarity** turns its samples upside down. **Normalize** sets its level so
@@ -289,6 +307,10 @@ already chosen:
   plays.
 - **What it rendered is**: kept, muted or removed. A **tail** renders past
   the end for what rings on, and the **sample format** is a file's.
+- **Stretched boxes are read**: in real time, as heard, so the render is
+  what the transport played; or offline, with the best algorithms, which the
+  render is then knowingly not. A render that reads a stretched or
+  transposed box says which in its progress (*Render, stretched offline*).
 
 **File → Export → Mixdown...** renders the master over everything to one
 file, and **Stems...** each track through the master, a file each, aligned

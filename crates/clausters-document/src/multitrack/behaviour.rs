@@ -244,6 +244,39 @@ pub const REGION: &[Row] = &[
         reversed: "turned over",
     },
     Row {
+        field: "keep_pitch",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: "on: a stretch changes how long, not how high",
+        reversed: KEEPS,
+    },
+    Row {
+        field: "pitch",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
+        field: "formants",
+        facet: Facet::Content,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
         field: "matrix",
         facet: Facet::Content,
         moved: KEEPS,
@@ -375,6 +408,9 @@ pub(crate) mod tests {
         region.lock = crate::multitrack::Lock::ALL;
         region.timebase = Some(crate::multitrack::Timebase::Beats);
         region.reverse = true;
+        region.keep_pitch = true;
+        region.pitch = 3.0;
+        region.formants = true;
         region.matrix = Some(crate::multitrack::Matrix::Routing(vec![1, 0]));
         region.group = Some(1);
         region.link = Some(2);
@@ -502,6 +538,41 @@ mod verbs {
             holding().tracks,
             "pulled back, it is as it was"
         );
+    }
+
+    /// **A stretch scales the region's curves in time**, with its fades
+    /// and its snap point, and keeps its pitch: the third rule decided with
+    /// the user.
+    #[test]
+    fn a_stretch_scales_a_region_s_curves_and_keeps_its_pitch() {
+        let mut multitrack = holding();
+        multitrack.tracks[0].take_lanes[0].regions[0].snap = Second(0.5);
+        let edits = crate::multitrack::regions::stretch(&multitrack, &[NodeId(10)], 2.0).unwrap();
+        for edit in &edits {
+            apply(&mut multitrack, edit, &Against::unstated(), &Rules::none());
+        }
+        let region = &multitrack.tracks[0].take_lanes[0].regions[0];
+        let before = every_field();
+        assert_eq!(region.length, Second(before.length.get() * 2.0));
+        let at: Vec<f64> = region.automation[0]
+            .points
+            .iter()
+            .map(|p| p.at.get())
+            .collect();
+        assert_eq!(at, vec![0.0, 2.0], "the points twice as far from the start");
+        assert_eq!(region.snap, Second(1.0));
+        assert_eq!(
+            region.fade_in.as_ref().map(|f| f.length),
+            before
+                .fade_in
+                .as_ref()
+                .map(|f| Second(f.length.get() * 2.0))
+        );
+        assert!(region.keep_pitch);
+        let crate::multitrack::Content::Window { playrate, .. } = &region.content else {
+            panic!("a window");
+        };
+        assert_eq!(*playrate, 0.5);
     }
 
     /// **A split gives both halves the region's level, pan, color, mute and

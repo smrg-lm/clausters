@@ -1281,6 +1281,7 @@ impl Editing {
                 reader: reader.0,
                 revision: tracks.revision,
                 list: HeldList::Placed(PlacedList {
+                    tier: Default::default(),
                     regions: regions.clone().into(),
                     sources: Arc::clone(&sources),
                     frames,

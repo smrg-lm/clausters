@@ -47,6 +47,8 @@ pub const VERBS: &[&str] = &[
     "split_transients",
     "strip_silence",
     "reverse",
+    "keep_pitch",
+    "keep_formants",
     "channels_normal",
     "channels_swap",
     "channels_mono",
@@ -69,9 +71,11 @@ pub const VERBS: &[&str] = &[
 ];
 
 /// Whether `tag` is a verb over regions: one of [`VERBS`], or a script's
-/// `nudge`, `slip` and `align`, which name their distance or edge.
+/// `nudge`, `slip` and `align`, which name their distance or edge, and
+/// `stretch` and `transpose`, which name their factor and their semitones
+/// (a hand stretches by an edge and transposes in the inspector).
 pub fn is_verb(tag: &str) -> bool {
-    VERBS.contains(&tag) || matches!(tag, "nudge" | "slip" | "align")
+    VERBS.contains(&tag) || matches!(tag, "nudge" | "slip" | "align" | "stretch" | "transpose")
 }
 
 /// **What a verb over regions is handed by a script**, beside its name: the
@@ -118,6 +122,15 @@ pub struct Args {
     /// An align's edge, `"start"`, `"end"` or `"snap"`, for the `align` verb.
     #[serde(default)]
     pub edge: Option<String>,
+    /// A stretch's factor: how many times as long.
+    #[serde(default)]
+    pub factor: Option<f64>,
+    /// A transposition, in semitones.
+    #[serde(default)]
+    pub semitones: Option<f64>,
+    /// Whether the pitch or the formants are kept; a toggle when none.
+    #[serde(default)]
+    pub on: Option<bool>,
 }
 
 /// A strip of silence's threshold when none is said, in decibels.
@@ -325,6 +338,26 @@ impl MultitrackEditor {
                 }
                 (regions::reverse(m, ids)?, "reverse")
             }
+            "stretch" | "transpose" | "keep_pitch" | "keep_formants"
+                if ids.iter().any(|id| self.is_notes(*id)) =>
+            {
+                return Err("a box of notes has no pitch of its own to keep".into());
+            }
+            "stretch" => {
+                let factor = args.factor.ok_or("a stretch names its factor")?;
+                (regions::stretch(m, ids, factor)?, "stretch")
+            }
+            "transpose" => {
+                let semitones = args
+                    .semitones
+                    .ok_or("a transposition names its semitones")?;
+                (regions::transpose(m, ids, semitones)?, "transpose")
+            }
+            "keep_pitch" => (regions::keep_pitch(m, ids, args.on)?, "keep the pitch"),
+            "keep_formants" => (
+                regions::keep_formants(m, ids, args.on)?,
+                "keep the formants",
+            ),
             "channels_normal" | "channels_swap" | "channels_mono" | "channels_left"
             | "channels_right" => {
                 let mode = &tag["channels_".len()..];

@@ -7,41 +7,6 @@
 use super::*;
 
 impl Multitrack {
-    /// **Which of clip `n`'s grips is lit**, and where -- the affordance for the
-    /// resize gesture, or `None` for a box nobody is reaching for.
-    ///
-    /// Two answers in one, and the order is the whole of the fix. **A held edge
-    /// draws its grip wherever the pointer has got to**: pulling an edge takes
-    /// the pointer off the box within a pixel or two -- that is what pulling an
-    /// edge *is* -- so asking where the pointer is made the mark blink out under
-    /// the hand that was using it. What the hand is holding is known here, so it
-    /// is asked first. With nothing held it is the pointer's own side, which is
-    /// where an affordance belongs: lit always, every box carries two marks
-    /// nobody is reaching for.
-    pub(super) fn lit_grip(
-        &self,
-        n: usize,
-        cr: Rect,
-        ends: (bool, bool),
-        m: &Metrics,
-        cursor: Option<(f64, f64)>,
-    ) -> Option<(Rect, track::ClipSide)> {
-        let held = self
-            .grab
-            .filter(|g| g.clip == n)
-            .and_then(|g| match g.part {
-                Part::Start => Some(track::ClipSide::Start),
-                Part::End => Some(track::ClipSide::End),
-                Part::Body => None,
-            })
-            .and_then(|side| track::clip_grip_on(cr, ends, m, side));
-        held.or_else(|| {
-            cursor
-                .filter(|(_, cy)| *cy as f32 >= cr.y && (*cy as f32) < cr.y + cr.h)
-                .and_then(|(cx, _)| track::clip_grip_at(cr, ends, m, cx as f32))
-        })
-    }
-
     /// **Where each box is on screen, and the slice of its own span it shows** --
     /// the geometry the drawing and the texture pass both read, so a picture
     /// drawn on the mesh and one uploaded to the GPU land on the same pixels.
@@ -304,24 +269,9 @@ impl Multitrack {
                 track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
             track::draw_clip_label(d, cr, clip.shown());
-            // **The grips are drawn where they are grabbed.** An end that is
-            // off screen has no grip, because a handle for an edge nobody can
-            // see is a handle for nothing -- the same rule a track's clip keeps.
-            // **A grip is an affordance, so it is shown where the hand is.**
-            // Drawn always, every clip carries two marks nobody is reaching
-            // for; drawn on the side the pointer is over, it says *this edge
-            // moves* at the moment that is worth saying.
-            //
-            // **And a held edge draws its grip wherever the pointer has got
-            // to.** Pulling an edge takes the pointer off the box within a
-            // pixel or two -- that is what pulling an edge *is* -- so asking
-            // where the pointer is made the mark disappear under the hand that
-            // was using it. What the hand is holding is known here, so it is
-            // asked first: the affordance stops lying about being reachable.
-            let ends = track::clip_ends_on_screen(&local, clip.place.dur);
-            if let Some((grip, side)) = self.lit_grip(n, cr, ends, ctx.metrics, ctx.world.cursor) {
-                track::draw_clip_grip(d, grip, side);
-            }
+            // **An edge carries no mark**: the pointer says what a press there
+            // does (a trim, a stretch with Ctrl), so nothing is drawn over the
+            // take to say it.
         }
         // **The light views, over the base ones.** A curve is drawn last of
         // the contents, whether it is a row of its own or a layer inside a box:

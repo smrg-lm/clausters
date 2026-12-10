@@ -148,8 +148,9 @@ kick.remove();                          // deleted
 - `snap` is the box's snap point, in seconds from its start; `lock` holds
   its `position`, its `length` or `everything`; `timebase` says what a tempo
   change does to it (`"time"`, `"beats"`, `"beats_stretched"`). `reverse`,
-  `matrix`, `group` and `link` are read here and changed by the Region
-  menu's verbs below.
+  `keep_pitch` (`keepPitch`), `pitch` (its transposition in semitones),
+  `formants`, `matrix`, `group` and `link` are read here and changed by the
+  Region menu's verbs below.
 - `multitrack.group(regions)`, `ungroup`, `link` and `unique` relate boxes
   to each other, each one step.
 
@@ -167,6 +168,9 @@ editor.nudge(earlier=True)
 editor.nudge(0.25)                   # by a quarter of a second
 editor.repeat(3, linked=True)
 editor.reverse(regions=[kick])
+editor.stretch(2.0, regions=[vocal])  # twice as long, at its pitch
+editor.transpose(-3, regions=[vocal]) # three semitones down
+editor.keep_formants(True, regions=[vocal])
 editor.channels("swap")
 editor.polarity(channel=1)
 editor.strip_silence(-40.0, shortest=0.2)
@@ -183,6 +187,9 @@ await editor.nudge(undefined, { earlier: true });
 await editor.nudge(0.25);                   // by a quarter of a second
 await editor.repeat(3, { linked: true });
 await editor.reverse({ regions: [kick] });
+await editor.stretch(2.0, { regions: [vocal] });  // twice as long, at its pitch
+await editor.transpose(-3, { regions: [vocal] }); // three semitones down
+await editor.keepFormants(true, { regions: [vocal] });
 await editor.channels("swap");
 await editor.polarity(1);
 await editor.stripSilence(-40, 0.2);
@@ -514,9 +521,11 @@ await editor.setQuickLink(true);
 (`"source"`, `"clip"`, `"pre_fader"`, `"post_strip"`, `"through_master"`,
 `"master"`), `destination` (`"file"`, `"file_per_track"`,
 `"file_per_region"`, `"in_place"`, `"new_track"`, `"new_lane"`),
-`originals` (`"kept"`, `"muted"`, `"removed"`), a `tail` and a file's
-`format`. It answers the `files` it wrote and the `sources` they are once
-they land.
+`originals` (`"kept"`, `"muted"`, `"removed"`), a `tail`, a file's
+`format` and the `tier` a stretched or transposed box is read with
+(`"real_time"`, as heard; `"offline"`, the best). It answers the `files` it
+wrote, the `sources` they are once they land, and `stretched`, the tier that
+read what it stretched (none where nothing was).
 
 ```python
 editor.mixdown("mix.wav", tail=2.0)                 # File > Export > Mixdown...
@@ -643,6 +652,7 @@ Beside the members every application shares
 | `trim_to_range`, `trim_start`, `trim_end`, `slip`, `align`, `snap_point` | `trimToRange`, ... | the Region menu: their edges and what they show |
 | `split_grid`, `split_transients`, `strip_silence` | `splitGrid`, ... | the Region menu: cuts |
 | `reverse`, `channels`, `polarity`, `normalize` | the same | the Region menu: how they sound |
+| `stretch`, `transpose`, `keep_pitch`, `keep_formants` | `stretch`, `transpose`, `keepPitch`, `keepFormants` | Ctrl on an edge, the inspector's Pitch and the Region menu: how long and how high |
 | `paste_attributes`, `propagate`, `replace_source` | `pasteAttributes`, ... | the Region menu: from one box to others |
 | `group`, `ungroup`, `regroup`, `link`, `unique`, `timebase` | the same | the Region menu: relations, and the timebase |
 | `nudge_value` | `nudgeValue()`, `setNudgeValue(seconds)` | how far a nudge and a slip move |

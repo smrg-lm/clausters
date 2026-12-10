@@ -290,6 +290,7 @@ fn region_menu(app: App) -> Vec<Value> {
     ]));
     menu.push(sep());
     menu.push(entry(app, "reverse"));
+    menu.extend(entries(&["keep_pitch", "keep_formants"]));
     menu.push(sub(
         "Channels",
         entries(&[

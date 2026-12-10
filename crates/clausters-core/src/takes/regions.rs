@@ -32,6 +32,8 @@ use std::sync::Arc;
 
 use crate::dsp::channel_matrix::ChannelMatrix;
 use crate::dsp::resample::Interpolator;
+use crate::dsp::stretch::Stretch;
+use crate::dsp::stretch::grains::Grains;
 use crate::math::envshape::shape_value;
 use crate::takes::segments::{FadeShape, channel_map};
 
@@ -104,6 +106,11 @@ pub struct RegionCut {
     /// **Its level**, a linear gain over the whole region, multiplied with
     /// its edges and its gain curve.
     pub level: f32,
+    /// **How its content is heard when its pitch is not its speed**: kept
+    /// at its pitch, transposed, or both ([`Stretch`]), read in grains or by
+    /// the offline tier ([`crate::dsp::stretch`]). `None` reads it as a
+    /// tape, its pitch its speed.
+    pub stretch: Option<Stretch>,
 }
 
 impl RegionCut {
@@ -229,10 +236,6 @@ impl RegionSpan {
         channel: usize,
         mut frame: impl FnMut(usize, usize) -> f32,
     ) -> f32 {
-        let gain = self.gain(k);
-        if gain == 0.0 {
-            return 0.0;
-        }
         if self.src_frames == 0 {
             return 0.0;
         }
@@ -246,13 +249,25 @@ impl RegionSpan {
         } else {
             f0
         };
-        let mut read = |src_ch: usize| {
+        self.mixed(k, channel, |src_ch| {
             if frac == 0.0 {
                 frame(f0, src_ch)
             } else {
                 Interpolator::played(frame(f0, src_ch), frame(f1, src_ch), frac)
             }
-        };
+        })
+    }
+
+    /// **Channel `channel` of the region at frame `k` of the track**, out
+    /// of what each source channel reads there (`read`): through its map or
+    /// its matrix, times its level at `k`. What every way of reading a
+    /// region shares, as a tape, in grains or rendered.
+    #[inline]
+    pub fn mixed(&self, k: u64, channel: usize, mut read: impl FnMut(usize) -> f32) -> f32 {
+        let gain = self.gain(k);
+        if gain == 0.0 {
+            return 0.0;
+        }
         if let Some(mix) = &self.cut.mix {
             if channel >= mix.outputs() {
                 return 0.0;
@@ -273,6 +288,45 @@ impl RegionSpan {
             return 0.0;
         }
         read(src_ch as usize) * gain
+    }
+
+    /// **Its grains**, when it is read in them: a region kept at its pitch
+    /// or transposed ([`RegionCut::stretch`]).
+    pub fn grains(&self) -> Option<Grains> {
+        self.cut
+            .stretch
+            .as_ref()
+            .map(|stretch| Grains::new(self.cut.start, self.cut.step, stretch))
+    }
+
+    /// **The frame of the region frame `k` of the track is**, from its own
+    /// zero: what its grains and its render count from.
+    #[inline]
+    pub fn inner(&self, k: u64) -> f64 {
+        k as f64 - self.cut.at
+    }
+
+    /// **One sample of a source channel in grains**, at frame `k` of the
+    /// track: the two grains over it, each read at its own position,
+    /// slid by `slide` (a grain's index in, its slide out), through
+    /// `sample` (an unwrapped source position in, its sample out; the
+    /// reader wraps a loop and silences what is outside the source).
+    #[inline]
+    pub fn grained(
+        &self,
+        grains: &Grains,
+        k: u64,
+        slide: impl Fn(i64) -> i32,
+        mut sample: impl FnMut(f64) -> f32,
+    ) -> f32 {
+        let mut sum = 0.0;
+        for (g, j) in grains.over(self.inner(k)) {
+            let w = grains.weight(j);
+            if w != 0.0 {
+                sum += w * sample(grains.position(g, slide(g), j));
+            }
+        }
+        sum
     }
 
     /// **Where a run of the track from `k` reads its source without
@@ -335,6 +389,7 @@ mod tests {
             mix: None,
             gain: None,
             level: 1.0,
+            stretch: None,
         }
     }
 

@@ -87,6 +87,11 @@ pub const ORIGINALS: &str = "originals";
 pub const TAIL: &str = "tail";
 /// The render's sample format, for what it writes to files.
 pub const FORMAT: &str = "format";
+/// The render's field of which tier reads a box whose pitch is not its
+/// speed.
+pub const TIER: &str = "tier";
+/// The tiers, as the form words them, in the order of `Tier`'s kinds.
+pub const TIERS: &[&str] = &["In real time, as heard", "Offline, the best"];
 /// What a render takes in, as the form words it, in the order of
 /// `clausters_document::multitrack::render::Scope`'s kinds.
 pub const SCOPES: &[&str] = &[
@@ -206,6 +211,7 @@ impl Spec for Form {
                 (ORIGINALS, "What it rendered is"),
                 (TAIL, "Tail (s)"),
                 (FORMAT, "Sample format"),
+                (TIER, "Stretched boxes are read"),
             ],
             _ => Vec::new(),
         }
@@ -247,6 +253,7 @@ impl Spec for Form {
             (Form::Render, DESTINATION) => Some(DESTINATIONS),
             (Form::Render, ORIGINALS) => Some(ORIGINALS_KEPT),
             (Form::Render, FORMAT) => Some(FORMAT_WORDS),
+            (Form::Render, TIER) => Some(TIERS),
             _ => None,
         }
     }

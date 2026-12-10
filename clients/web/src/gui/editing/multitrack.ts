@@ -490,6 +490,42 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Stretch the regions** to `factor` times their length, each reading
+     * what it read at a playrate `factor` times slower and kept at its pitch;
+     * its fades, curves and snap point scale with it. A hand does it with
+     * Ctrl on an edge.
+     */
+    stretch(factor: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("stretch", regions, { factor: Number(factor) });
+    }
+
+    /**
+     * **Transpose the regions to** `semitones`, apart from what their playrate
+     * does to their pitch; linked copies follow. The inspector's Pitch.
+     */
+    transpose(semitones: number, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("transpose", regions, { semitones: Number(semitones) });
+    }
+
+    /**
+     * **Keep the regions at their pitch** when their speed changes, or read
+     * them as a tape again (`on` false); with no `on`, on unless every one
+     * has it. Linked copies follow. The window's `keep_pitch`.
+     */
+    keepPitch(on?: boolean, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("keep_pitch", regions, { on });
+    }
+
+    /**
+     * **Keep the regions' formants** when they are transposed, or move them
+     * with the pitch (`on` false); with no `on`, on unless every one has it.
+     * Linked copies follow. The window's `keep_formants`.
+     */
+    keepFormants(on?: boolean, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("keep_formants", regions, { on });
+    }
+
+    /**
      * **How the regions' channels reach their outputs**: `"normal"`,
      * `"swap"`, `"mono"`, `"left"` or `"right"`; linked copies follow. The
      * window's `channels_*`.
@@ -1233,9 +1269,12 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      *
      * `tail` renders that many seconds past the end, for what rings on;
      * `format` is a file's sample format (`"float"`, `"int24"`, `"int16"`).
-     * What lands on the multitrack is one entry of the history, the files the
-     * render made sources of the multitrack's folder. Resolves to the `files`
-     * written and the `sources` they are.
+     * `tier` says how a region whose pitch is not its speed is read:
+     * `"real_time"`, as heard, or `"offline"`, the best algorithms, knowingly
+     * not what was heard. What lands on the multitrack is one entry of the
+     * history, the files the render made sources of the multitrack's folder.
+     * Resolves to the `files` written, the `sources` they are and the tier
+     * that read what it stretched (`stretched`, `null` where nothing was).
      */
     async render(
         options: {
@@ -1249,6 +1288,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             span?: [number, number];
             path?: string;
             format?: string;
+            tier?: string;
         } = {},
     ): Promise<Record<string, any>> {
         const scope = options.scope ?? "session";
@@ -1270,6 +1310,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
                 destination: options.destination ?? "file",
                 originals: options.originals ?? "kept",
                 tail: Number(options.tail ?? 0),
+                tier: options.tier ?? "real_time",
             },
         };
         if (options.path !== undefined) args.path = this.sent(options.path);

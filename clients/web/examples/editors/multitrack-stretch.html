@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: stretching and transposing a box</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 46rem; }
+      #note { font-size: 13px; line-height: 1.5; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 1000px; max-width: 100%; height: 560px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">Stretching and transposing a box of a multitrack, heard
+while it plays and rendered offline.
+
+A box read the way a tape is changes its pitch with its speed. A box <b>kept
+at its pitch</b> changes how long it lasts and not how high it sounds, and a
+box <b>transposed</b> sounds higher or lower and lasts as long.
+<b>Ctrl and a drag on a box's edge</b> stretches it: what it plays fills its
+new length, at its pitch; the pointer's shape over an edge says which gesture
+a press makes there, a trim or a stretch with Ctrl. The inspector's
+<b>Pitch</b> transposes a box by semitones, and <b>Keep the formants</b> keeps
+the colour of a voice where it was; the Region menu's <b>Keep the pitch</b>
+turns the stretch on and off. While the multitrack plays, a stretched or
+transposed box is read in grains that follow the transport from wherever it
+is; a <b>render</b> may read it with better algorithms instead, which also
+keep the formants: Process &gt; Render... asks how stretched boxes are read,
+and the render says which it used.
+
+The page renders a phrase (a glide pulsing twice a second), places it on three
+tracks, stretches the second to one and a half times its length, transposes
+the third up a fourth keeping its formants, and renders the stretched box
+offline onto a new track below its own. Each act is one entry of the history.
+
+What to do in the window: <b>play</b>, and the first track pulses twice a
+second, the second slower at the same pitch, the third as fast as the first a
+fourth higher, and the render under the second is the second read offline;
+<b>Ctrl</b> and a drag on the end of a box stretches it as the hand pulls,
+and without Ctrl the same drag trims it. Ctrl+Z takes back each.</div>
+
+      <button id="run">open the multitrack</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/editors/multitrack_stretch.py,
+      call for call: the same phrase rendered offline and written as the same
+      file, the same multitrack saved, the same three placements, the same
+      stretch, transposition and formants, and the same offline render. The
+      files are in the page's own storage (the origin private file system,
+      `opfs`), under out/.
+
+      The multitrack runs over memory the page shares with its threads, which a
+      browser grants only to a page that is cross-origin isolated, so this one
+      is served with the headers that isolate it. The platform's differences
+      are the usual two: the host is the wasm one in this tab and draws into an
+      element, and nothing is pumped.
+
+      Build first (./build.sh), serve clients/web (the package root) with
+      `python3 tools/serve.py 8000 --isolated`, and open
+      http://localhost:8000/examples/editors/multitrack-stretch.html
+    -->
+    <script type="module">
+      import { Session, SoundFile } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { gui } from "../../dist/index.js";
+      import { Synth, SynthDef } from "../../dist/defs/index.js";
+      import { out, sine } from "../../dist/defs/ugens/index.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      const SR = 48_000.0;
+      const PHRASE_DUR = 4.0;
+
+      /**
+       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
+       * back the file's path.
+       */
+      async function genphrase(name, expr, secs = PHRASE_DUR) {
+        const session = await Session.nrt();   // beats == seconds
+        const server = session.server;
+        await new SynthDef(name, out(0.0, expr)).send(server);
+        const node = new Synth(name, {}, { server });
+        server.sendBundleAfter(secs, [["/node_free", node.id]]);
+        const stats = await session.render({ sampleRate: SR, channels: 1 });
+        const path = `out/multitrack_stretch-${name}.wav`;
+        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
+        return path;
+      }
+
+      async function run() {
+        $("run").disabled = true;
+        // a write goes into a directory that is there, as on a disk
+        await opfs.makeDirectory("out");
+
+        // ---- a phrase on disk ----
+        // A glide around 660 Hz, pulsing twice a second: the pulse is the
+        // tempo a stretch changes, the glide the pitch a transposition moves.
+        const PULSE = sine(2.0).mul(0.5).add(0.5);   // twice a second
+        const PHRASE = await genphrase("phrase", sine(sine(0.5).mul(110.0).add(660.0)).mul(PULSE).mul(0.2));
+
+        // ---- the multitrack ----
+        // The phrase on three tracks, one box each.
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_stretch.clmt");
+
+        const session = await Session.embed();
+        await session.gui();   // the host, which holds the multitrack
+        const editor = await gui.openApp(saved, { title: "stretch", stage: $("stage") });
+        const multitrack = editor.multitrack;
+
+        const takes = await editor.importAudio([PHRASE], { place: false });
+        await editor.place([...takes, ...takes, ...takes], { at: 0.0 });
+        const [plain, slow, high] = [...multitrack.tracks].map((track) => [...track.takeLanes.item(0).regions][0]);
+        log(`plain: ${plain.length}`);
+
+        // ---- stretched and transposed ----
+        // The second box one and a half times as long at its pitch; the third
+        // a fourth up, as long as it was, its formants kept.
+        await editor.stretch(1.5, { regions: [slow] });
+        await editor.transpose(5, { regions: [high] });
+        await editor.keepFormants(true, { regions: [high] });
+        log(`slow: ${slow.length} kept at its pitch: ${slow.keepPitch}`);
+        log(`high: ${high.pitch} semitones, formants kept: ${high.formants}`);
+
+        // ---- rendered offline ----
+        // The stretched box rendered with its effects onto a new track below
+        // its own, read by the offline tier; the answer says which tier read
+        // it.
+        const answer = await editor.render({ scope: "regions", regions: [slow], tap: "clip",
+                                             destination: "new_track", tier: "offline" });
+        log(`rendered, stretched ${answer.stretched}`);
+
+        log("play, and pull an edge with Ctrl");
+        // The script's ending: there `wait()` blocks so the process stays alive
+        // while the window is on screen. Here nothing exits and nothing may
+        // block, so the same verb is a promise.
+        editor.wait().then(() => log("the window is closed"));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

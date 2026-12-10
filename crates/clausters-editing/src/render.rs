@@ -55,9 +55,11 @@ impl TakeList {
 
 /// **What the readers of `multitrack` read at `rate`**: its tracks' takes
 /// and its regions read apart ([`clausters_document::multitrack::read::takes`]),
-/// over the sources `sources` says each is, as wide as `shapes` makes them.
+/// over the sources `sources` says each is, as wide as `shapes` makes them,
+/// a region whose pitch is not its speed read through `tier`.
 pub fn takes(
     multitrack: &clausters_document::multitrack::Multitrack,
+    tier: clausters_core::dsp::stretch::Tier,
     rate: f64,
     shapes: &HashMap<
         clausters_document::SourceId,
@@ -77,6 +79,7 @@ pub fn takes(
         .map(|(reader, regions, frames, channels)| Take {
             reader,
             list: TakeList::Placed(Arc::new(PlacedList {
+                tier,
                 regions: regions.into(),
                 sources: Arc::clone(sources),
                 frames,

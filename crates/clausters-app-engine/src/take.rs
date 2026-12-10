@@ -32,6 +32,10 @@ use clausters_core::platform::threads::Spawned;
 
 use clausters::dsp::ListWrap;
 use clausters::dsp::fed::{Fed, Feeder, feed};
+use clausters_core::dsp::resample::Interpolator;
+use clausters_core::dsp::stretch::grains::{self, Grains};
+use clausters_core::dsp::stretch::vocoder::{Input, Stretched};
+use clausters_core::dsp::stretch::{Stretch, Tier};
 use clausters_core::formats::pcm::{Layout, Reader};
 use clausters_core::takes::regions::RegionSpan;
 use clausters_core::takes::segments::{Cut, FadeShape, PartSpan, rate_between};
@@ -321,10 +325,39 @@ enum Source {
 pub struct PlacedRead {
     regions: Vec<RegionSpan>,
     sources: Vec<Arc<Source>>,
+    /// Per region, how it is stretched when its pitch is not its speed.
+    stretched: Vec<Option<Stretching>>,
     longest: u64,
     channels: usize,
     frames: u64,
 }
+
+/// **A region read at a pitch that is not its speed**, by the tier its
+/// track is read with: its grains and the slides planned for them, or the
+/// offline tier's vocoder, run on from the region's start as it is read.
+struct Stretching {
+    tier: Tier,
+    grains: Grains,
+    stretch: Stretch,
+    /// How many channels its source is, and its rate.
+    width: usize,
+    source_rate: f64,
+    /// The slides of each block of grains planned so far.
+    plans: Mutex<HashMap<i64, Arc<[i32]>>>,
+    offline: Mutex<Option<Stretched>>,
+}
+
+impl std::fmt::Debug for Stretching {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Stretching")
+            .field("tier", &self.tier)
+            .field("grains", &self.grains)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Blocks of slides kept per region at most; past it they are planned again.
+const PLANS_HELD: usize = 256;
 
 impl PlacedRead {
     /// **`list` read as a track `channels` wide**, each file's header read
@@ -339,30 +372,47 @@ impl PlacedRead {
         counts: &Arc<Counts>,
     ) -> Result<PlacedRead, String> {
         use clausters_document::multitrack::read::PlacedSource;
-        let mut read: HashMap<SourceId, (Arc<Source>, usize)> = HashMap::new();
+        let mut read: HashMap<SourceId, (Arc<Source>, usize, usize, f64)> = HashMap::new();
         for (id, source) in list.sources.iter() {
-            let (source, frames) = match source {
+            let (source, frames, width, rate) = match source {
                 PlacedSource::File(file) => {
                     let layout = headers.layout(&file.path)?;
                     let frames = layout.frames as usize;
-                    (Source::File(layout), frames)
+                    let (width, rate) = (layout.channels, layout.sample_rate);
+                    (Source::File(layout), frames, width, rate)
                 }
                 PlacedSource::Parts(parts) => {
+                    let rate = parts.rate;
                     let parts = ReadList::over(parts, parts.rate, headers, counts)?;
                     let frames = parts.frames() as usize;
-                    (Source::Parts(parts), frames)
+                    let width = parts.channels();
+                    (Source::Parts(parts), frames, width, rate)
                 }
             };
-            read.insert(*id, (Arc::new(source), frames));
+            read.insert(*id, (Arc::new(source), frames, width.max(1), rate));
         }
         let mut regions = Vec::new();
         let mut sources = Vec::new();
+        let mut stretched = Vec::new();
         for placed in list.regions.iter() {
-            let Some((source, frames)) = read.get(&placed.source) else {
+            let Some((source, frames, width, rate)) = read.get(&placed.source) else {
                 continue;
             };
             let span = RegionSpan::new(placed.cut.clone(), *frames);
             if span.end() > span.first() {
+                stretched.push(
+                    span.grains()
+                        .zip(placed.cut.stretch)
+                        .map(|(grains, stretch)| Stretching {
+                            tier: list.tier,
+                            grains,
+                            stretch,
+                            width: *width,
+                            source_rate: *rate,
+                            plans: Mutex::default(),
+                            offline: Mutex::default(),
+                        }),
+                );
                 regions.push(span);
                 sources.push(Arc::clone(source));
             }
@@ -371,6 +421,9 @@ impl PlacedRead {
         order.sort_by_key(|&i| regions[i].first());
         let regions: Vec<RegionSpan> = order.iter().map(|&i| regions[i].clone()).collect();
         let sources: Vec<Arc<Source>> = order.iter().map(|&i| Arc::clone(&sources[i])).collect();
+        let mut stretched: Vec<Option<Stretching>> = stretched;
+        let stretched: Vec<Option<Stretching>> =
+            order.iter().map(|&i| stretched[i].take()).collect();
         let longest = regions
             .iter()
             .map(|r| r.end() - r.first())
@@ -379,6 +432,7 @@ impl PlacedRead {
         Ok(PlacedRead {
             regions,
             sources,
+            stretched,
             longest,
             channels: channels.max(1),
             frames: list.frames,
@@ -431,6 +485,21 @@ impl PlacedRead {
             if reads.is_empty() {
                 continue;
             }
+            if let Some(stretching) = &self.stretched[i] {
+                let (lo, hi) = (region.first().max(at), region.end().min(end));
+                if hi > lo {
+                    let part = &mut out[(lo - at) as usize..(hi - at) as usize];
+                    match stretching.tier {
+                        Tier::RealTime => {
+                            self.grained(i, stretching, lo, channel, &reads, part, files)
+                        }
+                        Tier::Offline => {
+                            self.vocoded(i, stretching, lo, channel, &reads, part, files)
+                        }
+                    }
+                }
+                continue;
+            }
             fetched.resize_with(reads.len(), Default::default);
             let (lo, hi) = (region.first().max(at), region.end().min(end));
             let mut k = lo;
@@ -467,6 +536,209 @@ impl PlacedRead {
         }
     }
 
+    /// **Region `i` read in grains** onto `out`, frames of the track from
+    /// `lo`, channel `channel`, from the source channels `reads`: the
+    /// grains over them, at the slides planned for their blocks.
+    #[allow(clippy::too_many_arguments)] // the render's own state, passed down
+    fn grained(
+        &self,
+        i: usize,
+        stretching: &Stretching,
+        lo: u64,
+        channel: usize,
+        reads: &[usize],
+        out: &mut [f32],
+        files: &mut Files,
+    ) {
+        let region = &self.regions[i];
+        let grains = &stretching.grains;
+        let hop = grains.hop() as f64;
+        let hi = lo + out.len() as u64;
+        let g0 = (region.inner(lo) / hop).floor() as i64 - 1;
+        let g1 = (region.inner(hi - 1) / hop).floor() as i64;
+        let mut blocks: HashMap<i64, Arc<[i32]>> = HashMap::new();
+        for b in Grains::block(g0)..=Grains::block(g1) {
+            blocks.insert(b, self.plan(i, stretching, b, files));
+        }
+        let slide = |g: i64| {
+            let b = Grains::block(g);
+            blocks
+                .get(&b)
+                .and_then(|plan| plan.get((g - b * grains::BLOCK) as usize).copied())
+                .unwrap_or(0)
+        };
+        // every source frame the grains over the run read
+        let (mut s0, mut s1) = (i64::MAX, i64::MIN);
+        for g in g0..=g1 {
+            let (a, b) = grains.reads(g, slide(g), 0.0, 2.0 * hop);
+            s0 = s0.min(a);
+            s1 = s1.max(b);
+        }
+        let mut fetched: Vec<(usize, Vec<f32>)> = Vec::with_capacity(reads.len());
+        for &sc in reads {
+            let mut span = Vec::new();
+            self.unwrapped(i, sc, s0, s1, &mut span, files);
+            fetched.push((sc, span));
+        }
+        let at = |span: &[f32], pos: f64| -> f32 {
+            let x = pos - s0 as f64;
+            if x < 0.0 {
+                return 0.0;
+            }
+            let f = x as usize;
+            let frac = x - f as f64;
+            let a = span.get(f).copied().unwrap_or(0.0);
+            if frac == 0.0 {
+                return a;
+            }
+            let b = span.get(f + 1).copied().unwrap_or(0.0);
+            Interpolator::played(a, b, frac)
+        };
+        for (j, o) in out.iter_mut().enumerate() {
+            let k = lo + j as u64;
+            *o += region.mixed(k, channel, |sc| {
+                let Some((_, span)) = fetched.iter().find(|f| f.0 == sc) else {
+                    return 0.0;
+                };
+                region.grained(grains, k, slide, |pos| at(span, pos))
+            });
+        }
+    }
+
+    /// **The slides of block `b` of region `i`'s grains**, planned over
+    /// the sum of its source's channels the first time they are asked.
+    fn plan(&self, i: usize, stretching: &Stretching, b: i64, files: &mut Files) -> Arc<[i32]> {
+        if let Some(plan) = stretching.plans.lock().expect("plans").get(&b) {
+            return Arc::clone(plan);
+        }
+        let (lo, hi) = stretching.grains.plan_reads(b);
+        let mut guide = vec![0.0f32; (hi - lo).max(0) as usize];
+        let mut span = Vec::new();
+        for sc in 0..stretching.width {
+            self.unwrapped(i, sc, lo, hi, &mut span, files);
+            for (g, s) in guide.iter_mut().zip(&span) {
+                *g += s;
+            }
+        }
+        let plan: Arc<[i32]> = stretching
+            .grains
+            .plan(b, |f| {
+                if f < lo {
+                    0.0
+                } else {
+                    guide.get((f - lo) as usize).copied().unwrap_or(0.0)
+                }
+            })
+            .into();
+        let mut plans = stretching.plans.lock().expect("plans");
+        if plans.len() >= PLANS_HELD {
+            plans.clear();
+        }
+        plans.insert(b, Arc::clone(&plan));
+        plan
+    }
+
+    /// **Region `i` read by the offline tier** onto `out`, frames of the
+    /// track from `lo`, channel `channel`, from the source channels
+    /// `reads`: the region's vocoder run on from its start, and started
+    /// again when the reader went back past what it holds.
+    #[allow(clippy::too_many_arguments)] // the render's own state, passed down
+    fn vocoded(
+        &self,
+        i: usize,
+        stretching: &Stretching,
+        lo: u64,
+        channel: usize,
+        reads: &[usize],
+        out: &mut [f32],
+        files: &mut Files,
+    ) {
+        let region = &self.regions[i];
+        let cut = region.cut();
+        let mut input = SourceInput {
+            read: self,
+            region: i,
+            files,
+            start: cut.start.round() as i64,
+            backwards: cut.step < 0.0,
+            span: Vec::new(),
+        };
+        let mut held = stretching.offline.lock().expect("offline");
+        let made = || {
+            Stretched::new(
+                stretching.width,
+                stretching.source_rate,
+                cut.step,
+                &stretching.stretch,
+            )
+        };
+        let from = region.inner(lo);
+        let mut each: Vec<(usize, Vec<f32>)> = Vec::with_capacity(reads.len());
+        for &sc in reads {
+            let mut z = vec![0.0f32; out.len()];
+            let stretched = held.get_or_insert_with(made);
+            if !stretched.read(from, sc, &mut input, &mut z) {
+                let again = held.insert(made());
+                again.read(from, sc, &mut input, &mut z);
+            }
+            each.push((sc, z));
+        }
+        for (j, o) in out.iter_mut().enumerate() {
+            let k = lo + j as u64;
+            *o += region.mixed(k, channel, |sc| {
+                each.iter().find(|e| e.0 == sc).map_or(0.0, |(_, z)| z[j])
+            });
+        }
+    }
+
+    /// **Source frames `lo..hi` of region `i`'s source, channel `channel`,
+    /// unwrapped**: a loop's frames past its end are its first again, and
+    /// what is outside a source that does not loop is silence.
+    fn unwrapped(
+        &self,
+        i: usize,
+        channel: usize,
+        lo: i64,
+        hi: i64,
+        into: &mut Vec<f32>,
+        files: &mut Files,
+    ) {
+        into.clear();
+        let region = &self.regions[i];
+        let frames = region.src_frames() as i64;
+        let looping = region.cut().looping && frames > 0;
+        let mut piece = Vec::new();
+        let mut a = lo;
+        while a < hi {
+            let (s, len) = if looping {
+                let s = a.rem_euclid(frames);
+                (s, (hi - a).min(frames - s))
+            } else if a < 0 || a >= frames {
+                let len = if a < 0 {
+                    (hi.min(0) - a).max(1)
+                } else {
+                    hi - a
+                };
+                into.resize(into.len() + len as usize, 0.0);
+                a += len;
+                continue;
+            } else {
+                (a, hi.min(frames) - a)
+            };
+            self.fetch(
+                i,
+                channel,
+                s as usize,
+                (s + len) as usize,
+                &mut piece,
+                files,
+            );
+            piece.resize(len as usize, 0.0);
+            into.extend_from_slice(&piece);
+            a += len;
+        }
+    }
+
     /// **Source frames `s0..s1` of region `i`'s source, channel `channel`**,
     /// into `into`, one sample a frame; what does not read is silence.
     fn fetch(
@@ -494,6 +766,34 @@ impl PlacedRead {
                 let channel = channel.min(parts.channels().saturating_sub(1));
                 parts.render(s0 as u64, s1 - s0, channel, into, files);
             }
+        }
+    }
+}
+
+/// **A region's source as the offline tier reads it**: from the frame its
+/// zero reads, in the direction it reads, unwrapped.
+struct SourceInput<'a> {
+    read: &'a PlacedRead,
+    region: usize,
+    files: &'a mut Files,
+    start: i64,
+    backwards: bool,
+    span: Vec<f32>,
+}
+
+impl Input for SourceInput<'_> {
+    fn read(&mut self, channel: usize, first: i64, out: &mut [f32]) {
+        let n = out.len() as i64;
+        let lo = if self.backwards {
+            self.start - first - n + 1
+        } else {
+            self.start + first
+        };
+        self.read
+            .unwrapped(self.region, channel, lo, lo + n, &mut self.span, self.files);
+        out.copy_from_slice(&self.span[..out.len()]);
+        if self.backwards {
+            out.reverse();
         }
     }
 }
@@ -985,6 +1285,7 @@ mod tests {
         )]
         .into();
         PlacedList {
+            tier: Default::default(),
             regions: vec![PlacedRegion {
                 region: clausters_document::NodeId(9),
                 source: SourceId(3),
@@ -1016,6 +1317,7 @@ mod tests {
             mix: None,
             gain: None,
             level: 1.0,
+            stretch: None,
         }
     }
 
@@ -1039,6 +1341,77 @@ mod tests {
         assert_eq!(read.read(4, 4, 0), vec![-0.5; 4], "the polarity inverted");
         assert_eq!(read.read(4, 4, 1), vec![0.375; 4], "the sum of both");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// The frequency of `x` at `rate`, by its upward zero crossings.
+    fn frequency(x: &[f32], rate: f64) -> f64 {
+        let ups: Vec<usize> = (1..x.len())
+            .filter(|&i| x[i - 1] < 0.0 && x[i] >= 0.0)
+            .collect();
+        rate * (ups.len() - 1) as f64 / (ups[ups.len() - 1] - ups[0]) as f64
+    }
+
+    /// A stereo tone at 440 Hz, two seconds of it, read twice as slow and
+    /// kept at its pitch, through `tier`.
+    fn slowed(name: &str, tier: Tier) -> (PlacedRead, String) {
+        let rate = 48_000.0;
+        let path = wide_file(name, 48_000, 96_000, 2, |f, c| {
+            let phase = if c == 1 { 0.5 } else { 0.0 };
+            (std::f64::consts::TAU * 440.0 * f as f64 / rate + phase).sin() as f32 * 0.5
+        });
+        let mut cut = plain_cut(150_000.0, 2);
+        cut.step = 0.5;
+        cut.stretch = Some(Stretch {
+            pitch: 1.0,
+            formants: false,
+            rate,
+        });
+        let mut list = placed_over(&path, 96_000, 2, rate, cut);
+        list.tier = tier;
+        let counts = Arc::new(Counts::default());
+        let read = PlacedRead::over(&list, 2, &mut Headers::default(), &counts).unwrap();
+        (read, path)
+    }
+
+    /// **A region kept at its pitch is heard at it**, twice as long, in
+    /// both tiers, its channels a half radian apart as they were.
+    #[test]
+    fn a_region_kept_at_its_pitch_is_heard_at_it() {
+        for (name, tier) in [("rt", Tier::RealTime), ("off", Tier::Offline)] {
+            let (read, path) = slowed(name, tier);
+            let left = read.read(60_000, 24_000, 0);
+            let right = read.read(60_000, 24_000, 1);
+            let f = frequency(&left, 48_000.0);
+            assert!((f - 440.0).abs() < 2.0, "{name}: {f} Hz");
+            let level = (left.iter().map(|v| v * v).sum::<f32>() / left.len() as f32).sqrt();
+            assert!((level - 0.354).abs() < 0.05, "{name}: {level}");
+            let lag = (0..40)
+                .min_by_key(|&d| {
+                    let e: f32 = (100..20_000).map(|i| (left[i + d] - right[i]).abs()).sum();
+                    (e * 1e3) as i64
+                })
+                .unwrap();
+            // half a radian of 440 Hz at 48 kHz
+            let want = (0.5 / std::f64::consts::TAU * 48_000.0 / 440.0).round() as usize;
+            assert!(
+                lag.abs_diff(want) <= 1,
+                "{name}: the channels drifted, {lag}"
+            );
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    /// **The real-time tier locates anywhere**: frames read starting in
+    /// the middle are the frames read on the way there.
+    #[test]
+    fn grains_read_from_the_middle_are_the_ones_read_through() {
+        let (read, path) = slowed("locate", Tier::RealTime);
+        let through: Vec<f32> = (0..20).flat_map(|n| read.read(n * 4096, 4096, 0)).collect();
+        let (fresh, path2) = slowed("locate2", Tier::RealTime);
+        let middle = fresh.read(50_000, 8_192, 0);
+        assert_eq!(&through[50_000..58_192], &middle[..]);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&path2);
     }
 
     /// **A take read at a rate other than its file's** is the same take

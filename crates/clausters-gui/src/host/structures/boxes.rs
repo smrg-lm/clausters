@@ -430,6 +430,25 @@ pub fn drag(
     }
 }
 
+/// **An edge pulled with the contents stretched under it**: the box's
+/// edge moves as a trim's does ([`drag`]), on the grid, past the floor and
+/// inside the domain, but nothing of the contents bounds it and the window
+/// does not slide -- the whole of what the box showed now fills its new
+/// length.
+pub fn stretch(part: Part, target: f64, orig: Placement, bounds: Bounds) -> Placement {
+    let unbounded = Contents {
+        total: None,
+        looping: true,
+        rate: 1.0,
+        begins: false,
+        snap: 0.0,
+    };
+    Placement {
+        start: orig.start,
+        ..drag(part, target, orig, unbounded, bounds)
+    }
+}
+
 /// Where a box of `dur` may sit inside a domain: past zero, and near enough the
 /// far edge that its **tail** still lands inside.
 ///

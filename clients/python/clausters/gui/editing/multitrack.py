@@ -486,6 +486,32 @@ class MultitrackEditor(Marking, HostedEditor):
         follow. The window's ``reverse``."""
         return self._region_verb("reverse", regions)
 
+    def stretch(self, factor: float, *, regions=None) -> bool:
+        """**Stretch the regions** to ``factor`` times their length, each
+        reading what it read at a playrate ``factor`` times slower and kept
+        at its pitch; its fades, curves and snap point scale with it. A hand
+        does it with Ctrl on an edge."""
+        return self._region_verb("stretch", regions, factor=float(factor))
+
+    def transpose(self, semitones: float, *, regions=None) -> bool:
+        """**Transpose the regions to** ``semitones``, apart from what their
+        playrate does to their pitch; linked copies follow. The inspector's
+        Pitch."""
+        return self._region_verb("transpose", regions, semitones=float(semitones))
+
+    def keep_pitch(self, on: "bool | None" = None, *, regions=None) -> bool:
+        """**Keep the regions at their pitch** when their speed changes, or
+        read them as a tape again (``on=False``); with no ``on``, on unless
+        every one has it. Linked copies follow. The window's
+        ``keep_pitch``."""
+        return self._region_verb("keep_pitch", regions, on=on)
+
+    def keep_formants(self, on: "bool | None" = None, *, regions=None) -> bool:
+        """**Keep the regions' formants** when they are transposed, or move
+        them with the pitch (``on=False``); with no ``on``, on unless every
+        one has it. Linked copies follow. The window's ``keep_formants``."""
+        return self._region_verb("keep_formants", regions, on=on)
+
     def channels(self, mode: str, *, regions=None) -> bool:
         """**How the regions' channels reach their outputs**: ``"normal"``,
         ``"swap"``, ``"mono"``, ``"left"`` or ``"right"``; linked copies
@@ -1069,7 +1095,7 @@ class MultitrackEditor(Marking, HostedEditor):
     def render(self, *, scope: str = "session", tap: str = "master",
                destination: str = "file", originals: str = "kept", tail: float = 0.0,
                tracks=None, regions=None, span=None, path=None,
-               format: "str | None" = None) -> dict:
+               format: "str | None" = None, tier: str = "real_time") -> dict:
         """**The multitrack rendered**, by the four axes of Process >
         Render...'s form, in the server's offline render, of what plays:
 
@@ -1095,9 +1121,13 @@ class MultitrackEditor(Marking, HostedEditor):
 
         ``tail`` renders that many seconds past the end, for what rings on;
         ``format`` is a file's sample format (``"float"``, ``"int24"``,
-        ``"int16"``). What lands on the multitrack is one entry of the
-        history, the files the render made sources of the multitrack's
-        folder. Answers the ``files`` written and the ``sources`` they are.
+        ``"int16"``). ``tier`` says how a region whose pitch is not its speed
+        is read: ``"real_time"``, as heard, or ``"offline"``, the best
+        algorithms, knowingly not what was heard. What lands on the
+        multitrack is one entry of the history, the files the render made
+        sources of the multitrack's folder. Answers the ``files`` written,
+        the ``sources`` they are and the tier that read what it stretched
+        (``stretched``, ``None`` where nothing was).
         """
         if scope == "range":
             if span is None:
@@ -1110,7 +1140,8 @@ class MultitrackEditor(Marking, HostedEditor):
         else:
             scoped = {"kind": "session"}
         args: dict = {"render": {"scope": scoped, "tap": tap, "destination": destination,
-                                 "originals": originals, "tail": float(tail)}}
+                                 "originals": originals, "tail": float(tail),
+                                 "tier": tier}}
         if path is not None:
             args["path"] = self._sent(path)
         if format is not None:

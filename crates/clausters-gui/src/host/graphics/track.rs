@@ -741,12 +741,11 @@ pub fn clip_ends_on_screen(local: &View, dur: f64) -> (bool, bool) {
     (local.start <= eps, local.start + local.len >= dur - eps)
 }
 
-/// The two **grips** of a clip drawn at `cr`: the strips at its ends that
-/// resize it, `None` where the end is off screen ([`clip_ends_on_screen`]) or
-/// where the clip is too narrow to hold two of them and stays all body.
-///
-/// The renderer and the hit-test both call it, so the strip that lights up is
-/// the strip that resizes -- the rule every other part of this module follows.
+/// The two **grips** of a clip drawn at `cr`: the strips at its ends a press
+/// takes as an edge, `None` where the end is off screen
+/// ([`clip_ends_on_screen`]) or where the clip is too narrow to hold two of
+/// them and stays all body. Nothing is drawn on them: the pointer's shape
+/// over one says what a press there does.
 /// **A clip too narrow for two grips keeps one**, and it is the one that gets
 /// the reader out of the corner: its **end**, the edge that lengthens it (the
 /// start when the end is the one off screen). Two strips on a rectangle that
@@ -809,54 +808,6 @@ pub fn clip_grip_at(
         .filter(on)
         .map(|r| (r, ClipSide::Start))
         .or_else(|| end.filter(on).map(|r| (r, ClipSide::End)))
-}
-
-/// The grip on a **named** side, for a caller that knows which one it wants
-/// rather than asking where the pointer is -- a drag already holding an edge.
-pub fn clip_grip_on(
-    cr: Rect,
-    ends: (bool, bool),
-    m: &Metrics,
-    side: ClipSide,
-) -> Option<(Rect, ClipSide)> {
-    let (start, end) = clip_grips(cr, ends, m);
-    match side {
-        ClipSide::Start => start,
-        ClipSide::End => end,
-    }
-    .map(|r| (r, side))
-}
-
-/// Draws one clip grip -- the affordance for the resize gesture, shown while the
-/// pointer is on that side of the clip.
-///
-/// It is a **plate**, the same translucent ground a caption over a picture sits
-/// on ([`plate_text`](super::plate_text)), for the same reason: what is under
-/// it is the take, and an opaque strip would cut a hole in the take rather than
-/// mark an edge of it. The arrow says which way the edge moves and is centred
-/// on the strip's height, so it reads at any track thickness.
-///
-/// **The symbol is a parameter of the gesture, not of the clip.** An edge drag
-/// means *trim* on one multitrack and *stretch* on another, and the day a track
-/// says which, the arrow is where that is announced -- an outward chevron for
-/// the edge that moves, another mark for the contents that stretches under it.
-pub fn draw_clip_grip(d: &mut Draw, grip: Rect, side: ClipSide) {
-    let (mesh, m, theme) = d.parts();
-    mesh.round_rect(grip, m.plate_radius, theme.plate);
-    // The arrow: a triangle pointing out of the clip, half the strip wide and
-    // centred on it.
-    let cy = grip.y + grip.h * 0.5;
-    let half = (grip.w * 0.30).min(grip.h * 0.30);
-    let (tip, base) = match side {
-        ClipSide::Start => (grip.x + grip.w * 0.30, grip.x + grip.w * 0.70),
-        ClipSide::End => (grip.x + grip.w * 0.70, grip.x + grip.w * 0.30),
-    };
-    mesh.tri(
-        [tip, cy],
-        [base, cy - half],
-        [base, cy + half],
-        theme.object_edge,
-    );
 }
 
 /// **The mark that a clip is held**, into whichever mesh is painted over its

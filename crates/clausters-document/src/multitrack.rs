@@ -422,6 +422,22 @@ pub struct Region {
     /// way at a reading speed that is negative ([`Region::rate`]).
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub reverse: bool,
+    /// **Kept at its pitch**: its playrate changes how long its content
+    /// lasts and not how high it sounds, which is a stretch the reader
+    /// makes (`clausters_core::dsp::stretch`). Off, the content is read as a
+    /// tape is and its pitch follows its playrate.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub keep_pitch: bool,
+    /// **Its transposition**, in semitones, over whatever the playrate does
+    /// to the pitch: how high the content sounds, apart from how long it
+    /// lasts.
+    #[serde(default, skip_serializing_if = "crate::value::omit_zero")]
+    pub pitch: f64,
+    /// **Its formants kept** when it is transposed: the spectral envelope
+    /// stays where it is and only the partials move. The offline tier keeps
+    /// them; the real-time tier moves them with the pitch.
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub formants: bool,
     /// **How the source's channels become the region's** ([`Matrix`]): the
     /// field's channel modes (swap, mono, left or right only) and a polarity
     /// inverted, as one matrix of the core's
@@ -740,6 +756,9 @@ impl Region {
             lock: Lock::default(),
             timebase: None,
             reverse: false,
+            keep_pitch: false,
+            pitch: 0.0,
+            formants: false,
             matrix: None,
             group: None,
             link: None,
@@ -762,6 +781,25 @@ impl Region {
             Content::Unknown(_) => 1.0,
         };
         if self.reverse { -playrate } else { playrate }
+    }
+
+    /// **How high its content sounds, against its source**: the speed a
+    /// tape would read it at to sound so, its transposition times its
+    /// playrate unless it is kept at its pitch. Equal to the playrate's
+    /// magnitude for a region read as a tape.
+    pub fn heard(&self) -> f64 {
+        let speed = if self.keep_pitch {
+            1.0
+        } else {
+            self.rate().abs()
+        };
+        speed * 2f64.powf(self.pitch / 12.0)
+    }
+
+    /// **Whether it is read as a tape**: its pitch is its speed, neither
+    /// kept nor transposed.
+    pub fn as_tape(&self) -> bool {
+        (self.heard() - self.rate().abs()).abs() <= 1e-12
     }
 
     /// Names it. A label, never an identity.

@@ -303,6 +303,7 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
     )
     .remove(0);
     let list = clausters_document::multitrack::read::PlacedList {
+        tier: Default::default(),
         regions: read.regions.into(),
         sources: Arc::new(
             take_files

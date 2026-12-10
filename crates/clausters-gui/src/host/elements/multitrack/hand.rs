@@ -30,6 +30,9 @@ pub(super) struct Grab {
     /// The pointer's time at the press, so a body drag moves by the travel
     /// rather than by where inside the box the hand grabbed it.
     pub(super) grabbed_at: f64,
+    /// **An edge pulled with Ctrl stretches**: the box's rate at the press,
+    /// which the drag scales so its picture stretches under the hand.
+    pub(super) stretch: Option<f64>,
     /// **The axis the press found**, for a widget on no navigation group.
     ///
     /// Such a widget's axis is its own extent, and a drag *changes* the extent
@@ -99,9 +102,8 @@ impl Multitrack {
             .find_map(|(n, c)| {
                 let (x0, x1) = stack::clip_x(c, body, &nav, MIN_CLIP_W)?;
                 let cr = track::clip_rect(body, x0, x1);
-                // **A grip is hit on the pixels it was drawn on.** The same
-                // call the drawing made, so the handle and its hit area cannot
-                // disagree -- the case nobody tests.
+                // **An edge is the strip at each end** the graphics name
+                // ([`track::clip_grips`]), taken by the press.
                 let local = track::clip_local_view(body, &nav, c.place.offset, c.place.dur, cr);
                 let ends = track::clip_ends_on_screen(&local, c.place.dur);
                 if let Some((_, side)) = track::clip_grip_at(cr, ends, input.metrics, at.0 as f32) {
@@ -397,6 +399,8 @@ impl Multitrack {
         }
         Some(match part {
             Part::Body => Pointer::Grab,
+            // Ctrl on an edge stretches what the box shows
+            _ if input.mods.ctrl => Pointer::Stretch,
             _ => Pointer::EwResize,
         })
     }
@@ -492,6 +496,8 @@ impl Multitrack {
             track,
             grabbed_at: self.time_at(input, at.0),
             axis: self.view(input.time),
+            stretch: (part != Part::Body && input.mods.ctrl)
+                .then(|| self.rate_of(&self.clips[clip].name)),
         });
         Claim::Take(Take {
             // Held past the edge of the axis, the machine keeps ticking and
@@ -644,9 +650,19 @@ impl Multitrack {
                 // An edge looks for a neighbour too: that is how a gap is
                 // closed by trimming rather than by moving.
                 let now = now + self.pull_to_edge(input, self.row(grab.clip), &[grab.clip], &[now]);
-                let contents = self.contents_of(grab.clip);
-                self.clips[grab.clip].place =
-                    boxes::drag(part, now, grab.orig, contents, self.bounds());
+                if let Some(rate) = grab.stretch {
+                    // **a stretch**: the edge goes where the hand does and the
+                    // box's picture fills its new length
+                    let place = boxes::stretch(part, now, grab.orig, self.bounds());
+                    self.clips[grab.clip].place = place;
+                    let name = self.clips[grab.clip].name.clone();
+                    self.rates
+                        .insert(name, rate * grab.orig.dur / place.dur.max(f64::EPSILON));
+                } else {
+                    let contents = self.contents_of(grab.clip);
+                    self.clips[grab.clip].place =
+                        boxes::drag(part, now, grab.orig, contents, self.bounds());
+                }
             }
         }
         Events::none()
@@ -715,6 +731,18 @@ impl Multitrack {
             // machine's, so it is asked to.
             self.selected = vec![grab.clip];
             return Events::none().and_let_go_range();
+        }
+        // **a stretch is stated, not differenced**: a box whose edge moved
+        // over the same window reads as a trim, so the owner is told which
+        // box now fills which span
+        if grab.stretch.is_some() {
+            let clip = &self.clips[grab.clip];
+            return Events::message(vec![
+                OscType::String("stretch".into()),
+                OscType::String(clip.name.clone()),
+                OscType::Double(clip.place.offset),
+                OscType::Double(clip.place.dur),
+            ]);
         }
         self.clips_event()
     }

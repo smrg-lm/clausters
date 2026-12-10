@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use clausters_core::dsp::stretch::Tier;
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::EffectDef;
@@ -61,6 +62,16 @@ pub enum Asked {
 }
 
 impl Asked {
+    /// **The tier a region whose pitch is not its speed is read with**:
+    /// the render's own, and the real-time one, what was heard, for a freeze
+    /// and a process.
+    pub fn tier(&self) -> Tier {
+        match self {
+            Asked::Render { render, .. } => render.tier,
+            _ => Tier::RealTime,
+        }
+    }
+
     /// The words its progress and its entry of the history are shown with.
     pub fn label(&self) -> &'static str {
         match self {
@@ -90,6 +101,9 @@ pub struct Made {
 /// steps that write them, and where a process reads from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendering {
+    /// What its progress and its report say: what it is, and the tier
+    /// that read what it stretched.
+    pub label: String,
     pub asked: Asked,
     pub jobs: Vec<Job>,
     pub made: Vec<Made>,
@@ -134,7 +148,14 @@ pub fn prepare(
             }
         }
     };
-    let label = asked.label();
+    let tier = asked.tier();
+    // **the render says which tier read what it stretched**, where it
+    // stretched anything
+    let label = if jobs.iter().any(|job| stretches(&job.multitrack)) {
+        format!("{}, stretched {}", asked.label(), tier.name())
+    } else {
+        asked.label().to_string()
+    };
     let mut chosen = HashSet::new();
     let mut made = Vec::with_capacity(jobs.len());
     let mut steps = Vec::with_capacity(jobs.len());
@@ -176,6 +197,7 @@ pub fn prepare(
         };
         let takes = clausters_editing::render::takes(
             &job.multitrack,
+            tier,
             held.rate,
             held.shapes,
             &held.sources,
@@ -190,7 +212,7 @@ pub fn prepare(
                 path: path.clone(),
                 peaks: peaks.clone(),
                 format,
-                label: label.to_string(),
+                label: label.clone(),
             },
         )?;
         steps.push(step);
@@ -206,6 +228,7 @@ pub fn prepare(
         });
     }
     Ok(Rendering {
+        label,
         asked,
         jobs,
         made,
@@ -274,8 +297,24 @@ impl Rendering {
             .iter()
             .filter_map(|m| m.source.map(|s| s.0))
             .collect();
-        serde_json::json!({ "files": files, "sources": sources })
+        let tier = self
+            .jobs
+            .iter()
+            .any(|job| stretches(&job.multitrack))
+            .then(|| self.asked.tier().name());
+        serde_json::json!({ "files": files, "sources": sources, "stretched": tier })
     }
+}
+
+/// **Whether `multitrack` reads a region whose pitch is not its speed**,
+/// which a tier reads.
+fn stretches(multitrack: &Multitrack) -> bool {
+    multitrack
+        .tracks
+        .iter()
+        .flat_map(|t| t.take_lanes.iter())
+        .flat_map(|l| l.regions.iter())
+        .any(|r| !r.muted && !r.as_tape())
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.

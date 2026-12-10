@@ -1024,7 +1024,7 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
 pub fn answers(tag: &str) -> bool {
     matches!(
         tag,
-        "clips" | "tracks" | "points" | "join" | "shown" | "curve"
+        "clips" | "tracks" | "points" | "join" | "shown" | "curve" | "stretch"
     )
 }
 
@@ -1092,6 +1092,26 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
             &look.policies,
         )),
         "tracks" => Reading::of(picture::read_rows(multitrack, &strips(values))),
+        // **A box stretched by an edge** (`name offset dur`): stated, since a
+        // box whose edge moved over the same window reads as a trim.
+        "stretch" => {
+            let Some(id) = values.first().and_then(|v| text(v).parse::<u64>().ok()) else {
+                return Reading::default();
+            };
+            let (at, dur) = (
+                values.get(1).map_or(0.0, number),
+                values.get(2).map_or(0.0, number),
+            );
+            match clausters_document::multitrack::regions::stretch_to(
+                multitrack,
+                NodeId(id),
+                Second(look.secs_at(at)),
+                Second(look.secs_over(at, dur)),
+            ) {
+                Ok(intents) => Reading::of(intents),
+                Err(_) => Reading::refused("this box cannot be stretched"),
+            }
+        }
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port`): the

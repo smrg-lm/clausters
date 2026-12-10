@@ -25,6 +25,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use clausters_core::dsp::stretch::Tier;
 use serde::{Deserialize, Serialize};
 
 use super::edit::MultitrackIntent;
@@ -161,6 +162,11 @@ pub struct Render {
     /// Seconds rendered past the end, for what rings on.
     #[serde(default)]
     pub tail: f64,
+    /// **Which algorithms read a region whose pitch is not its speed**:
+    /// the real-time tier, so the render is what was heard, or the
+    /// offline one, knowingly not.
+    #[serde(default)]
+    pub tier: Tier,
 }
 
 impl Render {
@@ -172,6 +178,7 @@ impl Render {
             destination: Destination::File,
             originals: Originals::Kept,
             tail: 0.0,
+            tier: Tier::RealTime,
         }
     }
 
@@ -183,6 +190,7 @@ impl Render {
             destination: Destination::FilePerTrack,
             originals: Originals::Kept,
             tail: 0.0,
+            tier: Tier::RealTime,
         }
     }
 
@@ -195,6 +203,7 @@ impl Render {
             destination: Destination::InPlace,
             originals: Originals::Removed,
             tail: 0.0,
+            tier: Tier::RealTime,
         }
     }
 
@@ -207,6 +216,7 @@ impl Render {
             destination: Destination::InPlace,
             originals: Originals::Muted,
             tail: 0.0,
+            tier: Tier::RealTime,
         }
     }
 
@@ -219,6 +229,7 @@ impl Render {
             destination: Destination::FilePerTrack,
             originals: Originals::Kept,
             tail: 0.0,
+            tier: Tier::RealTime,
         }
     }
 }

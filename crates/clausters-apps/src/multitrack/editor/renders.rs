@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::multitrack::rendering::Asked;
+use clausters_core::dsp::stretch::Tier;
 use clausters_document::NodeId;
 use clausters_document::multitrack::render::{Destination, Originals, Render, Scope, Tap};
 
@@ -45,6 +46,8 @@ const DESTINATIONS: [Destination; 6] = [
     Destination::NewTrack,
     Destination::NewLane,
 ];
+/// The tiers, in the order of [`dialogs::TIERS`].
+const TIERS: [Tier; 2] = [Tier::RealTime, Tier::Offline];
 /// What becomes of what it rendered, in the order of
 /// [`dialogs::ORIGINALS_KEPT`].
 const ORIGINALS: [Originals; 3] = [Originals::Kept, Originals::Muted, Originals::Removed];
@@ -181,6 +184,13 @@ impl MultitrackEditor {
             ),
             (dialogs::TAIL, format!("{}", render.tail)),
             (dialogs::FORMAT, dialogs::FORMATS[0].0.to_string()),
+            (
+                dialogs::TIER,
+                at(
+                    dialogs::TIERS,
+                    index(TIERS.iter().position(|t| *t == render.tier)),
+                ),
+            ),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -292,6 +302,7 @@ impl MultitrackEditor {
             destination: DESTINATIONS[pick(dialogs::DESTINATION, dialogs::DESTINATIONS)],
             originals: ORIGINALS[pick(dialogs::ORIGINALS, dialogs::ORIGINALS_KEPT)],
             tail: tail.max(0.0),
+            tier: TIERS[pick(dialogs::TIER, dialogs::TIERS)],
         })
     }
 }

@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use clausters_core::dsp::channel_matrix::ChannelMatrix;
+use clausters_core::dsp::stretch::{Stretch, Tier};
 use clausters_core::graphs::mixer;
 use clausters_core::takes::regions::{Curve, RegionCut};
 use clausters_core::takes::segments::FadeShape;
@@ -82,6 +83,10 @@ pub struct PlacedList {
     pub sources: Arc<BTreeMap<SourceId, PlacedSource>>,
     /// One past the last frame any region sounds on.
     pub frames: u64,
+    /// **Which algorithms read a region whose pitch is not its speed**:
+    /// the real-time tier a playback reads, or the offline one a render may
+    /// ask for.
+    pub tier: Tier,
 }
 
 /// **What a region's source is**, as its reader reads it.
@@ -255,6 +260,14 @@ pub fn track_reads(
                         mix,
                         gain,
                         level: region.level as f32,
+                        // **a region whose pitch is not its speed** is read
+                        // in grains, or by the offline tier, at the pitch it
+                        // is heard at
+                        stretch: (!region.as_tape()).then(|| Stretch {
+                            pitch: source_rate / rate * region.heard(),
+                            formants: region.formants,
+                            rate,
+                        }),
                     };
                     let placed = PlacedRegion {
                         region: region.id,

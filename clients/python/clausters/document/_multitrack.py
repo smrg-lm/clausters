@@ -1093,6 +1093,25 @@ class Region(_Held):
         return bool(self._fields().get("reverse", False))
 
     @property
+    def keep_pitch(self) -> bool:
+        """**Whether it is kept at its pitch**: its playrate changes how long
+        it lasts and not how high it sounds. Changed by the editor's
+        ``keep_pitch`` and ``stretch``."""
+        return bool(self._fields().get("keep_pitch", False))
+
+    @property
+    def pitch(self) -> float:
+        """**Its transposition**, in semitones, over what its playrate does
+        to its pitch. Changed by the editor's ``transpose``."""
+        return float(self._fields().get("pitch", 0.0))
+
+    @property
+    def formants(self) -> bool:
+        """**Whether its formants are kept** when it is transposed. Changed
+        by the editor's ``keep_formants``."""
+        return bool(self._fields().get("formants", False))
+
+    @property
     def matrix(self):
         """**How its source's channels reach its outputs**, or ``None`` for
         as recorded: a list of source channels per output (``-1`` silent), or

@@ -5,7 +5,8 @@
 //! transaction ([`super::area::stated`], then [`super::area::settle`] for
 //! what moves): nudge, spot, duplicate, repeat, fill, mute, lock, trim to a
 //! range, slip, quantize, align, split at instants, strip what is silent,
-//! reverse, the channel matrix and the polarity, normalize, paste
+//! reverse, a stretch and a transposition, the pitch and the formants
+//! kept, the channel matrix and the polarity, normalize, paste
 //! attributes, propagate, replace the source, region groups and linked
 //! copies, the snap point and the timebase. None of them reads samples: a
 //! verb that needs them (normalize, a split at transients, a strip of
@@ -17,7 +18,8 @@
 //! - **a region group is acted on whole** ([`grouped`]): a verb over one of
 //!   its members is a verb over all of them;
 //! - **a linked copy shares what it reads** ([`linked`]): a verb that changes
-//!   what a region reads (its content, its reverse, its matrix) changes it in
+//!   what a region reads (its content, its reverse, its matrix, its pitch)
+//!   changes it in
 //!   every copy linked to it, and only there;
 //! - **a lock is respected** ([`super::lock::editable`]): a region whose lock
 //!   holds what a verb changes is left as it is, the others acted on.
@@ -669,6 +671,83 @@ pub fn reversed(r: &mut Region) {
             point.at = Second(length - point.at.get());
         }
     }
+}
+
+/// **The regions stretched in time by `k`**: `k` times as long, each
+/// reading the same span of its source at a playrate `k` times slower and
+/// kept at its pitch, so what changes is how long it lasts and not how high
+/// it sounds; its fades, its curves and its snap point scale with it
+/// ([`super::beats::stretch`]). A stretch is this copy's alone, as a trim
+/// is: its linked copies keep their length.
+pub fn stretch(multitrack: &Multitrack, ids: &[NodeId], k: f64) -> Edits {
+    if !(k.is_finite() && k > 0.0) {
+        return Err(format!("a stretch by {k} is not one"));
+    }
+    let all = reach(multitrack, ids, Held::Length, false)?;
+    Ok(each(multitrack, &all, |r| stretched(r, k)))
+}
+
+/// **Region `id` stretched to fill `position..position + length`**: what a
+/// hand does pulling an edge with the contents stretched under it, the
+/// other edge held. Refused where a lock holds its length, or its position
+/// when the edge pulled was the left one.
+pub fn stretch_to(multitrack: &Multitrack, id: NodeId, position: Second, length: Second) -> Edits {
+    let r = region(multitrack, id).ok_or("there is no such region")?;
+    if !(length.get() > 0.0 && r.length.get() > 0.0) {
+        return Err("a stretch leaves the region some length".into());
+    }
+    let k = length.get() / r.length.get();
+    let moved = (position.get() - r.position.get()).abs() > 1e-12;
+    if lock::editable(multitrack, &[id], Held::Length).is_empty()
+        || (moved && lock::editable(multitrack, &[id], Held::Position).is_empty())
+    {
+        return Err("the region's lock holds it".into());
+    }
+    Ok(each(multitrack, &[id], |r| {
+        stretched(r, k);
+        r.position = position;
+    }))
+}
+
+/// One region stretched by `k` ([`stretch`]).
+pub fn stretched(r: &mut Region, k: f64) {
+    super::beats::stretch(r, k);
+    r.keep_pitch = true;
+}
+
+/// **The regions transposed to `semitones`**, apart from what their
+/// playrate does to their pitch. Linked copies take it with them.
+pub fn transpose(multitrack: &Multitrack, ids: &[NodeId], semitones: f64) -> Edits {
+    if !semitones.is_finite() {
+        return Err("a transposition is a number of semitones".into());
+    }
+    let all = reach(multitrack, ids, Held::Rest, true)?;
+    Ok(each(multitrack, &all, |r| r.pitch = semitones))
+}
+
+/// **The regions kept at their pitch, or read as a tape again**: `None`
+/// turns it on unless every one has it. Linked copies take it with them.
+pub fn keep_pitch(multitrack: &Multitrack, ids: &[NodeId], on: Option<bool>) -> Edits {
+    let all = reach(multitrack, ids, Held::Rest, true)?;
+    let on = on.unwrap_or_else(|| {
+        !all.iter()
+            .filter_map(|id| region(multitrack, *id))
+            .all(|r| r.keep_pitch)
+    });
+    Ok(each(multitrack, &all, |r| r.keep_pitch = on))
+}
+
+/// **The regions' formants kept when they are transposed, or moved with
+/// the pitch**: `None` turns it on unless every one has it. Linked copies
+/// take it with them.
+pub fn keep_formants(multitrack: &Multitrack, ids: &[NodeId], on: Option<bool>) -> Edits {
+    let all = reach(multitrack, ids, Held::Rest, true)?;
+    let on = on.unwrap_or_else(|| {
+        !all.iter()
+            .filter_map(|id| region(multitrack, *id))
+            .all(|r| r.formants)
+    });
+    Ok(each(multitrack, &all, |r| r.formants = on))
 }
 
 /// **The regions' channels as `mode` says** ([`Matrix::mode`]), each over

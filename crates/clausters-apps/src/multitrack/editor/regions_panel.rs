@@ -6,8 +6,9 @@
 //! of them by what the shown value moved (*Relative*, on by default, as the
 //! field edits several things) or, with the switch off, is set on each, in
 //! one entry of the history. Where the box is and how long
-//! (seconds), its level (dB), its pan, its two fades (seconds), its mute and
-//! its color. The window tells which boxes the hand holds (`"marked"`, the
+//! (seconds), its level (dB), its pan, its two fades (seconds), its
+//! transposition (semitones), its mute, whether it keeps its pitch and its
+//! formants, and its color. The window tells which boxes the hand holds (`"marked"`, the
 //! roll's report), so the inspector follows a click, a marquee and a
 //! script's `select` alike.
 
@@ -28,6 +29,14 @@ const RELATIVE: &str = "region:relative";
 const MUTE: &str = "region:mute";
 /// The region's color.
 const COLOR: &str = "region:color";
+/// Whether the region is kept at its pitch.
+const KEEP_PITCH: &str = "region:keep_pitch";
+/// Whether the region's formants are kept.
+const FORMANTS: &str = "region:formants";
+
+/// A switch of the inspector: its widget, its words, and what it reads of
+/// a region.
+type Switch = (&'static str, &'static str, fn(&Region) -> bool);
 
 /// How wide the panel stands.
 const WIDTH: f64 = 260.0;
@@ -36,7 +45,7 @@ const WIDTH: f64 = 260.0;
 const FLOOR_DB: f64 = -96.0;
 
 /// **The numbers**, in the order a region's values are read.
-const FIELDS: [Field; 6] = [
+const FIELDS: [Field; 7] = [
     Field {
         name: "position",
         label: "Position (s)",
@@ -79,6 +88,13 @@ const FIELDS: [Field; 6] = [
         max: 1.0e4,
         step: 0.01,
     },
+    Field {
+        name: "pitch",
+        label: "Pitch (semitones)",
+        min: -48.0,
+        max: 48.0,
+        step: 1.0,
+    },
 ];
 
 /// **The colors a box takes**, by name: the first is none, the track's.
@@ -101,7 +117,7 @@ pub fn names() -> Vec<String> {
     FIELDS
         .iter()
         .map(|field| format!("{PREFIX}:{}", field.name))
-        .chain([MUTE, COLOR, RELATIVE].map(str::to_string))
+        .chain([MUTE, KEEP_PITCH, FORMANTS, COLOR, RELATIVE].map(str::to_string))
         .collect()
 }
 
@@ -159,7 +175,7 @@ impl MultitrackEditor {
     }
 
     /// Each held region's numbers, in [`FIELDS`]' order.
-    fn held_values(&self) -> Vec<(NodeId, [f64; 6])> {
+    fn held_values(&self) -> Vec<(NodeId, [f64; 7])> {
         let multitrack = self.multitrack();
         self.held
             .iter()
@@ -175,6 +191,7 @@ impl MultitrackEditor {
                         region.pan,
                         fade_in.length,
                         fade_out.length,
+                        region.pitch,
                     ],
                 ))
             })
@@ -192,14 +209,21 @@ impl MultitrackEditor {
                 out.push((*id, fields::props(field, shown.map(|s| s[i]))));
             }
         }
-        if let Some(id) = self.dialogs.ids.get(MUTE) {
-            let first = held.first().is_some_and(|r| r.muted);
-            let varies = held.iter().any(|r| r.muted != first);
-            let mut props = Map::new();
-            props.insert("value".into(), json!(i32::from(first)));
-            props.insert("label".into(), json!(fields::label("Mute", varies)));
-            props.insert("enabled".into(), json!(!held.is_empty()));
-            out.push((*id, props));
+        let switches: [Switch; 3] = [
+            (MUTE, "Mute", |r| r.muted),
+            (KEEP_PITCH, "Keep the pitch", |r| r.keep_pitch),
+            (FORMANTS, "Keep the formants", |r| r.formants),
+        ];
+        for (name, label, read) in switches {
+            if let Some(id) = self.dialogs.ids.get(name) {
+                let first = held.first().is_some_and(read);
+                let varies = held.iter().any(|r| read(r) != first);
+                let mut props = Map::new();
+                props.insert("value".into(), json!(i32::from(first)));
+                props.insert("label".into(), json!(fields::label(label, varies)));
+                props.insert("enabled".into(), json!(!held.is_empty()));
+                out.push((*id, props));
+            }
         }
         if let Some(id) = self.dialogs.ids.get(COLOR) {
             let first = held.first().map_or(0, color_index);
@@ -256,7 +280,7 @@ impl MultitrackEditor {
             let mut widget = props.clone();
             widget.insert("id".into(), json!(id));
             match name.as_str() {
-                MUTE => {
+                MUTE | KEEP_PITCH | FORMANTS => {
                     widget.insert("type".into(), json!("toggle"));
                     state.push(Value::Object(widget));
                 }
@@ -406,6 +430,8 @@ impl MultitrackEditor {
         let payloads = self.written(&name, value);
         let label = match name.as_str() {
             MUTE => "mute the clips",
+            KEEP_PITCH => "keep the pitch",
+            FORMANTS => "keep the formants",
             COLOR => "color the clips",
             _ => "set the clips",
         };
@@ -443,6 +469,8 @@ impl MultitrackEditor {
             let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
             match (name, field) {
                 (MUTE, _) => slot.muted = value != 0.0,
+                (KEEP_PITCH, _) => slot.keep_pitch = value != 0.0,
+                (FORMANTS, _) => slot.formants = value != 0.0,
                 (COLOR, _) => {
                     let index = (value.round().max(0.0) as usize).min(COLORS.len() - 1);
                     slot.color = COLORS[index].1.map(str::to_string);
@@ -460,6 +488,7 @@ impl MultitrackEditor {
                         "length" => slot.length = Second(to),
                         "level" => slot.level = gain(to),
                         "pan" => slot.pan = to,
+                        "pitch" => slot.pitch = to,
                         "fade_in" => {
                             slot.fade_in = Some(
                                 Fade::of(Second(to.min(slot.length.0)))

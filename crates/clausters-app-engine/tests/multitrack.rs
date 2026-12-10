@@ -84,6 +84,7 @@ fn read(multitrack: &Multitrack, path: &str, rate: f64, frames: usize, n: usize)
         }),
     )]);
     let list = PlacedList {
+        tier: Default::default(),
         regions: track.regions.into(),
         sources: Arc::new(sources),
         frames: track.frames,
@@ -272,6 +273,7 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
         reader: 1,
         revision: 1,
         list: HeldList::Placed(PlacedList {
+            tier: Default::default(),
             regions: track.regions.into(),
             sources: Arc::new(sources),
             frames: track.frames,
@@ -957,6 +959,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         reader: placed.region.0,
         revision: 1,
         list: HeldList::Placed(PlacedList {
+            tier: Default::default(),
             regions: vec![placed.clone()].into(),
             sources: Arc::new(sources.clone()),
             frames,
@@ -1022,7 +1025,13 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
     let step = clausters_editing::render::render(
         &job,
         SR,
-        clausters_editing::render::takes(&job.multitrack, SR, &shapes, &Arc::new(sources)),
+        clausters_editing::render::takes(
+            &job.multitrack,
+            Default::default(),
+            SR,
+            &shapes,
+            &Arc::new(sources),
+        ),
         HashMap::from([(
             "mono_halve".to_string(),
             EffectDef {
@@ -1118,6 +1127,7 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
         reader: placed.region.0,
         revision: 1,
         list: HeldList::Placed(PlacedList {
+            tier: Default::default(),
             regions: vec![placed.clone()].into(),
             sources: Arc::new(sources),
             frames,

@@ -400,6 +400,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("split_transients", &[], "Split at the transients"),
     verb("strip_silence", &[], "Strip silence..."),
     verb("reverse", &[], "Reverse"),
+    verb("keep_pitch", &[], "Keep the pitch"),
+    verb("keep_formants", &[], "Keep the formants"),
     verb("channels_normal", &[], "Channels as recorded"),
     verb("channels_swap", &[], "Swap the channels"),
     verb("channels_mono", &[], "Mono"),

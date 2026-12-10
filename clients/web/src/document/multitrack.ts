@@ -1382,6 +1382,25 @@ export class Region extends Held {
     }
 
     /**
+     * **Whether it is kept at its pitch**: its playrate changes how long it
+     * lasts and not how high it sounds. Changed by the editor's `keepPitch`
+     * and `stretch`.
+     */
+    get keepPitch(): boolean {
+        return this.#fields().keep_pitch === true;
+    }
+
+    /** **Its transposition**, in semitones, over what its playrate does to its pitch. Changed by the editor's `transpose`. */
+    get pitch(): number {
+        return Number(this.#fields().pitch ?? 0);
+    }
+
+    /** **Whether its formants are kept** when it is transposed. Changed by the editor's `keepFormants`. */
+    get formants(): boolean {
+        return this.#fields().formants === true;
+    }
+
+    /**
      * **How its source's channels reach its outputs**, or `null` for as
      * recorded: a list of source channels per output (`-1` silent), or a list
      * of gains per output (a negative gain inverts the polarity). Changed by

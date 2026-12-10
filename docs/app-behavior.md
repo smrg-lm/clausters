@@ -269,7 +269,7 @@ code that keeps it lives.
   start, its rate, its laps), so it zooms down to the samples and reads
   past its summary as that window does. A join is a take made of parts,
   drawn the same way. The multitrack draws only what is its own around the
-  picture: the box's frame, fades, label and grips, the curves, the
+  picture: the box's frame, fades and label, the curves, the
   selection and the cursor, over the picture.
 
 - **Four words, each its own question.** A **view** is one picture of an

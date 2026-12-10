@@ -246,20 +246,16 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The multitrack, whole: `X67`**
-  *(`crates/clausters-document/PLAN.md`, "The multitrack whole: what the
-  field's editors agree on", and `crates/clausters-apps/PLAN.md`, "The
-  multitrack editor, whole")*. The design is in the first: one track over
-  three relations, a region's facets and the behaviour table, curves by
-  owner and port, the area and the policies, effects as defs in one catalog,
-  routing, link sets, render as one verb. What is left is `X67` (stretch,
-  pitch and resampling), which opens on its survey. The parts of `X66`
-  left for later are the apps plan's Future directions "Take lanes drawn as
-  rows of the timeline", "The chain of sections played live", "Sections and
-  curve regions drawn where they are", "A section copied carries the lane
-  each track plays" and "The loudness of a master past stereo, and its
-  integrated reading", taken with the next pass over the timeline's
-  drawing.
+- ⬜ **The multitrack's open entries, each with the pass that touches it**
+  *(`crates/clausters-apps/PLAN.md`, Future directions and Found by use)*.
+  The multitrack's milestones are done (its two tracks closed, "The
+  multitrack whole: what the field's editors agree on" and "The multitrack
+  editor, whole"). What `X66` left for later is the apps plan's Future
+  directions "Take lanes drawn as rows of the timeline", "The chain of
+  sections played live", "Sections and curve regions drawn where they are",
+  "A section copied carries the lane each track plays" and "The loudness of
+  a master past stereo, and its integrated reading", taken with the next
+  pass over the timeline's drawing.
   The gaps the region verbs left are taken beside the phase that touches
   them: "A box does not draw its channel matrix" and "The text inside a
   reversed box is mirrored" with the next pass over the box's picture, "A
@@ -269,9 +265,10 @@ its plan; the plan is where its acceptance is read.
   mixer's gaps ("A folder does not collapse in the view", "A meter reads
   after the fader only", "The master's width is not chosen in the window",
   "A group shares no height, lanes, sends or inserts") are taken together,
-  as one pass over the strips, after `X67`; "A script cannot show a
-  box's processes in the effects panel" goes with "A hand adds no curve
-  over an effect's control", the next pass over the effects panel.
+  as one pass over the strips; "A script cannot show a box's processes in
+  the effects panel" goes with "A hand adds no curve over an effect's
+  control", the next pass over the effects panel. The server plan's Future
+  direction "A UGen over the stretch tiers" waits for a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

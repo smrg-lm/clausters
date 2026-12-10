@@ -2469,3 +2469,42 @@ opened the project's marker as an empty multitrack, under its name.
 - `clausters-project.json` keeps its name: it is a folder's marker, read by
   name, and no application opens it.
 
+## A region's stretch is a way of reading it, in the core (2026-12-10)
+
+**Context.** The milestone that brought a region's time stretch and pitch
+shift asked for two tiers, a real-time one for what plays and an offline one
+for a render, "implemented in the server, the one place audio is
+processed". By then a region was no longer read by the server: since the
+second turn an editing application reads its takes itself, a region through
+the core's arithmetic (`clausters_core::takes::regions`) in the
+application's take reader, and the server plays the frames it is handed --
+live and in a render alike.
+
+**Decision.**
+
+- **The tiers are the core's** (`clausters_core::dsp::stretch`), and a
+  region whose pitch is not its speed is read through one of them by the
+  same reader that reads every region, natively and in a page. The server
+  gains nothing; a UGen over the tiers is a Future direction of its plan,
+  for a signal it does not hold whole.
+- **Which tier is the reader's**, named by the list it reads
+  (`PlacedList::tier`): a playback reads in real time, a render as its form
+  asks (`Render::tier`, real time by default, so a render is what was
+  heard unless asked otherwise, and then says so).
+- **The real-time tier locates anywhere.** A reader serves each channel of
+  a track on its own and from any frame a transport jumps to, so a tier
+  whose state is a chain (a slide that follows the last, a phase that
+  integrates every window) has to be planned so a frame is the same sample
+  however it was reached: WSOLA's slides are planned in blocks from a fixed
+  start, and planned once on the channels' sum. The offline tier keeps its
+  chain, runs from the region's start, and starts again when a reader goes
+  back.
+- **A region read as a tape is read as before.** Neither tier touches a
+  region whose pitch is its speed, so the linear reading every reader of a
+  buffer makes, and everything that played, stays bit for bit.
+
+**Consequence.** The stretch is heard wherever the multitrack is, a page
+included, with no message to a server, and an offline render's tier is a
+field of the render, not a second engine. A server that wants the same
+shift on a live input reads the same module.
+

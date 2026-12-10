@@ -585,6 +585,102 @@ fn amplitude_db(amplitude: f32) -> f32 {
     }
 }
 
+/// **A signal read at any position, through a windowed sinc**: the
+/// reconstruction a resampling at an arbitrary ratio reads, where
+/// [`Interpolator`] reads an integer grid and [`Interpolator::played`] the
+/// line a real-time reader draws between two samples.
+///
+/// The kernel is a sinc windowed by a Kaiser window, tabulated between its
+/// zero crossings and read between two entries of the table (Smith and
+/// Gossett's method), sixteen crossings each side at a Kaiser beta of eight.
+/// Its cutoff is a fraction of the input's Nyquist: one for
+/// a ratio that reads slower than the input (nothing to remove), and the
+/// ratio's inverse for one that reads faster, so the output does not alias.
+#[derive(Debug, Clone)]
+pub struct Sinc {
+    cutoff: f64,
+    table: Vec<f32>,
+}
+
+/// Zero crossings of [`Sinc`]'s kernel each side of its centre.
+const SINC_ZEROS: usize = 16;
+/// Entries of [`Sinc`]'s table between two zero crossings.
+const SINC_STEPS: usize = 512;
+/// The Kaiser window's beta under [`Sinc`]: side lobes about 80 dB down.
+const SINC_BETA: f64 = 8.0;
+
+impl Sinc {
+    /// **A reader of a signal read `step` input samples a sample**: its
+    /// cutoff the input's Nyquist, or lowered to the output's.
+    pub fn for_step(step: f64) -> Sinc {
+        Sinc::new(if step.abs() > 1.0 {
+            1.0 / step.abs()
+        } else {
+            1.0
+        })
+    }
+
+    /// A reader whose cutoff is `cutoff` of the input's Nyquist (at most
+    /// one).
+    pub fn new(cutoff: f64) -> Sinc {
+        let cutoff = cutoff.clamp(1e-3, 1.0);
+        let n = SINC_ZEROS * SINC_STEPS;
+        let i0 = |x: f64| {
+            // the modified Bessel function of order zero, by its series
+            let (mut sum, mut term, mut k) = (1.0f64, 1.0f64, 1.0f64);
+            loop {
+                term *= (x / (2.0 * k)) * (x / (2.0 * k));
+                sum += term;
+                if term < sum * 1e-12 {
+                    return sum;
+                }
+                k += 1.0;
+            }
+        };
+        let norm = i0(SINC_BETA);
+        let table = (0..=n)
+            .map(|i| {
+                let u = i as f64 / SINC_STEPS as f64;
+                let sinc = if i == 0 {
+                    1.0
+                } else {
+                    (core::f64::consts::PI * u).sin() / (core::f64::consts::PI * u)
+                };
+                let x = u / SINC_ZEROS as f64;
+                let window = i0(SINC_BETA * (1.0 - x * x).max(0.0).sqrt()) / norm;
+                (sinc * window) as f32
+            })
+            .collect();
+        Sinc { cutoff, table }
+    }
+
+    /// **How far the kernel reaches**, in input samples each side.
+    pub fn reach(&self) -> usize {
+        (SINC_ZEROS as f64 / self.cutoff).ceil() as usize
+    }
+
+    /// **The signal at position `pos`**, its samples read through `sample`
+    /// (an input index in, its value out).
+    pub fn at(&self, pos: f64, sample: impl Fn(i64) -> f32) -> f32 {
+        let reach = self.reach() as i64;
+        let centre = pos.floor() as i64;
+        let steps = SINC_STEPS as f64;
+        let last = self.table.len() - 1;
+        let mut acc = 0.0f64;
+        for n in (centre - reach + 1)..=(centre + reach) {
+            let u = (pos - n as f64).abs() * self.cutoff * steps;
+            let i = u as usize;
+            if i >= last {
+                continue;
+            }
+            let frac = (u - i as f64) as f32;
+            let h = self.table[i] + frac * (self.table[i + 1] - self.table[i]);
+            acc += f64::from(h) * f64::from(sample(n));
+        }
+        (acc * self.cutoff) as f32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1013,5 +1109,43 @@ mod played_tests {
                 "at {frac}: {got}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod sinc_tests {
+    use super::*;
+
+    fn tone(f: f64) -> impl Fn(i64) -> f32 {
+        move |n| (core::f64::consts::TAU * f * n as f64).sin() as f32
+    }
+
+    /// **Between the samples it is the signal**: a tone read at any
+    /// position, well below Nyquist, is the tone there.
+    #[test]
+    fn it_reads_a_tone_between_its_samples() {
+        let sinc = Sinc::new(1.0);
+        let f = 0.05;
+        for pos in [100.0, 100.25, 100.5, 333.875] {
+            let want = (core::f64::consts::TAU * f * pos).sin() as f32;
+            let got = sinc.at(pos, tone(f));
+            assert!((got - want).abs() < 1e-3, "{pos}: {got} against {want}");
+        }
+    }
+
+    /// **Read faster, what would alias is removed**: a tone above the
+    /// output's Nyquist, read two input samples a sample, is 60 dB down.
+    #[test]
+    fn a_tone_past_the_output_nyquist_is_removed() {
+        let sinc = Sinc::for_step(2.0);
+        let f = 0.35;
+        let peak = (0..400)
+            .map(|k| sinc.at(1000.0 + 2.0 * k as f64 + 0.3, tone(f)).abs())
+            .fold(0.0f32, f32::max);
+        assert!(peak < 1e-3, "{peak}");
+        let kept = (0..400)
+            .map(|k| sinc.at(1000.0 + 2.0 * k as f64 + 0.3, tone(0.1)).abs())
+            .fold(0.0f32, f32::max);
+        assert!((kept - 1.0).abs() < 0.02, "{kept}");
     }
 }

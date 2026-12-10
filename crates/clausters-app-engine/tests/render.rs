@@ -36,6 +36,24 @@ fn constant(name: &str, level: f32) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// A mono float file of a tone at `freq`, a second long.
+fn tone(name: &str, freq: f64) -> String {
+    let path = std::env::temp_dir().join(format!("mt-render-{name}-{}.wav", std::process::id()));
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SR as u32,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for f in 0..FRAMES {
+        let x = (std::f64::consts::TAU * freq * f as f64 / SR).sin() * 0.5;
+        w.write_sample(x as f32).unwrap();
+    }
+    w.finalize().unwrap();
+    path.to_string_lossy().into_owned()
+}
+
 /// A mono track `id` playing source 1 from `at` for half a second, at
 /// `level` on its fader, with butt edges.
 fn track(id: u64, at: f64, level: f64) -> Track {
@@ -97,7 +115,7 @@ fn rendered(
     let step = score(
         job,
         SR,
-        takes(&job.multitrack, SR, &shapes, &sources),
+        takes(&job.multitrack, render.tier, SR, &shapes, &sources),
         HashMap::new(),
         Vec::new(),
         &Output {
@@ -252,7 +270,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
     let step = score(
         &job,
         SR,
-        takes(&job.multitrack, SR, &shapes, &sources),
+        takes(&job.multitrack, Default::default(), SR, &shapes, &sources),
         HashMap::from([(
             "mono_halve".to_string(),
             EffectDef {
@@ -295,4 +313,54 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
     );
     std::fs::remove_file(out).unwrap();
     std::fs::remove_file(path).unwrap();
+}
+
+/// The frequency of `x`, by its upward zero crossings.
+fn frequency(x: &[f32]) -> f64 {
+    let ups: Vec<usize> = (1..x.len())
+        .filter(|&i| x[i - 1] < 0.0 && x[i] >= 0.0)
+        .collect();
+    SR * (ups.len() - 1) as f64 / (ups[ups.len() - 1] - ups[0]) as f64
+}
+
+/// **A region stretched is rendered at its pitch, in either tier**: half a
+/// second of a tone stretched to a second plays a second at 440 Hz, read
+/// in grains as heard or by the offline tier.
+#[test]
+fn a_stretched_region_renders_at_its_pitch_in_both_tiers() {
+    let path = tone("stretched", 440.0);
+    let mut multitrack = Multitrack {
+        channels: 1,
+        tracks: vec![track(10, 0.0, 1.0)],
+        ..Multitrack::default()
+    };
+    let edits = clausters_document::multitrack::regions::stretch(&multitrack, &[NodeId(12)], 2.0)
+        .expect("it stretches");
+    for edit in &edits {
+        clausters_document::multitrack::edit::apply(
+            &mut multitrack,
+            edit,
+            &clausters_document::intent::Against::unstated(),
+            &clausters_document::intent::Rules::none(),
+        );
+    }
+    let region = &multitrack.tracks[0].take_lanes[0].regions[0];
+    assert_eq!(region.length, Second(1.0));
+    assert!(region.keep_pitch);
+    for tier in [
+        clausters_core::dsp::stretch::Tier::RealTime,
+        clausters_core::dsp::stretch::Tier::Offline,
+    ] {
+        let render = Render {
+            tier,
+            ..Render::mixdown()
+        };
+        let (samples, channels) = rendered(&multitrack, &render, 0, &path);
+        let mono: Vec<f32> = samples.chunks(channels).map(|f| f[0]).collect();
+        let f = frequency(&mono[6_000..42_000]);
+        assert!((f - 440.0).abs() < 2.0, "{tier:?}: {f} Hz");
+        let rms = (mono[6_000..42_000].iter().map(|v| v * v).sum::<f32>() / 36_000.0).sqrt();
+        assert!(rms > 0.1, "{tier:?}: it sounds, {rms}");
+    }
+    std::fs::remove_file(&path).unwrap();
 }
