@@ -1080,6 +1080,19 @@ impl Fixture {
     }
 }
 
+/// The first node of `tree`, depth first, that `wanted` takes.
+fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+    if wanted(tree) {
+        return Some(tree);
+    }
+    let children = match tree {
+        Value::Array(list) => list.iter().collect::<Vec<_>>(),
+        Value::Object(map) => map.values().collect(),
+        _ => Vec::new(),
+    };
+    children.into_iter().find_map(|c| find(c, wanted))
+}
+
 fn shows_close_form(ran: &Ran) -> bool {
     ran.effects.iter().any(|effect| {
         effect["kind"] == "echo"
@@ -3415,6 +3428,26 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["mx:0:level"])));
     assert!(window.contains(r#""Master""#), "the master's strip");
+    // **a strip under the tracks, scrolled sideways only**: the mixer's
+    // sections side by side, the master's strip first
+    f.gesture(39, 30, "routing_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    let band = find(&window, &|n| n["type"] == "plane" && n["axis"] == "x").expect("the band");
+    assert_eq!(band["flow"], "row");
+    assert!(band.get("h").is_none(), "as tall as its sections");
+    let titles: Vec<&str> = band["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["title"].as_str())
+        .collect();
+    assert_eq!(titles, ["Mixer", "Routing", "Groups"]);
+    let strips = &band["children"][0]["children"];
+    let first = find(strips, &|n| n["frame"] == true).expect("a strip");
+    assert_eq!(first["children"][0]["text"], "Master", "the master first");
+    let grid = find(&band["children"][1], &|n| n["flow"] == "grid").expect("a grid");
+    assert_eq!(grid["children"][0]["text"], "From / To");
+    f.gesture(39, 31, "routing_panel", json!([]));
 
     // a group from a send of the first track, by a script
     f.gesture(

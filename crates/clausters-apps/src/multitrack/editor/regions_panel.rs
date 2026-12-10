@@ -144,9 +144,6 @@ fn color_index(region: &Region) -> usize {
         .unwrap_or(0)
 }
 
-/// How tall the mixer stands under the tracks, to begin with.
-const MIXER_HEIGHT: f64 = 300.0;
-
 impl MultitrackEditor {
     /// Whether the inspector is shown.
     #[must_use]
@@ -314,9 +311,7 @@ impl MultitrackEditor {
     /// tells which boxes the hand holds.
     pub(super) fn compose_inspector(&self, def: &mut Value, widget: i32, ruler: i32) {
         let column = self.right_column();
-        let mixer = self
-            .mixer_section()
-            .and_then(|section| crate::panels::band(vec![section], MIXER_HEIGHT));
+        let mixer = crate::panels::band(self.mixer_sections());
         if column.is_none() && mixer.is_none() {
             return;
         }

@@ -189,7 +189,7 @@ impl MultitrackEditor {
                     )),
                 )]),
             ));
-            for (part, label) in SHARED {
+            for (part, _) in SHARED {
                 let on = match part {
                     "edit" | "height" | "lanes" => {
                         edit_of(part).is_some_and(|e| set.edit.contains(&e))
@@ -198,10 +198,11 @@ impl MultitrackEditor {
                     "active" => set.active,
                     part => mix_of(part).is_some_and(|m| set.mix.contains(&m)),
                 };
+                // unlabelled: its column's heading names it
                 out.push((
                     group_name(n, part),
                     "toggle",
-                    props(&[("label", json!(label)), ("value", json!(u8::from(on)))]),
+                    props(&[("value", json!(u8::from(on)))]),
                 ));
             }
             out.push((
@@ -214,7 +215,7 @@ impl MultitrackEditor {
     }
 
     /// **The groups' part of the mixer**: what makes one, the quick link,
-    /// and a row per group.
+    /// and a table of the groups, what each shares named over its column.
     pub(super) fn groups_part(&self, widget: &dyn Fn(&str) -> Option<Value>) -> Vec<Value> {
         let row = |widgets: Vec<Option<Value>>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4, "hug": true,
@@ -222,12 +223,28 @@ impl MultitrackEditor {
         };
         let mut part = vec![row(vec![widget(GROUP), widget(VCA), widget(QUICK)])];
         let count = self.multitrack().links.len().min(GROUPS);
-        for n in 0..count {
-            let mut widgets = vec![widget(&group_name(n, "name"))];
-            widgets.extend(SHARED.iter().map(|(p, _)| widget(&group_name(n, p))));
-            widgets.push(widget(&group_name(n, "remove")));
-            part.push(row(widgets));
+        if count == 0 {
+            part.push(json!({"type": "label", "muted": 1,
+                "text": "No groups: hold boxes on the tracks to group, then group them"}));
+            return part;
         }
+        // **a table**: what a group shares named once over its column, and
+        // each group a row of switches under those names
+        let head = |text: &str| json!({"type": "label", "text": text, "muted": 1});
+        let mut table = vec![head("Group")];
+        table.extend(SHARED.iter().map(|(_, label)| head(label)));
+        table.push(head(""));
+        for n in 0..count {
+            table.extend(widget(&group_name(n, "name")));
+            table.extend(SHARED.iter().filter_map(|(p, _)| widget(&group_name(n, p))));
+            table.extend(widget(&group_name(n, "remove")));
+        }
+        part.push(
+            json!({"type": "layout", "flow": "grid", "cols": SHARED.len() + 2,
+            "margin": 0, "gap": 4, "hug": true, "children": table}),
+        );
+        part.push(json!({"type": "label", "muted": 1,
+            "text": "A switch on: what is done to one track of the group is done to the others"}));
         part
     }
 

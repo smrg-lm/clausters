@@ -207,6 +207,13 @@ code that keeps it lives.
   inside it and parted by a line, as a menu's groups are
   (`clausters_apps::panels::parted`). Two titled sections folding apart
   would read as two panels.
+- **A panel under the work is seen at its whole height.** The multitrack's
+  mixer and the sections beside it (routing, groups) stand side by side on
+  a strip that scrolls sideways only and is as tall as they are
+  (`clausters_apps::panels::band`); the work above gives way, and the
+  window's minimum holds the strip. A panel there that scrolled down, or
+  panned both ways, hid the foot of every strip. *(Found 2026-12-10, the
+  user.)*
 - **The pointer says what a press will do, before the press.** Over text
   a press puts a caret in or selects, the I-beam (a field, the code, the
   post window's lines, a documentation page's text, a sweep over samples);

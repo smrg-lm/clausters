@@ -112,6 +112,14 @@ const PARTS: &[&str] = &[
     "output",
 ];
 
+/// **One section of the mixer's band**: `children` in a column under
+/// `title`, which folds it, as wide as they are.
+fn section(title: &str, children: Vec<Value>) -> Value {
+    let mut section = crate::panels::section(title, false, children);
+    section.insert("flow".into(), json!("col"));
+    Value::Object(section)
+}
+
 fn strip_name(n: usize, part: &str) -> String {
     format!("{PREFIX}:{n}:{part}")
 }
@@ -595,12 +603,13 @@ impl MultitrackEditor {
             .collect()
     }
 
-    /// **The mixer**, under the tracks: a row of strips and the master's,
-    /// and the routing grid under them when it is shown; `None` when it is
-    /// hidden or the holder numbered none of its widgets.
-    pub(super) fn mixer_section(&self) -> Option<Value> {
+    /// **The mixer's sections**, side by side under the tracks: the strips,
+    /// the master's first, then the routing grid when it is shown, then the
+    /// groups; none when the mixer is hidden or the holder numbered none of
+    /// its widgets.
+    pub(super) fn mixer_sections(&self) -> Vec<Value> {
         if !self.mixer_panel || !self.has_document() || !self.dialogs.ids.contains_key(PAGE) {
-            return None;
+            return Vec::new();
         }
         let shown = self.mixer_shown();
         let widget = |name: &str| -> Option<Value> {
@@ -625,7 +634,25 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 2,
                 "h": FADER_HEIGHT, "children": ([level, meter].into_iter().flatten().collect::<Vec<_>>())})
         };
-        let mut strips: Vec<Value> = Vec::new();
+        // **the master first**, on the left, where the strips begin
+        let master = |part: &str| widget(&format!("{MASTER}:{part}"));
+        let lufs = master("lufs").map(|meter| {
+            json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
+                "h": FADER_HEIGHT, "children": [
+                    {"type": "label", "text": "LUFS", "muted": 1}, meter]})
+        });
+        let mut strips: Vec<Value> = vec![strip(
+            json!({"type": "label", "text": "Master"}),
+            vec![
+                master("fx"),
+                master("width"),
+                master("pan"),
+                Some(row(vec![
+                    Some(fader(master("level"), master("meter"))),
+                    lufs,
+                ])),
+            ],
+        )];
         let page = self.mixer_page();
         let vcas = self.vca_tracks();
         for (n, (_, track)) in page.iter().enumerate() {
@@ -665,58 +692,44 @@ impl MultitrackEditor {
             ]);
             strips.push(strip(at("name").unwrap_or(Value::Null), children));
         }
-        let master = |part: &str| widget(&format!("{MASTER}:{part}"));
-        let lufs = master("lufs").map(|meter| {
-            json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
-                "h": FADER_HEIGHT, "children": [
-                    {"type": "label", "text": "LUFS", "muted": 1}, meter]})
-        });
-        strips.push(strip(
-            json!({"type": "label", "text": "Master"}),
-            vec![
-                master("fx"),
-                master("width"),
-                master("pan"),
-                Some(row(vec![
-                    Some(fader(master("level"), master("meter"))),
-                    lufs,
-                ])),
-            ],
-        ));
-        let mut parts: Vec<(&str, Vec<Value>)> = Vec::new();
-        if let Some(page) = widget(PAGE) {
-            parts.push(("", vec![page]));
-        }
-        parts.push((
-            "Strips",
-            vec![
-                json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
-                "hug": true, "children": strips}),
-            ],
-        ));
+        let mut mixer = Vec::new();
+        mixer.extend(widget(PAGE));
+        mixer.push(
+            json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
+            "hug": true, "children": strips}),
+        );
+        let mut sections = vec![section("Mixer", mixer)];
         if self.routing_panel {
-            let buses = self.multitrack().buses.clone();
-            let columns = DESTINATIONS.min(buses.len() + 1);
-            let mut grid = vec![json!({"type": "label", "text": ""})];
-            grid.push(json!({"type": "label", "text": "Master"}));
-            grid.extend(
-                bus_labels(&buses)
-                    .into_iter()
-                    .take(columns - 1)
-                    .map(|l| json!({"type": "label", "text": l})),
-            );
-            for (n, (_, track)) in page.iter().enumerate() {
-                grid.push(json!({"type": "label", "text": picture::label(track)}));
-                grid.extend((0..columns).filter_map(|c| widget(&cell_name(n, c))));
-            }
-            parts.push((
-                "Routing",
-                vec![json!({"type": "layout", "cols": columns + 1, "margin": 0,
-                    "gap": 2, "hug": true, "children": grid})],
-            ));
+            sections.push(section("Routing", self.routing_part(&page, &widget)));
         }
-        parts.push(("Groups", self.groups_part(&widget)));
-        crate::panels::parted_section("Mixer", parts)
+        sections.push(section("Groups", self.groups_part(&widget)));
+        sections
+    }
+
+    /// **The routing grid**: a row per track of the page against a column
+    /// per destination, the master and each bus, each named over its
+    /// column; a cell is lit where the track reaches that destination, by
+    /// its output or a send, and a press routes it there or takes it away.
+    fn routing_part(
+        &self,
+        page: &[(usize, Track)],
+        widget: &dyn Fn(&str) -> Option<Value>,
+    ) -> Vec<Value> {
+        let buses = self.multitrack().buses.clone();
+        let columns = DESTINATIONS.min(buses.len() + 1);
+        let head = |text: String| json!({"type": "label", "text": text, "muted": 1});
+        let mut grid = vec![head("From / To".into()), head("Master".into())];
+        grid.extend(bus_labels(&buses).into_iter().take(columns - 1).map(head));
+        for (n, (_, track)) in page.iter().enumerate() {
+            grid.push(json!({"type": "label", "text": picture::label(track)}));
+            grid.extend((0..columns).filter_map(|c| widget(&cell_name(n, c))));
+        }
+        vec![
+            json!({"type": "label", "muted": 1,
+                "text": "A lit cell: the track reaches it, by its output or a send"}),
+            json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
+                "gap": 4, "hug": true, "children": grid}),
+        ]
     }
 
     /// **What the mixer is corrected with**, when what it shows moved.

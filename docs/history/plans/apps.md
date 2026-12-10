@@ -5834,3 +5834,33 @@ default and absolutely with a modifier, as the field does.
   chain back; a quick link does the same in the window. The groups'
   rows have the three toggles, and both clients' `LinkSet` the `height`
   field and the two mix names.
+- ✅ **The mixer scrolls away with the panel under the multitrack**
+  *(2026-12-10, the user)*. The mixer, the routing and the other
+  sections under the timeline sit in one panel whose contents scroll, so
+  the strips can be scrolled out of sight and are not seen whole.
+  **What is wanted:** the mixer is a fixed section, always shown at its
+  whole height and scrolled horizontally, on the left; the routing and
+  the other options are sections added to its right. The master is the
+  first strip, on the left, and the other strips follow it as they do
+  now; neither the master nor its panel can be dragged about in two
+  dimensions. The sections beside it are read badly too: the routing
+  view is a stack of check boxes and nothing on it says what is routed
+  where, and the groups' buttons say nothing of what they do and may not
+  work as they should, so both are redrawn as the mixer is.
+  **Fixed 2026-12-10.** What was wrong: the panel was a plane 300 pixels
+  tall that panned both ways, half a viewport past its content, with the
+  mixer's strips, the routing and the groups stacked in one section; the
+  routing grid declared its columns but no grid flow, so the host stacked
+  every heading, name and cell in one column; and the groups' switches
+  were a long row, each labelled, with nothing lining them up. The panel
+  is now a strip that pans along x only and is as tall as its sections
+  (`panels::band`): the host gives a plane that pans one way the other
+  axis of what it flows, natural and floor, so it is never cut short and
+  the window's minimum holds it, and with no divider above it the tracks
+  give way. The sections stand side by side: the Mixer, the master's strip
+  first; the Routing, a grid of the tracks against the master and the
+  buses, each named over its column, with what a lit cell means; and the
+  Groups, a table of what a group may share named once over its column,
+  a row of switches per group. The switches were checked by clicking them
+  in a headless window: each sets what its column names, and a fader
+  moved on a member moves the others while Gain is on.

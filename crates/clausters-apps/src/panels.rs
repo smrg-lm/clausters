@@ -104,22 +104,23 @@ pub fn parted_section(title: &str, parts: Vec<(&str, Vec<Value>)>) -> Option<Val
     Some(Value::Object(section))
 }
 
-/// **A panel under the work**: its `sections` on a plane `height` tall that
-/// scrolls both ways, as wide and as long as they are -- a row of strips is
-/// wider than a window. `None` when there is no section.
-pub fn band(sections: Vec<Value>, height: f64) -> Option<Value> {
+/// **A panel under the work**: its `sections` side by side on a strip
+/// that scrolls along x only and is as tall as they are, so every section
+/// is seen at its whole height and a row of them wider than the window is
+/// reached by scrolling it. `None` when there is no section.
+pub fn band(sections: Vec<Value>) -> Option<Value> {
     if sections.is_empty() {
         return None;
     }
     let name = format!("{} panel", sections[0]["title"].as_str().unwrap_or(""));
     let mut band = json!({
         "type": "plane",
-        "flow": "col",
-        "axis": "both",
+        "flow": "row",
+        "axis": "x",
         "zoom": false,
         "bars": true,
-        "h": height,
         "margin": MARGIN,
+        "gap": MARGIN,
         "pack": true,
         "children": sections,
     });
@@ -138,8 +139,10 @@ pub enum Side {
     Below,
 }
 
-/// **`panel` beside `work`**, on `side`, with a divider a drag moves between
-/// them: the work keeps the weight it had, and the pair takes the whole of it.
+/// **`panel` beside `work`**, on `side`: the work keeps the weight it had,
+/// and the pair takes the whole of it. Left or right, a divider a drag moves
+/// stands between them; below, the panel is a [`band`] as tall as what it
+/// shows, and the work takes the rest.
 pub fn beside(work: Value, panel: Value, side: Side) -> Value {
     let (flow, children) = match side {
         Side::Left => ("row", vec![panel, work]),
@@ -150,7 +153,7 @@ pub fn beside(work: Value, panel: Value, side: Side) -> Value {
         "type": "layout",
         "flow": flow,
         "margin": 0,
-        "split": true,
+        "split": side != Side::Below,
         "weight": 1,
         "children": children,
     })

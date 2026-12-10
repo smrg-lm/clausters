@@ -252,10 +252,7 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The mixer's panel**, asked by the user before the rest: the apps
-     plan's Found by use "The mixer scrolls away with the panel under the
-     multitrack", with the routing view and the groups' buttons beside it.
-  2. **The timeline's drawing.** What `X66` left for later, the apps plan's
+  1. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "The chain of sections played live" and "The
      loudness of a master past stereo, and its integrated reading".
 

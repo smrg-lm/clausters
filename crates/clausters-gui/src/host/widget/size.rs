@@ -221,6 +221,17 @@ impl Widget {
                     .fold((0.0f32, 0.0f32), |(aw, ah), (w, h)| (aw.max(w), ah.max(h)));
                 (w + pad, h + pad)
             }
+            // **A plane that scrolls one way keeps what it flows the other
+            // way**, whole: nothing past that edge could be reached, so a
+            // strip scrolled along x is never shorter than its row as it
+            // wants to be drawn
+            WidgetKind::Scroll { view, .. } if view.axis != super::Axis::Both => {
+                let (w, h) = self.flowed_content(m, scale);
+                match view.axis {
+                    super::Axis::X => (0.0, h.unwrap_or(0.0)),
+                    _ => (w.unwrap_or(0.0), 0.0),
+                }
+            }
             WidgetKind::Scroll { .. } => (0.0, 0.0),
             kind => {
                 let wanted = kind.natural_size(m, scale);
@@ -409,6 +420,18 @@ impl Widget {
                         let floor = el.floor(m, scale);
                         (settle(floor.0, content.0), settle(floor.1, content.1))
                     }
+                }
+            }
+            // **A plane that scrolls along one axis takes the other from what
+            // it flows**: nothing past its edge across that axis could be
+            // reached, so a strip scrolled along x is as tall as its row and a
+            // column scrolled along y as wide as its widest child; along the
+            // axis it scrolls it stays the caller's.
+            WidgetKind::Scroll { view, .. } if view.axis != super::Axis::Both => {
+                let (w, h) = self.flowed_content(m, scale);
+                match view.axis {
+                    super::Axis::X => (None, h),
+                    _ => (w, None),
                 }
             }
             // Everything else wants what it always wanted: a `scroll` is a
@@ -986,6 +1009,39 @@ mod tests {
             wants(r#"{"type":"layout","flow":"row","hug":1,"children":[{"type":"slider"}]}"#);
         assert_eq!(w, None, "the slider spans its track, so the row does too");
         assert!(h.is_some(), "and it still knows how thick it is");
+    }
+
+    /// **A plane that scrolls one way takes the other from its content**: a
+    /// row scrolled along x is as tall as the row and elastic along it, a
+    /// column scrolled along y as wide as its widest child; a plane free on
+    /// both stays elastic on both.
+    #[test]
+    fn a_plane_scrolled_one_way_is_its_content_the_other() {
+        let (w, h) = wants(
+            r#"{"type":"layout","flow":"col","hug":1,"margin":0,"children":[{"type":"plane","flow":"row",
+                "axis":"x","margin":3,"children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#,
+        );
+        assert_eq!((w, h), (None, Some(56.0)));
+        // and never shorter than its row, nor narrower than nothing along it
+        let strip = tree(
+            r#"{"type":"plane","flow":"row","axis":"x","margin":3,
+                "children":[{"type":"label","text":"a","w":40,"h":50}]}"#,
+        );
+        let (w, h) = strip.min_size(&Metrics::default(), 1.0);
+        assert_eq!(w, 0.0);
+        assert!(h >= 56.0, "{h}");
+        let (w, h) = wants(
+            r#"{"type":"layout","flow":"row","hug":1,"margin":0,"children":[{"type":"plane","flow":"col",
+                "axis":"y","margin":0,"children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#,
+        );
+        assert_eq!((w, h), (Some(40.0), None));
+        assert_eq!(
+            wants(
+                r#"{"type":"layout","flow":"row","hug":1,"margin":0,"children":[{"type":"plane","flow":"row",
+                "children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#
+            ),
+            (None, None)
+        );
     }
 
     /// `hug` is asked of the **subtree**, not of one level: a plain panel
