@@ -290,6 +290,15 @@ impl App {
             let sound = json!({"verb": "sound", "window": true});
             out.push(self.act(editing, member, sound, 0, None));
         }
+        // **A def sent or removed is listed by the catalogs shown**
+        for member in editing.follow_defs() {
+            out.push(Ran {
+                member,
+                token: 0,
+                effects: vec![json!({"kind": "publish"})],
+                end: None,
+            });
+        }
         out
     }
 

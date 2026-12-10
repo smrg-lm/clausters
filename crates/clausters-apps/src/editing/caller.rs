@@ -243,6 +243,40 @@ impl Editing {
             .collect()
     }
 
+    /// **The catalogs shown read again when the engine's defs changed**: a
+    /// def sent or removed while an effects' or a processes' panel is shown
+    /// is listed there at once. Answers the members whose window is drawn
+    /// again; looked for only while a catalog is shown, and read only when
+    /// the defs changed.
+    pub fn follow_defs(&mut self) -> Vec<MemberId> {
+        // nothing is read while no catalog is shown
+        let shown: Vec<MemberId> = (0..self.seats.len() as MemberId)
+            .filter(|&member| match self.member_mut(member) {
+                Some(Member::Multitrack(editor)) => editor.effects_panel(),
+                Some(Member::Audio(editor)) => editor.processes_panel(),
+                _ => false,
+            })
+            .collect();
+        let Some(engine) = self.engine.as_mut().filter(|_| !shown.is_empty()) else {
+            return Vec::new();
+        };
+        let stamp = engine.def_stamp();
+        if stamp == self.defs_seen {
+            return Vec::new();
+        }
+        self.defs_seen = stamp;
+        engine.read_defs(None);
+        let catalog = engine.defs();
+        for &member in &shown {
+            match self.member_mut(member) {
+                Some(Member::Multitrack(editor)) => editor.set_catalog(catalog.clone()),
+                Some(Member::Audio(editor)) => editor.set_catalog(catalog.clone()),
+                _ => {}
+            }
+        }
+        shown
+    }
+
     /// **What something else freed is made again**, in every application --
     /// a client's panic on the engine, a script's free: each playback that
     /// lost a node forgets what is gone and frees what is left, keeping its

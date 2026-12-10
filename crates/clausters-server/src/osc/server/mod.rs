@@ -641,6 +641,12 @@ impl OscServer {
         self.translator.mirror.revision()
     }
 
+    /// **A stamp of the defs held** (`CmdTranslator::def_stamp`): equal to
+    /// an earlier one, no def has come, gone or been sent again since.
+    pub fn def_stamp(&self) -> u64 {
+        self.translator.def_stamp()
+    }
+
     /// The handle and the translator at once, for an embedding application's
     /// command builder that sends as it builds (a lane fed ahead of its
     /// transport).

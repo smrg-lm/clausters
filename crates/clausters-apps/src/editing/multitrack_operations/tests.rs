@@ -41,6 +41,9 @@ impl HeldEngine for Engine {
     fn tree_revision(&self) -> u64 {
         0
     }
+    fn def_stamp(&self) -> u64 {
+        DEF_STAMP.load(Ordering::Relaxed)
+    }
     fn settle_freed(&mut self) {}
     fn control(&self, _: usize) -> f32 {
         0.0
@@ -56,6 +59,9 @@ impl HeldEngine for Engine {
                          {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]})]
     }
 }
+
+/// The engine's defs, as a test sends one.
+static DEF_STAMP: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct Disk {
@@ -3222,6 +3228,28 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
 }
 
 /// **A chain is edited by the hand and by a script, each one entry**: the
+/// **A def sent while the effects' panel is shown is listed at once**: the
+/// catalog is read again when the engine's defs changed, and only while a
+/// panel shows it.
+#[test]
+fn the_effects_panel_follows_the_defs_sent() {
+    let mut f = Fixture::new();
+    let measured = f.open("follow", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    f.gesture(39, 2, "effects_panel", json!([]));
+    assert!(f.editor().effects_panel());
+    f.editing.follow_defs();
+    assert!(f.editing.follow_defs().is_empty(), "nothing sent since");
+    DEF_STAMP.fetch_add(1, Ordering::Relaxed);
+    assert_eq!(f.editing.follow_defs(), vec![f.member], "drawn again");
+    assert!(f.editing.follow_defs().is_empty());
+    f.gesture(39, 3, "effects_panel", json!([]));
+    assert!(!f.editor().effects_panel());
+    DEF_STAMP.fetch_add(1, Ordering::Relaxed);
+    assert!(f.editing.follow_defs().is_empty(), "no panel, nothing read");
+}
+
 /// effects' panel reads the catalog when it opens, a script inserts on a
 /// track by its id, the panel's control sets a value and its bypass bypasses,
 /// a chain is copied to the master, and one undo puts back one edit.

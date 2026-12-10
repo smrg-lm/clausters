@@ -44,6 +44,42 @@ impl CmdTranslator {
     }
 
     /// The name of every def loaded, of every kind.
+    /// **A stamp of the defs held**: equal to an earlier one, no def has
+    /// come, gone or been sent again under its name since. What a catalog
+    /// shown while defs are sent follows them by, read without a counter at
+    /// each of the places the tables change.
+    pub fn def_stamp(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        // each def by its name and its identity, summed so the tables'
+        // order does not count
+        let one = |name: &str, def: *const ()| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            name.hash(&mut h);
+            (def as usize).hash(&mut h);
+            h.finish()
+        };
+        let mut stamp = 0u64;
+        #[cfg(feature = "synth")]
+        for (name, def) in &self.synth_defs {
+            stamp = stamp.wrapping_add(one(name, Arc::as_ptr(def).cast()));
+        }
+        #[cfg(feature = "faust")]
+        for (name, def) in &self.faust_defs {
+            stamp = stamp.wrapping_add(one(name, Arc::as_ptr(def).cast()));
+        }
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        for (name, def) in &self.plugin_defs {
+            stamp = stamp.wrapping_add(one(name, Arc::as_ptr(def).cast()));
+        }
+        for (name, def) in &self.graph_defs {
+            stamp = stamp.wrapping_add(one(name, Arc::as_ptr(def).cast()));
+        }
+        stamp
+    }
+
     pub fn def_names(&self) -> Vec<String> {
         let mut all: Vec<String> = Vec::new();
         #[cfg(feature = "synth")]

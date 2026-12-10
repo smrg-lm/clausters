@@ -499,6 +499,8 @@ pub struct Editing {
     /// The engine's node tree as [`Self::recover`] last read it: nothing to
     /// look for while it has not changed.
     tree_seen: u64,
+    /// The engine's defs as [`Self::follow_defs`] last read them.
+    defs_seen: u64,
     /// What its audio members hand on by reference: the lists a window draws,
     /// the copies, the takes the histories name.
     shared: crate::audio::shared::Shared,
@@ -542,6 +544,7 @@ impl Editing {
             audio_playing: Default::default(),
             engine: None,
             tree_seen: 0,
+            defs_seen: 0,
             shared: Default::default(),
             outlines: Default::default(),
             scores: Default::default(),

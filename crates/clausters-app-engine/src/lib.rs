@@ -549,6 +549,12 @@ impl AppEngine {
         self.server.tree_revision()
     }
 
+    /// **A stamp of the defs the engine holds**: equal to an earlier one, no
+    /// def has come, gone or been sent again since.
+    pub fn def_stamp(&self) -> u64 {
+        self.server.def_stamp()
+    }
+
     /// The engine's handle, for what reads it directly: the transports'
     /// positions, the meters.
     pub fn handle(&self) -> &EngineHandle {

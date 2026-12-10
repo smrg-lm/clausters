@@ -239,6 +239,10 @@ impl HeldEngine for Readers {
         self.engine().tree_revision()
     }
 
+    fn def_stamp(&self) -> u64 {
+        self.engine().def_stamp()
+    }
+
     fn settle_freed(&mut self) {
         self.engine
             .lock()

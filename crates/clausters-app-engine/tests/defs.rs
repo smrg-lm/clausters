@@ -358,3 +358,20 @@ fn a_play_waits_for_its_faust_def() {
     assert_eq!(heard, 0.375);
     assert!(played.unfound().is_empty());
 }
+
+/// **The engine's defs are stamped**: a def sent changes the stamp, the same
+/// name sent again changes it again, and nothing sent leaves it -- what a
+/// catalog shown follows the defs by.
+#[test]
+fn a_def_sent_changes_the_stamp() {
+    let folder = Folder::new("app-stamp");
+    let played = Played::over(std::slice::from_ref(&folder.0));
+    let stamp = || played.app.lock().unwrap().def_stamp();
+    let empty = stamp();
+    assert_eq!(stamp(), empty, "nothing sent");
+    played.send("stamped", "0.25");
+    let sent = stamp();
+    assert_ne!(sent, empty, "a def came");
+    played.send("stamped", "0.5");
+    assert_ne!(stamp(), sent, "the same name sent again");
+}

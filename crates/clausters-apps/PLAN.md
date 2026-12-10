@@ -3804,10 +3804,6 @@ finished work, where a pending item reads as done.
   downmixes where it must, but nothing in the window sets it, and the
   application's engine is booted at its own width: choosing it means the
   engine reconfigured and rebooted.
-- ⬜ **The effects panel reads the catalog when it opens** *(2026-12-07,
-  landing `X62`)*. A def sent while the panel is shown is not listed until
-  it is shown again; the engine's store saying it changed (its tree
-  revision does, for nodes) would let it follow.
 - ⬜ **A box does not draw its channel matrix** *(2026-12-07, landing
   `X61`)*. A swapped, mono or polarity-inverted box sounds as its matrix
   says and is drawn with its take's channels as recorded, since the picture

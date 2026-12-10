@@ -5658,3 +5658,16 @@ default and absolutely with a modifier, as the field does.
   `add_curve`, takes that port and the value, so the hand and the handle
   make the same curve. Tested at the door, the host's menu and its
   message; the manual, the protocol and the effects example pair say it.
+
+- ✅ **The effects panel reads the catalog when it opens** *(2026-12-07,
+  landing `X62`)*. A def sent while the panel is shown is not listed until
+  it is shown again; the engine's store saying it changed (its tree
+  revision does, for nodes) would let it follow.
+  **Fixed 2026-12-10.** The engine stamps its defs (`def_stamp`, each
+  def's name and identity summed, so no counter has to be kept at the
+  fifteen places the tables change), and the application's turn, while
+  an effects' or a processes' panel is shown, reads the catalog again
+  when the stamp moved and draws those windows again
+  (`Editing::follow_defs`). A def sent, sent again or removed is listed
+  at once, in the multitrack's panel and the audio editor's alike;
+  nothing is read while no panel is shown.

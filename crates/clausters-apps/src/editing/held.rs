@@ -61,6 +61,12 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     /// How many times the engine's node tree has changed: equal to an
     /// earlier reading, no node has come or gone since.
     fn tree_revision(&self) -> u64;
+    /// **A stamp of the defs it holds**: equal to an earlier one, no def has
+    /// come, gone or been sent again since. An engine that cannot say
+    /// answers always the same, and a catalog then follows nothing.
+    fn def_stamp(&self) -> u64 {
+        0
+    }
     /// What a client freed has been looked at: every playback that lost a
     /// node has made it again.
     fn settle_freed(&mut self);
