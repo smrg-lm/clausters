@@ -861,9 +861,17 @@ class MultitrackEditor(Marking, HostedEditor):
             args["into"] = _chain_owner(args["into"])
         return self._region_verb(verb, None, **args)
 
-    def show_effects(self, owner) -> bool:
+    def show_effects(self, owner, *, processes: bool = False) -> bool:
         """**Show the chain of** ``owner`` in the effects' panel: the
-        master (``"master"``), a track or a region. No edit."""
+        master (``"master"``), a track or a region. With ``processes``, the
+        processes of the region ``owner`` instead
+        (`clausters.document.Region.processes`), which a render sets and the
+        panel shows to be read. No edit."""
+        if processes:
+            from clausters.document import Region
+            if not isinstance(owner, Region):
+                raise TypeError("only a Region has processes")
+            return self._region_verb("show_effects", None, owner={"processes": int(owner._id)})
         return self._effects_verb("show_effects", owner)
 
     def insert_effect(self, def_name: str, *, owner=None, at: "int | None" = None,

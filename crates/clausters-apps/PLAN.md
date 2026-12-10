@@ -3784,13 +3784,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A script cannot show a box's processes in the effects panel**
-  *(2026-12-09, landing `X65`)*. The panel's chain chooser offers a held
-  box's *processes*, and the window takes `{"processes": id}` as a chain's
-  owner, but neither client names that owner: `show_effects` and the
-  effects verbs take the master, a track or a region, so a script sets a
-  box's processes with `process` and cannot show or edit that chain as the
-  hand does. The example over the render leaves choosing it to the hand.
 - ⬜ **A hand adds no curve over an effect's control** *(2026-12-07,
   landing `X62`)*. A curve over `fx/<id>` is heard and a script adds one,
   but the menu over the tracks offers a curve over each strip control

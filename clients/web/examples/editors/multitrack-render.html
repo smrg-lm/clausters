@@ -51,9 +51,9 @@ of its history.
 What to do in the windows: <b>play</b> the multitrack, and the track plays its
 frozen render, the box darker than the chord in the mixdown; <b>unfreeze</b>
 the track (<code>F</code> in its header) and freeze it again, Ctrl+Z taking
-back each; unfrozen, click the box and choose its <i>processes</i> chain at the
-top of the <b>Effects panel</b>, then move the filter's <i>freq</i>, and each
-move renders the box again from its source; in the <b>audio editor</b>,
+back each; unfrozen, move the filter's <i>freq</i> in the box's
+<i>processes</i> chain, which the <b>Effects panel</b> shows, and each move
+renders the box again from its source; in the <b>audio editor</b>,
 select a part of the mixdown, change the filter in the Processes panel and
 press Process &gt; Apply processes.</div>
 
@@ -161,6 +161,7 @@ press Process &gt; Apply processes.</div>
         log(`frozen: ${track.frozen}`);
 
         await editor.setEffectsPanel(true);
+        await editor.showEffects(box, { processes: true }); // the box's processes, as the hand chooses them
 
         // ---- the mixdown in the audio editor ----
         // The same filter, applied to the whole take from the editor's own

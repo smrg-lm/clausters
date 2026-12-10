@@ -350,6 +350,14 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["timebase_stretched", {}]);
     await editor.lock("position");
     assert.deepEqual(sent(), ["lock_position", {}]);
+    // a chain is named by its owner, and a box's processes as the hand
+    // chooses them in the effects' panel
+    await editor.showEffects("master");
+    assert.deepEqual(sent(), ["show_effects", { owner: "master" }]);
+    const box = editor.multitrack!.viewOf(Region, 7);
+    await editor.showEffects(box, { processes: true });
+    assert.deepEqual(sent(), ["show_effects", { owner: { processes: 7 } }]);
+    assert.throws(() => editor.showEffects("master", { processes: true }), TypeError);
 });
 
 test("what the hand holds is the window's", async () => {

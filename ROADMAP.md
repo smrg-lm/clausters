@@ -252,12 +252,12 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The effects panel.** The apps plan's Found by use "A script cannot
-     show a box's processes in the effects panel", "A hand adds no curve
-     over an effect's control" and "The effects panel reads the catalog
-     when it opens", with the document plan's Found by use "An effect names
-     a plugin by its def alone" and "A FaustDef states no kind or tags":
-     all five are about how an effect is named, listed and reached.
+  1. **The effects panel.** The apps plan's Found by use "A hand adds no
+     curve over an effect's control" and "The effects panel reads the
+     catalog when it opens", with the document plan's Found by use "An
+     effect names a plugin by its def alone" and "A FaustDef states no
+     kind or tags": all four are about how an effect is named, listed and
+     reached.
   2. **The box's picture.** The apps plan's Found by use "A box does not
      draw its channel matrix" and "The text inside a reversed box is
      mirrored".

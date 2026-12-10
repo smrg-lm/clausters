@@ -294,6 +294,15 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("timebase_stretched", {})
     editor.lock("position")
     assert sent() == ("lock_position", {})
+    # a chain is named by its owner, and a box's processes as the hand
+    # chooses them in the effects' panel
+    editor.show_effects("master")
+    assert sent() == ("show_effects", {"owner": "master"})
+    box = editor.multitrack._view(Region, 7)
+    editor.show_effects(box, processes=True)
+    assert sent() == ("show_effects", {"owner": {"processes": 7}})
+    with pytest.raises(TypeError):
+        editor.show_effects("master", processes=True)
 
 
 def test_what_the_hand_holds_is_the_windows():

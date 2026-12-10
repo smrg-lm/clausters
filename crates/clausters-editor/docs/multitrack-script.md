@@ -677,7 +677,7 @@ Beside the members every application shares
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
 | `arrange_panel` | `arrangePanel()`, `setArrangePanel(on)` | the panel of sections, the chain, snapshots and take lanes |
-| `effects_panel`, `show_effects(owner)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner)` | the effects panel, and the chain it shows |
+| `effects_panel`, `show_effects(owner, processes=False)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner, { processes })` | the effects panel, and the chain it shows: a box's processes with `processes` |
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |

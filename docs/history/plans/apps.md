@@ -5627,3 +5627,18 @@ default and absolutely with a modifier, as the field does.
   `a_far_stretch_keeps_a_file_s_edges_clean` holds every reading's edges
   to its middle, and reads WSOLA's start 27 dB under the tone without the
   change.
+
+- ✅ **A script cannot show a box's processes in the effects panel**
+  *(2026-12-09, landing `X65`)*. The panel's chain chooser offers a held
+  box's *processes*, and the window takes `{"processes": id}` as a chain's
+  owner, but neither client names that owner: `show_effects` and the
+  effects verbs take the master, a track or a region, so a script sets a
+  box's processes with `process` and cannot show or edit that chain as the
+  hand does. The example over the render leaves choosing it to the hand.
+  **Fixed 2026-12-10.** `show_effects(region, processes=True)` in Python
+  and `showEffects(region, { processes: true })` on the web name the
+  owner the panel's chooser offers (`{"processes": id}`), and refuse
+  anything but a region; the render example pair shows the box's
+  processes after its freeze, and the manual's table says it. Only the
+  show takes the owner: a region's processes are set by a render, and
+  the edit verbs refuse them.

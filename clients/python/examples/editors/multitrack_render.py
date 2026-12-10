@@ -34,9 +34,9 @@ What to do in the windows:
   darker than the chord in the mixdown.
 - **Unfreeze** the track (``F`` in its header) and freeze it again; Ctrl+Z
   takes back each.
-- Unfrozen, click the box and choose its *processes* chain at the top of the
-  **Effects panel**, then move the filter's *freq*: each move renders the box
-  again from its source.
+- Unfrozen, move the filter's *freq* in the box's *processes* chain, which
+  the **Effects panel** shows: each move renders the box again from its
+  source.
 - In the **audio editor**, select a part of the mixdown, change the filter in
   the Processes panel and press Process > Apply processes.
 
@@ -129,6 +129,7 @@ editor.freeze(track)
 print("frozen:", track.frozen)
 
 editor.effects_panel = True
+editor.show_effects(box, processes=True)   # the box's processes, as the hand chooses them
 
 # %% [markdown]
 # ## The mixdown in the audio editor

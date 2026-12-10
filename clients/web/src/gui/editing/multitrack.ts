@@ -953,8 +953,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.regionVerb(verb, undefined, args);
     }
 
-    /** **Show the chain of** `owner` in the effects' panel. No edit. */
-    showEffects(owner: ChainOwner): Promise<boolean> {
+    /**
+     * **Show the chain of** `owner` in the effects' panel: the master
+     * (`"master"`), a track or a region. With `processes`, the processes of
+     * the region `owner` instead ({@link Region.processes}), which a render
+     * sets and the panel shows to be read. No edit.
+     */
+    showEffects(owner: ChainOwner, options: { processes?: boolean } = {}): Promise<boolean> {
+        if (options.processes) {
+            if (!(owner instanceof Region)) throw new TypeError("only a Region has processes");
+            return this.regionVerb("show_effects", undefined, { owner: { processes: owner.ident } });
+        }
         return this.effectsVerb("show_effects", owner);
     }
 
