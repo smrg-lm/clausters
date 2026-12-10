@@ -8,12 +8,17 @@
 //!   member holds the boxes of the others over the same time, and every
 //!   region edit the hand makes on what it holds (a split, a move, a delete)
 //!   is made on all of them ([`linked_regions`]).
-//! - **Mix attributes** ([`MixLink`]): a member's fader, pan, mute or solo
-//!   moved moves the others' ([`propagate`]), by the same offset when the set
-//!   is **relative** (a fader by the same ratio, the same decibels; a pan by
-//!   the same amount) and to the same value when it is absolute. It is a rule
-//!   of the edit that states the tracks (`SetTracks`), so a hand and a script
-//!   moving one member move the others alike, in one entry.
+//!   A member's row resized resizes the others' ([`EditLink::Height`]),
+//!   which the view that draws them carries, a height being the window's.
+//! - **Mix attributes** ([`MixLink`]): a member's fader, pan, mute, solo,
+//!   sends or inserts' parameters moved moves the others' ([`propagate`]), by
+//!   the same offset when the set is **relative** (a fader or a send by the
+//!   same ratio, the same decibels; a pan by the same amount) and to the same
+//!   value when it is absolute, a parameter always to the same value. It is a
+//!   rule of the edit that states the tracks (`SetTracks`), so a hand and a
+//!   script moving one member move the others alike, in one entry; a chain
+//!   set on a member whose inserts are shared is stated as the tracks
+//!   ([`restated`]).
 //! - **A VCA** ([`LinkSet::vca`]): a track with no audio whose fader, mute and
 //!   curve scale its members' gain **without moving their faders**. It has no
 //!   node: the plan resolves it into each member's `vca` port, nested VCAs
@@ -39,6 +44,9 @@ pub enum EditLink {
     /// A box held on one member holds the boxes of the others over the same
     /// time, so a region edit of the hand is made on all of them.
     Selection,
+    /// A member's row resized resizes the others': a height is the window's
+    /// and not the document's, so the view that draws the rows carries it.
+    Height,
 }
 
 /// **What a set's members share when one of them is mixed.**
@@ -53,11 +61,25 @@ pub enum MixLink {
     Mute,
     /// The solo.
     Solo,
+    /// **Its sends**: a send's level or mute moved moves the members'
+    /// sends to the same bus, by the same ratio when the set is relative.
+    Sends,
+    /// **Its inserts' parameters**: a control of an effect set sets the same
+    /// control of the effect at the same place in each member's chain, when
+    /// it is an effect of the same def, to the same value.
+    Inserts,
 }
 
 impl MixLink {
     /// Every mix attribute, in the order a panel lists them.
-    pub const ALL: [MixLink; 4] = [MixLink::Gain, MixLink::Pan, MixLink::Mute, MixLink::Solo];
+    pub const ALL: [MixLink; 6] = [
+        MixLink::Gain,
+        MixLink::Pan,
+        MixLink::Mute,
+        MixLink::Solo,
+        MixLink::Sends,
+        MixLink::Inserts,
+    ];
 }
 
 /// **A link set**: tracks and the attributes they share.
@@ -121,7 +143,7 @@ impl LinkSet {
     /// attribute shared, relative.
     pub fn linked(id: NodeId, members: Vec<NodeId>) -> Self {
         Self {
-            edit: vec![EditLink::Selection],
+            edit: vec![EditLink::Selection, EditLink::Height],
             mix: MixLink::ALL.to_vec(),
             ..Self::new(id, members)
         }
@@ -251,7 +273,7 @@ fn propagate_sets<'a>(
             let moved = set.members.iter().find_map(|m| {
                 let was = old(*m)?;
                 let now = after.iter().find(|t| t.id == *m)?;
-                (value(was, *attr) != value(now, *attr)).then(|| (*m, was.clone(), now.clone()))
+                (!same(was, now, *attr)).then(|| (*m, was.clone(), now.clone()))
             });
             let Some((mover, was, now)) = moved else {
                 continue;
@@ -264,7 +286,7 @@ fn propagate_sets<'a>(
                     continue;
                 };
                 // a member that moved it too keeps its own move
-                if value(held, *attr) != value(track, *attr) {
+                if !same(held, track, *attr) {
                     continue;
                 }
                 carry(track, *attr, &was, &now, set.relative);
@@ -274,13 +296,32 @@ fn propagate_sets<'a>(
     after
 }
 
-/// An attribute's value, as a number a move is measured by.
-fn value(track: &Track, attr: MixLink) -> f64 {
+/// Whether `attr` is the same on the two tracks: an attribute a member did
+/// not move.
+fn same(a: &Track, b: &Track, attr: MixLink) -> bool {
     match attr {
-        MixLink::Gain => super::picture::level_of(track),
-        MixLink::Pan => track.pan,
-        MixLink::Mute => f64::from(u8::from(track.muted)),
-        MixLink::Solo => f64::from(u8::from(track.soloed)),
+        MixLink::Gain => super::picture::level_of(a) == super::picture::level_of(b),
+        MixLink::Pan => a.pan == b.pan,
+        MixLink::Mute => a.muted == b.muted,
+        MixLink::Solo => a.soloed == b.soloed,
+        MixLink::Sends => {
+            let of = |t: &Track| -> Vec<(u64, NodeId, f64, bool)> {
+                t.sends
+                    .iter()
+                    .map(|s| (s.id, s.to, s.level, s.muted))
+                    .collect()
+            };
+            of(a) == of(b)
+        }
+        MixLink::Inserts => {
+            let of = |t: &Track| -> Vec<(String, std::collections::BTreeMap<String, f64>)> {
+                t.effects
+                    .iter()
+                    .map(|e| (e.def.clone(), e.values.clone()))
+                    .collect()
+            };
+            of(a) == of(b)
+        }
     }
 }
 
@@ -288,7 +329,7 @@ fn value(track: &Track, attr: MixLink) -> f64 {
 fn carry(track: &mut Track, attr: MixLink, was: &Track, now: &Track, relative: bool) {
     match attr {
         MixLink::Gain => {
-            let (from, to) = (value(was, attr), value(now, attr));
+            let (from, to) = (super::picture::level_of(was), super::picture::level_of(now));
             let level = super::picture::level_of(track);
             track.level = if relative && from > 0.0 {
                 (level * to / from).max(0.0)
@@ -305,7 +346,93 @@ fn carry(track: &mut Track, attr: MixLink, was: &Track, now: &Track, relative: b
         }
         MixLink::Mute => track.muted = now.muted,
         MixLink::Solo => track.soloed = now.soloed,
+        // each send of the mover that moved, onto the member's to its bus
+        MixLink::Sends => {
+            for moved in &now.sends {
+                let Some(from) = was.sends.iter().find(|s| s.id == moved.id) else {
+                    continue;
+                };
+                if (from.level, from.muted) == (moved.level, moved.muted) {
+                    continue;
+                }
+                for send in track.sends.iter_mut().filter(|s| s.to == moved.to) {
+                    if from.level != moved.level {
+                        send.level = if relative && from.level > 0.0 {
+                            (send.level * moved.level / from.level).max(0.0)
+                        } else {
+                            moved.level
+                        };
+                    }
+                    send.muted = moved.muted;
+                }
+            }
+        }
+        // each control set on an effect of the mover, onto the effect at the
+        // same place of the member's chain when it is of the same def
+        MixLink::Inserts => {
+            for (at, moved) in now.effects.iter().enumerate() {
+                let Some(from) = was.effects.get(at).filter(|e| e.def == moved.def) else {
+                    continue;
+                };
+                let Some(effect) = track.effects.get_mut(at).filter(|e| e.def == moved.def) else {
+                    continue;
+                };
+                for (control, value) in &moved.values {
+                    if from.values.get(control) != Some(value) {
+                        effect.values.insert(control.clone(), *value);
+                    }
+                }
+            }
+        }
     }
+}
+
+/// **A track's chain stated as its mix group shares it**: a `SetEffects`
+/// over a track that an active set sharing [`MixLink::Inserts`] links to
+/// another track is stated as the tracks, with that chain, so the carry is
+/// [`propagate`]'s one rule and an undo puts back every chain it moved.
+/// `None` for any other edit, which is stated as it is.
+pub fn restated(
+    multitrack: &Multitrack,
+    intent: &super::edit::MultitrackIntent,
+) -> Option<super::edit::MultitrackIntent> {
+    restated_by(multitrack, intent, multitrack.links.iter())
+}
+
+/// [`restated`] over a quick link: a set the window holds and the document
+/// does not.
+pub fn restated_quick(
+    multitrack: &Multitrack,
+    intent: &super::edit::MultitrackIntent,
+    quick: &LinkSet,
+) -> Option<super::edit::MultitrackIntent> {
+    restated_by(multitrack, intent, std::iter::once(quick))
+}
+
+fn restated_by<'a>(
+    multitrack: &Multitrack,
+    intent: &super::edit::MultitrackIntent,
+    mut sets: impl Iterator<Item = &'a LinkSet>,
+) -> Option<super::edit::MultitrackIntent> {
+    let super::edit::MultitrackIntent::SetEffects {
+        owner: super::ChainOwner::Track(id),
+        effects,
+    } = intent
+    else {
+        return None;
+    };
+    let linked = sets.any(|set| {
+        set.active
+            && set.mix.contains(&MixLink::Inserts)
+            && set.members.contains(id)
+            && set.members.iter().any(|m| m != id)
+    });
+    if !linked {
+        return None;
+    }
+    let mut tracks = multitrack.tracks.clone();
+    tracks.iter_mut().find(|t| t.id == *id)?.effects = effects.clone();
+    Some(super::edit::MultitrackIntent::SetTracks { tracks })
 }
 
 #[cfg(test)]
@@ -355,6 +482,72 @@ mod tests {
         let after = propagate(&before, after);
         assert_eq!(after[1].level, 0.8);
         assert!(after[1].muted);
+    }
+
+    /// **A group sharing its sends moves the members' sends to the same
+    /// bus**: by the same ratio when relative, and a mute is carried; a
+    /// send to another bus is left.
+    #[test]
+    fn a_group_sharing_sends_moves_the_sends_to_the_same_bus() {
+        use crate::multitrack::Send;
+        let mut before = mixed(true);
+        before.links[0].mix = vec![MixLink::Sends];
+        before.tracks[0].sends = vec![Send::new(1, NodeId(40))];
+        before.tracks[1].sends = vec![Send::new(1, NodeId(40)), Send::new(2, NodeId(41))];
+        before.tracks[1].sends[0].level = 0.5;
+        let mut after = before.tracks.clone();
+        after[0].sends[0].level = 0.5;
+        after[0].sends[0].muted = true;
+        let after = propagate(&before, after);
+        assert_eq!(after[1].sends[0].level, 0.25, "the same ratio");
+        assert!(after[1].sends[0].muted);
+        assert_eq!(after[1].sends[1].level, 1.0, "another bus");
+        assert!(!after[1].sends[1].muted);
+    }
+
+    /// **A group sharing its inserts sets the same control on the same
+    /// effect**, the effect at the same place and of the same def; the edit
+    /// that sets one member's chain is stated as the tracks, so its inverse
+    /// puts every chain back.
+    #[test]
+    fn a_group_sharing_inserts_sets_the_same_control() {
+        use crate::intent::{Against, Rules};
+        use crate::multitrack::edit::{MultitrackIntent, apply, current};
+        use crate::multitrack::{ChainOwner, Effect};
+        let mut multitrack = mixed(true);
+        multitrack.links[0].mix = vec![MixLink::Inserts];
+        for track in &mut multitrack.tracks {
+            track.effects = vec![Effect::new(1, "eq")];
+        }
+        multitrack.tracks[1].effects.push(Effect::new(2, "verb"));
+        let mut chain = multitrack.tracks[0].effects.clone();
+        chain[0].values.insert("gain".into(), -3.0);
+        let intent = MultitrackIntent::SetEffects {
+            owner: ChainOwner::Track(NodeId(1)),
+            effects: chain,
+        };
+        let stated = restated(&multitrack, &intent).expect("stated as the tracks");
+        let back = current(&multitrack, &stated).expect("an inverse");
+        let out = apply(
+            &mut multitrack,
+            &intent,
+            &Against::unstated(),
+            &Rules::none(),
+        );
+        assert!(out.applied, "{out:?}");
+        let gain = |m: &Multitrack, t: usize| m.tracks[t].effects[0].values.get("gain").copied();
+        assert_eq!(gain(&multitrack, 1), Some(-3.0), "the member's eq");
+        assert_eq!(gain(&multitrack, 2), None, "not a member");
+        assert!(
+            multitrack.tracks[1].effects[1].values.is_empty(),
+            "its verb"
+        );
+        apply(&mut multitrack, &back, &Against::unstated(), &Rules::none());
+        assert_eq!(gain(&multitrack, 0), None, "undone");
+        assert_eq!(gain(&multitrack, 1), None, "the member too");
+        // a track no set shares inserts with is stated as its chain
+        multitrack.links.clear();
+        assert!(restated(&multitrack, &intent).is_none());
     }
 
     /// **A VCA's members, nested**: a VCA in a set of an outer VCA scales

@@ -538,6 +538,9 @@ pub fn apply(
     against: &Against,
     rules: &Rules,
 ) -> Outcome<MultitrackIntent> {
+    // **A linked track's chain is the tracks'** (`links::restated`)
+    let restated = super::links::restated(multitrack, intent);
+    let intent = restated.as_ref().unwrap_or(intent);
     if against.is_stated() && against.version != multitrack.version {
         let reason = if against.version < multitrack.version {
             "the multitrack changed since this edit was made"
@@ -1663,7 +1666,9 @@ impl Editable for MultitrackEdit<'_> {
     }
 
     fn current(&self, load: &Opaque) -> Option<Opaque> {
-        current(self.multitrack, &intent_of(load)?).map(|intent| payload(&intent))
+        let intent = intent_of(load)?;
+        let intent = super::links::restated(self.multitrack, &intent).unwrap_or(intent);
+        current(self.multitrack, &intent).map(|intent| payload(&intent))
     }
 
     fn coalesce_key(&self, load: &Opaque) -> Option<String> {

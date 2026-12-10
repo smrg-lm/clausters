@@ -3606,6 +3606,47 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     f.gesture(ids["mx:0:level"], 10, "1", json!([1.0]));
     assert_eq!(tracks(&f)[1].level, 0.5);
 
+    // the same reverb on both: a control set on one is set on the other's,
+    // in one entry, and a send's level carries by its ratio
+    for (seq, t) in [(30, a), (31, b)] {
+        f.gesture(
+            39,
+            seq,
+            "insert_effect",
+            json!([{"owner": {"track": t.0}, "def": "verb"}]),
+        );
+    }
+    let room = |f: &Fixture, i: usize| tracks(f)[i].effects[0].values.get("room").copied();
+    f.gesture(
+        39,
+        32,
+        "set_effect",
+        json!([{"owner": {"track": a.0}, "effect": 1, "control": "room", "value": 0.75}]),
+    );
+    assert_eq!(room(&f, 1), Some(0.75), "the member's reverb");
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(
+        (room(&f, 0), room(&f, 1)),
+        (None, None),
+        "one entry, both back"
+    );
+    // its height toggle on: the window's rows are told it
+    f.gesture(ids["mx:g0:height"], 33, "1", json!([1]));
+    assert!(
+        f.editor().multitrack().links[0]
+            .edit
+            .contains(&clausters_document::multitrack::links::EditLink::Height)
+    );
+    assert_eq!(
+        f.editor().picture(40)["heights"],
+        json!([
+            a.0.to_string(),
+            group.id.0.to_string(),
+            b.0.to_string(),
+            group.id.0.to_string()
+        ])
+    );
+
     // a VCA over the third: a track of its own, the member's fader stays
     f.gesture(39, 11, "make_vca", json!([{"tracks": [c.0]}]));
     let multitrack = f.editor().multitrack().clone();

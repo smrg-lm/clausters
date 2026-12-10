@@ -1079,13 +1079,14 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **A group of** `tracks` (those of the boxes held when none are given),
-     * sharing the selection and every mix attribute, relative, unless `edit`,
-     * `mix` (a list of `"gain"`, `"pan"`, `"mute"`, `"solo"`) or `relative` say
-     * otherwise. One edit.
+     * sharing the selection, its rows' height and every mix attribute,
+     * relative, unless `edit`, `height`, `mix` (a list of `"gain"`, `"pan"`,
+     * `"mute"`, `"solo"`, `"sends"`, `"inserts"`) or `relative` say otherwise.
+     * One edit.
      */
     makeGroup(
         tracks?: Iterable<Track>,
-        options: { name?: string; edit?: boolean; mix?: string[]; relative?: boolean } = {},
+        options: { name?: string; edit?: boolean; mix?: string[]; relative?: boolean; height?: boolean } = {},
     ): Promise<boolean> {
         return this.groupVerb("make_group", tracks, options);
     }
@@ -1103,6 +1104,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             mix?: string[];
             relative?: boolean;
             active?: boolean;
+            height?: boolean;
         } = {},
     ): Promise<boolean> {
         const { tracks, ...values } = options;

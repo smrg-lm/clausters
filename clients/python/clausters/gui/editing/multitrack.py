@@ -1059,22 +1059,24 @@ class MultitrackEditor(Marking, HostedEditor):
         return self._region_verb(verb, None, **args)
 
     def make_group(self, tracks=None, *, name: "str | None" = None, edit: "bool | None" = None,
-                   mix=None, relative: "bool | None" = None) -> bool:
+                   mix=None, relative: "bool | None" = None,
+                   height: "bool | None" = None) -> bool:
         """**A group of** ``tracks`` (those of the boxes held when none are
-        given), sharing the selection and every mix attribute, relative,
-        unless ``edit``, ``mix`` (a list of ``"gain"``, ``"pan"``,
-        ``"mute"``, ``"solo"``) or ``relative`` say otherwise. One edit."""
-        return self._group_verb("make_group", tracks, name=name, edit=edit,
+        given), sharing the selection, its rows' height and every mix
+        attribute, relative, unless ``edit``, ``height``, ``mix`` (a list of
+        ``"gain"``, ``"pan"``, ``"mute"``, ``"solo"``, ``"sends"``,
+        ``"inserts"``) or ``relative`` say otherwise. One edit."""
+        return self._group_verb("make_group", tracks, name=name, edit=edit, height=height,
                                 mix=None if mix is None else list(mix), relative=relative)
 
     def set_group(self, group: int, *, tracks=None, name: "str | None" = None,
                   edit: "bool | None" = None, mix=None, relative: "bool | None" = None,
-                  active: "bool | None" = None) -> bool:
+                  active: "bool | None" = None, height: "bool | None" = None) -> bool:
         """**Group** ``group`` (its id) **changed**, each value given: its
         members, its name, what it shares, whether it acts. One edit."""
         return self._group_verb("set_group", tracks, group=int(group), name=name, edit=edit,
-                                mix=None if mix is None else list(mix), relative=relative,
-                                active=active)
+                                height=height, mix=None if mix is None else list(mix),
+                                relative=relative, active=active)
 
     def remove_group(self, group: int) -> bool:
         """**Group** ``group`` **removed**; its tracks stay. One edit."""

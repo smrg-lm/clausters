@@ -54,6 +54,23 @@ impl Multitrack {
         )
     }
 
+    /// **Track `i` drawn `height` tall**, and every track that shares its
+    /// height with it (`heights`, a group's members), each kept as a
+    /// reader's zoom.
+    pub(super) fn size_track(&mut self, i: usize, height: f32) {
+        let Some(name) = self.tracks.get(i).map(|t| t.name.clone()) else {
+            return;
+        };
+        let group = self.heights.get(&name).cloned();
+        for track in &mut self.tracks {
+            let shared = group.is_some() && self.heights.get(&track.name) == group.as_ref();
+            if track.name == name || shared {
+                track.height = height;
+                self.zoom.insert(track.name.clone(), height);
+            }
+        }
+    }
+
     /// **Whether a folded folder holds this track**, at any depth: such a
     /// track takes no row. A folder that holds itself, however far round,
     /// folds nothing it is not already inside.

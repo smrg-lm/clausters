@@ -3738,7 +3738,9 @@ holds what is open.
   plays. Drawing every lane as a row under its track, where a drag over a
   lane's span promotes it, is the comping a hand expects, and asks how a
   track's height grows and what a box of a lane that is not played looks
-  like.
+  like. A group then shares its tracks' lanes shown, one more `EditLink`
+  carried by the view as the height is (the design's "lanes shown", left
+  from "A group shares no height, lanes, sends or inserts").
 
 - ⬜ **The chain of sections played live** *(left out of `X66`,
   2026-12-09)*. A chain is heard by flattening it into the timeline, one
@@ -3784,11 +3786,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A group shares no height, lanes, sends or inserts** *(2026-12-08,
-  landing `X64`)*. A link set's edit attribute is the selection and its mix
-  attributes are gain, pan, mute and solo; the design also lists a track's
-  height and lanes shown, its sends and its insert parameters, each one
-  more `EditLink` or `MixLink` and its carry.
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's

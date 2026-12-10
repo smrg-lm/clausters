@@ -582,8 +582,7 @@ impl Multitrack {
             // The pointer moves in device pixels and the height is logical.
             let moved = (at.1 - s.at) as f32 / input.metrics.ui_scale;
             let height = (s.from + moved).clamp(MIN_LANE_H, MAX_LANE_H);
-            self.tracks[s.track].height = height;
-            self.zoom.insert(self.tracks[s.track].name.clone(), height);
+            self.size_track(s.track, height);
             return Events::none();
         }
         if let Some(mut f) = self.fading {
@@ -797,9 +796,9 @@ impl Multitrack {
             let factor = 1.1f32.powf(steps as f32);
             match row {
                 stack::Row::TrackRow(i) => {
-                    let track = self.tracks.get_mut(i)?;
-                    track.height = (track.height * factor).clamp(MIN_LANE_H, MAX_LANE_H);
-                    self.zoom.insert(track.name.clone(), track.height);
+                    let height =
+                        (self.tracks.get(i)?.height * factor).clamp(MIN_LANE_H, MAX_LANE_H);
+                    self.size_track(i, height);
                 }
                 stack::Row::Curve(n) => {
                     let curve = self.curves.get_mut(n)?;

@@ -188,8 +188,12 @@ fn the_link_sets_the_client_wrote_are_read_here() {
     let band = &multitrack.links[0];
     assert_eq!(band.name.as_deref(), Some("band"));
     assert_eq!(band.members, vec![NodeId(30), NodeId(10)]);
-    assert_eq!(band.mix, vec![MixLink::Gain, MixLink::Mute]);
-    assert!(!band.relative && band.edit.is_empty());
+    assert_eq!(band.mix, vec![MixLink::Gain, MixLink::Mute, MixLink::Sends]);
+    assert!(!band.relative);
+    assert_eq!(
+        band.edit,
+        vec![clausters_document::multitrack::links::EditLink::Height]
+    );
     let vca = &multitrack.links[1];
     assert_eq!(vca.vca, Some(NodeId(44)));
     assert!(clausters_document::multitrack::links::is_vca(

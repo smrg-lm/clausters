@@ -37,12 +37,15 @@ const VCA: &str = "mx:vca";
 const QUICK: &str = "mx:quick";
 
 /// What a group shares, by the name its toggle ends in, and its label.
-const SHARED: [(&str, &str); 7] = [
+const SHARED: [(&str, &str); 10] = [
     ("edit", "Edit"),
+    ("height", "Height"),
     ("gain", "Gain"),
     ("pan", "Pan"),
     ("mute", "Mute"),
     ("solo", "Solo"),
+    ("sends", "Sends"),
+    ("inserts", "Inserts"),
     ("relative", "Rel"),
     ("active", "On"),
 ];
@@ -69,8 +72,28 @@ fn mix_of(part: &str) -> Option<MixLink> {
         "pan" => MixLink::Pan,
         "mute" => MixLink::Mute,
         "solo" => MixLink::Solo,
+        "sends" => MixLink::Sends,
+        "inserts" => MixLink::Inserts,
         _ => return None,
     })
+}
+
+/// An edit attribute, by the name its toggle ends in.
+fn edit_of(part: &str) -> Option<EditLink> {
+    Some(match part {
+        "edit" => EditLink::Selection,
+        "height" => EditLink::Height,
+        _ => return None,
+    })
+}
+
+/// `edit` with `link` shared or not, in the order a panel lists them.
+fn edit_with(edit: &mut Vec<EditLink>, link: EditLink, on: bool) {
+    edit.retain(|e| *e != link);
+    if on {
+        edit.push(link);
+    }
+    edit.sort_by_key(|e| matches!(e, EditLink::Height));
 }
 
 /// **What a groups' verb is handed by a script**, beside its name.
@@ -89,6 +112,9 @@ struct Args {
     /// Whether it shares the selection.
     #[serde(default)]
     edit: Option<bool>,
+    /// Whether it shares its rows' height.
+    #[serde(default)]
+    height: Option<bool>,
     /// The mix attributes it shares.
     #[serde(default)]
     mix: Option<Vec<MixLink>>,
@@ -160,7 +186,7 @@ impl MultitrackEditor {
             ));
             for (part, label) in SHARED {
                 let on = match part {
-                    "edit" => set.edit.contains(&EditLink::Selection),
+                    "edit" | "height" => edit_of(part).is_some_and(|e| set.edit.contains(&e)),
                     "relative" => set.relative,
                     "active" => set.active,
                     part => mix_of(part).is_some_and(|m| set.mix.contains(&m)),
@@ -229,6 +255,7 @@ impl MultitrackEditor {
         let on = value? != 0.0;
         let args = match part {
             "edit" => json!({"group": group, "edit": on}),
+            "height" => json!({"group": group, "height": on}),
             "relative" => json!({"group": group, "relative": on}),
             "active" => json!({"group": group, "active": on}),
             part => {
@@ -254,9 +281,12 @@ impl MultitrackEditor {
         };
         let before = self.multitrack().clone();
         for payload in payloads {
-            let Ok(MultitrackIntent::SetTracks { tracks }) =
-                serde_json::from_value::<MultitrackIntent>(payload.clone())
-            else {
+            let Ok(intent) = serde_json::from_value::<MultitrackIntent>(payload.clone()) else {
+                continue;
+            };
+            // a chain set on a quick-linked track is the tracks
+            let intent = links::restated_quick(&before, &intent, quick).unwrap_or(intent);
+            let MultitrackIntent::SetTracks { tracks } = intent else {
                 continue;
             };
             let tracks = links::propagate_quick(&before, tracks, quick);
@@ -320,11 +350,10 @@ impl MultitrackEditor {
                 };
                 set.name = args.name.clone();
                 if let Some(edit) = args.edit {
-                    set.edit = if edit {
-                        vec![EditLink::Selection]
-                    } else {
-                        Vec::new()
-                    };
+                    edit_with(&mut set.edit, EditLink::Selection, edit);
+                }
+                if let Some(height) = args.height {
+                    edit_with(&mut set.edit, EditLink::Height, height);
                 }
                 if let Some(mix) = &args.mix {
                     set.mix = mix.clone();
@@ -376,11 +405,10 @@ impl MultitrackEditor {
                         set.members = members;
                     }
                     if let Some(edit) = args.edit {
-                        set.edit = if edit {
-                            vec![EditLink::Selection]
-                        } else {
-                            Vec::new()
-                        };
+                        edit_with(&mut set.edit, EditLink::Selection, edit);
+                    }
+                    if let Some(height) = args.height {
+                        edit_with(&mut set.edit, EditLink::Height, height);
                     }
                     if let Some(mix) = &args.mix {
                         set.mix = mix.clone();

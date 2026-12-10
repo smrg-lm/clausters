@@ -282,10 +282,14 @@ export class Send {
 /**
  * **A link set**: tracks that share attributes -- an edit group, a mix group
  * or a VCA. `members` are track ids. `edit` shares the selection, so a box
- * held on one member holds the boxes of the others over the same time; `mix`
- * names what a member moved moves on the others (`"gain"`, `"pan"`, `"mute"`,
- * `"solo"`), by the same offset when `relative` and to the same value when
- * not. `vca` names the track of its VCA, whose fader, mute and curve scale the
+ * held on one member holds the boxes of the others over the same time, and
+ * `height` their rows' height in a window; `mix` names what a member moved
+ * moves on the others (`"gain"`, `"pan"`, `"mute"`, `"solo"`, `"sends"`, a
+ * send's level and mute onto the members' sends to the same bus, and
+ * `"inserts"`, a control of an effect onto the effect at the same place of
+ * each member's chain when it is of the same def), by the same offset when
+ * `relative` and to the same value when not, a control always to the same
+ * value. `vca` names the track of its VCA, whose fader, mute and curve scale the
  * members' gain without moving their faders. `active` off keeps the set and
  * stops what it shares.
  */
@@ -298,6 +302,7 @@ export class LinkSet {
     vca: number | undefined;
     active: boolean;
     name: string | undefined;
+    height: boolean;
 
     constructor(
         id: number,
@@ -309,6 +314,7 @@ export class LinkSet {
             vca?: number;
             active?: boolean;
             name?: string;
+            height?: boolean;
         } = {},
     ) {
         this.id = id;
@@ -319,12 +325,14 @@ export class LinkSet {
         this.vca = options.vca;
         this.active = options.active ?? true;
         this.name = options.name;
+        this.height = options.height ?? false;
     }
 
     write(): Extra {
         const out: Extra = { id: this.id, members: [...this.members] };
         if (this.name !== undefined) out.name = this.name;
-        if (this.edit) out.edit = ["selection"];
+        const edit = [...(this.edit ? ["selection"] : []), ...(this.height ? ["height"] : [])];
+        if (edit.length > 0) out.edit = edit;
         if (this.mix.length > 0) out.mix = [...this.mix];
         if (!this.relative) out.relative = false;
         if (this.vca !== undefined) out.vca = this.vca;
@@ -340,6 +348,7 @@ export class LinkSet {
             vca: written.vca === undefined || written.vca === null ? undefined : num(written.vca),
             active: written.active !== false,
             name: written.name as string | undefined,
+            height: ((written.edit as string[] | undefined) ?? []).includes("height"),
         });
     }
 }
@@ -2470,7 +2479,14 @@ export class Multitrack implements CurveHolder {
      */
     addLink(
         tracks: Iterable<Track>,
-        options: { edit?: boolean; mix?: string[]; relative?: boolean; vca?: Track; name?: string } = {},
+        options: {
+            edit?: boolean;
+            mix?: string[];
+            relative?: boolean;
+            vca?: Track;
+            name?: string;
+            height?: boolean;
+        } = {},
     ): LinkSet {
         const [id] = this.mint(1);
         const link = new LinkSet(
@@ -2478,10 +2494,11 @@ export class Multitrack implements CurveHolder {
             [...tracks].map((t) => t.ident),
             {
                 edit: options.edit ?? true,
-                mix: options.mix ?? ["gain", "pan", "mute", "solo"],
+                mix: options.mix ?? ["gain", "pan", "mute", "solo", "sends", "inserts"],
                 relative: options.relative ?? true,
                 vca: options.vca?.ident,
                 name: options.name,
+                height: options.height ?? true,
             },
         );
         this.links = [...this.links, link];

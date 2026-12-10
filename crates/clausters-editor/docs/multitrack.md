@@ -292,9 +292,16 @@ shares, switched on its row:
 
 - **Edit**: a box held on one member holds the boxes of the others over the
   same time, so a split, a move or a delete is made on all of them.
+- **Height**: a member's row resized, by its edge or `Ctrl`+wheel,
+  resizes the others'.
 - **Gain**, **Pan**, **Mute**, **Solo**: moving one on a member moves it on
   the others, by the same offset (**Rel** on: a fader by the same decibels,
   a pan by the same amount) or to the same value (**Rel** off).
+- **Sends**: a send's level or mute moved on a member moves the others'
+  sends to the same bus, by the same ratio with **Rel** on.
+- **Inserts**: a control of an effect set on a member sets the same
+  control of the effect at the same place in the others' chains, where it
+  is an effect of the same def, to the same value.
 - **On**: the group acts; off it keeps its tracks and shares nothing.
 
 **Track → VCA over the held tracks** adds a **VCA**: a track of its own,

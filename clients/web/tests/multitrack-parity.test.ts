@@ -945,14 +945,16 @@ test("the routing the other client wrote is read here", async () => {
 test("the link sets the other client wrote are read here", async () => {
     const multitrack = Multitrack.read(await vector());
     const [band, vca] = multitrack.links;
-    assert.deepEqual([band.name, band.members, band.mix, band.relative, band.edit], [
+    assert.deepEqual([band.name, band.members, band.mix, band.relative, band.edit, band.height], [
         "band",
         [30, 10],
-        ["gain", "mute"],
+        ["gain", "mute", "sends"],
         false,
         false,
+        true,
     ]);
     assert.equal(vca.vca, 44);
+    assert.equal(vca.height, false);
     // a group written here carries a fader moved on one member to the other
     multitrack.addLink([track(multitrack, 10), track(multitrack, 40)], { mix: ["gain"], relative: false });
     track(multitrack, 10).level = 0.5;

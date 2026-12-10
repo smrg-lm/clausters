@@ -103,6 +103,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
+        heights: parse_name_pairs("heights", props.get("heights")),
         folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
         tell_marks: props
@@ -460,7 +461,7 @@ pub(super) fn parse_folders(value: Option<&Value>) -> HashMap<String, String> {
 }
 
 /// A prop of flat name pairs, as a map from the first of each to the second.
-fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<String, String> {
+pub(super) fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<String, String> {
     let Some(value) = value else {
         return HashMap::new();
     };
@@ -742,6 +743,10 @@ impl Multitrack {
             }
             "folders" => {
                 self.folders = parse_folders(Some(v));
+                true
+            }
+            "heights" => {
+                self.heights = parse_name_pairs("heights", Some(v));
                 true
             }
             "folded" => {

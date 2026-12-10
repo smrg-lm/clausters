@@ -501,10 +501,11 @@ the folders the window folds. A fold is the window's state and no edit.
 ## Groups and the VCA
 
 A multitrack's `links` are its link sets, each a `LinkSet` of member
-tracks and what they share: `edit` (the selection), `mix` (`"gain"`,
-`"pan"`, `"mute"`, `"solo"`), `relative`, and `vca`, the track whose
-fader, mute and curve scale the members. A member's fader moved by a
-script moves the others as a hand's does.
+tracks and what they share: `edit` (the selection), `height` (their
+rows' height in a window), `mix` (`"gain"`, `"pan"`, `"mute"`, `"solo"`,
+`"sends"`, `"inserts"`), `relative`, and `vca`, the track whose fader,
+mute and curve scale the members. A member's fader, send or effect's
+control moved by a script moves the others' as a hand's does.
 
 ```python
 drums = multitrack.add_link([kick, snare], mix=["gain", "mute"])

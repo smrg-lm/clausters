@@ -122,9 +122,10 @@ def build() -> Multitrack:
     # Groups: the guitars and the vocals linked in their mix, absolute; a
     # VCA's track over both.
     vca = multitrack.tracks.add("VCA")
-    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=["gain", "mute"],
-                        relative=False, name="band")
-    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=[], vca=vca)
+    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False,
+                        mix=["gain", "mute", "sends"], relative=False, name="band")
+    multitrack.add_link([guitars, multitrack.tracks[0]], edit=False, mix=[], vca=vca,
+                        height=False)
     return multitrack
 
 

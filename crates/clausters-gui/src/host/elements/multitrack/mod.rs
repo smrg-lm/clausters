@@ -228,6 +228,10 @@ pub struct Multitrack {
     /// with the rest, as it is. A press reports `"fold" <folder>`, for the
     /// owner to answer with `folded`.
     pub(super) folded: Option<Vec<String>>,
+    /// **Which tracks share their height**, by name, with the group they
+    /// share it in -- the `heights` prop, flat `track group` pairs: a row
+    /// resized, by its edge or a wheel, resizes every track of its group.
+    pub(super) heights: HashMap<String, String>,
     /// **Which parameter of its track's graph each track automation moves**, as
     /// `(curve, port)` -- the `automated` prop, which only the owner can say,
     /// since what a curve drives is written in the document.
@@ -394,6 +398,7 @@ impl Default for Multitrack {
             frozen: None,
             folders: HashMap::new(),
             folded: None,
+            heights: HashMap::new(),
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),

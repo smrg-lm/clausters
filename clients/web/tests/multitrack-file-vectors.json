@@ -17,6 +17,9 @@
   },
   "links": [
    {
+    "edit": [
+     "height"
+    ],
     "id": 46,
     "members": [
      30,
@@ -24,7 +27,8 @@
     ],
     "mix": [
      "gain",
-     "mute"
+     "mute",
+     "sends"
     ],
     "name": "band",
     "relative": false

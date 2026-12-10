@@ -5758,3 +5758,24 @@ default and absolutely with a modifier, as the field does.
   keeps the graph it made), so the change is heard at once. The engine's
   half, a master wider than the device, is its own entry: "A master
   wider than the device is heard only as far as the device goes".
+
+- ✅ **A group shares no height, lanes, sends or inserts** *(2026-12-08,
+  landing `X64`)*. A link set's edit attribute is the selection and its mix
+  attributes are gain, pan, mute and solo; the design also lists a track's
+  height and lanes shown, its sends and its insert parameters, each one
+  more `EditLink` or `MixLink` and its carry.
+  **Fixed 2026-12-10**, all but the lanes shown, which wait for the take
+  lanes to be rows of the timeline and are written into that entry. A
+  link set shares its rows' height (`EditLink::Height`: the window's, so
+  the projection states the sets as `heights` and the host resizes every
+  track of a group with the one a hand resized), its sends
+  (`MixLink::Sends`: a send's level, by its ratio when relative, and its
+  mute, onto the members' sends to the same bus) and its inserts'
+  parameters (`MixLink::Inserts`: a control set onto the effect at the
+  same place of each member's chain, of the same def). Both mix
+  attributes are `propagate`'s carry, and a chain set on a linked track
+  is stated as the tracks (`links::restated`, in `apply` and in the
+  history's inverse), so one entry carries it and one undo puts every
+  chain back; a quick link does the same in the window. The groups'
+  rows have the three toggles, and both clients' `LinkSet` the `height`
+  field and the two mix names.

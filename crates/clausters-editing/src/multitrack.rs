@@ -741,6 +741,30 @@ pub fn folders(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **Which tracks share their height**, as flat `track group` pairs by id:
+/// each member of an active link set that shares it
+/// ([`EditLink::Height`]), with the set's id. A track in two such sets is
+/// named with the first.
+///
+/// [`EditLink::Height`]: clausters_document::multitrack::links::EditLink::Height
+pub fn heights(multitrack: &Multitrack) -> Vec<Value> {
+    use clausters_document::multitrack::links::EditLink;
+    let mut named = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for set in multitrack
+        .links
+        .iter()
+        .filter(|s| s.active && s.edit.contains(&EditLink::Height))
+    {
+        for member in &set.members {
+            if named.insert(*member) {
+                out.extend([json!(member.0.to_string()), json!(set.id.0.to_string())]);
+            }
+        }
+    }
+    out
+}
+
 /// Every prop a multitrack has **from the document alone**, in one object.
 ///
 /// What a caller adds is what is a function of something other than the multitrack:
@@ -749,6 +773,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("tracks".into(), Value::Array(tracks(multitrack)));
     out.insert("folders".into(), Value::Array(folders(multitrack)));
+    out.insert("heights".into(), Value::Array(heights(multitrack)));
     out.insert("clips".into(), Value::Array(clips(multitrack, look)));
     out.insert("curves".into(), Value::Array(curves(multitrack)));
     let mut drawn = layers(multitrack);
@@ -1449,6 +1474,25 @@ mod tests {
             props(&multitrack, &look(&table))["folders"],
             json!(["6", "1", "8", "6"])
         );
+    }
+
+    /// **The tracks that share their height are stated with their set**,
+    /// only for an active set that shares it.
+    #[test]
+    fn a_set_sharing_height_states_its_members() {
+        use clausters_document::multitrack::links::{EditLink, LinkSet};
+        let mut multitrack = multitrack();
+        multitrack.tracks.push(Track::new(NodeId(6), NodeId(7)));
+        let mut set = LinkSet::new(NodeId(9), vec![NodeId(1), NodeId(6)]);
+        assert!(heights(&multitrack).is_empty());
+        set.edit = vec![EditLink::Height];
+        multitrack.links = vec![set];
+        assert_eq!(
+            heights(&multitrack),
+            [json!("1"), json!("9"), json!("6"), json!("9")]
+        );
+        multitrack.links[0].active = false;
+        assert!(heights(&multitrack).is_empty());
     }
 
     /// **A box over a sequence is stated every note of it**, in the

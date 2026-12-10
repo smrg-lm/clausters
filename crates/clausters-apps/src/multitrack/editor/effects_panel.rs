@@ -290,7 +290,10 @@ impl MultitrackEditor {
         }
         let payload = serde_json::to_value(MultitrackIntent::SetEffects { owner, effects })
             .unwrap_or_default();
-        let (reason, mut corrections) = self.edited(vec![payload], label.into(), out);
+        // a quick link sharing inserts carries the chain, as a stored set does
+        let mut payloads = vec![payload];
+        self.quick_mix(&mut payloads);
+        let (reason, mut corrections) = self.edited(payloads, label.into(), out);
         // a chain of another length is a panel of other rows
         out.restructure = true;
         corrections.extend(self.effects_corrections());

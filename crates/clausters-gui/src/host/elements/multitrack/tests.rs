@@ -3516,3 +3516,21 @@ fn a_folded_folder_hides_its_tracks_and_reports_them() {
         "unfolded"
     );
 }
+
+/// **A row resized resizes the rows that share its height**: the tracks a
+/// group names in `heights`, and no other.
+#[test]
+fn a_row_resized_resizes_its_group() {
+    let tracks = r#""tracks": ["10", "a", 96, 0, 0, 1, 0, 0, 1,
+                               "11", "b", 96, 0, 0, 1, 0, 0, 1,
+                               "12", "c", 96, 0, 0, 1, 0, 0, 1]"#;
+    let mut mt = from_props(&props(&format!(
+        "{{{tracks}, \"clips\": [], \"heights\": [\"10\", \"50\", \"12\", \"50\"]}}"
+    )));
+    mt.size_track(0, 150.0);
+    let heights: Vec<f32> = mt.tracks.iter().map(|t| t.height).collect();
+    assert_eq!(heights, [150.0, 96.0, 150.0]);
+    mt.size_track(1, 60.0);
+    let heights: Vec<f32> = mt.tracks.iter().map(|t| t.height).collect();
+    assert_eq!(heights, [150.0, 60.0, 150.0], "a track in no group alone");
+}
