@@ -10,8 +10,9 @@
 //! page) is the window's and enters no history.
 
 use super::*;
-use crate::effects::Said;
+use crate::effects::{Reached, Said};
 use clausters_document::NodeId;
+use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{ChainOwner, Effect};
 
 /// The verb that shows and hides the effects' panel, View > Effects.
@@ -205,7 +206,8 @@ impl MultitrackEditor {
             .filter(|(h, _)| *h == holder)
             .map(|(_, id)| *id)
             .collect();
-        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain);
+        let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
+        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain, &reached);
         if !unheard.is_empty() {
             let names: Vec<String> = chain
                 .iter()
@@ -229,9 +231,10 @@ impl MultitrackEditor {
         if !self.effects_panel || !self.has_document() {
             return Vec::new();
         }
-        let (_, _, chain) = self.shown_chain();
+        let (owner, _, chain) = self.shown_chain();
+        let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
         self.fx
-            .corrections(&self.dialogs.ids, &chain)
+            .corrections(&self.dialogs.ids, &chain, &reached)
             .into_iter()
             .map(|(id, props)| Correction {
                 widget: i64::from(id),
@@ -261,14 +264,42 @@ impl MultitrackEditor {
             return Some((None, Vec::new()));
         }
         let (owner, _, chain) = self.shown_chain();
-        let said = self.fx.said(&name, tag, values, &chain)?;
+        // the panel's state is told what it said while the window is read
+        let mut fx = std::mem::take(&mut self.fx);
+        let said = {
+            let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
+            fx.said(&name, tag, values, &chain, &reached)
+        };
+        self.fx = fx;
+        let said = said?;
         Some(match said {
             Said::Shown { restructure } => {
                 out.restructure |= restructure;
                 (None, Vec::new())
             }
             Said::Chain(effects, label) => self.chain_edited(owner, effects, label, out),
+            Said::Held {
+                effect,
+                control,
+                value,
+            } => {
+                let parameter = Parameter::effect(owner, effect, control);
+                self.hold(parameter, value.map(|v| v as f32), out);
+                (None, Vec::new())
+            }
         })
+    }
+
+    /// **How control `control` of effect `effect` in `owner`'s chain is
+    /// reached**: over a curve that drives it, by that curve's bus, as every
+    /// other view of the parameter is ([`super::parameters`]).
+    fn reached(&self, owner: ChainOwner, effect: u64, control: &str) -> Reached {
+        let parameter = Parameter::effect(owner, effect, control);
+        if self.driven(&parameter) {
+            Reached::Driven(self.reads(&parameter))
+        } else {
+            Reached::Own
+        }
     }
 
     /// **Chain `owner` is `effects` now**: one edit, labelled `label`.

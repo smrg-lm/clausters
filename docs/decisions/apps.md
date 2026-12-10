@@ -2563,7 +2563,8 @@ one place every view and a plugin read, would go on with the curve).
 **Consequence.** A control that shows a bus says when a hand lets go of
 it (`"release"`), and takes no wheel, key or paste, which have no
 let-go. A view with no engine behind it shows the document's value under
-the curve. A send's level and the master's volume and pan in the strips
-hold the same way; an effect's controls, a def's own interface and a
+the curve. A send's level, the master's volume and pan in the strips and
+an effect's controls in the effects panel hold the same way, the shared
+effects component told by its holder how each control is reached; a
 plugin's own editor (`/plugin_edit`, whose `begin` and `end` are the same
-hold) take the same path next.
+hold) takes the same path next.

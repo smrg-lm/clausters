@@ -245,7 +245,10 @@ at its top among the master, the tracks and the box held.
   settings** carry one effect's values onto another of the same def.
 - **The effect** chosen shows its controls, each as its def describes it: a
   slider over its range, a switch, a list, or a number with arrows. Moving
-  one sets the effect's value, which is saved with the multitrack.
+  one sets the effect's value, which is saved with the multitrack. A slider
+  or a number a curve drives follows the curve as it plays, shows its own
+  reading and says *Curve* beside it; holding it takes over while you
+  hold it, as a track's fader does, and letting go gives it back.
 
 Each change of a chain is one step of the history. A curve can drive any
 control of an effect, as it drives a track's volume. An effect a chain names

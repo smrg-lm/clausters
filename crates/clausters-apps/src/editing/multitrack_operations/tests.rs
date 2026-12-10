@@ -3401,6 +3401,69 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }
 
+/// **An effect's control over a curve is one more view of its parameter**:
+/// the panel's slider reads the curve's bus and says so beside it, and a
+/// hand on it holds the parameter and edits nothing.
+#[test]
+fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("effect curve", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(
+        39,
+        2,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+    f.gesture(39, 3, "effects_panel", json!([]));
+    f.gesture(
+        39,
+        4,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let effect = mt(&f).chain(ChainOwner::Track(track)).unwrap()[0].clone();
+    let mut tracks = mt(&f).tracks;
+    let mut curve = clausters_document::multitrack::Automation::new(
+        clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f))),
+        clausters_document::Opaque(json!({"owner": format!("fx/{}", effect.id), "port": "room"})),
+    );
+    let flat = |at: f64| clausters_document::Point {
+        at: clausters_document::timebase::Second(at),
+        value: 0.9,
+        data: clausters_document::Opaque::none(),
+    };
+    curve.points = vec![flat(0.0), flat(10.0)];
+    tracks[0].automation.push(curve);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+
+    let window = f.editor().clone().window(40, 41);
+    let control = find(&window, &|n| n["id"] == ids["fx:ctl:0"]).expect("the room's control");
+    assert!(
+        control["reads"].is_i64(),
+        "it reads the curve's bus: {control}"
+    );
+    let text = find(&window, &|n| n["id"] == ids["fx:val:0"]).expect("its text");
+    assert_eq!(text["text"], "Curve");
+
+    let room = |f: &Fixture| {
+        mt(f).chain(ChainOwner::Track(track)).unwrap()[0]
+            .values
+            .get("room")
+            .copied()
+    };
+    let before = room(&f);
+    f.gesture(ids["fx:ctl:0"], 5, "0.25", json!([0.25]));
+    f.gesture(ids["fx:ctl:0"], 6, "release", json!([]));
+    assert_eq!(room(&f), before, "held, not set");
+}
+
 /// **The mixer and the routing, by the hand and by a script**: a group made
 /// from a send, a second track's send to it before the fader, a fader moved
 /// on a strip, an exclusive solo, a cell of the routing grid, an output and

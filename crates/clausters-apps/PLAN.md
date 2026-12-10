@@ -3823,12 +3823,20 @@ finished work, where a pending item reads as done.
      `target::Parameter`), and in the header and the strips a track's
      volume and pan, a send's level and the master's volume and pan; a
      header's dial reads the bus and maps a value by a knob's rule.
-  4. ⬜ An effect's controls in the effects panel, through the same table
-     and hold.
-  5. ⬜ A plugin's own editor (`/plugin_edit`) and a def's own interface
-     as writers and views of the same parameters.
+  4. ✅ An effect's controls in the effects panel, through the same table
+     and hold: the shared effects component is told by its holder how
+     each control is reached (`effects::Reached`), and a slider or a
+     number over a curve reads its bus, says *Curve* and reports a
+     hand's hold (`Said::Held`). A def's interface is, for now, its
+     generic editor, the controls `node_editor` makes, which is what the
+     panel shows.
+  5. ⬜ A plugin's own editor (`/plugin_edit`, `begin`, `parameter`,
+     `end`) as a writer and a view of the same parameters, and a def that
+     ships an interface of its own (a bundle's GuiDef) as a view of them.
   6. ⬜ A hand's hold written by a track's write mode for a send's or an
      effect's parameter, as for the track's own ports.
+  7. ⬜ A list or a switch over a curve: it is set rather than held, and
+     the curve overrides it; it needs a hold of its own or a refusal.
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's

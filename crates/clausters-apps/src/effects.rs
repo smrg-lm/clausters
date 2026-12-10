@@ -23,6 +23,12 @@
 //! into the effect, so a setting is saved, undone and followed by a curve
 //! as every other value of the document.
 //!
+//! **A control is one view of a parameter**, and the caller says how each
+//! is reached ([`Reached`]): by its own value in the chain, or by a curve
+//! that drives it, whose bus the control then reads and which a hand on it
+//! holds ([`Said::Held`]) rather than sets -- so the panel's control, a
+//! header's dial and a strip's fader over one parameter move together.
+//!
 //! The widgets are named here ([`names`]) and numbered by the caller, as
 //! the dialogs' are; this module holds what the panel shows and reads what
 //! a widget says, and knows nothing of what holds the chain.
@@ -129,6 +135,57 @@ pub enum Said {
     },
     /// The chain is now this.
     Chain(Vec<Effect>, &'static str),
+    /// **A hand on a control a curve drives**: control `control` of effect
+    /// `effect` held at `value`, or let go with `None`. Heard and never
+    /// written; the caller holds the parameter.
+    Held {
+        /// The effect, by its id in its chain.
+        effect: u64,
+        /// The control's name.
+        control: String,
+        /// What the hand holds it at; `None` as it lets go.
+        value: Option<f64>,
+    },
+}
+
+/// **How a control of the chain is reached**, as whoever holds the chain
+/// says, by the effect's id and the control's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reached {
+    /// By its own value in the chain: a change is an edit of it.
+    Own,
+    /// By a curve that drives it, heard on this bus while the engine sounds
+    /// it: the control reads the bus, and a hand on it holds the parameter.
+    Driven(Option<i32>),
+}
+
+/// **Whether a control's widget can follow a bus** and say when a hand lets
+/// go of it: a slider or a number. A list and a toggle are set, not held.
+fn holds(control: &Control) -> bool {
+    matches!(
+        node_editor::widget(control, control.default)["type"].as_str(),
+        Some("slider" | "number")
+    )
+}
+
+/// **What a control's widget and text are, reached as `reached` says**: over
+/// a curve, the widget reads the curve's bus with its own readout, and the
+/// text says so rather than show a value the curve no longer has.
+fn drawn(control: &Control, value: f64, reached: Reached) -> (Value, String) {
+    let mut widget = node_editor::widget(control, value);
+    let mut text = node_editor::text(control, value);
+    if let Reached::Driven(bus) = reached
+        && holds(control)
+    {
+        if let Some(bus) = bus {
+            widget["reads"] = json!(bus);
+        }
+        if widget["type"] == "slider" {
+            widget["readout"] = json!(true);
+        }
+        text = "Curve".to_string();
+    }
+    (widget, text)
 }
 
 /// **The panel's state**: the catalog it browses, what the browser shows,
@@ -259,6 +316,7 @@ impl Effects {
         ids: &crate::forms::Ids,
         holder: &str,
         chain: &[Effect],
+        reached: &dyn Fn(u64, &str) -> Reached,
     ) -> Vec<(String, Vec<Value>)> {
         let id = |name: &str| ids.get(name).copied();
         let tags = self.tags();
@@ -328,13 +386,13 @@ impl Effects {
             }
             for (n, control) in page.iter().enumerate() {
                 let value = value_of(effect, control);
-                let mut widget = node_editor::widget(control, value);
+                let (mut widget, text) = drawn(control, value, reached(effect.id, &control.name));
                 widget["id"] = json!(id(&control_name(n)));
                 controls.push(json!({"type": "layout", "flow": "row", "children": [
                     {"type": "label", "text": control.label(), "weight": 1},
                     widget,
                     {"type": "label", "id": id(&text_name(n)),
-                     "text": node_editor::text(control, value), "weight": 1},
+                     "text": text, "weight": 1},
                 ]}));
             }
             if page.is_empty() {
@@ -359,6 +417,7 @@ impl Effects {
         &self,
         ids: &crate::forms::Ids,
         chain: &[Effect],
+        reached: &dyn Fn(u64, &str) -> Reached,
     ) -> Vec<(i32, Map<String, Value>)> {
         let mut out = Vec::new();
         let Some(effect) = self.chosen_effect(chain) else {
@@ -372,10 +431,11 @@ impl Effects {
         let (page, _) = self.page_of(effect);
         for (n, control) in page.iter().enumerate() {
             let value = value_of(effect, control);
+            let (widget, text) = drawn(control, value, reached(effect.id, &control.name));
             if let Some(id) = ids.get(&control_name(n)) {
-                let widget = node_editor::widget(control, value);
                 let mut props = Map::new();
-                for key in ["value", "index"] {
+                // a control over a curve reads its bus, and is told none
+                for key in ["value", "index", "reads"] {
                     if let Some(v) = widget.get(key) {
                         props.insert(key.into(), v.clone());
                     }
@@ -384,7 +444,7 @@ impl Effects {
             }
             if let Some(id) = ids.get(&text_name(n)) {
                 let mut props = Map::new();
-                props.insert("text".into(), json!(node_editor::text(control, value)));
+                props.insert("text".into(), json!(text));
                 out.push((*id, props));
             }
         }
@@ -399,6 +459,7 @@ impl Effects {
         tag: &str,
         values: &[Value],
         chain: &[Effect],
+        reached: &dyn Fn(u64, &str) -> Reached,
     ) -> Option<Said> {
         if !name.starts_with(PREFIX) || !name[PREFIX.len()..].starts_with(':') {
             return None;
@@ -511,6 +572,18 @@ impl Effects {
                 let effect = chain.get(at)?;
                 let (page, _) = self.page_of(effect);
                 let control = page.get(n)?;
+                // **over a curve a hand holds it**, and lets go with a release
+                if holds(control) && reached(effect.id, &control.name) != Reached::Own {
+                    return Some(Said::Held {
+                        effect: effect.id,
+                        control: control.name.clone(),
+                        value: if tag == "release" {
+                            None
+                        } else {
+                            Some(number?)
+                        },
+                    });
+                }
                 Said::Chain(set(chain, at, &control.name, number?), "set an effect")
             }
         };
@@ -672,19 +745,24 @@ mod tests {
         let chain = moved(&chain, 1, 0);
         assert_eq!(chain[0].def, "eq");
         fx.selected = 1;
-        let Some(Said::Chain(chain, _)) = fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain)
+        let Some(Said::Chain(chain, _)) =
+            fx.said("fx:ctl:0", "0.75", &[json!(0.75)], &chain, &|_, _| {
+                Reached::Own
+            })
         else {
             panic!("a control sets the effect");
         };
         assert_eq!(chain[1].values["room"], 0.75);
-        let Some(Said::Chain(chain, _)) = fx.said("fx:bypass", "1", &[json!(1)], &chain) else {
+        let Some(Said::Chain(chain, _)) =
+            fx.said("fx:bypass", "1", &[json!(1)], &chain, &|_, _| Reached::Own)
+        else {
             panic!("bypassed");
         };
         assert!(chain[1].bypass);
         // a button acts on its click alone
-        fx.said("fx:copy", "1", &[json!(1)], &chain);
+        fx.said("fx:copy", "1", &[json!(1)], &chain, &|_, _| Reached::Own);
         assert!(fx.copied.is_none(), "its value up asks nothing");
-        fx.said("fx:copy", "click", &[], &chain);
+        fx.said("fx:copy", "click", &[], &chain, &|_, _| Reached::Own);
         let pasted_eq = pasted(&chain, 0, fx.copied.as_ref().unwrap());
         assert_eq!(
             pasted_eq[0].values, chain[0].values,
@@ -709,10 +787,10 @@ mod tests {
             .enumerate()
             .map(|(i, n)| (n, i as i32 + 100))
             .collect();
-        let sections = fx.sections(&ids, "Track 1", &[verb.clone()]);
+        let sections = fx.sections(&ids, "Track 1", &[verb.clone()], &|_, _| Reached::Own);
         assert_eq!(sections[2].0, "verb");
         assert_eq!(sections[2].1.len(), 1, "room alone");
-        let shown = fx.corrections(&ids, &[verb]);
+        let shown = fx.corrections(&ids, &[verb], &|_, _| Reached::Own);
         let ctl = ids["fx:ctl:0"];
         assert!(
             shown

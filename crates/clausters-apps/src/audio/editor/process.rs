@@ -149,10 +149,12 @@ impl AudioEditor {
         {
             return;
         }
-        let parts = self
-            .window_state
-            .fx
-            .sections(ids, "Processes", &self.window_state.processes);
+        let parts = self.window_state.fx.sections(
+            ids,
+            "Processes",
+            &self.window_state.processes,
+            &|_, _| crate::effects::Reached::Own,
+        );
         let parts: Vec<(&str, Vec<serde_json::Value>)> = parts
             .iter()
             .map(|(title, widgets)| (title.as_str(), widgets.clone()))
@@ -173,10 +175,13 @@ impl AudioEditor {
         values: &[serde_json::Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let said = self
-            .window_state
-            .fx
-            .said(name, tag, values, &self.window_state.processes)?;
+        let said = self.window_state.fx.said(
+            name,
+            tag,
+            values,
+            &self.window_state.processes,
+            &|_, _| crate::effects::Reached::Own,
+        )?;
         match said {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
             crate::effects::Said::Chain(effects, _) => {
@@ -184,6 +189,8 @@ impl AudioEditor {
                 // a list of another length is a panel of other rows
                 out.restructure = true;
             }
+            // a list in hand has no curve to hold
+            crate::effects::Said::Held { .. } => {}
         }
         Some((None, self.processes_corrections()))
     }
@@ -196,7 +203,11 @@ impl AudioEditor {
         }
         self.window_state
             .fx
-            .corrections(&self.window_state.dialogs.ids, &self.window_state.processes)
+            .corrections(
+                &self.window_state.dialogs.ids,
+                &self.window_state.processes,
+                &|_, _| crate::effects::Reached::Own,
+            )
             .into_iter()
             .map(|(id, props)| Correction {
                 widget: i64::from(id),
