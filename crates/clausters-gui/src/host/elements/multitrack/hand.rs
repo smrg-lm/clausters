@@ -63,6 +63,10 @@ pub(super) struct Carrying {
 /// track, the port and the value it holds, and the two alone as it lets go.
 const PORT_HOLD: &str = "port_hold";
 
+/// The tag a click on a switch a curve drives (a mute) reports with: the
+/// track, the port and the value it switches to. A click has no let-go.
+const PORT_SWITCH: &str = "port_switch";
+
 /// A **dial** the hand is on (a volume, a pan, a width), kept for the same
 /// reason a clip's grab is: the value is read from the pointer against what
 /// the press found.
@@ -176,6 +180,31 @@ impl Multitrack {
             input.metrics,
         );
         match part {
+            // **a mute a curve drives is switched, not set**: the owner
+            // latches it over the curve, and the header reads the bus
+            track::HeaderPart::Mute
+                if self
+                    .automation_of(&self.tracks[track], rows::MUTE)
+                    .is_some() =>
+            {
+                let row = &self.tracks[track];
+                let key = (row.name.clone(), rows::MUTE.to_string());
+                let shown = self
+                    .read_controls
+                    .borrow()
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(f32::from(u8::from(row.mute)));
+                Claim::Take(Take {
+                    events: Events::message(vec![
+                        OscType::String(PORT_SWITCH.into()),
+                        OscType::String(row.name.clone()),
+                        OscType::String(rows::MUTE.into()),
+                        OscType::Float(if shown >= 0.5 { 0.0 } else { 1.0 }),
+                    ]),
+                    ..Take::default()
+                })
+            }
             track::HeaderPart::Mute => {
                 self.tracks[track].mute = !self.tracks[track].mute;
                 Claim::Take(Take {

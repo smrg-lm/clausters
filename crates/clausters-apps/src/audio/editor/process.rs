@@ -190,7 +190,9 @@ impl AudioEditor {
                 out.restructure = true;
             }
             // a list in hand has no curve to hold
-            crate::effects::Said::Held { .. } | crate::effects::Said::Editor { .. } => {}
+            crate::effects::Said::Held { .. }
+            | crate::effects::Said::Switched { .. }
+            | crate::effects::Said::Editor { .. } => {}
         }
         Some((None, self.processes_corrections()))
     }

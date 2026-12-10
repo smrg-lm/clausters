@@ -74,16 +74,12 @@ pub struct Outcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locate: Option<f64>,
     /// **A hand on a view of a parameter a curve drives**: the parameter,
-    /// and the value it holds, or `None` as it lets go
-    /// ([`MultitrackEditor::hold`]). The engine's, never a client's; boxed,
-    /// since an outcome rides every turn and a hold is rare.
+    /// the value it holds, or `None` as it lets go, and whether it is a
+    /// switch's click, latched ([`MultitrackEditor::hold`]). The engine's,
+    /// never a client's; boxed, since an outcome rides every turn and a
+    /// hold is rare.
     #[serde(skip)]
-    pub hold: Option<
-        Box<(
-            clausters_document::multitrack::target::Parameter,
-            Option<f32>,
-        )>,
-    >,
+    pub hold: Option<Box<Held>>,
     /// **The plugin's own editor asked for**: the effect, by its chain and
     /// its id there, whose node the holder opens an editor over. The
     /// engine's, never a client's.
@@ -205,7 +201,7 @@ mod arrange_panel;
 mod automation_writing;
 mod parameters;
 pub use arrange_panel::{ARRANGE_PANEL_VERB, arrange_names};
-pub use parameters::{PLUGIN_MOVED, PluginMoved};
+pub use parameters::{Held, PLUGIN_MOVED, PluginMoved};
 mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -673,6 +669,9 @@ pub struct MultitrackEditor {
     /// **The hand's passes over controls a curve moves**, open while the
     /// transport rolls in a mode that writes ([`automation_writing`]).
     passes: Vec<automation_writing::Pass>,
+    /// **The switches a hand latched over their curves** while the
+    /// transport rolls, let go as it stops ([`automation_writing`]).
+    latched: Vec<clausters_document::multitrack::target::Parameter>,
     /// Whether the arrangement's panel is shown ([`arrange_panel`]).
     arrange_panel: bool,
     /// Which row each of its lists has chosen.
@@ -972,6 +971,7 @@ impl MultitrackEditor {
             held_by_header: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             passes: Vec::new(),
+            latched: Vec::new(),
             arrange_panel: false,
             arrange: arrange_panel::Chosen::default(),
             nudge: None,
@@ -3378,6 +3378,14 @@ impl MultitrackEditor {
                     self.hold(parameters::track_port(track, &text(1)), value, out);
                 }
             }
+            // a click on a header's switch a curve drives: latched, or refused
+            "port_switch" => {
+                let text = |i: usize| values.get(i).map(crate::turn::text).unwrap_or_default();
+                if let (Ok(track), Some(value)) = (text(0).parse(), values.get(2)) {
+                    let parameter = parameters::track_port(track, &text(1));
+                    self.switch(parameter, number(value) as f32, out);
+                }
+            }
             "selection" => {
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
                 let mut selection = json!({ "start": at(0), "len": at(1) });
@@ -4992,7 +5000,11 @@ mod tests {
         );
         assert_eq!(
             held.hold.as_deref(),
-            Some(&(parameters::track_port(10, "gain"), Some(0.5)))
+            Some(&Held {
+                parameter: parameters::track_port(10, "gain"),
+                value: Some(0.5),
+                latch: false,
+            })
         );
         assert!(!held.changed && held.record.is_none());
         let gone = ed.event(
@@ -5001,8 +5013,40 @@ mod tests {
         );
         assert_eq!(
             gone.hold.as_deref(),
-            Some(&(parameters::track_port(10, "gain"), None))
+            Some(&Held {
+                parameter: parameters::track_port(10, "gain"),
+                value: None,
+                latch: false,
+            })
         );
+        assert_eq!(*ed.multitrack(), before);
+    }
+
+    /// **A click on a header's switch a curve drives is latched**: a
+    /// `port_switch` is a hold that latches, and no edit.
+    #[test]
+    fn a_header_switch_over_a_curve_is_latched_and_no_edit() {
+        let mut ed = editor();
+        let before = ed.multitrack().clone();
+        let switched = ed.event(
+            &event(
+                41,
+                2,
+                1,
+                "port_switch",
+                vec![json!("10"), json!("mute"), json!(1.0)],
+            ),
+            1,
+        );
+        assert_eq!(
+            switched.hold.as_deref(),
+            Some(&Held {
+                parameter: parameters::track_port(10, "mute"),
+                value: Some(1.0),
+                latch: true,
+            })
+        );
+        assert!(!switched.changed && switched.record.is_none());
         assert_eq!(*ed.multitrack(), before);
     }
 

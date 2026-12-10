@@ -77,7 +77,10 @@ impl HeldEngine for Engine {
         let mut defs = vec![json!({"name": "verb", "family": "synth", "kind": "effect",
             "tags": ["reverb"], "channels": "mono", "inputs": 1, "outputs": 1,
             "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
-                         {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]})];
+                         {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0},
+                         {"name": "freeze", "default": 0, "min": 0, "max": 1, "step": 1},
+                         {"name": "mode", "default": 0, "min": 0, "max": 2, "step": 1,
+                          "labels": ["Room", "Hall", "Plate"]}]})];
         if PLUGIN_HELD.load(Ordering::Relaxed) {
             defs.push(
                 json!({"name": "pverb", "family": "plugin", "kind": "effect",
@@ -4593,6 +4596,125 @@ fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
         (curve_at(&f, &to_bus, false, 1.5) - 0.9).abs() < 1e-6,
         "kept"
     );
+}
+
+/// **A switch over a curve is latched, not set**: an effect's toggle and
+/// list and a strip's mute over a curve read its bus; a click while the
+/// transport is stopped is refused with the reason, one while it rolls is
+/// latched until the stop, and a track's write mode writes it as steps.
+#[test]
+fn a_switch_over_a_curve_latches_while_it_plays() {
+    use clausters_document::multitrack::ChainOwner;
+    use clausters_document::multitrack::target::CurveTarget;
+    let mut f = Fixture::new();
+    let measured = f.open("switches", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let track = mt(&f).tracks[0].id;
+    f.gesture(
+        39,
+        2,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+    let effect = mt(&f).chain(ChainOwner::Track(track)).unwrap()[0].id;
+    let freeze = CurveTarget {
+        owner: Some(format!("fx/{effect}")),
+        port: "freeze".into(),
+    };
+    let mode = CurveTarget {
+        owner: Some(format!("fx/{effect}")),
+        port: "mode".into(),
+    };
+    let mute = CurveTarget::strip("mute");
+    let mut tracks = mt(&f).tracks;
+    let fresh = clausters_document::multitrack::ids::fresh(&mt(&f));
+    for (k, target) in (0u64..).zip([&freeze, &mode, &mute]) {
+        let mut curve = clausters_document::multitrack::Automation::new(
+            clausters_document::NodeId(fresh + k),
+            target.write(),
+        );
+        let flat = |at: f64| clausters_document::Point {
+            at: clausters_document::timebase::Second(at),
+            value: 0.0,
+            data: clausters_document::Opaque(json!({"shape": 8})),
+        };
+        curve.points = vec![flat(0.0), flat(10.0)];
+        tracks[0].automation.push(curve);
+    }
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 3, "effects_panel", json!([]));
+    f.gesture(
+        39,
+        4,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    f.gesture(39, 5, "mixer_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    for (name, kind) in [
+        ("fx:ctl:1", "toggle"),
+        ("fx:ctl:2", "choice"),
+        ("mx:0:mute", "toggle"),
+    ] {
+        let control = find(&window, &|n| n["id"] == ids[name]).expect("a switch");
+        assert_eq!(control["type"], kind);
+        assert!(control["reads"].is_i64(), "it reads its curve: {control}");
+    }
+    let text = find(&window, &|n| n["id"] == ids["fx:val:1"]).expect("its text");
+    assert_eq!(text["text"], "Curve");
+
+    // stopped: refused, with the reason
+    let refused = f.gesture(ids["fx:ctl:1"], 6, "1", json!([1]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("a curve drives it"),
+        "{:?}",
+        refused.effects
+    );
+    assert!(f.editor().latched().is_empty());
+
+    // rolling, in touch: latched until the stop, written as steps
+    f.gesture(39, 7, "automation_touch", json!([{"tracks": [track.0]}]));
+    ROLLING.set(Some(48_000));
+    f.gesture(ids["fx:ctl:1"], 8, "1", json!([1]));
+    f.gesture(ids["fx:ctl:2"], 9, "2", json!([2.0]));
+    f.gesture(ids["mx:0:mute"], 10, "1", json!([1]));
+    assert_eq!(f.editor().latched().len(), 3, "each latched");
+    ROLLING.set(Some(96_000));
+    f.gesture(39, 11, "stop", json!([]));
+    ROLLING.set(None);
+    assert!(f.editor().latched().is_empty(), "let go at the stop");
+    let curve_at = |f: &Fixture, target: &CurveTarget, at: f64| {
+        let tracks = mt(f).tracks;
+        let curve = tracks[0]
+            .automation
+            .iter()
+            .find(|c| CurveTarget::read(&c.target).as_ref() == Some(target))
+            .expect("a curve")
+            .clone();
+        clausters_document::multitrack::nodes::value_at(
+            &curve.points,
+            clausters_document::timebase::Second(at),
+        )
+    };
+    for (target, value) in [(&freeze, 1.0), (&mode, 2.0), (&mute, 1.0)] {
+        assert_eq!(curve_at(&f, target, 0.5), 0.0, "before the click");
+        assert_eq!(curve_at(&f, target, 1.5), value, "a step, held to the stop");
+        assert_eq!(curve_at(&f, target, 2.5), 0.0, "past the stop");
+    }
+    assert_eq!(
+        mt(&f).chain(ChainOwner::Track(track)).unwrap()[0]
+            .values
+            .get("freeze"),
+        None,
+        "the effect's own value is not set"
+    );
+    assert!(!mt(&f).tracks[0].muted, "nor the track's own mute");
 }
 
 /// **The arrangement's panel acts through the timeline's verbs**: a

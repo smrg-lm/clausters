@@ -309,6 +309,15 @@ impl MultitrackEditor {
                 self.hold(parameter, value.map(|v| v as f32), out);
                 (None, Vec::new())
             }
+            Said::Switched {
+                effect,
+                control,
+                value,
+            } => {
+                let parameter = Parameter::effect(owner, effect, control);
+                self.switch(parameter, value as f32, out);
+                (None, Vec::new())
+            }
             Said::Editor { effect } => {
                 out.plugin_editor = Some((owner, effect));
                 (None, Vec::new())

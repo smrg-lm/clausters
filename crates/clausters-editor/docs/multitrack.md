@@ -254,7 +254,9 @@ at its top among the master, the tracks and the box held.
   one sets the effect's value, which is saved with the multitrack. A slider
   or a number a curve drives follows the curve as it plays, shows its own
   reading and says *Curve* beside it; holding it takes over while you
-  hold it, as a track's fader does, and letting go gives it back.
+  hold it, as a track's fader does, and letting go gives it back. A switch
+  or a list a curve drives follows it the same way, and a click on it
+  while the multitrack plays holds it until the transport stops.
 
 Each change of a chain is one step of the history. A curve can drive any
 control of an effect, as it drives a track's volume. An effect a chain names
@@ -314,7 +316,12 @@ parameter at its value, the other follows the hand, and letting go gives
 it back to the curve (a track in *Touch* or *Latch* writes what the hand
 did). A send's level, an effect's control and the master's volume and pan
 work the same way, and a track's mode writes what a hand does to its
-sends and to the effects of its chain.
+sends and to the effects of its chain. A switch over a curve (a mute, an
+effect's on/off or a list of its modes) follows the curve too, and has
+nothing to let go of: a click while the multitrack plays holds it at the
+new value until the transport stops, written as a step where the track's
+mode writes; with the transport stopped it is refused, and the status
+line says why.
 
 **Every control of a strip names itself**: resting the pointer on one shows
 what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to

@@ -21,12 +21,13 @@ use serde_json::{Map, Value};
 
 use clausters_core::wire::osc::OscType;
 
+use super::control::SwitchReads;
 use crate::host::graphics::choice::{self, Part, View};
 use crate::host::graphics::controls;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, PopupRequest,
+    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, PopupRequest,
 };
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, label_strip};
@@ -53,6 +54,10 @@ pub struct Choice {
     /// The option the first row of the open list stands for: `0` for a
     /// combobox's, the first gathered tab for a row of tabs that did not fit.
     list_from: usize,
+    /// The `reads` prop: a control bus the choice follows, at the option
+    /// whose number is nearest it, or its index without `values`
+    /// ([`SwitchReads`]).
+    reads: SwitchReads,
 }
 
 pub(super) fn build(
@@ -77,7 +82,33 @@ fn from_props(props: &Map<String, Value>) -> Choice {
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         values: props.get("values").map(values_of).unwrap_or_default(),
         list_from: 0,
+        reads: {
+            let mut reads = SwitchReads::default();
+            if let Some(v) = props.get("reads") {
+                reads.set(v);
+            }
+            reads
+        },
     }
+}
+
+/// The one of `values` nearest `value`, by its place.
+fn nearest(values: &[f64], value: f64) -> Option<usize> {
+    values
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| (*a - value).abs().total_cmp(&(*b - value).abs()))
+        .map(|(i, _)| i)
+}
+
+/// **The option of `count` a value read off a bus stands for**: the one of
+/// `values` nearest it, or without them the index it rounds to.
+fn read(values: &[f64], count: usize, value: f32) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    if values.is_empty() {
+        return Some((value.round().max(0.0) as usize).min(last));
+    }
+    nearest(values, f64::from(value)).map(|at| at.min(last))
 }
 
 /// The numbers a `values` prop lists.
@@ -150,6 +181,7 @@ impl Choice {
             return Events::none();
         }
         self.index = to;
+        self.reads.handed();
         Events::value(self.reported(to))
     }
 
@@ -164,11 +196,7 @@ impl Choice {
     /// The option whose number is nearest `value`, which is where a value set
     /// from outside lands.
     fn nearest(&self, value: f64) -> Option<usize> {
-        self.values
-            .iter()
-            .enumerate()
-            .min_by(|(_, a), (_, b)| (*a - value).abs().total_cmp(&(*b - value).abs()))
-            .map(|(i, _)| i)
+        nearest(&self.values, value)
     }
 }
 
@@ -202,6 +230,30 @@ impl Element for Choice {
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
             "text_size" => parse::set_size(&mut self.text_size, v),
+            "reads" => self.reads.set(v),
+            _ => false,
+        }
+    }
+
+    fn needs(&self) -> Needs {
+        self.reads.needs()
+    }
+
+    /// **It stands where its bus is** ([`SwitchReads`]).
+    fn tick(&mut self, live: &Live) -> bool {
+        let (index, count) = (self.index, self.options.len());
+        let values = &self.values;
+        let Some(value) = self
+            .reads
+            .follow(live, |v| read(values, count, v) == Some(index))
+        else {
+            return false;
+        };
+        match read(&self.values, count, value) {
+            Some(at) if at != self.index => {
+                self.index = at;
+                true
+            }
             _ => false,
         }
     }
@@ -415,6 +467,44 @@ mod tests {
     }
 
     /// Only the view whose Space opens something keeps the keys off a press.
+    /// **A choice that reads a bus** stands at the option nearest it, and
+    /// a hand's pick stands over it until the bus agrees.
+    #[test]
+    fn a_choice_that_reads_a_bus_stands_at_its_nearest_option() {
+        struct Bus(f32);
+        impl crate::host::seams::BusSource for Bus {
+            fn control(&self, index: usize) -> f32 {
+                if index == 3 { self.0 } else { 0.0 }
+            }
+            fn level(&self, _bus: i32) -> f32 {
+                0.0
+            }
+        }
+        let histories = std::collections::HashMap::new();
+        let at = |bus: &'static Bus| Live {
+            bus: Some(bus),
+            sample_rate: 48_000.0,
+            dt: 0.1,
+            histories: &histories,
+        };
+        static HALL: Bus = Bus(0.45);
+        static PLATE: Bus = Bus(1.0);
+        let mut c = from_props(&props(
+            r#"{"options": ["Room", "Hall", "Plate"], "values": [0, 0.5, 1], "reads": 3}"#,
+        ));
+        assert_eq!(c.needs().buses, vec![3]);
+        assert!(c.tick(&at(&HALL)));
+        assert_eq!(c.current(), "Hall");
+        assert_eq!(
+            c.picked(&[2], &input(&Metrics::default())),
+            Events::value(OscType::Float(1.0))
+        );
+        assert!(!c.tick(&at(&HALL)), "a hand's pick stands");
+        assert_eq!(c.current(), "Plate");
+        assert!(!c.tick(&at(&PLATE)), "the bus agreed");
+        assert!(c.tick(&at(&HALL)), "and is followed again");
+    }
+
     #[test]
     fn a_combobox_is_on_the_ring_and_a_press_does_not_take_the_keys() {
         let combo = from_props(&props(r#"{"options":["a","b"]}"#));

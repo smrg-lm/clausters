@@ -19,11 +19,18 @@
 //!
 //! The span a pass covers is replaced and the curve outside it keeps every
 //! value it had (`nodes::splice_points`).
+//!
+//! **A switch latches** (a toggle's or a list's click: a mute, a plugin's
+//! mode), as the field latches a switched control in every mode that
+//! writes: it has no let-go, so its click holds it from there until the
+//! transport stops ([`MultitrackEditor::latched`]), and its pass is a
+//! latch's in any mode that writes, its values steps, since a switch has
+//! nothing between them and no trim.
 
 use super::*;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{splice_points, value_at};
-use clausters_document::multitrack::target::{CurveTarget, Parameter};
+use clausters_document::multitrack::target::{CurveTarget, Parameter, conformed};
 use clausters_document::multitrack::{Automation, AutomationMode, Track};
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, Opaque, Point};
@@ -39,6 +46,8 @@ pub(super) struct Pass {
     /// effect's.
     target: CurveTarget,
     mode: AutomationMode,
+    /// A switch's: its values are steps.
+    steps: bool,
     /// `(seconds, value)`, in the order the hand moved it.
     values: Vec<(f64, f64)>,
 }
@@ -51,6 +60,16 @@ fn point(at: f64, value: f64) -> Point<Second> {
     }
 }
 
+/// A point holding its value to the next, as a switch's are.
+fn holding(at: f64, value: f64) -> Point<Second> {
+    Point {
+        data: Opaque(serde_json::json!({
+            "shape": clausters_core::math::envshape::SHAPE_HOLD
+        })),
+        ..point(at, value)
+    }
+}
+
 fn targets(curve: &Automation<Second>, target: &CurveTarget, trim: bool) -> bool {
     curve.trim == trim && CurveTarget::read(&curve.target).as_ref() == Some(target)
 }
@@ -59,19 +78,24 @@ impl MultitrackEditor {
     /// **A hand on a parameter a curve moves**, at `at` seconds of a
     /// rolling transport (`None` while it is stopped): kept in its pass
     /// when the parameter is a track's and the track's mode writes, `value`
-    /// `None` as it lets go. Answers the edits a pass that ends here writes
-    /// (a touch or a trim let go). A region's and the master's parameters
-    /// have no mode, so a hand on them writes nothing.
+    /// `None` as it lets go; a switch's click (`latch`) kept as latched
+    /// until the transport stops. Answers the edits a pass that ends here
+    /// writes (a touch or a trim let go). A region's and the master's
+    /// parameters have no mode, so a hand on them writes nothing.
     pub fn hold_written(
         &mut self,
         parameter: &Parameter,
         value: Option<f32>,
         at: Option<f64>,
+        latch: bool,
     ) -> Vec<MultitrackIntent> {
-        let ChainOwner::Track(track) = parameter.holder else {
+        let Some(at) = at else {
             return Vec::new();
         };
-        let Some(at) = at else {
+        if latch && !self.latched.contains(parameter) {
+            self.latched.push(parameter.clone());
+        }
+        let ChainOwner::Track(track) = parameter.holder else {
             return Vec::new();
         };
         let target = &parameter.target;
@@ -79,7 +103,9 @@ impl MultitrackEditor {
             .multitrack()
             .track(track)
             .and_then(|t| t.automation_mode)
-            .filter(|m| m.writes());
+            .filter(|m| m.writes())
+            // a switch latches in any mode that writes
+            .map(|m| if latch { AutomationMode::Latch } else { m });
         let Some(mode) = mode else {
             return Vec::new();
         };
@@ -100,6 +126,7 @@ impl MultitrackEditor {
                     track,
                     target: target.clone(),
                     mode,
+                    steps: latch,
                     values: vec![(at, f64::from(value))],
                 });
                 Vec::new()
@@ -113,20 +140,29 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The transport stopped at `at`**: every pass still open written,
-    /// a latch and a write holding their last value to there.
-    pub fn end_passes(&mut self, at: f64) -> Vec<MultitrackIntent> {
-        if self.passes.is_empty() {
-            return Vec::new();
-        }
+    /// **The transport stopped at `at`** (`None` where it was not rolling):
+    /// every pass still open written, a latch and a write holding their
+    /// last value to there, and the switches a hand latched let go, which
+    /// the caller gives back to their curves.
+    pub fn end_passes(&mut self, at: Option<f64>) -> (Vec<MultitrackIntent>, Vec<Parameter>) {
+        let released = std::mem::take(&mut self.latched);
+        let Some(at) = at.filter(|_| !self.passes.is_empty()) else {
+            return (Vec::new(), released);
+        };
         let passes = std::mem::take(&mut self.passes);
-        self.passes_written(&passes, at)
+        (self.passes_written(&passes, at), released)
     }
 
     /// Whether a hand's pass is open.
     #[must_use]
     pub fn writing(&self) -> bool {
         !self.passes.is_empty()
+    }
+
+    /// **The switches a hand latched**, held until the transport stops.
+    #[must_use]
+    pub fn latched(&self) -> &[Parameter] {
+        &self.latched
     }
 
     /// **The passes written into their curves**, ending at `end`: the
@@ -185,9 +221,10 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
         values.push((end, last));
     }
     let end = end.max(values.last().map_or(start, |(t, _)| *t));
+    let made = if pass.steps { holding } else { point };
     let inside: Vec<Point<Second>> = values
         .iter()
-        .map(|(at, value)| point(at - start, *value))
+        .map(|(at, value)| made(at - start, *value))
         .collect();
     let at = match track
         .automation
@@ -212,6 +249,11 @@ fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
     };
     let curve = &mut track.automation[at];
     curve.points = splice_points(&curve.points, start, end, &inside, end - start);
+    // a toggle's or a stepped port's curve only steps, a point the splice
+    // cut included
+    if let Some(port) = pass.target.port() {
+        conformed(port, &mut curve.points);
+    }
 }
 
 #[cfg(test)]
@@ -223,6 +265,7 @@ mod tests {
             track: NodeId(1),
             target: CurveTarget::strip("gain"),
             mode,
+            steps: false,
             values: values.to_vec(),
         }
     }

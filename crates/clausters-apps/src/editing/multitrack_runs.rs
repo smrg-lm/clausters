@@ -1059,27 +1059,38 @@ impl Editing {
         if let Some(place) = outcome.follow {
             tracks.playback.follow(view, place);
         }
-        if let Some((parameter, value)) = outcome.hold.as_deref() {
-            // **the curve that drives it holds the hand's value**, on the
-            // bus every view of the parameter reads
-            let curve = match self.member(member) {
-                Some(Member::Multitrack(editor)) => {
-                    editor.multitrack().curve_of(parameter).map(|c| c.id.0)
-                }
-                _ => None,
-            };
-            if let Some(curve) = curve {
-                tracks.playback.hold(curve, *value);
-            }
-            // **a hand writes where its track's mode does**, at the
-            // instant the transport is at: a track's own ports, its sends'
-            // and its effects'
+        if let Some(held) = outcome.hold.as_deref() {
+            let parameter = &held.parameter;
             let at = self.multitrack_position(tracks);
-            let written = match self.member_mut(member) {
-                Some(Member::Multitrack(editor)) => editor.hold_written(parameter, *value, at),
-                _ => Vec::new(),
-            };
-            self.write_automation(member, tracks, &written, ids, ran);
+            // **a switch's click latches while the transport rolls**, and
+            // has nothing to latch to while it is stopped
+            if held.latch && at.is_none() {
+                let reason = "a curve drives it: switch it while the multitrack plays, \
+                              or edit its curve";
+                ran.effects.push(effect("say", json!({"reason": reason})));
+            } else {
+                // **the curve that drives it holds the hand's value**, on
+                // the bus every view of the parameter reads
+                let curve = match self.member(member) {
+                    Some(Member::Multitrack(editor)) => {
+                        editor.multitrack().curve_of(parameter).map(|c| c.id.0)
+                    }
+                    _ => None,
+                };
+                if let Some(curve) = curve {
+                    tracks.playback.hold(curve, held.value);
+                }
+                // **a hand writes where its track's mode does**, at the
+                // instant the transport is at: a track's own ports, its
+                // sends' and its effects'
+                let written = match self.member_mut(member) {
+                    Some(Member::Multitrack(editor)) => {
+                        editor.hold_written(parameter, held.value, at, held.latch)
+                    }
+                    _ => Vec::new(),
+                };
+                self.write_automation(member, tracks, &written, ids, ran);
+            }
         }
         // **the plugin's own editor of an effect**, over the node it sounds
         // as; whether it opened is told later, and a refusal said then
@@ -1106,11 +1117,23 @@ impl Editing {
                 TransportVerb::Toggle | TransportVerb::PlayStop { .. } | TransportVerb::Stop { .. }
             )
         );
-        if stops && let Some(at) = self.multitrack_position(tracks) {
-            let written = match self.member_mut(member) {
+        if stops {
+            let at = self.multitrack_position(tracks);
+            let (written, released) = match self.member_mut(member) {
                 Some(Member::Multitrack(editor)) => editor.end_passes(at),
+                _ => (Vec::new(), Vec::new()),
+            };
+            // **the switches a hand latched go back to their curves**
+            let curves: Vec<u64> = match self.member(member) {
+                Some(Member::Multitrack(editor)) => released
+                    .iter()
+                    .filter_map(|p| editor.multitrack().curve_of(p).map(|c| c.id.0))
+                    .collect(),
                 _ => Vec::new(),
             };
+            for curve in curves {
+                tracks.playback.hold(curve, None);
+            }
             self.write_automation(member, tracks, &written, ids, ran);
         }
         // a cursor placed moves the music where it plays

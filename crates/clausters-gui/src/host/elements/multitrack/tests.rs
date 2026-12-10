@@ -1523,6 +1523,65 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
     );
 }
 
+/// **A header's mute over a curve is switched, not set**: it reads the
+/// curve's bus, and a click reports the value it switches to as a
+/// `port_switch`, the track's own mute left as it was.
+#[test]
+fn a_mute_over_a_curve_reads_its_bus_and_a_click_switches_it() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 0, 0, 0.5, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 0],
+            "curves": ["5", "noise", "mute", 0.0, 1.0, 40],
+            "points": ["5", 0, 1.0, 8, 0.0, "5", 1000, 1.0, 8, 0.0],
+            "automated": ["5", "mute"],
+            "reads": ["noise", "mute", 31]}"#,
+    ));
+    struct On;
+    impl crate::host::seams::BusSource for On {
+        fn control(&self, index: usize) -> f32 {
+            if index == 31 { 1.0 } else { 0.0 }
+        }
+        fn level(&self, _bus: i32) -> f32 {
+            0.0
+        }
+    }
+    let world = crate::host::world::World {
+        bus: Some(&On),
+        ..Default::default()
+    };
+    let row = mt.tracks[0].clone();
+    assert!(mt.needs().buses.contains(&31), "it asks for its bus");
+    assert_eq!(
+        mt.control_value(&row, "mute", 0.0, &world),
+        1.0,
+        "the curve's"
+    );
+    let band =
+        crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
+    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m)
+        .mute
+        .expect("a mute");
+    let on = (
+        f64::from(cell.x + cell.w * 0.5),
+        f64::from(cell.y + cell.h * 0.5),
+    );
+    let Claim::Take(take) = mt.press(on, &input(&m, rect, 1000.0)) else {
+        panic!("the press is taken");
+    };
+    assert_eq!(
+        take.events.into_messages(),
+        vec![vec![
+            OscType::String("port_switch".into()),
+            OscType::String("noise".into()),
+            OscType::String("mute".into()),
+            OscType::Float(0.0),
+        ]]
+    );
+    assert!(!mt.tracks[0].mute, "the track's own mute is not set");
+}
+
 /// **A curve over another parameter does not take this control.**
 #[test]
 fn a_curve_over_another_parameter_leaves_the_knob_alone() {

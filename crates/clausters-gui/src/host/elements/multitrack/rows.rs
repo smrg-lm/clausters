@@ -493,6 +493,11 @@ impl Multitrack {
                 self.control_value(track, dial.port, port_value(track, dial.port), ctx.world);
             dial.fraction = dial_fraction(dial.port, value);
         }
+        // the mute is one more view of its parameter: over a curve, its bus
+        if let Some(mute) = &mut header.mute {
+            let own = f32::from(u8::from(*mute));
+            *mute = self.control_value(track, MUTE, own, ctx.world) >= 0.5;
+        }
         let Some(meter) = self.meters.get(&track.name) else {
             return header;
         };
@@ -510,6 +515,9 @@ impl Multitrack {
         header
     }
 }
+
+/// The port a header's mute is the control of.
+pub(super) const MUTE: &str = clausters_core::graphs::mixer::MUTE;
 
 /// **The ports a header's dials control**, in the order they are drawn.
 pub(super) const DIAL_PORTS: [&str; track::MAX_DIALS] = [

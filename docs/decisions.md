@@ -332,6 +332,7 @@ quoted title lands here, on the link to the entry.
 - [An application's file has an extension of its own (2026-12-06)](decisions/apps.md#an-applications-file-has-an-extension-of-its-own-2026-12-06)
 - [A region's stretch is a way of reading it, in the core (2026-12-10)](decisions/apps.md#a-regions-stretch-is-a-way-of-reading-it-in-the-core-2026-12-10)
 - [A parameter a curve drives is its curve's bus, held in the curve (2026-12-10)](decisions/apps.md#a-parameter-a-curve-drives-is-its-curves-bus-held-in-the-curve-2026-12-10)
+- [A switch over a curve latches until the transport stops (2026-12-10)](decisions/apps.md#a-switch-over-a-curve-latches-until-the-transport-stops-2026-12-10)
 
 ## [Notation](decisions/notation.md)
 

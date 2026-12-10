@@ -13,7 +13,10 @@
 //! solo's mode are the window's and enter no history.
 
 use super::*;
-use clausters_core::graphs::mixer::{GAIN, PAN, ports::strip_port};
+use clausters_core::graphs::mixer::{
+    GAIN, MUTE, PAN,
+    ports::{Domain, strip_port},
+};
 use clausters_document::NodeId;
 use clausters_document::multitrack::picture;
 use clausters_document::multitrack::routing::mint_send;
@@ -549,14 +552,15 @@ impl MultitrackEditor {
                     ("mute", "M", "Mute", track.muted),
                     ("solo", "S", "Solo", track.soloed),
                 ] {
+                    let toggle = props(&[
+                        ("label", json!(label)),
+                        ("tip", json!(tip)),
+                        ("value", json!(u8::from(on))),
+                    ]);
                     out.push((
                         at(part),
                         "toggle",
-                        props(&[
-                            ("label", json!(label)),
-                            ("tip", json!(tip)),
-                            ("value", json!(u8::from(on))),
-                        ]),
+                        self.switch_viewing(&track, part, toggle),
                     ));
                 }
                 continue;
@@ -657,14 +661,15 @@ impl MultitrackEditor {
                 ("solo", "S", "Solo", track.soloed),
                 ("safe", "Safe", "Solo safe", track.solo_safe),
             ] {
+                let toggle = props(&[
+                    ("label", json!(label)),
+                    ("tip", json!(tip)),
+                    ("value", json!(u8::from(on))),
+                ]);
                 out.push((
                     at(part),
                     "toggle",
-                    props(&[
-                        ("label", json!(label)),
-                        ("tip", json!(tip)),
-                        ("value", json!(u8::from(on))),
-                    ]),
+                    self.switch_viewing(&track, part, toggle),
                 ));
             }
             let output = track.output.and_then(bus_index).map_or(0, |i| i + 1);
@@ -723,13 +728,28 @@ impl MultitrackEditor {
         props
     }
 
-    /// **The parameter a strip's continuous control is a view of**: `who`'s
-    /// (`m` the master, a number a strip of the page) `part`; `None` for a
-    /// part that is no parameter.
+    /// **A strip's toggle `part` of `track`**, as a view of the parameter
+    /// it is: a mute over a curve reads the curve's bus.
+    fn switch_viewing(
+        &self,
+        track: &Track,
+        part: &str,
+        props: Map<String, Value>,
+    ) -> Map<String, Value> {
+        match part {
+            "mute" => self.viewing(&Parameter::strip(ChainOwner::Track(track.id), MUTE), props),
+            _ => props,
+        }
+    }
+
+    /// **The parameter a strip's control is a view of**: `who`'s (`m` the
+    /// master, a number a strip of the page) `part`; `None` for a part that
+    /// is no parameter.
     fn strip_parameter(&self, who: &str, part: &str) -> Option<Parameter> {
         let port = |part: &str| match part {
             "pan" => Some(PAN),
             "level" => Some(GAIN),
+            "mute" => Some(MUTE),
             _ => None,
         };
         if who == "m" {
@@ -1020,6 +1040,15 @@ impl MultitrackEditor {
         // **a hand on a view of a parameter a curve drives holds it**, as a
         // header's dial does: the value while it holds, nothing as it lets go
         if let Some(parameter) = self.strip_parameter(who, part).filter(|p| self.driven(p)) {
+            // a switch has no let-go: its click is latched
+            if parameter
+                .target
+                .port()
+                .is_some_and(|p| p.domain != Domain::Continuous)
+            {
+                self.switch(parameter, value? as f32, out);
+                return Some((None, Vec::new()));
+            }
             let held = if tag == "release" {
                 None
             } else {

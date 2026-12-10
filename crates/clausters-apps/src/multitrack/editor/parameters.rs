@@ -18,6 +18,12 @@
 //!   view holds it ([`MultitrackEditor::hold`]): the engine holds the
 //!   curve's node at the hand's value, the bus carries it, and every other
 //!   view follows; letting go gives the bus back to the curve.
+//! - **What a click does.** A toggle or a list over a curve (a mute, a
+//!   plugin's mode) has no let-go, so a click **latches** it
+//!   ([`MultitrackEditor::switch`]): held at the new value from the click
+//!   until the transport stops, as the field latches a switched control.
+//!   With the transport stopped there is nothing to latch to, and the
+//!   click is refused with the reason.
 
 use super::*;
 use clausters_document::NodeId;
@@ -54,7 +60,23 @@ impl MultitrackEditor {
     /// effect's control reach alike. Heard and never written; the track's
     /// write mode records it where it has one.
     pub(super) fn hold(&self, parameter: Parameter, value: Option<f32>, out: &mut Outcome) {
-        out.hold = Some(Box::new((parameter, value)));
+        out.hold = Some(Box::new(Held {
+            parameter,
+            value,
+            latch: false,
+        }));
+    }
+
+    /// **A hand's click switches `parameter`, which a curve drives, to
+    /// `value`**: a toggle's or a list's, from any view of it. Latched
+    /// until the transport stops, or refused while it is stopped, by the
+    /// holder, which knows whether it rolls.
+    pub(super) fn switch(&self, parameter: Parameter, value: f32, out: &mut Outcome) {
+        out.hold = Some(Box::new(Held {
+            parameter,
+            value: Some(value),
+            latch: true,
+        }));
     }
 
     /// **A plugin's own editor moved a parameter of an effect**, as the
@@ -143,12 +165,27 @@ impl MultitrackEditor {
     }
 }
 
-/// **The ports a track's header shows**: its volume, its pan and its width.
-const HEADER_PORTS: [&str; 3] = [
+/// **The ports a track's header shows**: its volume, its pan, its width
+/// and its mute.
+const HEADER_PORTS: [&str; 4] = [
     clausters_core::graphs::mixer::GAIN,
     clausters_core::graphs::mixer::PAN,
     clausters_core::graphs::mixer::WIDTH,
+    clausters_core::graphs::mixer::MUTE,
 ];
+
+/// **A hand on a view of a parameter a curve drives**, as the holder of
+/// the engine hears it ([`Outcome::hold`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    /// The parameter.
+    pub parameter: Parameter,
+    /// What the hand holds it at; `None` as it lets go.
+    pub value: Option<f32>,
+    /// **A switch's click**, latched until the transport stops rather than
+    /// let go by the hand ([`MultitrackEditor::switch`]).
+    pub latch: bool,
+}
 
 /// **A track's own port**: what the header's `port_hold` names.
 pub(super) fn track_port(track: u64, port: &str) -> Parameter {

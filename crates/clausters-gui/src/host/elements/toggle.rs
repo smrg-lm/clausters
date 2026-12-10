@@ -16,13 +16,14 @@ use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::controls::{self, ToggleView};
 use crate::host::pointer::Pointer;
-use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input};
+use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input, Live, Needs};
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
+use super::control::SwitchReads;
 use super::switch_value;
 
 /// A boolean on/off control.
@@ -39,6 +40,14 @@ pub struct Toggle {
     pub view: ToggleView,
     /// The `icon` prop: a glyph of the font drawn with the label.
     pub icon: Option<char>,
+    /// The `reads` prop: a control bus the state follows, on where it is
+    /// nearer `on` than `off` ([`SwitchReads`]).
+    reads: SwitchReads,
+}
+
+/// The state `value` stands for: on where it is nearer `on` than `off`.
+fn state_of(on: f32, off: f32, value: f32) -> bool {
+    (value - on).abs() < (value - off).abs()
 }
 
 fn view_of(v: &Value) -> Option<ToggleView> {
@@ -61,6 +70,13 @@ fn from_props(props: &Map<String, Value>) -> Toggle {
         off: parse::number(props, "off", 0.0),
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         icon: props.get("icon").and_then(crate::host::menu::icon_of),
+        reads: {
+            let mut reads = SwitchReads::default();
+            if let Some(v) = props.get("reads") {
+                reads.set(v);
+            }
+            reads
+        },
     }
 }
 
@@ -68,6 +84,13 @@ impl Toggle {
     /// The value the state stands for.
     fn sent(&self) -> f32 {
         if self.value { self.on } else { self.off }
+    }
+
+    /// A hand flips it: reported, and standing over its bus a while.
+    fn flipped(&mut self) -> OscType {
+        self.value = !self.value;
+        self.reads.handed();
+        switch_value(self.sent())
     }
 }
 
@@ -101,6 +124,7 @@ impl Element for Toggle {
                 self.icon = crate::host::menu::icon_of(v);
                 true
             }
+            "reads" => self.reads.set(v),
             _ => false,
         }
     }
@@ -238,8 +262,23 @@ impl Element for Toggle {
     }
 
     fn press(&mut self, _at: (f64, f64), _input: &Input) -> Claim {
-        self.value = !self.value;
-        Claim::value(switch_value(self.sent()))
+        Claim::value(self.flipped())
+    }
+
+    fn needs(&self) -> Needs {
+        self.reads.needs()
+    }
+
+    /// **It stands where its bus is** ([`SwitchReads`]).
+    fn tick(&mut self, live: &Live) -> bool {
+        let (on, off, state) = (self.on, self.off, self.value);
+        let Some(value) = self.reads.follow(live, |v| state_of(on, off, v) == state) else {
+            return false;
+        };
+        let read = state_of(on, off, value);
+        let moved = read != self.value;
+        self.value = read;
+        moved
     }
 
     fn accepts_focus(&self) -> bool {
@@ -252,8 +291,7 @@ impl Element for Toggle {
 
     /// Space or Enter flips it, as a click does.
     fn activate(&mut self, _input: &Input) -> Option<Events> {
-        self.value = !self.value;
-        Some(Events::value(switch_value(self.sent())))
+        Some(Events::value(self.flipped()))
     }
 
     fn clone_box(&self) -> Box<dyn Element> {
@@ -290,6 +328,57 @@ mod tests {
         assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(0)));
         assert!(!t.value);
         assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(1)));
+    }
+
+    /// **A toggle that reads a bus** stands where the bus is, and a hand's
+    /// click stands over it until the bus agrees or the wait runs out.
+    #[test]
+    fn a_toggle_that_reads_a_bus_follows_it_and_waits_for_a_hand() {
+        struct Bus(f32);
+        impl crate::host::seams::BusSource for Bus {
+            fn control(&self, index: usize) -> f32 {
+                if index == 7 { self.0 } else { 0.0 }
+            }
+            fn level(&self, _bus: i32) -> f32 {
+                0.0
+            }
+        }
+        let histories = std::collections::HashMap::new();
+        let at = |bus: &'static Bus| Live {
+            bus: Some(bus),
+            sample_rate: 48_000.0,
+            dt: 0.1,
+            histories: &histories,
+        };
+        static ON: Bus = Bus(1.0);
+        static OFF: Bus = Bus(0.0);
+        let mut t = from_props(&props(r#"{"value": 0, "reads": 7}"#));
+        assert_eq!(t.needs().buses, vec![7]);
+        assert!(t.tick(&at(&ON)), "it moved to its bus");
+        assert!(t.value);
+        let m = Metrics::default();
+        let input = Input {
+            metrics: &m,
+            indent: 0.0,
+            rect: Rect::new(0.0, 0.0, 80.0, 24.0),
+            scale: 1.0,
+            mods: Mods::default(),
+            viewport: (400.0, 300.0),
+            clicks: 1,
+            time: None,
+            header: None,
+        };
+        assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(0)));
+        assert!(!t.tick(&at(&ON)), "a hand's state stands");
+        assert!(!t.value);
+        for _ in 0..10 {
+            t.tick(&at(&ON));
+        }
+        assert!(t.value, "and the bus takes it back when nobody answers");
+        t.press((10.0, 10.0), &input);
+        assert!(!t.tick(&at(&OFF)), "the bus agreed");
+        assert!(!t.tick(&at(&OFF)));
+        assert!(t.tick(&at(&ON)), "and is followed again at once");
     }
 
     #[test]

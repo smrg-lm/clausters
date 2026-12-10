@@ -2481,6 +2481,13 @@ export interface ToggleOptions extends WidgetOptions {
     view?: "check" | "switch" | "button";
     /** An icon's name or one character drawn with the label, as on {@link button}. */
     icon?: string;
+    /**
+     * A control bus the state shows: on where the bus is nearer `on` than
+     * `off`, a switch over something else drives (a curve over a mute). A
+     * click reports its value as ever, and the state it set stands until the
+     * bus agrees or half a second passes. The same holds on a {@link choice}.
+     */
+    reads?: number;
     textSize?: number;
 }
 
@@ -2502,7 +2509,7 @@ export function toggle(
     options?: ToggleOptions,
 ): View {
     const [source_, opts] = controlArgs<ToggleOptions>(control, options);
-    const { label: text, value, on, off, view: look, icon, textSize, ...rest } = opts;
+    const { label: text, value, on, off, view: look, icon, reads, textSize, ...rest } = opts;
     if (look !== undefined && !["check", "switch", "button"].includes(look)) {
         throw new Error(
             `unknown toggle view '${String(look)}'; use "check", "switch" or "button"`,
@@ -2510,7 +2517,7 @@ export function toggle(
     }
     const props = drop([
         ["label", text], ["on", on], ["off", off], ["view", look], ["icon", icon],
-        ["text_size", textSize], ["value", flag(value)],
+        ["reads", reads], ["text_size", textSize], ["value", flag(value)],
     ]);
     // A toggle needs no range: it is 0/1 whatever the control declares.
     const built = source_ === null
@@ -2899,6 +2906,9 @@ export const CHOICE_VIEWS = ["combo", "radio", "segmented", "tabs", "pager", "li
  * so a bound choice drives its target with no round trip through the page.
  * With the focus, the arrows move the choice and Enter opens a combo's list.
  *
+ * `reads` names a control bus the choice shows, at the option whose value is
+ * nearest it (its index without `values`), as on a {@link toggle}.
+ *
  * It was called `menu`. That name is the tree of entries now ({@link menu}): a
  * menu reports verbs, and this reports a value, like every other control.
  */
@@ -2909,10 +2919,12 @@ export function choice(
         label?: string;
         view?: (typeof CHOICE_VIEWS)[number];
         values?: readonly number[];
+        /** A control bus the choice shows (see above). */
+        reads?: number;
         textSize?: number;
     } = {},
 ): View {
-    const { index, label: text, view: look, values, textSize, ...others } = rest;
+    const { index, label: text, view: look, values, reads, textSize, ...others } = rest;
     if (look !== undefined && !CHOICE_VIEWS.includes(look)) {
         throw new Error(
             `unknown choice view '${String(look)}'; use one of ${CHOICE_VIEWS.join(", ")}`,
@@ -2927,7 +2939,7 @@ export function choice(
         ...drop([
             ["index", index], ["label", text], ["view", look],
             ["values", values === undefined ? undefined : values.map(Number)],
-            ["text_size", textSize],
+            ["reads", reads], ["text_size", textSize],
         ]),
     });
 }

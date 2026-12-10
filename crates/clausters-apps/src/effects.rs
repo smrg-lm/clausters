@@ -27,7 +27,9 @@
 //! is reached ([`Reached`]): by its own value in the chain, or by a curve
 //! that drives it, whose bus the control then reads and which a hand on it
 //! holds ([`Said::Held`]) rather than sets -- so the panel's control, a
-//! header's dial and a strip's fader over one parameter move together.
+//! header's dial and a strip's fader over one parameter move together. A
+//! toggle or a list over a curve reads its bus too, and a hand's click on
+//! it is a switch ([`Said::Switched`]), which its holder latches.
 //!
 //! The widgets are named here ([`names`]) and numbered by the caller, as
 //! the dialogs' are; this module holds what the panel shows and reads what
@@ -148,6 +150,18 @@ pub enum Said {
         /// What the hand holds it at; `None` as it lets go.
         value: Option<f64>,
     },
+    /// **A hand's click on a toggle or a list a curve drives**: control
+    /// `control` of effect `effect` switched to `value`. Never written as
+    /// the effect's value; the caller latches the parameter there, or
+    /// refuses it.
+    Switched {
+        /// The effect, by its id in its chain.
+        effect: u64,
+        /// The control's name.
+        control: String,
+        /// The value it was switched to.
+        value: f64,
+    },
     /// **The plugin's own editor of effect `effect` asked for**: the
     /// caller opens it over the node the effect sounds as.
     Editor {
@@ -167,8 +181,9 @@ pub enum Reached {
     Driven(Option<i32>),
 }
 
-/// **Whether a control's widget can follow a bus** and say when a hand lets
-/// go of it: a slider or a number. A list and a toggle are set, not held.
+/// **Whether a hand holds a control's widget** and says when it lets go of
+/// it: a slider or a number. A list and a toggle are switched by a click,
+/// which has no let-go.
 fn holds(control: &Control) -> bool {
     matches!(
         node_editor::widget(control, control.default)["type"].as_str(),
@@ -177,14 +192,13 @@ fn holds(control: &Control) -> bool {
 }
 
 /// **What a control's widget and text are, reached as `reached` says**: over
-/// a curve, the widget reads the curve's bus with its own readout, and the
-/// text says so rather than show a value the curve no longer has.
+/// a curve, the widget reads the curve's bus (a slider with its own
+/// readout), and the text says so rather than show a value the curve no
+/// longer has.
 fn drawn(control: &Control, value: f64, reached: Reached) -> (Value, String) {
     let mut widget = node_editor::widget(control, value);
     let mut text = node_editor::text(control, value);
-    if let Reached::Driven(bus) = reached
-        && holds(control)
-    {
+    if let Reached::Driven(bus) = reached {
         if let Some(bus) = bus {
             widget["reads"] = json!(bus);
         }
@@ -602,16 +616,25 @@ impl Effects {
                 let effect = chain.get(at)?;
                 let (page, _) = self.page_of(effect);
                 let control = page.get(n)?;
-                // **over a curve a hand holds it**, and lets go with a release
-                if holds(control) && reached(effect.id, &control.name) != Reached::Own {
-                    return Some(Said::Held {
-                        effect: effect.id,
-                        control: control.name.clone(),
-                        value: if tag == "release" {
-                            None
-                        } else {
-                            Some(number?)
-                        },
+                // **over a curve a hand holds it**, and lets go with a
+                // release; a toggle or a list is switched by a click
+                if reached(effect.id, &control.name) != Reached::Own {
+                    return Some(if holds(control) {
+                        Said::Held {
+                            effect: effect.id,
+                            control: control.name.clone(),
+                            value: if tag == "release" {
+                                None
+                            } else {
+                                Some(number?)
+                            },
+                        }
+                    } else {
+                        Said::Switched {
+                            effect: effect.id,
+                            control: control.name.clone(),
+                            value: number?,
+                        }
                     });
                 }
                 Said::Chain(set(chain, at, &control.name, number?), "set an effect")

@@ -79,6 +79,69 @@ pub(super) fn needs(r: &Range) -> Needs {
     }
 }
 
+/// **How long a switch's own state stands after a hand set it** before it
+/// follows its bus again, in seconds: the owner's answer moves the bus to
+/// it well inside this, and one it refused leaves the bus where it was.
+const SWITCH_WAIT: f64 = 0.5;
+
+/// **A switch that reads a bus** (the `reads` prop of a `toggle` and a
+/// `choice`): one of a few values something else drives, a curve over a
+/// mute or a plugin's mode. While no hand has just set it, it stands where
+/// the bus is; a hand's click is a value reported as any other, and the
+/// state it set stands until the bus agrees with it or [`SWITCH_WAIT`]
+/// passes, so the owner's answer is not drawn as a flicker back and forth.
+#[derive(Debug, Clone, Default)]
+pub(super) struct SwitchReads {
+    /// The bus, `None` for a switch that shows only what it is sent.
+    pub bus: Option<i32>,
+    /// Seconds left of a hand's state standing over the bus.
+    waits: f64,
+}
+
+impl SwitchReads {
+    /// The `reads` prop: a bus, or `null` for none. Whether it was one.
+    pub fn set(&mut self, v: &Value) -> bool {
+        self.bus = v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32);
+        self.waits = 0.0;
+        v.is_null() || v.as_i64().is_some()
+    }
+
+    /// The bus asked for each frame.
+    pub fn needs(&self) -> Needs {
+        Needs {
+            buses: self.bus.into_iter().collect(),
+            ..Needs::default()
+        }
+    }
+
+    /// A hand set the switch: its state stands for a while.
+    pub fn handed(&mut self) {
+        if self.bus.is_some() {
+            self.waits = SWITCH_WAIT;
+        }
+    }
+
+    /// **The value the switch stands at now**, read off its bus, given
+    /// whether `agrees` with the state it shows: `None` while it shows
+    /// what it is sent, or a hand's state still stands.
+    pub fn follow(&mut self, live: &Live, agrees: impl Fn(f32) -> bool) -> Option<f32> {
+        let bus = self.bus.filter(|_| live.bus.is_some())?;
+        let value = live.control(bus);
+        if !value.is_finite() {
+            return None;
+        }
+        if self.waits > 0.0 {
+            if agrees(value) {
+                self.waits = 0.0;
+            } else {
+                self.waits -= live.dt.max(0.0);
+            }
+            return None;
+        }
+        Some(value)
+    }
+}
+
 /// **It stands where its bus is**, unless a hand holds it (`held`): then it
 /// stands where the hand puts it, and the owner hears that until the hand
 /// lets go ([`let_go`]). The value is drawn as read, as a value sent is.

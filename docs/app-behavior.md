@@ -238,7 +238,10 @@ code that keeps it lives.
   drives is **its curve's bus**, what is heard, which every view reads
   (`reads`); a hand on any view holds it in the curve's node, so every
   other view follows the hand, and letting go gives it back to the curve.
-  The application keeps which view shows which parameter, in one place
+  A switch (a mute, an effect's toggle or list) over a curve reads its
+  bus too; it has no let-go, so a click **latches** it from there until
+  the transport stops, and with the transport stopped the click is
+  refused, saying why. The application keeps which view shows which parameter, in one place
   (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
   in the mixer left the header's dial where it was; over a curve the
   dial read the curve and the fader the track's own value, 1 and 0.36.)*

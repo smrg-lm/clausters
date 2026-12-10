@@ -2568,3 +2568,38 @@ an effect's controls in the effects panel hold the same way, the shared
 effects component told by its holder how each control is reached; a
 plugin's own editor (`/plugin_edit`, whose `begin` and `end` are the same
 hold) takes the same path next.
+
+
+## A switch over a curve latches until the transport stops (2026-12-10)
+
+**Context.** A hand holds a continuous parameter a curve drives for as
+long as it is on the control, and letting go gives it back to the curve
+("A parameter a curve drives is its curve's bus, held in the curve"). A
+switch has no such span: a mute, an effect's toggle or a list of its
+modes is a click, with no let-go, so a hold would never end. Set as the
+document's value instead, a click on a mute over a curve changed
+nothing that was heard, since the curve drives the port.
+
+**Decision.** A switch over a curve reads its curve's bus as every view
+does (`reads` on a `toggle` and a `choice`, and the multitrack's `reads`
+for a header's mute), and a click on it **latches**: the curve's node
+holds the new value from the click until the transport stops, and the
+stop gives it back. A track whose mode writes records it as a latch's
+pass, in any of its writing modes, its points steps. With the transport
+stopped there is no span to latch over, and the click is refused with
+the reason. This is how the field treats a switched control under
+automation: it latches in every mode that writes.
+
+**Rejected.** Writing the click into the curve at the cursor while
+stopped (an edit no one asked for, from a gesture that reads as a
+setting); holding until the next click (a switch left held with nothing
+to show it is); setting the document's value under the curve (heard
+nowhere).
+
+**Consequence.** A `toggle` or a `choice` that reads a bus keeps the
+state a click set until the bus agrees with it, or for half a second,
+so the owner's answer is not drawn as a flicker and a refusal springs
+back. A switch's click reaches the owner as one more hold
+(`port_switch` from a header, the control's value from a strip or the
+effects panel), latched by the holder, which knows whether the transport
+rolls.

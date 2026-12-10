@@ -3840,8 +3840,14 @@ finished work, where a pending item reads as done.
      the parameter's target on the track (`automation_writing`), and a
      trim's offset is in the unit the trim is added in. A region's and the
      master's parameters have no mode, so a hand on them writes nothing.
-  7. ⬜ A list or a switch over a curve: it is set rather than held, and
-     the curve overrides it; it needs a hold of its own or a refusal.
+  7. ✅ A list or a switch over a curve: it latches, as the field's
+     switched controls do. A `toggle` and a `choice` take `reads`, and an
+     effect's toggle and list, a strip's mute and a header's mute
+     (`port_switch`) over a curve read its bus; a click while the
+     transport rolls holds the curve there until the stop, written as a
+     latch's steps where the track's mode writes, and one while it is
+     stopped is refused with the reason (`docs/decisions/apps.md`, "A
+     switch over a curve latches until the transport stops").
   8. ⬜ A def that ships an interface of its own (a bundle's GuiDef) as a
      view of the same parameters, as a plugin's own editor is.
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**

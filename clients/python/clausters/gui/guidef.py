@@ -1847,7 +1847,7 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
 
 def toggle(control=None, *, label: str | None = None, value: bool | None = None,
            on: float | None = None, off: float | None = None,
-           view: str | None = None, icon: str | None = None,
+           view: str | None = None, icon: str | None = None, reads: int | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A boolean ``toggle``. ``value`` is its state; what it *sends* is ``on``
@@ -1868,12 +1868,18 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     ``view`` is the picture, over the same state: ``"check"`` (the default, a
     box that is filled or empty), ``"switch"`` (a track with a knob at one end
     or the other) or ``"button"`` (a button that stays pressed). ``icon`` is an
-    icon's name or one character drawn with the label, as on `button`."""
+    icon's name or one character drawn with the label, as on `button`.
+
+    ``reads`` names a **control bus the state shows**: on where the bus is
+    nearer ``on`` than ``off``, a switch over something else drives (a curve
+    over a mute). A click reports its value as ever, and the state it set
+    stands until the bus agrees or half a second passes. The same holds on a
+    `choice`."""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")
     extra = _drop_none(label=label, on=on, off=off, view=view, icon=icon,
-                       text_size=text_size, color=color)
+                       reads=reads, text_size=text_size, color=color)
     if value is not None:
         extra["value"] = 1 if value else 0
     if control is not None:
@@ -2132,7 +2138,8 @@ CHOICE_VIEWS = ("combo", "radio", "segmented", "tabs", "pager", "list")
 
 
 def choice(options=(), *, index: int | None = None, label: str | None = None,
-           view: str | None = None, values=None, text_size: float | None = None,
+           view: str | None = None, values=None, reads: int | None = None,
+           text_size: float | None = None,
            color: str | None = None, id: int | None = None, **props) -> View:
     """One of several: a ``choice`` over ``options`` (a list of strings),
     emitting the chosen ``index`` -- or, with ``values`` (a number per option),
@@ -2161,12 +2168,16 @@ def choice(options=(), *, index: int | None = None, label: str | None = None,
     the arrows move the choice and Enter opens a combo's list. ``text_size``
     scales the options and the label.
 
+    ``reads`` names a control bus the choice shows, at the option whose value
+    is nearest it (its index without ``values``), as on a `toggle`.
+
     It was called ``menu``. That name is the tree of entries now (`menu`): a
     menu reports verbs, and this reports a value, like every other control."""
     if view is not None and view not in CHOICE_VIEWS:
         raise ValueError(
             f"unknown choice view {view!r}; use one of {', '.join(CHOICE_VIEWS)}")
-    extra = _drop_none(index=index, label=label, view=view, text_size=text_size, color=color)
+    extra = _drop_none(index=index, label=label, view=view, reads=reads,
+                       text_size=text_size, color=color)
     if values is not None:
         values = [float(v) for v in values]
         if len(values) != len(list(options)):
