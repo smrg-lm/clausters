@@ -333,7 +333,7 @@ opened it.
   with its neighbour's when the two are adjacent.
 
   **Related, each where it is written:** the audio editor as an analysis tool, in
-  panes and layers on Sonic Visualiser's shape (`crates/clausters-document/PLAN.md`,
+  panes and layers (`crates/clausters-document/PLAN.md`,
   `O24`); the layer stack (`crates/clausters-gui/PLAN.md`, `A5`-`A7`); spectral selection,
   the lasso and spectral drawing (`crates/clausters-gui/PLAN.md`, `D5`-`D7`).
 

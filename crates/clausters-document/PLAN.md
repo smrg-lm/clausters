@@ -29,7 +29,7 @@ The load-bearing decision, and the one every other decision here follows from. E
 
 The rules that fall out: **an edit never writes a source** (it writes the document); **presentation is invalidated, never synchronized** (it is derivable from sources plus document); **screen state never enters the document and never enters the log**; and **the document is the only thing that is "the model"** - calling anything else that is what disfigures the pattern.
 
-This is the pattern every audio editor already uses and none of them writes down as such: a DAW's regions reference source files nobody rewrites (Ardour's playlist/region model), and a destructive sample editor makes the source cheap to replace rather than making the edit destructive in place (Audacity's reference-counted block files). `/buffer_setRange` keeping the buffer's shape, and failing rather than clamping past the end, is that rule already stated on our own wire.
+This is the pattern every audio editor already uses and none of them writes down as such: a DAW's regions reference source files nobody rewrites, and a destructive sample editor makes the source cheap to replace rather than making the edit destructive in place (reference-counted blocks of samples). `/buffer_setRange` keeping the buffer's shape, and failing rather than clamping past the end, is that rule already stated on our own wire.
 
 **"An edit never writes a source" needs one distinction to stay true, because we build both editors in one.** A **non-destructive** edit - a placement, a trim, a fade, a grouping - changes the document and no material at all; that is the composition, and it is what the document persists. A **destructive** edit changes samples, and it does not become an exception to the rule: it writes a **temporary** source of its own and never the one it started from. The next section states that as a decision; the layer table's "never overwritten" is what it protects.
 
@@ -263,11 +263,11 @@ because a `Widget` is 13.5x a `Note`. What was missing is the lane's own
 equivalent of `Vec<Note>`.
 
 **One correction, so this is not over-read** *(2026-09-06, from a pass over open
-implementations)*. **A widget per clip is not the defect.** LMMS has exactly
+implementations)*. **A widget per clip is not the defect.** An open multitrack editor has exactly
 that - a `Clip` model and a `ClipView` widget per clip, the model emitting
 `dataChanged` and the views following - and it is ordinary MVC that works. What
 makes ours fail is narrower and worth stating precisely: **the widget tree is the
-only copy of the structure, and it lives on the far side of a wire.** LMMS can
+only copy of the structure, and it lives on the far side of a wire.** It can
 afford a widget per clip because the model is authoritative and in-process, so
 the widget is a view *of* something. So `O23` does not have to stop drawing a
 clip as a widget; it has to stop the widget tree being the only place the
@@ -304,8 +304,8 @@ inventing our own would cost every reader the translation.
   is the whole of non-destructive editing.
 - **Lane** - the ordered regions that **are a track's contents**. A track holds
   **several** and plays one, which is what takes, comping and alternate versions
-  are, and which this project has never had. Ardour calls this a *playlist* and
-  the structure is its; the name is not, because in ordinary use a playlist is a
+  are, and which this project has never had. The field calls this a *playlist* and
+  the structure is the field's; the name is not, because in ordinary use a playlist is a
   list of songs and the word has to be decoded before it means anything here.
   `Lane` says what it is, and a track with three lanes **draws as three rows**
   when expanded, so the model word and the view word are one word about one
@@ -319,15 +319,15 @@ inventing our own would cost every reader the translation.
   contains tracks, which is the only recursion at the top level.
 - **Automation** - a curve per addressable target (a track's parameter, a
   region's, a plugin's), holding break points. Authored and undoable, never
-  derived. **Three attachment levels is right**: REAPER's envelopes name a track,
-  an item or a take as their parent, which confirms this rather than leaving it a
-  guess (see the design reference).
+  derived. **Three attachment levels is right**: a multitrack's envelopes name a
+  track, a region or a take as their parent, which confirms this rather than
+  leaving it a guess (see the design reference).
 - **The session** - the tracks in order, the **tempo map** and **meter map**,
   **markers**, **ranges**, the loop, and the routing graph.
 
 **Where the general tree survives, and it is not deleted.** O1's recursion moves
 inside a region: a region may reference a **composite** rather than a flat
-source - a nested timeline, which is OTIO's `Stack` and which Ardour lacks. That
+source - a nested timeline, which is OTIO's `Stack` and which a DAW's region model lacks. That
 keeps every property O1 argued for (a generator may produce any element,
 generators included; a clang may reference a generator; an unknown body survives
 a round trip) and stops the top level from paying for them. The top level is a
@@ -357,7 +357,7 @@ DAW session, because that is what a DAW session is good at.
   host's and stays out of the document.
 - **What the field does that we will not copy.** OTIO makes empty space an object
   (`Gap`) so a track is a sequence with derived positions; we keep **absolute
-  positions**, as Ardour does. That is the NLE family against the DAW family, and
+  positions**, as DAWs do. That is the NLE family against the DAW family, and
   we are building a DAW. Recorded so the choice is known to be one.
 
 ### Design reference: what the field does, and where we differ
@@ -371,57 +371,44 @@ against, not work: what turned into work is in them, named.*
   Our aggregate's two kinds are concrete and logical — a different axis, chosen
   knowingly.
 - **Empty space as an object.** OTIO's `Gap` makes a track a sequence (the NLE
-  family, where ripple editing falls out); we keep absolute positions, as Ardour
-  does (the DAW family), because this is a DAW.
-- **Source → Region → Playlist → Track.** Ardour's four levels are the model the
-  turn takes: an immutable source, a region that windows it and has an identity
+  family, where ripple editing falls out); we keep absolute positions, as the DAW
+  family does, because this is a DAW.
+- **Source → Region → Playlist → Track.** The field's four levels are the model
+  the turn takes: an immutable source, a region that windows it and has an identity
   of its own, an ordered list of regions that *is* a track's contents (named
   `Lane` here — `docs/decisions.md`), and a track that plays one of several.
   Moving a clip between tracks is then a list operation, not a re-parent.
-- **A clip's three numbers.** OTIO's `source_range`, REAPER's position, length
-  and source offset, and Ardour's region are our placement, length and start —
-  three independent systems agreeing.
-- **The model is authoritative and the view is reconciled.** kdenlive binds its
-  QML timeline to a C++ model through `DelegateModel`; Ardour builds its canvas
+- **A clip's three numbers.** OTIO's `source_range` and a DAW region's
+  position, length and source offset are our placement, length and start:
+  independent systems agreeing.
+- **The model is authoritative and the view is reconciled.** Open editors bind
+  a QML timeline to a C++ model through `DelegateModel`, or build their canvas
   views from the playlist. That is the host's reconcile under its industry name,
   and the split of state — positions and structure in the model, selection and
   drag previews in the view — is the four-layer table again.
-- **Identity by id, order by index.** Tracktion finds a clip by id and indexes it
-  by position; the reconcile matches the same way.
-- **REAPER: the take on the item, and a change of mind.** Its levels are
-  Project → Track → MediaItem → Take → PCM_source, with automation at the track,
-  the item and the take. Takes inside the item answer *an alternative* and do not
-  scale to *assembling a composite*: REAPER 7 added Fixed Item Lanes on top and
-  both now coexist, which is why this crate takes the lane shape. Its `.rpp`
-  writes a source inside each item; a source table plus references, as here, is
-  what lets six regions share one source without repeating it.
-- **The view in the open programs.** LMMS keeps a widget per clip and it works,
-  because its model is authoritative and in-process — the defect here was the
-  widget tree being the only copy of the structure, across a wire. Zrythm's
-  layering and object registries match ours, and its strong timebase types went
-  into `O21`. Live keeps view objects parallel to model objects (`Song.View`,
-  `Track.View`), which `O23`'s view took, and shows two pictures over one model
-  (Session and Arrangement), which says a presentation is per view. Ardour's
-  canvas is a retained scenegraph with three coordinate spaces and no dirty
-  regions, built without scaling because *"single pixels have semantic content"*
-  — this project's never-resolve-finer-than-the-screen rule, reached
-  independently.
+- **Identity by id, order by index.** An audio engine commonly finds a clip by id
+  and indexes it by position; the reconcile matches the same way.
+- **Takes on the item, and lanes beside them.** A model whose levels are
+  project → track → item → take → source, with automation at the track, the
+  item and the take, answers *an alternative* with takes inside the item and
+  does not scale to *assembling a composite*: such models have since added
+  lanes on top and kept both, which is why this crate takes the lane shape.
+  Writing a source inside each item, rather than a source table plus references
+  as here, repeats it for every region that shares it.
+- **The view.** One open editor keeps a widget per clip and it works, because
+  its model is authoritative and in-process — the defect here was the widget
+  tree being the only copy of the structure, across a wire. Another's layering
+  and object registries match ours, and its strong timebase types match
+  `O21`'s. A scripting object model that keeps view objects parallel to model
+  objects (a song's view, a track's view) has the shape `O23`'s view has, and
+  shows two pictures over one model, which says a presentation is per view. A
+  retained canvas scenegraph with three coordinate spaces and no dirty regions,
+  built without scaling because single pixels carry meaning, is this project's
+  never-resolve-finer-than-the-screen rule, reached independently.
 - **What nobody else does.** Every one of them keeps model and view in one
   process; none sends a view tree over a wire per redraw. The nearest analogues
   are reconcilers (the DOM, Qt), which is the second road to the same answer.
 
-**Sources.**
-[OpenTimelineIO data model](https://deepwiki.com/AcademySoftwareFoundation/OpenTimelineIO/2.2-timeline-data-model) *
-[kdenlive timeline UI](https://deepwiki.com/KDE/kdenlive/3.2-timeline-ui) *
-[Ardour, working with regions](https://manual.ardour.org/working-with-regions/) *
-[Tracktion `ClipTrack`](https://github.com/Tracktion/tracktion_engine/blob/master/modules/tracktion_engine/model/tracks/tracktion_ClipTrack.h) *
-[ReaScript API](https://www.reaper.fm/sdk/reascript/reascripthelp.html) *
-[Fixed Item Lanes](https://forums.cockos.com/showthread.php?t=283665) *
-[The Ardour Canvas](https://ardour.org/canvas.html) *
-[LMMS architecture](https://github.com/LMMS/lmms/wiki/LMMS-Architecture) *
-[Zrythm architecture](https://deepwiki.com/zrythm/zrythm) *
-[The Live Object Model](https://docs.cycling74.com/legacy/max8/vignettes/live_object_model) *
-[Bitwig clip launcher](https://www.bitwig.com/userguide/latest/the_clip_launcher/)
 
 ### The milestones
 
@@ -513,7 +500,7 @@ against, not work: what turned into work is in them, named.*
   is **lifted before it goes and reused as the shape for the several documents
   this project now has**, or written again from nothing: the multitrack
   editor's session, the audio editor's, the analysis layers of the audio editor
-  (Sonic Visualiser's panes and layers are a document too, see `O24`), the score
+  (an analysis tool's panes and layers are a document too, see `O24`), the score
   editor's. Nothing about that reuse keeps `form`'s five primitives; what is
   reused is the round trip.
 
@@ -539,9 +526,9 @@ against, not work: what turned into work is in them, named.*
   alias. `clients/python/docs/src/form.md` and its web twin say the module has
   no document, rather than saying where the document went.
 
-  **Strong types per timebase, and they are cheap.** Zrythm's 2026 arrangement
-  overhaul added a `Position` primitive plus **strong `ContentTick` /
-  `TimelineTick` types** for exactly the confusion we have: a session carries
+  **Strong types per timebase, and they are cheap.** An open DAW's
+  arrangement overhaul added a position primitive plus **strong content-tick and
+  timeline-tick types** for exactly the confusion we have: a session carries
   **three** time axes - beats (musical), timeline samples (the view's), and the
   frame of a source a region's `start` reads - and today nothing but a comment
   says which is which. It has already cost us once: a threshold computed on the
@@ -550,20 +537,19 @@ against, not work: what turned into work is in them, named.*
 
   **Two things it has to settle rather than assume.**
 
-  **(a) Is a region one object or two?** *(Settled 2026-09-06.)* REAPER splits
-  the slot in time (`MediaItem`: position, length, fades) from what fills it
-  (`MediaItem_Take`: the source reference, its offset, its playrate, its own
-  envelopes), and that is the same distinction the open decision above closed as
+  **(a) Is a region one object or two?** *(Settled 2026-09-06.)* A model can split
+  the slot in time (position, length, fades) from what fills it (the take: the
+  source reference, its offset, its playrate, its own envelopes), and that is the same distinction the open decision above closed as
   *name the placement*. Splitting gives comping by construction - swap what fills
   the slot, keep the slot - and costs a level in the format and in every intent.
   **The answer is one object**, and the argument that settles it is not the cost:
-  **we already took Ardour's lane, and takes are how REAPER does what a lane
-  does.** A track holding several lanes *is* the comping mechanism, so the split
+  **we already took the lane, and takes inside the item are how such a model
+  does what a lane does.** A track holding several lanes *is* the comping mechanism, so the split
   would give us a second one at a different level, for the same job. The field
-  itself says so - REAPER 7 (2023) added **fixed item lanes**, described by its
-  own users as the alternative to recording into takes, and shipped an action
-  named *convert takes to lanes*. Adopting the split now would be adopting the
-  thing its author has since grown a lane model beside.
+  itself says so: models built on takes have since added **lanes** as the
+  alternative to recording into takes, with an action that converts takes to
+  lanes. Adopting the split now would be adopting the thing its authors have
+  since grown a lane model beside.
 
   A second reason, and it is this crate's own: the decision above spent itself
   establishing that **the placement has one identity**. Splitting reintroduces
@@ -574,7 +560,7 @@ against, not work: what turned into work is in them, named.*
   span is the region's (position, length, fades, layer), and what fills it is a
   field on it that carries the source reference, the window into the source, the
   playrate and the arguments of its own evaluation. That is the same split
-  REAPER draws, expressed as **types rather than as a nesting** - which is where
+  the take model draws, expressed as **types rather than as a nesting** - which is where
   the timebase newtypes below do their work, since the two halves of a region are
   measured on two different axes and today nothing says so.
 
@@ -588,8 +574,8 @@ against, not work: what turned into work is in them, named.*
   **`Region` is the model's word and `clip` is the picture's, and both stay.**
   The project's rule already says a clip, a lane, a roll and a waveform are
   *views*; the wire already gets it right, since a `field` with a placement is a
-  clip and nothing on it names an "audio clip". Zrythm made this same turn and
-  **merged** the two, renaming `Region` to `Clip`; we keep them apart on purpose,
+  clip and nothing on it names an "audio clip". An open DAW made this same turn and
+  **merged** the two, renaming its region to clip; we keep them apart on purpose,
   because the thing the host draws and the thing an intent names are not the same
   thing and the multitrack's defects came from treating them as one.
 
@@ -718,9 +704,9 @@ against, not work: what turned into work is in them, named.*
   the application scope's `AP5` was reaching for** (`crates/clausters-gui/PLAN.md`), and it lands here because
   reconciling needs something to reconcile against, which is O21.
   **Prerequisite**: what is the host's and survives a reconcile. It was scoped as
-  *a list, written before the work starts*; Live answers it better and by
-  construction. In the Live Object Model, `Song.View`, `Track.View` and
-  `Application.View` are **objects parallel to the model objects, not children**:
+  *a list, written before the work starts*; a scripting object model answers it
+  better and by construction: there, the song's, the track's and the
+  application's views are **objects parallel to the model objects, not children**:
   the model holds functional data, the View holds presentation, and a script can
   read and write both. So the prerequisite becomes a **structure rather than a
   list** - a named view object per model object, whose fields *are* the things
@@ -746,7 +732,7 @@ against, not work: what turned into work is in them, named.*
     drawn in two windows has two views that disagree on purpose - the arranger
     snapping to a bar, the editor below it to a sixteenth. A format holding one
     would push the second back to being anonymous, which is the thing this
-    structure exists to stop. It is also this project's own reading of Live's
+    structure exists to stop. It is also this project's own reading of
     two pictures over one model, recorded in "Design reference" above.
   - **State goes when the thing goes.** `View::prune` drops every entry naming
     an object the piece no longer holds, including a `selected`/`focused`/
@@ -778,7 +764,7 @@ against, not work: what turned into work is in them, named.*
   place - so a def is *make it look like this* whichever door it came through.
 
   **What decides that two widgets are the same widget.** Identity by id, order
-  by index, both - Tracktion's rule for finding a clip, and ours. A widget with
+  by index, both. A widget with
   an id is matched by it **anywhere in the tree**, not among its old siblings,
   which is what makes re-parenting a clip cheap and is why this is a reconcile
   and not an addressing scheme: an id survives a move and a path does not, and
@@ -856,7 +842,7 @@ against, not work: what turned into work is in them, named.*
   is what replaces `FormEditor`, and it is where the project's shape stops being
   "a client's model with a view over it".
 
-  **The audio editor is also an analysis tool, and Sonic Visualiser is the shape
+  **The audio editor is also an analysis tool, and panes and layers are the shape
   for it** *(wanted 2026-09-06 by the user)*. Its model is two words. A **pane**
   is a scrollable canvas over a time axis; a **layer** is one of a set of things
   shown on that pane, stacked like layers in a graphics application. Every layer
@@ -1106,8 +1092,7 @@ multitrack answers most of it from the application's side, where the chain turns
 out to be a **GraphDef** and the routing a bus, so what is left open is only
 whether a saved chain names its graph or carries it; and how a
 region's contents are addressed when the source is a function whose arguments
-differ per region - which is `O21`(a) asked from the other side, since REAPER's
-take is exactly *a reference plus the arguments of this appearance*.
+differ per region - which is `O21`(a) asked from the other side, since a take is exactly *a reference plus the arguments of this appearance*.
 
 ## The projections: one implementation per question, whoever asks it
 
