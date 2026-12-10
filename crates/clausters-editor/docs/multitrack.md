@@ -308,6 +308,46 @@ from the source it read before the first, and emptying it reads that source
 again. **Process → Clear the processes** keeps what the box sounds like and
 forgets the source under it.
 
+## Time, takes and snapshots
+
+The **Track** menu holds what belongs to a track as a whole and to the
+multitrack's time. Each entry acts on the tracks of the boxes held, and
+each is one entry of the history.
+
+- **Timebase** says which axis a track's boxes are fixed on when the tempo
+  changes, each box that says none of its own (Region → Timebase): in time,
+  on the beats, or on the beats and stretched with them.
+- **Automation** sets what a track's curves do while it plays. *Off* plays
+  the strip's own values and leaves the curves as they are; *Read* plays the
+  curves.
+- **Record inputs...** asks which inputs of the device the track records,
+  counted from 1.
+- **Curves**: *Add a trim curve* puts a second curve on the port of each
+  curve shown, added to it (in decibels over a level), so a level is moved
+  over existing automation without redrawing it; *Coalesce the trims* folds
+  it into the curve. *Curve region from the selection* makes the selected
+  span of the curves shown an object; *Copy curve regions to the cursor*
+  writes their points there, each copy independent; *Link* makes an edit of
+  the points in one reach the others; *Dissolve* takes the regions away and
+  keeps the points.
+- **Take lanes**: *Explode take lanes* makes each lane the track does not
+  play a track of its own, *Collapse tracks into lanes* makes the held
+  tracks the lanes of the first, and *Crop to the comp* takes away the lanes
+  it does not play.
+- **Sections**: *Section from the selection* names a span of the timeline;
+  *Copy the section to the cursor* takes the section under the position
+  cursor there with everything it covers, every track and curve, its
+  markers, the time after it moved on; *Delete the section* takes it out
+  and closes the gap; *Flatten the chain* lays the sections the chain lists
+  one after another from the start.
+- **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
+  widths, mutes, solos, sends, effects and the master), *Recall the last
+  snapshot* puts them back.
+- **Save as a template...** writes the held track, its strip, effects,
+  routing and curves, with nothing placed, to a file; **New track from a
+  template...** makes a track of one, finding the buses it names by their
+  name or adding them.
+
 ## Bringing files in
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for

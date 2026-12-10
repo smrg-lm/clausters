@@ -184,9 +184,11 @@ pub use link_groups::LINK_VERBS;
 mod renders;
 mod sources_panel;
 pub use renders::RENDER_VERBS;
+mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
 };
+pub use timeline_verbs::TIMELINE_VERBS;
 
 turn::turned!(Outcome);
 
@@ -623,6 +625,9 @@ pub struct MultitrackEditor {
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
     held: Vec<clausters_document::NodeId>,
+    /// **What a snapshot's recall writes back**, chosen in the arrange
+    /// panel: window state, every attribute until a hand says otherwise.
+    recall_attributes: Vec<clausters_document::multitrack::snapshots::Attribute>,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
     /// `None` is one step of the grid, the field's default.
     nudge: Option<f64>,
@@ -878,6 +883,7 @@ impl MultitrackEditor {
             solo_exclusive: false,
             quick: None,
             held: Vec::new(),
+            recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             nudge: None,
             ungrouped: Vec::new(),
             copied: None,
@@ -1370,6 +1376,16 @@ impl MultitrackEditor {
                     .unwrap_or_default();
                 corrections.splice(0..0, hidden);
                 (reason, corrections)
+            }
+            Said::Accept
+                if matches!(
+                    open.form,
+                    dialogs::Form::RecordInputs
+                        | dialogs::Form::SaveTemplate
+                        | dialogs::Form::OpenTemplate
+                ) =>
+            {
+                self.timeline_answered(&open, out)
             }
             Said::Accept
                 if matches!(
@@ -2270,6 +2286,7 @@ impl MultitrackEditor {
                 || MIXER_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
+                || TIMELINE_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
@@ -2716,6 +2733,12 @@ impl MultitrackEditor {
         // render of what the hand holds, which the holder carries out
         if self.window.map(i64::from) == Some(widget) && RENDER_VERBS.contains(&tag) {
             return self.render_verb(tag, out);
+        }
+        // **The timeline's verbs** (`timeline_verbs`): a track's timebase,
+        // inputs and automation mode, templates, snapshots, sections, trims,
+        // curve regions and comping
+        if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
+            return self.timeline_verb(tag, values, out);
         }
         // **The groups' verbs** (`link_groups`)
         if self.window.map(i64::from) == Some(widget) && LINK_VERBS.contains(&tag) {

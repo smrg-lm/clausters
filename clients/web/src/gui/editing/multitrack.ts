@@ -34,7 +34,7 @@
  * @module
  */
 
-import { Effect, Multitrack, Region, Track } from "../../document.ts";
+import { Automation, CurveRegion, Effect, Multitrack, Region, Section, Snapshot as MixSnapshot, TakeLane, Track } from "../../document.ts";
 import { writeChain } from "../../document/multitrack.ts";
 import { MultitrackFile } from "./multitrack-file.ts";
 import type { Extra } from "../../document/format.ts";
@@ -1355,6 +1355,188 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     async clearProcesses(region: Region): Promise<Record<string, any>> {
         return { ...((await this.actFollowed("clear_processes", { region: region.ident })) ?? {}) };
     }
+
+    // ---- the timeline: tracks' axes and inputs, templates, snapshots,
+    // sections, trims, curve regions and comping ----
+
+    /** **One of the window's timeline verbs**, with what it acts on named; what the hand holds where nothing is. */
+    private timelineVerb(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {
+        return this.regionVerb(verb, undefined, args);
+    }
+
+    /**
+     * **The axis `tracks`' regions are fixed on** when the tempo map changes,
+     * each that states none of its own: `"time"`, `"beats"` or `"stretched"`
+     * (Track > Timebase); the tracks of the boxes held when none are named.
+     * One edit.
+     */
+    trackTimebase(base: "time" | "beats" | "stretched", tracks?: Iterable<Track>): Promise<boolean> {
+        return this.timelineVerb(`track_timebase_${base}`, { tracks: tracks === undefined ? undefined : ids(tracks) });
+    }
+
+    /** **The device inputs `track` records**, counted from zero (Track > Record inputs..., which counts from one). One edit. */
+    recordInputs(track: Track, inputs: Iterable<number>): Promise<boolean> {
+        return this.timelineVerb("record_inputs", { track: track.ident, inputs: [...inputs].map((i) => Math.trunc(i)) });
+    }
+
+    /**
+     * **What the curves of `tracks` do while the transport rolls**: `"off"`,
+     * `"read"`, `"touch"`, `"latch"`, `"write"` or `"trim"` (Track >
+     * Automation). In the modes that write, a hand on a control a curve moves
+     * writes into it as it plays. One edit.
+     */
+    automationMode(
+        mode: "off" | "read" | "touch" | "latch" | "write" | "trim",
+        tracks?: Iterable<Track>,
+    ): Promise<boolean> {
+        return this.timelineVerb(`automation_${mode}`, { tracks: tracks === undefined ? undefined : ids(tracks) });
+    }
+
+    /** **`track` saved as a template** at `path`: its strip, effects, routing and, with `curves`, its curves, with nothing placed. No edit. */
+    saveTemplate(track: Track, path: string, options: { curves?: boolean } = {}): Promise<boolean> {
+        return this.timelineVerb("save_template", {
+            track: track.ident,
+            path: this.sent(path),
+            curves: options.curves ?? true,
+        });
+    }
+
+    /** **A new track made from the template at `path`**, after the track `after` (at the end when none), named `name`; the buses it names found by name or added. One edit. */
+    addFromTemplate(path: string, options: { after?: Track; name?: string } = {}): Promise<boolean> {
+        return this.timelineVerb("add_from_template", {
+            path: this.sent(path),
+            name: options.name,
+            tracks: options.after === undefined ? undefined : [options.after.ident],
+        });
+    }
+
+    /** **A mix snapshot of the strips as they are**, named `name` (Track > Snapshots). One edit; read in `Multitrack.snapshots`. */
+    takeSnapshot(name?: string): Promise<boolean> {
+        return this.timelineVerb("take_snapshot", { name });
+    }
+
+    /**
+     * **`snapshot` recalled** (the last when none): the strips set back as it
+     * holds them, only `attributes` when named (`"level"`, `"pan"`, `"width"`,
+     * `"mute"`, `"solo"`, `"sends"`, `"effects"`). One edit.
+     */
+    recallSnapshot(snapshot?: MixSnapshot | number, attributes?: Iterable<string>): Promise<boolean> {
+        return this.timelineVerb("recall_snapshot", {
+            snapshot: snapshot === undefined ? undefined : idOf(snapshot),
+            attributes: attributes === undefined ? undefined : [...attributes],
+        });
+    }
+
+    /** **`snapshot` removed** from the multitrack's. One edit. */
+    removeSnapshot(snapshot: MixSnapshot | number): Promise<boolean> {
+        return this.timelineVerb("remove_snapshot", { snapshot: idOf(snapshot) });
+    }
+
+    /** **A section** from `start` to `end` seconds, or over the selection, named `name` (Track > Sections). One edit. */
+    addSection(start?: number, end?: number, name?: string): Promise<boolean> {
+        return this.timelineVerb("add_section", { start, end, name });
+    }
+
+    /**
+     * **`section` copied to `to`** (the position cursor when none) **with
+     * everything it covers**: time opened there on every lane, the regions,
+     * curves and markers of its span written in. One edit.
+     */
+    copySection(section: Section | number, to?: number): Promise<boolean> {
+        return this.timelineVerb("copy_section", { section: idOf(section), to });
+    }
+
+    /** **`section` deleted with everything it covers**, the gap closed on every lane. One edit. */
+    deleteSection(section: Section | number): Promise<boolean> {
+        return this.timelineVerb("delete_section", { section: idOf(section) });
+    }
+
+    /** **The chain**: the sections, in the order they play, a section as many times as it is listed. One edit. */
+    setChain(sections: Iterable<Section | number>): Promise<boolean> {
+        return this.timelineVerb("set_chain", { chain: [...sections].map(idOf) });
+    }
+
+    /** **The chain made the timeline**: each section it lists, with what it covers, one after another from the start. One edit. */
+    flattenChain(): Promise<boolean> {
+        return this.timelineVerb("flatten_chain");
+    }
+
+    /** **A trim curve over `curve`** (a track's {@link Automation}): a second curve on its port, added to it. One edit. */
+    addTrim(curve: Automation): Promise<boolean> {
+        return this.timelineVerb("add_trim", { curve: curve.id });
+    }
+
+    /** **The trim `curve` folded into the curve it trims**, and taken away. One edit. */
+    coalesceTrims(curve: Automation): Promise<boolean> {
+        return this.timelineVerb("coalesce_trims", { curve: curve.id });
+    }
+
+    /** **A curve region over `start` to `end` of `curve`**: the span made an object; nothing heard changes. One edit. */
+    makeCurveRegion(curve: Automation, start: number, end: number): Promise<boolean> {
+        return this.timelineVerb("make_curve_region", { curve: curve.id, start, end });
+    }
+
+    /** **Curve regions copied to `to`**, on their curve or on `into`: their points written there, each copy independent. One edit. */
+    copyCurveRegions(
+        regions: Iterable<CurveRegion | number>,
+        to: number,
+        options: { into?: Automation } = {},
+    ): Promise<boolean> {
+        return this.timelineVerb("copy_curve_regions", {
+            regions: [...regions].map(idOf),
+            to,
+            into: options.into?.id,
+        });
+    }
+
+    /** **Curve regions linked**: the hand's edit of the points in one reaches the others. One edit. */
+    linkCurveRegions(regions: Iterable<CurveRegion | number>): Promise<boolean> {
+        return this.timelineVerb("link_curve_regions", { regions: [...regions].map(idOf) });
+    }
+
+    /** **Curve regions made independent.** One edit. */
+    unlinkCurveRegions(regions: Iterable<CurveRegion | number>): Promise<boolean> {
+        return this.timelineVerb("unlink_curve_regions", { regions: [...regions].map(idOf) });
+    }
+
+    /** **Curve regions dissolved**: the regions go, their points stay the curve's. One edit. */
+    dissolveCurveRegions(regions: Iterable<CurveRegion | number>): Promise<boolean> {
+        return this.timelineVerb("dissolve_curve_regions", { regions: [...regions].map(idOf) });
+    }
+
+    /**
+     * **`start` to `end` of take lane `lane` promoted into its track's comp**,
+     * the lane that plays: what the comp holds there taken out, the lane's
+     * regions there written in. One edit.
+     */
+    promote(lane: TakeLane, start: number, end: number): Promise<boolean> {
+        return this.timelineVerb("promote", { lane: lane.ident, start, end });
+    }
+
+    /** **The comp's seam at `at` moved to `to`**: the region that ends there and the one that begins there, each reading on from its source. One edit. */
+    moveSeam(track: Track, at: number, to: number): Promise<boolean> {
+        return this.timelineVerb("move_seam", { track: track.ident, at, to });
+    }
+
+    /** **`track`'s other take lanes made tracks of their own**, under it. One edit. */
+    explodeLanes(track: Track): Promise<boolean> {
+        return this.timelineVerb("explode_lanes", { track: track.ident });
+    }
+
+    /** **`tracks` collapsed into the first's take lanes**, the others gone. One edit. */
+    collapseTracks(tracks: Iterable<Track>): Promise<boolean> {
+        return this.timelineVerb("collapse_tracks", { tracks: ids(tracks) });
+    }
+
+    /** **`track`'s take lanes but the one it plays, gone.** One edit. */
+    cropToComp(track: Track): Promise<boolean> {
+        return this.timelineVerb("crop_to_comp", { track: track.ident });
+    }
+}
+
+/** An object's id, or a number taken as one. */
+function idOf(item: { id: number } | number): number {
+    return typeof item === "number" ? item : item.id;
 }
 
 /** Tracks or regions as the ids a render names them by. */

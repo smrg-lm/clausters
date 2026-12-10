@@ -180,6 +180,38 @@ The verdict is one of three:
 | `multitrack` | `freeze` | `MultitrackEditor.freeze` | `MultitrackEditor.freeze` | **api** — `freeze(track, tail=)`; in the window, a header's `F` or the track of the box held; on the structure, `Track.frozen` |
 | `multitrack` | `unfreeze` | `MultitrackEditor.unfreeze` | `MultitrackEditor.unfreeze` | **api** — `unfreeze(track)` |
 | `multitrack` | `clear_processes` | `MultitrackEditor.clear_processes` | `MultitrackEditor.clearProcesses` | **api** — `clear_processes(region)`, the box held in the window; what `process(region, processes)` applied, read as `Region.processes`, and in the effects' panel the chain of the box's processes |
+| `multitrack` | `track_timebase_time` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("time", tracks=)`; on the structure, `Track.timebase` |
+| `multitrack` | `track_timebase_beats` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("beats")` |
+| `multitrack` | `track_timebase_stretched` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("stretched")` |
+| `multitrack` | `record_inputs` | `MultitrackEditor.record_inputs` | `MultitrackEditor.recordInputs` | **api** — `record_inputs(track, inputs)`, counted from zero; the window's form counts from one; on the structure, `Track.record_inputs` |
+| `multitrack` | `automation_off` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("off", tracks=)`; on the structure, `Track.automation_mode` |
+| `multitrack` | `automation_read` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("read")` |
+| `multitrack` | `automation_touch` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("touch")`: a hand on a control a curve moves writes while it holds it |
+| `multitrack` | `automation_latch` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("latch")`: from the first touch until the transport stops |
+| `multitrack` | `automation_write` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("write")`: what is held writes from play to stop |
+| `multitrack` | `automation_trim` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("trim")`: a hand writes into the trim curve |
+| `multitrack` | `save_template` | `MultitrackEditor.save_template` | `MultitrackEditor.saveTemplate` | **api** — `save_template(track, path, curves=)`; no edit |
+| `multitrack` | `add_from_template` | `MultitrackEditor.add_from_template` | `MultitrackEditor.addFromTemplate` | **api** — `add_from_template(path, after=, name=)` |
+| `multitrack` | `take_snapshot` | `MultitrackEditor.take_snapshot` | `MultitrackEditor.takeSnapshot` | **api** — `take_snapshot(name=)`; on the structure, `Multitrack.snapshots` |
+| `multitrack` | `recall_snapshot` | `MultitrackEditor.recall_snapshot` | `MultitrackEditor.recallSnapshot` | **api** — `recall_snapshot(snapshot=, attributes=)`; the menu's recalls the last |
+| `multitrack` | `remove_snapshot` | `MultitrackEditor.remove_snapshot` | `MultitrackEditor.removeSnapshot` | **api** — `remove_snapshot(snapshot)` |
+| `multitrack` | `add_section` | `MultitrackEditor.add_section` | `MultitrackEditor.addSection` | **api** — `add_section(start, end, name=)`, over the selection in the window; on the structure, `Multitrack.sections` and `Multitrack.add_section` (`addSection`) |
+| `multitrack` | `copy_section` | `MultitrackEditor.copy_section` | `MultitrackEditor.copySection` | **api** — `copy_section(section, to=)`, the section under the position cursor copied there in the window |
+| `multitrack` | `delete_section` | `MultitrackEditor.delete_section` | `MultitrackEditor.deleteSection` | **api** — `delete_section(section)` |
+| `multitrack` | `set_chain` | `MultitrackEditor.set_chain` | `MultitrackEditor.setChain` | **api** — `set_chain(sections)`; on the structure, `Multitrack.chain` |
+| `multitrack` | `flatten_chain` | `MultitrackEditor.flatten_chain` | `MultitrackEditor.flattenChain` | **api** — `flatten_chain()` |
+| `multitrack` | `add_trim` | `MultitrackEditor.add_trim` | `MultitrackEditor.addTrim` | **api** — `add_trim(curve)`, the curves shown on the tracks held in the window; on the structure, `Automation.trim` |
+| `multitrack` | `coalesce_trims` | `MultitrackEditor.coalesce_trims` | `MultitrackEditor.coalesceTrims` | **api** — `coalesce_trims(curve)` |
+| `multitrack` | `make_curve_region` | `MultitrackEditor.make_curve_region` | `MultitrackEditor.makeCurveRegion` | **api** — `make_curve_region(curve, start, end)`, over the selection on the curves shown in the window; on the structure, `Automation.regions` |
+| `multitrack` | `copy_curve_regions` | `MultitrackEditor.copy_curve_regions` | `MultitrackEditor.copyCurveRegions` | **api** — `copy_curve_regions(regions, to, into=)`, to the position cursor in the window |
+| `multitrack` | `link_curve_regions` | `MultitrackEditor.link_curve_regions` | `MultitrackEditor.linkCurveRegions` | **api** — `link_curve_regions(regions)` |
+| `multitrack` | `unlink_curve_regions` | `MultitrackEditor.unlink_curve_regions` | `MultitrackEditor.unlinkCurveRegions` | **api** — `unlink_curve_regions(regions)` |
+| `multitrack` | `dissolve_curve_regions` | `MultitrackEditor.dissolve_curve_regions` | `MultitrackEditor.dissolveCurveRegions` | **api** — `dissolve_curve_regions(regions)` |
+| `multitrack` | `promote` | `MultitrackEditor.promote` | `MultitrackEditor.promote` | **api** — `promote(lane, start, end)` |
+| `multitrack` | `move_seam` | `MultitrackEditor.move_seam` | `MultitrackEditor.moveSeam` | **api** — `move_seam(track, at, to)` |
+| `multitrack` | `explode_lanes` | `MultitrackEditor.explode_lanes` | `MultitrackEditor.explodeLanes` | **api** — `explode_lanes(track)` |
+| `multitrack` | `collapse_tracks` | `MultitrackEditor.collapse_tracks` | `MultitrackEditor.collapseTracks` | **api** — `collapse_tracks(tracks)` |
+| `multitrack` | `crop_to_comp` | `MultitrackEditor.crop_to_comp` | `MultitrackEditor.cropToComp` | **api** — `crop_to_comp(track)` |
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |

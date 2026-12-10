@@ -3686,3 +3686,136 @@ fn a_process_inserted_as_an_effect_is_a_render() {
         .any(|e| e["kind"] == "say" && e["reason"].to_string().contains("not known"));
     assert!(said, "{:?}", ran.effects);
 }
+
+/// One edit of the multitrack, as a script's handle applies it.
+fn edit(f: &mut Fixture, intent: Value) {
+    let edited = f.editing.start(
+        f.member,
+        &json!({"verb": "handle", "label": "edit", "call": {"verb": "apply", "intent": intent}}),
+        None,
+        &mut f.disk,
+        &mut f.ids,
+    );
+    assert!(matches!(edited.end, Some(Ok(_))), "{:?}", edited.end);
+}
+
+/// **The timeline's verbs, by a script**: a track's timebase and automation
+/// mode, a snapshot taken and recalled, a section added, copied and
+/// deleted, a trim added and coalesced, a curve region made and copied,
+/// and lanes exploded and collapsed; each one entry of the history.
+#[test]
+fn the_timeline_s_verbs_edit_the_multitrack_by_a_script() {
+    use clausters_document::multitrack::{AutomationMode, Timebase};
+    let mut f = Fixture::new();
+    let measured = f.open("timeline", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let track = mt(&f).tracks[0].id;
+    let t = json!({"tracks": [track.0]});
+
+    f.gesture(39, 2, "track_timebase_beats", json!([t.clone()]));
+    assert_eq!(mt(&f).tracks[0].timebase, Some(Timebase::Beats));
+    f.gesture(39, 3, "automation_latch", json!([t.clone()]));
+    assert_eq!(
+        mt(&f).tracks[0].automation_mode,
+        Some(AutomationMode::Latch)
+    );
+    f.gesture(
+        39,
+        4,
+        "record_inputs",
+        json!([{"track": track.0, "inputs": [2, 3]}]),
+    );
+    assert_eq!(mt(&f).tracks[0].record_inputs, vec![2, 3]);
+
+    // a snapshot of the fader at half, recalled after it moved
+    let mut tracks = mt(&f).tracks;
+    tracks[0].level = 0.5;
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 5, "take_snapshot", json!([{"name": "verse"}]));
+    let shot = mt(&f).snapshots[0].id;
+    let mut tracks = mt(&f).tracks;
+    tracks[0].level = 1.0;
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(
+        39,
+        6,
+        "recall_snapshot",
+        json!([{"snapshot": shot.0, "attributes": ["level"]}]),
+    );
+    assert_eq!(mt(&f).tracks[0].level, 0.5);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(mt(&f).tracks[0].level, 1.0, "one entry");
+
+    // a section over the box, copied after it, then deleted
+    f.gesture(
+        39,
+        7,
+        "add_section",
+        json!([{"start": 0.0, "end": 0.1, "name": "a"}]),
+    );
+    let section = mt(&f).sections[0].id;
+    f.gesture(
+        39,
+        8,
+        "copy_section",
+        json!([{"section": section.0, "to": 0.5}]),
+    );
+    assert_eq!(mt(&f).tracks[0].take_lanes[0].regions.len(), 2);
+    assert_eq!(mt(&f).sections.len(), 2);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(mt(&f).tracks[0].take_lanes[0].regions.len(), 1, "one entry");
+
+    // a trim over a gain curve, coalesced
+    let mut tracks = mt(&f).tracks;
+    let mut curve = clausters_document::multitrack::Automation::new(
+        clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f))),
+        clausters_document::Opaque(json!({"port": "gain"})),
+    );
+    curve.points = vec![clausters_document::Point {
+        at: clausters_document::timebase::Second(0.0),
+        value: 1.0,
+        data: clausters_document::Opaque::none(),
+    }];
+    curve.visible = true;
+    let curve_id = curve.id;
+    tracks[0].automation.push(curve);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 9, "add_trim", json!([t.clone()]));
+    assert!(mt(&f).tracks[0].automation.iter().any(|c| c.trim));
+    f.gesture(39, 10, "coalesce_trims", json!([t.clone()]));
+    assert!(!mt(&f).tracks[0].automation.iter().any(|c| c.trim));
+
+    // a curve region over the curve, copied later
+    f.gesture(
+        39,
+        11,
+        "make_curve_region",
+        json!([{"curve": curve_id.0, "start": 0.0, "end": 0.05}]),
+    );
+    let region = mt(&f).tracks[0].automation[0].regions[0].id;
+    f.gesture(
+        39,
+        12,
+        "copy_curve_regions",
+        json!([{"regions": [region.0], "to": 1.0}]),
+    );
+    assert_eq!(mt(&f).tracks[0].automation[0].regions.len(), 2);
+
+    // a second lane, exploded into a track and collapsed back
+    let mut tracks = mt(&f).tracks;
+    let lane = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
+    tracks[0]
+        .take_lanes
+        .push(clausters_document::multitrack::TakeLane::new(lane));
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 13, "explode_lanes", json!([t.clone()]));
+    assert_eq!(mt(&f).tracks.len(), 2);
+    let both: Vec<u64> = mt(&f).tracks.iter().map(|t| t.id.0).collect();
+    f.gesture(39, 14, "collapse_tracks", json!([{"tracks": both}]));
+    assert_eq!(mt(&f).tracks.len(), 1);
+    assert_eq!(mt(&f).tracks[0].take_lanes.len(), 2);
+}

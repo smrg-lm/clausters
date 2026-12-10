@@ -1164,12 +1164,177 @@ class MultitrackEditor(Marking, HostedEditor):
         of the history."""
         return dict(self._do("clear_processes", region=int(region._id)) or {})
 
+    # ---- the timeline: tracks' axes and inputs, templates, snapshots,
+    # sections, trims, curve regions and comping ----
+
+    def _timeline_verb(self, verb: str, **args) -> bool:
+        """**One of the window's timeline verbs**, with what it acts on
+        named; what the hand holds where nothing is."""
+        named = {k: v for k, v in args.items() if v is not None}
+        return self._region_verb(verb, None, **named)
+
+    def track_timebase(self, base: str, tracks=None) -> bool:
+        """**The axis ``tracks``' regions are fixed on** when the tempo map
+        changes, each that states none of its own: ``"time"``, ``"beats"``
+        or ``"stretched"`` (Track > Timebase); the tracks of the boxes held
+        when none are named. One edit."""
+        return self._timeline_verb(f"track_timebase_{base}",
+                                   tracks=None if tracks is None else _ids(tracks))
+
+    def record_inputs(self, track, inputs) -> bool:
+        """**The device inputs** ``track`` **records**, counted from zero
+        (Track > Record inputs..., which counts from one). One edit."""
+        return self._timeline_verb("record_inputs", track=int(track._id),
+                                   inputs=[int(i) for i in inputs])
+
+    def automation_mode(self, mode: str, tracks=None) -> bool:
+        """**What the curves of** ``tracks`` **do while the transport
+        rolls**: ``"off"``, ``"read"``, ``"touch"``, ``"latch"``,
+        ``"write"`` or ``"trim"`` (Track > Automation). In the modes that
+        write, a hand on a control a curve moves writes into it as it plays.
+        One edit."""
+        return self._timeline_verb(f"automation_{mode}",
+                                   tracks=None if tracks is None else _ids(tracks))
+
+    def save_template(self, track, path, *, curves: bool = True) -> bool:
+        """**``track`` saved as a template** at ``path``: its strip, effects,
+        routing and, with ``curves``, its curves, with nothing placed. No
+        edit (Track > Save as a template...)."""
+        return self._timeline_verb("save_template", track=int(track._id),
+                                   path=self._sent(path), curves=bool(curves))
+
+    def add_from_template(self, path, *, after=None, name: "str | None" = None) -> bool:
+        """**A new track made from the template at** ``path``, after the
+        track ``after`` (at the end when none), named ``name``; the buses it
+        names found by name or added. One edit."""
+        return self._timeline_verb("add_from_template", path=self._sent(path), name=name,
+                                   tracks=None if after is None else [int(after._id)])
+
+    def take_snapshot(self, name: "str | None" = None) -> bool:
+        """**A mix snapshot of the strips as they are**, named ``name``
+        (Track > Snapshots). One edit; read in `Multitrack.snapshots`."""
+        return self._timeline_verb("take_snapshot", name=name)
+
+    def recall_snapshot(self, snapshot=None, attributes=None) -> bool:
+        """**``snapshot`` recalled** (the last when none): the strips set back
+        as it holds them, only ``attributes`` when named (``"level"``,
+        ``"pan"``, ``"width"``, ``"mute"``, ``"solo"``, ``"sends"``,
+        ``"effects"``). One edit."""
+        return self._timeline_verb(
+            "recall_snapshot", snapshot=None if snapshot is None else _id_of(snapshot),
+            attributes=None if attributes is None else list(attributes))
+
+    def remove_snapshot(self, snapshot) -> bool:
+        """**``snapshot`` removed** from the multitrack's. One edit."""
+        return self._timeline_verb("remove_snapshot", snapshot=_id_of(snapshot))
+
+    def add_section(self, start: "float | None" = None, end: "float | None" = None,
+                    name: "str | None" = None) -> bool:
+        """**A section** from ``start`` to ``end`` seconds, or over the
+        selection, named ``name`` (Track > Sections). One edit; read in
+        `Multitrack.sections`."""
+        return self._timeline_verb("add_section", start=start, end=end, name=name)
+
+    def copy_section(self, section, to: "float | None" = None) -> bool:
+        """**``section`` copied to** ``to`` (the position cursor when none)
+        **with everything it covers**: time opened there on every lane, the
+        regions, curves and markers of its span written in. One edit."""
+        return self._timeline_verb("copy_section", section=_id_of(section), to=to)
+
+    def delete_section(self, section) -> bool:
+        """**``section`` deleted with everything it covers**, the gap closed
+        on every lane. One edit."""
+        return self._timeline_verb("delete_section", section=_id_of(section))
+
+    def set_chain(self, sections) -> bool:
+        """**The chain**: the sections, in the order they play, a section as
+        many times as it is listed. One edit."""
+        return self._timeline_verb("set_chain", chain=[_id_of(s) for s in sections])
+
+    def flatten_chain(self) -> bool:
+        """**The chain made the timeline**: each section it lists, with what
+        it covers, one after another from the start. One edit."""
+        return self._timeline_verb("flatten_chain")
+
+    def add_trim(self, curve) -> bool:
+        """**A trim curve over** ``curve`` (a track's
+        `clausters.document.Automation`): a second curve on its port, added
+        to it. One edit."""
+        return self._timeline_verb("add_trim", curve=int(curve.id))
+
+    def coalesce_trims(self, curve) -> bool:
+        """**The trim** ``curve`` **folded into the curve it trims**, and
+        taken away. One edit."""
+        return self._timeline_verb("coalesce_trims", curve=int(curve.id))
+
+    def make_curve_region(self, curve, start: float, end: float) -> bool:
+        """**A curve region over** ``start`` **to** ``end`` of ``curve``:
+        the span made an object; nothing heard changes. One edit."""
+        return self._timeline_verb("make_curve_region", curve=int(curve.id),
+                                   start=float(start), end=float(end))
+
+    def copy_curve_regions(self, regions, to: float, *, into=None) -> bool:
+        """**Curve regions copied to** ``to``, on their curve or on ``into``:
+        their points written there, each copy independent. One edit."""
+        return self._timeline_verb("copy_curve_regions", regions=[_id_of(r) for r in regions],
+                                   to=float(to), into=None if into is None else int(into.id))
+
+    def link_curve_regions(self, regions) -> bool:
+        """**Curve regions linked**: the hand's edit of the points in one
+        reaches the others. One edit."""
+        return self._timeline_verb("link_curve_regions", regions=[_id_of(r) for r in regions])
+
+    def unlink_curve_regions(self, regions) -> bool:
+        """**Curve regions made independent.** One edit."""
+        return self._timeline_verb("unlink_curve_regions", regions=[_id_of(r) for r in regions])
+
+    def dissolve_curve_regions(self, regions) -> bool:
+        """**Curve regions dissolved**: the regions go, their points stay
+        the curve's. One edit."""
+        return self._timeline_verb("dissolve_curve_regions",
+                                   regions=[_id_of(r) for r in regions])
+
+    def promote(self, lane, start: float, end: float) -> bool:
+        """**``start`` to ``end`` of take lane** ``lane`` **promoted into its
+        track's comp**, the lane that plays: what the comp holds there taken
+        out, the lane's regions there written in. One edit."""
+        return self._timeline_verb("promote", lane=int(lane._id), start=float(start),
+                                   end=float(end))
+
+    def move_seam(self, track, at: float, to: float) -> bool:
+        """**The comp's seam at** ``at`` **moved to** ``to``: the region that
+        ends there and the one that begins there, each reading on from its
+        source. One edit."""
+        return self._timeline_verb("move_seam", track=int(track._id), at=float(at),
+                                   to=float(to))
+
+    def explode_lanes(self, track) -> bool:
+        """**``track``'s other take lanes made tracks of their own**, under
+        it. One edit."""
+        return self._timeline_verb("explode_lanes", track=int(track._id))
+
+    def collapse_tracks(self, tracks) -> bool:
+        """**``tracks`` collapsed into the first's take lanes**, the others
+        gone. One edit."""
+        return self._timeline_verb("collapse_tracks", tracks=_ids(tracks))
+
+    def crop_to_comp(self, track) -> bool:
+        """**``track``'s take lanes but the one it plays, gone.** One
+        edit."""
+        return self._timeline_verb("crop_to_comp", track=int(track._id))
+
+
 
 def is_multitrack(structure) -> bool:
     """Whether ``structure`` is a `clausters.document.Multitrack`."""
     from ...document import Multitrack
 
     return isinstance(structure, Multitrack)
+
+
+def _id_of(item) -> int:
+    """An object's id, or a number taken as one."""
+    return int(getattr(item, "id", item))
 
 
 def _ids(items) -> list:

@@ -548,6 +548,54 @@ await editor.process(box, []);
 await editor.clearProcesses(box);
 ```
 
+## Time, takes and snapshots
+
+The Track menu's verbs name what they act on: tracks, a span in seconds, a
+curve (`Automation`), curve regions, a take lane, a section or a snapshot.
+Each is one edit; on the structure they read back as `Track.timebase`,
+`record_inputs` and `automation_mode`, `Automation.trim` and `regions`,
+`Multitrack.sections`, `chain` and `snapshots`.
+
+```python
+editor.track_timebase("beats", [track])
+editor.automation_mode("off", [track])
+editor.record_inputs(track, [0, 1])                 # counted from zero
+editor.add_trim(curve)                              # a trim over the curve
+editor.coalesce_trims(next(c for c in track.automation if c.trim))
+editor.make_curve_region(curve, 0.0, 2.0)
+editor.copy_curve_regions(curve.regions, 8.0)
+editor.add_section(0.0, 8.0, "verse")
+editor.copy_section(editor.multitrack.sections[0], 16.0)
+editor.set_chain([verse, chorus, verse])
+editor.flatten_chain()
+editor.take_snapshot("rough")
+editor.recall_snapshot(editor.multitrack.snapshots[0], ["level"])
+editor.promote(track.take_lanes[1], 2.0, 4.0)       # into the comp
+editor.explode_lanes(track)
+editor.save_template(track, "vocal.cltrack")
+editor.add_from_template("vocal.cltrack", name="vocal 2")
+```
+
+```javascript
+await editor.trackTimebase("beats", [track]);
+await editor.automationMode("off", [track]);
+await editor.recordInputs(track, [0, 1]);
+await editor.addTrim(curve);
+await editor.coalesceTrims([...track.automation].find((c) => c.trim));
+await editor.makeCurveRegion(curve, 0.0, 2.0);
+await editor.copyCurveRegions(curve.regions, 8.0);
+await editor.addSection(0.0, 8.0, "verse");
+await editor.copySection(editor.multitrack.sections[0], 16.0);
+await editor.setChain([verse, chorus, verse]);
+await editor.flattenChain();
+await editor.takeSnapshot("rough");
+await editor.recallSnapshot(editor.multitrack.snapshots[0], ["level"]);
+await editor.promote(track.takeLanes.item(1), 2.0, 4.0);
+await editor.explodeLanes(track);
+await editor.saveTemplate(track, "vocal.cltrack");
+await editor.addFromTemplate("vocal.cltrack", { name: "vocal 2" });
+```
+
 ## Files and history
 
 ```python
@@ -598,6 +646,11 @@ Beside the members every application shares
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
 | `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
+| `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
+| `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
+| `promote`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp` | `promote`, ... | comping |
+| `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
+| `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
 | `effects_panel`, `show_effects(owner)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner)` | the effects panel, and the chain it shows |
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |

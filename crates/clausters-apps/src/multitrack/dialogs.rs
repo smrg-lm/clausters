@@ -49,7 +49,16 @@ pub enum Form {
     RenderFile,
     /// The folder a render to a file per track or per box writes into.
     RenderFolder,
+    /// **The device inputs a track records**, typed from one.
+    RecordInputs,
+    /// The file a track's template is saved to.
+    SaveTemplate,
+    /// The template a new track is made from.
+    OpenTemplate,
 }
+
+/// The record inputs' field.
+pub const INPUTS: &str = "inputs";
 
 /// The repeat's fields: how many copies, and whether they are linked.
 pub const TIMES: &str = "times";
@@ -155,6 +164,8 @@ impl Spec for Form {
             Form::Render => "render",
             Form::RenderFile => "render_file",
             Form::RenderFolder => "render_folder",
+            Form::RecordInputs => "record_inputs",
+            Form::SaveTemplate | Form::OpenTemplate => "template",
         }
     }
 
@@ -171,6 +182,9 @@ impl Spec for Form {
             Form::Render => "Render",
             Form::RenderFile => "Render to a file",
             Form::RenderFolder => "Render into a folder",
+            Form::RecordInputs => "Record inputs",
+            Form::SaveTemplate => "Save the track as a template",
+            Form::OpenTemplate => "New track from a template",
         }
     }
 
@@ -184,6 +198,7 @@ impl Spec for Form {
                 (SHORTEST, "Shortest silence (ms)"),
                 (PAD, "Pad (ms)"),
             ],
+            Form::RecordInputs => vec![(INPUTS, "Inputs (from 1, by commas)")],
             Form::Render => vec![
                 (SCOPE, "What it takes in"),
                 (TAP, "Where the sound is taken"),
@@ -207,13 +222,16 @@ impl Spec for Form {
             Form::ImportMidi => FileRequest::open(MIDI, true),
             Form::RenderFile => FileRequest::save(crate::kinds::AUDIO_WRITES),
             Form::RenderFolder => FileRequest::folder(),
+            Form::SaveTemplate => FileRequest::save(crate::kinds::TRACK_TEMPLATES),
+            Form::OpenTemplate => FileRequest::open(crate::kinds::TRACK_TEMPLATES, false),
             Form::AudioOptions
             | Form::MidiOptions
             | Form::Over
             | Form::Changed
             | Form::Repeat
             | Form::Strip
-            | Form::Render => return None,
+            | Form::Render
+            | Form::RecordInputs => return None,
         })
     }
 
@@ -252,6 +270,9 @@ impl Spec for Form {
             Form::Strip => "Strip",
             Form::Render => "Render",
             Form::RenderFile | Form::RenderFolder => "Choose",
+            Form::RecordInputs => "Set",
+            Form::SaveTemplate => "Save",
+            Form::OpenTemplate => "Add the track",
         }
     }
 }
@@ -265,7 +286,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 13] = [
+const FORMS: [Form; 16] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -279,6 +300,9 @@ const FORMS: [Form; 13] = [
     Form::Render,
     Form::RenderFile,
     Form::RenderFolder,
+    Form::RecordInputs,
+    Form::SaveTemplate,
+    Form::OpenTemplate,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

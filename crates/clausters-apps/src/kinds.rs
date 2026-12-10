@@ -39,6 +39,13 @@ pub const MULTITRACK: FileType = FileType::new("Multitrack", &["clmt"]);
 /// **The kind of file a multitrack opens and saves.**
 pub const MULTITRACKS: &[FileType] = &[MULTITRACK];
 
+/// **A track template**: a track with nothing placed on it and the buses
+/// it names, JSON under an extension of its own
+/// (`clausters_document::multitrack::templates`).
+pub const TRACK_TEMPLATE: FileType = FileType::new("Track template", &["cltrack"]);
+/// The kinds a track template is saved and opened as.
+pub const TRACK_TEMPLATES: &[FileType] = &[TRACK_TEMPLATE];
+
 /// A sequence for the server in its own file: what one is written as, since
 /// no file of the field says its defs and their keys. JSON in the envelope,
 /// under an extension of its own, as a multitrack's.

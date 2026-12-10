@@ -540,6 +540,71 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 entry(app, "quick_link"),
                 sep(),
                 entry(app, "solo_exclusive"),
+                sep(),
+                sub(
+                    "Timebase",
+                    vec![
+                        entry(app, "track_timebase_time"),
+                        entry(app, "track_timebase_beats"),
+                        entry(app, "track_timebase_stretched"),
+                    ],
+                ),
+                sub(
+                    "Automation",
+                    [
+                        "automation_off",
+                        "automation_read",
+                        "automation_touch",
+                        "automation_latch",
+                        "automation_write",
+                        "automation_trim",
+                    ]
+                    .map(|v| entry(app, v))
+                    .to_vec(),
+                ),
+                entry(app, "record_inputs"),
+                sep(),
+                sub(
+                    "Curves",
+                    [
+                        "add_trim",
+                        "coalesce_trims",
+                        "make_curve_region",
+                        "copy_curve_regions",
+                        "link_curve_regions",
+                        "unlink_curve_regions",
+                        "dissolve_curve_regions",
+                    ]
+                    .map(|v| entry(app, v))
+                    .to_vec(),
+                ),
+                sub(
+                    "Take lanes",
+                    ["explode_lanes", "collapse_tracks", "crop_to_comp"]
+                        .map(|v| entry(app, v))
+                        .to_vec(),
+                ),
+                sep(),
+                sub(
+                    "Sections",
+                    [
+                        "add_section",
+                        "copy_section",
+                        "delete_section",
+                        "flatten_chain",
+                    ]
+                    .map(|v| entry(app, v))
+                    .to_vec(),
+                ),
+                sub(
+                    "Snapshots",
+                    ["take_snapshot", "recall_snapshot"]
+                        .map(|v| entry(app, v))
+                        .to_vec(),
+                ),
+                sep(),
+                entry(app, "save_template"),
+                entry(app, "add_from_template"),
             ],
         ));
         // the verbs over the boxes held, after the tracks, as the field
