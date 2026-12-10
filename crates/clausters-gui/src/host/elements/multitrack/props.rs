@@ -98,6 +98,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .unwrap_or_default(),
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
+        routes: props.get("routes").map(parse_routes).unwrap_or_default(),
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
@@ -367,6 +368,31 @@ pub(super) fn parse_names(props: &Map<String, Value>, key: &str) -> Vec<String> 
 /// nobody stated is the ordinary box.
 pub(super) fn parse_rates(props: &Map<String, Value>) -> HashMap<String, f64> {
     parse_pairs(props, "rates", |rate| rate != 0.0)
+}
+
+/// The `routes` prop: flat `box route` pairs, a route the space separated
+/// take channels the box's rows draw, or `mix` for a matrix that mixes.
+pub(super) fn parse_routes(v: &Value) -> HashMap<String, Option<Vec<i32>>> {
+    let Some(flat) = v.as_array() else {
+        return HashMap::new();
+    };
+    flat.chunks(2)
+        .filter_map(|pair| {
+            let [name, route] = pair else { return None };
+            let (name, route) = (name.as_str()?, route.as_str()?);
+            let map = match route {
+                "mix" => None,
+                _ => Some(
+                    route
+                        .split_whitespace()
+                        .map(str::parse)
+                        .collect::<Result<Vec<i32>, _>>()
+                        .ok()?,
+                ),
+            };
+            Some((name.to_string(), map))
+        })
+        .collect()
 }
 
 /// **A prop of flat `box number` pairs**, each number `keep` keeps by box
@@ -685,6 +711,10 @@ impl Multitrack {
             }
             "rates" => {
                 self.rates = parse_rates(&parse::as_array_props("rates", v));
+                true
+            }
+            "routes" => {
+                self.routes = parse_routes(v);
                 true
             }
             "snaps" => {

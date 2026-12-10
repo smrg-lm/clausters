@@ -268,7 +268,12 @@ impl Multitrack {
             if let Some((fade_in, fade_out, _)) = self.fade_edges(&clip.name) {
                 track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
-            track::draw_clip_label(d, cr, clip.shown());
+            // a matrix that mixes the take's channels is not drawn, so said
+            if matches!(self.routes.get(&clip.name), Some(None)) {
+                track::draw_clip_label(d, cr, &format!("{} (mix)", clip.shown()));
+            } else {
+                track::draw_clip_label(d, cr, clip.shown());
+            }
             // **An edge carries no mark**: the pointer says what a press there
             // does (a trim, a stretch with Ctrl), so nothing is drawn over the
             // take to say it.

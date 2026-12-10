@@ -107,6 +107,56 @@ pub(super) struct TimelineItem {
     /// Whether the picture is drawn mirrored ([`SlotFrame::Signal`]'s
     /// `mirrored`): a box read backwards.
     pub(super) mirrored: bool,
+    /// The channel each row draws ([`SlotFrame::Signal`]'s `route`).
+    pub(super) route: Option<Vec<i32>>,
+}
+
+impl TimelineItem {
+    /// The rows this picture is drawn in and the channel each draws
+    /// ([`routed`]).
+    pub(super) fn routed(&self, channels: usize) -> (usize, Vec<(usize, usize)>) {
+        routed(self.route.as_deref(), channels)
+    }
+}
+
+/// **The rows a picture of `channels` channels is drawn in, and which
+/// channel each row draws**, as `(row, channel)` pairs: one row per channel,
+/// or, for a routed picture (a box whose matrix swaps or picks its take's
+/// channels), the route's rows, a row naming no channel drawn empty. The one
+/// reading of a route, for the traces and the textures alike.
+pub(super) fn routed(route: Option<&[i32]>, channels: usize) -> (usize, Vec<(usize, usize)>) {
+    match route {
+        Some(route) => (
+            route.len(),
+            route
+                .iter()
+                .enumerate()
+                .filter_map(|(row, &c)| {
+                    usize::try_from(c)
+                        .ok()
+                        .filter(|&c| c < channels)
+                        .map(|c| (row, c))
+                })
+                .collect(),
+        ),
+        None => (channels, (0..channels).map(|c| (c, c)).collect()),
+    }
+}
+
+#[cfg(test)]
+mod routed_tests {
+    /// **A route says which channel each row draws**: a swap crosses them,
+    /// a channel alone is one row, a silent row and a channel the picture
+    /// lacks draw nothing, and no route draws each channel in its own row.
+    #[test]
+    fn a_route_draws_each_row_from_its_channel() {
+        use super::routed;
+        assert_eq!(routed(Some(&[1, 0]), 2), (2, vec![(0, 1), (1, 0)]));
+        assert_eq!(routed(Some(&[1]), 2), (1, vec![(0, 1)]));
+        assert_eq!(routed(Some(&[0, -1, 5]), 2), (3, vec![(0, 0)]));
+        assert_eq!(routed(Some(&[0, 0]), 1), (2, vec![(0, 0), (1, 0)]));
+        assert_eq!(routed(None, 2), (2, vec![(0, 0), (1, 1)]));
+    }
 }
 
 /// A placed `canvas` widget, copied out of the host tree: its viewport body, the
@@ -296,43 +346,48 @@ pub(super) fn collect_widgets(
                     // A timeline slot is half an item: the element said where
                     // its picture goes and at what vertical window, the axis
                     // says the rest (the chrome every group member shares).
-                    let mut timeline = |body: Rect,
-                                        look: TimelineLook,
-                                        window: Option<View>,
-                                        mirrored: bool| {
-                        el.note_width(body.w);
-                        if let Some(editor) = p.widget.kind.editor() {
-                            timeline_items.push(TimelineItem {
-                                id,
-                                key: slot_key,
-                                rect: p.rect,
-                                body,
-                                // A placed picture is cut to its container:
-                                // a box scrolled half off the stack is not
-                                // drawn over what stands beside it.
-                                clip: match window {
-                                    Some(_) => Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect))),
-                                    None => p.clip,
-                                },
-                                ink,
-                                theme: p.widget.theme.clone(),
-                                look,
-                                editor: editor.clone(),
-                                pending: el.pending_edit().cloned(),
-                                axis_owned: p.pane(placed).is_none() && window.is_none(),
-                                written: match window {
-                                    Some(_) => el.picture(slot_key).and_then(Samples::written),
-                                    None => el.samples().and_then(Samples::written),
-                                },
-                                rules_y: p.pane(placed).is_none_or(|(owner, index)| {
-                                    crate::host::layers::child_rules_y(owner, index)
-                                }),
-                                y_ruler: layout::value_ruler_of(placed, i),
-                                placed: window,
-                                mirrored,
-                            });
-                        }
-                    };
+                    let mut timeline =
+                        |body: Rect,
+                         look: TimelineLook,
+                         window: Option<View>,
+                         mirrored: bool,
+                         route: Option<Vec<i32>>| {
+                            el.note_width(body.w);
+                            if let Some(editor) = p.widget.kind.editor() {
+                                timeline_items.push(TimelineItem {
+                                    id,
+                                    key: slot_key,
+                                    rect: p.rect,
+                                    body,
+                                    // A placed picture is cut to its container:
+                                    // a box scrolled half off the stack is not
+                                    // drawn over what stands beside it.
+                                    clip: match window {
+                                        Some(_) => {
+                                            Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect)))
+                                        }
+                                        None => p.clip,
+                                    },
+                                    ink,
+                                    theme: p.widget.theme.clone(),
+                                    look,
+                                    editor: editor.clone(),
+                                    pending: el.pending_edit().cloned(),
+                                    axis_owned: p.pane(placed).is_none() && window.is_none(),
+                                    written: match window {
+                                        Some(_) => el.picture(slot_key).and_then(Samples::written),
+                                        None => el.samples().and_then(Samples::written),
+                                    },
+                                    rules_y: p.pane(placed).is_none_or(|(owner, index)| {
+                                        crate::host::layers::child_rules_y(owner, index)
+                                    }),
+                                    y_ruler: layout::value_ruler_of(placed, i),
+                                    placed: window,
+                                    mirrored,
+                                    route,
+                                });
+                            }
+                        };
                     match slot {
                         SlotFrame::Shader {
                             body,
@@ -357,6 +412,7 @@ pub(super) fn collect_widgets(
                             look,
                             placed: window,
                             mirrored,
+                            route,
                         } => timeline(
                             body,
                             TimelineLook {
@@ -371,6 +427,7 @@ pub(super) fn collect_widgets(
                             },
                             window,
                             mirrored,
+                            route,
                         ),
                     }
                 }

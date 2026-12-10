@@ -1626,7 +1626,7 @@ fn upload_heavy(
             let nav = item
                 .placed
                 .unwrap_or_else(|| placed_nav(&nav, item.editor.offset));
-            let channels = slot.views.len();
+            let (channels, drawn) = item.routed(slot.views.len());
             let rows = if item.look.overlay { 1 } else { channels };
             let alpha = item.look.layers.alpha_of(Paint::Spectrogram).unwrap_or(1.0);
             if slot.stale.get().is_none() {
@@ -1635,6 +1635,11 @@ fn upload_heavy(
                 }
             }
             for (ch, view) in slot.views.iter_mut().enumerate() {
+                // framed at the first row that draws it (a routed picture
+                // may draw a channel in none, or in more than one)
+                let Some(&(at, _)) = drawn.iter().find(|&&(_, c)| c == ch) else {
+                    continue;
+                };
                 view.set_display(
                     look.db_floor,
                     look.db_ceil,
@@ -1645,7 +1650,7 @@ fn upload_heavy(
                 view.set_alpha(alpha);
                 view.set_freq_window(item.look.y.0, item.look.y.1);
                 let mut framing = framing_of(
-                    space.to(item.look.lanes.rect(body, rows, ch.min(rows - 1))),
+                    space.to(item.look.lanes.rect(body, rows, at.min(rows - 1))),
                     fb_w,
                     fb_h,
                 );
@@ -1707,7 +1712,7 @@ fn draw_heavy(
         let Some(slot) = spectrograms.get(&(item.id, item.key)) else {
             continue;
         };
-        let channels = slot.views.len();
+        let (channels, drawn) = item.routed(slot.views.len());
         let rows = if item.look.overlay { 1 } else { channels };
         // A stack scrolled past its body draws only inside the body's rows,
         // never over the chrome above or below it.
@@ -1721,8 +1726,9 @@ fn draw_heavy(
         {
             continue;
         }
-        for (ch, view) in slot.views.iter().enumerate() {
-            let row = item.look.lanes.rect(body, rows, ch.min(rows - 1));
+        for &(at, ch) in &drawn {
+            let view = &slot.views[ch];
+            let row = item.look.lanes.rect(body, rows, at.min(rows - 1));
             let (x, y, w, h) = clamp_viewport(row, fb_w, fb_h);
             if w >= 1.0 && h >= 1.0 {
                 pass.set_viewport(x, y, w, h, 0.0, 1.0);

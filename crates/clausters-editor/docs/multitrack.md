@@ -162,8 +162,12 @@ step of the undo history.
   [Rendering](#rendering)): the same algorithm as the real-time variant,
   which costs a little more and keeps the formants more closely.
   **Channels** chooses how its channels reach the track: as recorded,
-  swapped, both into one, the left only or the right only; **Invert the
-  polarity** turns its samples upside down. **Normalize** sets its level so
+  swapped, both into one, the left only or the right only, and the box
+  draws its channels as they reach the track (a swapped box shows the
+  right channel on top, a box of the left only shows one row); **Invert the
+  polarity** turns its samples upside down. A box whose channels are mixed
+  (both into one, a polarity inverted) is drawn as recorded and its label
+  says `(mix)`. **Normalize** sets its level so
   its loudest sample reaches full scale.
 - **Paste attributes** writes the level, the fades and the curves of the box
   copied last onto the selected ones; **Propagate to the same source** writes

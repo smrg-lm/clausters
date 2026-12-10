@@ -928,6 +928,11 @@ pub enum SlotFrame {
         /// body's right: a box read backwards shows its samples in the order
         /// they sound. Only a placed picture is ever mirrored.
         mirrored: bool,
+        /// **The channel of the picture each row draws**, `-1` for a row
+        /// drawn empty: a box whose matrix routes its take's channels (a
+        /// swap, a channel alone). `None` draws the picture's channels as
+        /// they are; only a placed picture is ever routed.
+        route: Option<Vec<i32>>,
     },
 }
 

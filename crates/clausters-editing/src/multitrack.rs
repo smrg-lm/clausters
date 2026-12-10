@@ -587,6 +587,30 @@ pub fn loops(multitrack: &Multitrack) -> String {
         .join(" ")
 }
 
+/// **The boxes whose channels a matrix sets**, as flat `name route` pairs:
+/// the route the box's channels read its take's by, space separated (`"1
+/// 0"` a swap, `"0"` the first channel alone, `-1` a channel silent), or
+/// `"mix"` for a matrix no routing is, which the box draws as recorded and
+/// says so. A box not named reads its take's channels as they are.
+pub fn routes(multitrack: &Multitrack) -> Vec<Value> {
+    let mut out = Vec::new();
+    let regions = multitrack
+        .tracks
+        .iter()
+        .flat_map(|t| t.take_lanes.iter().flat_map(|l| l.regions.iter()));
+    for region in regions {
+        let Some(matrix) = &region.matrix else {
+            continue;
+        };
+        let route = match matrix.routing() {
+            Some(map) => map.iter().map(i32::to_string).collect::<Vec<_>>().join(" "),
+            None => "mix".to_string(),
+        };
+        out.extend([json!(region.id.0.to_string()), json!(route)]);
+    }
+    out
+}
+
 /// **The tracks played from a render of themselves**, by name, space
 /// separated: the `frozen` prop, which also offers every header its freeze
 /// toggle.
@@ -718,6 +742,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("frozen".into(), json!(frozen(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
+    out.insert("routes".into(), Value::Array(routes(multitrack)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));
@@ -1348,6 +1373,40 @@ mod tests {
         let mut multitrack = Multitrack::default();
         multitrack.tracks.push(track);
         multitrack
+    }
+
+    /// **A box's matrix is drawn in its routing form**: a swap and a
+    /// channel alone as the route its rows read, a matrix written as gains
+    /// that is a routing as that routing, and one that mixes (a polarity
+    /// turned) as `mix`; a box with no matrix is not named.
+    #[test]
+    fn a_box_s_matrix_is_stated_as_its_route() {
+        use clausters_document::multitrack::Matrix;
+        let mut multitrack = multitrack();
+        let lane = &mut multitrack.tracks[0].take_lanes[0];
+        let mut boxes = vec![lane.regions[0].clone(); 4];
+        let matrices = [
+            Some(Matrix::Routing(vec![1, 0])),
+            Some(Matrix::Gains(vec![vec![0.0, 1.0]])),
+            Some(Matrix::Gains(vec![vec![-1.0, 0.0], vec![0.0, 1.0]])),
+            None,
+        ];
+        for (n, (region, matrix)) in boxes.iter_mut().zip(matrices).enumerate() {
+            region.id = NodeId(10 + n as u64);
+            region.matrix = matrix;
+        }
+        lane.regions = boxes;
+        assert_eq!(
+            routes(&multitrack),
+            [
+                json!("10"),
+                json!("1 0"),
+                json!("11"),
+                json!("1"),
+                json!("12"),
+                json!("mix")
+            ]
+        );
     }
 
     /// **A box over a sequence is stated every note of it**, in the

@@ -288,6 +288,60 @@ fn a_spectral_box_is_its_views_spectrogram() {
     );
 }
 
+/// **A box draws its channels as its matrix routes them**: a swapped box's
+/// view hands the frame its route, so each row draws the take's channel it
+/// reads; a box whose matrix mixes is drawn as recorded and named so.
+#[test]
+fn a_routed_box_hands_its_view_its_route() {
+    use crate::host::widget::element::SlotFrame;
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 0, 0, 1.0, 1, 0, 1],
+            "clips": ["a", "one", 0, 4096, 0, "", 3,
+                      "b", "one", 8192, 4096, 0, "", 3],
+            "routes": ["a", "1 0", "b", "mix"]}"#,
+    ));
+    assert_eq!(mt.routes["a"], Some(vec![1, 0]));
+    assert_eq!(mt.routes["b"], None, "a mix is named, with no route");
+    let world = crate::host::world::World::default();
+    let metrics = clausters_gui_draw::metrics::Metrics::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 800.0, 200.0),
+        indent: 0.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(
+            View {
+                start: 0.0,
+                len: 12288.0,
+            },
+            12288.0,
+        )),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    mt.bulk_of(
+        3,
+        Loaded::Raw {
+            samples: vec![0.0; 8192],
+            channels: 2,
+        },
+    );
+    let routes: Vec<Option<Vec<i32>>> = mt
+        .slots(&ctx)
+        .into_iter()
+        .filter_map(|(_, frame)| match frame {
+            SlotFrame::Signal { route, .. } => Some(route),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(routes, [Some(vec![1, 0]), None], "{routes:?}");
+}
+
 /// The pitch window a roll body is fitted to is the crate's rule, so a box
 /// and a window over the same notes are the same height.
 #[test]

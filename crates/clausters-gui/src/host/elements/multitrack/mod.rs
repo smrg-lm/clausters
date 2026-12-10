@@ -233,6 +233,12 @@ pub struct Multitrack {
     /// source, on this multitrack's axis: the picture, the edge a hand pulls
     /// and the reader that sounds all cross by this one number.
     pub(super) rates: HashMap<String, f64>,
+    /// **How a box's channels read its take's**, by box name -- the
+    /// `routes` prop: the take's channel each of the box's rows draws (`-1`
+    /// for a row silent), or `None` for a matrix that mixes, which is drawn
+    /// as recorded and named on the box. A box not named draws its take's
+    /// channels as they are.
+    pub(super) routes: HashMap<String, Option<Vec<i32>>>,
     /// **Where each box's snap point is**, in samples from its start, by box
     /// name: the `snaps` prop. A box not named snaps by its start.
     pub(super) snaps: HashMap<String, f64>,
@@ -378,6 +384,7 @@ impl Default for Multitrack {
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
+            routes: HashMap::new(),
             snaps: HashMap::new(),
             colors: HashMap::new(),
             targets: HashMap::new(),

@@ -166,6 +166,13 @@ impl Multitrack {
             let level = self
                 .fade_edges(&clip.name)
                 .map_or(1.0, |(_, _, top)| top.max(LEVEL_FLOOR));
+            // **A box draws its channels as its matrix routes them**: its
+            // rows are the matrix's, each drawing the take's channel it
+            // reads; a matrix that mixes is drawn as recorded and named
+            let route = self.routes.get(&clip.name).cloned().flatten();
+            let rows = route
+                .as_ref()
+                .map_or_else(|| view.body.channels(), Vec::len);
             for (from, to, source) in
                 window.runs(local.start, local.start + local.len, clip.place.dur, frames)
             {
@@ -207,13 +214,13 @@ impl Multitrack {
                         let lanes = if overlay {
                             lanes
                         } else {
-                            lanes
-                                .placed(view.body.channels(), cr.h, ctx.metrics.control_h)
-                                .unwrap_or(crate::host::bands::Lanes {
+                            lanes.placed(rows, cr.h, ctx.metrics.control_h).unwrap_or(
+                                crate::host::bands::Lanes {
                                     min: 0.0,
                                     scroll: 0.0,
                                     ..lanes
-                                })
+                                },
+                            )
                         };
                         out.push((
                             view.key,
@@ -232,6 +239,7 @@ impl Multitrack {
                                     len: (to - from) * rate.abs(),
                                 }),
                                 mirrored: rate < 0.0,
+                                route: route.clone(),
                             },
                         ));
                     }

@@ -633,6 +633,18 @@ impl Matrix {
         }
     }
 
+    /// **Its routing form**: region channel -> source channel, `-1` for
+    /// silence, or `None` when a channel is a mix (more than one source
+    /// channel, or one at a gain other than unity -- a polarity turned).
+    pub fn routing(&self) -> Option<Vec<i32>> {
+        match self {
+            Matrix::Routing(map) => Some(map.clone()),
+            Matrix::Gains(rows) => self
+                .core(rows.iter().map(Vec::len).max().unwrap_or(0))
+                .as_routing(),
+        }
+    }
+
     /// **A core matrix written as a region writes it**: its routing form
     /// where it is one, its rows otherwise.
     pub fn of(m: &ChannelMatrix) -> Matrix {

@@ -3804,12 +3804,6 @@ finished work, where a pending item reads as done.
   downmixes where it must, but nothing in the window sets it, and the
   application's engine is booted at its own width: choosing it means the
   engine reconfigured and rebooted.
-- ⬜ **A box does not draw its channel matrix** *(2026-12-07, landing
-  `X61`)*. A swapped, mono or polarity-inverted box sounds as its matrix
-  says and is drawn with its take's channels as recorded, since the picture
-  is the take's view over its peaks. **What is wanted:** the box's view
-  composes the matrix in its routing form (a swap, a channel alone), as the
-  design of `O42` asks, and says a gain form it cannot draw.
 - ⬜ **The text inside a reversed box is mirrored** *(2026-12-07, landing
   `X61`; design decided with the user 2026-12-10)*. A box read backwards
   mirrors every layer of its picture at once, after drawing them, and the

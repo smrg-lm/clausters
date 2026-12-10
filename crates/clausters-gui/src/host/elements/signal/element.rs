@@ -781,6 +781,7 @@ impl SignalElement {
                 look: self.look(),
                 placed: None,
                 mirrored: false,
+                route: None,
             }),
             _ => None,
         }

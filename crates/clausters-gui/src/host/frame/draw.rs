@@ -607,6 +607,7 @@ pub(super) fn draw_timeline_meshes(
             wave.map(|s| s.view.num_channels()),
             spectro.map(|s| s.views.len()),
         );
+        let (channels, drawn) = item.routed(channels);
         let rows = if look.overlay { 1 } else { channels };
         // **The y ruler belongs to the layer that claimed the axis**, which is
         // what makes the claim mean something: a stack with a texture on the
@@ -805,10 +806,10 @@ pub(super) fn draw_timeline_meshes(
                     } else {
                         &mut *mesh
                     };
-                    for ch in 0..channels {
+                    for &(at, ch) in &drawn {
                         let row = look
                             .lanes
-                            .rect(body, rows, if look.overlay { 0 } else { ch });
+                            .rect(body, rows, if look.overlay { 0 } else { at });
                         let mut style = crate::host::graphics::signal::trace::TraceStyle::new(
                             with_alpha(
                                 crate::host::graphics::signal::trace::measure_color(
