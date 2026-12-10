@@ -104,6 +104,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
         heights: parse_name_pairs("heights", props.get("heights")),
+        curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
         tell_marks: props
@@ -456,6 +457,40 @@ pub(super) fn parse_targets(value: Option<&Value>) -> HashMap<String, String> {
 
 /// The `folders` prop: flat `track folder` pairs, as a map from each track a
 /// folder holds to that folder, both by name.
+/// The `curve_regions` prop: flat `curve start end label` quadruples, each a
+/// span of the curve it names, in timeline samples, as the ruler's spans.
+pub(super) fn parse_curve_regions(
+    value: Option<&Value>,
+) -> HashMap<String, Vec<crate::host::widget::Span>> {
+    let Some(value) = value else {
+        return HashMap::new();
+    };
+    let Some(Value::Array(items)) = parse::as_array_props("curve_regions", value)
+        .get("curve_regions")
+        .cloned()
+    else {
+        return HashMap::new();
+    };
+    let mut out: HashMap<String, Vec<crate::host::widget::Span>> = HashMap::new();
+    for q in items.as_chunks::<4>().0 {
+        let (Some(curve), Some(start), Some(end)) = (q[0].as_str(), q[1].as_f64(), q[2].as_f64())
+        else {
+            continue;
+        };
+        if end > start {
+            out.entry(curve.to_string())
+                .or_default()
+                .push(crate::host::widget::Span {
+                    start,
+                    end,
+                    label: q[3].as_str().unwrap_or_default().to_string(),
+                    color: None,
+                });
+        }
+    }
+    out
+}
+
 pub(super) fn parse_folders(value: Option<&Value>) -> HashMap<String, String> {
     parse_name_pairs("folders", value)
 }
@@ -747,6 +782,10 @@ impl Multitrack {
             }
             "heights" => {
                 self.heights = parse_name_pairs("heights", Some(v));
+                true
+            }
+            "curve_regions" => {
+                self.curve_regions = parse_curve_regions(Some(v));
                 true
             }
             "folded" => {

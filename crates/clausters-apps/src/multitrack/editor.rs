@@ -3131,10 +3131,11 @@ impl MultitrackEditor {
     /// **The props of the multitrack the owner works out rather than the hand
     /// draws**: the curve layers and every curve's points, a box's fade
     /// envelope among them -- whose crossfade the edit writes from where the
-    /// boxes beside it are, which no gesture on the box draws.
+    /// boxes beside it are, which no gesture on the box draws -- and the
+    /// curve regions, which a verb makes and no hand draws.
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
-        ["layers", "points"]
+        ["layers", "points", "curve_regions"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()

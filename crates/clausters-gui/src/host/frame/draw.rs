@@ -84,7 +84,8 @@ pub(crate) fn draw_time_ruler(
 /// **The lane a ruler's spans are drawn in, and what is left for its
 /// ticks**: a caption tall with a divider above and below it, along the edge
 /// away from the ticks, and never more than half the strip -- a strip too
-/// short for both keeps its ticks readable and draws its spans thinner.
+/// short for both keeps its ticks readable and draws its spans thinner. A
+/// curve's row draws its regions in the same lane along its top.
 pub(crate) fn span_lane(m: &Metrics, strip: Rect, dir: RulerDir) -> (Rect, Rect) {
     let h = (font::height(m.caption_scale) + 2.0 * m.divider_w)
         .min(strip.h * 0.5)
@@ -105,7 +106,12 @@ pub(crate) fn span_lane(m: &Metrics, strip: Rect, dir: RulerDir) -> (Rect, Rect)
 /// **The spans over the visible window**, each a placed object's box in the
 /// lane -- its fill, an edge where it starts and where it ends -- with its
 /// name inside it from its start, shortened to the part of it in view.
-fn draw_spans(d: &mut Draw, lane: Rect, nav: &View, spans: &[crate::host::widget::Span]) {
+pub(crate) fn draw_spans(
+    d: &mut Draw,
+    lane: Rect,
+    nav: &View,
+    spans: &[crate::host::widget::Span],
+) {
     let (mesh, metrics, theme) = d.parts();
     let scale = metrics.caption_scale;
     let edge = metrics.divider_w;

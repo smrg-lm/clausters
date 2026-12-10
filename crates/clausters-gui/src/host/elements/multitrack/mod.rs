@@ -232,6 +232,10 @@ pub struct Multitrack {
     /// share it in -- the `heights` prop, flat `track group` pairs: a row
     /// resized, by its edge or a wheel, resizes every track of its group.
     pub(super) heights: HashMap<String, String>,
+    /// **The spans of each track curve that are objects** -- the
+    /// `curve_regions` prop, by the curve's name: each drawn as a named band
+    /// along the top of the curve's row, over the span it covers.
+    pub(super) curve_regions: HashMap<String, Vec<crate::host::widget::Span>>,
     /// **Which parameter of its track's graph each track automation moves**, as
     /// `(curve, port)` -- the `automated` prop, which only the owner can say,
     /// since what a curve drives is written in the document.
@@ -399,6 +403,7 @@ impl Default for Multitrack {
             folders: HashMap::new(),
             folded: None,
             heights: HashMap::new(),
+            curve_regions: HashMap::new(),
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),

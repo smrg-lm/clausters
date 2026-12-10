@@ -402,7 +402,8 @@ each is one entry of the history.
   curve shown, added to it (in decibels over a level), so a level is moved
   over existing automation without redrawing it; *Coalesce the trims* folds
   it into the curve. *Curve region from the selection* makes the selected
-  span of the curves shown an object; *Copy curve regions to the cursor*
+  span of the curves shown an object, drawn as a named band along the top
+  of the curve's row over the span; *Copy curve regions to the cursor*
   writes their points there, each copy independent; *Link* makes an edit of
   the points in one reach the others; *Dissolve* takes the regions away and
   keeps the points.

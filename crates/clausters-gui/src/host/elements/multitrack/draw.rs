@@ -194,6 +194,19 @@ impl Multitrack {
                     // is selected is the track, and its own header says so.
                     false,
                 );
+                // **its regions**, each a named band along the row's top over
+                // the span it covers: the ruler's spans, in the row
+                if let Some(spans) = self.curve_regions.get(&curve.name) {
+                    let body = track::track_body(*row, false, ctx.indent, ctx.metrics);
+                    let (band, _) = crate::host::frame::span_lane(
+                        ctx.metrics,
+                        body,
+                        crate::host::widget::RulerDir::Down,
+                    );
+                    if band.w > 0.0 && band.h > 0.0 {
+                        crate::host::frame::draw_spans(d, band, &self.view(ctx.time), spans);
+                    }
+                }
             }
         }
         // **One pass over the clips, each onto the track it names.** A clip

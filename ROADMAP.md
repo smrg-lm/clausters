@@ -254,9 +254,8 @@ its plan; the plan is where its acceptance is read.
   taken in this order, one pass at a time:
   1. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
-     chain of sections played live", "Curve regions drawn where they
-     are" and "The loudness of a master past stereo, and its
-     integrated reading".
+     chain of sections played live" and "The loudness of a master past
+     stereo, and its integrated reading".
 
   Not in the sequence, each waiting on something named: the apps plan's
   Found by use "A master wider than the device is heard only as far as

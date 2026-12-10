@@ -3534,3 +3534,20 @@ fn a_row_resized_resizes_its_group() {
     let heights: Vec<f32> = mt.tracks.iter().map(|t| t.height).collect();
     assert_eq!(heights, [150.0, 60.0, 150.0], "a track in no group alone");
 }
+
+/// **A curve's regions are read by the curve's name**, each a span in
+/// timeline samples, an empty one dropped; set again, they are the ones
+/// there are.
+#[test]
+fn a_curve_s_regions_are_read_by_its_name() {
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["10", "a", 96, 0, 0, 1, 0, 0, 1], "clips": [],
+            "curve_regions": ["70", 100, 200, "swell", "70", 300, 300, "none",
+                              "71", 0, 50, ""]}"#,
+    ));
+    assert_eq!(mt.curve_regions["70"].len(), 1);
+    assert_eq!(mt.curve_regions["70"][0].label, "swell");
+    assert_eq!(mt.curve_regions["71"][0].end, 50.0);
+    assert!(mt.apply_prop("curve_regions", &serde_json::json!([])));
+    assert!(mt.curve_regions.is_empty());
+}

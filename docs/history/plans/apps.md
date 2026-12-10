@@ -2769,6 +2769,22 @@ default and absolutely with a modifier, as the field does.
   lane, the lane that plays left as it was. The area's copy stays the
   comp's; a section is the one verb that copies every lane.
 
+- ✅ **Sections and curve regions drawn where they are** *(left out of `X66`,
+  2026-12-09)*. Curve regions are read on `Automation.regions` and are not
+  drawn over the curve they cover, so a hand finds them by name. (The
+  sections, the entry's other half, are drawn on the ruler since
+  2026-12-10.)
+  **Done 2026-12-10.** The sections are drawn on the multitrack's ruler,
+  each a named box in a lane along the strip's far edge (the time ruler's
+  `spans`), and the curve regions on their curve's row, each a named band
+  in the same lane along the row's top (the multitrack's
+  `curve_regions`), both stated by the projection in the axis' samples
+  and corrected after any edit that moves them. Looking at the ruler
+  showed the document's markers were not drawn on it either, nor was a
+  marker a hand put there ever the document's: the ruler now states
+  them, and its `"markers"` report is read back as the edits that place,
+  rename or remove one.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

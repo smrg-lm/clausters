@@ -3993,12 +3993,18 @@ fn the_timeline_s_verbs_edit_the_multitrack_by_a_script() {
     f.gesture(39, 10, "coalesce_trims", json!([t.clone()]));
     assert!(!mt(&f).tracks[0].automation.iter().any(|c| c.trim));
 
-    // a curve region over the curve, copied later
-    f.gesture(
+    // a curve region over the curve, copied later; the window is told it
+    let made = f.gesture(
         39,
         11,
         "make_curve_region",
         json!([{"curve": curve_id.0, "start": 0.0, "end": 0.05}]),
+    );
+    let told = json!(made.effects).to_string();
+    assert!(
+        told.contains(&format!(r#"curve_regions":["{}""#, curve_id.0))
+            || told.contains(&format!(r#""curve_regions":["{}""#, curve_id.0)),
+        "{told}"
     );
     let region = mt(&f).tracks[0].automation[0].regions[0].id;
     f.gesture(

@@ -409,6 +409,25 @@ pub fn curves(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
+/// **The spans of the track curves that are objects**, as flat `curve start
+/// end label` quadruples: each curve region, by its curve's id as
+/// [`curves`] names it, in the axis' samples, labelled by its name or by
+/// nothing.
+pub fn curve_regions(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    let mut out = Vec::new();
+    for curve in multitrack.tracks.iter().flat_map(|t| &t.automation) {
+        for region in &curve.regions {
+            out.extend([
+                json!(curve.id.0.to_string()),
+                json!(look.frame_at(region.start.0)),
+                json!(look.frame_at(region.end.0)),
+                json!(region.name.clone().unwrap_or_default()),
+            ]);
+        }
+    }
+    out
+}
+
 /// **The rows of the stack, top to bottom**, as the host lays them out: each
 /// track, then each of its curves that is shown, in the order [`curves`]
 /// lists them: a track's id, and the curve's for a curve's row. What a
@@ -867,6 +886,10 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("heights".into(), Value::Array(heights(multitrack)));
     out.insert("clips".into(), Value::Array(clips(multitrack, look)));
     out.insert("curves".into(), Value::Array(curves(multitrack)));
+    out.insert(
+        "curve_regions".into(),
+        Value::Array(curve_regions(multitrack, look)),
+    );
     let mut drawn = layers(multitrack);
     drawn.extend(fade_layers(multitrack));
     out.insert("layers".into(), Value::Array(drawn));
@@ -1567,6 +1590,29 @@ mod tests {
         assert_eq!(
             props(&multitrack, &look(&table))["folders"],
             json!(["6", "1", "8", "6"])
+        );
+    }
+
+    /// **A curve region is stated on its curve**, by the curve's id and in
+    /// the axis' samples, named or not.
+    #[test]
+    fn a_curve_region_is_stated_on_its_curve() {
+        use clausters_document::multitrack::curve_regions::CurveRegion;
+        use clausters_document::multitrack::{Automation, Span};
+        let mut multitrack = multitrack();
+        let mut curve = Automation::new(NodeId(70), Opaque(json!({"port": "gain"})));
+        let mut region = CurveRegion::new(NodeId(71), Span::new(Second(1.0), Second(2.0)));
+        region.name = Some("swell".into());
+        curve.regions.push(region);
+        multitrack.tracks[0].automation.push(curve);
+        let look = Look {
+            rate: 10.0,
+            sources: &(),
+            policies: Default::default(),
+        };
+        assert_eq!(
+            curve_regions(&multitrack, &look),
+            [json!("70"), json!(10.0), json!(20.0), json!("swell")]
         );
     }
 
