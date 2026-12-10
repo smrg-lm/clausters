@@ -3748,10 +3748,11 @@ holds what is open.
   the transport to jump between sections, which the playback's lanes do not
   do.
 
-- ⬜ **Sections and curve regions drawn where they are** *(left out of
-  `X66`, 2026-12-09)*. Sections are listed in the Arrange panel and curve
-  regions are read on `Automation.regions`; neither is drawn over the ruler
-  or the curve it covers, so a hand finds them by name.
+- ⬜ **Curve regions drawn where they are** *(left out of `X66`,
+  2026-12-09)*. Curve regions are read on `Automation.regions` and are not
+  drawn over the curve they cover, so a hand finds them by name. (The
+  sections, the entry's other half, are drawn on the ruler since
+  2026-12-10.)
 
 - ⬜ **The loudness of a master past stereo, and its integrated reading**
   *(left out of `X66`, 2026-12-09)*. The master's LUFS meter measures a pair

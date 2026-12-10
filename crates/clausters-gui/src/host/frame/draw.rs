@@ -51,6 +51,16 @@ pub(crate) fn draw_time_ruler(
     if strip.h <= 2.0 || strip.w <= 0.0 {
         return;
     }
+    // **the spans' lane**, along the edge away from the ticks, when the axis
+    // states spans; the ticks and the markers rule the rest
+    let strip = match &editor.spans {
+        Some(spans) => {
+            let (lane, ticks) = span_lane(d.m, strip, editor.dir);
+            draw_spans(d, lane, nav, spans);
+            ticks
+        }
+        None => strip,
+    };
     ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
         d,
         strip,
@@ -68,6 +78,63 @@ pub(crate) fn draw_time_ruler(
     );
     if let Some(naming) = &editor.naming {
         draw_naming(d, strip, nav, &editor.markers, naming);
+    }
+}
+
+/// **The lane a ruler's spans are drawn in, and what is left for its
+/// ticks**: a caption tall with a divider above and below it, along the edge
+/// away from the ticks, and never more than half the strip -- a strip too
+/// short for both keeps its ticks readable and draws its spans thinner.
+pub(crate) fn span_lane(m: &Metrics, strip: Rect, dir: RulerDir) -> (Rect, Rect) {
+    let h = (font::height(m.caption_scale) + 2.0 * m.divider_w)
+        .min(strip.h * 0.5)
+        .round();
+    if dir == RulerDir::Up {
+        (
+            Rect::new(strip.x, strip.y + strip.h - h, strip.w, h),
+            Rect::new(strip.x, strip.y, strip.w, strip.h - h),
+        )
+    } else {
+        (
+            Rect::new(strip.x, strip.y, strip.w, h),
+            Rect::new(strip.x, strip.y + h, strip.w, strip.h - h),
+        )
+    }
+}
+
+/// **The spans over the visible window**, each a placed object's box in the
+/// lane -- its fill, an edge where it starts and where it ends -- with its
+/// name inside it from its start, shortened to the part of it in view.
+fn draw_spans(d: &mut Draw, lane: Rect, nav: &View, spans: &[crate::host::widget::Span]) {
+    let (mesh, metrics, theme) = d.parts();
+    let scale = metrics.caption_scale;
+    let edge = metrics.divider_w;
+    let x_of = |t: f64| lane.x + lane.w * ((t - nav.start) / nav.len.max(1e-9)) as f32;
+    for span in spans {
+        let (x0, x1) = (x_of(span.start), x_of(span.end));
+        if x1 <= lane.x || x0 >= lane.x + lane.w {
+            continue;
+        }
+        let (l, r) = (x0.max(lane.x), x1.min(lane.x + lane.w));
+        let ink = span
+            .color
+            .as_deref()
+            .and_then(clausters_gui_draw::theme::parse_hex);
+        let fill = ink.map_or(theme.object_fill, |c| {
+            clausters_gui_draw::theme::with_alpha(c, 0.35)
+        });
+        let line = ink.unwrap_or(theme.object_edge);
+        mesh.rect(Rect::new(l, lane.y, r - l, lane.h), fill);
+        for x in [x0, x1 - edge] {
+            if x >= lane.x && x + edge <= lane.x + lane.w {
+                mesh.rect(Rect::new(x, lane.y, edge, lane.h), line);
+            }
+        }
+        let pad = edge + metrics.divider_w * 2.0;
+        if let Some(text) = font::ellipsized(&span.label, r - l - 2.0 * pad, scale) {
+            let y = lane.y + ((lane.h - font::height(scale)) * 0.5).max(0.0);
+            font::text(mesh, &text, l + pad, y, scale, theme.text);
+        }
     }
 }
 

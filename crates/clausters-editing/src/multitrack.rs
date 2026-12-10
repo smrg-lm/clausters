@@ -741,6 +741,97 @@ pub fn folders(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **The multitrack's markers as the ruler draws them**: flat `time label
+/// color` triples, the time in the axis' samples and the label the marker's
+/// name (its id's place in the list when it has none), in the order of
+/// their times.
+pub fn markers(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    let mut sorted: Vec<_> = multitrack.markers.iter().collect();
+    sorted.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    sorted
+        .iter()
+        .enumerate()
+        .flat_map(|(n, m)| {
+            [
+                json!(look.frame_at(m.at.0)),
+                json!(m.name.clone().unwrap_or_else(|| (n + 1).to_string())),
+                json!(""),
+            ]
+        })
+        .collect()
+}
+
+/// **The multitrack's sections as the ruler draws them**: flat `start end
+/// label color` quadruples in the axis' samples, a section with no name
+/// labelled by nothing.
+pub fn spans(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
+    multitrack
+        .sections
+        .iter()
+        .flat_map(|s| {
+            [
+                json!(look.frame_at(s.span.start.0)),
+                json!(look.frame_at(s.span.end.0)),
+                json!(s.name.clone().unwrap_or_default()),
+                json!(""),
+            ]
+        })
+        .collect()
+}
+
+/// **The ruler's markers as edits**: the `time label color` triples a hand
+/// left on the strip, against the multitrack's. A marker at the time of one
+/// of the multitrack's is that one, renamed if its label changed; one of
+/// the multitrack's at no time of the list is removed; one at a time it has
+/// none is placed, with a fresh id. One hand's act is one of the three.
+fn read_markers(
+    multitrack: &Multitrack,
+    values: &[Value],
+    look: &Look<'_>,
+) -> Vec<MultitrackIntent> {
+    let told: Vec<(f64, String)> = values
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| (look.secs_at(number(&c[0])), text(&c[1])))
+        .collect();
+    // the same instant, as the ruler states it and reads it back
+    let same = |a: f64, b: f64| look.frame_at(a) == look.frame_at(b);
+    let mut stated: Vec<_> = multitrack.markers.iter().collect();
+    stated.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    let mut intents = Vec::new();
+    let mut matched = vec![false; told.len()];
+    for (n, marker) in stated.iter().enumerate() {
+        let Some(i) = (0..told.len()).find(|i| !matched[*i] && same(told[*i].0, marker.at.0))
+        else {
+            intents.push(MultitrackIntent::RemoveMarker { marker: marker.id });
+            continue;
+        };
+        matched[i] = true;
+        let shown = marker.name.clone().unwrap_or_else(|| (n + 1).to_string());
+        if told[i].1 != shown {
+            intents.push(MultitrackIntent::SetMarker {
+                marker: marker.id,
+                at: marker.at,
+                name: Some(told[i].1.clone()).filter(|t| !t.is_empty()),
+            });
+        }
+    }
+    let mut fresh = picture::fresh_id(multitrack);
+    for (i, (at, label)) in told.iter().enumerate() {
+        if matched[i] {
+            continue;
+        }
+        intents.push(MultitrackIntent::SetMarker {
+            marker: NodeId(fresh),
+            at: Second(*at),
+            name: Some(label.clone()).filter(|t| !t.is_empty()),
+        });
+        fresh += 1;
+    }
+    intents
+}
+
 /// **Which tracks share their height**, as flat `track group` pairs by id:
 /// each member of an active link set that shares it
 /// ([`EditLink::Height`]), with the set's id. A track in two such sets is
@@ -1088,6 +1179,8 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::SetAutomation { .. } => "draw a curve",
         MultitrackIntent::ShowAutomation { visible: true, .. } => "show a curve",
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
+        MultitrackIntent::SetMarker { .. } => "place a marker",
+        MultitrackIntent::RemoveMarker { .. } => "remove a marker",
         _ => "edit the multitrack",
     }
 }
@@ -1103,7 +1196,7 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
 pub fn answers(tag: &str) -> bool {
     matches!(
         tag,
-        "clips" | "tracks" | "points" | "join" | "shown" | "curve" | "stretch"
+        "clips" | "tracks" | "points" | "join" | "shown" | "curve" | "stretch" | "markers"
     )
 }
 
@@ -1192,6 +1285,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
             }
         }
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
+        "markers" => Reading::of(read_markers(multitrack, values, look)),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port
         // [value]`), the value an effect's control stands at where the

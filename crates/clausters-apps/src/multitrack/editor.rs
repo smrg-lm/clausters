@@ -3038,6 +3038,7 @@ impl MultitrackEditor {
         // **What the owner works out from what the hand moved**, before the
         // edit: see `derived` below.
         let before = self.widget.map(|id| self.derived(id));
+        let marks = self.ruler_marks();
         // **The gesture lands whole or not at all** (`domain::edit_all`): an
         // edit of it refused leaves the multitrack as it was, and the window
         // is handed back what it should be drawing, with the reason.
@@ -3114,6 +3115,11 @@ impl MultitrackEditor {
             _ => Vec::new(),
         };
         let mut corrections = corrections;
+        // the markers and the sections the ruler names, when the edit moved
+        // them: by a verb as much as by a hand on the strip
+        if moved && self.ruler_marks() != marks {
+            corrections.extend(self.marks_corrections());
+        }
         if moved {
             corrections.extend(self.inspector_corrections());
             corrections.extend(self.effects_corrections());
@@ -3132,6 +3138,39 @@ impl MultitrackEditor {
             .into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()
+    }
+
+    /// **What the ruler names on the timeline**: its markers and its spans,
+    /// the sections.
+    fn ruler_marks(&self) -> Map<String, Value> {
+        let Some(ruler) = self.ruler else {
+            return Map::new();
+        };
+        let picture = self.picture(ruler);
+        ["markers", "spans"]
+            .into_iter()
+            .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
+            .collect()
+    }
+
+    /// The corrections that tell the ruler its marks, and the multitrack the
+    /// markers a box's edge snaps to.
+    fn marks_corrections(&self) -> Vec<Correction> {
+        let mut out = Vec::new();
+        let marks = self.ruler_marks();
+        if let Some(ruler) = self.ruler {
+            out.push(Correction {
+                widget: i64::from(ruler),
+                props: Value::Object(marks.clone()),
+            });
+        }
+        if let (Some(widget), Some(markers)) = (self.widget, marks.get("markers")) {
+            out.push(Correction {
+                widget: i64::from(widget),
+                props: json!({ "markers": markers }),
+            });
+        }
+        out
     }
 
     /// The cursor put back at the top and the transport cued there; answers the
@@ -3814,6 +3853,85 @@ mod tests {
         assert_eq!(ed.multitrack().markers[0].at, Second(3.0), "undone");
     }
 
+    /// **The ruler names what the multitrack names on its timeline**: the
+    /// markers and a section added by a verb, told to the strip at once; and
+    /// a marker a hand leaves on it, renames or takes away is the
+    /// multitrack's, each one entry.
+    #[test]
+    fn the_ruler_names_the_sections_and_the_markers() {
+        let mut ed = curved();
+        ed.window(40, 41);
+        assert_eq!(ed.picture(41)["markers"], json!([3.0 * SR, "1", ""]));
+        assert_eq!(ed.picture(41)["spans"], json!([]));
+        let out = ed.event(
+            &event(
+                39,
+                1,
+                1,
+                "add_section",
+                vec![json!({"start": 0.0, "end": 2.0, "name": "intro"})],
+            ),
+            1,
+        );
+        let told = serde_json::to_string(&out.answer).unwrap();
+        assert!(
+            told.contains(r#""spans":[0.0,96000.0,"intro",""]"#),
+            "{told}"
+        );
+
+        // a second marker left on the strip, then the first renamed
+        let both = vec![
+            json!(SR),
+            json!("cue"),
+            json!(""),
+            json!(3.0 * SR),
+            json!("1"),
+            json!(""),
+        ];
+        let out = ed.event(&event(41, 2, 2, "markers", both), 2);
+        assert!(out.record.is_some(), "one entry");
+        let names = |ed: &MultitrackEditor| -> Vec<(f64, Option<String>)> {
+            let mut m: Vec<_> = ed
+                .multitrack()
+                .markers
+                .iter()
+                .map(|m| (m.at.0, m.name.clone()))
+                .collect();
+            m.sort_by(|a, b| a.0.total_cmp(&b.0));
+            m
+        };
+        assert_eq!(names(&ed), [(1.0, Some("cue".into())), (3.0, None)]);
+        let renamed = vec![
+            json!(SR),
+            json!("cue"),
+            json!(""),
+            json!(3.0 * SR),
+            json!("drop"),
+            json!(""),
+        ];
+        ed.event(&event(41, 3, 3, "markers", renamed), 3);
+        assert_eq!(names(&ed)[1], (3.0, Some("drop".into())));
+        assert!(
+            ed.multitrack().markers.iter().any(|m| m.id == NodeId(80)),
+            "the same marker"
+        );
+        let out = ed.event(
+            &event(
+                41,
+                4,
+                4,
+                "markers",
+                vec![json!(SR), json!("cue"), json!("")],
+            ),
+            4,
+        );
+        assert_eq!(names(&ed), [(1.0, Some("cue".into()))]);
+        for leg in out.record.expect("one entry").legs.iter().rev() {
+            assert!(ed.apply(&leg.backward).applied);
+        }
+        assert_eq!(names(&ed).len(), 2, "undone");
+    }
+
     /// **The verbs over the boxes held, by the window and by a script**: a
     /// nudge by one grid step, a group taken whole by the hand and moved
     /// whole, a linked repeat whose reverse reaches every copy and not the
@@ -4356,8 +4474,8 @@ mod tests {
         assert!(!out.changed);
         assert_eq!(
             Value::Object(ed.props(41)),
-            json!({ "cursor": 4.0 * SR, "ruler": "beats" }),
-            "the ruler reports the editor's own copy"
+            json!({ "cursor": 4.0 * SR, "ruler": "beats", "markers": [], "spans": [] }),
+            "the ruler reports the editor's own copy, and what the multitrack names"
         );
     }
 

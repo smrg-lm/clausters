@@ -269,6 +269,14 @@ pub fn props(w: &Window<'_>, widget: i32) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("cursor".into(), json!(w.cursor_units()));
         out.insert("ruler".into(), json!(w.unit.prop()));
+        out.insert(
+            "markers".into(),
+            Value::Array(projection::markers(w.multitrack, w.look)),
+        );
+        out.insert(
+            "spans".into(),
+            Value::Array(projection::spans(w.multitrack, w.look)),
+        );
         return out;
     }
     if widget != w.widget {
@@ -302,6 +310,11 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     props.insert("meters".into(), Value::Array(meters));
     props.insert("weight".into(), json!(1.0));
     props.insert("sample_rate".into(), json!(w.look.rate));
+    // the markers a box's edge snaps to, the ruler's
+    props.insert(
+        "markers".into(),
+        Value::Array(projection::markers(w.multitrack, w.look)),
+    );
     // ruled by the window's strip, in its unit
     time_ruler(w).rule(&mut props);
     // **The window is the reader's.** In an editor a content change is mostly
@@ -334,6 +347,16 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
     // `/gui_set` ever swept it.
     axis.insert("playhead_at".into(), json!(0.0));
     axis.insert("cursor".into(), json!(w.cursor_units()));
+    // **what the multitrack names on its timeline**: its markers and its
+    // sections, drawn by the strip that rules it
+    axis.insert(
+        "markers".into(),
+        Value::Array(projection::markers(w.multitrack, w.look)),
+    );
+    axis.insert(
+        "spans".into(),
+        Value::Array(projection::spans(w.multitrack, w.look)),
+    );
     crate::ruler::TimeRuler {
         id: w.ruler,
         unit: w.unit,
@@ -608,8 +631,9 @@ mod tests {
         let ruler = compose(Transport::Absent, None, |w| super::props(w, w.ruler));
         assert_eq!(
             Value::Object(ruler),
-            json!({"cursor": 0.0, "ruler": "beats"}),
-            "the ruler's state is its cursor, the top until one is placed, and its unit"
+            json!({"cursor": 0.0, "ruler": "beats", "markers": [], "spans": []}),
+            "the ruler's state is its cursor, the top until one is placed, its unit, \
+             and the markers and sections it names"
         );
     }
 }

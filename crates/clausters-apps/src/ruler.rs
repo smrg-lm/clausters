@@ -31,6 +31,10 @@ use serde_json::{Map, Value, json};
 /// How tall the strip is, in logical pixels.
 pub const HEIGHT: f64 = 20.0;
 
+/// How much taller a strip that draws **spans** is: the lane the host keeps
+/// for them along its far edge, a caption tall with a divider on each side.
+pub const SPAN_LANE: f64 = 14.0;
+
 /// **What the ruler counts in.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -162,10 +166,16 @@ impl TimeRuler {
         x.insert("sample_rate".into(), json!(self.rate));
         x.insert("link".into(), json!(self.link));
         x.insert("dir".into(), json!(self.side.dir()));
+        // a strip that states spans keeps a lane for them
+        let lane = if x.contains_key("spans") {
+            SPAN_LANE
+        } else {
+            0.0
+        };
         json!({
             "type": "field",
             "id": self.id,
-            "h": HEIGHT,
+            "h": HEIGHT + lane,
             "axes": {"x": x},
         })
     }

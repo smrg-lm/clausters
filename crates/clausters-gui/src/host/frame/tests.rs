@@ -306,6 +306,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         link: None,
         offset: 0.0,
         markers: Vec::new(),
+        spans: None,
         naming: None,
     }
 }
@@ -754,4 +755,35 @@ fn a_reversed_box_turns_its_layers_and_not_their_captions() {
         "{layer_xs:?}"
     );
     assert_eq!(seen, (clip, clip));
+}
+
+/// **A ruler's spans take a lane along the edge away from its ticks**, as
+/// tall as a caption and never more than half the strip, and the ticks keep
+/// the rest; the spans parse from their flat quadruples, an empty one
+/// dropped.
+#[test]
+fn a_ruler_s_spans_take_the_far_edge() {
+    use crate::host::widget::RulerDir;
+    let m = Metrics::default();
+    let strip = Rect::new(0.0, 0.0, 400.0, 34.0);
+    let (lane, ticks) = span_lane(&m, strip, RulerDir::Down);
+    assert_eq!(lane.y, 0.0, "away from ticks that face down");
+    assert_eq!(ticks.y, lane.h);
+    assert_eq!(lane.h + ticks.h, strip.h);
+    assert!(lane.h >= font::height(m.caption_scale));
+    let (lane, ticks) = span_lane(&m, strip, RulerDir::Up);
+    assert_eq!((ticks.y, lane.y + lane.h), (0.0, strip.h));
+    let short = Rect::new(0.0, 0.0, 400.0, 10.0);
+    assert!(span_lane(&m, short, RulerDir::Down).0.h <= 5.0);
+    let mut editor = crate::host::widget::EditorProps::parse_ruler(&serde_json::Map::new());
+    assert!(editor.spans.is_none(), "no spans stated, no lane");
+    assert!(editor.apply(
+        "spans",
+        &serde_json::json!([
+            0.0, 10.0, "intro", "", 5.0, 5.0, "empty", "", 10.0, 20.0, "verse", "#ff0000"
+        ])
+    ));
+    let spans = editor.spans.unwrap();
+    assert_eq!(spans.len(), 2);
+    assert_eq!(spans[1].color.as_deref(), Some("#ff0000"));
 }

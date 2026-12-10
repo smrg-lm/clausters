@@ -299,6 +299,59 @@ pub(crate) fn parse_markers(v: &Value) -> Option<Vec<Marker>> {
     )
 }
 
+/// **A labelled span on the time axis** -- a section of a timeline: where it
+/// starts and ends, in timeline sample units, what it is called and its own
+/// colour (the theme's placed-object roles when it names none).
+///
+/// It is the ruler's, as a [`Marker`] is: a span names a stretch of the
+/// multitrack, so the strip that rules the axis draws it, in a lane of its
+/// own along the edge away from the ticks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Span {
+    /// Where it starts.
+    pub start: f64,
+    /// Where it ends.
+    pub end: f64,
+    /// What it says.
+    pub label: String,
+    /// Its own colour (`"#rrggbb"`/`"#rrggbbaa"`), or the theme's.
+    pub color: Option<String>,
+}
+
+/// Parses the `spans` prop: a flat `[start, end, label, color, ...]` list,
+/// as [`parse_markers`] reads its triples. A span that ends before it starts
+/// is dropped.
+pub(crate) fn parse_spans(v: &Value) -> Option<Vec<Span>> {
+    let carried;
+    let items = match v {
+        Value::Array(items) => items,
+        Value::String(s) => match serde_json::from_str::<Value>(s) {
+            Ok(Value::Array(a)) => {
+                carried = a;
+                &carried
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(
+        items
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter_map(|c| {
+                let (start, end) = (c[0].as_f64()?.max(0.0), c[1].as_f64()?);
+                (end > start).then(|| Span {
+                    start,
+                    end,
+                    label: c[2].as_str().unwrap_or_default().to_string(),
+                    color: c[3].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// The markers as the flat list they arrived in -- what `/gui_query` reports and
 /// what an edit-back carries, so what comes out is what a `/gui_set` takes.
 pub fn markers_json(markers: &[Marker]) -> Value {
@@ -497,6 +550,10 @@ pub struct EditorProps {
     /// and a ruler is a strip every timeline view can reserve, so they ride
     /// here with the rest of the chrome rather than on one widget kind.
     pub markers: Vec<Marker>,
+    /// **The labelled spans on this axis** ([`Span`]), `None` when the axis
+    /// states none: a ruler given them, even an empty list, keeps a lane for
+    /// them, so a span added or taken away moves nothing else on the strip.
+    pub spans: Option<Vec<Span>>,
     /// **The marker whose name is being typed**, while it is: view state, never
     /// parsed from or sent over the wire, like a text field's caret. A hand
     /// that adds a marker names it here before the owner hears of it, and a
@@ -580,6 +637,7 @@ impl EditorProps {
                 .get("markers")
                 .and_then(parse_markers)
                 .unwrap_or_default(),
+            spans: props.get("spans").and_then(parse_spans),
             naming: None,
         }
     }
@@ -789,6 +847,13 @@ impl EditorProps {
                     // being typed was over the ones they replace
                     self.markers = markers;
                     self.naming = None;
+                    true
+                }
+                None => false,
+            },
+            "spans" => match parse_spans(v) {
+                Some(spans) => {
+                    self.spans = Some(spans);
                     true
                 }
                 None => false,
