@@ -5642,3 +5642,19 @@ default and absolutely with a modifier, as the field does.
   processes after its freeze, and the manual's table says it. Only the
   show takes the owner: a region's processes are set by a render, and
   the edit verbs refuse them.
+
+- ✅ **A hand adds no curve over an effect's control** *(2026-12-07,
+  landing `X62`)*. A curve over `fx/<id>` is heard and a script adds one,
+  but the menu over the tracks offers a curve over each strip control
+  only (Add Volume Curve ...); the effect's controls should be offered
+  there, from the catalog's description of them.
+  **Fixed 2026-12-10.** The editor, which holds the catalog, gives the
+  multitrack element `fx_ports`, a row per editable control of each
+  track's and box's effects with the value its curve starts at (the
+  effect's, else the def's); the host's menu offers *Add <effect>
+  <control> Curve* beside the strip's ports until a curve drives it
+  (`targets` now names an effect curve `fx/<id>/<control>`), and the pick
+  asks `curve owner fx/<id>/<control> value`. The document's one door,
+  `add_curve`, takes that port and the value, so the hand and the handle
+  make the same curve. Tested at the door, the host's menu and its
+  message; the manual, the protocol and the effects example pair say it.

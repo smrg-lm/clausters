@@ -190,7 +190,9 @@ step of the undo history.
 - The secondary button over the tracks shows or hides each curve of a box or
   a track, one at a time, adds a curve over each control the box or the track
   has none over (**Add Volume Curve**, **Add Pan Curve**, **Add Width Curve**,
-  **Add Mute Curve**), and adds a track.
+  **Add Mute Curve**, and one per control of each of its effects, named by
+  the effect and the control, starting at the control's value), and adds a
+  track.
 
 **The wheel** over the tracks zooms the time. With `Shift` it scrolls the
 tracks up and down, and with `Ctrl` it makes the row under the pointer taller

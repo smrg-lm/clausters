@@ -244,6 +244,10 @@ pub struct Multitrack {
     /// steps) and which ports of an owner the context menu still offers a
     /// curve for.
     pub(super) targets: HashMap<String, String>,
+    /// **The controls of each owner's effects a curve may drive** (the
+    /// `fx_ports` prop): offered by the context menu beside the strip's
+    /// ports, each with the value its curve starts at.
+    pub(super) fx_ports: Vec<FxPort>,
     /// **Whether its owner follows what the hand holds** (`tell_marks`): the
     /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
     pub(super) tell_marks: bool,
@@ -377,6 +381,7 @@ impl Default for Multitrack {
             snaps: HashMap::new(),
             colors: HashMap::new(),
             targets: HashMap::new(),
+            fx_ports: Vec::new(),
             tell_marks: false,
             told: None,
             meters: HashMap::new(),
@@ -941,4 +946,18 @@ impl Samples for Multitrack {
             .map(|(_, body)| body as &mut dyn Samples)
             .collect()
     }
+}
+
+/// **A control of an owner's effect a curve may drive**: one row of the
+/// `fx_ports` prop.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct FxPort {
+    /// The track or the box it is on, by name.
+    pub(super) owner: String,
+    /// `fx/<id>/<control>`.
+    pub(super) port: String,
+    /// What the menu calls it.
+    pub(super) label: String,
+    /// What its curve starts at.
+    pub(super) value: f64,
 }

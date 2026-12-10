@@ -189,18 +189,35 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &
 /// segment has the port's shape ([`Port::default_shape`]), so a mute's is a
 /// step from the start.
 pub fn flat_curve(id: crate::NodeId, port: &Port, value: f64, span: f64) -> Automation<Second> {
-    let mut made = Automation::new(id, CurveTarget::strip(port.name).write());
-    made.name = Some(port.name.to_string());
+    flat(
+        id,
+        &CurveTarget::strip(port.name),
+        port.default_shape(),
+        value,
+        span,
+    )
+}
+
+/// A curve over `target`, named after its port, flat at `value` from `0` to
+/// `span`, its first segment of `shape`, shown.
+fn flat(
+    id: crate::NodeId,
+    target: &CurveTarget,
+    shape: i32,
+    value: f64,
+    span: f64,
+) -> Automation<Second> {
+    let mut made = Automation::new(id, target.write());
+    made.name = Some(target.port.clone());
     made.visible = true;
-    let first = Opaque(serde_json::json!({"shape": port.default_shape()}));
     made.points = vec![
         Point {
             at: Second(0.0),
             value,
-            data: if port.default_shape() == clausters_core::math::envshape::SHAPE_LINEAR {
+            data: if shape == clausters_core::math::envshape::SHAPE_LINEAR {
                 Opaque::none()
             } else {
-                first
+                Opaque(serde_json::json!({ "shape": shape }))
             },
         },
         Point {
@@ -218,14 +235,24 @@ pub fn flat_curve(id: crate::NodeId, port: &Port, value: f64, span: f64) -> Auto
 /// initial value where it has none). Where the owner has a curve over that
 /// port already, the edit only shows it: one curve per port.
 ///
+/// A port written `fx/<id>/<control>` is a control of the effect `id` of
+/// the owner's chain: its curve stands at the effect's value of it, or at
+/// `default` (the def's, which only the catalog knows) where the effect
+/// leaves it at the def's.
+///
 /// `None` for an owner the multitrack does not hold, a port the strip has
-/// not, and a curve already shown. The one door for a hand's menu and a
+/// not, an effect the owner's chain has not or a control with no value to
+/// stand at, and a curve already shown. The one door for a hand's menu and a
 /// script's verb, so the two make the same curve.
 pub fn add_curve(
     multitrack: &Multitrack,
     owner: crate::NodeId,
     port: &str,
+    default: Option<f64>,
 ) -> Option<MultitrackIntent> {
+    if let Some((effect, control)) = port.strip_prefix("fx/").and_then(|p| p.split_once('/')) {
+        return add_effect_curve(multitrack, owner, effect.parse().ok()?, control, default);
+    }
     let port = ports::strip_port(port)?;
     let driving = |curves: &[Automation<Second>]| {
         curves
@@ -277,6 +304,70 @@ pub fn add_curve(
     let held = regions.iter_mut().find(|r| r.id == owner)?;
     held.automation
         .push(flat_curve(id, port, value, region.length.0));
+    Some(MultitrackIntent::SetTakeLane {
+        take_lane: lane.id,
+        regions,
+    })
+}
+
+/// **The edit that gives `owner` a curve over `control` of its effect
+/// `effect`**, flat at the effect's value of it or at `default`, across
+/// the multitrack for a track and across the region for a region; where
+/// the owner has one already, the edit only shows it.
+fn add_effect_curve(
+    multitrack: &Multitrack,
+    owner: crate::NodeId,
+    effect: u64,
+    control: &str,
+    default: Option<f64>,
+) -> Option<MultitrackIntent> {
+    let target = CurveTarget {
+        owner: Some(super::effects::owner_path(effect)),
+        port: control.to_string(),
+    };
+    let held = |curves: &[Automation<Second>]| {
+        curves
+            .iter()
+            .find(|curve| CurveTarget::read(&curve.target).as_ref() == Some(&target))
+            .map(|curve| {
+                (!curve.visible).then_some(MultitrackIntent::ShowAutomation {
+                    automation: curve.id,
+                    visible: true,
+                })
+            })
+    };
+    let value = |chain: &[super::Effect]| {
+        let effect = chain.iter().find(|e| e.id == effect)?;
+        effect.values.get(control).copied().or(default)
+    };
+    let id = crate::NodeId(super::picture::fresh_id(multitrack));
+    let linear = clausters_core::math::envshape::SHAPE_LINEAR;
+    if let Some(track) = multitrack.track(owner) {
+        if let Some(shown) = held(&track.automation) {
+            return shown;
+        }
+        let value = value(&track.effects)?;
+        let span = multitrack
+            .tracks
+            .iter()
+            .flat_map(|t| &t.take_lanes)
+            .flat_map(|lane| &lane.regions)
+            .map(|region| region.end().0)
+            .fold(1.0f64, f64::max);
+        let mut tracks = multitrack.tracks.clone();
+        let made = tracks.iter_mut().find(|t| t.id == owner)?;
+        made.automation.push(flat(id, &target, linear, value, span));
+        return Some(MultitrackIntent::SetTracks { tracks });
+    }
+    let (_, lane, region) = multitrack.locate(owner)?;
+    if let Some(shown) = held(&region.automation) {
+        return shown;
+    }
+    let value = value(&region.effects)?;
+    let mut regions = lane.regions.clone();
+    let made = regions.iter_mut().find(|r| r.id == owner)?;
+    made.automation
+        .push(flat(id, &target, linear, value, region.length.0));
     Some(MultitrackIntent::SetTakeLane {
         take_lane: lane.id,
         regions,
@@ -378,7 +469,7 @@ mod tests {
     fn a_port_s_curve_is_added_flat_at_its_value_and_shown_once() {
         let mut multitrack = muted();
         multitrack.tracks[0].pan = -0.5;
-        let intent = add_curve(&multitrack, NodeId(1), "pan").expect("a curve");
+        let intent = add_curve(&multitrack, NodeId(1), "pan", None).expect("a curve");
         assert!(set(&mut multitrack, intent).applied);
         let curve = &multitrack.tracks[0].automation[1];
         assert_eq!(
@@ -387,16 +478,44 @@ mod tests {
         );
         assert!(curve.visible && curve.points.iter().all(|p| p.value == -0.5));
         // Asked again, there is nothing to add and nothing to show.
-        assert!(add_curve(&multitrack, NodeId(1), "pan").is_none());
+        assert!(add_curve(&multitrack, NodeId(1), "pan", None).is_none());
         assert!(
-            add_curve(&multitrack, NodeId(1), "volume").is_none(),
+            add_curve(&multitrack, NodeId(1), "volume", None).is_none(),
             "no such port"
         );
         // A mute's curve steps from the start, so it is admitted.
         let mut fresh = Multitrack::new();
         fresh.tracks = vec![Track::new(NodeId(1), NodeId(2))];
-        let intent = add_curve(&fresh, NodeId(1), "mute").expect("a curve");
+        let intent = add_curve(&fresh, NodeId(1), "mute", None).expect("a curve");
         assert!(set(&mut fresh, intent).applied);
+    }
+
+    /// **A control of an effect is a curve target**: flat at the effect's
+    /// value of it, or at the def's where the effect leaves it there, and
+    /// none for an effect the chain has not or a value nobody gives.
+    #[test]
+    fn an_effect_s_control_gets_a_curve_at_its_value() {
+        let mut multitrack = muted();
+        let mut effect = crate::multitrack::Effect::new(2, "darken");
+        effect.values.insert("freq".into(), 600.0);
+        multitrack.tracks[0].effects.push(effect);
+        let intent = add_curve(&multitrack, NodeId(1), "fx/2/freq", None).expect("a curve");
+        assert!(set(&mut multitrack, intent).applied);
+        let curve = multitrack.tracks[0].automation.last().expect("added");
+        assert_eq!(
+            CurveTarget::read(&curve.target),
+            Some(CurveTarget {
+                owner: Some("fx/2".into()),
+                port: "freq".into()
+            })
+        );
+        assert!(curve.visible && curve.points.iter().all(|p| p.value == 600.0));
+        assert!(add_curve(&multitrack, NodeId(1), "fx/2/freq", None).is_none());
+        // the def's value, which only the caller knows
+        assert!(add_curve(&multitrack, NodeId(1), "fx/2/q", None).is_none());
+        let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(0.7)).expect("a curve");
+        assert!(set(&mut multitrack, intent).applied);
+        assert!(add_curve(&multitrack, NodeId(1), "fx/9/q", Some(0.7)).is_none());
     }
 
     /// A ramp an older build wrote is not this edit's: the other tracks'

@@ -14,7 +14,9 @@ use crate::host::menu::Entry;
 
 /// Shows or hides one curve: `show:<name>:<1|0>`.
 const SHOW: &str = "show";
-/// Asks for a curve over a port of an owner's strip: `curve:<owner>:<port>`.
+/// Asks for a curve over a port of an owner's strip, or over a control of
+/// one of its effects with the value its curve starts at:
+/// `curve:<owner>:<port>[:<value>]`.
 const CURVE: &str = "curve";
 /// Adds a track: `add_track:<at>`, or bare for one after the held track.
 const ADD_TRACK: &str = "add_track";
@@ -96,7 +98,7 @@ impl Multitrack {
             .filter(|c| c.owner == owner)
             .filter_map(|c| self.targets.get(&c.name).map(String::as_str))
             .collect();
-        clausters_core::graphs::mixer::ports::STRIP
+        let strip = clausters_core::graphs::mixer::ports::STRIP
             .iter()
             .filter(|port| !taken.contains(&port.name))
             .map(|port| {
@@ -104,8 +106,19 @@ impl Multitrack {
                     &format!("Add {} Curve", port_label(port.name)),
                     &format!("{CURVE}:{owner}:{}", port.name),
                 )
-            })
-            .collect()
+            });
+        // and each control of its effects, starting at its value
+        let effects = self
+            .fx_ports
+            .iter()
+            .filter(|fx| fx.owner == owner && !taken.contains(&fx.port.as_str()))
+            .map(|fx| {
+                Entry::action(
+                    &format!("Add {} Curve", fx.label),
+                    &format!("{CURVE}:{owner}:{}:{}", fx.port, fx.value),
+                )
+            });
+        strip.chain(effects).collect()
     }
 
     /// **A command an entry named**: `None` for a word that is not this
@@ -119,13 +132,19 @@ impl Multitrack {
             }
             // **A curve asked for**: the owner makes it, as it makes a track,
             // and answers with the picture that holds it.
+            // An effect's control carries the value its curve starts at.
             CURVE => {
-                let (owner, port) = rest.rsplit_once(':')?;
-                Some(Events::message(vec![
+                let mut parts = rest.splitn(3, ':');
+                let (owner, port) = (parts.next()?, parts.next()?);
+                let mut message = vec![
                     OscType::String(CURVE.into()),
                     OscType::String(owner.to_string()),
                     OscType::String(port.to_string()),
-                ]))
+                ];
+                if let Some(value) = parts.next().and_then(|v| v.parse::<f64>().ok()) {
+                    message.push(OscType::Double(value));
+                }
+                Some(Events::message(message))
             }
             ADD_TRACK => {
                 let at = rest

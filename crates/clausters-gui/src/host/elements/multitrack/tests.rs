@@ -2659,6 +2659,59 @@ fn the_menu_offers_a_curve_for_each_port_not_taken() {
     );
 }
 
+/// **A control of an owner's effect is a curve target too**: the menu
+/// offers it beside the strip's ports until a curve drives it, and the pick
+/// asks the owner for it with the value its curve starts at.
+#[test]
+fn the_menu_offers_a_curve_over_an_effect_s_control() {
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 0],
+            "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
+            "points": ["5", 0, 1.0, 1, 0.0],
+            "targets": ["5", "gain"],
+            "fx_ports": ["noise", "fx/2/freq", "darken freq", 600.0,
+                         "noise", "fx/2/q", "darken q", 0.7,
+                         "a", "fx/1/room", "verb room", 0.5]}"#,
+    ));
+    let offers = |mt: &Multitrack| -> Vec<String> {
+        mt.curve_offers(&mt.curves, "noise")
+            .iter()
+            .filter_map(|entry| entry.verb.clone())
+            .filter(|verb| verb.contains("fx/"))
+            .collect()
+    };
+    assert_eq!(
+        offers(&mt),
+        ["curve:noise:fx/2/freq:600", "curve:noise:fx/2/q:0.7"]
+    );
+    let asked = mt
+        .commanded("curve:noise:fx/2/freq:600")
+        .expect("taken")
+        .into_messages();
+    assert_eq!(
+        asked,
+        vec![vec![
+            OscType::String("curve".into()),
+            OscType::String("noise".into()),
+            OscType::String("fx/2/freq".into()),
+            OscType::Double(600.0),
+        ]]
+    );
+    // a curve driving it takes it off the menu
+    assert!(mt.set(
+        "curves",
+        &serde_json::json!([
+            "5", "noise", "gain", 0.0, 1.0, 40, "6", "noise", "freq", 20.0, 20000.0, 40
+        ])
+    ));
+    assert!(mt.set(
+        "targets",
+        &serde_json::json!(["5", "gain", "6", "fx/2/freq"])
+    ));
+    assert_eq!(offers(&mt), ["curve:noise:fx/2/q:0.7"]);
+}
+
 /// **A mute's curve only steps**: the `targets` prop says which port a curve
 /// drives, and a toggle's body edits as steps; a box with no color of its own
 /// is drawn in its track's.

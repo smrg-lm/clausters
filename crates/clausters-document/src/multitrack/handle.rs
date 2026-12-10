@@ -214,7 +214,7 @@ impl Request {
                 .map_or(Value::Null, |m| serde_json::to_value(m).unwrap_or(Value::Null)),
             Self::Curve { owner, port } => {
                 let intent = owner.zip(port.as_deref()).and_then(|(owner, port)| {
-                    super::target::add_curve(multitrack, owner, port)
+                    super::target::add_curve(multitrack, owner, port, None)
                 });
                 json!({ "intent": intent })
             }

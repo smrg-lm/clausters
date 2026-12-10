@@ -2433,6 +2433,9 @@ impl MultitrackEditor {
             if let Some(lists) = self.lists() {
                 props.insert("lists".into(), lists);
             }
+            // the effects' controls a curve may drive, which only the
+            // catalog knows
+            props.insert("fx_ports".into(), self.fx_ports());
         }
         props
     }

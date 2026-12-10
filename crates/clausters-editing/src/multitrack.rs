@@ -671,19 +671,28 @@ pub fn colors(multitrack: &Multitrack) -> Vec<Value> {
     rows.chain(boxes).flatten().collect()
 }
 
-/// **Which port of its holder's strip each curve drives**, as flat `curve
-/// port` pairs, rows and layers alike: what a lane is drawn and edited as
-/// (a toggle's only steps, by the strip's table) and which ports of an owner
-/// a menu still offers a curve for. A curve whose target names no port of
-/// the strip is not here.
+/// **Which port each curve drives**, as flat `curve port` pairs, rows and
+/// layers alike: a port of its holder's strip by its name, a control of one
+/// of its effects as `fx/<id>/<control>`. What a lane is drawn and edited
+/// as (a toggle's only steps, by the strip's table) and which ports of an
+/// owner a menu still offers a curve for. A curve whose target names
+/// neither is not here.
 pub fn targets(multitrack: &Multitrack) -> Vec<Value> {
     picture::curves(multitrack)
         .iter()
         .chain(&picture::layers(multitrack))
         .filter_map(|curve| {
             let target = clausters_document::multitrack::target::CurveTarget::read(&curve.target)?;
-            target.port()?;
-            Some([json!(curve.automation.0.to_string()), json!(target.port)])
+            // a strip's port by its name, an effect's control by its path
+            let port = match &target.owner {
+                Some(owner) if owner.starts_with("fx/") => format!("{owner}/{}", target.port),
+                Some(_) => return None,
+                None => {
+                    target.port()?;
+                    target.port
+                }
+            };
+            Some([json!(curve.automation.0.to_string()), json!(port)])
         })
         .flatten()
         .collect()
@@ -1114,11 +1123,14 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         }
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
         "shown" => Reading::of(shown(multitrack, values)),
-        // **A curve asked for by its owner and port** (`owner port`): the
-        // document's one door for it, which a script's verb is too.
+        // **A curve asked for by its owner and port** (`owner port
+        // [value]`), the value an effect's control stands at where the
+        // effect leaves it at its def's: the document's one door for it,
+        // which a script's verb is too.
         "curve" => {
             let owner = values.first().map(text).and_then(|n| n.parse().ok());
             let port = values.get(1).map(text).unwrap_or_default();
+            let default = values.get(2).map(number);
             Reading::of(
                 owner
                     .and_then(|owner| {
@@ -1126,6 +1138,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                             multitrack,
                             NodeId(owner),
                             &port,
+                            default,
                         )
                     })
                     .into_iter()

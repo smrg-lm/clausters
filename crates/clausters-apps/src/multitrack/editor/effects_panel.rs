@@ -98,6 +98,49 @@ impl MultitrackEditor {
         self.fx_unplayed = unplayed;
     }
 
+    /// **The controls of the tracks' and the boxes' effects a curve may
+    /// drive**, as flat `owner port label value` quadruples (`port` is
+    /// `fx/<id>/<control>`, `value` the effect's or the def's): what the
+    /// menu over a track or a box offers a curve over beside its strip's
+    /// ports. The catalog says what controls a def has, so a def it does not
+    /// hold offers none.
+    pub(super) fn fx_ports(&self) -> Value {
+        let multitrack = self.multitrack();
+        let mut rows = Vec::new();
+        let mut add = |owner: NodeId, chain: &[Effect]| {
+            for effect in chain {
+                let name = effect.name.clone().unwrap_or_else(|| effect.def.clone());
+                for control in self.fx.controls_of(&effect.def) {
+                    if !control.editable() || control.name == "in" || control.name == "out" {
+                        continue;
+                    }
+                    let value = effect
+                        .values
+                        .get(&control.name)
+                        .copied()
+                        .unwrap_or(control.default);
+                    let label = control
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| control.name.clone());
+                    rows.extend([
+                        json!(owner.0.to_string()),
+                        json!(format!("fx/{}/{}", effect.id, control.name)),
+                        json!(format!("{name} {label}")),
+                        json!(value),
+                    ]);
+                }
+            }
+        };
+        for track in &multitrack.tracks {
+            add(track.id, &track.effects);
+            for region in track.take_lanes.iter().flat_map(|lane| &lane.regions) {
+                add(region.id, &region.effects);
+            }
+        }
+        Value::Array(rows)
+    }
+
     /// **Whose chain the panel shows**, and what it is called: the master,
     /// each track, and the box held first.
     fn chain_owners(&self) -> Vec<(String, ChainOwner)> {

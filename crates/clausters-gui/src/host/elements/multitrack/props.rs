@@ -101,6 +101,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
+        fx_ports: parse_fx_ports(props.get("fx_ports")),
         tell_marks: props
             .get("tell_marks")
             .and_then(parse::truthy)
@@ -394,6 +395,32 @@ pub(super) fn parse_pairs(
 /// `"#rrggbbaa"`. A color that does not parse is dropped, and the box is
 /// drawn in the theme's.
 /// The `targets` prop: flat `curve port` pairs, as a map by curve name.
+/// The `fx_ports` prop: flat `owner port label value` quadruples.
+pub(super) fn parse_fx_ports(value: Option<&Value>) -> Vec<super::FxPort> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    let Some(Value::Array(items)) = parse::as_array_props("fx_ports", value)
+        .get("fx_ports")
+        .cloned()
+    else {
+        return Vec::new();
+    };
+    items
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter_map(|row| {
+            Some(super::FxPort {
+                owner: row[0].as_str()?.to_string(),
+                port: row[1].as_str()?.to_string(),
+                label: row[2].as_str()?.to_string(),
+                value: row[3].as_f64()?,
+            })
+        })
+        .collect()
+}
+
 pub(super) fn parse_targets(value: Option<&Value>) -> HashMap<String, String> {
     let Some(value) = value else {
         return HashMap::new();
@@ -671,6 +698,10 @@ impl Multitrack {
             "targets" => {
                 self.targets = parse_targets(Some(v));
                 self.mark_steps();
+                true
+            }
+            "fx_ports" => {
+                self.fx_ports = parse_fx_ports(Some(v));
                 true
             }
             // **The takes drawn from their files**, replaced whole

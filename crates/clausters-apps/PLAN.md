@@ -3784,11 +3784,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A hand adds no curve over an effect's control** *(2026-12-07,
-  landing `X62`)*. A curve over `fx/<id>` is heard and a script adds one,
-  but the menu over the tracks offers a curve over each strip control
-  only (Add Volume Curve ...); the effect's controls should be offered
-  there, from the catalog's description of them.
 - ⬜ **A folder does not collapse in the view** *(2026-12-08, landing
   `X63`)*. A folder holds its children for edits and routes them, but the
   tracks stay drawn. The projection cannot leave them out: a row the

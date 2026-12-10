@@ -27,6 +27,9 @@ What to do in the window:
 - **Up**, **Down** and **Remove** reorder and take out the effect chosen;
   **Copy settings** and **Paste settings** carry its values to another of
   the same def.
+- **A curve over a control**: the secondary button over the track offers
+  *Add darken freq Curve* beside the strip's curves; draw on it, and the
+  filter follows it as the multitrack plays.
 
 Run it as a script (``python multitrack_effects.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.
