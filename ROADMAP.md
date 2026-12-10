@@ -251,12 +251,9 @@ its plan; the plan is where its acceptance is read.
   Future directions and Found by use)*. The multitrack's milestones are
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
-  taken in this order, one pass at a time:
-  1. **The live review's fixes**, asked by the user before the rest: the
-     apps plan's Found by use "One parameter, one value in every view".
-  2. **The timeline's drawing.** What `X66` left for later, the apps plan's
-     Future directions "The chain of sections played live" and "The
-     loudness of a master past stereo, and its integrated reading".
+  taken next: **the timeline's drawing**, what `X66` left for later, the
+  apps plan's Future directions "The chain of sections played live" and
+  "The loudness of a master past stereo, and its integrated reading".
 
   Not in the sequence, each waiting on something named: the apps plan's
   Found by use "A master wider than the device is heard only as far as
