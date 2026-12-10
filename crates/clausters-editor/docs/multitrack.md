@@ -319,7 +319,13 @@ each is one entry of the history.
   on the beats, or on the beats and stretched with them.
 - **Automation** sets what a track's curves do while it plays. *Off* plays
   the strip's own values and leaves the curves as they are; *Read* plays the
-  curves.
+  curves. In the other modes a hand on a control a curve moves (a header's
+  fader or pan) writes into the curve while the transport rolls: *Touch*
+  while it holds the control, the curve as it was once it lets go; *Latch*
+  from the first touch until the transport stops, holding the last value;
+  *Write* the same, from where it took the control; *Trim* while it holds
+  it, into the port's trim curve, as an offset from the curve. Each pass is
+  one entry of the history.
 - **Record inputs...** asks which inputs of the device the track records,
   counted from 1.
 - **Curves**: *Add a trim curve* puts a second curve on the port of each

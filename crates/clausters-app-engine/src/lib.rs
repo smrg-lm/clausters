@@ -828,6 +828,11 @@ impl AppEngine {
     /// **Whether transport `transport` rolls**, as the application last told
     /// it -- a play waiting on its cue included -- unless it stopped on its
     /// end mark since.
+    /// **Where `transport` is**, in its samples, as the server counts it.
+    pub fn transport_position(&self, transport: usize) -> u64 {
+        self.server.handle().current_transport_position(transport)
+    }
+
     pub fn rolling(&self, transport: usize) -> bool {
         let waiting = self.held.iter().rev().find_map(|(_, waited)| {
             waited.iter().rev().find_map(|change| match change {

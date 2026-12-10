@@ -862,6 +862,55 @@ impl Editing {
     }
 
     /// Whether the multitrack's transport rolls, as the engine says now.
+    /// **Where a rolling transport is**, in seconds of the multitrack;
+    /// `None` while it is stopped or on an engine that cannot tell.
+    fn multitrack_position(&self, tracks: &mut Tracks) -> Option<f64> {
+        if !self.multitrack_rolling(tracks) {
+            return None;
+        }
+        let transport = tracks.playback.transport()?;
+        let samples = self.engine.as_ref()?.position(transport)?;
+        Some(tracks.playback.samples_to_secs(samples as i64))
+    }
+
+    /// **The hand's passes written**, as one entry of the history, and
+    /// heard.
+    fn write_automation(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        intents: &[clausters_document::multitrack::edit::MultitrackIntent],
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        if intents.is_empty() {
+            return;
+        }
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return;
+        };
+        let shared = editor.shared();
+        let record = {
+            let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+            super::multitrack_imports::recorded(&mut multitrack, intents, "write automation")
+        };
+        match record {
+            Ok(Some(record)) => {
+                self.record(member, &record, false);
+            }
+            Ok(None) => return,
+            Err(why) => {
+                // said in the window, where the hand that wrote it is
+                let reason = format!("the automation written was refused: {why}");
+                ran.effects.push(effect("say", json!({ "reason": reason })));
+                return;
+            }
+        }
+        self.sound(member, tracks, ids);
+        ran.effects.push(effect("resync", json!({})));
+        ran.effects.push(self.told_version());
+    }
+
     fn multitrack_rolling(&self, tracks: &mut Tracks) -> bool {
         let rolling = self.engine.as_ref().is_some_and(|engine| {
             tracks
@@ -1000,6 +1049,28 @@ impl Editing {
         }
         if let Some((track, port, value)) = &outcome.port_hold {
             tracks.playback.hold_port(*track, port, *value);
+            // **a hand writes where its track's mode does**, at the
+            // instant the transport is at
+            let at = self.multitrack_position(tracks);
+            let written = match self.member_mut(member) {
+                Some(Member::Multitrack(editor)) => editor.hold_written(*track, port, *value, at),
+                _ => Vec::new(),
+            };
+            self.write_automation(member, tracks, &written, ids, ran);
+        }
+        // **what a stop leaves of the hand's passes**, at where it stopped
+        let stops = matches!(
+            outcome.transport,
+            Some(
+                TransportVerb::Toggle | TransportVerb::PlayStop { .. } | TransportVerb::Stop { .. }
+            )
+        );
+        if stops && let Some(at) = self.multitrack_position(tracks) {
+            let written = match self.member_mut(member) {
+                Some(Member::Multitrack(editor)) => editor.end_passes(at),
+                _ => Vec::new(),
+            };
+            self.write_automation(member, tracks, &written, ids, ran);
         }
         // a cursor placed moves the music where it plays
         if let Some(secs) = outcome.locate {

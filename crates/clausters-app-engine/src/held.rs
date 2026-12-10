@@ -225,6 +225,12 @@ impl HeldEngine for Readers {
         usize::try_from(transport).is_ok_and(|t| self.engine().rolling(t))
     }
 
+    fn position(&self, transport: i32) -> Option<u64> {
+        usize::try_from(transport)
+            .ok()
+            .map(|t| self.engine().transport_position(t))
+    }
+
     fn unfound(&mut self, transport: i32) -> Vec<String> {
         usize::try_from(transport).map_or_else(|_| Vec::new(), |t| self.engine().take_unfound(t))
     }

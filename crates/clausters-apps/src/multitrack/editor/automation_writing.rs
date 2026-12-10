@@ -1,0 +1,286 @@
+//! **Automation written by a hand while the transport rolls**: the modes
+//! of a track that write (`clausters_document::multitrack::AutomationMode`).
+//!
+//! The host reports a hand on a control whose parameter a curve moves as it
+//! holds it (`port_hold`: the track, the port, the value, then the track and
+//! the port as the hand lets go); what is heard while it holds is the
+//! playback's. When the track's mode writes and the transport rolls, the
+//! window also keeps each value with the instant the transport was at
+//! ([`MultitrackEditor::hold_written`]), a **pass** per control, and writes
+//! the pass into the curve as one edit:
+//!
+//! - **Touch**: when the hand lets go; past it the curve is as it was.
+//! - **Latch**: when the transport stops, the last value held to there.
+//! - **Write**: the same, from where the hand took the control.
+//! - **Trim**: when the hand lets go, into the trim curve of the port
+//!   (made when there is none), each value written as its offset from the
+//!   curve: decibels over a gain.
+//!
+//! The span a pass covers is replaced and the curve outside it keeps every
+//! value it had (`nodes::splice_points`).
+
+use super::*;
+use clausters_document::multitrack::nodes::{splice_points, value_at};
+use clausters_document::multitrack::target::CurveTarget;
+use clausters_document::multitrack::{Automation, AutomationMode, Track};
+use clausters_document::timebase::Second;
+use clausters_document::{NodeId, Opaque, Point};
+
+/// The least time between two values a pass keeps, in seconds.
+const THIN: f64 = 0.01;
+
+/// **One control's pass**: what a hand held it at, and when.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Pass {
+    track: NodeId,
+    port: String,
+    mode: AutomationMode,
+    /// `(seconds, value)`, in the order the hand moved it.
+    values: Vec<(f64, f64)>,
+}
+
+fn point(at: f64, value: f64) -> Point<Second> {
+    Point {
+        at: Second(at),
+        value,
+        data: Opaque::none(),
+    }
+}
+
+fn targets(curve: &Automation<Second>, port: &str, trim: bool) -> bool {
+    curve.trim == trim && CurveTarget::read(&curve.target) == Some(CurveTarget::strip(port))
+}
+
+impl MultitrackEditor {
+    /// **A hand on a control a curve moves**, at `at` seconds of a rolling
+    /// transport (`None` while it is stopped): kept in its pass when its
+    /// track's mode writes, `value` `None` as it lets go. Answers the edits
+    /// a pass that ends here writes (a touch or a trim let go).
+    pub fn hold_written(
+        &mut self,
+        track: u64,
+        port: &str,
+        value: Option<f32>,
+        at: Option<f64>,
+    ) -> Vec<MultitrackIntent> {
+        let track = NodeId(track);
+        let Some(at) = at else {
+            return Vec::new();
+        };
+        let mode = self
+            .multitrack()
+            .track(track)
+            .and_then(|t| t.automation_mode)
+            .filter(|m| m.writes());
+        let Some(mode) = mode else {
+            return Vec::new();
+        };
+        let held = self
+            .passes
+            .iter()
+            .position(|p| p.track == track && p.port == port);
+        match (value, held) {
+            (Some(value), Some(i)) => {
+                let pass = &mut self.passes[i];
+                if pass.values.last().is_none_or(|(t, _)| at - t >= THIN) {
+                    pass.values.push((at, f64::from(value)));
+                }
+                Vec::new()
+            }
+            (Some(value), None) => {
+                self.passes.push(Pass {
+                    track,
+                    port: port.to_string(),
+                    mode,
+                    values: vec![(at, f64::from(value))],
+                });
+                Vec::new()
+            }
+            // a touch and a trim end as the hand lets go
+            (None, Some(i)) if matches!(mode, AutomationMode::Touch | AutomationMode::Trim) => {
+                let pass = self.passes.remove(i);
+                self.passes_written(&[pass], at)
+            }
+            (None, _) => Vec::new(),
+        }
+    }
+
+    /// **The transport stopped at `at`**: every pass still open written,
+    /// a latch and a write holding their last value to there.
+    pub fn end_passes(&mut self, at: f64) -> Vec<MultitrackIntent> {
+        if self.passes.is_empty() {
+            return Vec::new();
+        }
+        let passes = std::mem::take(&mut self.passes);
+        self.passes_written(&passes, at)
+    }
+
+    /// Whether a hand's pass is open.
+    #[must_use]
+    pub fn writing(&self) -> bool {
+        !self.passes.is_empty()
+    }
+
+    /// **The passes written into their curves**, ending at `end`: the
+    /// tracks stated whole, one edit.
+    fn passes_written(&self, passes: &[Pass], end: f64) -> Vec<MultitrackIntent> {
+        let multitrack = self.multitrack().clone();
+        let mut tracks = multitrack.tracks.clone();
+        let mut fresh = clausters_document::multitrack::ids::fresh(&multitrack);
+        for pass in passes {
+            let Some(track) = tracks.iter_mut().find(|t| t.id == pass.track) else {
+                continue;
+            };
+            write_pass(track, pass, end, &mut fresh);
+        }
+        if tracks == multitrack.tracks {
+            return Vec::new();
+        }
+        vec![MultitrackIntent::SetTracks { tracks }]
+    }
+}
+
+/// **`pass` written into its curve on `track`**, ending at `end`.
+fn write_pass(track: &mut Track, pass: &Pass, end: f64, fresh: &mut u64) {
+    let Some(&(start, _)) = pass.values.first() else {
+        return;
+    };
+    let trim = pass.mode == AutomationMode::Trim;
+    let main = track
+        .automation
+        .iter()
+        .find(|c| targets(c, &pass.port, false))
+        .cloned();
+    let mut values: Vec<(f64, f64)> = pass.values.clone();
+    if trim {
+        // each value as its offset from what drives the port there
+        let port = clausters_core::graphs::mixer::ports::strip_port(&pass.port);
+        let gain = port.is_some_and(|p| p.unit == "gain");
+        for (at, value) in &mut values {
+            let base = main.as_ref().filter(|c| !c.points.is_empty()).map_or_else(
+                || {
+                    clausters_document::multitrack::trims::strip_value(
+                        track,
+                        &CurveTarget::strip(pass.port.clone()),
+                    )
+                },
+                |c| value_at(&c.points, Second(*at)),
+            );
+            *value = if gain {
+                20.0 * (value.max(1e-9) / base.max(1e-9)).log10()
+            } else {
+                *value - base
+            };
+        }
+    }
+    let end = end.max(start);
+    let holds = matches!(pass.mode, AutomationMode::Latch | AutomationMode::Write);
+    if holds
+        && let Some(&(last_at, last)) = values.last()
+        && end > last_at
+    {
+        values.push((end, last));
+    }
+    let end = end.max(values.last().map_or(start, |(t, _)| *t));
+    let inside: Vec<Point<Second>> = values
+        .iter()
+        .map(|(at, value)| point(at - start, *value))
+        .collect();
+    let at = match track
+        .automation
+        .iter()
+        .position(|c| targets(c, &pass.port, trim))
+    {
+        Some(at) => at,
+        None => {
+            let id = NodeId(*fresh);
+            *fresh += 1;
+            let mut made = Automation::new(id, CurveTarget::strip(pass.port.clone()).write());
+            made.trim = trim;
+            made.visible = true;
+            track.automation.push(made);
+            track.automation.len() - 1
+        }
+    };
+    let curve = &mut track.automation[at];
+    curve.points = splice_points(&curve.points, start, end, &inside, end - start);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pass(mode: AutomationMode, values: &[(f64, f64)]) -> Pass {
+        Pass {
+            track: NodeId(1),
+            port: "gain".into(),
+            mode,
+            values: values.to_vec(),
+        }
+    }
+
+    fn track_with_curve() -> Track {
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut curve = Automation::new(NodeId(5), CurveTarget::strip("gain").write());
+        curve.points = vec![point(0.0, 1.0), point(10.0, 1.0)];
+        track.automation = vec![curve];
+        track
+    }
+
+    /// **A touch writes its span and the curve after it is as it was.**
+    #[test]
+    fn a_touch_writes_its_span_and_gives_the_curve_back() {
+        let mut track = track_with_curve();
+        let mut fresh = 100;
+        write_pass(
+            &mut track,
+            &pass(AutomationMode::Touch, &[(2.0, 0.5), (3.0, 0.25)]),
+            3.0,
+            &mut fresh,
+        );
+        let points = &track.automation[0].points;
+        assert!((value_at(points, Second(2.5)) - 0.375).abs() < 1e-9);
+        assert!((value_at(points, Second(1.0)) - 1.0).abs() < 1e-9, "before");
+        assert!((value_at(points, Second(5.0)) - 1.0).abs() < 1e-9, "after");
+    }
+
+    /// **A latch holds its last value to the stop.**
+    #[test]
+    fn a_latch_holds_its_last_value_to_the_stop() {
+        let mut track = track_with_curve();
+        let mut fresh = 100;
+        write_pass(
+            &mut track,
+            &pass(AutomationMode::Latch, &[(2.0, 0.5)]),
+            6.0,
+            &mut fresh,
+        );
+        let points = &track.automation[0].points;
+        assert!((value_at(points, Second(5.0)) - 0.5).abs() < 1e-9);
+        assert!(
+            (value_at(points, Second(8.0)) - 1.0).abs() < 1e-9,
+            "past the stop"
+        );
+    }
+
+    /// **A trim writes offsets into a trim curve it makes**: the hand at half
+    /// over a curve at one is -6 dB.
+    #[test]
+    fn a_trim_writes_offsets_into_a_trim_curve() {
+        let mut track = track_with_curve();
+        let mut fresh = 100;
+        write_pass(
+            &mut track,
+            &pass(AutomationMode::Trim, &[(2.0, 0.5), (3.0, 0.5)]),
+            3.0,
+            &mut fresh,
+        );
+        let trim = track
+            .automation
+            .iter()
+            .find(|c| c.trim)
+            .expect("a trim curve");
+        assert!((value_at(&trim.points, Second(2.5)) + 6.0206).abs() < 1e-3);
+        assert_eq!(track.automation[0].points.len(), 2, "the curve kept");
+    }
+}

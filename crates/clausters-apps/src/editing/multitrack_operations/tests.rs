@@ -7,6 +7,12 @@ use clausters_document::{Document, Lifetime, file::Source};
 use clausters_editing::apply::{Applier, Endpoint, Medium, Step};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+thread_local! {
+    /// **Whether the fixture's transport rolls, and where it is**, in
+    /// samples: per test, since each runs on a thread of its own.
+    static ROLLING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
 #[derive(Debug)]
 struct Engine;
 impl HeldEngine for Engine {
@@ -27,7 +33,10 @@ impl HeldEngine for Engine {
     fn close(&mut self, _: MemberId, _: u64, _: &mut IdSpaces) {}
     fn close_member(&mut self, _: MemberId, _: &mut IdSpaces) {}
     fn rolling(&self, _: i32) -> bool {
-        false
+        ROLLING.get().is_some()
+    }
+    fn position(&self, _: i32) -> Option<u64> {
+        ROLLING.get()
     }
     fn tree_revision(&self) -> u64 {
         0
@@ -3818,4 +3827,61 @@ fn the_timeline_s_verbs_edit_the_multitrack_by_a_script() {
     f.gesture(39, 14, "collapse_tracks", json!([{"tracks": both}]));
     assert_eq!(mt(&f).tracks.len(), 1);
     assert_eq!(mt(&f).tracks[0].take_lanes.len(), 2);
+}
+
+/// **A hand writes a curve in touch while the transport rolls**: what it
+/// held between the instants it held it, the curve after it as it was,
+/// one entry; in read it writes nothing.
+#[test]
+fn a_hand_in_touch_writes_the_curve_it_holds() {
+    let mut f = Fixture::new();
+    let measured = f.open("touch", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let mut tracks = mt(&f).tracks;
+    let track = tracks[0].id;
+    let mut curve = clausters_document::multitrack::Automation::new(
+        clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f))),
+        clausters_document::Opaque(json!({"port": "gain"})),
+    );
+    let flat = |at: f64| clausters_document::Point {
+        at: clausters_document::timebase::Second(at),
+        value: 1.0,
+        data: clausters_document::Opaque::none(),
+    };
+    curve.points = vec![flat(0.0), flat(10.0)];
+    tracks[0].automation.push(curve);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let curve_at = |f: &Fixture, at: f64| {
+        clausters_document::multitrack::nodes::value_at(
+            &mt(f).tracks[0].automation[0].points,
+            clausters_document::timebase::Second(at),
+        )
+    };
+    let hold = |f: &mut Fixture, seq: i64, at: u64, value: Option<f64>| {
+        ROLLING.set(Some(at));
+        let mut values = vec![json!(track.0.to_string()), json!("gain")];
+        values.extend(value.map(|v| json!(v)));
+        f.gesture(40, seq, "port_hold", Value::Array(values));
+    };
+    // read: nothing written
+    hold(&mut f, 2, 48_000, Some(0.5));
+    hold(&mut f, 3, 96_000, None);
+    assert_eq!(curve_at(&f, 1.5), 1.0, "read writes nothing");
+    f.gesture(39, 4, "automation_touch", json!([{"tracks": [track.0]}]));
+    hold(&mut f, 5, 48_000, Some(0.5));
+    hold(&mut f, 6, 96_000, Some(0.25));
+    hold(&mut f, 7, 96_000, None);
+    ROLLING.set(None);
+    assert!(
+        (curve_at(&f, 1.5) - 0.375).abs() < 1e-6,
+        "{}",
+        curve_at(&f, 1.5)
+    );
+    assert_eq!(curve_at(&f, 5.0), 1.0, "the curve after it as it was");
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(curve_at(&f, 1.5), 1.0, "one entry");
 }

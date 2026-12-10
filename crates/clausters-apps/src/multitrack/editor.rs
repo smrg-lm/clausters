@@ -184,6 +184,7 @@ pub use link_groups::LINK_VERBS;
 mod renders;
 mod sources_panel;
 pub use renders::RENDER_VERBS;
+mod automation_writing;
 mod timeline_verbs;
 pub use sources_panel::{
     ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
@@ -628,6 +629,9 @@ pub struct MultitrackEditor {
     /// **What a snapshot's recall writes back**, chosen in the arrange
     /// panel: window state, every attribute until a hand says otherwise.
     recall_attributes: Vec<clausters_document::multitrack::snapshots::Attribute>,
+    /// **The hand's passes over controls a curve moves**, open while the
+    /// transport rolls in a mode that writes ([`automation_writing`]).
+    passes: Vec<automation_writing::Pass>,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
     /// `None` is one step of the grid, the field's default.
     nudge: Option<f64>,
@@ -884,6 +888,7 @@ impl MultitrackEditor {
             quick: None,
             held: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
+            passes: Vec::new(),
             nudge: None,
             ungrouped: Vec::new(),
             copied: None,
