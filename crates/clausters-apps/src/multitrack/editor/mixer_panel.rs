@@ -438,7 +438,10 @@ impl MultitrackEditor {
         out.push((
             format!("{MASTER}:fx"),
             "button",
-            props(&[("label", json!(fx_text(&master.effects)))]),
+            props(&[
+                ("label", json!(fx_text(&master.effects))),
+                ("tip", json!("Effects")),
+            ]),
         ));
         // how wide it is: what every track is mixed into and a render writes
         out.push((
@@ -465,6 +468,7 @@ impl MultitrackEditor {
             "slider",
             props(&[
                 ("vertical", json!(1)),
+                ("tip", json!("Level")),
                 ("min", json!(gain_min)),
                 ("max", json!(gain_max)),
                 ("value", json!(master.level)),
@@ -524,17 +528,25 @@ impl MultitrackEditor {
                     "slider",
                     props(&[
                         ("vertical", json!(1)),
+                        ("tip", json!("Level")),
                         ("min", json!(gain_min)),
                         ("max", json!(gain_max)),
                         ("value", json!(picture::level_of(&track))),
                         ("default", json!(gain_default)),
                     ]),
                 ));
-                for (part, label, on) in [("mute", "M", track.muted), ("solo", "S", track.soloed)] {
+                for (part, label, tip, on) in [
+                    ("mute", "M", "Mute", track.muted),
+                    ("solo", "S", "Solo", track.soloed),
+                ] {
                     out.push((
                         at(part),
                         "toggle",
-                        props(&[("label", json!(label)), ("value", json!(u8::from(on)))]),
+                        props(&[
+                            ("label", json!(label)),
+                            ("tip", json!(tip)),
+                            ("value", json!(u8::from(on))),
+                        ]),
                     ));
                 }
                 continue;
@@ -548,7 +560,10 @@ impl MultitrackEditor {
             out.push((
                 at("fx"),
                 "button",
-                props(&[("label", json!(fx_text(&track.effects)))]),
+                props(&[
+                    ("label", json!(fx_text(&track.effects))),
+                    ("tip", json!("Effects")),
+                ]),
             ));
             out.push((
                 at("send"),
@@ -575,6 +590,7 @@ impl MultitrackEditor {
                     props(&[
                         ("options", json!(TAPS.map(|(n, _)| n))),
                         ("index", json!(tap)),
+                        ("tip", json!("Send point")),
                     ]),
                 ));
             }
@@ -594,6 +610,7 @@ impl MultitrackEditor {
                 "slider",
                 props(&[
                     ("vertical", json!(1)),
+                    ("tip", json!("Level")),
                     ("min", json!(gain_min)),
                     ("max", json!(gain_max)),
                     ("value", json!(picture::level_of(&track))),
@@ -613,17 +630,22 @@ impl MultitrackEditor {
                 props(&[
                     ("options", json!(TAPS.map(|(n, _)| n))),
                     ("index", json!(point)),
+                    ("tip", json!("Meter point")),
                 ]),
             ));
-            for (part, label, on) in [
-                ("mute", "M", track.muted),
-                ("solo", "S", track.soloed),
-                ("safe", "Safe", track.solo_safe),
+            for (part, label, tip, on) in [
+                ("mute", "M", "Mute", track.muted),
+                ("solo", "S", "Solo", track.soloed),
+                ("safe", "Safe", "Solo safe", track.solo_safe),
             ] {
                 out.push((
                     at(part),
                     "toggle",
-                    props(&[("label", json!(label)), ("value", json!(u8::from(on)))]),
+                    props(&[
+                        ("label", json!(label)),
+                        ("tip", json!(tip)),
+                        ("value", json!(u8::from(on))),
+                    ]),
                 ));
             }
             let output = track.output.and_then(bus_index).map_or(0, |i| i + 1);
@@ -642,6 +664,11 @@ impl MultitrackEditor {
                     }
                     // **how it reaches it**, said on the cell: its output or
                     // a send
+                    let to = if c == 0 {
+                        "Master"
+                    } else {
+                        labels[c - 1].as_str()
+                    };
                     let by_output = track.output == dest;
                     let by_send = dest.is_some_and(|bus| track.sends.iter().any(|s| s.to == bus));
                     let how = match (by_output, by_send) {
@@ -655,6 +682,7 @@ impl MultitrackEditor {
                         props(&[
                             ("value", json!(u8::from(by_output || by_send))),
                             ("label", json!(how)),
+                            ("tip", json!(format!("{} to {to}", picture::label(&track)))),
                         ]),
                     ));
                 }

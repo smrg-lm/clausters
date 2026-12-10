@@ -297,6 +297,11 @@ pan or a send's level puts it back at its default: unity, or the centre.
   under -23 LUFS, the programme loudness EBU R 128 aims at, and high from
   5 LU over it. A master past stereo has none.
 
+**Every control of a strip names itself**: resting the pointer on one shows
+what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to
+Master*), and the status line says what was just done to it by that name
+and its value: *Mute on*, *Level 0.5*, *Meter point: Pre fader*.
+
 **A solo keeps the path**: the soloed track is heard through the groups it
 reaches, and a group soloed is heard with the tracks that feed it.
 **Track → Exclusive solo** makes a solo let go of every other one. A track's

@@ -18,9 +18,12 @@
 //!
 //! # What goes in it
 //!
-//! Every `/gui_event` the host emits, at the one place it is stamped
-//! (`gestures::effects::emit`), every **bound** value, which leaves by the
-//! other road and is just as much something the hand did
+//! Every `/gui_event` the host emits that says something to whoever uses the
+//! window, read at the one place it is stamped (`gestures::effects::emit`)
+//! and written in the window's words ([`Line::of_event`]: a button by its
+//! label, a choice by its option, a control by its tip or its label and its
+//! value; an element's own payload leaves none), every **bound** value, which
+//! leaves by the other road and is just as much something the hand did
 //! (`gestures::effects::deliver`), plus every owner's reason as its
 //! acknowledgement is retired ([`super::Host::settle`]). So the line is the
 //! **hand's own history**: what the last gesture asked for, and what came back.
@@ -131,8 +134,11 @@ impl Line {
     /// A refusal says what was refused and why. A verb (a menu entry, a
     /// key's) is named by its entry's label or the verb table's, a button by
     /// its label, a choice by the option chosen, and a labeled control by
-    /// its label and value. **What an element reports of its own structure
-    /// leaves no line** -- a multitrack's tracks, its boxes held, a curve's
+    /// its label and value. **A control's `tip` names it before its label
+    /// does**: a strip's mute is drawn `M` and its fader with no label at
+    /// all, and the tip is where the window already says what each is.
+    /// **What an element reports of its own structure leaves no line** -- a
+    /// multitrack's tracks, its boxes held, a curve's
     /// points -- nor does the focus moving, a press or a release, nor a
     /// control with no label: the picture says each of those, and a line of
     /// one could only repeat the owner's tag and its payload, which tells
@@ -164,10 +170,13 @@ impl Line {
                 text,
             });
         }
-        let label = props
-            .get("label")
-            .and_then(serde_json::Value::as_str)
-            .filter(|l| !l.is_empty());
+        let said = |key: &str| {
+            props
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|l| !l.is_empty())
+        };
+        let label = said("tip").or_else(|| said("label"));
         let number = args.iter().find_map(number_arg);
         let text = match (kind, tag) {
             (_, "menu") => {
@@ -625,8 +634,18 @@ mod tests {
             Some("Groups".into())
         );
         assert_eq!(
-            said("toggle", r#"{"label":"M"}"#, &one),
-            Some("M on".into())
+            said("toggle", r#"{"label":"Loop"}"#, &one),
+            Some("Loop on".into())
+        );
+        // **a tip names it before its label**: a strip's `M` is "Mute", and
+        // a fader with no label is named by its tip alone
+        assert_eq!(
+            said("toggle", r#"{"label":"M","tip":"Mute"}"#, &one),
+            Some("Mute on".into())
+        );
+        assert_eq!(
+            said("slider", r#"{"tip":"Level"}"#, &[OscType::Float(0.5)]),
+            Some("Level 0.5".into())
         );
         let half = [OscType::Float(0.5)];
         assert_eq!(
