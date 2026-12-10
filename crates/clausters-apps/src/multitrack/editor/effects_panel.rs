@@ -343,7 +343,7 @@ impl MultitrackEditor {
                 let Some(def) = args.def.as_deref() else {
                     return (Some("an insert names its def".into()), Vec::new());
                 };
-                let mut effects = crate::effects::inserted(&chain, def);
+                let mut effects = self.fx.inserted(&chain, def);
                 if let Some(name) = &args.name
                     && let Some(last) = effects.last_mut()
                 {

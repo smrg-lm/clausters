@@ -131,6 +131,12 @@ enum Waiting {
     },
 }
 
+/// **The tag the application's own requests to its engine go by** (a def
+/// it makes for a document that names one): no sink is set for it, so
+/// their replies are read by nobody, the def's landing being told by the
+/// defs' stamp instead.
+pub const OWN_TAG: u32 = u32::MAX;
+
 /// **The engine an application holds**: the server that serves it, whose
 /// translator builds the application's commands and whose loop takes back
 /// what the engine hands over, and the device it runs on when it has one.

@@ -1988,3 +1988,22 @@ one before made.
   bound with its `MetaGlue`), in a page the compiler's JSON (`"meta"`).
   The catalog lists a FaustDef by them as it does a SynthDef by its
   metadata; `docs/schemas.md` says how a source states them.
+
+- ✅ **An effect names a plugin by its def alone** *(2026-12-07, landing
+  `O43`)*. A hosted plugin is inserted by the name of a def made from it,
+  so a multitrack opened where that def was never made plays it as
+  missing; the milestone's `PluginReference` (what makes the def again)
+  and the plugin's own state (`/plugin_saveState` into `Effect::state`)
+  are not written yet.
+  **Fixed 2026-12-10, its reference half.** An effect keeps
+  `plugin: Option<PluginReference>` (the document and both clients'
+  `Effect`), filled from the catalog's row when a hand or a script inserts
+  a plugin's def (the engine's catalog rows carry a plugin def's
+  `reference`). A multitrack synced where the engine holds no def of that
+  name asks the engine to make it from the reference, once
+  (`HeldEngine::make_plugin_def`, a `/def_send plugin` served in the
+  application's own process), and when the def lands the defs' stamp
+  sounds the multitrack again (`Editing::follow_defs`), so it plays. The
+  reference's own `state` is the state the def is made in; reading a
+  playing plugin's state back into the document is its own entry, "A
+  plugin's state is not saved with its effect".

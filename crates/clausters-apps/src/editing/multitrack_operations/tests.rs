@@ -44,6 +44,13 @@ impl HeldEngine for Engine {
     fn def_stamp(&self) -> u64 {
         DEF_STAMP.load(Ordering::Relaxed)
     }
+    fn make_plugin_def(
+        &mut self,
+        name: &str,
+        _: &clausters_core::graphs::plugin_catalog::PluginReference,
+    ) {
+        PLUGINS_MADE.lock().unwrap().push(name.to_string());
+    }
     fn settle_freed(&mut self) {}
     fn control(&self, _: usize) -> f32 {
         0.0
@@ -51,17 +58,33 @@ impl HeldEngine for Engine {
     fn starved(&self) -> u64 {
         0
     }
-    /// One reverb in the def store, which the effects' panel browses.
+    /// One reverb in the def store, which the effects' panel browses, and a
+    /// plugin's while a test holds it.
     fn defs(&self) -> Vec<Value> {
-        vec![json!({"name": "verb", "family": "synth", "kind": "effect",
+        let mut defs = vec![json!({"name": "verb", "family": "synth", "kind": "effect",
             "tags": ["reverb"], "channels": "mono", "inputs": 1, "outputs": 1,
             "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
-                         {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]})]
+                         {"name": "room", "default": 0.5, "min": 0.0, "max": 1.0}]})];
+        if PLUGIN_HELD.load(Ordering::Relaxed) {
+            defs.push(
+                json!({"name": "pverb", "family": "plugin", "kind": "effect",
+                "inputs": 1, "outputs": 1, "controls": [],
+                "reference": {"format": "clap", "path": "/plugins/pverb.clap",
+                    "id": "org.example.pverb", "inputs": [{"id": 0, "channels": 1}],
+                    "outputs": [{"id": 0, "channels": 1}]}}),
+            );
+        }
+        defs
     }
 }
 
 /// The engine's defs, as a test sends one.
 static DEF_STAMP: AtomicU64 = AtomicU64::new(1);
+
+/// Whether the engine holds the plugin's def `pverb`, and the plugin defs
+/// it was asked to make.
+static PLUGIN_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PLUGINS_MADE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 #[derive(Default)]
 struct Disk {
@@ -3228,6 +3251,43 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
 }
 
 /// **A chain is edited by the hand and by a script, each one entry**: the
+/// **A plugin's effect keeps what makes its def again**: inserted from the
+/// catalog it carries the def's reference, and a multitrack that names it
+/// where the engine holds no such def asks the engine to make it, once.
+#[test]
+fn a_plugin_s_effect_makes_its_def_where_it_is_missing() {
+    let mut f = Fixture::new();
+    let measured = f.open("plugin", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    PLUGIN_HELD.store(true, Ordering::Relaxed);
+    f.gesture(39, 2, "effects_panel", json!([]));
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "pverb"}]),
+    );
+    let chain = f.editor().multitrack().tracks[0].effects.clone();
+    let plugin = chain[0].plugin.as_ref().expect("the def's reference");
+    assert_eq!(plugin.id, "org.example.pverb");
+    // opened where the def was never made
+    PLUGIN_HELD.store(false, Ordering::Relaxed);
+    PLUGINS_MADE.lock().unwrap().clear();
+    for seq in [4, 5] {
+        f.gesture(
+            39,
+            seq,
+            "insert_effect",
+            json!([{"owner": {"track": track.0}, "def": "verb"}]),
+        );
+    }
+    assert_eq!(*PLUGINS_MADE.lock().unwrap(), ["pverb"], "asked once");
+}
+
 /// **A def sent while the effects' panel is shown is listed at once**: the
 /// catalog is read again when the engine's defs changed, and only while a
 /// panel shows it.
@@ -3239,15 +3299,25 @@ fn the_effects_panel_follows_the_defs_sent() {
     f.windowed(true);
     f.gesture(39, 2, "effects_panel", json!([]));
     assert!(f.editor().effects_panel());
-    f.editing.follow_defs();
-    assert!(f.editing.follow_defs().is_empty(), "nothing sent since");
+    f.editing.follow_defs(&mut f.ids);
+    assert!(
+        f.editing.follow_defs(&mut f.ids).is_empty(),
+        "nothing sent since"
+    );
     DEF_STAMP.fetch_add(1, Ordering::Relaxed);
-    assert_eq!(f.editing.follow_defs(), vec![f.member], "drawn again");
-    assert!(f.editing.follow_defs().is_empty());
+    assert_eq!(
+        f.editing.follow_defs(&mut f.ids),
+        vec![f.member],
+        "drawn again"
+    );
+    assert!(f.editing.follow_defs(&mut f.ids).is_empty());
     f.gesture(39, 3, "effects_panel", json!([]));
     assert!(!f.editor().effects_panel());
     DEF_STAMP.fetch_add(1, Ordering::Relaxed);
-    assert!(f.editing.follow_defs().is_empty(), "no panel, nothing read");
+    assert!(
+        f.editing.follow_defs(&mut f.ids).is_empty(),
+        "no panel, nothing read"
+    );
 }
 
 /// effects' panel reads the catalog when it opens, a script inserts on a

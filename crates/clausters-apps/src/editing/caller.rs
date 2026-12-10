@@ -243,13 +243,14 @@ impl Editing {
             .collect()
     }
 
-    /// **The catalogs shown read again when the engine's defs changed**: a
-    /// def sent or removed while an effects' or a processes' panel is shown
-    /// is listed there at once. Answers the members whose window is drawn
-    /// again; looked for only while a catalog is shown, and read only when
-    /// the defs changed.
-    pub fn follow_defs(&mut self) -> Vec<MemberId> {
-        // nothing is read while no catalog is shown
+    /// **What the engine's defs changing reaches**: the catalogs shown,
+    /// read again, so a def sent or removed while an effects' or a
+    /// processes' panel is shown is listed there at once; and the
+    /// multitracks that left effects out for want of their def, sounded
+    /// again, so a plugin's def made from its effect's reference plays once
+    /// it lands. Answers the members whose window is drawn again; looked for
+    /// only while either is there, and read only when the defs changed.
+    pub fn follow_defs(&mut self, ids: &mut IdSpaces) -> Vec<MemberId> {
         let shown: Vec<MemberId> = (0..self.seats.len() as MemberId)
             .filter(|&member| match self.member_mut(member) {
                 Some(Member::Multitrack(editor)) => editor.effects_panel(),
@@ -257,7 +258,12 @@ impl Editing {
                 _ => false,
             })
             .collect();
-        let Some(engine) = self.engine.as_mut().filter(|_| !shown.is_empty()) else {
+        let waiting = self.waiting_for_defs();
+        let Some(engine) = self
+            .engine
+            .as_mut()
+            .filter(|_| !shown.is_empty() || !waiting.is_empty())
+        else {
             return Vec::new();
         };
         let stamp = engine.def_stamp();
@@ -265,15 +271,18 @@ impl Editing {
             return Vec::new();
         }
         self.defs_seen = stamp;
-        engine.read_defs(None);
-        let catalog = engine.defs();
-        for &member in &shown {
-            match self.member_mut(member) {
-                Some(Member::Multitrack(editor)) => editor.set_catalog(catalog.clone()),
-                Some(Member::Audio(editor)) => editor.set_catalog(catalog.clone()),
-                _ => {}
+        if !shown.is_empty() {
+            engine.read_defs(None);
+            let catalog = engine.defs();
+            for &member in &shown {
+                match self.member_mut(member) {
+                    Some(Member::Multitrack(editor)) => editor.set_catalog(catalog.clone()),
+                    Some(Member::Audio(editor)) => editor.set_catalog(catalog.clone()),
+                    _ => {}
+                }
             }
         }
+        self.sound_again(&waiting, ids);
         shown
     }
 

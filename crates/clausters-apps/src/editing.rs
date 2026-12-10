@@ -501,6 +501,9 @@ pub struct Editing {
     tree_seen: u64,
     /// The engine's defs as [`Self::follow_defs`] last read them.
     defs_seen: u64,
+    /// The plugin defs asked of the engine for a document that names them:
+    /// each is made once, however many syncs find it missing.
+    plugins_asked: std::collections::BTreeSet<String>,
     /// What its audio members hand on by reference: the lists a window draws,
     /// the copies, the takes the histories name.
     shared: crate::audio::shared::Shared,
@@ -545,6 +548,7 @@ impl Editing {
             engine: None,
             tree_seen: 0,
             defs_seen: 0,
+            plugins_asked: std::collections::BTreeSet::new(),
             shared: Default::default(),
             outlines: Default::default(),
             scores: Default::default(),

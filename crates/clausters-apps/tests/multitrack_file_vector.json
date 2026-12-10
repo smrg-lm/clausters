@@ -210,7 +210,28 @@
      {
       "bypass": true,
       "def": "verb",
-      "id": 2
+      "id": 2,
+      "plugin": {
+       "depth": 4,
+       "format": "clap",
+       "id": "org.example.verb",
+       "inputs": [
+        {
+         "bus": 0,
+         "channels": 2,
+         "id": 0
+        }
+       ],
+       "outputs": [
+        {
+         "bus": 0,
+         "channels": 2,
+         "id": 0
+        }
+       ],
+       "path": "/plugins/verb.clap",
+       "state": []
+      }
      }
     ],
     "id": 30,

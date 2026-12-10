@@ -119,6 +119,10 @@ impl HeldEngine for Readers {
                         .unwrap_or_default(),
                 )
                 .unwrap_or_default();
+                // a plugin's def, with what makes it again where it is missing
+                if let Some(reference) = translator.plugin_reference(&entry.name) {
+                    row["reference"] = serde_json::to_value(reference).unwrap_or_default();
+                }
                 row
             })
             .collect()
@@ -241,6 +245,28 @@ impl HeldEngine for Readers {
 
     fn def_stamp(&self) -> u64 {
         self.engine().def_stamp()
+    }
+
+    fn make_plugin_def(
+        &mut self,
+        name: &str,
+        reference: &clausters_core::graphs::plugin_catalog::PluginReference,
+    ) {
+        use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
+        let Ok(json) = serde_json::to_string(reference) else {
+            return;
+        };
+        let message = OscMessage {
+            addr: "/def_send".into(),
+            args: vec![
+                OscType::String("plugin".into()),
+                OscType::String(name.into()),
+                OscType::String(json),
+            ],
+        };
+        if let Ok(bytes) = encode(&OscPacket::Message(message)) {
+            self.engine().serve_local(&bytes, crate::OWN_TAG);
+        }
     }
 
     fn settle_freed(&mut self) {

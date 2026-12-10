@@ -100,7 +100,13 @@ def build() -> Multitrack:
     # Chains of effects: on a track, on a region and on the master, one
     # bypassed, one with its controls set.
     guitars = multitrack.tracks[1]
-    guitars.effects = [Effect("eq", values={"gain": -3.0}), Effect("verb", bypass=True)]
+    # a plugin's effect keeps what makes its def again
+    # (whole, as the server writes it)
+    plugin = {"format": "clap", "path": "/plugins/verb.clap", "id": "org.example.verb",
+              "inputs": [{"id": 0, "channels": 2, "bus": 0}],
+              "outputs": [{"id": 0, "channels": 2, "bus": 0}], "state": [], "depth": 4}
+    guitars.effects = [Effect("eq", values={"gain": -3.0}),
+                       Effect("verb", bypass=True, plugin=plugin)]
     guitars.take_lanes[0].regions[0].effects = [Effect("chorus", name="wide")]
     multitrack.master.effects = [Effect("limiter", values={"ceiling": -1.0})]
     # Routing: a reverb return fed by a bus, the guitars sending to it

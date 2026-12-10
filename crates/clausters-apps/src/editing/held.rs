@@ -67,6 +67,16 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn def_stamp(&self) -> u64 {
         0
     }
+    /// **Makes the plugin def `name` from `reference`**, as `/def_send
+    /// plugin` does: the def lands later, and [`Self::def_stamp`] says
+    /// when. An engine that hosts no plugins does nothing.
+    fn make_plugin_def(
+        &mut self,
+        name: &str,
+        reference: &clausters_core::graphs::plugin_catalog::PluginReference,
+    ) {
+        let _ = (name, reference);
+    }
     /// What a client freed has been looked at: every playback that lost a
     /// node has made it again.
     fn settle_freed(&mut self);

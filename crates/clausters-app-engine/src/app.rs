@@ -291,7 +291,7 @@ impl App {
             out.push(self.act(editing, member, sound, 0, None));
         }
         // **A def sent or removed is listed by the catalogs shown**
-        for member in editing.follow_defs() {
+        for member in editing.follow_defs(&mut self.ids) {
             out.push(Ran {
                 member,
                 token: 0,

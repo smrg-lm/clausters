@@ -905,6 +905,8 @@ test("the chains the other client wrote are read here", async () => {
     assert.equal(guitars.effects[0].values.gain, -3);
     assert.equal(guitars.effects[1].bypass, true);
     assert.equal(guitars.effects[1].id, 2);
+    assert.equal(guitars.effects[1].plugin?.id, "org.example.verb", "what makes its def again");
+    assert.deepEqual(guitars.effects[1].write().plugin, guitars.effects[1].plugin, "and written back");
     assert.equal(guitars.takeLanes.item(0).regions.item(0).effects[0].name, "wide");
     assert.equal(multitrack.master.effects[0].values.ceiling, -1);
     // a chain written here is one edit, a new effect given the next id

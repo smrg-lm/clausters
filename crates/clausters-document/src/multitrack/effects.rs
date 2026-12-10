@@ -56,6 +56,12 @@ pub struct Effect {
     /// (`/plugin_saveState`): what its controls do not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Value>,
+    /// **What makes a plugin's def again**, where its def is a hosted
+    /// plugin's: its binary, its id, its ports and the state it starts in
+    /// (`/def_send plugin`). A multitrack opened where the def was never
+    /// made makes it from this rather than playing it as missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<clausters_core::graphs::plugin_catalog::PluginReference>,
     /// Fields a newer writer wrote. See [`Extra`].
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
@@ -71,6 +77,7 @@ impl Effect {
             values: BTreeMap::new(),
             bypass: false,
             state: None,
+            plugin: None,
             extra: Extra::new(),
         }
     }

@@ -44,6 +44,30 @@ impl CmdTranslator {
     }
 
     /// The name of every def loaded, of every kind.
+    /// **What makes the plugin def `name` again**: its reference, the binary,
+    /// id, ports and state it was made from. `None` for a def that is not a
+    /// hosted plugin's, and in a build that hosts none.
+    pub fn plugin_reference(
+        &self,
+        name: &str,
+    ) -> Option<clausters_core::graphs::plugin_catalog::PluginReference> {
+        #[cfg(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        ))]
+        {
+            self.plugin_defs.get(name).map(|def| def.reference.clone())
+        }
+        #[cfg(not(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        )))]
+        {
+            let _ = name;
+            None
+        }
+    }
+
     /// **A stamp of the defs held**: equal to an earlier one, no def has
     /// come, gone or been sent again under its name since. What a catalog
     /// shown while defs are sent follows them by, read without a counter at

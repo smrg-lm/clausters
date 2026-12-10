@@ -131,7 +131,10 @@ export class Fade {
  * faded so it does not click, and paused. `id` names it **in its chain**, so
  * a curve over one of its controls (`owner: "fx/<id>"`) still names it after
  * a reorder; `0` is a new one, which a chain written gives the next free id.
- * `state` is a plugin's own state, opaque. What it is is also its preset.
+ * `state` is a plugin's own state, opaque, and `plugin`, where the def is a
+ * hosted plugin's, what makes the def again (its binary, id, ports and
+ * starting state), so a multitrack opened where the def was never made makes
+ * it. What it is is also its preset.
  */
 export class Effect {
     defName: string;
@@ -140,6 +143,7 @@ export class Effect {
     name: string | undefined;
     id: number;
     state: unknown;
+    plugin: Extra | undefined;
 
     constructor(
         defName: string,
@@ -149,6 +153,7 @@ export class Effect {
             name?: string;
             id?: number;
             state?: unknown;
+            plugin?: Extra;
         } = {},
     ) {
         this.defName = defName;
@@ -157,6 +162,7 @@ export class Effect {
         this.name = options.name;
         this.id = options.id ?? 0;
         this.state = options.state;
+        this.plugin = options.plugin;
     }
 
     write(): Extra {
@@ -165,6 +171,7 @@ export class Effect {
         if (Object.keys(this.values).length > 0) out.values = { ...this.values };
         if (this.bypass) out.bypass = true;
         if (this.state !== undefined && this.state !== null) out.state = this.state;
+        if (this.plugin !== undefined) out.plugin = this.plugin;
         return out;
     }
 
@@ -175,6 +182,7 @@ export class Effect {
             name: written.name as string | undefined,
             id: num(written.id ?? 0),
             state: written.state,
+            plugin: written.plugin as Extra | undefined,
         });
     }
 }

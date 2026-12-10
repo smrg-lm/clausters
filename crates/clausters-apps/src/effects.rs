@@ -202,6 +202,22 @@ impl Effects {
         )
     }
 
+    /// **`chain` with an effect of `def` at its end**, as [`inserted`] makes
+    /// it, carrying what makes the def again where the catalog says it is a
+    /// plugin's ([`Effect::plugin`]).
+    #[must_use]
+    pub fn inserted(&self, chain: &[Effect], def: &str) -> Vec<Effect> {
+        let mut out = inserted(chain, def);
+        if let Some(last) = out.last_mut() {
+            last.plugin = self
+                .catalog
+                .iter()
+                .find(|row| row["name"] == def)
+                .and_then(|row| serde_json::from_value(row["reference"].clone()).ok());
+        }
+        out
+    }
+
     /// **The controls of the def `def`**, as the catalog describes them;
     /// none for a def it does not hold.
     #[must_use]
@@ -434,7 +450,7 @@ impl Effects {
                     let def = self.shown().get(row)?["name"].as_str()?.to_string();
                     self.selected = chain.len();
                     self.page = 0;
-                    Said::Chain(inserted(chain, &def), "insert an effect")
+                    Said::Chain(self.inserted(chain, &def), "insert an effect")
                 }
                 _ => {
                     self.chosen = rows(values);
@@ -450,7 +466,7 @@ impl Effects {
                     .to_string();
                 self.selected = chain.len();
                 self.page = 0;
-                Said::Chain(inserted(chain, &def), "insert an effect")
+                Said::Chain(self.inserted(chain, &def), "insert an effect")
             }
             CHAIN => {
                 self.selected = rows(values)?;

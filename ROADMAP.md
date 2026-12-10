@@ -252,28 +252,27 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken in this order, one pass at a time:
-  1. **The effects panel.** The document plan's Found by use "An effect
-     names a plugin by its def alone", how a plugin's effect is named.
-  2. **The box's picture.** The apps plan's Found by use "A box does not
+  1. **The box's picture.** The apps plan's Found by use "A box does not
      draw its channel matrix" and "The text inside a reversed box is
      mirrored".
-  3. **The mixer's strips.** The apps plan's Found by use "A folder does
+  2. **The mixer's strips.** The apps plan's Found by use "A folder does
      not collapse in the view", "A meter reads after the fader only", "The
      master's width is not chosen in the window" and "A group shares no
      height, lanes, sends or inserts", as one pass.
-  4. **The timeline's drawing.** What `X66` left for later, the apps plan's
+  3. **The timeline's drawing.** What `X66` left for later, the apps plan's
      Future directions "Take lanes drawn as rows of the timeline", "The
      chain of sections played live", "Sections and curve regions drawn
      where they are", "A section copied carries the lane each track plays"
      and "The loudness of a master past stereo, and its integrated
      reading".
 
-  Not in the sequence: the document plan's Found by use "A script's own
-  playback fits no effect" is taken when a client plays a multitrack on a
-  server of its own, and "A join refuses reversed boxes" and "Nothing
-  writes a source's time stamp yet" when their open questions are taken.
-  The server plan's Future direction "A UGen over the stretch tiers" waits
-  for a use.
+  Not in the sequence, each waiting on something named: the document
+  plan's Found by use "A plugin's state is not saved with its effect", on
+  when the state is read; "A script's own playback fits no effect", on a
+  client playing a multitrack on a server of its own; "A join refuses
+  reversed boxes" and "Nothing writes a source's time stamp yet", on
+  their open questions; and the server plan's Future direction "A UGen
+  over the stretch tiers", on a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

@@ -152,6 +152,14 @@ fn the_chains_the_client_wrote_are_read_here() {
     assert_eq!(guitars.effects[0].values["gain"], -3.0);
     assert!(guitars.effects[1].bypass);
     assert_eq!(guitars.effects[1].id, 2, "a new effect takes the next id");
+    let plugin = guitars.effects[1]
+        .plugin
+        .as_ref()
+        .expect("what makes its def again");
+    assert_eq!(
+        (plugin.format.as_str(), plugin.id.as_str()),
+        ("clap", "org.example.verb")
+    );
     let region = &guitars.take_lanes[0].regions[0];
     assert_eq!(region.effects[0].name.as_deref(), Some("wide"));
     assert_eq!(multitrack.master.effects[0].values["ceiling"], -1.0);

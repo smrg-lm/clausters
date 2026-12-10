@@ -1320,7 +1320,18 @@ impl Editing {
         let named = effect_names(&multitrack);
         if !named.is_empty() {
             engine.read_defs(Some(&named));
-            tracks.playback.set_effect_defs(effect_defs(&engine.defs()));
+            let held = engine.defs();
+            // **a plugin's def nobody made here**, made from what its effect
+            // keeps of it, once: it lands later, and the defs' stamp brings
+            // the multitrack back here to play it
+            for (name, reference) in plugin_references(&multitrack) {
+                if !held.iter().any(|row| row["name"] == name.as_str())
+                    && self.plugins_asked.insert(name.clone())
+                {
+                    engine.make_plugin_def(&name, &reference);
+                }
+            }
+            tracks.playback.set_effect_defs(effect_defs(&held));
         }
         // an id space run out leaves what was made before it
         let _ = tracks
@@ -1384,6 +1395,26 @@ impl Editing {
         }
         self.stop_multitrack(member, tracks, ids);
         let _ = tracks.playback.give_back(ids);
+    }
+
+    /// **The multitracks whose last sound left an effect out**, for want of
+    /// its def or of room on its bus.
+    pub(super) fn waiting_for_defs(&self) -> Vec<MemberId> {
+        self.tracks
+            .iter()
+            .filter(|(_, tracks)| !tracks.playback.unplayed().is_empty())
+            .map(|(member, _)| *member)
+            .collect()
+    }
+
+    /// **`members` sounded again**, over what each holds now.
+    pub(super) fn sound_again(&mut self, members: &[MemberId], ids: &mut IdSpaces) {
+        for &member in members {
+            if let Some(mut tracks) = self.tracks.remove(&member) {
+                self.sound(member, &mut tracks, ids);
+                self.tracks.insert(member, tracks);
+            }
+        }
     }
 
     /// **The multitracks made again** after something else freed what they
@@ -1510,6 +1541,29 @@ impl Editing {
 }
 
 /// **The defs the chains of `multitrack` name**, each once.
+/// **The plugin defs a multitrack's effects name with what makes them
+/// again**, by def name, the first reference of each.
+fn plugin_references(
+    multitrack: &clausters_document::multitrack::Multitrack,
+) -> BTreeMap<String, clausters_core::graphs::plugin_catalog::PluginReference> {
+    let mut out = BTreeMap::new();
+    let chains =
+        std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
+            std::iter::once(&t.effects).chain(
+                t.take_lanes
+                    .iter()
+                    .flat_map(|l| l.regions.iter().map(|r| &r.effects)),
+            )
+        }));
+    for effect in chains.flatten() {
+        if let Some(reference) = &effect.plugin {
+            out.entry(effect.def.clone())
+                .or_insert_with(|| reference.clone());
+        }
+    }
+    out
+}
+
 pub(super) fn effect_names(multitrack: &clausters_document::multitrack::Multitrack) -> Vec<String> {
     let chains =
         std::iter::once(&multitrack.master.effects).chain(multitrack.tracks.iter().flat_map(|t| {
