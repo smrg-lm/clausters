@@ -263,6 +263,7 @@ impl Call {
                 "shown": editor.mixer_panel(),
                 "routing": editor.routing_panel(),
                 "solo_exclusive": editor.solo_exclusive(),
+                "folded": editor.folded().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "quick_link": editor.quick_link().is_some(),
             }),
             Self::FileInfo(source) => match editor.source_info(*source) {

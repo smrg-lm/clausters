@@ -171,6 +171,16 @@ impl Multitrack {
                 ]),
                 ..Take::default()
             }),
+            // **Fold or unfold this folder**: the window's state, the
+            // owner's to keep, so the press says which folder and the owner
+            // answers with `folded`
+            track::HeaderPart::Fold => Claim::Take(Take {
+                events: Events::message(vec![
+                    OscType::String("fold".into()),
+                    OscType::String(self.tracks[track].name.clone()),
+                ]),
+                ..Take::default()
+            }),
             track::HeaderPart::Solo => {
                 self.tracks[track].solo = !self.tracks[track].solo;
                 Claim::Take(Take {

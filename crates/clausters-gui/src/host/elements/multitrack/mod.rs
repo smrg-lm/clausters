@@ -217,6 +217,17 @@ pub struct Multitrack {
     /// `"freeze" <track>`, since freezing is the owner's render and not a
     /// fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
+    /// **Which folder holds each track**, both by name -- the `folders` prop,
+    /// the document's containment. A folder is a track some other names here.
+    pub(super) folders: HashMap<String, String>,
+    /// **Which folders are folded**, by name -- the `folded` prop, a name set
+    /// as `frozen` is, and the window's state rather than the document's.
+    /// Given at all, every folder's header offers the fold toggle, lit on the
+    /// folders it names; not given, none does. A track inside a folded folder,
+    /// at any depth, takes no row and draws nowhere, and is still reported
+    /// with the rest, as it is. A press reports `"fold" <folder>`, for the
+    /// owner to answer with `folded`.
+    pub(super) folded: Option<Vec<String>>,
     /// **Which parameter of its track's graph each track automation moves**, as
     /// `(curve, port)` -- the `automated` prop, which only the owner can say,
     /// since what a curve drives is written in the document.
@@ -381,6 +392,8 @@ impl Default for Multitrack {
             holding: None,
             loops: Vec::new(),
             frozen: None,
+            folders: HashMap::new(),
+            folded: None,
             automated: Vec::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
@@ -841,6 +854,11 @@ impl OnAxis for Multitrack {
                 .collect(),
             curves: Some(true),
             freeze: self.frozen.as_ref().map(|_| false),
+            fold: self
+                .folded
+                .as_ref()
+                .filter(|_| !self.folders.is_empty())
+                .map(|_| false),
             meters: vec![(0.0, 0.0); widest],
             color: None,
         };

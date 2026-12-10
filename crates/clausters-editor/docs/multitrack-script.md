@@ -472,6 +472,7 @@ editor.add_send(other, bus, tap="pre_fader", level=0.7)
 editor.set_output(other, bus)
 editor.solo_exclusive = True
 editor.make_folder([track, other])
+editor.fold()
 ```
 
 ```javascript
@@ -481,7 +482,12 @@ await editor.addSend(other, bus, { tap: "pre_fader", level: 0.7 });
 await editor.setOutput(other, bus);
 await editor.setSoloExclusive(true);
 await editor.makeFolder([track, other]);
+await editor.fold();
 ```
+
+`fold(folder, folded)` folds a folder or unfolds it (the other state when
+`folded` is not given; every folder when none is named), and `folded` lists
+the folders the window folds. A fold is the window's state and no edit.
 
 ## Groups and the VCA
 

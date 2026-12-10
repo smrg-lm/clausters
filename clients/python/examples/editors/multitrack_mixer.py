@@ -32,6 +32,10 @@ What to do in the window:
 - **Move a fader** in the mixer: the header's moves with it, and Ctrl+Z
   takes it back.
 - **A cell of the routing grid** adds a send to that bus, or takes it away.
+- **A folder**: hold a box of each take and Track > Make a folder, then its
+  header's ``-`` folds the two tracks out of the stack and its ``+`` brings
+  them back (Track > Fold or unfold the folders does it to every folder),
+  no edit and nothing heard otherwise.
 
 Run it as a script (``python multitrack_mixer.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.

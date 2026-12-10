@@ -468,6 +468,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("remove_send", &[], "Remove a send"),
     verb("new_group", &[], "New group from a send"),
     verb("make_folder", &[], "Make a folder"),
+    verb("fold", &[], "Fold or unfold the folders"),
     verb("solo_safe", &[], "Solo safe"),
     // link sets: groups sharing edits and mix, VCAs, and the window's
     // quick link over the tracks held

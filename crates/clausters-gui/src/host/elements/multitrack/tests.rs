@@ -3441,3 +3441,78 @@ fn ctrl_on_an_edge_stretches_the_box() {
         "its picture fills it: {rate}"
     );
 }
+
+/// **A folded folder hides the tracks it holds, at any depth, and reports
+/// them as they are**: they take no row and none of their boxes is drawn,
+/// the tracks under them move up, and a report of the rows still names
+/// every track. The folder's header offers the fold toggle when the owner
+/// says which folders are folded, and a press asks the owner by name.
+#[test]
+fn a_folded_folder_hides_its_tracks_and_reports_them() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 600.0);
+    let tracks = r#""tracks": ["10", "f", 96, 0, 0, 1, 0, 0, 1,
+                               "11", "a", 96, 0, 0, 1, 0, 0, 1,
+                               "12", "b", 96, 0, 0, 1, 0, 0, 1,
+                               "13", "c", 96, 0, 0, 1, 0, 0, 1]"#;
+    let clips = r#""clips": ["r1", "12", 0, 500, 0, "", 0]"#;
+    let folders = r#""folders": ["11", "10", "12", "11"]"#;
+    let open = from_props(&props(&format!(
+        "{{{tracks}, {clips}, {folders}, \"folded\": \"\"}}"
+    )));
+    assert_eq!(open.header(&open.tracks[0], 0.0).fold, Some(false));
+    assert_eq!(open.header(&open.tracks[1], 0.0).fold, Some(false));
+    assert_eq!(
+        open.header(&open.tracks[3], 0.0).fold,
+        None,
+        "a track that holds none is no folder"
+    );
+    let rows = open.track_rects(rect, &m);
+    assert!(rows.iter().all(|r| r.h > 0.0));
+    assert_eq!(open.boxes_on_screen(rect, 0.0, &m, None).len(), 1);
+
+    let mut mt = from_props(&props(&format!(
+        "{{{tracks}, {clips}, {folders}, \"folded\": \"10\"}}"
+    )));
+    assert_eq!(mt.header(&mt.tracks[0], 0.0).fold, Some(true), "lit");
+    let folded = mt.track_rects(rect, &m);
+    assert_eq!(folded[1].h, 0.0, "the folder's track");
+    assert_eq!(folded[2].h, 0.0, "and the one inside it");
+    assert_eq!(folded[3].y, rows[1].y, "the next track moves up");
+    assert!(
+        mt.boxes_on_screen(rect, 0.0, &m, None).is_empty(),
+        "a hidden track's box is drawn nowhere"
+    );
+    let Value::Array(reported) = model::tracks_json(&mt.tracks) else {
+        panic!("a report")
+    };
+    assert_eq!(reported.len(), 4 * 9, "every track is reported");
+
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
+    let cell = track::header_parts(band, &mt.header(&mt.tracks[0], indent), &m)
+        .fold
+        .expect("the toggle");
+    let Claim::Take(take) = mt.press(
+        (
+            f64::from(cell.x + cell.w / 2.0),
+            f64::from(cell.y + cell.h / 2.0),
+        ),
+        &inp,
+    ) else {
+        panic!("the header takes it")
+    };
+    assert_eq!(
+        take.events.into_messages()[0],
+        vec![OscType::String("fold".into()), OscType::String("10".into())]
+    );
+    assert!(mt.set("folded", &Value::from("")));
+    assert!(
+        mt.track_rects(rect, &m).iter().all(|r| r.h > 0.0),
+        "unfolded"
+    );
+}

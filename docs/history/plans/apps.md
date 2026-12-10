@@ -5709,3 +5709,21 @@ default and absolutely with a modifier, as the field does.
   alike), and the loudness group's LU ruler and numbers are
   `loudness::annotate`, apart from its curve. The spectrogram's texture
   keeps turning by its own framing.
+
+- ✅ **A folder does not collapse in the view** *(2026-12-08, landing
+  `X63`)*. A folder holds its children for edits and routes them, but the
+  tracks stay drawn. The projection cannot leave them out: a row the
+  multitrack's report does not name is a track deleted (`picture::
+  read_rows`). **What is wanted:** the host's multitrack hides a row a
+  folder folds, and reports it as it is.
+  **Fixed 2026-12-10.** The fold is the window's state, not the
+  document's (as a channel folded is), held by the application
+  (`folded`) and drawn by the host. The projection states the
+  containment (`folders`, each track with the folder that holds it) and
+  the window the folders it folds (`folded`); the host leaves a track a
+  folded folder holds, at any depth, out of the stack (no row, its boxes
+  and curves drawn nowhere) and still reports it in `"tracks"`, so a fold
+  deletes nothing. A folder's header has the fold toggle, which reports
+  `"fold" <folder>`; the window's `fold` verb (Track > Fold or unfold the
+  folders, every folder; a script names one) and both clients'
+  `MultitrackEditor.fold` and `folded` reach the same state.

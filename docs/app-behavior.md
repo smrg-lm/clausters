@@ -824,7 +824,8 @@ code that keeps it lives.
   lands on the file it clicked last.
 - **An edit is in the history; a view state is not.** Cuts, pastes, strokes,
   curve points and Apply are history entries; which layer is shown, which
-  channels are folded, the scroll and the zoom are not, nor the
+  channels are folded, which folders of a multitrack are folded, the scroll
+  and the zoom are not, nor the
   spectrogram's settings, which are the window's whichever file is in
   focus.
 - **What is played is not an edit; what the hand does is, once per

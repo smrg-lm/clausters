@@ -722,6 +722,25 @@ pub fn targets(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **Which folder holds each track**, as flat `track folder` pairs by id:
+/// the document's containment ([`Track::children`]), which the view folds.
+/// A track no folder holds is not here.
+///
+/// [`Track::children`]: clausters_document::multitrack::Track::children
+pub fn folders(multitrack: &Multitrack) -> Vec<Value> {
+    multitrack
+        .tracks
+        .iter()
+        .flat_map(|folder| {
+            folder
+                .children
+                .iter()
+                .map(move |child| [json!(child.0.to_string()), json!(folder.id.0.to_string())])
+        })
+        .flatten()
+        .collect()
+}
+
 /// Every prop a multitrack has **from the document alone**, in one object.
 ///
 /// What a caller adds is what is a function of something other than the multitrack:
@@ -729,6 +748,7 @@ pub fn targets(multitrack: &Multitrack) -> Vec<Value> {
 pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("tracks".into(), Value::Array(tracks(multitrack)));
+    out.insert("folders".into(), Value::Array(folders(multitrack)));
     out.insert("clips".into(), Value::Array(clips(multitrack, look)));
     out.insert("curves".into(), Value::Array(curves(multitrack)));
     let mut drawn = layers(multitrack);
@@ -1406,6 +1426,28 @@ mod tests {
                 json!("12"),
                 json!("mix")
             ]
+        );
+    }
+
+    /// **A folder's tracks are stated with the folder that holds them**, by
+    /// id, at every depth; a multitrack with no folder states none.
+    #[test]
+    fn a_folder_states_the_tracks_it_holds() {
+        let mut multitrack = multitrack();
+        assert!(folders(&multitrack).is_empty());
+        for (id, lane) in [(6, 7), (8, 9)] {
+            multitrack.tracks.push(Track::new(NodeId(id), NodeId(lane)));
+        }
+        multitrack.tracks[0].children = vec![NodeId(6)];
+        multitrack.tracks[1].children = vec![NodeId(8)];
+        assert_eq!(
+            folders(&multitrack),
+            [json!("6"), json!("1"), json!("8"), json!("6")]
+        );
+        let table = HashMap::new();
+        assert_eq!(
+            props(&multitrack, &look(&table))["folders"],
+            json!(["6", "1", "8", "6"])
         );
     }
 

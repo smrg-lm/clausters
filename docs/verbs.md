@@ -169,6 +169,7 @@ The verdict is one of three:
 | `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `new_group` | `MultitrackEditor.new_group` | `MultitrackEditor.newGroup` | **api** — `new_group(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New group* |
 | `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=)`; on the structure, `Track.children` and `Track.route_children` |
+| `multitrack` | `fold` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | **api** — `fold(folder, folded=)`; the window's state, no edit; with no folder, every folder |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `make_group` | `MultitrackEditor.make_group` | `MultitrackEditor.makeGroup` | **api** — `make_group(tracks, name=, edit=, mix=, relative=)`; on the structure, `Multitrack.links` and `Multitrack.add_link` (`addLink`) |
 | `multitrack` | `set_group` | `MultitrackEditor.set_group` | `MultitrackEditor.setGroup` | **api** — on the structure, a `LinkSet` of `Multitrack.links`; in the mixer, the toggles of its row |

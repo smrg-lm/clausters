@@ -299,6 +299,13 @@ long as it is on, sharing everything, and is never saved.
 folder** a folder over the tracks of the boxes held: a track fed by a bus of
 its own that holds them and takes the output of each that names none.
 
+A folder's header has a fold toggle, `-` while it is open: a press folds
+it, `+`, and the tracks it holds (and those their folders hold) leave the
+stack, the tracks under them moving up; a second press brings them back.
+**Track → Fold or unfold the folders** folds every folder where any is
+open, and unfolds them all where all are folded. A fold is the window's,
+like the zoom: it changes nothing that plays and is no edit.
+
 ## Rendering
 
 A render plays what the multitrack plays, through the server's offline

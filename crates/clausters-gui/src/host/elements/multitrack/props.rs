@@ -102,6 +102,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
+        folders: parse_folders(props.get("folders")),
+        folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
         tell_marks: props
             .get("tell_marks")
@@ -448,13 +450,21 @@ pub(super) fn parse_fx_ports(value: Option<&Value>) -> Vec<super::FxPort> {
 }
 
 pub(super) fn parse_targets(value: Option<&Value>) -> HashMap<String, String> {
+    parse_name_pairs("targets", value)
+}
+
+/// The `folders` prop: flat `track folder` pairs, as a map from each track a
+/// folder holds to that folder, both by name.
+pub(super) fn parse_folders(value: Option<&Value>) -> HashMap<String, String> {
+    parse_name_pairs("folders", value)
+}
+
+/// A prop of flat name pairs, as a map from the first of each to the second.
+fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<String, String> {
     let Some(value) = value else {
         return HashMap::new();
     };
-    let Some(Value::Array(items)) = parse::as_array_props("targets", value)
-        .get("targets")
-        .cloned()
-    else {
+    let Some(Value::Array(items)) = parse::as_array_props(prop, value).get(prop).cloned() else {
         return HashMap::new();
     };
     items
@@ -728,6 +738,14 @@ impl Multitrack {
             "targets" => {
                 self.targets = parse_targets(Some(v));
                 self.mark_steps();
+                true
+            }
+            "folders" => {
+                self.folders = parse_folders(Some(v));
+                true
+            }
+            "folded" => {
+                self.folded = (!v.is_null()).then(|| names_of(v));
                 true
             }
             "fx_ports" => {

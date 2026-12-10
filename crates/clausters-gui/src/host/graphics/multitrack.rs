@@ -69,7 +69,7 @@ impl Stack {
     /// **Every curve in the list takes a row**; a caller that hides some says
     /// so with [`Stack::shown`].
     pub fn new(tracks: &[TrackRow], curves: &[Curve], gap: f32) -> Stack {
-        Self::shown(tracks, curves, gap, 1.0, |_| true)
+        Self::shown(tracks, curves, gap, 1.0, |_| true, |_| true)
     }
 
     /// The rows, with the curves `shown` answers `false` for **left out
@@ -88,15 +88,23 @@ impl Stack {
     /// a length like `h`, and `scale` (the window's `ui_scale`) resolves them
     /// to the device pixels everything else here is measured in -- so a track
     /// of 100 is as tall beside its header at every density.
+    ///
+    /// **A track `track_shown` answers `false` for is left out the same way**,
+    /// its curves with it: a track a folded folder holds is not there, and
+    /// [`Stack::track_rects`] places it with no room.
     pub fn shown(
         tracks: &[TrackRow],
         curves: &[Curve],
         gap: f32,
         scale: f32,
+        track_shown: impl Fn(&TrackRow) -> bool,
         shown: impl Fn(&Curve) -> bool,
     ) -> Stack {
         let mut entries = Vec::with_capacity(tracks.len() + curves.len());
         for (i, track) in tracks.iter().enumerate() {
+            if !track_shown(track) {
+                continue;
+            }
             entries.push((Row::TrackRow(i), track.height * scale));
             for (n, curve) in curves.iter().enumerate() {
                 if curve.owner == track.name && shown(curve) {
@@ -217,7 +225,8 @@ impl Stack {
         (at.max(0.0).floor() as usize).min(self.entries.len() - 1)
     }
 
-    /// Where each **track** lands, by track index -- what places the clips.
+    /// Where each **track** lands, by track index -- what places the clips. A
+    /// track the stack leaves out lands at the top with no height.
     pub fn track_rects(&self, rect: Rect, scroll: f32, tracks: usize) -> Vec<Rect> {
         let rects = self.rects(rect, scroll);
         let mut out = vec![Rect::new(rect.x, rect.y, rect.w, 0.0); tracks];

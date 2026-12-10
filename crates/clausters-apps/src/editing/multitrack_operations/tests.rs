@@ -3471,6 +3471,39 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!(folder.children, vec![a, b]);
     assert!(folder.route_children);
     assert_eq!(f.editor().multitrack().buses.len(), 2);
+
+    // folded by a script and unfolded by its header's toggle: the window's
+    // state, so no edit, and the multitrack is told which
+    let before = tracks(&f);
+    f.gesture(39, 15, "fold", json!([{"track": folder.id.0}]));
+    assert_eq!(f.editor().folded(), vec![folder.id]);
+    assert_eq!(
+        f.editor().picture(40)["folded"],
+        json!(folder.id.0.to_string())
+    );
+    assert_eq!(
+        f.editor().picture(40)["folders"],
+        json!([
+            a.0.to_string(),
+            folder.id.0.to_string(),
+            b.0.to_string(),
+            folder.id.0.to_string()
+        ])
+    );
+    f.gesture(40, 16, "fold", json!([folder.id.0.to_string()]));
+    assert!(f.editor().folded().is_empty());
+    assert_eq!(tracks(&f), before, "a fold is no edit");
+    let refused = f.gesture(39, 17, "fold", json!([{"track": a.0}]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("holds no tracks")
+    );
+    // the menu's: every folder folded, then every one unfolded
+    f.gesture(39, 18, "fold", json!([]));
+    assert_eq!(f.editor().folded(), vec![folder.id]);
+    f.gesture(39, 19, "fold", json!([]));
+    assert!(f.editor().folded().is_empty());
 }
 
 /// **Groups and the VCA, by the hand and by a script**: a group of two

@@ -1199,6 +1199,27 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Fold** `folder` **or unfold it**: the tracks it holds hidden from the
+     * stack, or shown again; the other state when `folded` is not given. With
+     * no `folder`, every folder is folded where any is open and unfolded
+     * where all are folded, as Track > Fold or unfold the folders does. The
+     * window's state, so no edit; a track that holds no tracks is refused.
+     */
+    fold(folder?: Track, folded?: boolean): Promise<boolean> {
+        return this.mixerVerb("fold", folder, { folded });
+    }
+
+    /**
+     * **The folders this window folds**, as the {@link Track} of each, in the
+     * multitrack's order.
+     */
+    async folded(): Promise<Track[]> {
+        const ids = new Set(((await this.mixer()).folded as number[] | undefined) ?? []);
+        if (this.multitrack === null) return [];
+        return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
+    }
+
+    /**
      * **Make** `track` **solo safe**, or not; the other state when `safe` is
      * not given. A solo elsewhere never silences it.
      */

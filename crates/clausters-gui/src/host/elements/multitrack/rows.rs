@@ -44,9 +44,45 @@ impl Multitrack {
     /// scroll are kept logical, as the wire states them, and only the stack a
     /// picture or a hit test reads is in device pixels.
     pub(super) fn stack(&self, m: &Metrics) -> stack::Stack {
-        stack::Stack::shown(&self.tracks, &self.curves, self.gap, m.ui_scale, |c| {
-            !self.is_hidden(&c.name)
-        })
+        stack::Stack::shown(
+            &self.tracks,
+            &self.curves,
+            self.gap,
+            m.ui_scale,
+            |t| !self.folded_away(&t.name),
+            |c| !self.is_hidden(&c.name),
+        )
+    }
+
+    /// **Whether a folded folder holds this track**, at any depth: such a
+    /// track takes no row. A folder that holds itself, however far round,
+    /// folds nothing it is not already inside.
+    pub(super) fn folded_away(&self, track: &str) -> bool {
+        let Some(folded) = &self.folded else {
+            return false;
+        };
+        let mut at = track;
+        for _ in 0..self.folders.len() {
+            let Some(folder) = self.folders.get(at) else {
+                return false;
+            };
+            if folded.iter().any(|f| f == folder) {
+                return true;
+            }
+            at = folder;
+        }
+        false
+    }
+
+    /// Whether this track is a folder: one that holds some other.
+    pub(super) fn is_folder(&self, track: &str) -> bool {
+        self.folders.values().any(|f| f == track)
+    }
+
+    /// **Whether a row is on screen**: inside the element's rect and taking
+    /// room at all, since a track a folder folds is placed with none.
+    pub(super) fn on_screen(row: Rect, rect: Rect) -> bool {
+        row.h > 0.0 && row.y + row.h >= rect.y && row.y <= rect.y + rect.h
     }
 
     /// The vertical scroll in device pixels, as the stack at `m` reads it.
@@ -291,6 +327,11 @@ impl Multitrack {
                 .frozen
                 .as_ref()
                 .map(|frozen| frozen.contains(&track.name)),
+            fold: self
+                .folded
+                .as_ref()
+                .filter(|_| self.is_folder(&track.name))
+                .map(|folded| folded.contains(&track.name)),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a curve drives it.

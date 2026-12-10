@@ -3784,12 +3784,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A folder does not collapse in the view** *(2026-12-08, landing
-  `X63`)*. A folder holds its children for edits and routes them, but the
-  tracks stay drawn. The projection cannot leave them out: a row the
-  multitrack's report does not name is a track deleted (`picture::
-  read_rows`). **What is wanted:** the host's multitrack hides a row a
-  folder folds, and reports it as it is.
 - ⬜ **A group shares no height, lanes, sends or inserts** *(2026-12-08,
   landing `X64`)*. A link set's edit attribute is the selection and its mix
   attributes are gain, pan, mute and solo; the design also lists a track's

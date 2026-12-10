@@ -622,6 +622,9 @@ pub struct MultitrackEditor {
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
     solo_exclusive: bool,
+    /// **The folders folded**, by their tracks' ids: the window's state and
+    /// not the document's, so a fold is no edit ([`mixer_panel`]'s `fold`).
+    folded: std::collections::BTreeSet<clausters_document::NodeId>,
     /// **The window's quick link**: a set of every attribute over the
     /// tracks held when it was turned on, never stored ([`link_groups`]).
     quick: Option<clausters_document::multitrack::LinkSet>,
@@ -896,6 +899,7 @@ impl MultitrackEditor {
             routing_panel: false,
             mixer_page: 0,
             solo_exclusive: false,
+            folded: std::collections::BTreeSet::new(),
             quick: None,
             held: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
@@ -1169,6 +1173,16 @@ impl MultitrackEditor {
             } else if verb == "clear_processes" && !processed {
                 state.refuse("the box has no processes");
             }
+        }
+        // **A fold needs a folder**
+        if let Some(state) = actions.get_mut(mixer_panel::FOLD_VERB)
+            && !self
+                .multitrack()
+                .tracks
+                .iter()
+                .any(|t| !t.children.is_empty())
+        {
+            state.refuse("the multitrack has no folder");
         }
         // **The verbs over regions need a box held** (a regroup, a group
         // undone), and a fill and a trim to the range a time range too
@@ -2436,6 +2450,9 @@ impl MultitrackEditor {
             // the effects' controls a curve may drive, which only the
             // catalog knows
             props.insert("fx_ports".into(), self.fx_ports());
+            // the folders this window folds, which offers every folder the
+            // toggle
+            props.insert("folded".into(), json!(self.folded_names()));
         }
         props
     }
@@ -2940,6 +2957,15 @@ impl MultitrackEditor {
                     (None, Vec::new())
                 }
                 Err(why) => (Some(why), Vec::new()),
+            };
+        }
+        // **A folder's fold toggle**: the window's state, so nothing is
+        // recorded and the picture is corrected
+        if tag == mixer_panel::FOLD_VERB && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            return match named.parse::<u64>() {
+                Ok(id) => self.fold(Some(clausters_document::NodeId(id)), None),
+                Err(_) => (Some("no such folder".into()), Vec::new()),
             };
         }
         if matches!(tag, "copy" | "cut" | "paste") && self.widget.map(i64::from) == Some(widget) {

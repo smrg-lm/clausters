@@ -1003,6 +1003,24 @@ class MultitrackEditor(Marking, HostedEditor):
         ids = None if tracks is None else [int(t._id) for t in tracks]
         return self._mixer_verb("make_folder", tracks=ids, name=name)
 
+    def fold(self, folder=None, folded: "bool | None" = None) -> bool:
+        """**Fold** ``folder`` **or unfold it**: the tracks it holds hidden
+        from the stack, or shown again; the other state when ``folded`` is
+        not given. With no ``folder``, every folder is folded where any is
+        open and unfolded where all are folded, as Track > Fold or unfold
+        the folders does. The window's state, so no edit; a track that
+        holds no tracks is refused."""
+        return self._mixer_verb("fold", folder, folded=folded)
+
+    @property
+    def folded(self) -> list:
+        """**The folders this window folds**, as the
+        `clausters.document.Track` of each, in the multitrack's order."""
+        ids = set(self._mixer().get("folded", []))
+        if self.multitrack is None:
+            return []
+        return [t for t in self.multitrack.tracks if int(t._id) in ids]
+
     def solo_safe(self, track, safe: "bool | None" = None) -> bool:
         """**Make** ``track`` **solo safe**, or not; the other state when
         ``safe`` is not given. A solo elsewhere never silences it."""

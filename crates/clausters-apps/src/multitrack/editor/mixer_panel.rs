@@ -29,6 +29,13 @@ pub const ROUTING_VERB: &str = "routing_panel";
 /// other solo.
 pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 
+/// **The verb that folds a folder**, or unfolds it: the tracks it holds
+/// hidden from the stack, which is the window's state and no edit. A
+/// script names the folder (`track`) and may say which (`folded`); with no
+/// folder named, every folder is folded where any is open, and unfolded
+/// where all are folded.
+pub const FOLD_VERB: &str = "fold";
+
 /// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
 /// shown or chosen, and each edit of the routing, which a script names with
 /// its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`,
@@ -45,6 +52,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "remove_send",
     "new_group",
     "make_folder",
+    FOLD_VERB,
     "solo_safe",
 ];
 
@@ -163,6 +171,9 @@ struct Args {
     /// A new bus's, group's or folder's name.
     #[serde(default)]
     name: Option<String>,
+    /// A folder folded; the other state when none is given.
+    #[serde(default)]
+    folded: Option<bool>,
 }
 
 /// One widget of the mixer: its name, its type and its props.
@@ -210,6 +221,80 @@ impl MultitrackEditor {
     #[must_use]
     pub fn solo_exclusive(&self) -> bool {
         self.solo_exclusive
+    }
+
+    /// **The folders this window folds**, by their tracks' ids: those of
+    /// the multitrack that still hold a track, a fold of one that no longer
+    /// does being kept for nothing.
+    #[must_use]
+    pub fn folded(&self) -> Vec<NodeId> {
+        let multitrack = self.multitrack();
+        self.folded
+            .iter()
+            .copied()
+            .filter(|id| {
+                multitrack
+                    .track(*id)
+                    .is_some_and(|t| !t.children.is_empty())
+            })
+            .collect()
+    }
+
+    /// [`Self::folded`], as the multitrack widget's `folded` names.
+    pub(super) fn folded_names(&self) -> String {
+        self.folded()
+            .iter()
+            .map(|id| id.0.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// **Fold the folder `track`, or unfold it** ([`FOLD_VERB`]): `folded`
+    /// says which, the other state when it is `None`. With no folder named,
+    /// every folder is folded where any is open, and unfolded where all are
+    /// folded. The window's state, so nothing is recorded; the multitrack
+    /// is corrected.
+    pub(super) fn fold(
+        &mut self,
+        track: Option<NodeId>,
+        folded: Option<bool>,
+    ) -> (Option<String>, Vec<Correction>) {
+        let folders: Vec<NodeId> = self
+            .multitrack()
+            .tracks
+            .iter()
+            .filter(|t| !t.children.is_empty())
+            .map(|t| t.id)
+            .collect();
+        let named = match track {
+            Some(id) if folders.contains(&id) => vec![id],
+            Some(id) if self.multitrack().track(id).is_some() => {
+                return (Some("the track holds no tracks".into()), Vec::new());
+            }
+            Some(_) => return (Some("no such track".into()), Vec::new()),
+            None if folders.is_empty() => {
+                return (Some("the multitrack has no folder".into()), Vec::new());
+            }
+            None => folders,
+        };
+        let on = folded.unwrap_or_else(|| !named.iter().all(|id| self.folded.contains(id)));
+        for id in named {
+            if on {
+                self.folded.insert(id);
+            } else {
+                self.folded.remove(&id);
+            }
+        }
+        let corrections = self
+            .widget
+            .map(|id| {
+                vec![Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(self.picture(id)),
+                }]
+            })
+            .unwrap_or_default();
+        (None, corrections)
     }
 
     /// The tracks of the page the mixer shows, with their place in the
@@ -1055,6 +1140,7 @@ impl MultitrackEditor {
                 };
                 return self.make_folder(&members, args.name, out);
             }
+            FOLD_VERB => return self.fold(args.track.map(NodeId), args.folded),
             _ => {}
         }
         let Some(id) = args.track.map(NodeId) else {

@@ -542,6 +542,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 sep(),
                 entry(app, "add_bus"),
                 entry(app, "make_folder"),
+                entry(app, "fold"),
                 sep(),
                 entry(app, "make_group"),
                 entry(app, "make_vca"),

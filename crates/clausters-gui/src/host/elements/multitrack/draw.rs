@@ -23,7 +23,7 @@ impl Multitrack {
     ) -> Vec<(usize, Rect, View)> {
         let nav = self.view(time);
         let at = self.track_rects(rect, metrics);
-        let shown = |r: Rect| r.y + r.h >= rect.y && r.y <= rect.y + rect.h;
+        let shown = |r: Rect| Self::on_screen(r, rect);
         let mut out = Vec::new();
         for (n, clip) in self.clips.iter().enumerate() {
             let Some(i) = self.track_of(clip).filter(|i| shown(at[*i])) else {
@@ -67,7 +67,7 @@ impl Multitrack {
         let nav = self.view(time);
         let stack = self.stack(metrics);
         let rows = stack.rects(rect, self.scrolled(metrics));
-        let shown = |r: Rect| r.y + r.h >= rect.y && r.y <= rect.y + rect.h;
+        let shown = |r: Rect| Self::on_screen(r, rect);
         let span = model::extent(&self.clips).max(nav.start + nav.len);
         let mut out = Vec::new();
         for (i, row) in rows.iter().enumerate() {
@@ -115,7 +115,7 @@ impl Multitrack {
     /// draws is the description, which a tick does not change.
     pub(super) fn paint_live(&self, d: &mut Draw, ctx: &Ctx) {
         let at = self.track_rects(ctx.rect, ctx.metrics);
-        let shown = |r: Rect| r.y + r.h >= ctx.rect.y && r.y <= ctx.rect.y + ctx.rect.h;
+        let shown = |r: Rect| Self::on_screen(r, ctx.rect);
         for (i, track) in self.tracks.iter().enumerate() {
             if shown(at[i]) && self.meters.contains_key(&track.name) {
                 track::draw_meters(d, at[i], &self.live_header(track, ctx), ctx.indent);
@@ -144,7 +144,7 @@ impl Multitrack {
         // A track scrolled off either end is skipped rather than drawn and
         // clipped: `stack` reports every track so a hit test reads the same
         // rects, and the drawing is what decides it has nothing to do.
-        let shown = |r: Rect| r.y + r.h >= ctx.rect.y && r.y <= ctx.rect.y + ctx.rect.h;
+        let shown = |r: Rect| Self::on_screen(r, ctx.rect);
         for (i, track) in self.tracks.iter().enumerate() {
             if shown(at[i]) {
                 // The header as it stands with nothing sounding: its meters

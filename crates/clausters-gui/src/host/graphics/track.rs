@@ -66,6 +66,9 @@ pub struct Header {
     /// **Whether the track is frozen**, when it offers the toggle: played
     /// from a render of itself rather than from its regions and effects.
     pub freeze: Option<bool>,
+    /// **Whether the folder is folded**, when the track is a folder and offers
+    /// the toggle: the tracks it holds hidden from the stack.
+    pub fold: Option<bool>,
     /// **What the track is producing**, one entry per channel: the level and
     /// the mark that waits, both linear amplitudes as the server's ballistics
     /// left them ([`clausters_core::analysis::measure::Ballistics`]).
@@ -104,6 +107,7 @@ impl Header {
             || !self.dials.is_empty()
             || self.curves.is_some()
             || self.freeze.is_some()
+            || self.fold.is_some()
     }
 
     /// What the meter strip takes off the right edge of the band, in the
@@ -127,7 +131,7 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [self.mute, self.solo, self.curves, self.freeze]
+        let toggles = [self.mute, self.solo, self.curves, self.freeze, self.fold]
             .iter()
             .filter(|t| t.is_some())
             .count();
@@ -153,6 +157,8 @@ pub struct HeaderParts {
     pub curves: Option<Rect>,
     /// The freeze toggle, when the track offers it.
     pub freeze: Option<Rect>,
+    /// The fold toggle, when the track is a folder that offers it.
+    pub fold: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
     /// [`HeaderPart`]: it is the one thing in the band a hand cannot press, so
     /// a press over it falls through to the band itself.
@@ -176,6 +182,8 @@ pub enum HeaderPart {
     /// **The freeze toggle**: the track played from a render of itself, or
     /// from its regions again.
     Freeze,
+    /// **The fold toggle** of a folder: the tracks it holds hidden or shown.
+    Fold,
     /// **The bottom edge of the band**, where a drag resizes the row -- the
     /// vertical zoom of one track, which is what a hand reaches for when one
     /// take needs to be read closely and the rest do not.
@@ -228,6 +236,7 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         dials: [None; MAX_DIALS],
         curves: None,
         freeze: None,
+        fold: None,
         meters,
     };
     // The control row needs a row of its own under the name; a track too short
@@ -266,6 +275,9 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.freeze.is_some() {
         parts.freeze = square(&mut x);
     }
+    if header.fold.is_some() {
+        parts.fold = square(&mut x);
+    }
     let _ = right;
     parts
 }
@@ -289,6 +301,8 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Curves)
     } else if over(parts.freeze) {
         Some(HeaderPart::Freeze)
+    } else if over(parts.fold) {
+        Some(HeaderPart::Fold)
     } else if band.contains(x, y) {
         Some(HeaderPart::Body)
     } else {
@@ -351,6 +365,15 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
         parts.freeze,
         header.freeze == Some(true),
         "F",
+        theme.selection,
+    );
+    // **`+` on a folded folder, `-` on an open one**: what a press does to
+    // the tracks it holds, shown or hidden
+    let folded = header.fold == Some(true);
+    toggle(
+        parts.fold,
+        folded,
+        if folded { "+" } else { "-" },
         theme.selection,
     );
     let mut d = Draw::new(mesh, m, theme);
