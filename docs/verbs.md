@@ -167,7 +167,7 @@ The verdict is one of three:
 | `multitrack` | `add_send` | `MultitrackEditor.add_send` | `MultitrackEditor.addSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `set_send` | `MultitrackEditor.set_send` | `MultitrackEditor.setSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
-| `multitrack` | `new_group` | `MultitrackEditor.new_group` | `MultitrackEditor.newGroup` | **api** — `new_group(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New group* |
+| `multitrack` | `new_bus` | `MultitrackEditor.new_bus` | `MultitrackEditor.newBus` | **api** — `new_bus(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New bus* |
 | `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=)`; on the structure, `Track.children` and `Track.route_children` |
 | `multitrack` | `fold` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | **api** — `fold(folder, folded=)`; the window's state, no edit; with no folder, every folder |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |

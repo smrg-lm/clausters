@@ -466,7 +466,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("add_send", &[], "Add a send"),
     verb("set_send", &[], "Set a send"),
     verb("remove_send", &[], "Remove a send"),
-    verb("new_group", &[], "New group from a send"),
+    verb("new_bus", &[], "New bus from a send"),
     verb("make_folder", &[], "Make a folder"),
     verb("fold", &[], "Fold or unfold the folders"),
     verb("solo_safe", &[], "Solo safe"),

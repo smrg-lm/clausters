@@ -1190,12 +1190,12 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **A new group from a send**: a bus, a track fed by it named `name`, and
-     * `track`'s send `send` turned to it (a new send after the fader when none
-     * is named). One edit.
+     * **A new bus from a send**: a bus, a track fed by it named `name` (`Bus N`
+     * when none is named), and `track`'s send `send` turned to it (a new send
+     * after the fader when none is named). One edit.
      */
-    newGroup(track: Track, options: { send?: number; name?: string } = {}): Promise<boolean> {
-        return this.mixerVerb("new_group", track, options);
+    newBus(track: Track, options: { send?: number; name?: string } = {}): Promise<boolean> {
+        return this.mixerVerb("new_bus", track, options);
     }
 
     /**

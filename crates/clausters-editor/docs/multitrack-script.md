@@ -467,7 +467,7 @@ The window's own verbs do what the mixer does:
 
 ```python
 editor.mixer_panel = True
-editor.new_group(track, name="Reverb")
+editor.new_bus(track, name="Reverb")
 editor.add_send(other, bus, tap="pre_fader", level=0.7)
 editor.set_output(other, bus)
 editor.solo_exclusive = True
@@ -477,7 +477,7 @@ editor.fold()
 
 ```javascript
 await editor.setMixerPanel(true);
-await editor.newGroup(track, { name: "Reverb" });
+await editor.newBus(track, { name: "Reverb" });
 await editor.addSend(other, bus, { tap: "pre_fader", level: 0.7 });
 await editor.setOutput(other, bus);
 await editor.setSoloExclusive(true);

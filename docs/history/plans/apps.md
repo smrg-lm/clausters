@@ -5940,3 +5940,27 @@ default and absolutely with a modifier, as the field does.
   over a real session at its own scale: every caption and value whole,
   the last strip inside its page, the tabs turning the page without
   moving the tracks, a group made and the Groups tab kept across it.
+- ✅ **The routing and the buses read wrong** *(2026-12-10, a live review
+  with the user)*. "New group" in a strip's "Add a send..." list makes a
+  bus named "Group 1", while the Groups section beside it means a link
+  between tracks. The list's prompt ("Add a send...") is offered as a
+  ticked choice of its own list. A bus's strip shows at its top a choice
+  named after the bus, with nothing saying what it is, where a track's
+  strip shows Regions. The routing grid offers a bus's cell to itself,
+  shows a VCA as a row (with a cell lit), though a VCA carries no audio,
+  and lights a track's output and its send the same way.
+  **Fixed 2026-12-10.** What was wrong: the mixer called a bus and the
+  track it feeds a group, in its menu, its verb (`new_group`) and the
+  names it gave (`Group 1`), beside the Groups that link tracks; a send
+  was added from a choice whose first option was its own prompt; a
+  strip's input and output were bare names; and the routing grid built a
+  cell for every destination, a bus's track to its own bus among them,
+  and a row for a VCA with no cells under it. Now a bus is a bus: the
+  verb is `new_bus` in both clients (`new_bus`, `newBus`), its entry
+  "New bus" and its names `Bus N`. **Add a send...** is a button that
+  opens a menu of a new bus and the buses there are. The input and the
+  output say what they are (`In: regions`, `In: Bus 1`, `Out: Master`).
+  The grid has no cell from a bus's track to its bus, no row for a VCA,
+  and says on each lit cell how the track reaches it, `Out` or `Send`.
+  Checked in a window: a send to a new bus from albanil's menu, the bus's
+  strip reading `In: Bus 1`, and the grid's `Out` and `Send`.

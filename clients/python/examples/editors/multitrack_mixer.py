@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""The mixer: two tracks, a reverb group fed by their sends, and the master.
+"""The mixer: two tracks, a reverb bus fed by their sends, and the master.
 
 Every track has a **strip**: what it is fed by (its regions, or a bus), its
 effects, its **sends** (its signal carried to a bus at a tap: before the
 effects, before the fader or after it), its pan, its fader and meter, its
 mute, solo and solo safe, and where its **output** goes (the master, or a
 bus). A **bus** of the session is what outputs and sends write and a track
-fed by it reads: a track fed by a bus is a **group**, or a return. The
+fed by it reads: a track fed by a bus is the **bus's track**, a return. The
 **master** sums every output that goes nowhere else, through its own
 effects, pan and fader. All of it is the document's: a save keeps it, and a
 fader moved in the mixer is the header's fader moved.
 
 The script sends a reverb (``verb``), renders two takes, places them on two
-tracks, and then, as a script: a group named *Reverb* made from a send of
+tracks, and then, as a script: a bus named *Reverb* made from a send of
 the first track, the reverb on it, the second track's send to it before
 its fader, and the master a little down. View > Mixer (``Alt+M``) shows the
 strips under the tracks; View > Routing (``Alt+R``) adds the grid of the
@@ -21,12 +21,12 @@ tracks against the master and the buses.
 What to do in the window:
 
 - **The same session by hand**: File > New, place the two takes, and in the
-  first strip's *Add a send...* choose *New group*; in the group's strip
+  first strip's *Add a send...* choose *New bus*; in the bus's strip
   insert the reverb (its effects button opens its chain); in the second
-  strip's *Add a send...* choose the group, then its tap *Pre fader*. Print
+  strip's *Add a send...* choose the bus, then its tap *Pre fader*. Print
   ``editor.multitrack.buses`` and the tracks' ``sends`` against this
   script's: the same routing.
-- **Solo** the first track: the group stays heard, since the track reaches
+- **Solo** the first track: the bus stays heard, since the track reaches
   it; the second track is silent. Track > Exclusive solo makes a second
   solo let go of the first.
 - **Move a fader** in the mixer: the header's moves with it, and Ctrl+Z
@@ -117,26 +117,26 @@ first, second = editor.multitrack.tracks
 
 # %% [markdown]
 # ## The routing, by a script
-# A group made from a send of the first track; the reverb on it; the second
+# A bus made from a send of the first track; the reverb on it; the second
 # track's send to it before its fader; the master a little down. Each is one
 # entry of the history.
 
 # %%
-editor.new_group(first, name="Reverb")
+editor.new_bus(first, name="Reverb")
 bus = editor.multitrack.buses[0]
-group = editor.multitrack.tracks[2]
-editor.insert_effect("verb", owner=group)
+bus_track = editor.multitrack.tracks[2]
+editor.insert_effect("verb", owner=bus_track)
 editor.add_send(second, bus.id, tap="pre_fader", level=0.7)
 editor.multitrack.master.level = 0.8
 print("buses:", editor.multitrack.buses)
-print("sends:", first.sends, second.sends, "group fed by", group.feed)
+print("sends:", first.sends, second.sends, "bus track fed by", bus_track.feed)
 
 editor.mixer_panel = True
 editor.transport.play()
 
 # %% [markdown]
 # ## A solo keeps its path
-# The first track soloed: the group it reaches is heard with it.
+# The first track soloed: the bus it reaches is heard with it.
 
 # %%
 first.soloed = True

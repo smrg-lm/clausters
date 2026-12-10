@@ -19,7 +19,7 @@
   </head>
   <body>
     <main>
-      <div id="note">The mixer: two tracks, a reverb group fed by their sends, and the
+      <div id="note">The mixer: two tracks, a reverb bus fed by their sends, and the
 master.
 
 Every track has a <b>strip</b>: what it is fed by (its regions, or a bus), its
@@ -27,13 +27,13 @@ effects, its <b>sends</b> (its signal carried to a bus at a tap: before the
 effects, before the fader or after it), its pan, its fader and meter, its mute,
 solo and solo safe, and where its <b>output</b> goes (the master, or a bus). A
 <b>bus</b> of the session is what outputs and sends write and a track fed by it
-reads: a track fed by a bus is a <b>group</b>, or a return. The <b>master</b>
+reads: a track fed by a bus is the <b>bus's track</b>, a return. The <b>master</b>
 sums every output that goes nowhere else, through its own effects, pan and
 fader. All of it is the document's: a save keeps it, and a fader moved in the
 mixer is the header's fader moved.
 
 The page sends a reverb (<code>verb</code>), renders two takes, places them on
-two tracks, and then, as a script: a group named <i>Reverb</i> made from a send
+two tracks, and then, as a script: a bus named <i>Reverb</i> made from a send
 of the first track, the reverb on it, the second track's send to it before its
 fader, and the master a little down. View &gt; Mixer (<code>Alt+M</code>) shows
 the strips under the tracks; View &gt; Routing (<code>Alt+R</code>) adds the
@@ -41,10 +41,10 @@ grid of the tracks against the master and the buses.
 
 What to do in the window: <b>the same session by hand</b> (File &gt; New, place
 the two takes, and in the first strip's <i>Add a send...</i> choose <i>New
-group</i>; in the group's strip insert the reverb, its effects button opening
-its chain; in the second strip's <i>Add a send...</i> choose the group, then its
+bus</i>; in the bus's strip insert the reverb, its effects button opening
+its chain; in the second strip's <i>Add a send...</i> choose the bus, then its
 tap <i>Pre fader</i>; the routing is this page's); <b>solo</b> the first track
-and the group stays heard, since the track reaches it, while the second track
+and the bus stays heard, since the track reaches it, while the second track
 is silent (Track &gt; Exclusive solo makes a second solo let go of the first);
 <b>move a fader</b> in the mixer and the header's moves with it, Ctrl+Z taking
 it back, and down to nothing the choice under the strip's meter set to <i>Pre
@@ -63,7 +63,7 @@ to every folder), no edit and nothing heard otherwise.</div>
     <!--
       The web sibling of clients/python/examples/editors/multitrack_mixer.py,
       call for call: the same reverb sent, the same takes rendered offline and
-      written as the same files, the same multitrack saved, the same group,
+      written as the same files, the same multitrack saved, the same bus,
       send and master level. The files are in the page's own storage (the
       origin private file system, `opfs`), under out/.
 
@@ -147,23 +147,23 @@ to every folder), no edit and nothing heard otherwise.</div>
         const second = editor.multitrack.tracks.item(1);
 
         // ---- the routing, by a script ----
-        // A group made from a send of the first track; the reverb on it; the
+        // A bus made from a send of the first track; the reverb on it; the
         // second track's send to it before its fader; the master a little
         // down. Each is one entry of the history.
-        await editor.newGroup(first, { name: "Reverb" });
+        await editor.newBus(first, { name: "Reverb" });
         const bus = editor.multitrack.buses[0];
-        const group = editor.multitrack.tracks.item(2);
-        await editor.insertEffect("verb", { owner: group });
+        const busTrack = editor.multitrack.tracks.item(2);
+        await editor.insertEffect("verb", { owner: busTrack });
         await editor.addSend(second, bus.id, { tap: "pre_fader", level: 0.7 });
         editor.multitrack.master.level = 0.8;
         log(`buses: ${JSON.stringify(editor.multitrack.buses)}`);
-        log(`sends: ${JSON.stringify(first.sends)} ${JSON.stringify(second.sends)} group fed by ${group.feed}`);
+        log(`sends: ${JSON.stringify(first.sends)} ${JSON.stringify(second.sends)} bus track fed by ${busTrack.feed}`);
 
         await editor.setMixerPanel(true);
         await editor.transport.play();
 
         // ---- a solo keeps its path ----
-        // The first track soloed: the group it reaches is heard with it.
+        // The first track soloed: the bus it reaches is heard with it.
         first.soloed = true;
 
         log("move a fader in the mixer, solo a track, open View > Routing");

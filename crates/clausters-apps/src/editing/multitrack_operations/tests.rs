@@ -3454,13 +3454,8 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     );
     f.gesture(39, 31, "routing_panel", json!([]));
 
-    // a group from a send of the first track, by a script
-    f.gesture(
-        39,
-        4,
-        "new_group",
-        json!([{"track": a.0, "name": "Reverb"}]),
-    );
+    // a bus from a send of the first track, by a script
+    f.gesture(39, 4, "new_bus", json!([{"track": a.0, "name": "Reverb"}]));
     let multitrack = f.editor().multitrack().clone();
     let bus = multitrack.buses[0].id;
     assert_eq!(multitrack.buses[0].name.as_deref(), Some("Reverb"));
@@ -3473,7 +3468,48 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!(tracks(&f).len(), 2);
     f.import(json!({"verb": "redo"}));
 
-    // the second track's send, before the fader
+    // **a strip's sends are added from a menu**, its caption no entry of it:
+    // a new bus, or the bus there is; the strip says what it reads and
+    // where it goes
+    f.gesture(39, 40, "routing_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    let adds = find(&window, &|n| n["id"] == ids["mx:1:send"]).expect("the send's button");
+    assert_eq!(adds["type"], "button");
+    assert_eq!(adds["label"], "Add a send...");
+    let entries: Vec<&str> = adds["menu"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(entries, ["New bus", "Reverb"]);
+    let input = find(&window, &|n| n["id"] == ids["mx:2:input"]).expect("the bus track's input");
+    assert_eq!(
+        input["options"][input["index"].as_u64().unwrap() as usize],
+        "In: Reverb"
+    );
+    let output = find(&window, &|n| n["id"] == ids["mx:0:output"]).expect("an output");
+    assert_eq!(output["options"][0], "Out: Master");
+    // the routing grid says how a cell is reached, and has no cell from the
+    // bus's track to its own bus
+    let cell = find(&window, &|n| n["id"] == ids["mx:r0:1"]).expect("a cell");
+    assert_eq!(
+        (cell["value"].clone(), cell["label"].clone()),
+        (json!(1), json!("Send"))
+    );
+    let cell = find(&window, &|n| n["id"] == ids["mx:r0:0"]).expect("a cell");
+    assert_eq!(cell["label"], "Out");
+    assert!(
+        find(&window, &|n| n["id"] == ids["mx:r2:1"]).is_none(),
+        "no cell to itself"
+    );
+    f.gesture(39, 41, "routing_panel", json!([]));
+
+    // the second track's send, before the fader, from its menu
+    f.gesture(ids["mx:1:send"], 5, "menu", json!(["send_to:0"]));
+    let send = &tracks(&f)[1].sends[0];
+    assert_eq!(send.to, bus, "the bus picked");
+    f.import(json!({"verb": "undo"}));
     f.gesture(
         39,
         5,

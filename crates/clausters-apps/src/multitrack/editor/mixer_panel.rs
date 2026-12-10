@@ -51,7 +51,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "add_send",
     "set_send",
     "remove_send",
-    "new_group",
+    NEW_BUS_VERB,
     "make_folder",
     FOLD_VERB,
     "solo_safe",
@@ -84,6 +84,10 @@ const FADER_HEIGHT: f64 = 120.0;
 
 const PREFIX: &str = "mx";
 const PAGE: &str = "mx:page";
+/// **The verb that makes a bus from a send**, also the send menu's entry.
+pub const NEW_BUS_VERB: &str = "new_bus";
+/// A send menu's entry for a bus there is: this, then the bus's index.
+const SEND_TO: &str = "send_to:";
 /// **The panel's tabs**: the mixer, the routing grid when it is shown, the
 /// groups, one page at a time on one stack ([`PAGES`]), so the panel is as
 /// tall as its tallest page whichever is shown.
@@ -480,12 +484,21 @@ impl MultitrackEditor {
             ));
         }
         // each strip
-        let mut inputs = vec!["Regions".to_string()];
-        inputs.extend(labels.iter().cloned());
-        let mut outputs = vec!["Master".to_string()];
-        outputs.extend(labels.iter().cloned());
-        let mut adds = vec!["Add a send...".to_string(), "New group".to_string()];
-        adds.extend(labels.iter().cloned());
+        // **what a strip's input and output are**, said on each choice: a
+        // bus's track reads its bus where a track reads its regions
+        let mut inputs = vec!["In: regions".to_string()];
+        inputs.extend(labels.iter().map(|l| format!("In: {l}")));
+        let mut outputs = vec!["Out: Master".to_string()];
+        outputs.extend(labels.iter().map(|l| format!("Out: {l}")));
+        // **a send is added from a menu**: a new bus, or one there is; the
+        // button's caption is what it does, never one of its entries
+        let mut adds = vec![json!({"label": "New bus", "verb": NEW_BUS_VERB})];
+        adds.extend(
+            labels
+                .iter()
+                .enumerate()
+                .map(|(i, l)| json!({"label": l, "verb": format!("{SEND_TO}{i}")})),
+        );
         let bus_index = |id: NodeId| buses.iter().position(|b| b.id == id);
         let vcas = self.vca_tracks();
         for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
@@ -529,8 +542,8 @@ impl MultitrackEditor {
             ));
             out.push((
                 at("send"),
-                "choice",
-                props(&[("options", json!(adds)), ("index", json!(0))]),
+                "button",
+                props(&[("label", json!("Add a send...")), ("menu", json!(adds))]),
             ));
             for (k, send) in track.sends.iter().take(SENDS).enumerate() {
                 let to = bus_index(send.to).map_or_else(|| "?".to_string(), |i| labels[i].clone());
@@ -609,16 +622,27 @@ impl MultitrackEditor {
             // the routing grid's row: the master, then each bus
             if self.routing_panel {
                 for c in 0..DESTINATIONS.min(buses.len() + 1) {
-                    let on = if c == 0 {
-                        track.output.is_none()
-                    } else {
-                        let bus = buses[c - 1].id;
-                        track.output == Some(bus) || track.sends.iter().any(|s| s.to == bus)
+                    let dest = (c > 0).then(|| buses[c - 1].id);
+                    // **no cell to itself**: a bus's track reads that bus
+                    if dest.is_some() && track.feed.bus() == dest {
+                        continue;
+                    }
+                    // **how it reaches it**, said on the cell: its output or
+                    // a send
+                    let by_output = track.output == dest;
+                    let by_send = dest.is_some_and(|bus| track.sends.iter().any(|s| s.to == bus));
+                    let how = match (by_output, by_send) {
+                        (true, _) => "Out",
+                        (false, true) => "Send",
+                        (false, false) => "",
                     };
                     out.push((
                         cell_name(n, c),
                         "toggle",
-                        props(&[("value", json!(u8::from(on)))]),
+                        props(&[
+                            ("value", json!(u8::from(by_output || by_send))),
+                            ("label", json!(how)),
+                        ]),
                     ));
                 }
             }
@@ -771,13 +795,21 @@ impl MultitrackEditor {
         let head = |text: String| json!({"type": "label", "text": text, "muted": 1});
         let mut grid = vec![head("From / To".into()), head("Master".into())];
         grid.extend(bus_labels(&buses).into_iter().take(columns - 1).map(head));
+        let vcas = self.vca_tracks();
         for (n, (_, track)) in page.iter().enumerate() {
+            // a VCA carries no audio, and reaches nothing
+            if vcas.contains(&track.id) {
+                continue;
+            }
             grid.push(json!({"type": "label", "text": picture::label(track)}));
-            grid.extend((0..columns).filter_map(|c| widget(&cell_name(n, c))));
+            // a cell that is not there (a bus to itself) keeps its place
+            grid.extend((0..columns).map(|c| {
+                widget(&cell_name(n, c)).unwrap_or_else(|| json!({"type": "label", "text": ""}))
+            }));
         }
         vec![
             json!({"type": "label", "muted": 1,
-                "text": "A lit cell: the track reaches it, by its output or a send"}),
+                "text": "A lit cell: the track reaches it, by its output (Out) or a send (Send)"}),
             crate::panels::unstretched(
                 json!({"type": "layout", "flow": "grid", "cols": columns + 1, "margin": 0,
                     "gap": 4, "hug": true, "children": grid}),
@@ -943,18 +975,23 @@ impl MultitrackEditor {
                 self.tracks_with(id, |t| t.output = output)
                     .map(|p| (vec![p], "set a track's output"))
             }
-            "send" => match index? {
-                0 => return Some((None, Vec::new())),
-                1 => return Some(self.new_group(id, None, None, out)),
-                i => {
-                    let to = bus_at(i - 1)?;
-                    self.tracks_with(id, |t| {
-                        let send = Send::new(mint_send(&t.sends), to);
-                        t.sends.push(send);
-                    })
-                    .map(|p| (vec![p], "add a send"))
+            // **an entry of the send's menu**: a new bus, or a bus there is
+            "send" => {
+                if tag != "menu" {
+                    return Some((None, Vec::new()));
                 }
-            },
+                let picked = values.first().and_then(Value::as_str)?;
+                if picked == NEW_BUS_VERB {
+                    return Some(self.new_bus(id, None, None, out));
+                }
+                let i: usize = picked.strip_prefix(SEND_TO)?.parse().ok()?;
+                let to = buses.get(i)?.id;
+                self.tracks_with(id, |t| {
+                    let send = Send::new(mint_send(&t.sends), to);
+                    t.sends.push(send);
+                })
+                .map(|p| (vec![p], "add a send"))
+            }
             "pan" => {
                 let pan = value?;
                 self.tracks_with(id, |t| t.pan = pan)
@@ -1112,10 +1149,10 @@ impl MultitrackEditor {
         }
     }
 
-    /// **A new group from a send**: a bus, a track fed by it, and the
+    /// **A new bus from a send**: a bus, a track fed by it, and the
     /// track's send `send` turned to it (a new send after the fader when
     /// none is named), one edit.
-    fn new_group(
+    fn new_bus(
         &mut self,
         id: NodeId,
         send: Option<u64>,
@@ -1136,7 +1173,7 @@ impl MultitrackEditor {
         let bus = NodeId(fresh + 2);
         let name = name.unwrap_or_else(|| {
             (1..)
-                .map(|n| format!("Group {n}"))
+                .map(|n| format!("Bus {n}"))
                 .find(|n| !buses.iter().any(|b| b.name.as_deref() == Some(n)))
                 .expect("a number no bus is called by")
         });
@@ -1371,13 +1408,13 @@ impl MultitrackEditor {
                     "remove a send",
                 )
             }),
-            "new_group" => {
+            NEW_BUS_VERB => {
                 if let Some(s) = args.send
                     && let Err(why) = send_at(Some(s))
                 {
                     return (Some(why), Vec::new());
                 }
-                return self.new_group(id, args.send, args.name, out);
+                return self.new_bus(id, args.send, args.name, out);
             }
             "solo_safe" => {
                 let safe = args.safe.unwrap_or(!track.solo_safe);

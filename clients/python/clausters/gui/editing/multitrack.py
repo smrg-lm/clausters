@@ -990,11 +990,12 @@ class MultitrackEditor(Marking, HostedEditor):
         """**Send** ``send`` **of** ``track`` removed: one edit."""
         return self._mixer_verb("remove_send", track, send=int(send))
 
-    def new_group(self, track, *, send: "int | None" = None, name: "str | None" = None) -> bool:
-        """**A new group from a send**: a bus, a track fed by it named
-        ``name``, and ``track``'s send ``send`` turned to it (a new send
-        after the fader when none is named). One edit."""
-        return self._mixer_verb("new_group", track, send=send, name=name)
+    def new_bus(self, track, *, send: "int | None" = None, name: "str | None" = None) -> bool:
+        """**A new bus from a send**: a bus, a track fed by it named
+        ``name`` (``Bus N`` when none is named), and ``track``'s send
+        ``send`` turned to it (a new send after the fader when none is
+        named). One edit."""
+        return self._mixer_verb("new_bus", track, send=send, name=name)
 
     def make_folder(self, tracks=None, *, name: "str | None" = None) -> bool:
         """**A folder over** ``tracks`` (those of the boxes held when none

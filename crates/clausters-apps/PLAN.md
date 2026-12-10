@@ -3762,16 +3762,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The routing and the buses read wrong** *(2026-12-10, a live review
-  with the user)*. "New group" in a strip's "Add a send..." list makes a
-  bus named "Group 1", while the Groups section beside it means a link
-  between tracks. The list's prompt ("Add a send...") is offered as a
-  ticked choice of its own list. A bus's strip shows at its top a choice
-  named after the bus, with nothing saying what it is, where a track's
-  strip shows Regions. The routing grid offers a bus's cell to itself,
-  shows a VCA as a row (with a cell lit), though a VCA carries no audio,
-  and lights a track's output and its send the same way.
-
 - ⬜ **A track's header is not the track's handle** *(2026-12-10, a live
   review with the user)*. **What is wanted:**
   - **Tracks are selected by their headers.** Grouping asked for boxes

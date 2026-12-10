@@ -263,8 +263,10 @@ and each change is one step of the history.
   effects panel.
 - **Sends**: each send carries the track to a bus at its own level, with
   its **tap**: *Pre effects*, *Pre fader* (heard whatever the fader says)
-  or *Post fader*. **Add a send...** adds one to a bus, or **New group**:
-  a bus, a track fed by it, and the send to it, in one step.
+  or *Post fader*. **Add a send...** opens a menu: a bus there is, or
+  **New bus**: a bus, a track fed by it, and the send to it, in one step.
+  A strip says what it reads (*In: regions*, or a bus's track *In:* its
+  bus) and where it goes (*Out: Master*, or a bus).
 - **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
   silences it), and the **fader** beside the **meter**. The choice under
   them is where the meter reads the track, at the taps a send reads at:
