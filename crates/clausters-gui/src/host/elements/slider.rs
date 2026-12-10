@@ -15,7 +15,7 @@ use crate::host::graphics::controls;
 use crate::host::graphics::controls::{slider_across, slider_thick};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
+    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Range, parse};
@@ -198,7 +198,15 @@ impl Element for Slider {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        Events::none()
+        control::let_go(&self.range)
+    }
+
+    fn needs(&self) -> Needs {
+        control::needs(&self.range)
+    }
+
+    fn tick(&mut self, live: &Live) -> bool {
+        control::follow(&mut self.range, live, self.drag.held())
     }
 
     fn accepts_focus(&self) -> bool {
@@ -215,7 +223,7 @@ impl Element for Slider {
 
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        Some(control::wheel(&mut self.range, delta.1, input.mods))
+        control::wheel(&mut self.range, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`).
@@ -355,5 +363,53 @@ mod tests {
         // and as its grip alone with none
         let bare = from_props(&props(r#"{"vertical":1,"readout":0}"#));
         assert_eq!(bare.natural(&m, 1.0), (Some(slider_across(&m)), None));
+    }
+
+    /// **A slider that reads a bus** stands where the bus is while no hand
+    /// holds it, stands where the hand puts it while one does, says
+    /// `"release"` as the hand lets go, and takes no wheel: one view of a
+    /// parameter something else drives.
+    #[test]
+    fn a_slider_that_reads_a_bus_follows_it_and_says_when_it_is_let_go() {
+        struct Bus;
+        impl crate::host::seams::BusSource for Bus {
+            fn control(&self, index: usize) -> f32 {
+                if index == 30 { 0.75 } else { 0.0 }
+            }
+            fn level(&self, _bus: i32) -> f32 {
+                0.0
+            }
+        }
+        let histories = std::collections::HashMap::new();
+        let live = Live {
+            bus: Some(&Bus),
+            sample_rate: 48_000.0,
+            dt: 0.016,
+            histories: &histories,
+        };
+        let m = Metrics::default();
+        let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 200.0, 40.0);
+        let mut s = from_props(&props(r#"{"value": 0.2, "reads": 30}"#));
+        assert_eq!(s.needs().buses, vec![30], "it asks for its bus");
+        assert!(s.tick(&live), "and moved to it");
+        assert_eq!(s.range.value, 0.75);
+
+        s.press((20.0, 20.0), &input(&m, rect));
+        let hand = s.range.value;
+        assert!(!s.tick(&live), "a held control is the hand's");
+        assert_eq!(s.range.value, hand);
+        let mut let_go = s.release((20.0, 20.0), true, &input(&m, rect));
+        assert_eq!(
+            let_go.take_interface(),
+            vec![vec![OscType::String("release".into())]]
+        );
+        assert!(s.tick(&live), "and the bus's again");
+        assert!(
+            s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect))
+                .is_none(),
+            "no wheel: it has no let-go"
+        );
+        let plain = from_props(&props(r#"{"value": 0.2}"#));
+        assert!(plain.needs().buses.is_empty());
     }
 }

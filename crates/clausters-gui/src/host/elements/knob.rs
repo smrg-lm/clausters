@@ -19,7 +19,7 @@ use crate::host::graphics::controls::knob_h;
 use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
+    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, Verb,
 };
 use crate::host::widget::size::{Natural, body_inset};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
@@ -155,7 +155,15 @@ impl Element for Knob {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        Events::none()
+        control::let_go(&self.range)
+    }
+
+    fn needs(&self) -> Needs {
+        control::needs(&self.range)
+    }
+
+    fn tick(&mut self, live: &Live) -> bool {
+        control::follow(&mut self.range, live, self.drag.held())
     }
 
     fn accepts_focus(&self) -> bool {
@@ -172,7 +180,7 @@ impl Element for Knob {
 
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        Some(control::wheel(&mut self.range, delta.1, input.mods))
+        control::wheel(&mut self.range, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`).

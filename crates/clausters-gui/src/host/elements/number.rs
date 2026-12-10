@@ -21,7 +21,7 @@ use crate::host::graphics::controls::field_h;
 use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Verb,
+    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
@@ -193,7 +193,19 @@ impl Element for Number {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        Events::none()
+        control::let_go(&self.range)
+    }
+
+    fn needs(&self) -> Needs {
+        control::needs(&self.range)
+    }
+
+    fn tick(&mut self, live: &Live) -> bool {
+        control::follow(
+            &mut self.range,
+            live,
+            self.drag.held() || self.typed.is_some(),
+        )
     }
 
     fn accepts_focus(&self) -> bool {
@@ -209,6 +221,10 @@ impl Element for Number {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
+        // a field that reads a bus is moved by a hand on it (`control::let_go`)
+        if self.range.reads.is_some() {
+            return None;
+        }
         match key {
             Key::Char(c) if c.is_ascii_digit() || matches!(c, '.' | ',' | '-') => {
                 let c = if *c == ',' { '.' } else { *c };
@@ -241,7 +257,7 @@ impl Element for Number {
 
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     fn wheel(&mut self, _at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
-        Some(control::wheel(&mut self.range, delta.1, input.mods))
+        control::wheel(&mut self.range, delta.1, input.mods)
     }
 
     /// Copy and paste of the value (`control::clip_verb`); a paste drops

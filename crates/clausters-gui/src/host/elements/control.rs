@@ -30,7 +30,7 @@ use serde_json::Value;
 
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
-use crate::host::widget::element::{Claim, Events, Input, Key, KeyInput, Mods, Verb};
+use crate::host::widget::element::{Claim, Events, Input, Key, KeyInput, Live, Mods, Needs, Verb};
 use crate::host::widget::{Range, parse};
 use clausters_gui_draw::rect::Rect;
 
@@ -46,6 +46,10 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
         "default" => {
             r.default = v.as_f64().map(|d| d as f32);
             v.is_null() || r.default.is_some()
+        }
+        "reads" => {
+            r.reads = v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32);
+            v.is_null() || v.as_i64().is_some()
         }
         "label" => parse::set_label(&mut r.label, v),
         "text_size" => parse::set_size(&mut r.text_size, v),
@@ -66,6 +70,44 @@ pub(super) fn reset(r: &mut Range, input: &Input) -> Option<Claim> {
     Some(Claim::value(OscType::Float(r.value)))
 }
 
+/// **A control that reads a bus** (`reads`) asks for it each frame, as a
+/// control-rate meter does, and costs no message.
+pub(super) fn needs(r: &Range) -> Needs {
+    Needs {
+        buses: r.reads.into_iter().collect(),
+        ..Needs::default()
+    }
+}
+
+/// **It stands where its bus is**, unless a hand holds it (`held`): then it
+/// stands where the hand puts it, and the owner hears that until the hand
+/// lets go ([`let_go`]). The value is drawn as read, as a value sent is.
+/// Whether the picture moved.
+pub(super) fn follow(r: &mut Range, live: &Live, held: bool) -> bool {
+    let Some(bus) = r.reads.filter(|_| !held && live.bus.is_some()) else {
+        return false;
+    };
+    let value = live.control(bus);
+    if !value.is_finite() || value == r.value {
+        return false;
+    }
+    r.value = value;
+    true
+}
+
+/// **What a hand letting go of a control says**: nothing, or `"release"`
+/// for one that reads a bus, whose owner gave the hand what the bus drives
+/// only while it holds the control. The wheel, the keys and a paste have no
+/// let-go, so such a control takes none of them ([`key`], [`wheel`],
+/// [`clip_verb`]): it is moved by a hand on it.
+pub(super) fn let_go(r: &Range) -> Events {
+    if r.reads.is_some() {
+        Events::none().and_interface(vec![OscType::String("release".into())])
+    } else {
+        Events::none()
+    }
+}
+
 /// A control's current value, as `/gui_event` and `/gui_query` carry it.
 pub(super) fn value(r: &Range) -> Option<OscType> {
     Some(OscType::Float(r.value))
@@ -84,6 +126,11 @@ pub(super) fn info(r: &Range) -> Vec<(String, Value)> {
 pub(super) struct Track(Option<(Rect, bool)>);
 
 impl Track {
+    /// Whether a hand holds it.
+    pub(super) fn held(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Takes the press: the value jumps to where it landed and the groove is
     /// held. `body` is the track the *renderer* drew, so the grab and the
     /// picture cannot disagree about where the value is.
@@ -141,6 +188,11 @@ pub(super) struct Anchor {
 }
 
 impl Dial {
+    /// Whether a hand holds it.
+    pub(super) fn held(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Takes the press and anchors on it. Nothing is reported -- the press alone
     /// changes no value, and a knob that emitted on every click would send a
     /// value nobody turned.
@@ -188,6 +240,11 @@ impl Dial {
 pub(super) struct Scrub(Option<(f64, f32, Mods)>);
 
 impl Scrub {
+    /// Whether a hand holds it.
+    pub(super) fn held(&self) -> bool {
+        self.0.is_some()
+    }
+
     pub(super) fn press(&mut self, r: &Range, at: (f64, f64), mods: Mods) -> Claim {
         self.0 = Some((at.1, r.fraction(), mods));
         Claim::take()
@@ -233,6 +290,9 @@ impl Scrub {
 /// travel where it does not -- measured along the travel rather than the range,
 /// so a curved control steps evenly on screen. Shift takes ten at a time.
 pub(super) fn key(r: &mut Range, key: &Key, mods: Mods) -> Option<Events> {
+    if r.reads.is_some() {
+        return None;
+    }
     let span = (r.max - r.min).abs();
     let unit = if r.step > 0.0 && span > 0.0 {
         // One step of the grid, in travel: exact for a linear control.
@@ -256,7 +316,10 @@ pub(super) fn key(r: &mut Range, key: &Key, mods: Mods) -> Option<Events> {
 /// **The wheel over a ranged control**: a notch is one step of the arrow keys
 /// (`key`), up for up; Shift takes ten. A touchpad's fraction of a notch moves
 /// it by that fraction, so a slow swipe is fine and a fast one is fast.
-pub(super) fn wheel(r: &mut Range, steps: f64, mods: Mods) -> Events {
+pub(super) fn wheel(r: &mut Range, steps: f64, mods: Mods) -> Option<Events> {
+    if r.reads.is_some() {
+        return None;
+    }
     let span = (r.max - r.min).abs();
     let unit = if r.step > 0.0 && span > 0.0 {
         (r.step / span).min(1.0)
@@ -270,9 +333,9 @@ pub(super) fn wheel(r: &mut Range, steps: f64, mods: Mods) -> Events {
     // a whole notch always moves it.
     if r.value == before && r.step > 0.0 && steps.abs() >= 1.0 {
         let dir = if steps > 0.0 { Key::Up } else { Key::Down };
-        return key(r, &dir, Mods::default()).unwrap_or_default();
+        return Some(key(r, &dir, Mods::default()).unwrap_or_default());
     }
-    Events::value(OscType::Float(r.value))
+    Some(Events::value(OscType::Float(r.value)))
 }
 
 /// The control body of a placement, at the size table and text size the
@@ -318,6 +381,10 @@ pub(super) fn clip_verb(r: &mut Range, verb: Verb, input: &mut KeyInput) -> Opti
             input.clipboard.set_text(&copied(r.value));
             Some(Events::none())
         }
+        Verb::Paste if r.reads.is_some() => Some(Events::refused(
+            "paste",
+            "it shows what drives it: hold it by hand",
+        )),
         Verb::Paste => Some(match pasted(input.clipboard) {
             Ok(v) => {
                 r.set_value(v);
@@ -374,6 +441,7 @@ mod tests {
             exponential: false,
             step,
             default: None,
+            reads: None,
             label: None,
             text_size: 2.0,
         }

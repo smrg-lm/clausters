@@ -17,6 +17,7 @@ use clausters_core::graphs::mixer::{GAIN, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::picture;
 use clausters_document::multitrack::routing::mint_send;
+use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
 
 /// The verb that shows and hides the mixer, View > Mixer.
@@ -455,25 +456,31 @@ impl MultitrackEditor {
         out.push((
             format!("{MASTER}:pan"),
             "knob",
-            props(&[
-                ("label", json!("Pan")),
-                ("min", json!(pan_min)),
-                ("max", json!(pan_max)),
-                ("value", json!(master.pan)),
-                ("default", json!(pan_default)),
-            ]),
+            self.viewing(
+                &Parameter::strip(ChainOwner::Master, PAN),
+                props(&[
+                    ("label", json!("Pan")),
+                    ("min", json!(pan_min)),
+                    ("max", json!(pan_max)),
+                    ("value", json!(master.pan)),
+                    ("default", json!(pan_default)),
+                ]),
+            ),
         ));
         out.push((
             format!("{MASTER}:level"),
             "slider",
-            props(&[
-                ("vertical", json!(1)),
-                ("tip", json!("Level")),
-                ("min", json!(gain_min)),
-                ("max", json!(gain_max)),
-                ("value", json!(master.level)),
-                ("default", json!(gain_default)),
-            ]),
+            self.viewing(
+                &Parameter::strip(ChainOwner::Master, GAIN),
+                props(&[
+                    ("vertical", json!(1)),
+                    ("tip", json!("Level")),
+                    ("min", json!(gain_min)),
+                    ("max", json!(gain_max)),
+                    ("value", json!(master.level)),
+                    ("default", json!(gain_default)),
+                ]),
+            ),
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
@@ -526,14 +533,17 @@ impl MultitrackEditor {
                 out.push((
                     at("level"),
                     "slider",
-                    props(&[
-                        ("vertical", json!(1)),
-                        ("tip", json!("Level")),
-                        ("min", json!(gain_min)),
-                        ("max", json!(gain_max)),
-                        ("value", json!(picture::level_of(&track))),
-                        ("default", json!(gain_default)),
-                    ]),
+                    self.viewing(
+                        &Parameter::strip(ChainOwner::Track(track.id), GAIN),
+                        props(&[
+                            ("vertical", json!(1)),
+                            ("tip", json!("Level")),
+                            ("min", json!(gain_min)),
+                            ("max", json!(gain_max)),
+                            ("value", json!(picture::level_of(&track))),
+                            ("default", json!(gain_default)),
+                        ]),
+                    ),
                 ));
                 for (part, label, tip, on) in [
                     ("mute", "M", "Mute", track.muted),
@@ -575,13 +585,16 @@ impl MultitrackEditor {
                 out.push((
                     send_name(n, k),
                     "knob",
-                    props(&[
-                        ("label", json!(format!("To {to}"))),
-                        ("min", json!(gain_min)),
-                        ("max", json!(gain_max)),
-                        ("value", json!(send.level)),
-                        ("default", json!(gain_default)),
-                    ]),
+                    self.viewing(
+                        &Parameter::send(track.id, send.id, GAIN),
+                        props(&[
+                            ("label", json!(format!("To {to}"))),
+                            ("min", json!(gain_min)),
+                            ("max", json!(gain_max)),
+                            ("value", json!(send.level)),
+                            ("default", json!(gain_default)),
+                        ]),
+                    ),
                 ));
                 let tap = TAPS.iter().position(|(_, t)| *t == send.tap).unwrap_or(2);
                 out.push((
@@ -597,25 +610,31 @@ impl MultitrackEditor {
             out.push((
                 at("pan"),
                 "knob",
-                props(&[
-                    ("label", json!("Pan")),
-                    ("min", json!(pan_min)),
-                    ("max", json!(pan_max)),
-                    ("value", json!(track.pan)),
-                    ("default", json!(pan_default)),
-                ]),
+                self.viewing(
+                    &Parameter::strip(ChainOwner::Track(track.id), PAN),
+                    props(&[
+                        ("label", json!("Pan")),
+                        ("min", json!(pan_min)),
+                        ("max", json!(pan_max)),
+                        ("value", json!(track.pan)),
+                        ("default", json!(pan_default)),
+                    ]),
+                ),
             ));
             out.push((
                 at("level"),
                 "slider",
-                props(&[
-                    ("vertical", json!(1)),
-                    ("tip", json!("Level")),
-                    ("min", json!(gain_min)),
-                    ("max", json!(gain_max)),
-                    ("value", json!(picture::level_of(&track))),
-                    ("default", json!(gain_default)),
-                ]),
+                self.viewing(
+                    &Parameter::strip(ChainOwner::Track(track.id), GAIN),
+                    props(&[
+                        ("vertical", json!(1)),
+                        ("tip", json!("Level")),
+                        ("min", json!(gain_min)),
+                        ("max", json!(gain_max)),
+                        ("value", json!(picture::level_of(&track))),
+                        ("default", json!(gain_default)),
+                    ]),
+                ),
             ));
             let (bus, channels) = self.meter_of(track.id.0);
             out.push((at("meter"), "meter", meter(bus, channels)));
@@ -690,6 +709,38 @@ impl MultitrackEditor {
         }
         out.extend(self.groups_shown());
         out
+    }
+
+    /// **A control over `parameter`**, with what every view of it shows:
+    /// over a parameter a curve drives, it reads the curve's bus (`reads`)
+    /// and has no default, since a hand on it holds the parameter rather
+    /// than setting it ([`Self::hold`]).
+    fn viewing(&self, parameter: &Parameter, mut props: Map<String, Value>) -> Map<String, Value> {
+        if let Some(bus) = self.reads(parameter) {
+            props.insert("reads".into(), json!(bus));
+            props.remove("default");
+        }
+        props
+    }
+
+    /// **The parameter a strip's continuous control is a view of**: `who`'s
+    /// (`m` the master, a number a strip of the page) `part`; `None` for a
+    /// part that is no parameter.
+    fn strip_parameter(&self, who: &str, part: &str) -> Option<Parameter> {
+        let port = |part: &str| match part {
+            "pan" => Some(PAN),
+            "level" => Some(GAIN),
+            _ => None,
+        };
+        if who == "m" {
+            return Some(Parameter::strip(ChainOwner::Master, port(part)?));
+        }
+        let (_, track) = self.mixer_page().get(who.parse::<usize>().ok()?)?.clone();
+        if let Some(k) = part.strip_prefix('s') {
+            let send = track.sends.get(k.parse::<usize>().ok()?)?;
+            return Some(Parameter::send(track.id, send.id, GAIN));
+        }
+        Some(Parameter::strip(ChainOwner::Track(track.id), port(part)?))
     }
 
     /// The tracks that are a VCA's.
@@ -963,6 +1014,17 @@ impl MultitrackEditor {
         }
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
+        // **a hand on a view of a parameter a curve drives holds it**, as a
+        // header's dial does: the value while it holds, nothing as it lets go
+        if let Some(parameter) = self.strip_parameter(who, part).filter(|p| self.driven(p)) {
+            let held = if tag == "release" {
+                None
+            } else {
+                Some(value? as f32)
+            };
+            self.hold(parameter, held, out);
+            return Some((None, Vec::new()));
+        }
         // **a strip's chain button** shows the chain, on its click alone
         if part == "fx" && !crate::panels::clicked(tag) {
             return Some((None, Vec::new()));

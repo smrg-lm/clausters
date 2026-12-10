@@ -1753,6 +1753,11 @@ impl Range {
                 .get("default")
                 .and_then(Value::as_f64)
                 .map(|v| v as f32),
+            reads: props
+                .get("reads")
+                .and_then(Value::as_i64)
+                .filter(|bus| *bus >= 0)
+                .map(|bus| bus as i32),
             label: label(props),
             text_size: text_size(props),
         }

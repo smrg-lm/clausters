@@ -97,6 +97,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .get("automated")
             .map(parse_automated)
             .unwrap_or_default(),
+        reads: parse_reads(props),
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
         routes: props.get("routes").map(parse_routes).unwrap_or_default(),
@@ -217,6 +218,26 @@ pub(crate) struct TrackMeter {
     pub(super) mark: i32,
     /// How many channels the track has, which is how long each run is.
     pub(super) channels: usize,
+}
+
+/// The `reads` prop: the flat `track port bus` triple array, the bus each
+/// dial over a curve reads (the curve's, what is heard).
+pub(super) fn parse_reads(props: &Map<String, Value>) -> HashMap<(String, String), i32> {
+    let Some(Value::Array(items)) = props.get("reads") else {
+        return HashMap::new();
+    };
+    items
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter_map(|c| {
+            let bus = c[2].as_i64().filter(|b| *b >= 0)? as i32;
+            Some((
+                (c[0].as_str()?.to_string(), c[1].as_str()?.to_string()),
+                bus,
+            ))
+        })
+        .collect()
 }
 
 /// The `meters` prop: the flat `track level mark channels` quadruple array.
@@ -907,6 +928,10 @@ impl Multitrack {
             // should have had.
             "meters" => {
                 self.meters = parse_meters(&parse::as_array_props("meters", v));
+                true
+            }
+            "reads" => {
+                self.reads = parse_reads(&parse::as_array_props("reads", v));
                 true
             }
             "gap" => {

@@ -4228,6 +4228,65 @@ fn a_hand_in_touch_writes_the_curve_it_holds() {
     assert_eq!(curve_at(&f, 1.5), 1.0, "one entry");
 }
 
+/// **A strip's fader over a curve is a view of the same parameter as the
+/// header's dial**: it reads the curve's bus, a hand on it holds the
+/// parameter rather than editing the track's level, the track's write mode
+/// records the hold, and its let-go gives the parameter back.
+#[test]
+fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
+    let mut f = Fixture::new();
+    let measured = f.open("fader", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let mut tracks = mt(&f).tracks;
+    let track = tracks[0].id;
+    let level = tracks[0].level;
+    let mut curve = clausters_document::multitrack::Automation::new(
+        clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f))),
+        clausters_document::Opaque(json!({"port": "gain"})),
+    );
+    let flat = |at: f64| clausters_document::Point {
+        at: clausters_document::timebase::Second(at),
+        value: 1.0,
+        data: clausters_document::Opaque::none(),
+    };
+    curve.points = vec![flat(0.0), flat(10.0)];
+    tracks[0].automation.push(curve);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(39, 2, "mixer_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    let fader = find(&window, &|n| n["id"] == ids["mx:0:level"]).expect("a fader");
+    assert!(fader["reads"].is_i64(), "it reads the curve's bus: {fader}");
+    assert!(
+        fader.get("default").is_none(),
+        "a hand holds it, never resets it"
+    );
+
+    f.gesture(39, 3, "automation_touch", json!([{"tracks": [track.0]}]));
+    ROLLING.set(Some(48_000));
+    f.gesture(ids["mx:0:level"], 4, "0.5", json!([0.5]));
+    ROLLING.set(Some(96_000));
+    f.gesture(ids["mx:0:level"], 5, "0.5", json!([0.5]));
+    f.gesture(ids["mx:0:level"], 6, "release", json!([]));
+    ROLLING.set(None);
+    assert_eq!(
+        mt(&f).tracks[0].level,
+        level,
+        "the track's own level is not edited"
+    );
+    let written = clausters_document::multitrack::nodes::value_at(
+        &mt(&f).tracks[0].automation[0].points,
+        clausters_document::timebase::Second(1.5),
+    );
+    assert!(
+        (written - 0.5).abs() < 1e-6,
+        "touch wrote the hold: {written}"
+    );
+}
+
 /// **The arrangement's panel acts through the timeline's verbs**: a
 /// snapshot taken and a section added to the chain by its buttons, a take
 /// lane chosen and played, each one entry of the history.

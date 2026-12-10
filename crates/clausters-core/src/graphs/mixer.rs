@@ -724,6 +724,12 @@ pub const CURVE_STEP: f64 = 64.0;
 /// `BufRd` clamps a phase past either end when it is not looping, which is
 /// exactly what a curve should do: before its first point it holds the first
 /// value and after its last it holds the last.
+///
+/// **A hand holds it here** ([`CURVE_HELD`], [`CURVE_VALUE`]): while `held`
+/// is 1 the bus carries `value`, the hand's, instead of the table's. The
+/// hold is in the curve rather than in the port it drives so that the bus
+/// stays the parameter's one value: every view that reads it (a header's
+/// dial, a strip's fader) follows the hand on any of them.
 pub fn curve_def() -> Value {
     json!({
         "name": curve_name(),
@@ -732,19 +738,34 @@ pub fn curve_def() -> Value {
             control(BUF, 0.0),
             control(AT, 0.0),
             control("step", CURVE_STEP as f32),
+            control(CURVE_HELD, 0.0),
+            control(CURVE_VALUE, 0.0),
         ],
         "ugens": [
             // 0..1: how far into the curve the transport is, in table samples.
             {"kind": "TransportPos", "inputs": [{"control": 2}]},
             {"kind": "Div", "inputs": [{"ugen": 0}, {"control": 3}]},
-            // 2..3: the value there, onto the control bus the port is mapped to.
+            // 2: the value there.
             {"kind": "BufRd", "inputs": [
                 {"control": 1}, {"const": 0.0}, {"ugen": 1}, {"const": 0.0}
             ]},
-            {"kind": "OutCtl", "inputs": [{"control": 0}, {"ugen": 2}]}
+            // 3..6: the table's, or the hand's while it holds: t + held * (v - t)
+            {"kind": "Mul", "inputs": [{"ugen": 2}, {"const": -1.0}]},
+            {"kind": "Add", "inputs": [{"control": 5}, {"ugen": 3}]},
+            {"kind": "Mul", "inputs": [{"ugen": 4}, {"control": 4}]},
+            {"kind": "Add", "inputs": [{"ugen": 2}, {"ugen": 5}]},
+            // 7: onto the control bus the port is mapped to.
+            {"kind": "OutCtl", "inputs": [{"control": 0}, {"ugen": 6}]}
         ]
     })
 }
+
+/// The curve's control a hand sets to 1 while it holds the parameter, and
+/// back to 0 as it lets go ([`curve_def`]).
+pub const CURVE_HELD: &str = "held";
+
+/// The value a hand holds the parameter at ([`curve_def`]).
+pub const CURVE_VALUE: &str = "value";
 
 /// **What a strip's output reads as**: `channels` channels in, one control bus
 /// out per channel, with the ballistics that make a level legible.

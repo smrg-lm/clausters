@@ -2525,3 +2525,45 @@ which is what an onset does, so a frame reached by a jump can differ from
 the same frame played through. That is accepted where it happens, at a
 discontinuity the transport made; what played through stays continuous.
 
+
+## A parameter a curve drives is its curve's bus, held in the curve (2026-12-10)
+
+**Context.** A track's volume could be seen in three places (the
+header's dial, the mixer's fader, the curve in its lane) and moved from
+two, and an effect's control in more (the effects panel, a def's own
+interface, a plugin's own editor, its curve). Over a curve the dial
+computed the curve from its points at the play cursor while the fader
+showed the track's own value, so the two stood at 1 and 0.36; a hand on
+the dial lifted the curve's map and set the port directly, which the bus
+the curve writes never saw, so a second view of the same parameter could
+not have followed it either. The user asked that every view of one
+parameter move together, settled once in the application, and that the
+design stay open to new holders, views and writers.
+
+**Decision.** A parameter is one port of one object, named as a curve
+over it names it (`clausters_document::multitrack::target::Parameter`:
+the holder and the target on it). Its live value, while a curve drives
+it, is **the curve's bus**: what the port is mapped to, so what is heard,
+and what every view reads (`reads` on a knob, a slider and a number; the
+multitrack's `reads` for a header's dial), each as a meter reads its bus,
+every frame and with no message. A hand on any view **holds the curve
+in its own node** (the curve def's `held` and `value`), so the bus
+carries the hand's value and every other view follows; letting go gives
+the bus back to the curve where it is by then. The application keeps, in
+one module, which bus every view of a parameter reads and the one entry
+every writer reaches, so a new view or writer names the parameter and
+nothing else changes.
+
+**Rejected.** Each view computing the curve itself (two rules for one
+value, and a hand on one view invisible to the others); the owner
+correcting every view each frame (a message per frame for what the
+segment already holds); lifting the map while a hand holds (the bus, the
+one place every view and a plugin read, would go on with the curve).
+
+**Consequence.** A control that shows a bus says when a hand lets go of
+it (`"release"`), and takes no wheel, key or paste, which have no
+let-go. A view with no engine behind it shows the document's value under
+the curve. A send's level and the master's volume and pan in the strips
+hold the same way; an effect's controls, a def's own interface and a
+plugin's own editor (`/plugin_edit`, whose `begin` and `end` are the same
+hold) take the same path next.

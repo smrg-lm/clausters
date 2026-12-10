@@ -600,8 +600,8 @@ pub struct Instance {
     clips: BTreeMap<u64, ClipState>,
     readers: BTreeMap<String, Ports>,
     curves: BTreeMap<u64, CurveState>,
-    /// **The curves a hand on a control took over from**, unmapped until it lets
-    /// go ([`Instance::hold_port`]).
+    /// **The curves a hand on a control holds**, at the hand's value until it
+    /// lets go ([`Instance::hold`]).
     held: BTreeSet<u64>,
     /// **How many times each box has been made.**
     ///
@@ -756,6 +756,16 @@ impl Instance {
         self.tracks
             .iter()
             .map(|(id, track)| (*id, meter_bus_handle(*id), track.channels))
+            .collect()
+    }
+
+    /// **The bus each sounding curve writes**, by the document's id for the
+    /// curve: what every view of the parameter it drives reads, the value
+    /// that is heard. The handle is the client's to resolve, like every other.
+    pub fn curve_buses(&self) -> Vec<(u64, Handle)> {
+        self.curves
+            .keys()
+            .map(|id| (*id, curve_bus_handle(*id)))
             .collect()
     }
 
@@ -1990,52 +2000,45 @@ impl Instance {
         }
     }
 
-    /// **A hand holds parameter `port` of track `track`'s graph at `value`, or
-    /// lets go with `None`.**
+    /// **A hand holds the parameter curve `curve` drives at `value`, or lets
+    /// go with `None`.**
     ///
     /// A control and the curve over its parameter are one parameter, so while a
-    /// hand is on the control it is the hand that sets the port: the curve's map
-    /// is lifted, and given back when the hand lets go, where the curve is at by
-    /// then. Nothing here is an edit, and a parameter no curve drives has nothing
-    /// to hold.
-    pub fn hold_port(&mut self, track: u64, port: &str, value: Option<f32>) -> Vec<Op> {
-        let Some((&id, curve)) = self.curves.iter().find(|(_, c)| {
-            !c.owner_is_clip
-                && c.chain.is_none()
-                && c.send_track.is_none()
-                && !c.master
-                && c.owner_id == track
-                && c.port == port
-        }) else {
-            self.held.retain(|held| self.curves.contains_key(held));
+    /// hand is on any view of it it is the hand that sets it -- **in the curve's
+    /// node** (`mixer::CURVE_HELD`, `mixer::CURVE_VALUE`), so the bus the port
+    /// is mapped to carries the hand's value and every view that reads that
+    /// bus follows the hand; letting go gives the bus back to the curve, where
+    /// it is by then. A curve of any holder is held alike (a track's, a send's,
+    /// the master's, an effect's control), named by the document's id for it.
+    /// Nothing here is an edit, and a curve that is not sounding has nothing to
+    /// hold.
+    pub fn hold(&mut self, curve: u64, value: Option<f32>) -> Vec<Op> {
+        self.held.retain(|held| self.curves.contains_key(held));
+        if !self.curves.contains_key(&curve) {
             return Vec::new();
-        };
-        let (handle, port) = (curve.owner.clone(), curve.port.clone());
-        let mut ops = Vec::new();
-        match value {
+        }
+        let id = curve;
+        let handle = curve_handle(id);
+        let ports = match value {
             Some(value) => {
-                if self.held.insert(id) {
-                    ops.push(Op::Unmap {
-                        handle: handle.clone(),
-                        port: port.clone(),
-                    });
-                }
-                ops.push(Op::Set {
-                    handle,
-                    ports: [(port, Port::from(value))].into_iter().collect(),
-                });
+                self.held.insert(id);
+                [
+                    (mixer::CURVE_HELD.to_string(), Port::Number(1.0)),
+                    (mixer::CURVE_VALUE.to_string(), Port::from(value)),
+                ]
+                .into_iter()
+                .collect()
             }
             None => {
-                if self.held.remove(&id) {
-                    ops.push(Op::Map {
-                        handle,
-                        port,
-                        bus: curve_bus_handle(id),
-                    });
+                if !self.held.remove(&id) {
+                    return Vec::new();
                 }
+                [(mixer::CURVE_HELD.to_string(), Port::Number(0.0))]
+                    .into_iter()
+                    .collect()
             }
-        }
-        ops
+        };
+        vec![Op::Set { handle, ports }]
     }
 
     /// Put each curve's table on the server and map the port to it.
@@ -2907,35 +2910,45 @@ mod tests {
         assert!(made < set && set < freed, "{ops:?}");
     }
 
-    /// **A hand on a parameter takes over from its curve and gives it back**:
-    /// the map lifted once, the value set at every turn, and the map again where
-    /// the curve is by then. A parameter no curve drives has nothing to hold.
+    /// **A hand on a parameter takes over from its curve and gives it back**,
+    /// in the curve's own node: held at the hand's value at every turn, so
+    /// the bus every view reads carries it, and let go where the curve is by
+    /// then. The port stays mapped throughout. A parameter no curve drives
+    /// has nothing to hold.
     #[test]
     fn a_hand_holds_a_parameter_over_its_curve_and_gives_it_back() {
         let mut multitrack = multitrack();
         multitrack.tracks[0].automation.push(gain_curve(4, 1.0));
         let mut instance = Instance::new();
         instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
-        let track = multitrack.tracks[0].id.0;
-        let handle_is = |handle: &str| handle == format!("track:{track}");
-        let turned = instance.hold_port(track, "gain", Some(0.25));
-        assert!(matches!(&turned[0], Op::Unmap { handle, port }
-                                     if handle_is(handle) && port == "gain"));
-        assert!(matches!(&turned[1], Op::Set { handle, ports }
-                                     if handle_is(handle) && ports.contains_key("gain")));
-        let again = instance.hold_port(track, "gain", Some(0.5));
-        assert_eq!(again.len(), 1, "the map is lifted once: {again:?}");
-        let gone = instance.hold_port(track, "gain", None);
-        assert!(matches!(&gone[0], Op::Map { handle, port, .. }
-                                   if handle_is(handle) && port == "gain"));
-        assert!(instance.hold_port(track, "gain", None).is_empty(), "once");
+        let held_at = |ops: &[Op], held: f64, value: Option<f64>| {
+            matches!(ops, [Op::Set { handle, ports }]
+                if handle == "curve:4"
+                    && ports.get(mixer::CURVE_HELD) == Some(&Port::Number(held))
+                    && value.is_none_or(|v| ports.get(mixer::CURVE_VALUE) == Some(&Port::from(v as f32))))
+        };
+        let turned = instance.hold(4, Some(0.25));
+        assert!(held_at(&turned, 1.0, Some(0.25)), "{turned:?}");
+        let again = instance.hold(4, Some(0.5));
+        assert!(held_at(&again, 1.0, Some(0.5)), "{again:?}");
+        let gone = instance.hold(4, None);
+        assert!(held_at(&gone, 0.0, None), "{gone:?}");
         assert!(
-            instance.hold_port(track, "pan", Some(0.5)).is_empty(),
-            "no curve"
+            !gone
+                .iter()
+                .chain(&turned)
+                .any(|op| matches!(op, Op::Unmap { .. } | Op::Map { .. })),
+            "the port stays mapped"
         );
+        assert!(instance.hold(4, None).is_empty(), "once");
         assert!(
-            instance.hold_port(999, "gain", Some(0.5)).is_empty(),
-            "no track"
+            instance.hold(999, Some(0.5)).is_empty(),
+            "no such curve sounding"
+        );
+        assert_eq!(
+            instance.curve_buses(),
+            vec![(4, "curvebus:4".to_string())],
+            "what every view of it reads"
         );
     }
 

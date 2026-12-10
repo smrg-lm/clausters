@@ -73,10 +73,17 @@ pub struct Outcome {
     /// Where the position cursor was placed, in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locate: Option<f64>,
-    /// A hand on the control of a parameter a curve drives: the track, the
-    /// parameter, and the value it holds, or `None` as it lets go.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub port_hold: Option<(u64, String, Option<f32>)>,
+    /// **A hand on a view of a parameter a curve drives**: the parameter,
+    /// and the value it holds, or `None` as it lets go
+    /// ([`MultitrackEditor::hold`]). The engine's, never a client's; boxed,
+    /// since an outcome rides every turn and a hold is rare.
+    #[serde(skip)]
+    pub hold: Option<
+        Box<(
+            clausters_document::multitrack::target::Parameter,
+            Option<f32>,
+        )>,
+    >,
     /// The selection a sweep left, in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selection: Option<Value>,
@@ -186,6 +193,7 @@ mod sources_panel;
 pub use renders::RENDER_VERBS;
 mod arrange_panel;
 mod automation_writing;
+mod parameters;
 pub use arrange_panel::{ARRANGE_PANEL_VERB, arrange_names};
 mod timeline_verbs;
 pub use sources_panel::{
@@ -517,6 +525,9 @@ pub struct MultitrackEditor {
     /// read it at.
     dirty: std::cell::Cell<Option<(DirtyKey, bool)>>,
     meters: Vec<Meter>,
+    /// **The bus each sounding curve is heard on**, by the document's id
+    /// for the curve ([`parameters`]).
+    curve_buses: HashMap<u64, i32>,
     /// The bus the master's loudness is read from, as last told: the
     /// momentary reading and the short-term one after it, in LUFS.
     loudness: Option<i32>,
@@ -891,6 +902,7 @@ impl MultitrackEditor {
             checkpoint: 0,
             dirty: std::cell::Cell::new(None),
             meters: Vec::new(),
+            curve_buses: HashMap::new(),
             loudness: None,
             link: None,
             transport: Transport::Absent,
@@ -2657,6 +2669,7 @@ impl MultitrackEditor {
     ) -> T {
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
+        let reads = self.header_reads();
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table = Table {
@@ -2680,6 +2693,7 @@ impl MultitrackEditor {
             link: self.link,
             cursor: self.cursor,
             meters: &self.meters,
+            reads: &reads,
             transport: self.transport,
             title: &self.title,
             size: self.size,
@@ -3225,9 +3239,11 @@ impl MultitrackEditor {
         let picture = self.picture(widget);
         // `tracks`: a track's level, pan, width, mute and solo, which the
         // headers' dials and switches draw, moved by the mixer's strip as by
-        // the header itself -- one control in two places
+        // the header itself -- one control in two places; `reads`: the bus
+        // each dial over a curve reads, which a curve made or gone moves
         [
             "tracks",
+            "reads",
             "layers",
             "points",
             "curve_regions",
@@ -3334,7 +3350,7 @@ impl MultitrackEditor {
                 let text = |i: usize| values.get(i).map(crate::turn::text).unwrap_or_default();
                 if let Ok(track) = text(0).parse() {
                     let value = values.get(2).map(|v| number(v) as f32);
-                    out.port_hold = Some((track, text(1), value));
+                    self.hold(parameters::track_port(track, &text(1)), value, out);
                 }
             }
             "selection" => {
@@ -4949,13 +4965,19 @@ mod tests {
             ),
             1,
         );
-        assert_eq!(held.port_hold, Some((10, "gain".to_string(), Some(0.5))));
+        assert_eq!(
+            held.hold.as_deref(),
+            Some(&(parameters::track_port(10, "gain"), Some(0.5)))
+        );
         assert!(!held.changed && held.record.is_none());
         let gone = ed.event(
             &event(41, 3, 1, "port_hold", vec![json!("10"), json!("gain")]),
             1,
         );
-        assert_eq!(gone.port_hold, Some((10, "gain".to_string(), None)));
+        assert_eq!(
+            gone.hold.as_deref(),
+            Some(&(parameters::track_port(10, "gain"), None))
+        );
         assert_eq!(*ed.multitrack(), before);
     }
 

@@ -297,6 +297,14 @@ pan or a send's level puts it back at its default: unity, or the centre.
   under -23 LUFS, the programme loudness EBU R 128 aims at, and high from
   5 LU over it. A master past stereo has none.
 
+**A parameter is one value wherever it is shown.** A track's volume is
+its header's dial, its strip's fader and the curve in its lane, and all
+three stand at one value. Where a curve moves the parameter, the dial and
+the fader follow the curve as it plays; a hand on either holds the
+parameter at its value, the other follows the hand, and letting go gives
+it back to the curve (a track in *Touch* or *Latch* writes what the hand
+did). A send's level and the master's volume and pan work the same way.
+
 **Every control of a strip names itself**: resting the pointer on one shows
 what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to
 Master*), and the status line says what was just done to it by that name

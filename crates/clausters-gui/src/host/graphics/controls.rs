@@ -1887,6 +1887,7 @@ mod tests {
             exponential: false,
             step: 0.0,
             default: None,
+            reads: None,
             label: Some("cutoff".into()),
             text_size: Metrics::default().text_scale,
         };

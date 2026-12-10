@@ -331,6 +331,7 @@ quoted title lands here, on the link to the entry.
 - [A project is open in one program at a time (2026-12-06)](decisions/apps.md#a-project-is-open-in-one-program-at-a-time-2026-12-06)
 - [An application's file has an extension of its own (2026-12-06)](decisions/apps.md#an-applications-file-has-an-extension-of-its-own-2026-12-06)
 - [A region's stretch is a way of reading it, in the core (2026-12-10)](decisions/apps.md#a-regions-stretch-is-a-way-of-reading-it-in-the-core-2026-12-10)
+- [A parameter a curve drives is its curve's bus, held in the curve (2026-12-10)](decisions/apps.md#a-parameter-a-curve-drives-is-its-curves-bus-held-in-the-curve-2026-12-10)
 
 ## [Notation](decisions/notation.md)
 

@@ -3762,18 +3762,73 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The mixer does not read the automation** *(2026-12-10, a live
-  review with the user)*. A track's header dial over a port a curve drives
-  reads the curve at the cursor and holds the port while a hand is on it;
-  the mixer strip's fader, pan and send level over the same port show the
-  track's own value and edit it. So on a track with automation the dial and
-  the fader stand at two values (a session's albanil: the dial at the
-  curve's 1, the fader at 0.36), and a hand on the fader writes a value the
-  curve overrides. One control in two places should read and hold alike,
-  which writing automation from the mixer also needs; reading the curve
-  live in a strip asks for a feed at the pace of the transport, not a
-  correction per frame.
+- ⬜ **One parameter, one value in every view** *(2026-12-10, a live
+  review with the user, who asked that a track's header dial, its
+  automation lane and its mixer strip's control move together when they
+  are one parameter; that the same hold for an effect's controls, moved
+  from the effects panel, from a def's own interface, from a plugin's own
+  editor or by the parameter's automation; that it be settled once, in
+  the application; and that the design stay open to new holders, views
+  and writers)*. What was found: a header dial over a port a curve drives
+  read the curve itself, from its points, while the mixer's fader, pan
+  and send level over the same port showed the track's own value and
+  edited it, so the dial stood at the curve's 1 and the fader at 0.36,
+  and a hand on the fader wrote a value the curve overrode.
 
+  **The model.** A **parameter** is one port of one **object** of the
+  document: a track's volume, pan and width, a send's level, the
+  master's volume and pan, an effect's control in any chain (a track's,
+  a box's, the master's), and whatever object gains ports later. It has
+  one value, any number of **views** (a knob, a slider, a number, a
+  header's dial, a curve in a lane, a control of a def's own interface,
+  a plugin's own editor) and any number of **writers** (a hand on any
+  view, a script's verb, a plugin's editor, its curve). Views and writers
+  name the parameter, never each other, so a new one is a new row and
+  nothing else changes.
+
+  **One value.** A parameter no curve drives is the document's value:
+  every view is composed from it, a change from any writer is one edit
+  (a gesture's steps one entry), and the owner corrects every view that
+  shows it. A parameter a curve drives is **its curve's bus**, what is
+  heard: every view reads that bus (`reads` on a control, the same table
+  for a header's dial), none computes the curve again, and the lane
+  draws the curve's points with the play cursor over them.
+
+  **One hold, in one vocabulary.** Every writer that is a gesture speaks
+  `begin`, values, `end`: a host control's press, drag and `"release"`,
+  a header dial's `port_hold`, a plugin editor's `/plugin_edit` `begin`,
+  `parameter` and `end`. Over a parameter a curve drives, the hold goes
+  **into the curve's node** (`mixer::CURVE_HELD`, `mixer::CURVE_VALUE`),
+  so the bus carries the hand's value and every other view, the plugin
+  among them, follows it; `end` gives the bus back to the curve where it
+  is by then, and the track's write mode records what the hand did. A
+  one-shot writer (a script's verb, a key, a paste) over a curve is
+  refused with the reason, or edits the curve, never the value under it.
+
+  **One table, in the application.** The multitrack editor keeps the
+  parameters it shows, each with its object, its port, its range, taper
+  and default (the port table's, `strip_port`, or the def's control),
+  its value and the bus that reads it, filled as the meters are when the
+  engine makes the curves; every composition (the headers, the strips,
+  the effects panel, a def's own interface) asks it what to show, and
+  every writer reaches it through one entry. The same range and taper
+  make a value stand at one place on a knob and on a slider.
+
+  **What is done in the first pass, and what is left:**
+  1. ✅ The curve's node holds (`held`, `value`), and `Instance::hold`
+     holds any curve through it, named by the document's id for it.
+  2. ✅ `reads` on a knob, a slider and a number, with `"release"`; such
+     a control takes no wheel, key or paste. Both clients' builders.
+  3. ✅ The table (`multitrack::editor::parameters`, over
+     `target::Parameter`), and in the header and the strips a track's
+     volume and pan, a send's level and the master's volume and pan; a
+     header's dial reads the bus and maps a value by a knob's rule.
+  4. ⬜ An effect's controls in the effects panel, through the same table
+     and hold.
+  5. ⬜ A plugin's own editor (`/plugin_edit`) and a def's own interface
+     as writers and views of the same parameters.
+  6. ⬜ A hand's hold written by a track's write mode for a send's or an
+     effect's parameter, as for the track's own ports.
 - ⬜ **A master wider than the device is heard only as far as the
   device goes** *(2026-12-10, found closing "The master's width is not
   chosen in the window")*. The master writes its channels to the engine's

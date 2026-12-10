@@ -1436,8 +1436,9 @@ fn the_headers_level_is_a_knob_and_turns_by_the_drag() {
 }
 
 /// **A control and the curve over its parameter are one parameter.** The knob
-/// reads the curve at the play cursor, a turn holds the parameter for as long as
-/// the hand is on it and edits nothing, and letting go gives it back.
+/// reads the curve's bus (`reads`), what is heard and what every other view
+/// of the parameter reads, a turn holds the parameter for as long as the hand
+/// is on it and edits nothing, and letting go gives it back.
 #[test]
 fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
     let m = Metrics::default();
@@ -1448,18 +1449,38 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
             "clips": ["a", "noise", 0, 500, 0, "", 0],
             "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
             "points": ["5", 0, 0.0, 1, 0.0, "5", 1000, 1.0, 1, 0.0],
-            "automated": ["5", "gain"]}"#,
+            "automated": ["5", "gain"],
+            "reads": ["noise", "gain", 30]}"#,
     ));
     let row = mt.tracks[0].clone();
     assert!(mt.header(&row, 100.0).dials[0].live, "drawn as it moves");
-    let at = |head: f64| {
-        let mut time = TimeSpace::of(View { start: 0.0, len }, len);
-        time.head = Some(head);
-        Some(time)
+    assert!(mt.needs().buses.contains(&30), "it asks for its bus");
+    struct Curve(std::sync::atomic::AtomicU32);
+    impl crate::host::seams::BusSource for Curve {
+        fn control(&self, index: usize) -> f32 {
+            if index == 30 {
+                f32::from_bits(self.0.load(std::sync::atomic::Ordering::Relaxed))
+            } else {
+                0.0
+            }
+        }
+        fn level(&self, _bus: i32) -> f32 {
+            0.0
+        }
+    }
+    let curve = Curve(std::sync::atomic::AtomicU32::new(0.25f32.to_bits()));
+    let world = crate::host::world::World {
+        bus: Some(&curve),
+        ..Default::default()
     };
-    let read = |mt: &Multitrack, head: f64| mt.control_value(&row, "gain", row.gain, at(head));
-    assert!((read(&mt, 250.0) - 0.25).abs() < 1e-3, "the curve, not 0.5");
-    assert!((read(&mt, 750.0) - 0.75).abs() < 1e-3);
+    let read = |mt: &Multitrack, at: f32| {
+        curve
+            .0
+            .store(at.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        mt.control_value(&row, "gain", row.gain, &world)
+    };
+    assert!((read(&mt, 0.25) - 0.25).abs() < 1e-6, "the bus, not 0.5");
+    assert!((read(&mt, 0.75) - 0.75).abs() < 1e-6);
 
     let inp = input(&m, rect, len);
     let band =
@@ -1485,7 +1506,7 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
         mt.tracks[0].gain, 0.5,
         "the track's own level is not written"
     );
-    assert_eq!(read(&mt, 250.0), held, "the hand is what stands");
+    assert_eq!(read(&mt, 0.25), held, "the hand is what stands");
 
     let released = mt.release((on.0, on.1 - 4.0), true, &inp).into_messages();
     assert_eq!(
@@ -1497,8 +1518,8 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
         ]]
     );
     assert!(
-        (read(&mt, 250.0) - 0.25).abs() < 1e-3,
-        "and the curve again"
+        (read(&mt, 0.25) - 0.25).abs() < 1e-6,
+        "and the curve's bus again"
     );
 }
 

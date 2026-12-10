@@ -461,10 +461,10 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.plain(ops)
     }
 
-    /// **A hand holds a parameter of a track's graph, or lets go of it**
-    /// ([`Instance::hold_port`]).
-    pub fn hold_port(&mut self, track: u64, port: &str, value: Option<f32>) -> Vec<Step> {
-        let ops = self.instance.hold_port(track, port, value);
+    /// **A hand holds the parameter curve `curve` drives, or lets go of it**
+    /// ([`Instance::hold`]).
+    pub fn hold(&mut self, curve: u64, value: Option<f32>) -> Vec<Step> {
+        let ops = self.instance.hold(curve, value);
         self.plain(ops)
     }
 
@@ -703,6 +703,16 @@ impl<M: Medium> MultitrackPlayback<M> {
                 let (bus, _) = self.applier.bus(&handle)?;
                 Some((track, bus, channels))
             })
+            .collect()
+    }
+
+    /// **The bus each sounding curve writes**, as `(curve id, bus)`: what
+    /// every view of the parameter it drives reads ([`Instance::curve_buses`]).
+    pub fn curve_buses(&self) -> Vec<(u64, i32)> {
+        self.instance
+            .curve_buses()
+            .into_iter()
+            .filter_map(|(curve, handle)| Some((curve, self.applier.bus(&handle)?.0)))
             .collect()
     }
 

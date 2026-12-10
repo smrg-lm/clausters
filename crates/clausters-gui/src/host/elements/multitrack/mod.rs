@@ -262,6 +262,10 @@ pub struct Multitrack {
     /// `(curve, port)` -- the `automated` prop, which only the owner can say,
     /// since what a curve drives is written in the document.
     pub(super) automated: Vec<(String, String)>,
+    /// **The bus each automated control reads**, by track and port -- the
+    /// `reads` prop: its curve's, which every view of the parameter reads,
+    /// the value that is heard. The owner's to say, since the engine made it.
+    pub(super) reads: HashMap<(String, String), i32>,
     /// What each automated control last read, by track and port: where a hand
     /// that takes the control starts from, since a press is handed no play
     /// cursor.
@@ -444,6 +448,7 @@ impl Default for Multitrack {
             lanes_shown: None,
             curve_regions: HashMap::new(),
             automated: Vec::new(),
+            reads: HashMap::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
             routes: HashMap::new(),
@@ -720,6 +725,8 @@ impl Element for Multitrack {
                 }
             }
         }
+        // **an automated dial reads its curve's bus**, the same way
+        buses.extend(self.reads.values().copied());
         buses.sort_unstable();
         buses.dedup();
         Needs {

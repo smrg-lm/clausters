@@ -133,6 +133,10 @@ pub struct Window<'a> {
     pub cursor: Option<f64>,
     /// Where each track's meters are read from; empty for a multitrack nobody plays.
     pub meters: &'a [Meter],
+    /// **What the headers' dials read** over a parameter a curve drives: the
+    /// flat `track port bus` triple array, the curve's bus, which every view
+    /// of the parameter reads; empty where none sounds.
+    pub reads: &'a [Value],
     /// The transport row.
     pub transport: Transport,
     /// The window's title.
@@ -312,6 +316,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
         })
         .collect();
     props.insert("meters".into(), Value::Array(meters));
+    props.insert("reads".into(), Value::Array(w.reads.to_vec()));
     props.insert("weight".into(), json!(1.0));
     props.insert("sample_rate".into(), json!(w.look.rate));
     // the markers a box's edge snaps to, the ruler's
@@ -483,6 +488,7 @@ mod tests {
             link: None,
             cursor,
             meters: &meters,
+            reads: &[],
             transport,
             title: "multitrack",
             size: (1000, 560),

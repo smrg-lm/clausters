@@ -21,13 +21,15 @@ use clausters_core::graphs::mixer::{
 };
 use serde_json::{Map, Value};
 
+use crate::NodeId;
 use crate::multitrack::edit::MultitrackIntent;
+use crate::multitrack::effects::ChainOwner;
 use crate::multitrack::{Automation, Multitrack};
 use crate::{Opaque, Point, Second};
 
 /// What a curve drives: a port of its holder's strip, or of a node the holder
 /// holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CurveTarget {
     /// The node inside the holder, as a path (`send/0`, `fx/1`); `None` for
     /// the holder's own strip.
@@ -376,6 +378,40 @@ fn add_effect_curve(
 
 #[cfg(test)]
 mod tests {
+
+    /// **A parameter finds the curve that drives it** by the target that
+    /// curve names, on the holder that holds it; one with no points, one
+    /// turned off and one over another port do not.
+    #[test]
+    fn a_parameter_finds_the_curve_that_drives_it() {
+        use crate::multitrack::effects::ChainOwner;
+        let mut multitrack = Multitrack::default();
+        let track = crate::multitrack::Track::new(NodeId(1), NodeId(2));
+        multitrack.tracks.push(track);
+        let mut curve = Automation::new(NodeId(5), CurveTarget::strip("gain").write());
+        let gain = Parameter::strip(ChainOwner::Track(NodeId(1)), "gain");
+        multitrack.tracks[0].automation.push(curve.clone());
+        assert!(
+            multitrack.curve_of(&gain).is_none(),
+            "no points, nothing said"
+        );
+        curve.points = vec![Point {
+            at: crate::Second(0.0),
+            value: 0.5,
+            data: crate::Opaque::none(),
+        }];
+        multitrack.tracks[0].automation = vec![curve.clone()];
+        assert_eq!(multitrack.curve_of(&gain).map(|c| c.id), Some(NodeId(5)));
+        let pan = Parameter::strip(ChainOwner::Track(NodeId(1)), "pan");
+        assert!(multitrack.curve_of(&pan).is_none(), "another port");
+        let master = Parameter::strip(ChainOwner::Master, "gain");
+        assert!(multitrack.curve_of(&master).is_none(), "another holder");
+        multitrack.tracks[0].automation[0].enabled = false;
+        assert!(multitrack.curve_of(&gain).is_none(), "turned off");
+        let send = Parameter::send(NodeId(1), 2, "gain");
+        assert_eq!(send.target.owner.as_deref(), Some("send/2"));
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -528,5 +564,80 @@ mod tests {
         tracks[0].pan = -0.5;
         assert!(set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
         assert_eq!(multitrack.tracks[0].pan, -0.5);
+    }
+}
+
+/// **A parameter of the multitrack**: one port of one object -- a track's
+/// volume, a send's level, the master's pan, an effect's control in any
+/// chain -- named as a curve over it names it: the holder, and the target
+/// on it.
+///
+/// It is **one value with many views and many writers**: a knob, a slider,
+/// a header's dial, a curve in a lane, a control of a def's own interface,
+/// a plugin's own editor show it; a hand on any of them, a script, a
+/// plugin's editor and its curve write it. Each names the parameter and
+/// none names another, which is what keeps them together, and what lets a
+/// new holder, view or writer be added without touching the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Parameter {
+    /// The object whose port it is: a track, a region or the master.
+    pub holder: ChainOwner,
+    /// The port, on the holder's strip or on a node it holds (`fx/<id>`,
+    /// `send/<id>`).
+    pub target: CurveTarget,
+}
+
+impl Parameter {
+    /// **`port` of `holder`'s own strip**: a track's volume, the master's pan.
+    pub fn strip(holder: ChainOwner, port: impl Into<String>) -> Self {
+        Self {
+            holder,
+            target: CurveTarget::strip(port),
+        }
+    }
+
+    /// **`port` of effect `effect` in `holder`'s chain**.
+    pub fn effect(holder: ChainOwner, effect: u64, port: impl Into<String>) -> Self {
+        Self {
+            holder,
+            target: CurveTarget {
+                owner: Some(format!("fx/{effect}")),
+                port: port.into(),
+            },
+        }
+    }
+
+    /// **`port` of send `send` of track `track`**.
+    pub fn send(track: NodeId, send: u64, port: impl Into<String>) -> Self {
+        Self {
+            holder: ChainOwner::Track(track),
+            target: CurveTarget {
+                owner: Some(format!("send/{send}")),
+                port: port.into(),
+            },
+        }
+    }
+}
+
+impl Multitrack {
+    /// **The curves `holder` holds**, or `None` when it names nothing here.
+    pub fn automation_of(&self, holder: ChainOwner) -> Option<&Vec<Automation<crate::Second>>> {
+        match holder {
+            ChainOwner::Track(id) => self.track(id).map(|t| &t.automation),
+            ChainOwner::Region(id) => self.locate(id).map(|(_, _, r)| &r.automation),
+            ChainOwner::Master => Some(&self.master.automation),
+            ChainOwner::Processes(_) => None,
+        }
+    }
+
+    /// **The curve that drives `parameter`**: the one of its holder's whose
+    /// target is the parameter's, when it is on and has points to say
+    /// something; `None` when the parameter is its own value.
+    pub fn curve_of(&self, parameter: &Parameter) -> Option<&Automation<crate::Second>> {
+        self.automation_of(parameter.holder)?.iter().find(|curve| {
+            curve.enabled
+                && !curve.points.is_empty()
+                && CurveTarget::read(&curve.target).as_ref() == Some(&parameter.target)
+        })
     }
 }

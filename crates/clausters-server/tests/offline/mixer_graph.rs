@@ -1693,3 +1693,71 @@ fn an_effect_on_a_track_is_heard_and_bypassed() {
     let (bypassed, _) = peaks(&mut s, 8);
     assert!((bypassed / dry - 1.0).abs() < 0.02, "as given: {bypassed}");
 }
+
+/// **A hand holds a curve in its own node**: while `held` is 1 the bus the
+/// port is mapped to carries the hand's `value`, so every view that reads
+/// that bus follows the hand, and at 0 it is the table's again.
+#[test]
+fn a_held_curve_writes_the_hands_value_to_its_bus() {
+    let mut s = session();
+    send_defs(&mut s, &[(1, 2)], 2);
+    // the transport a curve reads its position from is the multitrack's
+    dc(&mut s, 0, 48_000, 0.8);
+    let _ = one_box(&mut s, 48_000.0, 0.0);
+    // a table flat at a quarter
+    dc(&mut s, 1, 16, 0.25);
+    let bus = 100;
+    send(
+        &mut s,
+        "/synth_new",
+        vec![
+            OscType::String(mixer::curve_name()),
+            OscType::Int(950),
+            OscType::Int(0),
+            OscType::Int(0),
+            OscType::String("out".into()),
+            OscType::Float(bus as f32),
+            OscType::String(mixer::BUF.into()),
+            OscType::Float(1.0),
+            OscType::String(mixer::AT.into()),
+            OscType::Float(0.0),
+            OscType::String("step".into()),
+            OscType::Float(BLOCK as f32),
+        ],
+    );
+    send(&mut s, "/transport_play", vec![OscType::Int(0)]);
+    s.settle_for(4);
+    assert!(fails(&mut s).is_empty());
+    s.run_to_vec(BLOCK as u64).expect("ran");
+    let table = bus_value(&mut s, bus);
+    assert!((table - 0.25).abs() < 1e-6, "the table's: {table}");
+    send(
+        &mut s,
+        "/node_set",
+        vec![
+            OscType::Int(950),
+            OscType::String(mixer::CURVE_HELD.into()),
+            OscType::Float(1.0),
+            OscType::String(mixer::CURVE_VALUE.into()),
+            OscType::Float(0.8),
+        ],
+    );
+    s.settle_for(4);
+    s.run_to_vec(BLOCK as u64).expect("ran");
+    assert!((bus_value(&mut s, bus) - 0.8).abs() < 1e-6, "the hand's");
+    send(
+        &mut s,
+        "/node_set",
+        vec![
+            OscType::Int(950),
+            OscType::String(mixer::CURVE_HELD.into()),
+            OscType::Float(0.0),
+        ],
+    );
+    s.settle_for(4);
+    s.run_to_vec(BLOCK as u64).expect("ran");
+    assert!(
+        (bus_value(&mut s, bus) - 0.25).abs() < 1e-6,
+        "the table's again"
+    );
+}

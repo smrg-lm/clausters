@@ -226,12 +226,22 @@ code that keeps it lives.
   opening a panel or reordering the tracks keeps them held. *(Found
   2026-12-10: the tracks held by their headers were let go of when the
   mixer opened, and a group made then had no tracks.)*
-- **One control in two places is one control.** A track's header dials and
-  its mixer strip's fader, pan and send levels stand at one value: a change
-  from either is an edit of the document, and the window is corrected with
-  the tracks' rows as well as with the mixer. A double click on either puts
-  it back at the strip's default. *(Found 2026-12-10: a fader moved in the
-  mixer left the header's dial where it was.)*
+- **One parameter is one value in every view.** A parameter is one port
+  of one object (a track's volume, a send's level, the master's pan, an
+  effect's control), and every view of it (a header's dial, a strip's
+  fader, a curve in a lane, an effect's control) stands at one value, at
+  the same place on a knob as on a slider, since both read the port
+  table's range by one rule. A parameter no curve drives is the
+  document's value: a change from any view is an edit, and the window is
+  corrected with the tracks' rows as well as with the mixer; a double
+  click on any view puts it back at the default. A parameter a curve
+  drives is **its curve's bus**, what is heard, which every view reads
+  (`reads`); a hand on any view holds it in the curve's node, so every
+  other view follows the hand, and letting go gives it back to the curve.
+  The application keeps which view shows which parameter, in one place
+  (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
+  in the mixer left the header's dial where it was; over a curve the
+  dial read the curve and the fader the track's own value, 1 and 0.36.)*
 - **A panel under the work is seen at its whole height.** The multitrack's
   mixer, routing and groups are tabs of one panel, one page at a time over
   a stack as tall as its tallest page, so choosing a tab moves nothing

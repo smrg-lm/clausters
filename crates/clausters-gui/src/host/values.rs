@@ -119,6 +119,12 @@ pub struct Range {
     /// fader's unity, a pan's centre. `None` where the script named none, and
     /// a double click then does what a press does.
     pub default: Option<f32>,
+    /// **A control bus the control shows** (the `reads` prop): while no hand
+    /// holds the control it stands where the bus is, read each frame as a
+    /// meter reads one, and a hand that lets go of it says so -- a fader over
+    /// a parameter a curve drives. `None` for a control that shows only what
+    /// it is sent.
+    pub reads: Option<i32>,
     pub label: Option<String>,
     /// The glyph scale the control's label and value read-out draw at.
     pub text_size: f32,

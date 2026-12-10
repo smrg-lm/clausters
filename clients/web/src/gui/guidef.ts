@@ -2091,12 +2091,32 @@ export interface RangeOptions extends WidgetOptions {
      * the control's default. Without one, a double click is a press.
      */
     default?: number;
+    /**
+     * A **control bus the control shows**: while no hand holds it, it stands
+     * where the bus is, read every frame as a meter reads one -- a fader over
+     * a parameter something else drives, a curve or another view. A hand on
+     * it reports its values as ever and `("release")` as it lets go, which is
+     * when whatever drives the bus takes it back; the wheel, the keys and a
+     * paste have no let-go, so such a control takes none of them.
+     */
+    reads?: number;
     textSize?: number;
 }
 
 function rangeProps(options: RangeOptions): [Props, Props] {
-    const { label: text, min, max, curve, warp, step, value, default: reset, textSize, ...rest } =
-        options;
+    const {
+        label: text,
+        min,
+        max,
+        curve,
+        warp,
+        step,
+        value,
+        default: reset,
+        reads,
+        textSize,
+        ...rest
+    } = options;
     return [
         rest,
         drop([
@@ -2108,6 +2128,7 @@ function rangeProps(options: RangeOptions): [Props, Props] {
             ["step", step],
             ["value", value],
             ["default", reset],
+            ["reads", reads],
             ["text_size", textSize],
         ]),
     ];

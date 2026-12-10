@@ -8,7 +8,6 @@
 //! and what a box's edges may reach.
 
 use super::*;
-use crate::host::structures::points;
 
 impl Multitrack {
     /// The axis this draws against: the navigation group's window when it is on
@@ -451,15 +450,16 @@ impl Multitrack {
     }
 
     /// **What the control of a parameter stands at.** A control and the curve
-    /// over its parameter are one parameter: the control reads the curve at the
-    /// play cursor, and a hand on the control is what is heard while it holds.
-    /// With no curve it stands at `value`, the track's own.
+    /// over its parameter are one parameter: the control reads the curve's bus
+    /// (`reads`), what is heard and what every other view of the parameter
+    /// reads too, and a hand on the control is what is heard while it holds.
+    /// With no curve sounding it stands at `value`, the track's own.
     pub(super) fn control_value(
         &self,
         track: &TrackRow,
         port: &str,
         value: f32,
-        time: Option<TimeSpace>,
+        world: &crate::host::world::World,
     ) -> f32 {
         let held = self
             .fading
@@ -473,15 +473,13 @@ impl Multitrack {
         if let Some(held) = held {
             return held;
         }
-        let Some(curve) = self.automation_of(track, port) else {
+        let key = (track.name.clone(), port.to_string());
+        let Some(&bus) = self.reads.get(&key).filter(|_| world.bus.is_some()) else {
             return value;
         };
-        let at = time.and_then(|t| t.head.or(t.cursor)).unwrap_or(0.0);
         let (lo, hi) = port_range(port);
-        let read = points::value_at(curve.points(), at).clamp(lo, hi);
-        self.read_controls
-            .borrow_mut()
-            .insert((track.name.clone(), port.to_string()), read);
+        let read = world.level(bus, Rate::Control).clamp(lo, hi);
+        self.read_controls.borrow_mut().insert(key, read);
         read
     }
 
@@ -492,7 +490,7 @@ impl Multitrack {
         let mut header = self.header(track, ctx.indent);
         for dial in &mut header.dials {
             let value =
-                self.control_value(track, dial.port, port_value(track, dial.port), ctx.time);
+                self.control_value(track, dial.port, port_value(track, dial.port), ctx.world);
             dial.fraction = dial_fraction(dial.port, value);
         }
         let Some(meter) = self.meters.get(&track.name) else {
@@ -551,17 +549,36 @@ pub(super) fn port_range(port: &str) -> (f32, f32) {
         .map_or((0.0, 1.0), |spec| (spec.min as f32, spec.max as f32))
 }
 
+/// **A dial of `port` as a control's range**: the strip's table's ends,
+/// read by the rule a knob and a slider read theirs by
+/// ([`crate::host::values::Range`]), so one value stands at one place on a
+/// header's dial and on a strip's fader.
+fn dial_range(port: &str) -> crate::host::values::Range {
+    let (min, max) = port_range(port);
+    crate::host::values::Range {
+        value: min,
+        min,
+        max,
+        curve: 0.0,
+        exponential: false,
+        step: 0.0,
+        default: None,
+        reads: None,
+        label: None,
+        text_size: 1.0,
+    }
+}
+
 /// Where `value` stands on a dial of `port`, as a fraction of its range.
 pub(super) fn dial_fraction(port: &str, value: f32) -> f32 {
-    let (lo, hi) = port_range(port);
-    if hi <= lo {
-        return 0.0;
-    }
-    ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+    let mut range = dial_range(port);
+    range.value = value;
+    range.fraction()
 }
 
 /// The value a dial of `port` at `fraction` stands for.
 pub(super) fn dial_value(port: &str, fraction: f32) -> f32 {
-    let (lo, hi) = port_range(port);
-    lo + fraction.clamp(0.0, 1.0) * (hi - lo)
+    let mut range = dial_range(port);
+    range.set_fraction(fraction.clamp(0.0, 1.0));
+    range.value
 }

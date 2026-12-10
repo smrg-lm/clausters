@@ -121,7 +121,7 @@ pub fn repair(chain: &mut [Effect]) {
 /// region's processes, the list a render applied over what it read before
 /// ([`super::render::Processed`]), which is read as a chain and set only by
 /// a render.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChainOwner {
     /// The track with this id.

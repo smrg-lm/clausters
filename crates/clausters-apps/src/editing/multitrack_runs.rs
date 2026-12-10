@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
+use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::PlannedFeed;
 use clausters_document::multitrack::read::{PlacedRegion, track_reads};
 use clausters_editing::apply::Medium;
@@ -1035,8 +1036,10 @@ impl Editing {
             }
             Kind::Stale | Kind::Route => {}
         }
-        if outcome.changed {
-            self.sound(member, tracks, ids);
+        // **a curve made or gone changes what its parameter's views read**:
+        // the window is composed again over the buses the engine made
+        if outcome.changed && self.sound(member, tracks, ids) {
+            ran.effects.push(effect("resync", json!({})));
         }
         // **The rules every editor plays by** (`clausters_editing::pass`),
         // read off this window's selection and position cursor
@@ -1049,16 +1052,31 @@ impl Editing {
         if let Some(place) = outcome.follow {
             tracks.playback.follow(view, place);
         }
-        if let Some((track, port, value)) = &outcome.port_hold {
-            tracks.playback.hold_port(*track, port, *value);
-            // **a hand writes where its track's mode does**, at the
-            // instant the transport is at
-            let at = self.multitrack_position(tracks);
-            let written = match self.member_mut(member) {
-                Some(Member::Multitrack(editor)) => editor.hold_written(*track, port, *value, at),
-                _ => Vec::new(),
+        if let Some((parameter, value)) = outcome.hold.as_deref() {
+            // **the curve that drives it holds the hand's value**, on the
+            // bus every view of the parameter reads
+            let curve = match self.member(member) {
+                Some(Member::Multitrack(editor)) => {
+                    editor.multitrack().curve_of(parameter).map(|c| c.id.0)
+                }
+                _ => None,
             };
-            self.write_automation(member, tracks, &written, ids, ran);
+            if let Some(curve) = curve {
+                tracks.playback.hold(curve, *value);
+            }
+            // **a hand writes where its track's mode does**, at the
+            // instant the transport is at: a track's own ports, so far
+            if let (ChainOwner::Track(track), None) = (parameter.holder, &parameter.target.owner) {
+                let at = self.multitrack_position(tracks);
+                let port = parameter.target.port.clone();
+                let written = match self.member_mut(member) {
+                    Some(Member::Multitrack(editor)) => {
+                        editor.hold_written(track.0, &port, *value, at)
+                    }
+                    _ => Vec::new(),
+                };
+                self.write_automation(member, tracks, &written, ids, ran);
+            }
         }
         // **what a stop leaves of the hand's passes**, at where it stopped
         let stops = matches!(
@@ -1235,14 +1253,19 @@ impl Editing {
     /// handed to the engine, a track that went closed, each track's width
     /// written into the multitrack (the widest of its regions, which a save
     /// keeps), and the nodes brought in step.
-    pub(super) fn sound(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
+    pub(super) fn sound(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        ids: &mut IdSpaces,
+    ) -> bool {
         if matches!(self.member(member), Some(Member::Multitrack(editor)) if !editor.observes_document())
         {
-            return;
+            return false;
         }
 
         let Some(Member::Multitrack(editor)) = self.member(member) else {
-            return;
+            return false;
         };
         let (shapes, sources) = editor.read_sources();
         let shared = editor.shared();
@@ -1260,7 +1283,7 @@ impl Editing {
         };
         let sources = Arc::new(sources);
         let Some(engine) = self.engine.as_mut() else {
-            return;
+            return false;
         };
         let mut seen = BTreeSet::new();
         // **Each track's take, and each region read apart** (one with
@@ -1363,11 +1386,17 @@ impl Editing {
                 }))
                 .collect();
         let loudness = tracks.playback.loudness();
+        let curve_buses = tracks.playback.curve_buses();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            // **a curve made or gone changes what its views read**: they
+            // are composed again
+            let moved = editor.set_curve_buses(curve_buses);
             editor.set_meters(meters);
             editor.set_loudness(loudness);
             editor.set_unplayed(unplayed);
+            return moved;
         }
+        false
     }
 
     /// **The catalog an effects' panel browses**, read from the engine's
