@@ -35,7 +35,14 @@ pub(super) fn emit(
     // produced, so the status bar reads every verb the host emits -- a refusal
     // included, since the host refuses by emitting one -- without a line of it
     // crossing the wire (see `crate::host::status`).
-    host.say(def_id, status::Line::of_event(widget_id, &args));
+    let empty = serde_json::Map::new();
+    let (kind, props) = host
+        .registry
+        .get(widget_id)
+        .map_or(("", &empty), |w| (w.kind.as_str(), &w.props));
+    if let Some(line) = status::Line::of_event(widget_id, kind, props, &args) {
+        host.say(def_id, line);
+    }
     let seq = host.outbox.borrow_mut().stamp(def_id, widget_id);
     out.push(GestureEffect::Emit {
         def_id,

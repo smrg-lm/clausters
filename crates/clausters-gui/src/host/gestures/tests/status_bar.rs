@@ -20,7 +20,7 @@ fn barred_host() -> Host {
                 OscType::Int(1),
                 OscType::String(
                     r#"{"type":"window","children":[
-                            {"id":9,"type":"toggle","value":0}]}"#
+                            {"id":9,"type":"toggle","label":"Mute","value":0}]}"#
                         .into(),
                 ),
             ],
@@ -102,8 +102,8 @@ fn what_the_host_emits_is_what_the_bar_says() {
     assert_eq!(line.kind, Kind::Did);
     assert_eq!(line.widget, Some(9));
     assert_eq!(
-        line.text, "value 1",
-        "the toggle's own value, said out loud"
+        line.text, "Mute on",
+        "the toggle's own value, said in its own words"
     );
 }
 
@@ -256,7 +256,8 @@ fn a_notch_moves_the_open_log_three_lines() {
 fn a_file_dialog_s_own_widgets_say_nothing() {
     let mut host = barred_host();
     let dialog = r#"{"type":"window","children":[
-        {"id":20,"type":"file_dialog","mode":"open","path":"/"}, {"id":21,"type":"text"}]}"#;
+        {"id":20,"type":"file_dialog","mode":"open","path":"/"},
+        {"id":21,"type":"toggle","label":"Mute"}]}"#;
     host.define(
         1,
         crate::host::guidef::GuiNode::parse(dialog.as_bytes()).unwrap(),

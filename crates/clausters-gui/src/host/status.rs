@@ -124,21 +124,31 @@ pub struct Line {
 }
 
 impl Line {
-    /// A line for an edit the host emitted: the verb and a short rendering of
-    /// its payload.
+    /// **What the hand did, in the window's words**, or nothing: the line an
+    /// event leaves, read against what the widget that sent it is (`kind`,
+    /// the def's type) and says (`props`).
     ///
-    /// A **refusal** is recognized here rather than at the call site because
-    /// this is the only place that reads an event's shape: the host refuses by
-    /// emitting `"refused" <verb> <reason>`, which is an ordinary event on the
-    /// wire and a different kind of line on the bar.
-    pub fn of_event(widget: i32, args: &[OscType]) -> Line {
-        let verb = match args.first() {
-            Some(OscType::String(s)) => s.clone(),
-            // A bare value -- a knob's, a slider's. It has no tag on the wire
-            // because there is nothing to disambiguate; here it needs a word.
-            _ => "value".to_string(),
+    /// A refusal says what was refused and why. A verb (a menu entry, a
+    /// key's) is named by its entry's label or the verb table's, a button by
+    /// its label, a choice by the option chosen, and a labeled control by
+    /// its label and value. **What an element reports of its own structure
+    /// leaves no line** -- a multitrack's tracks, its boxes held, a curve's
+    /// points -- nor does the focus moving, a press or a release, nor a
+    /// control with no label: the picture says each of those, and a line of
+    /// one could only repeat the owner's tag and its payload, which tells
+    /// whoever uses the window nothing *(found 2026-12-10: the line read
+    /// `menu open_recent <90 characters>`, `value 1`, `focus 1`)*.
+    pub fn of_event(
+        widget: i32,
+        kind: &str,
+        props: &serde_json::Map<String, serde_json::Value>,
+        args: &[OscType],
+    ) -> Option<Line> {
+        let tag = match args.first() {
+            Some(OscType::String(s)) => s.as_str(),
+            _ => "",
         };
-        if verb == "refused" {
+        if tag == "refused" {
             let what = string_arg(args, 1).unwrap_or_default();
             let why = string_arg(args, 2).unwrap_or_default();
             let text = match (what.is_empty(), why.is_empty()) {
@@ -147,30 +157,48 @@ impl Line {
                 (true, false) => format!("refused: {why}"),
                 (false, false) => format!("refused {what}: {why}"),
             };
-            return Line {
+            return Some(Line {
                 kind: Kind::Refused,
                 widget: Some(widget),
-                verb,
+                verb: tag.to_string(),
                 text,
-            };
+            });
         }
-        let tail =
-            summarize(&args[usize::from(matches!(args.first(), Some(OscType::String(_))))..]);
-        let text = if tail.is_empty() {
-            verb.clone()
-        } else {
-            format!("{verb} {tail}")
+        let label = props
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .filter(|l| !l.is_empty());
+        let number = args.iter().find_map(number_arg);
+        let text = match (kind, tag) {
+            (_, "menu") => {
+                let verb = string_arg(args, 1)?;
+                props
+                    .get("menu")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|entries| entries.iter().find(|e| e["verb"] == verb))
+                    .and_then(|e| e["label"].as_str())
+                    .map_or_else(|| crate::host::keymap::describe(verb), str::to_string)
+            }
+            ("button", "click") => label?.to_string(),
+            ("choice", "") => {
+                let options = props.get("options")?.as_array()?;
+                let chosen = options.get(number? as usize)?.as_str()?;
+                label.map_or_else(|| chosen.to_string(), |l| format!("{l}: {chosen}"))
+            }
+            ("toggle", "") => format!("{} {}", label?, if number? != 0.0 { "on" } else { "off" }),
+            ("slider" | "knob" | "number", "") => {
+                format!("{} {}", label?, trim_zeros(&format!("{:.3}", number?)))
+            }
+            _ => return None,
         };
-        Line {
+        Some(Line {
             kind: Kind::Did,
             widget: Some(widget),
-            verb,
+            verb: if tag.is_empty() { "value" } else { tag }.to_string(),
             text,
-        }
+        })
     }
 
-    /// A line for the reason an **owner** gave when it answered an edit -- the
-    /// `/gui_ack` string the mechanism deliberately does not read.
     pub fn of_reason(widget: Option<i32>, reason: &str) -> Line {
         Line {
             kind: Kind::Refused,
@@ -215,27 +243,22 @@ impl Line {
     }
 }
 
-/// A payload's arguments as one short phrase: at most `SHOWN_ARGS` of them,
-/// then how many were left.
-///
-/// It is a **sketch and says so**, because the alternative is a bar that
-/// scrolls a piano-roll's whole note list past the reader one flat number at a
-/// time. What the line is for is *which verb, on what, and did it land* -- the
-/// payload itself is on the wire for whoever owns the data.
-fn summarize(args: &[OscType]) -> String {
-    const SHOWN_ARGS: usize = 4;
-    let mut parts: Vec<String> = args.iter().take(SHOWN_ARGS).map(one_arg).collect();
-    if args.len() > SHOWN_ARGS {
-        parts.push(format!("(+{} more)", args.len() - SHOWN_ARGS));
-    }
-    parts.join(" ")
-}
-
 /// The longest string argument a line shows as it is.
 const SHOWN_CHARS: usize = 32;
 
 /// One OSC argument, short. A float keeps three decimals and drops the tail of
 /// zeros a placement in samples is full of.
+/// A numeric argument as `f64`, whichever width the event carries it in.
+fn number_arg(arg: &OscType) -> Option<f64> {
+    match arg {
+        OscType::Int(n) => Some(f64::from(*n)),
+        OscType::Long(n) => Some(*n as f64),
+        OscType::Float(f) => Some(f64::from(*f)),
+        OscType::Double(f) => Some(*f),
+        _ => None,
+    }
+}
+
 fn one_arg(arg: &OscType) -> String {
     match arg {
         OscType::Int(n) => n.to_string(),
@@ -548,7 +571,7 @@ mod tests {
             OscType::String("draw".into()),
             OscType::String("zoom in to draw: one pixel is 431 samples".into()),
         ];
-        let l = Line::of_event(7, &args);
+        let l = Line::of_event(7, "", &serde_json::Map::new(), &args).expect("a refusal");
         assert_eq!(l.kind, Kind::Refused);
         assert_eq!(
             l.text,
@@ -563,48 +586,70 @@ mod tests {
         assert_eq!(l.text, "refused: a marker is the message it sends");
     }
 
-    /// A paste carries the clipboard's document, which the line counts
-    /// rather than prints: printed, it filled the bar.
+    /// The line an event from a widget of `kind` with `props` leaves.
+    fn said(kind: &str, props: &str, args: &[OscType]) -> Option<String> {
+        let props = serde_json::from_str(props).unwrap();
+        Line::of_event(4, kind, &props, args).map(|l| l.text)
+    }
+
+    /// **A line says what the hand did in the window's words**: a verb by its
+    /// entry's label or the verb table's, a button by its label, a choice by
+    /// the option chosen, a labeled control by its label and value.
     #[test]
-    fn a_document_in_a_payload_is_counted_not_printed() {
-        let document = format!(
-            "{{\"content\":{{\"kind\":\"segments\"{}}}}}",
-            " ".repeat(40)
-        );
-        let args = vec![
-            OscType::String("paste".into()),
-            OscType::Float(0.0),
-            OscType::String("segments".into()),
-            OscType::String(document.clone()),
+    fn a_line_says_the_act_in_the_windows_words() {
+        let menu = [
+            OscType::String("menu".into()),
+            OscType::String("send_to:0".into()),
         ];
         assert_eq!(
-            Line::of_event(4, &args).text,
-            format!("paste 0 segments <{} characters>", document.chars().count())
+            said(
+                "button",
+                r#"{"menu":[{"label":"Reverb","verb":"send_to:0"}]}"#,
+                &menu
+            ),
+            Some("Reverb".into())
+        );
+        let verb = [
+            OscType::String("menu".into()),
+            OscType::String("view_all".into()),
+        ];
+        assert_eq!(said("window", "{}", &verb), Some("Zoom to fit".into()));
+        let click = [OscType::String("click".into())];
+        assert_eq!(
+            said("button", r#"{"label":"Group"}"#, &click),
+            Some("Group".into())
+        );
+        let one = [OscType::Int(1)];
+        assert_eq!(
+            said("choice", r#"{"options":["Mixer","Groups"]}"#, &one),
+            Some("Groups".into())
+        );
+        assert_eq!(
+            said("toggle", r#"{"label":"M"}"#, &one),
+            Some("M on".into())
+        );
+        let half = [OscType::Float(0.5)];
+        assert_eq!(
+            said("knob", r#"{"label":"Pan"}"#, &half),
+            Some("Pan 0.5".into())
         );
     }
 
+    /// **What says nothing to whoever uses the window leaves no line**: an
+    /// element's own payload, the focus, a press and a release, a control
+    /// with no label.
     #[test]
-    fn an_edit_reads_as_its_verb_and_a_sketch_of_its_payload() {
-        let args = vec![
-            OscType::String("clip".into()),
-            OscType::Float(1.5),
-            OscType::Float(2.0),
+    fn a_payload_or_a_tag_leaves_no_line() {
+        let tracks = [
+            OscType::String("tracks".into()),
+            OscType::String("one".into()),
+            OscType::Float(100.0),
         ];
-        assert_eq!(Line::of_event(4, &args).text, "clip 1.5 2");
-        let long: Vec<OscType> = std::iter::once(OscType::String("notes".into()))
-            .chain((0..12).map(OscType::Int))
-            .collect();
-        assert_eq!(
-            Line::of_event(4, &long).text,
-            "notes 0 1 2 3 (+8 more)",
-            "a payload is sketched, not transcribed"
-        );
-    }
-
-    #[test]
-    fn a_bare_value_still_has_a_word() {
-        let l = Line::of_event(9, &[OscType::Float(0.42)]);
-        assert_eq!(l.verb, "value");
-        assert_eq!(l.text, "value 0.42");
+        assert_eq!(said("multitrack", "{}", &tracks), None);
+        let focus = [OscType::String("focus".into()), OscType::Int(1)];
+        assert_eq!(said("slider", r#"{"label":"Gain"}"#, &focus), None);
+        let press = [OscType::String("press".into())];
+        assert_eq!(said("button", r#"{"label":"Group"}"#, &press), None);
+        assert_eq!(said("slider", "{}", &[OscType::Float(0.42)]), None);
     }
 }

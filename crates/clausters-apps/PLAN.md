@@ -3774,6 +3774,18 @@ finished work, where a pending item reads as done.
   live in a strip asks for a feed at the pace of the transport, not a
   correction per frame.
 
+- ⬜ **The mixer does not read the automation** *(2026-12-10, a live
+  review with the user)*. A track's header dial over a port a curve drives
+  reads the curve at the cursor and holds the port while a hand is on it;
+  the mixer strip's fader, pan and send level over the same port show the
+  track's own value and edit it. So on a track with automation the dial and
+  the fader stand at two values (a session's albanil: the dial at the
+  curve's 1, the fader at 0.36), and a hand on the fader writes a value the
+  curve overrides. One control in two places should read and hold alike,
+  which writing automation from the mixer also needs; reading the curve
+  live in a strip asks for a feed at the pace of the transport, not a
+  correction per frame.
+
 - ⬜ **The status line shows the owner's tags** *(2026-12-10, a live
   review with the user)*. The line at the window's foot reads `menu
   open_recent <90 characters>`, `menu mixer_panel`, `value 1`, `focus 1`:
