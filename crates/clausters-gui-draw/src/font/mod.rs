@@ -908,8 +908,6 @@ pub fn text_in(mesh: &mut Mesh, family: Family, s: &str, x: f32, y: f32, scale: 
         // **Shaped first** ([`shape`]): the glyphs that draw `s` and where
         // each stands, in the order they stand on the line.
         let run = shape::shape_in(family, s, scale);
-        // one text is one run of glyphs, which a mirror moves whole
-        mesh.begin_text();
         atlas::with(|a| {
             // The baseline is the body box's bottom, which is where the face's
             // cap height was fitted: an accented capital overshoots above `y`

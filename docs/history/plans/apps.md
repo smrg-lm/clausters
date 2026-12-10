@@ -5671,15 +5671,3 @@ default and absolutely with a modifier, as the field does.
   (`Editing::follow_defs`). A def sent, sent again or removed is listed
   at once, in the multitrack's panel and the audio editor's alike;
   nothing is read while no panel is shown.
-
-- ✅ **The text inside a reversed box is mirrored** *(2026-12-07, landing
-  `X61`)*. A box read backwards mirrors every layer of its picture, and the
-  glyphs a layer draws (a curve's label, a note's name) go with them.
-  **What is wanted:** the mirror moves the geometry and leaves text reading
-  forwards.
-  **Fixed 2026-12-10.** The mesh knows where each text's glyphs begin
-  (`Mesh::begin_text`, called by the text drawer), and a mirror moves a
-  text as a place, not as a picture: its glyphs go whole to where the
-  text's middle mirrors, in the order they read and the right way round,
-  while the geometry and the pictures still turn. Every mirrored layer of
-  a reversed box gets it, since they all go through `Mesh::move_since`.

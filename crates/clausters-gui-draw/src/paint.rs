@@ -144,11 +144,6 @@ pub struct Mesh {
     /// overlay batch still paints over both).
     #[cfg(feature = "font-atlas")]
     glyphs: Vec<f32>,
-    /// **Where each text's glyphs begin** in [`Self::glyphs`], in order:
-    /// what a mirror moves whole, so a text stays readable
-    /// ([`Self::move_since`]).
-    #[cfg(feature = "font-atlas")]
-    texts: Vec<usize>,
     /// The **picture** vertices, laid out as the glyphs' (`[x, y, u, v, r, g,
     /// b, a]`), sampling the window's copy of the sheet of pictures
     /// ([`crate::image`]): drawn over the flat geometry and under the
@@ -174,17 +169,7 @@ impl Mesh {
         self.verts.clear();
         self.images.clear();
         #[cfg(feature = "font-atlas")]
-        {
-            self.glyphs.clear();
-            self.texts.clear();
-        }
-    }
-
-    /// **A text begins**: the glyphs drawn from here to the next text are
-    /// one, which a mirror moves as a whole rather than turning it.
-    pub fn begin_text(&mut self) {
-        #[cfg(feature = "font-atlas")]
-        self.texts.push(self.glyphs.len());
+        self.glyphs.clear();
     }
 
     /// Everything `other` holds, after what this batch already has -- so it
@@ -195,11 +180,7 @@ impl Mesh {
         self.verts.extend_from_slice(&other.verts);
         self.images.extend_from_slice(&other.images);
         #[cfg(feature = "font-atlas")]
-        {
-            let at = self.glyphs.len();
-            self.texts.extend(other.texts.iter().map(|t| t + at));
-            self.glyphs.extend_from_slice(&other.glyphs);
-        }
+        self.glyphs.extend_from_slice(&other.glyphs);
     }
 
     /// What [`append`](Self::append) adds, moved by `(dx, dy)` device pixels:
@@ -223,17 +204,13 @@ impl Mesh {
             dy,
         );
         #[cfg(feature = "font-atlas")]
-        {
-            let at = self.glyphs.len();
-            self.texts.extend(other.texts.iter().map(|t| t + at));
-            shifted(
-                &mut self.glyphs,
-                &other.glyphs,
-                FLOATS_PER_GLYPH_VERTEX,
-                dx,
-                dy,
-            );
-        }
+        shifted(
+            &mut self.glyphs,
+            &other.glyphs,
+            FLOATS_PER_GLYPH_VERTEX,
+            dx,
+            dy,
+        );
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1115,47 +1092,7 @@ impl Mesh {
         #[cfg(feature = "font-atlas")]
         {
             let from = mark.glyphs.min(self.glyphs.len());
-            if motion.mirrored {
-                // **A text is mirrored as a place, not as a picture**: each
-                // one moves whole to where its middle mirrors, reading
-                // forwards still
-                let ends: Vec<usize> = self
-                    .texts
-                    .iter()
-                    .copied()
-                    .filter(|&t| t >= from)
-                    .chain(std::iter::once(self.glyphs.len()))
-                    .collect();
-                let first = ends.first().copied().unwrap_or(from);
-                // glyphs drawn before the first text of the run, outside any
-                moved(
-                    &mut self.glyphs[from..first],
-                    FLOATS_PER_GLYPH_VERTEX,
-                    motion,
-                );
-                for pair in ends.windows(2) {
-                    let text = &mut self.glyphs[pair[0]..pair[1]];
-                    let xs = text
-                        .as_chunks::<FLOATS_PER_GLYPH_VERTEX>()
-                        .0
-                        .iter()
-                        .map(|v| v[0]);
-                    let (lo, hi) = xs.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
-                    if lo > hi {
-                        continue;
-                    }
-                    let middle = (lo + hi) * 0.5;
-                    let [ox, oy] = motion.origin;
-                    let to = ox - (middle - ox) * motion.scale + motion.shift[0];
-                    for v in text.as_chunks_mut::<FLOATS_PER_GLYPH_VERTEX>().0 {
-                        v[0] = to + (v[0] - middle) * motion.scale;
-                        v[1] = oy + (v[1] - oy) * motion.scale + motion.shift[1];
-                        v[FLOATS_PER_GLYPH_VERTEX - 1] *= motion.alpha;
-                    }
-                }
-            } else {
-                moved(&mut self.glyphs[from..], FLOATS_PER_GLYPH_VERTEX, motion);
-            }
+            moved(&mut self.glyphs[from..], FLOATS_PER_GLYPH_VERTEX, motion);
         }
     }
 
@@ -1721,51 +1658,6 @@ mod tests {
         m.move_since(Mark::default(), Motion::mirror(30.0));
         let xs: Vec<f32> = m.positions().map(|(x, _)| x).collect();
         assert!(xs.iter().all(|x| (40.0..=50.0).contains(x)), "{xs:?}");
-    }
-
-    /// **A mirror moves a text as a place, not as a picture**: its glyphs
-    /// stand where the text's middle mirrors, in the order they read and
-    /// each the right way round.
-    #[cfg(feature = "font-atlas")]
-    #[test]
-    fn a_mirrored_text_still_reads_forwards() {
-        let mut m = Mesh::new();
-        m.begin_text();
-        m.glyph(
-            Rect::new(10.0, 0.0, 4.0, 6.0),
-            [0.0, 0.0, 1.0, 1.0],
-            [1.0; 4],
-        );
-        m.glyph(
-            Rect::new(14.0, 0.0, 4.0, 6.0),
-            [2.0, 0.0, 3.0, 1.0],
-            [1.0; 4],
-        );
-        m.move_since(Mark::default(), Motion::mirror(30.0));
-        let quads: Vec<(f32, f32, f32)> = m
-            .glyphs
-            .as_chunks::<{ 6 * FLOATS_PER_GLYPH_VERTEX }>()
-            .0
-            .iter()
-            .map(|quad| {
-                let xs = quad
-                    .as_chunks::<FLOATS_PER_GLYPH_VERTEX>()
-                    .0
-                    .iter()
-                    .map(|v| v[0]);
-                let left = xs.clone().fold(f32::MAX, f32::min);
-                // the texture's left edge at the glyph's left edge
-                let u = quad
-                    .as_chunks::<FLOATS_PER_GLYPH_VERTEX>()
-                    .0
-                    .iter()
-                    .find(|v| v[0] == left)
-                    .map_or(f32::NAN, |v| v[2]);
-                (left, xs.fold(f32::MIN, f32::max), u)
-            })
-            .collect();
-        // the text stood over 10..18, its middle 14 mirrors to 46
-        assert_eq!(quads, [(42.0, 46.0, 0.0), (46.0, 50.0, 2.0)]);
     }
 
     /// A rounded box is the same box with its corners cut: it never leaves its
