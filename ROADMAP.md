@@ -267,8 +267,10 @@ its plan; the plan is where its acceptance is read.
   "A group shares no height, lanes, sends or inserts") are taken together,
   as one pass over the strips; "A script cannot show a box's processes in
   the effects panel" goes with "A hand adds no curve over an effect's
-  control", the next pass over the effects panel. The server plan's Future
-  direction "A UGen over the stretch tiers" waits for a use.
+  control", the next pass over the effects panel. "The real-time stretch
+  sounds far below the offline one" is taken first of these, by measuring
+  the two tiers. The server plan's Future direction "A UGen over the stretch
+  tiers" waits for a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

@@ -3469,6 +3469,17 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
+- ⬜ **The real-time stretch sounds far below the offline one** *(the
+  user, 2026-12-10, by ear on the stretch example)*. The grains of the
+  real-time tier (`clausters_core::dsp::stretch::grains`) roughen a
+  mixture or a glide, since one slide per grain cannot put every partial
+  in phase; their chain restarts every block for locating, a join that may
+  not meet; and a transposition reads them linearly, with no anti-alias.
+  The reader reads ahead of the playhead, so a vocoder fits the real-time
+  tier too, its phases reset where a reader locates. To decide: a measure
+  of both tiers against the factor (an objective proxy over a test set of
+  a voice, a mixture and clicks), then whether the real-time tier becomes
+  the vocoder, keeps the grains for speech, or chooses by the material.
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with
