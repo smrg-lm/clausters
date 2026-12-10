@@ -3934,3 +3934,35 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
         "the held track's lanes"
     );
 }
+
+/// **The box held of the comp read from its next alternate**, one entry.
+#[test]
+fn the_next_alternate_replaces_the_box_held() {
+    let mut f = Fixture::new();
+    let measured = f.open("alternate", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let mut tracks = mt(&f).tracks;
+    let mut take = tracks[0].take_lanes[0].clone();
+    take.id = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
+    take.regions[0].id = clausters_document::NodeId(take.id.0 + 1);
+    take.regions[0].name = Some("take 2".into());
+    tracks[0].take_lanes.push(take);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let held = mt(&f).tracks[0].take_lanes[0].regions[0].id;
+    f.gesture(40, 2, "marked", json!([held.0.to_string()]));
+    f.gesture(39, 3, "next_alternate", json!([]));
+    assert_eq!(
+        mt(&f).tracks[0].take_lanes[0].regions[0].name.as_deref(),
+        Some("take 2")
+    );
+    f.import(json!({"verb": "undo"}));
+    assert_ne!(
+        mt(&f).tracks[0].take_lanes[0].regions[0].name.as_deref(),
+        Some("take 2"),
+        "one entry"
+    );
+}

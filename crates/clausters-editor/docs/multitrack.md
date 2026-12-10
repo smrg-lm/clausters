@@ -337,7 +337,8 @@ each is one entry of the history.
   the points in one reach the others; *Dissolve* takes the regions away and
   keeps the points.
 - **Take lanes**: *Play the next take lane* has the track play its next
-  lane, *Explode take lanes* makes each lane the track does not
+  lane, *Next alternate* (Alt+T) reads the box held of the comp from the
+  next take that covers the same span, cycling through them, *Explode take lanes* makes each lane the track does not
   play a track of its own, *Collapse tracks into lanes* makes the held
   tracks the lanes of the first, and *Crop to the comp* takes away the lanes
   it does not play.

@@ -1535,6 +1535,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.timelineVerb("play_lane", { lane: lane.ident });
     }
 
+    /**
+     * **A box of the comp read from its next alternate**: the span of
+     * `region` (the box held when none) promoted from the next take lane that
+     * holds a region over the same span, so repeated calls cycle through the
+     * takes of that span (Track > Take lanes > Next alternate). One edit.
+     */
+    nextAlternate(region?: Region): Promise<boolean> {
+        return this.timelineVerb("next_alternate", { regions: region === undefined ? undefined : [region.ident] });
+    }
+
     /** **The comp's seam at `at` moved to `to`**: the region that ends there and the one that begins there, each reading on from its source. One edit. */
     moveSeam(track: Track, at: number, to: number): Promise<boolean> {
         return this.timelineVerb("move_seam", { track: track.ident, at, to });

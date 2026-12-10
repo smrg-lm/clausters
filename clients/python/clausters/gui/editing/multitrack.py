@@ -1323,6 +1323,15 @@ class MultitrackEditor(Marking, HostedEditor):
         menu, the next lane of the track held). One edit."""
         return self._timeline_verb("play_lane", lane=int(lane._id))
 
+    def next_alternate(self, region=None) -> bool:
+        """**A box of the comp read from its next alternate**: the span of
+        ``region`` (the box held when none) promoted from the next take lane
+        that holds a region over the same span, so repeated calls cycle
+        through the takes of that span (Track > Take lanes > Next
+        alternate). One edit."""
+        return self._timeline_verb(
+            "next_alternate", regions=None if region is None else [int(region._id)])
+
     def move_seam(self, track, at: float, to: float) -> bool:
         """**The comp's seam at** ``at`` **moved to** ``to``: the region that
         ends there and the one that begins there, each reading on from its

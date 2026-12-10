@@ -231,6 +231,46 @@ pub fn alternates(multitrack: &Multitrack, region: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
+/// **Region `region` of the comp replaced by its next alternate**: the
+/// span it covers promoted ([`promote`]) from the next lane that holds a
+/// region over the same span, after the one whose region reads what it
+/// reads (the first when none does), so a repeated call cycles through the
+/// takes of that span.
+///
+/// # Errors
+/// For a region that is not in a comp, or one with no alternate.
+pub fn next_alternate(
+    multitrack: &Multitrack,
+    region: NodeId,
+) -> Result<Vec<MultitrackIntent>, String> {
+    let (track, lane, held) = multitrack
+        .locate(region)
+        .ok_or_else(|| format!("no region {}", region.0))?;
+    if track.active_take_lane().map(|l| l.id) != Some(lane.id) {
+        return Err("an alternate replaces a box of the comp".into());
+    }
+    let others = alternates(multitrack, region);
+    let lane_of = |id: NodeId| multitrack.locate(id).map(|(_, l, _)| l.id);
+    let lanes: Vec<NodeId> = others.iter().filter_map(|r| lane_of(*r)).collect();
+    if lanes.is_empty() {
+        return Err("no other take lane holds this span".into());
+    }
+    let reads = |id: NodeId| {
+        multitrack
+            .locate(id)
+            .is_some_and(|(_, _, r)| r.content == held.content)
+    };
+    let next = others
+        .iter()
+        .position(|r| reads(*r))
+        .map_or(0, |at| (at + 1) % lanes.len());
+    promote(
+        multitrack,
+        lanes[next],
+        Span::new(held.position, held.end()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,6 +351,25 @@ mod tests {
         );
         assert_eq!(after.tracks[0].take_lanes[1].regions.len(), 1);
         assert!(promote(&m, NodeId(2), span).is_err(), "not from the comp");
+    }
+
+    /// **The comp's box cycles through its alternates**: take 2 over the
+    /// span, then take 3, then take 2 again.
+    #[test]
+    fn a_box_of_the_comp_cycles_through_its_alternates() {
+        let mut m = takes();
+        let mut third = TakeLane::new(NodeId(4));
+        third.regions = vec![region(12, 3, 0.0, 8.0)];
+        m.tracks[0].take_lanes.push(third);
+        let mut read = Vec::new();
+        for _ in 0..3 {
+            let comp = m.tracks[0].take_lanes[0].regions[0].id;
+            m = applied(&m, &next_alternate(&m, comp).unwrap());
+            read.push(sources(&m)[0].2);
+        }
+        assert_eq!(read, vec![2, 3, 2]);
+        let other = m.tracks[0].take_lanes[1].regions[0].id;
+        assert!(next_alternate(&m, other).is_err(), "only the comp's");
     }
 
     /// **A seam moved**: take 2 reaches later, take 1 starts later, each

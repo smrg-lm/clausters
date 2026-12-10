@@ -49,6 +49,7 @@ pub const TIMELINE_VERBS: &[&str] = &[
     "dissolve_curve_regions",
     "promote",
     "play_lane",
+    "next_alternate",
     "move_seam",
     "explode_lanes",
     "collapse_tracks",
@@ -572,6 +573,19 @@ impl MultitrackEditor {
                 (
                     vec![MultitrackIntent::SetTracks { tracks }],
                     "play a take lane",
+                )
+            }
+            "next_alternate" => {
+                let region = args
+                    .regions
+                    .as_ref()
+                    .and_then(|r| r.first().copied())
+                    .map(NodeId)
+                    .or_else(|| self.held.first().copied())
+                    .ok_or("an alternate replaces a box: hold one of the comp")?;
+                (
+                    comping::next_alternate(&multitrack, region)?,
+                    "the next alternate",
                 )
             }
             "move_seam" => {

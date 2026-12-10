@@ -512,6 +512,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("promote", &[], "Promote to the comp"),
     verb("move_seam", &[], "Move a seam"),
     verb("play_lane", &[], "Play the next take lane"),
+    // the box held of the comp read from the next take over its span
+    verb("next_alternate", &["Alt+T"], "Next alternate"),
     verb("explode_lanes", &[], "Explode take lanes"),
     verb("collapse_tracks", &[], "Collapse tracks into lanes"),
     verb("crop_to_comp", &[], "Crop to the comp"),

@@ -210,6 +210,7 @@ The verdict is one of three:
 | `multitrack` | `dissolve_curve_regions` | `MultitrackEditor.dissolve_curve_regions` | `MultitrackEditor.dissolveCurveRegions` | **api** — `dissolve_curve_regions(regions)` |
 | `multitrack` | `promote` | `MultitrackEditor.promote` | `MultitrackEditor.promote` | **api** — `promote(lane, start, end)` |
 | `multitrack` | `play_lane` | `MultitrackEditor.play_lane` | `MultitrackEditor.playLane` | **api** — `play_lane(lane)`; the menu's plays the next lane of the track held; on the structure, `Track.active` |
+| `multitrack` | `next_alternate` | `MultitrackEditor.next_alternate` | `MultitrackEditor.nextAlternate` | **api** — `next_alternate(region=)`, the box held in the window; the takes over the same span are its alternates |
 | `multitrack` | `move_seam` | `MultitrackEditor.move_seam` | `MultitrackEditor.moveSeam` | **api** — `move_seam(track, at, to)` |
 | `multitrack` | `explode_lanes` | `MultitrackEditor.explode_lanes` | `MultitrackEditor.explodeLanes` | **api** — `explode_lanes(track)` |
 | `multitrack` | `collapse_tracks` | `MultitrackEditor.collapse_tracks` | `MultitrackEditor.collapseTracks` | **api** — `collapse_tracks(tracks)` |

@@ -583,6 +583,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                     "Take lanes",
                     [
                         "play_lane",
+                        "next_alternate",
                         "explode_lanes",
                         "collapse_tracks",
                         "crop_to_comp",
