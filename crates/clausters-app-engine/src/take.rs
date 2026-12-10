@@ -421,35 +421,42 @@ impl PlacedRead {
         out.clear();
         out.resize(n, 0.0);
         let end = at + n as u64;
-        let mut fetched: Vec<f32> = Vec::new();
+        // each source channel the region reads for this one, its frames and
+        // the first frame of the source, where a loop's last frame reads
+        // towards it
+        let mut fetched: Vec<(usize, Vec<f32>, f32)> = Vec::new();
         for i in self.crossing(at, end) {
             let region = &self.regions[i];
-            let Some(&src_ch) = region.cut().map.get(channel) else {
-                continue;
-            };
-            if src_ch < 0 {
+            let reads = region.cut().reads(channel);
+            if reads.is_empty() {
                 continue;
             }
-            let src_ch = src_ch as usize;
+            fetched.resize_with(reads.len(), Default::default);
             let (lo, hi) = (region.first().max(at), region.end().min(end));
             let mut k = lo;
             while k < hi {
                 let run = region.run_end(k, hi);
                 let (s0, s1) = region.source_span(k, run);
-                // the first frame, where a loop's last frame reads towards it
-                let head = if region.cut().looping && s1 >= region.src_frames() && s0 > 0 {
-                    self.fetch(i, src_ch, 0, 1, &mut fetched, files);
-                    fetched.first().copied().unwrap_or(0.0)
-                } else {
-                    0.0
-                };
-                self.fetch(i, src_ch, s0, s1, &mut fetched, files);
+                let wraps = region.cut().looping && s1 >= region.src_frames() && s0 > 0;
+                for (slot, &src_ch) in fetched.iter_mut().zip(&reads) {
+                    slot.0 = src_ch;
+                    slot.2 = if wraps {
+                        self.fetch(i, src_ch, 0, 1, &mut slot.1, files);
+                        slot.1.first().copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    self.fetch(i, src_ch, s0, s1, &mut slot.1, files);
+                }
                 for j in k..run {
-                    out[(j - at) as usize] += region.read_with(j, channel, |f, _| {
+                    out[(j - at) as usize] += region.read_with(j, channel, |f, sc| {
+                        let Some((_, frames, head)) = fetched.iter().find(|s| s.0 == sc) else {
+                            return 0.0;
+                        };
                         if f >= s0 && f < s1 {
-                            fetched.get(f - s0).copied().unwrap_or(0.0)
+                            frames.get(f - s0).copied().unwrap_or(0.0)
                         } else if f == 0 {
-                            head
+                            *head
                         } else {
                             0.0
                         }
@@ -927,6 +934,111 @@ mod tests {
         let mut out = Vec::new();
         list.render(0, list.frames() as usize, 0, &mut out, &mut files);
         out
+    }
+
+    /// A float file `channels` wide at `rate`, frame `f` of channel `c`
+    /// reading `value(f, c)`.
+    pub(crate) fn wide_file(
+        name: &str,
+        rate: u32,
+        frames: usize,
+        channels: u16,
+        value: impl Fn(usize, usize) -> f32,
+    ) -> String {
+        let path = std::env::temp_dir().join(format!("take-{name}-{}.wav", std::process::id()));
+        let spec = hound::WavSpec {
+            channels,
+            sample_rate: rate,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for f in 0..frames {
+            for c in 0..channels as usize {
+                w.write_sample(value(f, c)).unwrap();
+            }
+        }
+        w.finalize().unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    /// One region over the file at `path`, `frames` long and `channels`
+    /// wide, read through `cut`.
+    pub(crate) fn placed_over(
+        path: &str,
+        frames: u64,
+        channels: usize,
+        rate: f64,
+        cut: clausters_core::takes::regions::RegionCut,
+    ) -> clausters_document::multitrack::read::PlacedList {
+        use clausters_document::multitrack::read::{PlacedList, PlacedRegion, PlacedSource};
+        let end = (cut.at + cut.span).ceil() as u64;
+        let sources: BTreeMap<SourceId, PlacedSource> = [(
+            SourceId(3),
+            PlacedSource::File(TakeFile {
+                path: path.into(),
+                peaks: None,
+                channels: channels as u32,
+                frames,
+                rate,
+            }),
+        )]
+        .into();
+        PlacedList {
+            regions: vec![PlacedRegion {
+                region: clausters_document::NodeId(9),
+                source: SourceId(3),
+                cut,
+            }]
+            .into(),
+            sources: Arc::new(sources),
+            frames: end,
+        }
+    }
+
+    /// A cut that reads a source `channels` wide as it is, from its first
+    /// frame, for `span` frames.
+    pub(crate) fn plain_cut(
+        span: f64,
+        channels: usize,
+    ) -> clausters_core::takes::regions::RegionCut {
+        clausters_core::takes::regions::RegionCut {
+            at: 0.0,
+            span,
+            start: 0.0,
+            step: 1.0,
+            looping: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            fade_in_shape: FadeShape::LINEAR,
+            fade_out_shape: FadeShape::LINEAR,
+            map: (0..channels as i32).collect(),
+            mix: None,
+            gain: None,
+            level: 1.0,
+        }
+    }
+
+    /// **A region whose channel matrix is a mix sounds it**: a mono sum on
+    /// both channels and a polarity inverted, read from every source
+    /// channel the matrix names -- not only the one a routing would.
+    #[test]
+    fn a_region_s_matrix_is_read_from_every_channel_it_names() {
+        use clausters_core::dsp::channel_matrix::ChannelMatrix;
+        let path = wide_file("mix", 48_000, 64, 2, |_, c| if c == 0 { 0.5 } else { 0.25 });
+        let mut cut = plain_cut(32.0, 2);
+        let mut m = ChannelMatrix::silent(2, 2);
+        m.set(0, 0, -1.0);
+        m.set(1, 0, 0.5);
+        m.set(1, 1, 0.5);
+        cut.map = Vec::new();
+        cut.mix = Some(m);
+        let list = placed_over(&path, 64, 2, 48_000.0, cut);
+        let counts = Arc::new(Counts::default());
+        let read = PlacedRead::over(&list, 2, &mut Headers::default(), &counts).unwrap();
+        assert_eq!(read.read(4, 4, 0), vec![-0.5; 4], "the polarity inverted");
+        assert_eq!(read.read(4, 4, 1), vec![0.375; 4], "the sum of both");
+        let _ = std::fs::remove_file(&path);
     }
 
     /// **A take read at a rate other than its file's** is the same take

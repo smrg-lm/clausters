@@ -112,6 +112,22 @@ impl RegionCut {
     pub fn implicit_map(source: usize, track: usize) -> Vec<i32> {
         channel_map(None, source, track)
     }
+
+    /// **The source channels channel `channel` of the track reads**: the
+    /// one its map names, or each one its matrix gives a gain; none for a
+    /// channel that is silent. What a reader fetches before it reads.
+    pub fn reads(&self, channel: usize) -> Vec<usize> {
+        match &self.mix {
+            Some(mix) if channel < mix.outputs() => (0..mix.inputs())
+                .filter(|&input| mix.gain(channel, input) != 0.0)
+                .collect(),
+            Some(_) => Vec::new(),
+            None => match self.map.get(channel) {
+                Some(&src) if src >= 0 => vec![src as usize],
+                _ => Vec::new(),
+            },
+        }
+    }
 }
 
 /// **A region over a source of a known length**: the cut, and the frames of
