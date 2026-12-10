@@ -641,14 +641,19 @@ pub fn hidden(multitrack: &Multitrack) -> String {
 
 /// **Which parameter of its track's graph each track automation moves**, as flat
 /// `curve port` pairs: what a control of that parameter reads, and what a hand on
-/// it takes over from while it holds. Only a curve the engine reads is here.
+/// it takes over from while it holds. Only a curve the engine reads is here, and
+/// only one over the track's own strip: a send's or an effect's curve moves a
+/// port of the same name on another node, which no header control shows.
 pub fn automated(multitrack: &Multitrack) -> Vec<Value> {
     picture::curves(multitrack)
         .iter()
         .filter(|curve| curve.enabled && !curve.points.is_empty())
         .filter_map(|curve| {
-            let port = curve.target.0.get("port")?.as_str()?;
-            Some([json!(curve.automation.0.to_string()), json!(port)])
+            let target = clausters_document::multitrack::target::CurveTarget::read(&curve.target)?;
+            if target.owner.is_some() {
+                return None;
+            }
+            Some([json!(curve.automation.0.to_string()), json!(target.port)])
         })
         .flatten()
         .collect()
@@ -2840,6 +2845,32 @@ mod tests {
         assert!(read(&multitrack, "curve", &[json!("1"), json!("pan")], &look).is_empty());
         let row = &tracks_of(&multitrack);
         assert_eq!((row[7].clone(), row[8].clone()), (json!(0.0), json!(1.0)));
+    }
+
+    /// **Only a curve over the track's own strip is a header control's**: a
+    /// send's gain is no track's volume.
+    #[test]
+    fn a_send_s_curve_automates_no_header_control() {
+        let mut multitrack = Multitrack::default();
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let point = |at: f64| clausters_document::Point {
+            at: Second(at),
+            value: 0.5,
+            data: clausters_document::Opaque::none(),
+        };
+        for (id, target) in [
+            (5, json!({"owner": "send/0", "port": "gain"})),
+            (6, json!({"port": "pan"})),
+        ] {
+            let mut curve = clausters_document::multitrack::Automation::new(
+                NodeId(id),
+                clausters_document::Opaque(target),
+            );
+            curve.points = vec![point(0.0), point(1.0)];
+            track.automation.push(curve);
+        }
+        multitrack.tracks.push(track);
+        assert_eq!(automated(&multitrack), vec![json!("6"), json!("pan")]);
     }
 
     fn tracks_of(multitrack: &Multitrack) -> Vec<Value> {
