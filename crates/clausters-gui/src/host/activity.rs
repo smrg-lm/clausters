@@ -46,12 +46,29 @@ pub const GUI_ACTIVITY_REPLY: &str = "/gui_activity.reply";
 /// counter a block before it lands. A quarter of a second at the frame rate.
 pub const SETTLE_TICKS: u32 = 8;
 
-/// **How long a window over an application's engine keeps the tick after its
-/// application answered**: [`SETTLE_TICKS`] at the frame rate, as wall time,
-/// since the engine takes a play, a stop or a locate at its next block, after
-/// the run that sent it has ended and the window was told.
-pub const SETTLE_APP: std::time::Duration =
-    std::time::Duration::from_millis(33 * SETTLE_TICKS as u64);
+/// **The longest a window over an application's engine keeps the tick after
+/// its application answered** ([`Settling`]), for an engine that processes
+/// no block: a page whose audio is suspended. One that runs ends the settling
+/// a frame after its next blocks, however late they come.
+pub const SETTLE_APP: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// **A window over an application's engine settling after its application
+/// answered**: what the run sent the engine -- a play, a stop, a locate -- is
+/// taken at a block that starts after it, so the window keeps its playheads'
+/// tick until the engine's clock has passed `after` and a frame read after
+/// that has been drawn (`seen`). Measured on the wall clock, a page whose
+/// thread was busy past the settling read the transport before the engine
+/// took a locate and then never again: the play cursor stood where it was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Settling {
+    /// The engine's clock past which a block has taken what was sent.
+    pub after: f64,
+    /// A frame has read the engine past `after`: the next frame's reading
+    /// is one taken after it, and the settling ends with it.
+    pub seen: bool,
+    /// When it ends whatever the engine did ([`SETTLE_APP`]).
+    pub until: web_time::Instant,
+}
 
 /// **Why a window is ticking**: each is a source of change that sends no
 /// message when it changes, so the front looks.
@@ -250,9 +267,9 @@ pub(crate) struct TransportSeen {
 pub(crate) struct Activities {
     pub(crate) windows: HashMap<i32, Activity>,
     pub(crate) transports: HashMap<usize, TransportSeen>,
-    /// Until when each window over an application's engine keeps its
-    /// playheads' tick ([`Host::settle_window`](crate::host::Host::settle_window)).
-    pub(crate) settling: HashMap<i32, web_time::Instant>,
+    /// The windows over an application's engine that keep their playheads'
+    /// tick ([`Host::settle_window`](crate::host::Host::settle_window)).
+    pub(crate) settling: HashMap<i32, Settling>,
 }
 
 /// **What one frame cost, by phase** -- read by the front after each frame

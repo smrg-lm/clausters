@@ -74,13 +74,25 @@ impl Host {
     /// block, after the window was told. Until then the transport reads as it
     /// was, so a play reads stopped, and a front that asked the window then
     /// found nothing to tick for and slept while the pass sounded. Its
-    /// playheads keep the tick for [`SETTLE_APP`], as one over a server's
-    /// transport does after a push.
+    /// playheads keep the tick until a frame has read the engine after it
+    /// took what was sent ([`Settling`]), as one over a server's transport
+    /// does after a push.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(crate) fn settle_window(&mut self, def_id: i32) {
-        self.activity
-            .settling
-            .insert(def_id, web_time::Instant::now() + SETTLE_APP);
+        // a block running now may have started before what was sent: the
+        // one after it has taken it
+        let block = clausters_app_engine::BLOCK_SIZE as f64;
+        let after = self
+            .source_of(def_id)
+            .map_or(0.0, |source| source.sample_clock() + 2.0 * block);
+        self.activity.settling.insert(
+            def_id,
+            Settling {
+                after,
+                seen: false,
+                until: web_time::Instant::now() + SETTLE_APP,
+            },
+        );
     }
 
     /// Whether window `def_id` is settling after its application answered.
@@ -88,7 +100,30 @@ impl Host {
         self.activity
             .settling
             .get(&def_id)
-            .is_some_and(|until| web_time::Instant::now() < *until)
+            .is_some_and(|s| web_time::Instant::now() < s.until)
+    }
+
+    /// **A frame of window `def_id` is about to be drawn from the clocks
+    /// read for it**: a settling whose engine had passed its mark at the
+    /// frame before ends with this one, whose reading came after; one whose
+    /// engine has passed it now is marked for the next. Called by every
+    /// front's tick, through [`Host::playheads_moved`].
+    pub(crate) fn settle_frame(&mut self, def_id: i32) {
+        let Some(settling) = self.activity.settling.get(&def_id).copied() else {
+            return;
+        };
+        if settling.seen || web_time::Instant::now() >= settling.until {
+            self.activity.settling.remove(&def_id);
+            return;
+        }
+        let clock = self
+            .source_of(def_id)
+            .map_or(f64::INFINITY, |source| source.sample_clock());
+        if clock >= settling.after
+            && let Some(s) = self.activity.settling.get_mut(&def_id)
+        {
+            s.seen = true;
+        }
     }
 
     /// The [`GUI_ACTIVITY_REPLY`] for window `def_id`: its counters, or the id
@@ -417,6 +452,58 @@ mod editor_tests {
         assert!(host.tree_demand(WINDOW, true).is_empty(), "it stands");
         *engine.0.lock().unwrap() = true;
         assert_eq!(host.tree_demand(WINDOW, true), vec![Reason::Playhead]);
+    }
+
+    /// **A window over an application's engine keeps its tick until it has
+    /// drawn the engine after its answer was taken**, however long the
+    /// engine takes to process a block: a page whose thread was busy past a
+    /// settling measured on the wall clock read the transport before the
+    /// engine took a locate, and never again, so the play cursor stood where
+    /// it was.
+    #[test]
+    fn an_application_window_settles_until_its_engine_took_the_answer() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        struct Engine(AtomicU64);
+        impl crate::host::seams::BusSource for Engine {
+            fn control(&self, _index: usize) -> f32 {
+                0.0
+            }
+            fn sample_clock(&self) -> f64 {
+                self.0.load(Ordering::Relaxed) as f64
+            }
+            fn transport_reading(
+                &self,
+                _transport: usize,
+            ) -> Option<clausters_core::timing::transport_pass::TransportReading> {
+                Some(Default::default())
+            }
+        }
+        let mut host = editor_window();
+        let engine = std::sync::Arc::new(Engine(AtomicU64::new(4096)));
+        host.window_sources.insert(WINDOW, engine.clone());
+        assert!(host.tree_demand(WINDOW, true).is_empty(), "it stands");
+        host.settle_window(WINDOW);
+        let frame = |host: &mut Host| {
+            let clocks = host.head_clocks(WINDOW, None);
+            host.playheads_moved(WINDOW, clocks);
+            host.tree_demand(WINDOW, true)
+        };
+        // a busy page: frames come, and the engine has processed no block
+        std::thread::sleep(Duration::from_millis(300));
+        for _ in 0..3 {
+            assert_eq!(frame(&mut host), vec![Reason::Playhead], "let go too early");
+        }
+        // a block that may have started before the answer is not enough
+        engine
+            .0
+            .fetch_add(clausters_app_engine::BLOCK_SIZE as u64, Ordering::Relaxed);
+        assert_eq!(frame(&mut host), vec![Reason::Playhead]);
+        engine
+            .0
+            .fetch_add(clausters_app_engine::BLOCK_SIZE as u64, Ordering::Relaxed);
+        // the frame that saw it is drawn, and the one after reads past it
+        assert_eq!(frame(&mut host), vec![Reason::Playhead]);
+        assert!(frame(&mut host).is_empty(), "it settled");
     }
 
     #[test]

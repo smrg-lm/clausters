@@ -514,7 +514,13 @@ code that keeps it lives.
   play, a stop, a locate) is taken at the engine's next block, after the
   window has heard the run end, so a window keeps its playheads' tick for a
   settling after each answer of its application rather than read the
-  transport once and sleep (`Host::settle_window`).
+  transport once and sleep (`Host::settle_window`). **The settling ends on
+  the engine's clock, not the wall's**: once a block that started after the
+  answer has been processed and a frame read after it has been drawn, or
+  after two seconds of an engine that processes nothing. Measured in wall
+  time, a page whose thread was busy past it read the transport before a
+  locate was taken and never again, and the play cursor stood where it was
+  after a back to start.
 - **A playing window draws what moves, not the window.** A frame asked for
   by a playhead, a meter or a live reading copies the picture kept under
   the live layers and draws them over it, antialiased as a whole frame

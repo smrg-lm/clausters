@@ -105,6 +105,7 @@ impl Host {
     /// frames a second for as long as it was open, playing or not, because
     /// its anchor said a line *could* move.
     pub fn playheads_moved(&mut self, def_id: i32, clocks: HeadClocks) -> bool {
+        self.settle_frame(def_id);
         if self.drawn_clocks.get(&def_id) == Some(&clocks) {
             return false;
         }
