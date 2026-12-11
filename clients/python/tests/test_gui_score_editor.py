@@ -44,7 +44,7 @@ def test_opening_writes_the_page_from_the_model(score, gui_host):
 def test_a_verb_edits_the_holders_score_and_walks_back(score, gui_host):
     editor = opened(gui_host, ScoreEditor(score))
     first = _items(score)[0]["id"]
-    editor.select([f"n{first}"])
+    editor.select([first])
     assert editor.selected == [first]
     assert editor.articulation("stacc")
     assert _items(score)[0]["marks"]["articulations"] == ["stacc"]
@@ -57,7 +57,10 @@ def test_a_verb_edits_the_holders_score_and_walks_back(score, gui_host):
 def test_a_spanner_runs_between_the_first_and_the_last_selected(score, gui_host):
     editor = opened(gui_host, ScoreEditor(score))
     ids = [item["id"] for item in _items(score)]
-    editor.select([f"n{ids[3]}", f"n{ids[0]}"])
+    editor.select([ids[3], ids[0]])
+    assert editor.selected == [ids[3], ids[0]]
+    editor.select(editor.selected)
+    assert editor.selected == [ids[3], ids[0]], "what is read is what is written"
     assert editor.spanner("slur")
     (slur,) = score.sheet()["spanners"]
     assert (slur["kind"], slur["from"], slur["to"]) == ("slur", ids[0], ids[3])
@@ -89,7 +92,7 @@ def test_a_transformation_runs_over_the_measures_selected(score, gui_host):
     editor = opened(gui_host, ScoreEditor(score))
     ids = [item["id"] for item in _items(score)]
     before = [item["pitches"][0]["octave"] for item in _items(score)]
-    editor.select([f"n{ids[5]}"])          # a note of the second bar
+    editor.select([ids[5]])          # a note of the second bar
     assert editor.transform("transpose", semitones=12)
     after = [item["pitches"][0]["octave"] for item in _items(score)]
     assert after[:4] == before[:4], "the first bar was not selected"
@@ -147,7 +150,7 @@ def test_a_sequence_is_edited_on_its_page_and_only_what_was_edited_moves(score, 
     assert take.to_rows("at", "midinote", "velocity") == played
 
     third = _items(editor.score)[2]["id"]
-    editor.select([f"n{third}"])
+    editor.select([third])
     assert editor.articulation("stacc")
     # the third note is marked in the sequence, played when it was
     assert take.to_rows("at", "articulations")[2] == (1.98, ["stacc"])
@@ -181,7 +184,7 @@ def test_a_roll_and_a_page_over_one_sequence_follow_each_other(score, gui_host):
 def test_the_window_holds_the_score_and_a_close_hands_it_back(score, gui_host):
     first = _items(score)[0]["id"]
     editor = opened(gui_host, ScoreEditor(score))
-    editor.select([f"n{first}"])
+    editor.select([first])
     assert editor.articulation("stacc")
     # the score reads what the window holds, and a change through it is an
     # entry of the window's
@@ -362,7 +365,7 @@ def test_a_page_and_a_roll_over_one_sequence_are_one_order(gui_host):
     assert roll.redo() and first["midinote"] == 67
     # an edit on the page is an edit of the sequence
     items = page.score.sheet()["staves"][0]["voices"][0]["items"]
-    page.select([f"n{items[1]['id']}"])
+    page.select([items[1]["id"]])
     assert page.move(1)
     assert take.events[1]["midinote"] != 62
     assert roll.undo() and take.events[1]["midinote"] == 62
@@ -428,7 +431,7 @@ def test_a_score_is_exported_as_the_sequence_it_renders(score, gui_host, tmp_pat
 def test_the_marks_signs_and_staves_are_methods_too(score, gui_host):
     editor = opened(gui_host, ScoreEditor(score))
     first = _items(score)[0]["id"]
-    editor.select([f"n{first}"])
+    editor.select([first])
     assert editor.mark("tremolo", 2)
     assert _items(score)[0]["marks"]["tremolo"] == 2
     assert editor.lyric("la")

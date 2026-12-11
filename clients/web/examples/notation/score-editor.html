@@ -319,7 +319,7 @@ B c d e | f2 e d | c B A B | G4 |
         // fermata on what is selected. So does this: the last note of the line
         // is selected and given one, as one step of the history -- Ctrl+Z over
         // the window takes it back.
-        await editor.select([`n${top.at(-1)}`]);
+        await editor.select([top.at(-1)]);
         await editor.ornament("fermata");
         await editor.select([]);
 

@@ -152,8 +152,8 @@ if (!existsSync(engraver)) {
         assert.equal(await editor.articulation("stacc"), true);
         assert.deepEqual(host.calls.find((c) => c.do?.verb === "act")!.do.call, { action: "articulation", name: "stacc" });
         assert.equal(editor.refused, undefined);
-        await editor.select(["n1"]);
-        assert.deepEqual(host.calls.find((c) => c.do?.call?.verb === "select")!.do.call.elements, ["n1"]);
+        await editor.select([1, "a-slur-1-3"]);
+        assert.deepEqual(host.calls.find((c) => c.do?.call?.verb === "select")!.do.call.items, [1, "a-slur-1-3"]);
         assert.deepEqual(await editor.value(), [1, 8]);
         await editor.setValue([1, 2]);
         assert.ok(host.calls.some((c) => c.do?.verb === "set" && String(c.do.call.value) === "1,2"));

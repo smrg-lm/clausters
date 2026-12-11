@@ -236,7 +236,7 @@ editor.value = (1, 8)          # note entry writes eighths
 # -- Ctrl+Z over the window takes it back.
 
 # %%
-editor.select([f"n{top[-1]}"])
+editor.select([top[-1]])
 editor.ornament("fermata")
 editor.select([])
 

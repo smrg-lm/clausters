@@ -6193,3 +6193,22 @@ default and absolutely with a modifier, as the field does.
   the host's application thread: `write_file` held the sequence and asked
   its format, which holds it again. That is fixed in the roll's
   `write_file`, its own commit.
+
+- ✅ **The score editor selects by one id and answers with another**
+  *(2026-12-07, the user)*. `ScoreEditor.selected` answers the model's item
+  ids (`Score.sheet`'s), and `select` takes the page's element ids as the
+  page reports them; nothing in either client turns an item id into an
+  element id, so a script that found an item in the sheet, or read it from
+  `selected`, cannot select it, and the verbs over the selection are out of
+  its reach for any item it did not get from a hand. **What is wanted:**
+  `select` takes what `selected` answers, the model's items, in both
+  clients, the mapping between an element and its item staying the
+  core's (`item_id`), so a selection read and a selection written are the
+  same value.
+  **Fixed 2026-12-11.** The door's `select` takes `items`, what
+  `selected` answers: an item id selects the elements the page draws for
+  it, through the editor's own `elements_of` (the mapping `item_id` reads
+  the other way), and a string names what is no item (a slur, a
+  dynamic), as a hand picks it. `select(items)` in both clients sends
+  them; the tests, the page and the examples that spelled `n{id}`
+  themselves pass the item.

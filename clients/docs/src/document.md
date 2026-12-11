@@ -421,11 +421,12 @@ chapter of the editor's manual, [The score editor](https://clausters-editor.read
 those is a verb of the editor, so a pick and a method call are one path.
 
 {{alt `editor.selected` || `await editor.selected()`}} is what is selected, as the model's item
-ids, and `editor.select(elements)` selects by the page's `xml:id`s. A slur,
-a hairpin, a dynamic, an ornament or a tempo mark is picked as itself, and
-the page names each after the model (`a-slur-2-11` is the slur from item 2
-to item 11, `a-dynamic-n3` the dynamic of item 3), so a line drawn in two
-parts, across a page break, is one thing to pick. A verb that asks for notes
+ids, and `editor.select(items)` selects what it answers, so a selection
+read is one to write. A slur, a hairpin, a dynamic, an ornament or a tempo
+mark is picked as itself, and the page names each after the model
+(`a-slur-2-11` is the slur from item 2 to item 11, `a-dynamic-n3` the
+dynamic of item 3), so a line drawn in two parts, across a page break, is
+one thing to pick, and `select` takes that name where it takes an item. A verb that asks for notes
 reads the notes the selection is attached to.
 
 Note entry is {{alt `editor.entry = True` || `editor.setEntry(true)`}}, the value it writes

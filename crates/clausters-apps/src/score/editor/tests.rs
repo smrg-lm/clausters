@@ -614,10 +614,7 @@ fn a_press_in_note_entry_writes_over_a_rest_and_chords_a_note() {
 #[test]
 fn a_spanner_runs_between_the_selected_notes() {
     let mut editor = opened();
-    call_json(
-        &mut editor,
-        r#"{"verb": "select", "elements": ["n3", "n1"]}"#,
-    );
+    call_json(&mut editor, r#"{"verb": "select", "items": [3, 1]}"#);
     let out = editor.act(&json!({"action": "spanner", "kind": "slur"}), 1);
     assert!(out.changed, "{:?}", out.answer);
     let held = editor.held();
@@ -629,17 +626,31 @@ fn a_spanner_runs_between_the_selected_notes() {
 #[test]
 fn the_door_reads_and_sets_the_selection() {
     let mut editor = opened();
-    call_json(
-        &mut editor,
-        r#"{"verb": "select", "elements": ["n2", "n2-1"]}"#,
-    );
+    call_json(&mut editor, r#"{"verb": "select", "items": [2, 1]}"#);
     let selected: Value =
         serde_json::from_str(&call_json(&mut editor, r#"{"verb": "selected"}"#)).unwrap();
     assert_eq!(
         selected["items"],
-        json!([2]),
-        "two parts of one item are one"
+        json!([2, 1]),
+        "what was selected is read"
     );
+    // what `selected` answers selects the same again
+    call_json(
+        &mut editor,
+        &json!({"verb": "select", "items": selected["items"]}).to_string(),
+    );
+    let again: Value =
+        serde_json::from_str(&call_json(&mut editor, r#"{"verb": "selected"}"#)).unwrap();
+    assert_eq!(again, selected);
+    // what is no item is named by the page's id
+    call_json(
+        &mut editor,
+        r#"{"verb": "select", "items": ["a-slur-1-3"]}"#,
+    );
+    let slur: Value =
+        serde_json::from_str(&call_json(&mut editor, r#"{"verb": "selected"}"#)).unwrap();
+    assert_eq!(slur["elements"], json!(["a-slur-1-3"]));
+    assert_eq!(slur["items"], json!([]));
     let mei: Value = serde_json::from_str(&call_json(&mut editor, r#"{"verb": "mei"}"#)).unwrap();
     assert!(mei["mei"].as_str().is_some_and(|m| m.contains("<mei")));
 }
@@ -668,7 +679,7 @@ fn the_context_records_a_verb_and_walks_it_back_on_the_holders_score() {
     let selected = editing::call_json(
         &mut context,
         &json!({"verb": "member", "member": member,
-                "call": {"verb": "select", "elements": ["n1"]}})
+                "call": {"verb": "select", "items": [1]}})
         .to_string(),
     );
     assert_eq!(selected, "{}");

@@ -201,10 +201,13 @@ class ScoreEditor(SequenceHandler):
         ids), each once."""
         return [int(i) for i in self._call("selected").get("items") or ()]
 
-    def select(self, elements) -> None:
-        """Select the page's elements ``elements`` (their ``xml:id``\\s, as the
-        page reports them), or nothing with an empty list."""
-        self._do("set", call={"verb": "select", "elements": [str(e) for e in elements or ()]})
+    def select(self, items) -> None:
+        """**Select ``items``**, as `selected` answers them: the model's item
+        ids (`Score.sheet`'s), each drawn on the page by its own elements; or
+        nothing with an empty list. What is no item -- a slur, a dynamic -- is
+        named by its page id as a string (``"a-slur-2-11"``)."""
+        named = [i if isinstance(i, str) else int(i) for i in items or ()]
+        self._do("set", call={"verb": "select", "items": named})
 
     @property
     def value(self) -> tuple:

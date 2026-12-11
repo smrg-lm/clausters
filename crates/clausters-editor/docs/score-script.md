@@ -146,10 +146,12 @@ score.apply({ op: "delete", id: second });              // out, and what follows
 ## The verbs over the selection
 
 Each menu entry and palette entry is a member of the handler, and acts on what
-is selected, by hand or with `select`, which takes the page's element ids as
-the page reports them:
+is selected, by hand or with `select`, which takes what `selected` answers:
+the items' ids, and the page's id of what is no item (`"a-slur-2-11"`, the
+slur from item 2 to item 11):
 
 ```python
+editor.select([sheet["staves"][0]["voices"][0]["items"][0]["id"]])
 editor.move(1)                  # a step up along the staff
 editor.articulation("stacc")
 editor.dynamic("mf")
@@ -164,6 +166,7 @@ if not editor.delete():
 ```
 
 ```javascript
+await editor.select([sheet.staves[0].voices[0].items[0].id]);
 await editor.move(1);           // a step up along the staff
 await editor.articulation("stacc");
 await editor.dynamic("mf");
@@ -274,7 +277,7 @@ JavaScript:
 
 | Members | What they do |
 |---|---|
-| `score`, `selected`, `select(ids)`, `refused` | what the window edits, what is selected, and why the last verb was refused |
+| `score`, `selected`, `select(items)`, `refused` | what the window edits, what is selected, and why the last verb was refused |
 | `entry`, `value`, `dotted`, `rest`, `next_accidental`, `write`, `chord`, `enter_rest`, `entry_voice` | note entry |
 | `cursor_left`, `cursor_right`, `bar_left`, `bar_right`, `staff_up`, `staff_down`, `select_left`, `select_right` | the cursor and the selection's moves |
 | `move`, `scale`, `articulation`, `dynamic`, `ornament`, `grace`, `accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`, `lyric`, `beat_repeat`, `control`, `set_clef`, `spanner` | over the selection |

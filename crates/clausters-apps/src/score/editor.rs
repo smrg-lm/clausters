@@ -2561,7 +2561,9 @@ fn dressed(mut editor: ScoreEditor, opened: Opened) -> ScoreEditor {
 ///   (whether that press writes a rest), `accidental` (the one armed for the
 ///   next note, in semitones, or `null`), `layout` (`"page"` or
 ///   `"continuous"`, how the window looks at the score): `{}`.
-/// - `select` -- `elements`: the page's element ids to select. `{}`.
+/// - `select` -- `items`: what to select, as `selected` answers it -- the
+///   model's item ids, and the page's element id of what is no item (a
+///   slur, a dynamic). `{}`.
 /// - `selected` -- `{"elements", "items"}`: what is selected, as the page and
 ///   the model name it.
 /// - `value` -- `{"value"}`: the written value a note is entered with, `[n, d]`.
@@ -2715,16 +2717,18 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
             "{}".into()
         }
         "select" => {
-            editor.selection = request
-                .get("elements")
-                .and_then(Value::as_array)
-                .map(|ids| {
-                    ids.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default();
+            // **what `selected` answers is what is selected**: an item is
+            // the page's elements drawn from it, and what is no item (a
+            // slur, a dynamic) is named by its element id
+            let named = request.get("items").and_then(Value::as_array);
+            let mut selection = Vec::new();
+            for named in named.into_iter().flatten() {
+                match named {
+                    Value::String(element) => selection.push(element.clone()),
+                    item => selection.extend(editor.elements_of(&[item.as_u64().unwrap_or(0)])),
+                }
+            }
+            editor.selection = selection;
             "{}".into()
         }
         "selected" => json!({

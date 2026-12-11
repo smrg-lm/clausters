@@ -287,9 +287,15 @@ export class ScoreEditor extends SequenceHandler {
         return Array.isArray(items) ? items.map(Number) : [];
     }
 
-    /** Select the page's elements `elements` (their `xml:id`s, as the page reports them), or nothing with an empty list. */
-    async select(elements: Iterable<string>): Promise<void> {
-        await this.act("set", { call: { verb: "select", elements: [...elements].map(String) } });
+    /**
+     * **Select `items`**, as {@link ScoreEditor.selected} answers them: the
+     * model's item ids (`Score.sheet`'s), each drawn on the page by its own
+     * elements; or nothing with an empty list. What is no item -- a slur, a
+     * dynamic -- is named by its page id as a string (`"a-slur-2-11"`).
+     */
+    async select(items: Iterable<number | string>): Promise<void> {
+        const named = [...items].map((item) => (typeof item === "string" ? item : Number(item)));
+        await this.act("set", { call: { verb: "select", items: named } });
     }
 
     /** The written value a note entered on the page takes, as `[numerator, denominator]` of a whole note. */
