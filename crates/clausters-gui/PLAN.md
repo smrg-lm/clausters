@@ -1622,6 +1622,20 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **What is under the pointer is said in three places, and not at all
+  in the score** *(2026-12-11, an eye pass over the one status bar)*. The
+  bar's "Under the pointer" section is `Element::reading`, and only the roll
+  answers it (a note's pitch, velocity and channel). The audio editor draws
+  the value under the pointer inside its waveform view, the multitrack
+  draws a curve's value on a plate in the corner of its tracks, and the
+  score editor says nothing. The manual said the bar showed a sample's value
+  and what a box is, which it never did (corrected the same day). **The
+  decision:** whether every view's reading goes to the bar -- one
+  mechanism, each view answering `reading`, and what becomes of the
+  readouts drawn in the views -- and whether a reading may also name the
+  control under the pointer (a button, a knob and its value) rather than
+  only a point of the data, which a tip says today after a rest.
+
 - ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
   `host::trash`)*. Their files are compiled for each platform and read against
   its documentation, and nothing has deleted anything there. **What it takes:**

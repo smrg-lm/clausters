@@ -404,37 +404,111 @@ pub fn server_status_ask() -> clausters_core::wire::osc::OscMessage {
     }
 }
 
-/// **What a bar says of the server**, from its `/server_status.reply`
+/// **How the server is**, as its `/server_status.reply` says it
 /// (`ugens synths groups defs avgCPU peakCPU nominal_sr actual_sr
-/// late_blocks starved`): its rate, its average load where it has a clock,
-/// and how many synths run. `None` for a reply too short to read.
-pub fn server_section(args: &[OscType]) -> Option<Section> {
-    let int = |i: usize| match args.get(i)? {
-        OscType::Int(n) => Some(i64::from(*n)),
-        OscType::Long(n) => Some(*n),
-        _ => None,
-    };
-    let synths = int(1)?;
-    let rate = args.get(6).and_then(number_arg)?;
-    let load = args.get(4).and_then(number_arg);
-    let mut text = format!("{} kHz", trim_zeros(&format!("{:.1}", rate / 1000.0)));
-    if let Some(load) = load {
-        text.push_str(&format!(" | {}% CPU", load.round() as i64));
-    }
-    text.push_str(&format!(
-        " | {synths} synth{}",
-        if synths == 1 { "" } else { "s" }
-    ));
-    let busy = load.is_some_and(|l| l >= 80.0);
-    Some(Section {
-        key: SERVER.into(),
-        text,
-        dot: Some(if busy { "warning" } else { "success" }.into()),
-        tip: Some("Server".into()),
-        side: Side::Right,
-        ..Default::default()
-    })
+/// late_blocks starved`): what a bar says of it in one section, and every
+/// figure in the list a press on that section opens over the bar.
+///
+/// The three a server with no clock cannot say (the two loads and the late
+/// blocks, nil on the wire) are `None`, never zero, as the reply's own
+/// reference has it: zero would read as an idle engine.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerStatus {
+    pub ugens: i64,
+    pub synths: i64,
+    pub groups: i64,
+    pub defs: i64,
+    pub avg_cpu: Option<f64>,
+    pub peak_cpu: Option<f64>,
+    pub nominal_sr: f64,
+    pub actual_sr: f64,
+    pub late_blocks: Option<i64>,
+    pub starved: Option<i64>,
 }
+
+impl ServerStatus {
+    /// Read from the reply's arguments; `None` for one too short to read.
+    pub fn read(args: &[OscType]) -> Option<Self> {
+        let int = |i: usize| match args.get(i)? {
+            OscType::Int(n) => Some(i64::from(*n)),
+            OscType::Long(n) => Some(*n),
+            _ => None,
+        };
+        let number = |i: usize| args.get(i).and_then(number_arg);
+        Some(Self {
+            ugens: int(0)?,
+            synths: int(1)?,
+            groups: int(2)?,
+            defs: int(3)?,
+            avg_cpu: number(4),
+            peak_cpu: number(5),
+            nominal_sr: number(6)?,
+            actual_sr: number(7).unwrap_or(f64::NAN),
+            late_blocks: int(8),
+            starved: int(9),
+        })
+    }
+
+    /// **What a bar says of the server**: its rate, its average load where
+    /// it has a clock, and how many synths run, with a dot that warns past
+    /// 80 percent of the block budget.
+    pub fn section(&self) -> Section {
+        let mut text = format!(
+            "{} kHz",
+            trim_zeros(&format!("{:.1}", self.nominal_sr / 1000.0))
+        );
+        if let Some(load) = self.avg_cpu {
+            text.push_str(&format!(" | {}% CPU", load.round() as i64));
+        }
+        let synths = self.synths;
+        text.push_str(&format!(
+            " | {synths} synth{}",
+            if synths == 1 { "" } else { "s" }
+        ));
+        let busy = self.avg_cpu.is_some_and(|l| l >= 80.0);
+        Section {
+            key: SERVER.into(),
+            text,
+            dot: Some(if busy { "warning" } else { "success" }.into()),
+            tip: Some("Server".into()),
+            side: Side::Right,
+            ..Default::default()
+        }
+    }
+
+    /// **Every figure, a row each** (what it is, and its value), in groups
+    /// split by `None`: the node tree, the load, the rate. What the list a
+    /// press on the bar's section opens shows.
+    pub fn rows(&self) -> Vec<Option<(&'static str, String)>> {
+        let percent =
+            |v: Option<f64>| v.map_or_else(|| NO_CLOCK.to_string(), |v| format!("{v:.1}%"));
+        let count = |v: Option<i64>| v.map_or_else(|| NO_CLOCK.to_string(), |v| v.to_string());
+        let hz = |v: f64| {
+            if v.is_finite() {
+                format!("{} Hz", trim_zeros(&format!("{v:.1}")))
+            } else {
+                "-".to_string()
+            }
+        };
+        vec![
+            Some(("Synths", self.synths.to_string())),
+            Some(("Groups", self.groups.to_string())),
+            Some(("UGens", self.ugens.to_string())),
+            Some(("Defs loaded", self.defs.to_string())),
+            None,
+            Some(("Average CPU", percent(self.avg_cpu))),
+            Some(("Peak CPU", percent(self.peak_cpu))),
+            Some(("Late blocks", count(self.late_blocks))),
+            None,
+            Some(("Sample rate", hz(self.nominal_sr))),
+            Some(("Actual rate", hz(self.actual_sr))),
+            Some(("Starved samples", count(self.starved))),
+        ]
+    }
+}
+
+/// What a figure a server with no clock cannot give reads as.
+const NO_CLOCK: &str = "no clock";
 
 pub use super::widget::{Section, Side, sections_of};
 
@@ -728,20 +802,73 @@ mod tests {
                 OscType::Long(0),
             ]
         };
-        let s = server_section(&reply(OscType::Float(2.6))).unwrap();
+        let s = ServerStatus::read(&reply(OscType::Float(2.6)))
+            .unwrap()
+            .section();
         assert_eq!(s.text, "48 kHz | 3% CPU | 3 synths");
         assert_eq!(s.dot.as_deref(), Some("success"));
-        let s = server_section(&reply(OscType::Nil)).unwrap();
+        let s = ServerStatus::read(&reply(OscType::Nil)).unwrap().section();
         assert_eq!(s.text, "48 kHz | 3 synths", "no clock, no load");
-        let s = server_section(&reply(OscType::Float(91.0))).unwrap();
+        let s = ServerStatus::read(&reply(OscType::Float(91.0)))
+            .unwrap()
+            .section();
         assert_eq!(s.dot.as_deref(), Some("warning"));
         let mut one = reply(OscType::Float(0.0));
         one[1] = OscType::Int(1);
         one[6] = OscType::Double(44100.0);
         assert_eq!(
-            server_section(&one).unwrap().text,
+            ServerStatus::read(&one).unwrap().section().text,
             "44.1 kHz | 0% CPU | 1 synth"
         );
+    }
+
+    /// **Every figure of the reply has a row**, in three groups, and what a
+    /// server with no clock cannot say reads as that rather than as zero.
+    #[test]
+    fn the_server_s_figures_are_each_a_row() {
+        let reply = |load: OscType, late: OscType| {
+            vec![
+                OscType::Int(40),
+                OscType::Int(3),
+                OscType::Int(2),
+                OscType::Int(9),
+                load.clone(),
+                load,
+                OscType::Double(48000.0),
+                OscType::Double(47999.5),
+                late,
+                OscType::Long(12),
+            ]
+        };
+        let rows = |args: &[OscType]| -> Vec<String> {
+            ServerStatus::read(args)
+                .unwrap()
+                .rows()
+                .into_iter()
+                .map(|r| r.map_or_else(|| "-".into(), |(k, v)| format!("{k}: {v}")))
+                .collect()
+        };
+        assert_eq!(
+            rows(&reply(OscType::Float(2.5), OscType::Int(1))),
+            [
+                "Synths: 3",
+                "Groups: 2",
+                "UGens: 40",
+                "Defs loaded: 9",
+                "-",
+                "Average CPU: 2.5%",
+                "Peak CPU: 2.5%",
+                "Late blocks: 1",
+                "-",
+                "Sample rate: 48000 Hz",
+                "Actual rate: 47999.5 Hz",
+                "Starved samples: 12",
+            ]
+        );
+        let none = rows(&reply(OscType::Nil, OscType::Nil));
+        assert_eq!(none[5], "Average CPU: no clock");
+        assert_eq!(none[7], "Late blocks: no clock");
+        assert!(ServerStatus::read(&[OscType::Int(1)]).is_none());
     }
 
     #[test]

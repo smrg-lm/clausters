@@ -564,7 +564,18 @@ mod tests {
             .filter(|e| e["enabled"] != false)
             .filter_map(|e| e["verb"].as_str())
             .collect();
-        assert_eq!(taken, ["new_file", "open_file", "open_recent", "close"]);
+        assert_eq!(
+            taken,
+            [
+                "new_file",
+                "open_file",
+                "open_recent",
+                "theme_light",
+                "theme_dark",
+                "theme_system",
+                "close"
+            ]
+        );
     }
 
     /// **The score's File menu is every application's**: the file's

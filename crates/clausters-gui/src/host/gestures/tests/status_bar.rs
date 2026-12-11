@@ -664,3 +664,66 @@ fn the_server_s_reply_moves_the_bars_once() {
     assert!(host.heard_server(&reply).is_empty(), "nothing moved");
     assert!(!host.says_server(&[1]), "no server, nothing asked");
 }
+
+/// **A press on the server's section opens its figures over the bar**, a
+/// list that is read, and a later reply says them again while it is open.
+#[test]
+fn a_press_on_the_server_opens_its_figures() {
+    use crate::host::status::{Part, SERVER};
+    let fake_server = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    let leg = crate::host::ServerLeg::connect(fake_server.local_addr().unwrap()).unwrap();
+    let mut host = Host::new().with_server(leg);
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String(
+                    r#"{"type":"window","children":[
+                            {"id":9,"type":"toggle","label":"Mute","value":0}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    let reply = |synths: i32| {
+        vec![
+            OscType::Int(40),
+            OscType::Int(synths),
+            OscType::Int(2),
+            OscType::Int(9),
+            OscType::Float(2.0),
+            OscType::Float(4.0),
+            OscType::Double(48000.0),
+            OscType::Double(48000.0),
+            OscType::Int(0),
+            OscType::Long(0),
+        ]
+    };
+    assert_eq!(host.heard_server(&reply(3)), vec![1]);
+    let i = host
+        .status_sections(1)
+        .iter()
+        .position(|(_, s)| s.key == SERVER)
+        .expect("the bar says the server");
+    let rect = part_rect(&host, Part::Section(i));
+    let (px, py) = ((rect.x + 4.0) as f64, (rect.y + rect.h * 0.5) as f64);
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    g.press(&mut host, &ctx, px, py);
+    g.release(&mut host, &ctx, px, py);
+    let synths = |host: &Host| -> (String, Option<String>) {
+        let stack = host.popup(1).expect("the figures opened");
+        assert_eq!(stack.owner, crate::host::popup::Owner::Server);
+        let row = &stack.levels[0].entries[0];
+        (row.label.clone(), row.key.clone())
+    };
+    assert_eq!(synths(&host), ("Synths".into(), Some("3".into())));
+    assert_eq!(host.heard_server(&reply(5)), vec![1]);
+    assert_eq!(
+        synths(&host),
+        ("Synths".into(), Some("5".into())),
+        "said again while open"
+    );
+}

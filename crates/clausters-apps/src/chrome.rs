@@ -166,14 +166,19 @@ impl<'a> File<'a> {
 }
 
 /// **The verbs a window with no file open takes**, in every application:
-/// what makes or opens one, the storage, the keys' sheet and the close. The
-/// rest refuse with why.
+/// what makes or opens one, the storage, the keys' sheet, the look and the
+/// close. The rest refuse with why.
 pub const NEEDS_NO_FILE: &[&str] = &[
     "new_file",
     "open_file",
     OPEN_RECENT,
     "opfs",
     "keys",
+    // the look is the host's, chosen for every window whatever it holds
+    "theme_light",
+    "theme_dark",
+    "theme_system",
+    "theme_toggle",
     "close",
 ];
 
@@ -863,12 +868,21 @@ pub fn channel_entries(menu: &mut Value, channels: u32) {
             .map(|c| json!({"label": format!("Channel {}", c + 1), "verb": format!("{verb}:{c}")}))
             .collect()
     };
-    view.extend([
-        sep(),
-        entry(App::Audio, "show_all_channels"),
-        sub("Fold channel", each("fold_channel")),
-        sub("Solo channel", each("solo_channel")),
-    ]);
+    // before the look, which ends every View menu ([`theme_menu`]) with the
+    // separator above it
+    let at = view
+        .iter()
+        .position(|e| e["label"] == "Theme")
+        .map_or(view.len(), |theme| theme.saturating_sub(1));
+    view.splice(
+        at..at,
+        [
+            sep(),
+            entry(App::Audio, "show_all_channels"),
+            sub("Fold channel", each("fold_channel")),
+            sub("Solo channel", each("solo_channel")),
+        ],
+    );
 }
 
 impl App {
@@ -1032,6 +1046,36 @@ pub(crate) mod tests {
                 "Help"
             ]
         );
+    }
+
+    /// **The look ends every View menu**, after a separator: a take's
+    /// channel entries go above it.
+    #[test]
+    fn the_look_ends_the_view_menu() {
+        let last_of_view = |menu: &Value| -> Vec<Value> {
+            let view = menu
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["label"] == "View")
+                .unwrap()["menu"]
+                .as_array()
+                .unwrap()
+                .clone();
+            view[view.len() - 2..].to_vec()
+        };
+        let mut stereo = menu(App::Audio, true, true);
+        channel_entries(&mut stereo, 2);
+        for bar in [
+            menu(App::Audio, true, true),
+            stereo,
+            menu(App::Multitrack, true, true),
+            menu(App::Notes, true, true),
+        ] {
+            let last = last_of_view(&bar);
+            assert_eq!(last[0], "-");
+            assert_eq!(last[1]["label"], "Theme");
+        }
     }
 
     /// The vocabulary is one: what the three share is spelled alike, and each

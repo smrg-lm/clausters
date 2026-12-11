@@ -86,8 +86,8 @@ dropped on a page's tab moves its pane there. Switching a page frees nothing.</d
 
       // ---- one status bar ----
       await gui.view({ dockEdge: "bottom", statusItems: [
+        { key: "look", icon: "sun-moon", verb: "theme_toggle", tip: "Light or dark", side: "left" },
         { key: "example", text: "dock example", dot: "success", side: "left" },
-        { key: "look", icon: "sun-moon", verb: "theme_toggle", tip: "Light or dark" },
       ] }).open(null, { host });
       tone.set({ status_items: [{ key: "pane", text: "the tone pane", side: "left" }] });
       level.set({ status_items: [{ key: "pane", text: "the level pane", side: "left" }] });

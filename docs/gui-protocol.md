@@ -560,6 +560,11 @@ bar's right end on a host with a server: its sample rate, its average load
 where it has a clock and how many synths run, with a dot that warns past 80 %
 of the block budget -- read from its `/server_status` reply, which the host
 asks once a second while a bar on screen says it, and never while none does.
+**Clicking it opens every figure of that reply over the bar** -- synths,
+groups, UGens and defs loaded; the average and peak load and the late blocks
+("no clock" where the server has none); the nominal and actual rates and the
+samples a disk stream starved -- a list that is read, said again as each
+reply comes while it is open.
 
 **In a dock, the bar is the dock's.** A window along the dock's bottom edge
 (`dock_edge` `bottom`) that carries a bar is the dock's **footer**, and its bar

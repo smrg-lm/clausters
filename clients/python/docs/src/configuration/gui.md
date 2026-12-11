@@ -269,7 +269,7 @@ The 114 roles, with the value each takes at `scale = 1.0`:
 | `box_side` | 24 | The side of a square marker (a toggle's box). |
 | `knob_d` | 48 | The diameter of a round control (a knob): **two lines of control**, not a box-sized marker. A dial is read by its angle, so it needs the sweep to be legible — and a disc reads smaller than a box of the same bounding rect, which is why it is its own role rather than `control_h` twice over. |
 | `ruler_h` | 18 | The height of a ruler strip along a horizontal axis. |
-| `status_h` | 18 | The height of **one line of the status bar** along the window's bottom edge. A ruler's height rather than a control's: the bar is a strip of chrome with a line written on it, which is what a ruler is. |
+| `status_h` | 26 | The height of **one line of the status bar** along the window's bottom edge: a strip of chrome with one line written on it, about twice as tall as that line's type, so its text and a tool's icon on it have room above and below them. |
 | `ruler_w` | 46 | The width of a ruler strip beside a vertical axis (sized for its widest labels). |
 | `header_w` | 72 | The width of a row's header column (a lane's name and controls). |
 | `panel_h` | 36 | The height of a **panel's header**: the one strip along a panel's top, which a dock's panel draws its grip, its tabs or its tools and its buttons in, and a window that names a `header` its tools in. |

@@ -181,6 +181,7 @@ fn report_in(
         | Owner::Keys
         | Owner::Dock
         | Owner::Status
+        | Owner::Server
         | Owner::StatusSections => return,
     };
     let Some(picked) = picked else {
@@ -322,7 +323,7 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         // a sheet is read, and nothing on it is picked; the dock's menu is
         // never a window's
-        Owner::Keys | Owner::Dock | Owner::Status => {}
+        Owner::Keys | Owner::Dock | Owner::Status | Owner::Server => {}
     }
 }
 
@@ -887,8 +888,9 @@ impl Gestures {
     }
 
     /// **A press on the status bar**: a section that names a verb performs
-    /// it, as the window's menu entry naming it would, and the last thing
-    /// done opens the window's recent lines over the bar.
+    /// it, as the window's menu entry naming it would, the last thing done
+    /// opens the window's recent lines over the bar, and the server's
+    /// section its figures.
     pub(super) fn status_press(
         &mut self,
         host: &mut Host,
@@ -902,11 +904,23 @@ impl Gestures {
         };
         match part {
             status::Part::Section(i) => {
-                let Some((window, Some(verb))) = host
-                    .status_sections(ctx.def_id)
-                    .get(i)
-                    .map(|(window, s)| (*window, s.verb.clone()))
+                let Some((window, section)) = host.status_sections(ctx.def_id).get(i).cloned()
                 else {
+                    return;
+                };
+                if section.key == status::SERVER {
+                    let Some(rect) = parts.iter().find(|(p, _)| *p == part).map(|(_, r)| *r) else {
+                        return;
+                    };
+                    let rows = host.server_rows();
+                    let size = popup::list_size(host.metrics_for(ctx.def_id));
+                    let stack = Stack::new(Owner::Server, rows, Anchor::Below(rect), size);
+                    let others = host.open_popup(ctx.def_id, stack);
+                    out.push(GestureEffect::Redraw(ctx.def_id));
+                    out.extend(others.into_iter().map(GestureEffect::Redraw));
+                    return;
+                }
+                let Some(verb) = section.verb else {
                     return;
                 };
                 if window == ctx.def_id {

@@ -2247,11 +2247,11 @@ impl App {
     /// color and what it says.
     fn session_section(line: &str, dot: &str) -> Value {
         json!([
+            // the look, from every page: the host's switch, at the far left
+            {"key": "look", "icon": "sun-moon", "verb": "theme_toggle",
+                "tip": "Light or dark", "side": "left"},
             {"key": "session", "text": line, "dot": dot, "side": "left",
                 "tip": "Session"},
-            // the look, from every page: the host's switch
-            {"key": "look", "icon": "sun-moon", "verb": "theme_toggle",
-                "tip": "Light or dark"},
         ])
     }
 
@@ -2785,8 +2785,6 @@ impl App {
                 {"label": "Clear Post Window", "verb": "clear_post"},
             ]},
             {"label": "View", "menu": [
-                clausters_apps::chrome::theme_menu(),
-                "-",
                 {"label": "Project", "verb": "show_project", "checked": self.project_panel(),
                     "enabled": self.project.is_some()},
                 {"label": "Documentation", "verb": "show_docs", "checked": self.docs_shown},
@@ -2797,6 +2795,9 @@ impl App {
                 {"label": "Increase Size", "verb": "zoom_in"},
                 {"label": "Decrease Size", "verb": "zoom_out"},
                 {"label": "Default Size", "verb": "zoom_reset"},
+                // the look, at the end of every application's View menu
+                "-",
+                clausters_apps::chrome::theme_menu(),
             ]},
             {"label": "Help", "menu": [
                 {"label": "Documentation", "verb": "docs"},

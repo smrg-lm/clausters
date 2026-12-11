@@ -71,13 +71,14 @@ level["level"].on_event(lambda *payload: print("level", *payload))
 # at its two ends, and between them is what the pane with the keyboard says
 # and the last thing done in it -- press in ``tone``, then in ``level``.
 # Click the last thing done for the ones before it, and right-click the bar
-# to choose what it shows; the button at its right end switches between
+# to choose what it shows; the button at its left end switches between
 # light and dark, in every window.
 
 # %%
 view(dock_edge="bottom", status_items=[
+    {"key": "look", "icon": "sun-moon", "verb": "theme_toggle", "tip": "Light or dark",
+     "side": "left"},
     {"key": "example", "text": "dock example", "dot": "success", "side": "left"},
-    {"key": "look", "icon": "sun-moon", "verb": "theme_toggle", "tip": "Light or dark"},
 ]).open(host=host)
 tone.set(status_items=[{"key": "pane", "text": "the tone pane", "side": "left"}])
 level.set(status_items=[{"key": "pane", "text": "the level pane", "side": "left"}])

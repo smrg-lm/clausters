@@ -63,6 +63,10 @@ pub enum Owner {
     /// on the last thing done ([`super::status`]): read and never picked,
     /// newest at the bottom.
     Status,
+    /// **The server's figures**, opened over the status bar by a press on
+    /// its section ([`super::status::ServerStatus`]): read and never picked,
+    /// and said again as each of its replies comes while it is open.
+    Server,
     /// **The list of the status bar's sections**, each with a check, opened
     /// by a right press on the bar: a pick shows or hides one, the host's own
     /// choice ([`super::status::Hidden`]), never reported.
@@ -157,9 +161,12 @@ impl Stack {
             | Owner::Button(id)
             | Owner::Edit(id)
             | Owner::Own(id) => Some(id),
-            Owner::Bar(_) | Owner::Keys | Owner::Dock | Owner::Status | Owner::StatusSections => {
-                None
-            }
+            Owner::Bar(_)
+            | Owner::Keys
+            | Owner::Dock
+            | Owner::Status
+            | Owner::Server
+            | Owner::StatusSections => None,
         }
     }
 
@@ -1175,7 +1182,7 @@ pub fn owner_rect(
             .find(|p| p.widget.id == Some(id))
             .map(|p| p.rect),
         // the bar's lists hang where they were opened, on the bar
-        Owner::Keys | Owner::Dock | Owner::Status | Owner::StatusSections => None,
+        Owner::Keys | Owner::Dock | Owner::Status | Owner::Server | Owner::StatusSections => None,
     }
 }
 

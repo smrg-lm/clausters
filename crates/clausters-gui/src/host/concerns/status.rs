@@ -129,8 +129,12 @@ impl Host {
         }
         out.extend(of(def_id, Side::Right));
         // **the server, at the far end**: the host's, said once per bar
-        if let Some(server) = self.server_said.clone().filter(|_| self.server().is_some()) {
-            out.push((def_id, server));
+        if let Some(server) = self
+            .server_said
+            .as_ref()
+            .filter(|_| self.server().is_some())
+        {
+            out.push((def_id, server.section()));
         }
         out
     }
@@ -147,16 +151,44 @@ impl Host {
     }
 
     /// **The server said how it is** (its `/server_status.reply`): what the
-    /// bars say of it, and the windows to draw again where that moved.
+    /// bars say of it and the list of its figures where one is open, and
+    /// the windows to draw again where that moved.
     pub(crate) fn heard_server(&mut self, args: &[clausters_core::wire::osc::OscType]) -> Vec<i32> {
-        let said = server_section(args);
+        let said = ServerStatus::read(args);
         if said == self.server_said {
             return Vec::new();
         }
         self.server_said = said;
+        // **an open list of the figures says them again**, where it is
+        let rows = self.server_rows();
+        for popups in self.popups.values_mut() {
+            if let Some(stack) = popups.stack.as_mut()
+                && stack.owner == crate::host::popup::Owner::Server
+                && let Some(level) = stack.levels.first_mut()
+            {
+                level.entries = rows.clone();
+            }
+        }
         self.window_def_ids()
             .into_iter()
             .filter(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
+            .collect()
+    }
+
+    /// **The server's figures**, as rows of a list that is read: what a
+    /// press on the bar's section of the server opens, and what an open one
+    /// is rewritten with as each reply comes.
+    pub(crate) fn server_rows(&self) -> Vec<Entry> {
+        let Some(status) = &self.server_said else {
+            return Vec::new();
+        };
+        status
+            .rows()
+            .into_iter()
+            .map(|row| match row {
+                Some((what, value)) => Entry::note(what, &value),
+                None => Entry::separator(),
+            })
             .collect()
     }
 

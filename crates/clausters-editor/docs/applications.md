@@ -35,8 +35,10 @@ The keys are a table you can change, in the `[gui.keys]` section of the
 configuration (see the server book's
 [configuration](https://clausters.readthedocs.io/en/latest/configuration.html)).
 
-The status line also says what is under the pointer: a note's pitch, a
-sample's value, what a box is.
+In the notes editor the status line also says what is under the pointer:
+a note's pitch, velocity and channel. The audio editor shows the value under
+the pointer inside its view, and the multitrack a curve's value in the
+corner of its tracks.
 
 In the code editor there is one status line, at the foot of the editor's
 window, and it speaks for the pane you are working in: the session's state
@@ -47,15 +49,19 @@ status line lists what it can show, each with a check; what you uncheck is
 hidden in every application and stays hidden the next time.
 
 The look, light or dark, is the same in every application and chosen from
-any of them: View → Theme (Light, Dark, or the system's), or the button at
-the right end of the status line, which switches between light and dark. It
-is kept for the next time.
+any of them: View → Theme (Light, Dark, or the system's), at the end of
+the View menu, or the button at the left end of the status line, which
+switches between light and dark. It is kept for the next time, and it can
+be chosen with no file open.
 
 What each says of itself there: the audio editor, the sample rate, bit depth
 and format of the file shown; the multitrack, the sample rate it works at and
 the bit depth of the files it writes; a file of code, the line and column of
 the caret. At the right end, the server: its sample rate, how much of its time
-it is using and how many synths it runs.
+it is using and how many synths it runs. Clicking it lists every figure the
+server gives -- its synths, groups, UGens and defs, its average and peak
+load, the blocks it finished late, its rates and the samples a disk stream
+missed -- which keep up to date while the list is open.
 
 ## The transport
 

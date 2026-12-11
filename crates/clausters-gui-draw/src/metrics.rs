@@ -198,8 +198,9 @@ metrics_roles! {
     /// The height of a ruler strip along a horizontal axis.
     ruler_h: grid,
     /// The height of **one line of the status bar** along the window's bottom
-    /// edge (`host::status`). A ruler's height rather than a control's: the bar
-    /// is a strip of chrome with a line written on it, which is what a ruler is.
+    /// edge (`host::status`): a strip of chrome with one line written on it,
+    /// about twice as tall as that line's type, so its text and a tool's icon
+    /// on it have room above and below them.
     status_h: grid,
     /// The **floor** width of a ruler strip beside a vertical axis. A strip
     /// asks for what its own labels need (`ruler::ticks_width`) and takes this
@@ -480,7 +481,9 @@ impl Metrics {
             knob_d: grid(2.0 * control_h * 1.08),
 
             ruler_h: grid(cell * 1.25),
-            status_h: grid(cell * 1.25),
+            // about twice its line's type, so its text and its icons have
+            // room above and below them
+            status_h: grid(cell * 1.85),
             // Five captions wide: the widest labels of the *fixed* vertical
             // vocabularies, `-32768`, `20K` and `-INF`. A data-dependent axis
             // measures its own and asks for more when it needs it.
